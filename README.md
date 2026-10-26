@@ -11,10 +11,11 @@ The proposal is a single web page. GitHub Pages serves it from `main` of this re
 | How the design got here, decision by decision | [docs/decisions.md](docs/decisions.md) |
 | Source documents and what each contributed | [docs/sources.md](docs/sources.md) |
 | Rules for agents editing the page | [AGENTS.md](AGENTS.md) |
+| Playable demos | [demos/](demos/README.md); the resource chain at https://arfct.github.io/exo-space/demos/resources.html |
 
 ## Publishing is merging to main
 
-`.github/workflows/pages.yml` syntax-checks the page script and publishes `index.html` alone on every push to `main`, so a merged PR is a publish. `docs/` and `sources/` are not served: they quote private documents. `index.html` is a standalone document and renders the same opened locally.
+`.github/workflows/pages.yml` syntax-checks the page script and publishes `index.html` and `demos/*.html` on every push to `main`, so a merged PR is a publish. `docs/` and `sources/` are not served: they quote private documents. `index.html` is a standalone document and renders the same opened locally.
 
 The page started as a Claude artifact, (private link). That copy stopped at version 12 and is no longer updated.
 

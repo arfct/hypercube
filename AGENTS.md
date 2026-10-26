@@ -6,13 +6,17 @@ Rules for an agent changing `index.html`, which is the live page. Each rule come
 
 No references to earlier drafts, version numbers, chat messages, or who said what. History lives in `docs/decisions.md`. The page was stripped of all of it at the group's request, twice.
 
+## Names appear only as document authors
+
+Anywhere in the repo, a person is named only to credit a document or work they wrote ("Dan Sandler's Stardle"). Discussion is reported without speakers: write the point, not who said it, and not who supplied a file.
+
 ## Prose is condensed
 
 The last full rewrite cut the page from 4,981 words to 2,785, at the group's request. A card is two to four sentences. A change that adds a system removes words elsewhere. The page's own rule applies to the design as well: anything added later pays by removing or simplifying something else.
 
 ## Merging to main publishes
 
-GitHub Pages serves `index.html` at https://arfct.github.io/exo-space/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html` alone; keep anything quoting private documents out of it. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
+GitHub Pages serves `index.html` at https://arfct.github.io/exo-space/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html` and `demos/*.html` only; keep anything quoting private documents out of both. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
 
 The earlier Claude artifact ((private link)) is frozen at version 12. Don't publish to it.
 

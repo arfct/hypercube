@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Landroid - Basebuilder & Mining</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #080a10;
+    color: #e0e6ed;
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    pointer-events: none;
+    text-shadow: 0 0 6px rgba(0,255,200,0.5);
+  }
+  .hud-title {
+    font-size: 16px;
+    letter-spacing: 2px;
+    color: #58f0c5;
+    margin-bottom: 6px;
+  }
+  .hud-stat {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  #menu {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    background: rgba(12, 18, 28, 0.85);
+    border: 1px solid #23415e;
+    border-radius: 8px;
+    padding: 10px 14px;
+    backdrop-filter: blur(4px);
+  }
+  .btn {
+    background: #142436;
+    border: 1px solid #366085;
+    color: #a7d8ff;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .btn:hover:not(:disabled) {
+    background: #1d3b5c;
+    border-color: #58f0c5;
+    color: #fff;
+  }
+  .btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  #msg {
+    position: absolute;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 14px;
+    color: #ffd166;
+    background: rgba(10, 16, 25, 0.75);
+    padding: 6px 14px;
+    border-radius: 14px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #touch-controls {
+    position: absolute;
+    bottom: 20px;
+    width: 100%;
+    display: none;
+    justify-content: space-between;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  .touch-pad {
+    display: flex;
+    gap: 12px;
+    pointer-events: auto;
+  }
+  .t-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: rgba(30, 50, 75, 0.6);
+    border: 2px solid #58f0c5;
+    color: #fff;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div class="hud-title">LANDROID // LOGISTICS</div>
+  <div class="hud-stat" id="hud-credits">CREDITS: 40</div>
+  <div class="hud-stat" id="hud-cargo">CARGO: NONE</div>
+  <div class="hud-stat" id="hud-alt">ALTITUDE: 0 m</div>
+  <div class="hud-stat" id="hud-speed">VELOCITY: 0.0 m/s</div>
+</div>
+
+<div id="msg">CARGO DEPOSITED</div>
+
+<div id="menu">
+  <button class="btn" id="b-t1" onclick="buyStruct('t1')">T1 Extractor<br><small>15 CR</small></button>
+  <button class="btn" id="b-t2" onclick="buyStruct('t2')">T2 Extractor<br><small>30 CR</small></button>
+  <button class="btn" id="b-att" onclick="buyStruct('attractor')">Attractor<br><small>25 CR</small></button>
+  <button class="btn" id="b-ref" onclick="buyStruct('refiner')">Refiner<br><small>35 CR</small></button>
+  <button class="btn" id="b-sto" onclick="buyStruct('storage')">Storage<br><small>40 CR</small></button>
+</div>
+
+<div id="touch-controls">
+  <div class="touch-pad">
+    <div class="t-btn" id="t-left">◀</div>
+    <div class="t-btn" id="t-right">▶</div>
+  </div>
+  <div class="touch-pad">
+    <div class="t-btn" id="t-action">⏏</div>
+    <div class="t-btn" id="t-thrust">▲</div>
+  </div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+// --- AUDIO SYNTHESIS ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep(freq, type = 'sine', duration = 0.1, gainVal = 0.08) {
+  try {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch(e) {}
+}
+
+// --- SETUP & CANVAS ---
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Check mobile
+if ('ontouchstart' in window) {
+  document.getElementById('touch-controls').style.display = 'flex';
+}
+
+// --- WORLD CONSTANTS ---
+const PLANET_RADIUS = 750;
+const GRAVITY_CONSTANT = 340000;
+const PLANET_POS = { x: 0, y: 0 };
+
+let credits = 45;
+let heldCargo = null; // 't1', 't2', 'attractor', 'refiner', 'storage'
+
+const COSTS = {
+  t1: 15,
+  t2: 30,
+  attractor: 25,
+  refiner: 35,
+  storage: 40
+};
+
+// --- PLAYER (LANDER) ---
+const player = {
+  pos: { x: 0, y: -PLANET_RADIUS - 50 },
+  vel: { x: 1.2, y: 0 },
+  angle: -Math.PI / 2,
+  rotSpeed: 0,
+  thrusting: false,
+  landed: false
+};
+
+// Input
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    dropCargo();
+  }
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+// Touch bindings
+function bindTouch(id, k) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[k] = true; });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); keys[k] = false; });
+}
+bindTouch('t-left', 'arrowleft');
+bindTouch('t-right', 'arrowright');
+bindTouch('t-thrust', 'arrowup');
+document.getElementById('t-action').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  dropCargo();
+});
+
+// --- ENTITIES ---
+const structures = [];
+const particles = [];
+const ores = [];
+
+// Structure types matching the sketch:
+// 't1': Tier 1 Extractor (single chevron)
+// 't2': Tier 2 Extractor (double chevron)
+// 'attractor': Attractor funnel
+// 'refiner': Refiner (hourglass/box)
+// 'storage': Storage (horizontal shelves)
+
+function addStructure(type, angleRad) {
+  structures.push({
+    type,
+    angle: angleRad,
+    timer: 0,
+    width: type === 't2' ? 26 : 22,
+    height: type === 't2' ? 26 : 20
+  });
+}
+
+// Starter Colony (Initial setup from the sketch)
+const baseAngle = -Math.PI / 2;
+addStructure('t1', baseAngle - 0.08);
+addStructure('t1', baseAngle - 0.04);
+addStructure('t2', baseAngle - 0.00);
+addStructure('attractor', baseAngle + 0.045);
+addStructure('refiner', baseAngle + 0.09);
+addStructure('storage', baseAngle + 0.135);
+
+function showMsg(text) {
+  const m = document.getElementById('msg');
+  m.innerText = text;
+  m.style.opacity = '1';
+  setTimeout(() => m.style.opacity = '0', 2500);
+}
+
+function buyStruct(type) {
+  if (heldCargo) {
+    showMsg("ALREADY CARRYING A STRUCT!");
+    return;
+  }
+  if (credits < COSTS[type]) {
+    showMsg("INSUFFICIENT CREDITS");
+    return;
+  }
+  // Require proximity to a Storage to retrieve/buy new structs
+  const playerDist = Math.hypot(player.pos.x, player.pos.y);
+  const playerAng = Math.atan2(player.pos.y, player.pos.x);
+  const nearStorage = structures.some(s => s.type === 'storage' && Math.abs(normalizeAngle(s.angle - playerAng)) < 0.15 && playerDist < PLANET_RADIUS + 180);
+  
+  if (!nearStorage && structures.length > 0) {
+    showMsg("MUST BE NEAR STORAGE TO LOAD STRUCT");
+    return;
+  }
+
+  credits -= COSTS[type];
+  heldCargo = type;
+  playBeep(480, 'triangle', 0.2);
+  showMsg(`LOADED: ${type.toUpperCase()}`);
+}
+
+function dropCargo() {
+  if (!heldCargo) return;
+  const d = Math.hypot(player.pos.x, player.pos.y);
+  if (d > PLANET_RADIUS + 120) {
+    showMsg("TOO HIGH TO DEPOSIT! GET CLOSER TO SURFACE");
+    return;
+  }
+  const ang = Math.atan2(player.pos.y, player.pos.x);
+  
+  // Check overlap with existing structs
+  const tooClose = structures.some(s => Math.abs(normalizeAngle(s.angle - ang)) < 0.025);
+  if (tooClose) {
+    showMsg("OBSTRUCTED: CHOOSE CLEAR GROUND");
+    return;
+  }
+
+  addStructure(heldCargo, ang);
+  playBeep(220, 'square', 0.25);
+  showMsg(`DEPLOYED: ${heldCargo.toUpperCase()}`);
+  heldCargo = null;
+}
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// --- GAME LOOP ---
+let lastTime = performance.now();
+const stars = Array.from({ length: 180 }, () => ({
+  x: (Math.random() - 0.5) * 3500,
+  y: (Math.random() - 0.5) * 3500,
+  r: Math.random() * 1.5 + 0.5
+}));
+
+function update(dt) {
+  // Input Handling
+  const turnLeft = keys['arrowleft'] || keys['a'];
+  const turnRight = keys['arrowright'] || keys['d'];
+  const thrust = keys['arrowup'] || keys['w'];
+
+  if (turnLeft) player.rotSpeed -= 4.0 * dt;
+  if (turnRight) player.rotSpeed += 4.0 * dt;
+  player.rotSpeed *= Math.pow(0.04, dt);
+  player.angle += player.rotSpeed * dt;
+
+  // Planetary Gravity
+  const d2 = player.pos.x * player.pos.x + player.pos.y * player.pos.y;
+  const dist = Math.sqrt(d2);
+  const gravityMag = GRAVITY_CONSTANT / d2;
+  const gravDir = { x: -player.pos.x / dist, y: -player.pos.y / dist };
+
+  player.vel.x += gravDir.x * gravityMag * dt;
+  player.vel.y += gravDir.y * gravityMag * dt;
+
+  // Thruster
+  player.thrusting = thrust;
+  if (thrust) {
+    const pwr = 380;
+    const fx = Math.cos(player.angle) * pwr;
+    const fy = Math.sin(player.angle) * pwr;
+    player.vel.x += fx * dt;
+    player.vel.y += fy * dt;
+
+    if (Math.random() < 0.6) {
+      playBeep(70 + Math.random() * 40, 'sawtooth', 0.04, 0.02);
+    }
+
+    // Exhaust particles
+    for (let i = 0; i < 2; i++) {
+      particles.push({
+        x: player.pos.x - Math.cos(player.angle) * 14,
+        y: player.pos.y - Math.sin(player.angle) * 14,
+        vx: player.vel.x - Math.cos(player.angle) * (100 + Math.random() * 80) + (Math.random() - 0.5) * 40,
+        vy: player.vel.y - Math.sin(player.angle) * (100 + Math.random() * 80) + (Math.random() - 0.5) * 40,
+        life: 0.35,
+        maxLife: 0.35,
+        color: '#58f0c5'
+      });
+    }
+  }
+
+  // Update Player Position
+  player.pos.x += player.vel.x * dt;
+  player.pos.y += player.vel.y * dt;
+
+  // Planet Collision
+  const newDist = Math.hypot(player.pos.x, player.pos.y);
+  if (newDist < PLANET_RADIUS + 12) {
+    const normX = player.pos.x / newDist;
+    const normY = player.pos.y / newDist;
+    player.pos.x = normX * (PLANET_RADIUS + 12);
+    player.pos.y = normY * (PLANET_RADIUS + 12);
+
+    // Damping / friction on surface touch
+    const vDotN = player.vel.x * normX + player.vel.y * normY;
+    if (vDotN < 0) {
+      player.vel.x -= vDotN * normX;
+      player.vel.y -= vDotN * normY;
+    }
+    player.vel.x *= Math.pow(0.001, dt);
+    player.vel.y *= Math.pow(0.001, dt);
+    player.rotSpeed *= Math.pow(0.0001, dt);
+  }
+
+  // --- STRUCTURE LOGIC ---
+  structures.forEach(s => {
+    s.timer += dt;
+    const sx = Math.cos(s.angle) * PLANET_RADIUS;
+    const sy = Math.sin(s.angle) * PLANET_RADIUS;
+    const surfaceNorm = { x: Math.cos(s.angle), y: Math.sin(s.angle) };
+
+    // T1 Extractor: ejects 1 ore in an arc every 3.2s
+    if (s.type === 't1' && s.timer > 3.2) {
+      s.timer = 0;
+      spawnOre(sx, sy, surfaceNorm, 1);
+    }
+    // T2 Extractor: ejects ore faster & higher
+    if (s.type === 't2' && s.timer > 1.8) {
+      s.timer = 0;
+      spawnOre(sx, sy, surfaceNorm, 1.4);
+    }
+    // Attractor: pulls airborne ore toward its funnel
+    if (s.type === 'attractor') {
+      const pullRadius = 380;
+      ores.forEach(o => {
+        const dx = sx - o.x;
+        const dy = sy - o.y;
+        const d = Math.hypot(dx, dy);
+        if (d < pullRadius && !o.absorbed) {
+          const strength = (1 - d / pullRadius) * 260;
+          o.vx += (dx / d) * strength * dt;
+          o.vy += (dy / d) * strength * dt;
+
+          // Funneled into attractor
+          if (d < 16) {
+            o.absorbed = true;
+            playBeep(700, 'sine', 0.05, 0.04);
+            routeOreAlongNetwork(s);
+          }
+        }
+      });
+    }
+  });
+
+  // --- ORE PHYSICS ---
+  for (let i = ores.length - 1; i >= 0; i--) {
+    const o = ores[i];
+    if (o.absorbed) {
+      ores.splice(i, 1);
+      continue;
+    }
+    const d2 = o.x * o.x + o.y * o.y;
+    const dist = Math.sqrt(d2);
+    const g = GRAVITY_CONSTANT / d2;
+    o.vx += (-o.x / dist) * g * dt;
+    o.vy += (-o.y / dist) * g * dt;
+
+    o.x += o.vx * dt;
+    o.y += o.vy * dt;
+
+    // Hit ground
+    if (dist < PLANET_RADIUS + 3) {
+      const nx = o.x / dist;
+      const ny = o.y / dist;
+      o.x = nx * (PLANET_RADIUS + 3);
+      o.y = ny * (PLANET_RADIUS + 3);
+      o.vx *= 0.3;
+      o.vy *= 0.3;
+      o.life -= dt * 1.5;
+    } else {
+      o.life -= dt * 0.05;
+    }
+
+    if (o.life <= 0) ores.splice(i, 1);
+  }
+
+  // --- PARTICLES ---
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Update UI Elements
+  document.getElementById('hud-credits').innerText = `CREDITS: ${credits}`;
+  document.getElementById('hud-cargo').innerText = `CARGO: ${heldCargo ? heldCargo.toUpperCase() + ' (SPACE to deploy)' : 'EMPTY'}`;
+  document.getElementById('hud-alt').innerText = `ALTITUDE: ${Math.max(0, Math.round(newDist - PLANET_RADIUS))} m`;
+  const speed = Math.hypot(player.vel.x, player.vel.y);
+  document.getElementById('hud-speed').innerText = `VELOCITY: ${speed.toFixed(1)} m/s`;
+
+  // Enable/disable build buttons based on affordability
+  for (let k in COSTS) {
+    const el = document.getElementById(`b-${k === 'attractor' ? 'att' : k === 'refiner' ? 'ref' : k === 'storage' ? 'sto' : k}`);
+    if (el) el.disabled = credits < COSTS[k];
+  }
+}
+
+function spawnOre(sx, sy, norm, speedMult) {
+  // Eject slightly along normal + tangent
+  const tan = { x: -norm.y, y: norm.x };
+  const spread = (Math.random() - 0.5) * 0.8;
+  const launchSpeed = (70 + Math.random() * 40) * speedMult;
+  ores.push({
+    x: sx + norm.x * 12,
+    y: sy + norm.y * 12,
+    vx: (norm.x + tan.x * spread) * launchSpeed,
+    vy: (norm.y + tan.y * spread) * launchSpeed,
+    life: 25,
+    absorbed: false
+  });
+}
+
+// When attractor receives ore, route it to nearby refiner, then to storage!
+function routeOreAlongNetwork(attractor) {
+  const refiner = structures.find(s => s.type === 'refiner' && Math.abs(normalizeAngle(s.angle - attractor.angle)) < 0.12);
+  if (refiner) {
+    // Laser pulse between attractor & refiner
+    spawnBeam(attractor.angle, refiner.angle, '#58f0c5');
+    // Check if storage is connected to refiner
+    const storage = structures.find(s => s.type === 'storage' && Math.abs(normalizeAngle(s.angle - refiner.angle)) < 0.12);
+    if (storage) {
+      setTimeout(() => {
+        spawnBeam(refiner.angle, storage.angle, '#ffd166');
+        credits += 6;
+        playBeep(920, 'sine', 0.12, 0.07);
+      }, 150);
+    } else {
+      credits += 2; // Unrefined bonus
+    }
+  } else {
+    credits += 1; // Raw unprocessed ore
+  }
+}
+
+const beams = [];
+function spawnBeam(a1, a2, color) {
+  beams.push({ a1, a2, life: 0.25, maxLife: 0.25, color });
+}
+
+// --- RENDER ---
+function draw() {
+  ctx.fillStyle = '#080a10';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  // Camera centered on player
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.translate(-player.pos.x, -player.pos.y);
+
+  // Background Stars
+  ctx.fillStyle = '#ffffff';
+  stars.forEach(st => {
+    ctx.globalAlpha = 0.2 + (st.r / 2);
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1.0;
+
+  // Orbit / Altitude Grid Lines
+  ctx.strokeStyle = 'rgba(35, 65, 94, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, PLANET_RADIUS + 75, 0, Math.PI * 2);
+  ctx.arc(0, 0, PLANET_RADIUS + 160, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Planet Body
+  ctx.fillStyle = '#0f1722';
+  ctx.strokeStyle = '#22384f';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, PLANET_RADIUS, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Atmospheric Glow Ring
+  const grad = ctx.createRadialGradient(0, 0, PLANET_RADIUS - 10, 0, 0, PLANET_RADIUS + 35);
+  grad.addColorStop(0, 'rgba(88, 240, 197, 0.08)');
+  grad.addColorStop(1, 'rgba(88, 240, 197, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, PLANET_RADIUS + 35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Draw Energy Transfer Beams
+  beams.forEach((b, i) => {
+    b.life -= 0.016;
+    const p1x = Math.cos(b.a1) * (PLANET_RADIUS + 10);
+    const p1y = Math.sin(b.a1) * (PLANET_RADIUS + 10);
+    const p2x = Math.cos(b.a2) * (PLANET_RADIUS + 10);
+    const p2y = Math.sin(b.a2) * (PLANET_RADIUS + 10);
+
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = (b.life / b.maxLife) * 3;
+    ctx.beginPath();
+    ctx.moveTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.stroke();
+    if (b.life <= 0) beams.splice(i, 1);
+  });
+
+  // Structures (Rendered directly matching the sketchbook drawings)
+  structures.forEach(s => {
+    ctx.save();
+    ctx.translate(Math.cos(s.angle) * PLANET_RADIUS, Math.sin(s.angle) * PLANET_RADIUS);
+    ctx.rotate(s.angle + Math.PI / 2);
+
+    ctx.strokeStyle = '#d7e7f5';
+    ctx.fillStyle = '#14202e';
+    ctx.lineWidth = 2;
+
+    const w = s.width;
+    const h = s.height;
+
+    // Base Box
+    ctx.beginPath();
+    ctx.rect(-w / 2, -h, w, h);
+    ctx.fill();
+    ctx.stroke();
+
+    // Internal Glyphs from Sketch:
+    if (s.type === 't1') {
+      // Tier 1: Single Chevron / Pyramid
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 3, -2);
+      ctx.lineTo(0, -h + 4);
+      ctx.lineTo(w / 2 - 3, -2);
+      ctx.stroke();
+    } else if (s.type === 't2') {
+      // Tier 2: Double Chevron (taller structure)
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 3, -4);
+      ctx.lineTo(0, -h / 2);
+      ctx.lineTo(w / 2 - 3, -4);
+
+      ctx.moveTo(-w / 2 + 3, -h / 2 + 2);
+      ctx.lineTo(0, -h + 4);
+      ctx.lineTo(w / 2 - 3, -h / 2 + 2);
+      ctx.stroke();
+    } else if (s.type === 'attractor') {
+      // Attractor: Double 'V' / Funnel receiver
+      ctx.strokeStyle = '#58f0c5';
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 2, -h + 2);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(w / 2 - 2, -h + 2);
+
+      ctx.moveTo(-w / 2 + 5, -h + 6);
+      ctx.lineTo(0, -7);
+      ctx.lineTo(w / 2 - 5, -h + 6);
+      ctx.stroke();
+
+      // Soft radar pulse cone
+      ctx.strokeStyle = 'rgba(88, 240, 197, 0.2)';
+      ctx.beginPath();
+      ctx.arc(0, -h, 24, -Math.PI * 0.8, -Math.PI * 0.2);
+      ctx.stroke();
+    } else if (s.type === 'refiner') {
+      // Refiner: Hourglass / >< interior
+      ctx.strokeStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 3, -h + 3);
+      ctx.lineTo(w / 2 - 3, -3);
+      ctx.moveTo(w / 2 - 3, -h + 3);
+      ctx.lineTo(-w / 2 + 3, -3);
+      ctx.stroke();
+    } else if (s.type === 'storage') {
+      // Storage: 3 horizontal segment lines
+      ctx.strokeStyle = '#62a8ff';
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 3, -h * 0.75);
+      ctx.lineTo(w / 2 - 3, -h * 0.75);
+      ctx.moveTo(-w / 2 + 3, -h * 0.5);
+      ctx.lineTo(w / 2 - 3, -h * 0.5);
+      ctx.moveTo(-w / 2 + 3, -h * 0.25);
+      ctx.lineTo(w / 2 - 3, -h * 0.25);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  });
+
+  // Ore Pellets
+  ctx.fillStyle = '#ffcf56';
+  ores.forEach(o => {
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Particles
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1.0;
+
+  // --- DRAW PLAYER SHIP ("You, depositing a new struct") ---
+  ctx.save();
+  ctx.translate(player.pos.x, player.pos.y);
+  ctx.rotate(player.angle + Math.PI / 2);
+
+  // Carried Struct suspended underneath (just like the drawing)
+  if (heldCargo) {
+    ctx.strokeStyle = '#58f0c5';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.lineTo(0, 22);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.save();
+    ctx.translate(0, 30);
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#101c2a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-8, -8, 16, 16);
+    ctx.fillRect(-8, -8, 16, 16);
+    // Miniature Chevron inside carried box
+    ctx.beginPath();
+    ctx.moveTo(-6, 4);
+    ctx.lineTo(0, -4);
+    ctx.lineTo(6, 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Lander Body (Dome shape with thruster bells)
+  ctx.strokeStyle = '#eef5fc';
+  ctx.fillStyle = '#182b3d';
+  ctx.lineWidth = 2;
+
+  // Dome capsule
+  ctx.beginPath();
+  ctx.arc(0, -4, 11, Math.PI, 0, false);
+  ctx.lineTo(11, 4);
+  ctx.lineTo(-11, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Glass Visor
+  ctx.fillStyle = '#58f0c5';
+  ctx.beginPath();
+  ctx.arc(0, -4, 6, Math.PI * 1.1, Math.PI * 1.9, false);
+  ctx.fill();
+
+  // Thruster bells & feet
+  ctx.strokeStyle = '#8fa3b8';
+  ctx.beginPath();
+  ctx.moveTo(-8, 4);
+  ctx.lineTo(-12, 10);
+  ctx.moveTo(8, 4);
+  ctx.lineTo(12, 10);
+  ctx.stroke();
+
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function frame(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
