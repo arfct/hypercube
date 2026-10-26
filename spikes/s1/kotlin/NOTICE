@@ -1,0 +1,14 @@
+Landroid simulation sources (src/*.kt, src/landroid_strings.xml)
+
+Copyright (C) 2023-2024 The Android Open Source Project
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+Source: the Android 16 (Baklava) easter egg "Landroid", as mirrored at
+https://github.com/hushenghao/AndroidEasterEggs
+path eggs/Baklava/src/main/java/com/android_baklava/egg/landroid/ and
+eggs/Baklava/src/main/res/values/landroid_strings.xml,
+commit 38d9268fcd52ca2f6fb1389e188888efd510b9c4, fetched 2026-10-25.
+
+The files under src/ are unmodified. stubs/ and harness/ are this repository's own
+code: minimal stand-ins for the androidx and Android types the sim files import, and a
+program that writes the fixture.

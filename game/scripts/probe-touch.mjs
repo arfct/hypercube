@@ -1,0 +1,37 @@
+// Probes touch delivery on the map: touchStart at planet 1, read the gesture state, touchEnd, read the focus.
+import { spawn } from "node:child_process";
+const [, , origin = "http://localhost:8787", path = "/w/probe"] = process.argv;
+const PORT = 9337;
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${process.env.TMPDIR || "/tmp"}/exo-probe-${Date.now()}`, "--no-first-run", "--hide-scrollbars", "--window-size=1200,800", "--use-angle=metal", "--enable-unsafe-swiftshader"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let targets = [];
+for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); if (targets.find((t) => t.type === "page")) break; } catch {} await sleep(200); }
+const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r));
+let id = 0; const pending = new Map();
+ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); } else if (m.method === "Runtime.consoleAPICalled") console.log("console:", m.params.args.map((a) => a.value ?? a.description).join(" ")); else if (m.method === "Runtime.exceptionThrown") console.log("EXC", JSON.stringify(m.params.exceptionDetails).slice(0, 400)); });
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const run = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.text; };
+await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+await send("Page.navigate", { url: origin + path });
+await send("Page.bringToFront");
+await sleep(5000);
+await run(`(()=>{const i=document.getElementById('nameInput');i.value='PROBE';document.getElementById('gateForm').requestSubmit();return 1})()`);
+for (let i = 0; i < 40 && !(await run(`window.__dbg('p1')`)); i++) await sleep(500);
+await sleep(1000);
+await run(`window.__probe=[];for(const t of ['pointerdown','pointerup','pointermove','pointercancel','touchstart','touchend','click']) document.addEventListener(t,(e)=>window.__probe.push(t+'@'+(e.target.id||e.target.tagName)),true); 1`);
+const p1 = await run(`window.__dbg('p1')`);
+console.log("p1", p1, "elementFromPoint", await run(`(()=>{const e=document.elementFromPoint(${p1[0]},${p1[1]});return e?e.id||e.tagName:null})()`));
+await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p1[0], y: p1[1], id: 0 }] });
+await sleep(100);
+console.log("after touchStart", JSON.stringify(await run(`window.__dbg('gesture')`)), JSON.stringify(await run(`window.__probe`)));
+await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await sleep(400);
+console.log("after touchEnd", JSON.stringify(await run(`window.__dbg('focus')`)), JSON.stringify(await run(`window.__probe`)));
+await send("Input.dispatchMouseEvent", { type: "mousePressed", x: p1[0], y: p1[1], button: "left", clickCount: 1 });
+await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p1[0], y: p1[1], button: "left", clickCount: 1 });
+await sleep(800);
+console.log("after mouse click", JSON.stringify(await run(`window.__dbg('focus')`)), JSON.stringify(await run(`window.__probe`)));
+ws.close(); chrome.kill(); process.exit(0);

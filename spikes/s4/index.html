@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>S4: renderer frame rate</title>
+<style>
+  :root{--bg:#16161D;--lav:#B7B7FF;--cyan:#6FE3E0;--dim:#8A8AA8}
+  html,body{margin:0;background:var(--bg);color:var(--lav);font:12px/1.5 "IBM Plex Mono",ui-monospace,monospace}
+  canvas{display:block;width:100vw;height:100vh;position:fixed;inset:0}
+  #hud{position:fixed;left:12px;top:10px;color:var(--cyan);white-space:pre;pointer-events:none}
+  #results{position:fixed;left:12px;bottom:10px;background:rgba(22,22,29,.92);padding:8px 10px;border:1px solid #2C2C3C;border-collapse:collapse}
+  #results td,#results th{padding:1px 10px 1px 0;text-align:right;color:var(--lav)}
+  #results th{color:var(--dim);font-weight:400}
+  #results td:first-child,#results th:first-child{text-align:left}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="hud"></div>
+<table id="results"><thead><tr><th>station</th><th>blocks</th><th>zoom</th><th>items</th><th>frames</th><th>fps</th><th>draw ms mean</th><th>draw ms p95</th><th>frame ms p95</th></tr></thead><tbody></tbody></table>
+<script src="iso.js"></script>
+<script>
+(function(){
+  var X=window.ExoIso, C=X.C, Iso=X.Iso, ring=X.ring, roof=X.roof;
+  var params=new URLSearchParams(location.search);
+  var SIZES=(params.get('n')||'100,500,2000').split(',').map(Number);
+  var ZOOMS=(params.get('zoom')||'1,0.5,0.25').split(',').map(Number);
+  var SECONDS=Number(params.get('s')||5), WARMUP=0.5;
+  var canvas=document.getElementById('scene'), hud=document.getElementById('hud');
+  var W=innerWidth, H=innerHeight, dpr=Math.min(devicePixelRatio||1,2);
+
+  // A station of about n blocks: a w by w footprint, two cube layers, a roof
+  // of slopes and corners, convex on the cyan wing. Returns the block count.
+  function station(iso,n,ox,oy){
+    var w=Math.max(2,Math.round(Math.sqrt(n/3))), count=0, half=Math.floor(w/2);
+    for(var x=0;x<w;x++)for(var y=0;y<w;y++)for(var z=0;z<2;z++){iso.cube(ox+x,oy+y,z,x<half?C.LAV:C.CYAN);count++;}
+    roof(iso,ox,oy,2,half,w,C.LAV,'straight'); roof(iso,ox+half,oy,2,w-half,w,C.CYAN,'convex');
+    count+=w*w;
+    iso.flag(ox+half,oy+half,3);
+    return count;
+  }
+  function orbits(iso,cx,cy){
+    ring(iso,cx,cy,0,6,C.CYAN); ring(iso,cx,cy,0,11,C.CYAN); ring(iso,cx,cy,0,17,C.CYAN);
+  }
+  function scene(n,zoom,drift){
+    var TW=36*zoom, TH=18*zoom, ZH=20*zoom;
+    var iso=Iso(canvas,W,H,TW,TH,ZH,W/2+drift[0],H*0.55+drift[1]);
+    iso.clear(); iso.grid(Math.round(24/zoom));
+    var side=Math.round(Math.sqrt(n/3));
+    var stationBlocks=station(iso,n,-Math.floor(side/2),-Math.floor(side/2)), blocks=stationBlocks;
+    var far=side/2+8;
+    orbits(iso,-far-4,-far-4);
+    iso.body(-far-4,-far-4,0,2.6,C.LAV,true);
+    blocks+=iso.ship(-far,far,0,0.5); blocks+=iso.ship(far,far,0,0.5);
+    blocks+=iso.ship(far,-far+4,0.4,0.5,true); blocks+=iso.ship(-far-4,-far,0.8,0.5);
+    iso.trail([iso.P(-far+3,far,0.5),iso.P(0,far+3,0.7),iso.P(far-3,far,0.5)],C.LAV);
+    var items=iso.flush();
+    return {station:stationBlocks,blocks:blocks,items:items};
+  }
+  function pct(arr,p){var s=arr.slice().sort(function(a,b){return a-b;});return s[Math.min(s.length-1,Math.floor(p*s.length))];}
+
+  var configs=[]; SIZES.forEach(function(n){ZOOMS.forEach(function(z){configs.push({n:n,zoom:z});});});
+  var results=[], ci=0;
+  function run(cfg){
+    return new Promise(function(resolve){
+      var frames=[], draws=[], last=null, start=null, counts=null, t0=null;
+      function frame(ts){
+        if(start===null){start=ts;t0=ts;}
+        var t=(ts-t0)/1000, drift=[Math.sin(t*1.3)*6,Math.cos(t*0.9)*4];
+        var a=performance.now(); counts=scene(cfg.n,cfg.zoom,drift); var d=performance.now()-a;
+        if(ts-start>=WARMUP*1000){ draws.push(d); if(last!==null) frames.push(ts-last); last=ts; }
+        hud.textContent='station '+counts.station+' blocks '+counts.blocks+'  zoom '+cfg.zoom+'  '+(ts-start>=WARMUP*1000?frames.length:0)+' frames  draw '+d.toFixed(1)+' ms\ncanvas '+canvas.width+'x'+canvas.height+' dpr '+dpr;
+        if(ts-start<(SECONDS+WARMUP)*1000) requestAnimationFrame(frame);
+        else{
+          var secs=frames.reduce(function(p,q){return p+q;},0)/1000;
+          resolve({station:counts.station,blocks:counts.blocks,zoom:cfg.zoom,items:counts.items,frames:frames.length,fps:+(frames.length/secs).toFixed(1),
+                   drawMean:+(draws.reduce(function(p,q){return p+q;},0)/draws.length).toFixed(2),drawP95:+pct(draws,.95).toFixed(2),frameP95:+pct(frames,.95).toFixed(2)});
+        }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+  function row(r){
+    var tr=document.createElement('tr');
+    [r.station,r.blocks,r.zoom,r.items,r.frames,r.fps,r.drawMean,r.drawP95,r.frameP95].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+    document.querySelector('#results tbody').appendChild(tr);
+  }
+  function text(){
+    var head='station\tblocks\tzoom\titems\tframes\tfps\tdraw ms mean\tdraw ms p95\tframe ms p95';
+    return [head].concat(results.map(function(r){return [r.station,r.blocks,r.zoom,r.items,r.frames,r.fps,r.drawMean,r.drawP95,r.frameP95].join('\t');})).join('\n')
+      +'\ncanvas '+canvas.width+'x'+canvas.height+' px, css '+W+'x'+H+', dpr '+dpr+'\n'+navigator.userAgent;
+  }
+  (function next(){
+    if(ci>=configs.length){
+      window.S4_RESULT=text(); console.log('S4_RESULT\n'+window.S4_RESULT); console.table(results);
+      hud.textContent='done\n'+window.S4_RESULT; return;
+    }
+    run(configs[ci++]).then(function(r){results.push(r);row(r);next();});
+  })();
+})();
+</script>
+</body>
+</html>
