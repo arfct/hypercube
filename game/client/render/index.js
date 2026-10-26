@@ -234,5 +234,6 @@ export function createView(canvas, labelLayer) {
     get skyFov() { return sky ? sky.fov : null; },
     project: (x, y, z) => rig.project(x, y, z, width, height),
     pickPlane: (px, py, level) => rig.pickPlane(px, py, width, height, level),
+    rayAt: (px, py) => rig.rayAt(px, py, width, height),
   };
 }

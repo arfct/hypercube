@@ -47,7 +47,7 @@
 <canvas id="site"></canvas>
 <div id="labels"></div>
 <pre id="status" class="console"></pre>
-<pre id="hint" class="console">TAP A CELL: LAY A FRAME. TAP A FRAME: TAKE IT BACK.
+<pre id="hint" class="console">TAP A CELL OR A FACE: LAY A FRAME. DRAG: A LINE OF THEM. DELETE IS ITS OWN TOOL.
 THE FIGURE WELDS FRAMES FROM THE POOL, ONE LOAD A TRIP.
 LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
 <div id="picker">
@@ -67,6 +67,7 @@ LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
   <button id="btnTilt" class="ib" aria-label="Tilt" title="Tilt (T)"><span class="ms">3d_rotation</span><span class="t">Tilt</span></button>
   <button id="btnRoof" class="ib" aria-label="Roof off" title="Roof off (R)"><span class="ms">roofing</span><span class="t">Roof off</span></button>
   <button id="btnUndo" class="ib" aria-label="Undo" title="Undo (Z)" disabled><span class="ms">undo</span><span class="t">Undo</span></button>
+  <button id="btnDelete" class="ib" aria-label="Delete" title="Delete tool (X): tap a piece to remove it, drag for a line" aria-pressed="false"><span class="ms">delete</span><span class="t">Delete</span></button>
   <button id="btnMore" class="ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
 </div>
 <div id="menu" role="menu" hidden>

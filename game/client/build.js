@@ -6,7 +6,7 @@ import { labelShortcuts } from "./keys.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
-const FIGURE_SPEED = 2, WELD_TIME = 0.4, FIGURE_RANGE = 10;
+const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10;
 const ANCHOR = { x: -2.5, y: N / 2 - 0.5 };
 const STORAGE_KEY = "exo.build";
 const SNAP = 1 / 3;
@@ -15,7 +15,7 @@ const canvas = document.getElementById("site");
 const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
 
-const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tilted: false };
+const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tilted: false, tool: "build" };
 let roofOff = false, dirty = true, hover = null;
 let state = load() || { pieces: [], pool: 20 };
 // Undo: snapshots of the state before each tap, refill and clear, UNDO_DEPTH deep.
@@ -107,7 +107,7 @@ function draw(now) {
   figureBody.group.position.set(figure.x + 0.5, figure.y + 0.5, figure.z);
   figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.visible = !!figure.carrying;
   layerOutline.show(pick.layer > 0); layerOutline.place(N / 2, N / 2, pick.layer, N / 2);
-  sub.show(!!hover); if (hover) sub.place(hover[0], hover[1], pick.layer);
+  sub.show(!!hover); if (hover) sub.place(hover[0], hover[1], hover[2]);
   view.render(now, { x: N / 2, y: N / 2, z: 0 });
   compass.forEach((l, i) => l.place(COMPASS_AT[i][0], COMPASS_AT[i][1], 0, "NESW"[i]));
   drawStatus();
@@ -122,6 +122,7 @@ function drawStatus() {
     `${pad("FRAMES")}: ${frames}`,
     `${pad("WELDED")}: ${welded}`,
     `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" ? "" : " " + pick.profile + " " + pick.dir}`,
+    `${pad("TOOL")}: ${pick.tool === "delete" ? "DELETE" : "BUILD"}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
     `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${pick.tilted ? " TILT" : ""}${roofOff ? "  ROOF OFF" : ""}`,
   ].join("\n");
@@ -129,34 +130,106 @@ function drawStatus() {
 
 // ---- input ----
 
-// The tapped point on the layer's plane, snapped to the 3 x 3 subgrid; v0 places whole cells, so
-// the cell is the floor of it.
+// Where a tap lands. The ray from the pixel walks the cells it passes (every piece fills its
+// whole cell, decision 10); the first occupied cell is the hit, and the cell before it is where
+// a new piece attaches, so building goes onto the face that was tapped. A ray that meets no
+// piece lands on the plane of the picked layer. Returns { hit, attach } as [x, y, z] or null.
+function cellsAlong(sx, sy) {
+  const r = view.rayAt(sx, sy);
+  const lo = [0, 0, 0], hi = [N, N, LAYERS], o = [r.ox, r.oy, r.oz], d = [r.dx, r.dy, r.dz];
+  let t0 = -Infinity, t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] >= hi[a]) return { hit: null, attach: null, prev: null }; continue; }
+    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
+    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
+  }
+  if (t1 < Math.max(t0, 0)) return { hit: null, attach: null };
+  let t = Math.max(t0, 0) + 1e-6, prev = null;
+  const cell = () => [0, 1, 2].map((a) => Math.floor(o[a] + d[a] * t));
+  for (let guard = 0; guard < 4 * (N + LAYERS) && t < t1; guard++) {
+    const c = cell();
+    if (c.every((v, a) => v >= lo[a] && v < hi[a])) {
+      if (at(c[0], c[1], c[2])) return { hit: c, attach: prev };
+      prev = c;
+    }
+    // Advance to the next cell boundary along the ray.
+    let tn = Infinity;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) continue;
+      const edge = d[a] > 0 ? Math.floor(o[a] + d[a] * t) + 1 : Math.ceil(o[a] + d[a] * t) - 1;
+      tn = Math.min(tn, (edge - o[a]) / d[a]);
+    }
+    t = tn + 1e-6;
+  }
+  return { hit: null, attach: null };
+}
 function cellAt(sx, sy, z) {
   const p = view.pickPlane(sx, sy, z);
   if (!p) return null;
   const x = Math.floor(p.x / SNAP) * SNAP, y = Math.floor(p.y / SNAP) * SNAP;
   if (x < 0 || y < 0 || x >= N || y >= N) return null;
-  return [Math.floor(x), Math.floor(y)];
+  return [Math.floor(x), Math.floor(y), z];
+}
+// The cell a tap acts on for the current tool: delete takes the piece under the pointer; build
+// takes the cell on the tapped face, or the picked layer's plane when nothing is under it.
+function targetCell(sx, sy) {
+  const { hit, attach } = cellsAlong(sx, sy);
+  if (pick.tool === "delete") return hit;
+  if (hit) return attach && attach[2] < LAYERS ? attach : null;
+  return cellAt(sx, sy, pick.layer);
+}
+function placeAt([x, y, z]) {
+  if (at(x, y, z)) return;
+  const dir = pick.kind === "cube" ? "" : pick.kind === "slope" ? pick.dir[0] : cornerDir(pick.dir);
+  state.pieces.push({ x, y, z, kind: pick.kind, dir, profile: pick.profile, color: pick.color, welded: false });
+  for (const p of state.pieces) delete p.waiting;
+}
+function deleteAt([x, y, z]) {
+  const existing = at(x, y, z); if (!existing) return;
+  state.pieces = state.pieces.filter((p) => p !== existing);
+  if (existing.welded) state.pool++;
+  if (figure.target === existing && figure.mode === "GOING") { figure.mode = "RETURN"; state.pool++; figure.carrying = 0; }
+}
+// The cells on a straight run from a to b at a's height: the longer axis steps one cell at a
+// time and the other follows, so a drag lays a line of pieces.
+function lineCells(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(Math.abs(dx), Math.abs(dy)), out = [];
+  for (let i = 0; i <= n; i++) out.push([a[0] + Math.round((dx * i) / n || 0), a[1] + Math.round((dy * i) / n || 0), a[2]]);
+  return out;
 }
 
-canvas.addEventListener("pointermove", (e) => { hover = cellAt(e.clientX, e.clientY, pick.layer); });
-canvas.addEventListener("pointerleave", () => { hover = null; });
-canvas.addEventListener("pointerdown", (e) => {
-  const z = pick.layer, cell = cellAt(e.clientX, e.clientY, z);
-  if (!cell) return;
-  const [x, y] = cell, existing = at(x, y, z);
-  remember();
-  if (existing) {
-    state.pieces = state.pieces.filter((p) => p !== existing);
-    if (existing.welded) state.pool++;
-    if (figure.target === existing && figure.mode === "GOING") { figure.mode = "RETURN"; state.pool++; figure.carrying = 0; }
-  } else {
-    const dir = pick.kind === "cube" ? "" : pick.kind === "slope" ? pick.dir[0] : cornerDir(pick.dir);
-    state.pieces.push({ x, y, z, kind: pick.kind, dir, profile: pick.profile, color: pick.color, welded: false });
-    for (const p of state.pieces) delete p.waiting;
-  }
+let drag = null;
+canvas.addEventListener("pointermove", (e) => {
+  hover = targetCell(e.clientX, e.clientY);
+  if (!drag) return;
+  const end = cellAt(e.clientX, e.clientY, drag.start[2]);
+  if (!end) return;
+  const key = end.join(","); if (key === drag.last) return; drag.last = key;
+  state.pieces = drag.base.slice(); // relay the line from the snapshot so a shorter drag removes what a longer one laid
+  for (const p of state.pieces) delete p.waiting;
+  for (const c of lineCells(drag.start, end)) (pick.tool === "delete" ? deleteAt : placeAt)(c);
   save();
 });
+canvas.addEventListener("pointerleave", () => { hover = null; });
+canvas.addEventListener("pointerdown", (e) => {
+  const cell = targetCell(e.clientX, e.clientY);
+  if (!cell) return;
+  remember();
+  (pick.tool === "delete" ? deleteAt : placeAt)(cell);
+  drag = { start: cell, base: state.pieces.slice(), last: cell.join(",") };
+  canvas.setPointerCapture(e.pointerId);
+  save();
+});
+const endDrag = () => { drag = null; };
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+
+function setTool(tool) {
+  pick.tool = tool;
+  document.getElementById("btnDelete").classList.toggle("on", tool === "delete");
+  canvas.style.cursor = tool === "delete" ? "not-allowed" : "";
+}
+document.getElementById("btnDelete").addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 
 // Corners take two low sides; the chosen compass point names the first and the next clockwise.
 function cornerDir(d) { return { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
@@ -195,6 +268,7 @@ addEventListener("keydown", (e) => {
   if (c === "Escape") setMenu(false);
   if (c === "KeyR") document.getElementById("btnRoof").click();
   if (c === "KeyZ") undo();
+  if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
   if (c === "KeyT") setTilt(!pick.tilted);
   if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
@@ -208,6 +282,6 @@ setCamera({ animate: false });
 requestAnimationFrame(draw);
 
 // For the test driver: screen position of a cell's centre on the current layer.
-window.__dbg = (x, y) => view.project(x + 0.5, y + 0.5, pick.layer);
+window.__dbg = (x, y, z = pick.layer) => view.project(x + 0.5, y + 0.5, z);
 window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view }; };
 window.__menu = (on) => { setMenu(!!on); return menuOpen; };

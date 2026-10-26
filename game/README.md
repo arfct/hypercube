@@ -34,6 +34,7 @@ One strip at the bottom holds the common buttons as Material Symbols Sharp icons
 | Show away log | `history` | map menu | L |
 | Open the surface builder | `architecture` | map menu | |
 | Roof off | `roofing` | builder strip | R |
+| Delete tool (tap or drag) | `delete` | builder strip | X |
 | Undo | `undo` | builder strip | Z |
 | Add 10 metal | `add` | builder menu | |
 | Clear the site | `delete` | builder menu | |
@@ -163,3 +164,7 @@ Verified on the deployed URL with two headless Chrome tabs and two Node sockets 
 ## Keys
 
 Shortcuts are physical key positions (`KeyboardEvent.code`), not characters, so WASD, Q and E sit in the same place on Dvorak and AZERTY as on QWERTY. The shortcut tags in the More menu read the layout's own letter for each position through `navigator.keyboard.getLayoutMap()` where the browser has it (Chromium), and show the QWERTY letter elsewhere.
+
+## Builder gestures
+
+Building attaches to the face that was tapped: the ray from the pointer walks the cells it crosses, the first occupied cell is the hit and the cell before it is where the new piece goes; a tap on nothing lands on the picked layer's plane. Click and drag lays a straight run of pieces from the first cell to the pointer at the first cell's height. Delete is its own tool (the `delete` button, X): a tap removes the piece under the pointer, a drag removes a run. The figure moves 4 cells a second.
