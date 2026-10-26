@@ -4,7 +4,7 @@
 
 - A sector is a star system generated from one seed by Landroid's `Universe.kt`: star class O to M, 1 to 10 planets, Keplerian orbits (page section 06).
 - No global map. A sector exists once the first ship enters it, so the server stores seeds and changes, never terrain (page section 04; decision log in [docs/decisions.md](../docs/decisions.md)).
-- Planets and stars are cubes. A planet's side comes from its radius; its top face is the large-grid build surface. A star is one cube in its class color (decision 6; page section 05, Bodies).
+- Planets and stars are cubes. A planet's side comes from its radius; each of its six faces is a large-grid build surface, with gravity toward the centre, so a planet has six surface layers (plan 18). A star is one cube in its class color (decision 6; page section 05, Bodies).
 - Richness and Habitability, 0 to 15 each, from exo*planets (page section 05).
 - The discovered-sector map is the union of everyone's flights, one per base (page section 03).
 
@@ -17,7 +17,7 @@
 
 ## Proposed
 
-1. The sector graph is generated from the world seed: each sector has a fixed set of neighbours, and a jump is an order (go to the jump point, then arrive at the neighbour's edge). Explored sectors are the subgraph anyone has entered. Nothing is stored for an unvisited neighbour but its seed.
+1. The sector graph is generated from the world seed: each sector has a fixed set of neighbours, and a jump is a warp, ordered at the sector map, available only to a ship with a warp drive (a part, plan 17) and from the sector's edge. Explored sectors are the subgraph anyone has entered. Nothing is stored for an unvisited neighbour but its seed.
 2. One in three planets holds one feature, chosen by the sector's seed from the Namer's tables. v0 has none; v1 adds the three the page names.
 3. Asteroids are a belt per sector, generated like planets but with no landing; the Extractor beam breaks ore off them.
 4. Yes, as a read-only outer zoom; see plan 11.

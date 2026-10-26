@@ -21,7 +21,16 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
 3. **Underside.** In space, the view can flip to look up at a grid from below: the foundation layer, thrusters, what is welded under. On a planet there is no underside. The flip is a fifth view, not a free camera.
 4. **Squares.** Orbits are drawn as rectangles on the ground plane, projected to parallelograms, with the body at a corner or along a side as the sim says. Belts are square rings. Ranges (Attractor, Turret, figure) are squares. The circle does not appear.
-5. **Zoom.** Three levels (section 06): cockpit, map, empire. Line width divides by scale so hairlines stay 1 px; what is drawn at each level is a per-level list, not a continuous LOD.
+5. **Layers.** The page's three zoom levels (section 06) become four layers, each a place a grid can be and a view the camera can show. Line width divides by scale so hairlines stay 1 px; what is drawn at each layer is a per-layer list, not a continuous LOD.
+
+   | Layer | Where a grid is | What the view shows | How you leave it |
+   |---|---|---|---|
+   | Surface | On one of a planet's six faces, at level 0, 1 or 4 (plan 19) | The face as an isometric grid: base, vehicles, the figure, loose ore | Launch (thruster tier 3) to orbit |
+   | Orbit | Above one face of a planet, in space | The planet cube from above the face, docked and orbiting grids, the station if it orbits here | Land on the face below; burn to the system layer |
+   | System | On the sector plane, between bodies | The star, its planets as cubes on square orbits, belts, every grid in the sector; for the selected ship, the range it can reach on its fuel and what a move costs | Enter a planet's orbit; warp from the sector's edge |
+   | Sector map | Nowhere; a map | The discovered sectors as a graph (FIG. 02); for the selected ship, which jumps it can make | Order a warp-capable ship to jump |
+
+   A planet has six faces and each is a surface layer of its own; the page's "top face" becomes "a face". Gravity is toward the planet's centre, so every face is down when you are on it. The empire layer (exo*planets) sits outside these four and reads the sector map.
 6. **Construction gesture.** Select a piece from a palette (shape, profile, material), then tap a cell face: the piece attaches there as a frame, oriented by the face tapped. A second tap on a placed frame selects it for move, rotate or grind. Tap-and-hold on a placed piece picks it as the current selection, so copying a shape is a tap, not a palette trip. No drag.
 7. **Pieces can be selected.** Selection is a cell, or a run of cells on one line, or a saved component. A selection can be mirrored (symmetry mode, section 07), copied as a component, or ground. Selection is drawn as a chartreuse dashed outline, the flag color, so it is the only thing in that color besides flags and stars.
 8. **Cursors are squares.** The map cursor, the build cursor and the figure's target are square outlines on the ground plane.
@@ -30,14 +39,14 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 1. Whether the four views are free to any player or shared per crew (a crewmate's screen turns with yours).
 2. Whether a quarter turn is animated. Section 07 says nothing animates.
-3. Whether the underside view is also available at the map zoom or only at cockpit zoom.
+3. Whether the underside view is also available at the system layer or only at surface and orbit.
 4. Whether rectangles for orbits keep Keplerian timing (speed varies along the sides) or run at constant speed.
 
 ## Proposed
 
 1. Per player. The world is the same; the camera is yours.
 2. A cut, not a tween. Nothing animates.
-3. Cockpit only. The map is a top view by definition.
+3. Surface and orbit only. System and sector map are top views by definition.
 4. Keplerian timing kept: the body runs the rectangle's perimeter at the speed `Universe.kt` gives it along the equivalent ellipse, so the sim is unchanged and only the drawn path is square.
 
 ## Depends on
@@ -50,5 +59,6 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 - FIG. 01 redrawn with rectangular orbits, a square belt, and the planet's square range ring, published beside the current one.
 - In the S4 renderer: the hero station in all four views and from below, the roof off in each, at 60 fps on the Fold8.
+- One ship taken through all four layers in order, surface to sector map and back, with a screenshot of each layer and the range and fuel readout at the system layer.
 - The editor: select, tap, attach; tap-and-hold to pick; a selection mirrored and saved as a component, with a screenshot of each state.
 - The page's Bodies card, AGENTS.md and `ring()` updated if the group takes the square orbits.

@@ -23,6 +23,7 @@ This plan does not cover how resources move (plan 13) or what they build (plan 0
 - Fabricated replaces the flat "Metal unlocks Tier 2 and 3" with a tech tree whose rungs are made things (plan 17). The three tiers on the page become the first three rungs.
 - Earned and traded replace "Cash or trade" with no cash: every exchange is goods for goods or goods for a job done. There is no credit balance anywhere in the game. That is the simplification that pays for two new classes.
 - Lab and artifacts stay cut. An exotic is a resource with a use, not a curio.
+- Fuel comes back from the cut list as a mined-then-refined resource (plan 04, proposal 5), so range at the system layer and warp have a cost.
 
 ## Settled
 
