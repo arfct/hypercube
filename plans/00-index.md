@@ -1,0 +1,94 @@
+# Plans
+
+One plan per subject. A plan is a repo document that settles a question or lays out the work for one area of the game, written for someone who was not in the conversation. Status (what is done, who is doing it) lives in GitHub issues, not here. Numbers are grouped by tens; a group's first plan is the one the rest of the group depends on.
+
+## 0x Foundations
+
+| # | Plan | What it settles |
+|---|---|---|
+| 01 | [Tech spikes](01-tech-spikes.md) | The fixed stack points (Durable Objects via PartyServer, Landroid's rules ported, the page's renderer) and eight spikes with exit tests. |
+| 02 | [Rendering layer](02-rendering-layer.md) | How one game is drawn on iOS, Android, desktop and web; TypeScript + Canvas first, Kotlin Multiplatform as fallback. |
+| 03 | [Server and state](03-server-and-state.md) | One Durable Object per world, alive only while someone is connected, fast-forward on wake; event log plus snapshot; identity. |
+
+## 1x World and play
+
+| # | Plan | What it settles |
+|---|---|---|
+| 10 | [Sectors and bodies](10-sectors-and-bodies.md) | Generation from a seed; planets and moons as corner-standing cubes with six faces and square rings; the sector graph and warp. |
+| 11 | [Lore](11-lore.md) | Where names come from: real astronomy and Landroid's catalog as the spine; open settings as style only; a public-domain fiction list. |
+| 12 | [Movement](12-movement.md) | A 2D plane with levels 0, 1, 4, orbit, system and warp set by thruster tiers T1 to T6; mass sets mobility; collide with fixed grids, pass through moving ones. |
+| 13 | [Flight and the two clocks](13-flight-and-clocks.md) | Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range. |
+| 14 | [The player is a builder](14-player-builder.md) | Bolo's builder transposed: the ship is the player; a jetpack figure goes out to build, fetch and repair; light movement without a ship. |
+| 15 | [Session and the away log](15-session-and-away-log.md) | Drop in and out, orders that outlast a session, the generated log, the spectator view. |
+
+## 2x Building and the look
+
+| # | Plan | What it settles |
+|---|---|---|
+| 20 | [Style and rendering](20-style-and-rendering.md) | Four compass views, roof off, underside in space, squares everywhere, four layers (surface, orbit, system, sector map), select-then-tap construction. |
+| 21 | [Blocks and building](21-blocks-and-building.md) | Pieces and profiles, the 3 × 3 × 3 subgrid and thirds, the two grids, three layers, frame and weld, the editor, components. |
+| 22 | [Ships](22-ships.md) | The six ship blocks, cargo, one ship per player, death and the wreck, vehicles. |
+| 23 | [Bases and membership](23-bases-and-membership.md) | Station and planet bases, Bays, Power budget, many-to-many membership with one home. |
+
+## 3x Economy
+
+| # | Plan | What it settles |
+|---|---|---|
+| 30 | [Resources](30-resources.md) | Four classes: mined, fabricated, earned, traded. No cash. Fuel returns. |
+| 31 | [Mining](31-mining.md) | The ore chain and the Attractor; ore kinds; Miners and drones on the day clock, hand mining at session speed. |
+| 32 | [Storage and logistics](32-storage-and-logistics.md) | Bases and ships are grids; resources pool within a grid; between grids something travels; docking joins pools. |
+| 33 | [Trading](33-trading.md) | Goods for goods at fixed NPC rates; exotics only from trade and quests; drones run routes. |
+| 34 | [Quests](34-quests.md) | Generated carry jobs, hand-culled strings from a model-generated library, standing per crew. |
+| 35 | [Tech progression](35-tech-progression.md) | Materials with quality, parts in block slots, blueprints as flags; the tree itself is plan 36, unwritten. |
+
+## 4x Conflict
+
+| # | Plan | What it settles |
+|---|---|---|
+| 40 | [Threat](40-threat.md) | Environmental threat, Turrets, where damage lands, what the away log reports. |
+
+## 9x Meta
+
+| # | Plan | What it settles |
+|---|---|---|
+| 90 | [Gaps](90-gaps.md) | What has no plan yet, and which gaps block which exit tests. |
+
+## Decisions the plans leave to the group
+
+Each plan is written as if the proposal is taken; these are the ones that change the page or an earlier decision.
+
+| Decision | Where | What changes if taken |
+|---|---|---|
+| Reopen three cut-list items: more than one ore, cash or trade (as goods for goods, no cash), fuel | 30, 13 | Page section 09; section 05 rewritten in four cards. |
+| Six build faces per planet, not one | 10, 20 | Decision 6; the page's Bodies card. |
+| Square orbits, rings and ranges | 20 | The page's "one cue that says isometric"; `ring()` in `index.html`; AGENTS.md. |
+| The figure welds; the beam only mines | 14 | The page's Extractor beam card; the decisions list. |
+| Warp is thruster tier T6 | 12 | Nothing on the page; plans 10 and 35 already follow. |
+| Vehicles are in | 12, 22 | Nothing on the page; reverses an earlier proposal. |
+| A name for the fabricated class ("Parts" is the placeholder) | 30 | Plans 33 to 35. |
+
+## Figures
+
+Diagrams live in `plans/img/` as SVG in the page's style and are generated by `plans/img/build.mjs` (`node plans/img/build.mjs`). Each is referenced from its plan; a change to a rule changes the script, not the image.
+
+## How a plan is written
+
+Each game-area plan (10 to 40) has the same sections, so the set can be read across:
+
+1. **Settled.** What the page and [docs/decisions.md](../docs/decisions.md) already fix, with links. A plan does not reopen these without naming the input that changed.
+2. **Open.** The questions the plan has to answer, numbered. The page's own open questions (section 10) are cited by their number there.
+3. **Proposed.** A default for each open question, labeled as a proposal until the group decides.
+4. **Depends on.** Other plans whose answers this one needs.
+5. **Exit test.** What has to be runnable or written for the area to count as defined. Every plan ends in something that can be played or diffed, not a document alone.
+
+The foundation plans (01 to 03) are decision records: options argued as their advocates would, a decision where one is made, and what would reopen it. A plan that is reframed is rewritten in place with a dated line under its title saying what changed; git keeps the old draft.
+
+## Reading order
+
+01, 02, 03 first; every other exit test needs a sim and a renderer. Then 10, 12, 13 and 20, which are the v0 toy (page section 08). Then 21 to 23 and 14, 15 for v0.5. The 3x economy and 40 are v1 and after.
+
+## Rules that apply to every plan
+
+- Names appear only as document authors ([AGENTS.md](../AGENTS.md)).
+- Anything added to the design pays by removing or simplifying something else (the page, section 05).
+- A platform, cost or legal fact that has not been measured or read in full is marked unverified.
