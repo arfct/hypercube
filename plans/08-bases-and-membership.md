@@ -22,7 +22,7 @@
 ## Proposed
 
 1. The world starts with a bare hub at the home sector: one large-grid cube with a flag and nothing else. The first session is welding Bays onto it. The flag marks home.
-2. A base is a connected large grid. Pile, Power and membership are properties of the grid. Cutting a grid in two makes two bases, each with the Storage and Bays on its side.
+2. A base is a connected large grid. Pile, Power and membership are properties of the grid. Cutting a grid in two makes two bases, each with the Storage and Bays on its side. How resources move within and between grids is plan 13.
 3. Two bases, two piles. Hauling between them is an order (haul). That is what the Landing Pad and the haul order are for.
 4. You join a base by welding onto it; the first weld adds you to its crew and log. Leaving is deleting your Bay. Home is a setting with a default of the first base you welded.
 5. The station does not move in v0.5. Orbit is a v1 question with its own cost (every module's position changes every tick).
