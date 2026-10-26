@@ -28,14 +28,14 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 ## Open
 
-1. Who writes the strings for a world, and whether the Namer can generate them from templates.
+1. How the quest library is built: who writes strings, how many, and how generated jobs get their text.
 2. Whether quests are per player or per crew. Standing is proposed per crew; a quest in progress belongs to the ship running it.
 3. Whether a dropped quest returns its cargo.
 4. Whether NPC bases are generated per sector from the seed or placed by the world's author.
 
 ## Proposed
 
-1. Templates filled by the Namer for generated jobs; hand-written strings in a JSON file per world, two in v1, written by whoever sets up the world.
+1. A library of quests generated with a model and culled by hand. A style guide (the catalog voice; what a good quest is: one ask, one place, one payment, one twist at most) and a schema (offerer, requirement, steps, reward, flags set and checked) go in `quests/`; a model generates candidates in bulk against both; a person keeps the good ones. Generated carry jobs fill their text from the same library's templates through the Namer. A world draws its strings from the library by seed. v1 target: 40 library quests, 4 strings of 3 to 5 each.
 2. Per crew for standing and flags; per ship for the job in hand.
 3. No. The cargo stays with the ship; the offerer's standing drops.
 4. Per sector from the seed, one NPC base in one sector out of three, so a world has them without authoring.
@@ -51,4 +51,5 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 - In the S2 world: a generated carry job at an NPC base, taken by giving a ship the order, completed, paid in parts into the station's pool, standing up by one; the same job missed on deadline, standing down.
 - A two-quest string whose second quest appears only after the first's flag is set.
+- `quests/style.md`, `quests/schema.json` and a first culled library of 40 committed, each entry with the model run and the cull noted.
 - A drone completing a non-rush carry job on the day clock while nobody is online, in the away log.
