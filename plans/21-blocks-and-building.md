@@ -30,14 +30,14 @@
 3. Cost is per cell: one ore per small-grid cell, one Metal per large-grid cell, whatever the piece's shape. Shape is free so the editor is a place to draw, not to optimise.
 4. One tool, two places. The Workshop is building on a bench with the ship's grid; a base is building in the world. Same placement, same frames, same weld.
 5. A component is a JSON block list with a content hash; the server stores it by hash and the URL is the hash. Two crews who draw the same nacelle get the same URL.
-6. Settled by plan 18: four compass views as a camera control, a cut between them, not an editor feature.
+6. Settled by plan 20: four compass views as a camera control, a cut between them, not an editor feature.
 7. The three named and no more. A ⅓ floor and a ⅔ ramp are the Block Builder's stretch along one axis applied to height; the renderer draws them with the existing `box` and `slope` pieces at fractional height, on both grids.
 
 ## Depends on
 
 - Plan 02 for the renderer the editor draws with.
-- Plan 11 for where components live.
-- Plan 07 for the six ship blocks' shapes.
+- Plan 03 for where components live.
+- Plan 22 for the six ship blocks' shapes.
 
 ## Exit test
 

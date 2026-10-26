@@ -1,18 +1,18 @@
 # Mining
 
-Absorbed the first version of plan 05 (the ore chain and the Attractor) on 2026-10-25; its open questions and proposals are kept below under "The Tier 1 chain".
+Absorbed the first version of plan 30 (the ore chain and the Attractor) on 2026-10-25; its open questions and proposals are kept below under "The Tier 1 chain".
 
 ## Summary
 
-Minerals and metals are mined from bodies, asteroids and wrecks, in three ways that run on two clocks: by hand, where a player's ship or figure mines and hauls at session speed; by Miners, fixed machines on a body that produce slowly over days; and by drones, built grids with no pilot that mine and haul slowly on the same day-scale clock. A player mines faster than any machine, and upgrades machines and drones through the tech tree (plan 17). Drones also haul and trade under the same clock and restrictions.
+Minerals and metals are mined from bodies, asteroids and wrecks, in three ways that run on two clocks: by hand, where a player's ship or figure mines and hauls at session speed; by Miners, fixed machines on a body that produce slowly over days; and by drones, built grids with no pilot that mine and haul slowly on the same day-scale clock. A player mines faster than any machine, and upgrades machines and drones through the tech tree (plan 35). Drones also haul and trade under the same clock and restrictions.
 
-This plan does not cover what the mined resources become (plan 17) or how they pool once on a grid (plan 13).
+This plan does not cover what the mined resources become (plan 35) or how they pool once on a grid (plan 32).
 
 ## The Tier 1 chain
 
 What the page settles (section 05): an Extractor spills ore at the body's Richness per hour; a ship scoops it with Cargo; a Refiner makes Metal; the first Refiner is built from ore scooped by hand. The Extractor beam breaks ore off asteroids. Power is not stockpiled. In this plan the Extractor is the Tier 1 Miner and the chain is unchanged; what is added is kinds of ore, slow machines, and drones.
 
-Carried forward from plan 05, still open:
+Carried forward from plan 30, still open:
 
 - Page question 02, whether loose ore drifts. Proposed: it drifts outward slowly and is lost past a radius, so uncollected ore is a real loss and "nobody has scooped it yet" is a warning.
 - The Attractor. The page's card is unreviewed and the demo at [demos/resources.html](../demos/resources.html) does something else ([demos/README.md](../demos/README.md)). Proposed: a field that pulls loose ore in its radius along the surface into the nearest Storage on its grid, drawn as sliding, never thrown.
@@ -21,18 +21,18 @@ Carried forward from plan 05, still open:
 
 ## The model
 
-1. **Kinds.** A body's Richness becomes a short list of what it holds and how much of each: a sector's seed names which of the ore kinds it has, in Landroid's catalog style. Three kinds in v1 (plan 05, proposal 2), each refining to one metal. Asteroid belts hold one kind; wrecks hold refined metal and parts.
-2. **By hand.** A piloted or ordered ship with an Extractor beam mines an asteroid at session speed; the figure fetches from a wreck one load a trip (plan 12). Hand mining is the fastest rate in the game and the one that needs a person present.
-3. **Miners.** The Extractor is the Tier 1 Miner. Higher rungs on the tree add Miners that take a Power feed and produce more, or produce a kind the Extractor cannot. A Miner runs on the day clock: its output is rate × elapsed time, computed on wake (plan 11), so a Miner left for three days has three days of ore beside it or in its grid's Storage.
-4. **Drones.** A drone is a small grid with a drone core instead of a cockpit, built in the Workshop like a ship. It runs orders (mine here, haul there, trade this for that) on the day clock, at a rate set by the parts in it (plan 17): its core sets what orders it can take, its cargo its load, its beam its mining rate. A drone needs no one online; its trips are fast-forwarded on wake like a Miner's output. A drone cannot be piloted and cannot fight.
+1. **Kinds.** A body's Richness becomes a short list of what it holds and how much of each: a sector's seed names which of the ore kinds it has, in Landroid's catalog style. Three kinds in v1 (plan 30, proposal 2), each refining to one metal. Asteroid belts hold one kind; wrecks hold refined metal and parts.
+2. **By hand.** A piloted or ordered ship with an Extractor beam mines an asteroid at session speed; the figure fetches from a wreck one load a trip (plan 14). Hand mining is the fastest rate in the game and the one that needs a person present.
+3. **Miners.** The Extractor is the Tier 1 Miner. Higher rungs on the tree add Miners that take a Power feed and produce more, or produce a kind the Extractor cannot. A Miner runs on the day clock: its output is rate × elapsed time, computed on wake (plan 03), so a Miner left for three days has three days of ore beside it or in its grid's Storage.
+4. **Drones.** A drone is a small grid with a drone core instead of a cockpit, built in the Workshop like a ship. It runs orders (mine here, haul there, trade this for that) on the day clock, at a rate set by the parts in it (plan 35): its core sets what orders it can take, its cargo its load, its beam its mining rate. A drone needs no one online; its trips are fast-forwarded on wake like a Miner's output. A drone cannot be piloted and cannot fight.
 5. **Two clocks, one rule.** Anything with a person at it runs at session speed; anything without runs at the day clock. The day clock is slow enough that a crew that mines by hand for an hour out-produces a drone's day, and fast enough that a crew offline for a week comes back to something. The ratio is a constant to be tuned (proposed: hand mining 20× a Tier 1 drone).
-6. **Upgrades.** Miners and drones get faster by the parts put into them (plan 17), not by levels. A player gets faster by a better beam on the ship, the same way.
+6. **Upgrades.** Miners and drones get faster by the parts put into them (plan 35), not by levels. A player gets faster by a better beam on the ship, the same way.
 
 ## Open
 
 1. How a drone is drawn and controlled at the map: as a ship with its own orders, or as a line on the Miner it serves.
 2. Whether drones are a Tier 2 or Tier 3 thing on the tree.
-3. Whether a drone can be lost to threat (plan 09), and whether that is the main reason to keep Turrets.
+3. Whether a drone can be lost to threat (plan 40), and whether that is the main reason to keep Turrets.
 4. The hand-to-drone rate ratio.
 5. Whether the three ore kinds are fixed across worlds or named per world seed.
 
@@ -46,9 +46,9 @@ Carried forward from plan 05, still open:
 
 ## Depends on
 
-- Plan 17 for the parts that set Miner and drone rates.
-- Plan 11 for fast-forward of day-clock machines.
-- Plan 12 for hand fetching; plan 13 for where mined ore goes.
+- Plan 35 for the parts that set Miner and drone rates.
+- Plan 03 for fast-forward of day-clock machines.
+- Plan 14 for hand fetching; plan 32 for where mined ore goes.
 
 ## Exit test
 

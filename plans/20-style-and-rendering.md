@@ -11,13 +11,13 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 - 2:1 dimetric projection over a flat sim: screen position is (x − y, (x + y)/2 − z) (page section 07; AGENTS.md).
 - Painter's-order occlusion, faces filled with the three background shades, 1 px creases, 2 px silhouettes, glow as a second faint stroke, nothing animates (section 07).
 - Landroid's palette and type, the catalog-format console, flicker on load (AGENTS.md).
-- Pieces: cube, slope, corner, inner corner, each straight, convex or concave (decision 11); thirds on both grids (plan 06).
+- Pieces: cube, slope, corner, inner corner, each straight, convex or concave (decision 11); thirds on both grids (plan 21).
 - Planets and stars are cubes (decision 6).
 - The view pops the roof off to look inside (section 07, Layer 3).
 
 ## The model
 
-1. **Four views.** The camera looks from N, E, S or W, a quarter turn at a time. Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 06 deferred, is settled as a view control, not an editor feature. The default view is the page's.
+1. **Four views.** The camera looks from N, E, S or W, a quarter turn at a time. Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
 3. **Underside.** In space, the view can flip to look up at a grid from below: the foundation layer, thrusters, what is welded under. On a planet there is no underside. The flip is a fifth view, not a free camera.
 4. **Squares.** Orbits are drawn as rectangles on the ground plane, projected to parallelograms, with the body at a corner or along a side as the sim says. Belts are square rings. Ranges (Attractor, Turret, figure) are squares. The circle does not appear.
@@ -26,7 +26,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
    | Layer | Where a grid is | What the view shows | How you leave it |
    |---|---|---|---|
-   | Surface | On one of a planet's six faces, at level 0, 1 or 4 (plan 19) | The face as an isometric grid: base, vehicles, the figure, loose ore | Launch (thruster tier 3) to orbit |
+   | Surface | On one of a planet's six faces, at level 0, 1 or 4 (plan 12) | The face as an isometric grid: base, vehicles, the figure, loose ore | Launch (thruster tier 3) to orbit |
    | Orbit | Above one face of a planet, in space | The planet cube from above the face, docked and orbiting grids, the station if it orbits here | Land on the face below; burn to the system layer |
    | System | On the sector plane, between bodies | The star, its planets as cubes on square orbits, belts, every grid in the sector; for the selected ship, the range it can reach on its fuel and what a move costs | Enter a planet's orbit; warp from the sector's edge |
    | Sector map | Nowhere; a map | The discovered sectors as a graph (FIG. 02); for the selected ship, which jumps it can make | Order a warp-capable ship to jump |
@@ -53,8 +53,8 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 ## Depends on
 
 - Plan 02 for the renderer and spike S4 for its frame rate.
-- Plan 06 for pieces, frames and components.
-- Plan 03 for orbits in the sim.
+- Plan 21 for pieces, frames and components.
+- Plan 10 for orbits in the sim.
 
 ## Exit test
 

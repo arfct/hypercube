@@ -4,7 +4,7 @@
 
 A quest is a job offered by someone in the world (an NPC base, a signal on a planet, a crewmate's standing order) that pays in goods, parts, blueprints or standing, never in cash. The model is Escape Velocity's mission layer, cut to what a drop-in co-op server needs: generated jobs that are always available, a few hand-written strings gated by what a crew has done, and a record per crew of who they have helped. Many quests are trading quests: carry this there, bring that back.
 
-This plan does not cover trading as an exchange (plan 16) or threats as a quest target (plan 09).
+This plan does not cover trading as an exchange (plan 33) or threats as a quest target (plan 40).
 
 ## How Escape Velocity did it
 
@@ -19,11 +19,11 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 ## The model
 
-1. **Offerers.** NPC bases in a sector (ruins, signals, nests from plan 03's planet features become inhabited places that want things), plus the crew's own home base, which can post standing jobs for its members ("bring 40 ore to the station").
-2. **Generated jobs.** Always available at any NPC base: carry goods to another base in a known sector; fetch goods from a body; rush variants with a deadline in sim time. Pay is goods or parts from the offerer's stock, sized by distance and load. These are the trading quests, and a drone can run the non-rush ones (plan 14).
-3. **Strings.** A small number of hand-written chains per world, gated by flags set when a quest completes, in EV's manner. Pay includes blueprints (plan 17) and exotics (plan 16). v1 ships with two strings.
+1. **Offerers.** NPC bases in a sector (ruins, signals, nests from plan 10's planet features become inhabited places that want things), plus the crew's own home base, which can post standing jobs for its members ("bring 40 ore to the station").
+2. **Generated jobs.** Always available at any NPC base: carry goods to another base in a known sector; fetch goods from a body; rush variants with a deadline in sim time. Pay is goods or parts from the offerer's stock, sized by distance and load. These are the trading quests, and a drone can run the non-rush ones (plan 31).
+3. **Strings.** A small number of hand-written chains per world, gated by flags set when a quest completes, in EV's manner. Pay includes blueprints (plan 35) and exotics (plan 33). v1 ships with two strings.
 4. **Standing.** Each NPC base keeps a count per crew, up when a job completes, down when one is dropped or a deadline missed. Standing gates strings and the exotics a base will trade. Standing is per crew, shared by the crew, because the base is shared.
-5. **No cash.** A quest's reward is a thing that goes into the crew's pool (plan 13) or a flag. This is what replaces "Cash or trade" on the cut list.
+5. **No cash.** A quest's reward is a thing that goes into the crew's pool (plan 32) or a flag. This is what replaces "Cash or trade" on the cut list.
 6. **Where quests appear.** At the map, as marks on known bases; in the away log, as offers and results; never as a list screen. A quest is accepted by giving a ship or drone the order.
 
 ## Open
@@ -42,10 +42,10 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 ## Depends on
 
-- Plan 03 for planet features and NPC bases.
-- Plan 16 for exotics as rewards.
-- Plan 17 for blueprints as rewards.
-- Plan 14 for drones running jobs.
+- Plan 10 for planet features and NPC bases.
+- Plan 33 for exotics as rewards.
+- Plan 35 for blueprints as rewards.
+- Plan 31 for drones running jobs.
 
 ## Exit test
 

@@ -4,7 +4,7 @@
 
 The player's body in the world is their ship. A small figure leaves it to build, repair or fetch, and comes back; while it is out, it is a cursor with a travel time, not a character. Without a ship, at a Workshop or a bench, the figure can move on its own over a short range, so a crew can build its first vehicle; the player still taps to build, and the figure zips to and fro bringing nearby resources to the frame. This is Bolo's builder (the LGM, "little green man") transposed from a tank to a ship, with a jetpack in place of legs. It answers page question 03 (nobody walks the passageways: the figure works outside the hull) and changes one proposal in the decisions list: the welder is the figure, not the ship's beam.
 
-This plan does not cover the ship itself (plan 07) or what can be built (plan 06).
+This plan does not cover the ship itself (plan 22) or what can be built (plan 21).
 
 ## How Bolo did it
 
@@ -20,8 +20,8 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 
 ## Settled
 
-- Every player owns a ship, flown by the Autopilot or by hand (page section 03; plan 07).
-- The interior is where systems sit and damage lands; nobody walks it (plan 07, proposal 3, now by this plan).
+- Every player owns a ship, flown by the Autopilot or by hand (page section 03; plan 22).
+- The interior is where systems sit and damage lands; nobody walks it (plan 22, proposal 3, now by this plan).
 - A ship is a small factory: with ore in its cargo it lays frames and welds Tier 1 structures (section 03).
 - Cargo scoops ore by flying through it (section 05).
 
@@ -30,7 +30,7 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 1. **The ship is the player.** Camera, orders, hull, cargo, death: all the ship's. There is no second body with its own hit points on the map screen.
 2. **The figure is an order.** Build, weld, grind, repair, fetch: each is a click (or an order from the map) that sends the figure out on a jetpack from the ship to the target, does the work, and returns. One figure, one job at a time, Bolo's three states plus `WORKING`.
 3. **Range and travel.** The figure flies in a straight line at a fixed speed; the order is refused past a radius from its anchor. The anchor is the ship when the player has one, and the figure's own position when they do not. The ship stays where it is, so building far away means moving the ship first. Travel time is the cost of building at a distance, as in Bolo, and the reason to park well.
-4. **Resources are fetched when the frame is off the grid.** A frame on a grid is paid from that grid's pool with no trip (plan 13). A frame on no grid, or on a different grid from the resources, is paid by the figure carrying loads from the nearest source in range, one load per trip: the ship's cargo, a Storage, loose ore on the ground. The frame finishes when enough loads have arrived. The player taps once; the trips are the figure's.
+4. **Resources are fetched when the frame is off the grid.** A frame on a grid is paid from that grid's pool with no trip (plan 32). A frame on no grid, or on a different grid from the resources, is paid by the figure carrying loads from the nearest source in range, one load per trip: the ship's cargo, a Storage, loose ore on the ground. The frame finishes when enough loads have arrived. The player taps once; the trips are the figure's.
 5. **Fetching.** The figure brings back one thing at a time: a dropped component, a piece of a wreck, an item on a planet's face. Bulk ore is scooped by the ship, not the figure. This keeps the Cargo block meaningful and makes "pick up" a short trip.
 6. **Loss.** The figure can be hit by the same threat that hits hulls. A lost figure means no building until a new one is issued at the home Bay or by a Workshop, after a delay. It respawns at the ship's position, as Bolo's man does. The ship dying cancels the figure's orders; if the ship dies while the figure is returning, it waits for the loaner.
 7. **Seen by everyone.** The figure is drawn for every player, so a crewmate can see what is being built and where. The away log reports what a figure did ("welded Solar Wing #2 to the hub" is the figure's line).
@@ -55,10 +55,10 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 
 ## Depends on
 
-- Plan 06 for frames, welding and grinding.
-- Plan 07 for the ship's cargo and death.
-- Plan 09 for what can hit the figure.
-- Plan 04 for how a figure's trip plays under the two clocks.
+- Plan 21 for frames, welding and grinding.
+- Plan 22 for the ship's cargo and death.
+- Plan 40 for what can hit the figure.
+- Plan 13 for how a figure's trip plays under the two clocks.
 
 ## Exit test
 

@@ -28,9 +28,9 @@
 
 ## Depends on
 
-- Plan 14 for loose ore.
-- Plan 07 for the Gun and damage to rooms.
-- Plan 10 for the log lines.
+- Plan 31 for loose ore.
+- Plan 22 for the Gun and damage to rooms.
+- Plan 15 for the log lines.
 
 ## Exit test
 

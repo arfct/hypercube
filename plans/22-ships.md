@@ -22,16 +22,16 @@
 
 1. Wreck and loaner. The loaner is a fixed component (cockpit, one Thruster, one Cargo) that the Autopilot flies from the home bay to the wreck; the salvage run is grinding the wreck back into cargo. Respawn minus cargo is the fallback if wrecks pile up in play.
 2. One ship. A second ship is a base module (a Turret, an Attractor) or a crewmate.
-3. Nobody walks. The interior exists for systems and damage. The figure that leaves the ship to build works outside the hull; see [12-player-builder.md](12-player-builder.md).
+3. Nobody walks. The interior exists for systems and damage. The figure that leaves the ship to build works outside the hull; see [14-player-builder.md](14-player-builder.md).
 4. Cargo holds 10 ore per block; the beam breaks 1 ore a second; the Scanner reads any body in the sector from anywhere in it.
 5. A fixed starter component, the ship in FIG. 03 (12 cells, three layers), so every crew starts from the same drawing and the first act is refitting it.
-6. Reversed by plan 19: a vehicle is a grid on a planet's face with wheels or hover or flight thrusters, carrying more and reaching less than a ship.
+6. Reversed by plan 12: a vehicle is a grid on a planet's face with wheels or hover or flight thrusters, carrying more and reaching less than a ship.
 
 ## Depends on
 
-- Plan 06 for the grid and the editor.
-- Plan 04 for flight and orders.
-- Plan 09 for damage.
+- Plan 21 for the grid and the editor.
+- Plan 13 for flight and orders.
+- Plan 40 for damage.
 
 ## Exit test
 

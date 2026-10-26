@@ -14,8 +14,8 @@ This plan does not choose the rendering technology; [02-rendering-layer.md](02-r
 | Cloudflare, PartyKit-style rooms | This plan's brief | PartyKit's managed platform shut down on 2026-10-23; deploys stopped 2026-10-16. Its successor is **PartyServer** (`npm install partyserver`), the same room model (`onConnect`, `onMessage`, broadcast, hibernation) running as a Worker with Durable Objects in the group's own Cloudflare account, deployed with `wrangler`. The `partysocket` client talks to it. Source: [PartyKit migration guide](https://docs.partykit.io/guides/migrate-to-partyserver/). |
 | iOS, Android, desktop | This plan's brief | Open; plan 02. |
 | Landroid's physics, generation, names, autopilot | Page, section 06 | Settled as the engine. The Kotlin is 14 files, 2,695 lines (`Physics.kt` 173, `Universe.kt` 520, `Autopilot.kt` 165, `Namer.kt` 126), per [sources/exo-space-research.md](../sources/exo-space-research.md) §5.3. |
-| One JSON state format shared with exo*planets | Page, section 02 | Open; plan 11. |
-| Sector = seed + list of changes, never terrain | Page, section 04 | Settled; the format is plan 11. |
+| One JSON state format shared with exo*planets | Page, section 02 | Open; plan 03. |
+| Sector = seed + list of changes, never terrain | Page, section 04 | Settled; the format is plan 03. |
 
 ## What Durable Objects cost and allow
 
@@ -27,7 +27,7 @@ Figures from the [pricing](https://developers.cloudflare.com/durable-objects/pla
 - Arithmetic on those figures: one object awake for 24 hours is 86,400 s × 0.128 GB = 11,059 GB-s, under the free plan's 13,000 a day. A month of 30 days is 331,776 GB-s, under the paid plan's 400,000. One always-awake world fits either plan; a second does not fit the free one.
 - CPU per request: 30 s by default. A tick loop runs in alarms or in message handlers, not in an open loop. Storage: 10 GB per object.
 
-The world is alive only while someone is connected and fast-forwards on wake; that is settled for this plan. The page says "the world ticks when nobody is on" (section 10, question 01) and the away log reports what happened while you were gone. Both hold if fast-forward is deterministic: the same orders over the same elapsed time give the same log. Spike S2 measures what fast-forward costs and whether an analytic one (plan 11, proposal 3) matches a ticked one.
+The world is alive only while someone is connected and fast-forwards on wake; that is settled for this plan. The page says "the world ticks when nobody is on" (section 10, question 01) and the away log reports what happened while you were gone. Both hold if fast-forward is deterministic: the same orders over the same elapsed time give the same log. Spike S2 measures what fast-forward costs and whether an analytic one (plan 03, proposal 3) matches a ticked one.
 
 ## The spikes
 
@@ -41,7 +41,7 @@ Each spike is a throwaway in `spikes/<id>/` with its own README stating the ques
 | S4 | Does the line renderer hold 60 fps on a phone? | The page's `Iso()` renderer drawing a sector: a station of 500 blocks, a planet cube, two ships, orbits, at the three zoom levels. | Frame-time table at each zoom on a Galaxy Z Fold8, an iPhone, a desktop browser, in the shell from plan 02. Any zoom under 60 fps names the cause. |
 | S5 | What is a sector on disk? | The JSON state format: seed, change list, snapshot. Write a session of building and flying, reload from the log, reload from the snapshot. | A JSON schema in the repo. A replay test: log replay and snapshot load produce identical state. The size of one hour of two players' play, in bytes. |
 | S6 | Does one bundle ship to all five targets? | The S4 renderer and a flight stick in the shells plan 02 names. | Installs and runs on a Fold8 over adb, an iPhone simulator, a Mac build, and the web. Touch flight works on both phones. |
-| S7 | Who is who on a group server? | A decision record, not code: a shared link with a per-player name and a device-bound key, against accounts. | The record, with the choice. Plan 11 depends on it. |
+| S7 | Who is who on a group server? | A decision record, not code: a shared link with a per-player name and a device-bound key, against accounts. | The record, with the choice. Plan 03 depends on it. |
 | S8 | How much latency can piloting hide? | Client prediction of the piloted ship with server reconciliation, at 0, 100 and 250 ms of added round trip. | A video of each, and the correction distance per second at each latency. The number at which piloting stops feeling direct. |
 
 ## Order and dependencies
@@ -52,7 +52,7 @@ S1 sim port ──┬── S2 world cost ── S5 state format ── S7 ident
               └── S4 renderer ──── S6 shells
 ```
 
-S1 first; nothing else runs without the sim. S2, S3 and S4 can run at once. S3 and S8 together answer page question 01 and settle plan 04. S2 and S5 settle plan 11. S4 and S6 settle plan 02.
+S1 first; nothing else runs without the sim. S2, S3 and S4 can run at once. S3 and S8 together answer page question 01 and settle plan 13. S2 and S5 settle plan 03. S4 and S6 settle plan 02.
 
 ## Steelman for skipping the spikes
 
@@ -68,4 +68,4 @@ The Durable Object figures are from documentation, not measurement. The PartySer
 - Cloudflare changing hibernation rules for WebSockets or alarm pricing.
 - The group wanting more than one world per account on the free plan.
 
-The spikes decide the architecture; until S1 through S4 have numbers, nothing in plans 03 to 11 is built for real.
+The spikes decide the architecture; until S1 through S4 have numbers, nothing in plans 10 to 40 is built for real.

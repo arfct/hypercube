@@ -4,7 +4,7 @@
 
 Trading is how a crew gets exotics, the resources it cannot mine or fabricate, and how it turns a surplus into what it lacks. There is no cash: every trade is goods for goods at a rate the other side sets. NPC bases trade from a fixed stock at fixed rates, in Escape Velocity's manner where a world's prices never move; other crews trade whatever they agree. Drones can run a trade the same way they run a haul, on the day clock.
 
-This plan does not cover quests that pay in goods (plan 15) or what exotics are used for (plan 17).
+This plan does not cover quests that pay in goods (plan 34) or what exotics are used for (plan 35).
 
 ## How Escape Velocity did it
 
@@ -15,10 +15,10 @@ What this buys EV: a map that is also a price list, routes a player can learn an
 ## The model
 
 1. **No cash.** A trade is an exchange of goods at a rate: N of this for M of that. The rate is the seller's.
-2. **NPC bases.** Each has a stock of a few goods and a rate table, fixed by the sector's seed: what it wants (and at what rate it pays in what it has) and what it sells. Exotics are only ever in NPC stock. Stock does not move with trade, as in EV, so a route stays good; standing (plan 15) gates which rows of the table a crew can use.
+2. **NPC bases.** Each has a stock of a few goods and a rate table, fixed by the sector's seed: what it wants (and at what rate it pays in what it has) and what it sells. Exotics are only ever in NPC stock. Stock does not move with trade, as in EV, so a route stays good; standing (plan 34) gates which rows of the table a crew can use.
 3. **Crews.** Two crews trade by one leaving goods at the other's Landing Pad or Bay with a note, and the other leaving goods back, or by a drone carrying both legs. No escrow, no contract. A co-op server among friends does not need one.
-4. **Exotics.** A short list (two in v1, plan 05) of resources with a use on the tech tree (plan 17) and no source but NPC stock and quest rewards. They are what makes a far sector worth the jump.
-5. **Routes and drones.** A trade order is "carry X to base B, take back Y". A drone runs it on the day clock with the restrictions in plan 14; a ship runs it at session speed. The away log reports what came back.
+4. **Exotics.** A short list (two in v1, plan 30) of resources with a use on the tech tree (plan 35) and no source but NPC stock and quest rewards. They are what makes a far sector worth the jump.
+5. **Routes and drones.** A trade order is "carry X to base B, take back Y". A drone runs it on the day clock with the restrictions in plan 31; a ship runs it at session speed. The away log reports what came back.
 6. **The map as price list.** A known NPC base shows its table at the map once a crew has docked there; a Telescope (Tier 3) reads it from afar. Nothing is hidden that a visit would show.
 
 ## Open
@@ -33,14 +33,14 @@ What this buys EV: a map that is also a price list, routes a player can learn an
 1. Per world seed, from a small table of rate shapes, so routes differ between worlds.
 2. Unlocks rows only. Rates that move with standing are an economy; rows are a gate.
 3. Not in v1. A note at a Pad is enough among friends.
-4. Distance on the day clock, drone capacity, and threat on the route (plan 09). A drone loop is slow income, not free income.
+4. Distance on the day clock, drone capacity, and threat on the route (plan 40). A drone loop is slow income, not free income.
 
 ## Depends on
 
-- Plan 15 for standing and NPC bases.
-- Plan 14 for drones.
-- Plan 13 for Pads, Bays and pools.
-- Plan 17 for what exotics do.
+- Plan 34 for standing and NPC bases.
+- Plan 31 for drones.
+- Plan 32 for Pads, Bays and pools.
+- Plan 35 for what exotics do.
 
 ## Exit test
 

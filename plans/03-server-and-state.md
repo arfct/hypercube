@@ -14,7 +14,7 @@
 1. Page question 06, server language: TypeScript so client and server share the sim, or Kotlin on the JVM with a client against its JSON. Plan 02 argues the Worker constraint settles this for TypeScript; spike S1 tests it.
 2. One Durable Object per world or per sector. A world is one object's clock and one object's cost; a sector per object scales but splits the clock.
 3. How fast-forward on wake is computed, and its cost for a long absence (spike S2).
-4. The state format: snapshot, event log, or both; what a "change" to a sector is; how components are stored (plan 06).
+4. The state format: snapshot, event log, or both; what a "change" to a sector is; how components are stored (plan 21).
 5. Identity (spike S7): a shared link and a name, or accounts.
 6. Page question 08: whether exo*planets reads the same server.
 7. Backups and resets: "retire a world, start a new seed" (section 02).
@@ -32,7 +32,7 @@
 ## Depends on
 
 - Plan 01 spikes S1, S2, S5, S7.
-- Plan 03 for what a sector is.
+- Plan 10 for what a sector is.
 
 ## Exit test
 

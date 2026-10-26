@@ -2,7 +2,7 @@
 
 ## Summary
 
-The game needs names and a backdrop: species, places, factions, the things quests are about. Writing a setting from nothing is slow and the result is nobody's; borrowing one that players already know is fast but most known settings are owned. This plan surveys what can be used safely as an anchor and proposes the answer: real astronomy plus Landroid's generated catalog as the spine (both free to use), with one open-licensed setting as a style reference, not a source of names. Escape Velocity's setting is not a candidate: its rights are fragmented and unlicensed; its mechanics are used as ideas in plans 15 and 16.
+The game needs names and a backdrop: species, places, factions, the things quests are about. Writing a setting from nothing is slow and the result is nobody's; borrowing one that players already know is fast but most known settings are owned. This plan surveys what can be used safely as an anchor and proposes the answer: real astronomy plus Landroid's generated catalog as the spine (both free to use), with one open-licensed setting as a style reference, not a source of names. Escape Velocity's setting is not a candidate: its rights are fragmented and unlicensed; its mechanics are used as ideas in plans 34 and 33.
 
 This plan does not write any lore. It decides where lore may come from and what the first document of it is.
 
@@ -32,7 +32,7 @@ The game may be given away, so "non-commercial" policies are a gray area, labele
 ## Proposed
 
 1. **The spine is the catalog.** Every named thing in the world is a catalog entry in Landroid's format: a star with a class and a catalog-style designation, a planet with TYPE, ATMO, FAUNA, FLORA and a JOB line, a base with a name from the same bags. Species and factions are catalog entries too: a FAUNA entry that recurs across sectors with the same name is a species; an NPC base's name and what it wants is a faction. Lore is what the catalog implies, written down after the fact.
-2. **One lore document, generated with help.** A `lore/` folder with a style guide (the catalog voice, uppercase keys, dry) and word bags for the Namer. A model generates candidate entries in bulk from the style guide; a person culls. Same approach as the quest library (plan 15). Nothing in the bags may be a proper noun from an owned setting.
+2. **One lore document, generated with help.** A `lore/` folder with a style guide (the catalog voice, uppercase keys, dry) and word bags for the Namer. A model generates candidate entries in bulk from the style guide; a person culls. Same approach as the quest library (plan 34). Nothing in the bags may be a proper noun from an owned setting.
 3. **Endless Sky as the style reference.** Read its species and government write-ups for shape (how much a player needs to know about a faction to take its quest: one paragraph). Borrow nothing by name.
 4. **Public-domain fiction for flavour.** Names of ships, modules and exotics may quote pre-1929 works where the phrase is good. A list of what was quoted is kept in `lore/sources.md`.
 5. **The group's own names stay.** "Homecube", "Tesseract-9", the ship "Pico" from the page are the first entries.
@@ -60,15 +60,15 @@ Not recommended: Burroughs' Barsoom (1912 onward; tone of swords and princesses)
 
 ## Open
 
-1. Whether species exist at all, or only FAUNA that is never met. The page's threat is "something" in the dark (plan 09).
+1. Whether species exist at all, or only FAUNA that is never met. The page's threat is "something" in the dark (plan 40).
 2. Whether factions are per world (from the seed) or shared across worlds (a fixed cast).
 3. Whether lore files are CC-BY-SA (if anything is taken from Endless Sky beyond shape) or the repo's own terms.
 
 ## Depends on
 
-- Plan 03 for what a sector generates.
-- Plan 15 for quest offerers and strings.
-- Plan 10 for the away log's voice.
+- Plan 10 for what a sector generates.
+- Plan 34 for quest offerers and strings.
+- Plan 15 for the away log's voice.
 
 ## Exit test
 

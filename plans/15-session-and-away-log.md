@@ -22,13 +22,13 @@
 1. The eight kinds in the sample, and no more until one is missed in play. Each is a sim event with a template; the Namer fills the flavour.
 2. Since your last visit, capped at 40 lines, oldest dropped first with a `+N MORE` line.
 3. Per home base, with one section per other base you have welded on.
-4. Generated at read time from the event stream in the state (plan 11), so the format can change without rewriting history.
+4. Generated at read time from the event stream in the state (plan 03), so the format can change without rewriting history.
 5. A client mode: the map zoom with the camera on the home base, orders hidden, following any ship that moves. The same thing on a page is the group's Discord embed later, not v1.
 
 ## Depends on
 
-- Plan 11 for the event stream.
-- Plans 05, 07, 08 and 09 for the events themselves.
+- Plan 03 for the event stream.
+- Plans 30, 22, 23 and 40 for the events themselves.
 
 ## Exit test
 
