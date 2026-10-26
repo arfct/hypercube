@@ -81,9 +81,23 @@ export function polyData(name) {
     for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }
     out.push({ n: [n.x, n.y, n.z], loop: loop.map((v) => [v.x, v.y, v.z]) });
   }
-  const data = { tris: tris.map((t) => new Float32Array(t)), lines: new Float32Array(lines), faces: out };
+  const data = { tris: tris.map((t) => new Float32Array(t)), lines: new Float32Array(lines), faces: out, ring: midlineSection(out) };
   cache.set(name, data);
   return data;
+}
+// The body's cross-section at its midline (z = 0, halfway between the bottom vertex and the top
+// one): every edge crossing the plane gives one point; the points sorted by angle form the
+// polygon. A ring follows this outline, so a cube on its point gets six sides, an octahedron
+// four, an icosahedron ten (decision 15).
+function midlineSection(faces) {
+  const pts = new Map();
+  for (const f of faces) for (let i = 0; i < f.loop.length; i++) {
+    const a = f.loop[i], b = f.loop[(i + 1) % f.loop.length];
+    if ((a[2] < 0) === (b[2] < 0)) continue;
+    const t = a[2] / (a[2] - b[2]), x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+    pts.set(`${x.toFixed(4)},${y.toFixed(4)}`, [x, y]);
+  }
+  return [...pts.values()].sort((p, q) => Math.atan2(p[1], p[0]) - Math.atan2(q[1], q[0]));
 }
 export const SHAPE_NAMES = [...Object.keys(ARCHIMEDEAN), ...Object.keys(CATALAN)];
 
