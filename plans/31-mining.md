@@ -8,6 +8,8 @@ Minerals and metals are mined from bodies, asteroids and wrecks, in three ways t
 
 This plan does not cover what the mined resources become (plan 35) or how they pool once on a grid (plan 32).
 
+![Fig. R2. Session speed against the day clock](img/clocks.svg)
+
 ## The Tier 1 chain
 
 What the page settles (section 05): an Extractor spills ore at the body's Richness per hour; a ship scoops it with Cargo; a Refiner makes Metal; the first Refiner is built from ore scooped by hand. The Extractor beam breaks ore off asteroids. Power is not stockpiled. In this plan the Extractor is the Tier 1 Miner and the chain is unchanged; what is added is kinds of ore, slow machines, and drones.

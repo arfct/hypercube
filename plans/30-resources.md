@@ -8,6 +8,8 @@ Resources come in four classes, by how a crew gets them: **mined** (minerals and
 
 This plan does not cover how resources move (plan 32) or what they build (plan 21, plan 35).
 
+![Fig. R1. Four resource classes, with Power and fuel beside them](img/resources.svg)
+
 ## The four classes
 
 | Class | What | Source | Plan |

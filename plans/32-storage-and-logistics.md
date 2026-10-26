@@ -6,6 +6,8 @@ Bases and ships are grids. A resource anywhere in a grid is available to every m
 
 This plan does not cover what resources exist (plan 30) or the figure's movement (plan 14).
 
+![Fig. G1. One grid, one pool; docking joins pools](img/grids.svg)
+
 ## Settled
 
 - The pile is one stockpile per base, the sum of its Storage (page section 03).

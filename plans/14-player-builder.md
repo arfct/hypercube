@@ -6,6 +6,8 @@ The player's body in the world is their ship. A small figure leaves it to build,
 
 This plan does not cover the ship itself (plan 22) or what can be built (plan 21).
 
+![Fig. F1. The figure zips loads from the nearest source to a frame off the grid](img/figure.svg)
+
 ## How Bolo did it
 
 From the MacBolo manual ([archived copy](https://web.archive.org/web/20070518053532/http:/bishop.mc.duke.edu/bolo/guides/bolomanual)), the rec.games.bolo FAQ ([part 2](http://www.faqs.org/faqs/games/bolo-faq/part2/)), and WinBolo's `lgm.c` and `lgm.h` ([kippandrew/winbolo](https://github.com/kippandrew/winbolo), 1,998 lines in `lgm.c`):

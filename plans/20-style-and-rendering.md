@@ -6,6 +6,8 @@ The world is an isometric grid of cubes drawn as lines, seen from one of four co
 
 One rule here contradicts the page: section 07's Bodies card calls orbits "ground-plane circles, projected to 2:1 ellipses: the one cue that says isometric". Under this plan orbits are rectangles and the cue is gone. The page, AGENTS.md and the `ring()` function in `index.html` change if the group agrees.
 
+![Fig. L1. The four layers](img/layers.svg)
+
 ## Settled
 
 - 2:1 dimetric projection over a flat sim: screen position is (x − y, (x + y)/2 − z) (page section 07; AGENTS.md).
@@ -19,6 +21,8 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 1. **Four views.** The camera looks from N, E, S or W, a quarter turn at a time. Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
+   ![Fig. L2. The same station from N, E, S, W, and with the roof off](img/views.svg)
+
 3. **Underside.** In space, the view can flip to look up at a grid from below: the foundation layer, thrusters, what is welded under. On a planet there is no underside. The flip is a fifth view, not a free camera.
 4. **Squares.** Orbits are drawn as rectangles on the ground plane, projected to parallelograms, with the body at a corner or along a side as the sim says. Belts are square rings. Ranges (Attractor, Turret, figure) are squares. The circle does not appear.
    Planets and moons stand on a corner: the polar axis runs through two opposite three-face corners, so in the 2:1 view the north pole is the top vertex and the body reads as a diamond. The page's cubes already draw this way; the plan names it. A ring is a square around the midline, drawn in the plane perpendicular to the axis, so it projects as a tilted square the body passes through. Moons take their planet's orientation.

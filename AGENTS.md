@@ -30,6 +30,8 @@ The earlier Claude artifact (https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX) 
 
 The script at the end of `index.html` draws FIG. 01 (the hero station), FIG. 03 (the open ship) and FIG. 04 (the top pieces). It is one `Iso()` function per canvas.
 
+FIG. 05 to 07 in section 10 are inline SVG copied from `plans/img/` (`layers.svg`, `planet.svg`, `thrusters.svg`), which `plans/img/build.mjs` generates with the same projection and palette. Change the script, rerun it, and paste the SVG back into the page without its baked caption; the page's own `.cap` carries the caption.
+
 - Projection is 2:1 dimetric: screen position is `(x − y, (x + y) / 2 − z)` scaled by tile width and height.
 - Occlusion is painter's order. Every block is queued with a sort key of `x + y + z` and drawn back to front. Within a block, back faces are culled and the rest are drawn far to near, each filled with a background shade picked by its normal and then stroked, so nearer faces hide farther lines.
 - Every piece is a height field over its cell, closed by walls up to wherever the surface meets each side. `topSurface(kind, dir, profile)` builds it: kind is `box`, `slope`, `corner` (outer) or `inner` (inverted corner); `dir` names the low side or sides (`E`, `SE`); profile is `straight`, `convex` or `concave`. Corners sweep the profile round a vertex, so a convex corner is a sphere octant and a straight one a quarter cone. Matching pieces meet without a seam.

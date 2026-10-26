@@ -9,6 +9,8 @@
 - Richness and Habitability, 0 to 15 each, from exo*planets (page section 05).
 - The discovered-sector map is the union of everyone's flights, one per base (page section 03).
 
+![Fig. P1. A planet stands on a corner; its ring and its moon's orbit are squares](img/planet.svg)
+
 ## Open
 
 1. How sectors connect. The page says "multiple sectors by jump" (section 08, v1) and the map in FIG. 02 draws sectors as a graph. What a jump costs, where jump points sit, and whether the graph is generated from the world seed or grown as ships explore are undefined.

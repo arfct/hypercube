@@ -13,6 +13,8 @@
 - Color per face from the five line colors; no gradients (section 07).
 - The Workshop is a two-person editor with mitered shapes and three layers (section 08, v0.5).
 
+![Fig. B1. The 3 × 3 × 3 subgrid and the third-height pieces](img/subgrid.svg)
+
 ## Open
 
 1. Page question 04: an 8- or 12-cell ship grid.

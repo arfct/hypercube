@@ -6,6 +6,8 @@ The stack has three fixed points: the world runs on Cloudflare Durable Objects t
 
 This plan does not choose the rendering technology; [02-rendering-layer.md](02-rendering-layer.md) does.
 
+![Fig. T1. The spike graph: S1 first, then S2, S3, S4 in parallel](img/spikes.svg)
+
 ## Known wants
 
 | Want | Source | State |

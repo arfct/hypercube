@@ -6,6 +6,8 @@ Everything moves on a 2D plane. A vehicle turns and moves on the plane; a flying
 
 This plan reverses plan 22's cut of vehicles: a vehicle is a grid that moves on a planet's face, and the lift tiers are what distinguish it from a ship.
 
+![Fig. M1. Thruster tiers T1 to T6 and the levels they reach](img/thrusters.svg)
+
 ## Settled
 
 - Landroid's physics flies every ship: thrust, drag, gravity wells (page section 06).

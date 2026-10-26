@@ -9,6 +9,8 @@
 - Cloudflare Durable Objects through PartyServer (plan 01).
 - A world is alive only while someone is connected. On wake it fast-forwards through the time nobody was there. The away log reports what the fast-forward produced.
 
+![Fig. S1. A world is awake while someone is connected and fast-forwards on wake](img/server.svg)
+
 ## Open
 
 1. Page question 06, server language: TypeScript so client and server share the sim, or Kotlin on the JVM with a client against its JSON. Plan 02 argues the Worker constraint settles this for TypeScript; spike S1 tests it.
