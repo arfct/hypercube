@@ -28,9 +28,9 @@ The earlier Claude artifact (https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX) 
 
 ## The renderer draws every block figure
 
-The script at the end of `index.html` draws FIG. 01 (the hero station), FIG. 03 (the open ship) and FIG. 04 (the top pieces). It is one `Iso()` function per canvas.
+The script at the end of `index.html` draws FIG. 01 (the hero station), FIG. 03 (the open ship), FIG. 04 (the bodies) and FIG. 05 (the top pieces). It is one `Iso()` function per canvas.
 
-FIG. 05 to 07 in section 10 are inline SVG copied from `plans/img/` (`layers.svg`, `planet.svg`, `thrusters.svg`), which `plans/img/build.mjs` generates with the same projection and palette. Change the script, rerun it, and paste the SVG back into the page without its baked caption; the page's own `.cap` carries the caption.
+FIG. 06 to 08 in section 10 are inline SVG copied from `plans/img/` (`layers.svg`, `planet.svg`, `thrusters.svg`), which `plans/img/build.mjs` generates with the same projection and palette. Change the script, rerun it, and paste the SVG back into the page without its baked caption; the page's own `.cap` carries the caption.
 
 - Projection is 2:1 dimetric: screen position is `(x − y, (x + y) / 2 − z)` scaled by tile width and height.
 - Occlusion is painter's order. Every block is queued with a sort key of `x + y + z` and drawn back to front. Within a block, back faces are culled and the rest are drawn far to near, each filled with a background shade picked by its normal and then stroked, so nearer faces hide farther lines.
@@ -38,11 +38,11 @@ FIG. 05 to 07 in section 10 are inline SVG copied from `plans/img/` (`layers.svg
 - Edges are stroked where faces crease by more than 25° or where a front face meets a back face. Curves are sampled at equal angles in 8 steps and get faint contour hairlines every second step.
 - `cube`, `box`, `slope`, `corner` and `inner` take an optional frame flag that draws dashed outlines with no fill, for frames and lifted roofs. `slope`, `corner` and `inner` take the profile last. `roof()` caps a footprint with edge slopes and corner pieces of one profile.
 - `ship(x, y, z, scale, open)` builds the three-layer ship: foundation, interior rooms with back walls, roof. `open` lifts the roof by 2.4 cells and draws it as frames. Scale 0.5 is small grid against the station.
-- `body(x, y, z, R, color, ring)` draws a planet or moon as one cube standing on a corner: a regular hexagon of radius R pixels centred on the projected point, three faces meeting at the centre, axis vertical, and an optional square ring as a flat diamond round the midline. Bodies are never built from cells. `planetCube()` wraps it. `star()` is one chartreuse cube; orbits are squares drawn by `ring()`.
+- `body(x, y, z, R, color, ring)` draws a planet, moon or star as one cube in the other projection: the block cube's silhouette flipped vertically, half-width R pixels, three faces meeting at the top point, axis vertical, and an optional square ring as a flat diamond round the midline. Bodies are never built from cells, and never share a figure with a grid at one scale: FIG. 01 and FIG. 03 have no bodies; FIG. 04 has only bodies. Orbits are squares drawn with `path()`.
 - The hero's block count in the caption is computed by the script, not typed.
 
 The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; planets and moons are single corner-standing cubes and stars are cubes; orbits and rings are squares.
 
 ## Checking a change
 
-There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01, FIG. 03 and FIG. 04. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.
+There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01, FIG. 03, FIG. 04 and FIG. 05. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.

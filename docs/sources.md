@@ -22,7 +22,7 @@ The Android 14/15 spaceship easter egg, AOSP, Apache 2.0, collected in [hushengh
 [Google Doc](https://docs.google.com/document/d/14Ca5wjXMt2FyBUo9cQOt3fjwZh6N6KkquL6_vwRd0qk/edit). An editor for 2D and 3D block shapes in the manner of Minecraft, Fez and Space Engineers, multiplayer, with shared components. The page takes:
 
 - Primitives as cubes whose vertices are each full, straight, convex or concave, giving about 16 basic shapes in shell or solid and four thicknesses.
-  FIG. 04 on the page (https://arfct.github.io/exo-space/#pieces) draws the slope, corner and inner corner in each profile; shell, solid and thickness are not drawn yet.
+  FIG. 05 on the page (https://arfct.github.io/exo-space/#pieces) draws the slope, corner and inner corner in each profile; shell, solid and thickness are not drawn yet.
 - Stretching to 1–3 tiles per axis.
 - Components on a grid, saved with canonical URLs and shared; the grid-size discussion (6, 8, 9, 12, 16).
 - Isometric, side or top projection of the same block data, with Fez's view rotation as a later option.

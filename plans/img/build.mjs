@@ -58,12 +58,12 @@ function Iso({ W, H, TW = 36, TH = 18, ZH = 20, OX = W / 2, OY = H / 2 }) {
     slope(ox + 3 * s, oy + s, z, "E", c, s);
   }
   function body(x, y, z, R, c, ring) {
-    const o = P(x, y, z), V = [];
-    for (let k = 0; k < 6; k++) { const a = (-90 + 60 * k) * Math.PI / 180; V.push([o[0] + R * Math.cos(a), o[1] + R * Math.sin(a)]); }
+    const o = P(x, y, z), h = R * 0.5;
+    const top = [o[0], o[1] - R], bot = [o[0], o[1] + R], L = [o[0] - R, o[1] - h], Rr = [o[0] + R, o[1] - h], lb = [o[0] - R, o[1] + h], rb = [o[0] + R, o[1] + h], mid = [o[0], o[1]];
     const rw = R * 1.3, rh = R * 0.4;
     let out = "";
     if (ring) out += `<polyline points="${pts([[o[0] - rw, o[1]], [o[0], o[1] - rh], [o[0] + rw, o[1]]])}" fill="none" stroke="${C.PINK}"/>`;
-    out += poly([o, V[5], V[0], V[1]], C.TOP, c) + poly([o, V[5], V[4], V[3]], C.LEFT, c) + poly([o, V[1], V[2], V[3]], C.BG, c);
+    out += poly([top, mid, lb, L], C.LEFT, c) + poly([top, Rr, rb, mid], C.BG, c) + poly([mid, rb, bot, lb], C.TOP, c);
     if (ring) out += `<polyline points="${pts([[o[0] + rw, o[1]], [o[0], o[1] + rh], [o[0] - rw, o[1]]])}" fill="none" stroke="${C.PINK}"/>`;
     add(x + y + z, out);
   }
@@ -89,12 +89,12 @@ const files = {};
   iso.body(0, 0, 0, 92, C.LAV, true);
   iso.body(5, -5, 0, 26, C.LAV);
   iso.flag(0, 0, 3.9);
-  iso.raw(text(300, 86, "N POLE", C.FLAG, 11, "middle"));
-  iso.raw(text(300, 318, "S POLE", C.FLAG, 11, "middle"));
+  iso.raw(text(300, 94, "N POLE", C.FLAG, 11, "middle"));
+  iso.raw(text(300, 312, "S POLE", C.FLAG, 11, "middle"));
   iso.raw(text(430, 196, "RING: A SQUARE ROUND THE MIDLINE", C.PINK, 11, "start"));
   iso.label(5.6, -5, 1.2, "MOON, SAME ORIENTATION", C.CYAN, 10, -6, "start");
   iso.label(5, 5, 0, "ORBIT: A SQUARE", C.CYAN, 12, 4, "start");
-  iso.raw(text(18, 36, "ONE CUBE, NOT CELLS · THREE FACES MEET AT THE NEAR CORNER · AXIS VERTICAL", C.MUTED, 10));
+  iso.raw(text(18, 36, "ONE CUBE, NOT CELLS · THE BLOCK CUBE FLIPPED · THREE FACES MEET AT THE TOP · AXIS VERTICAL", C.MUTED, 10));
   files["planet.svg"] = svg(W, H, iso.flush(), "Fig. P1 · Planets stand on a corner: poles at two three-face corners, ring and orbits square");
 }
 
