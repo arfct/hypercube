@@ -361,7 +361,7 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
 
     <h3 style="margin:28px 0 12px">An isometric 2D space world</h3>
     <div class="diagram" aria-label="Live canvas drawing of a block ship with its roof lifted, a planet cube and a star cube">
-      <canvas id="isoDemo" width="720" height="380" aria-label="Isometric block ship drawn as outlines with its roof lifted: a foundation layer with thrusters, one interior layer of colored rooms with back walls, and the roof cubes hovering above as dashed frames, beside a bevelled planet cube on an elliptical orbit around a star cube"></canvas>
+      <canvas id="isoDemo" width="720" height="380" aria-label="Isometric block ship drawn as outlines with its roof lifted: a foundation layer with thrusters, one interior layer of colored rooms with back walls, and the roof cubes hovering above as dashed frames, beside a domed planet cube on an elliptical orbit around a star cube"></canvas>
       <div class="cap">FIG. 03 — One small-grid ship at the cockpit zoom, roof popped: foundation with thrusters, one deck of rooms (cyan cockpit, gun, scanner; peach engines and holds; lavender passage), roof as frames · same renderer as FIG. 01</div>
     </div>
     <div class="grid2" style="margin-top:16px">
@@ -369,6 +369,10 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
       <div class="card"><div class="k chart">Occlusion without fills</div><h3>Fill faces in eigengrau, stroke edges</h3><p>Sort back to front by x + y + z, fill each face with a background shade, stroke its edges. Nearer faces paint over farther lines. Hidden-line removal by painter's order, which a Vectrex could never do and a canvas does for free. The three shades are the page's own.</p></div>
       <div class="card"><div class="k">Line rules, from Landroid</div><h3>1px creases, 2px silhouettes</h3><p>Hairlines stay 1px at any zoom: line width divided by scale. Glow is a second faint stroke. Nothing animates.</p></div>
       <div class="card"><div class="k">Bodies</div><h3>Planets and stars are cubes</h3><p>A planet is a cube of cells, top edges mitered convex, the Block Builder's sphere-from-a-cube; its top face is the base grid. A star is one chartreuse cube. Orbits are ground-plane circles, projected to 2:1 ellipses: the one cue that says isometric. Canvas 2D is enough.</p></div>
+    </div>
+    <div class="diagram" style="margin-top:16px" aria-label="Live canvas drawing of the nine top pieces">
+      <canvas id="pieceSheet" width="720" height="290" aria-label="Isometric sheet of nine block pieces in three rows, straight, convex and concave, and three columns, slope, corner and inner corner, each drawn on a one-cell base"></canvas>
+      <div class="cap">FIG. 04 — The top pieces: slope, corner, inner corner, each straight, convex or concave · same renderer as FIG. 01</div>
     </div>
   </section>
 
@@ -420,11 +424,64 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
     <script>
     (function(){
       var C={BG:'#16161D',LEFT:'#1C1C26',TOP:'#232330',GRID:'#2C2C3C',LAV:'#B7B7FF',CYAN:'#6FE3E0',PEACH:'#FFC79A',PINK:'#FFB7D5',FLAG:'#C6FF00'};
+      /* A piece's top is a height field over its cell, in one of four kinds: box (flat), slope,
+         corner (outer) and inner (inverted corner). dir names the low side or sides. The profile is
+         straight, convex or concave; corners sweep it round a vertex, so a convex corner is the
+         Block Builder's sphere octant and a straight one its quarter cone. Curves are sampled at
+         equal angles so neighbouring facets differ by 90/CURVE_STEPS degrees. */
+      var CURVE_STEPS=8, CREASE_COS=Math.cos(25*Math.PI/180), CONTOUR_COS=Math.cos(Math.PI/180);
+      var PROFILES={
+        straight:{height:function(t){return 1-t;},samples:function(){return [0,1];}},
+        convex:{height:function(t){return Math.sqrt(Math.max(0,1-t*t));},
+                samples:function(){return angleSamples(function(a){return Math.sin(a);});}},
+        concave:{height:function(t){return 1-Math.sqrt(Math.max(0,1-(1-t)*(1-t)));},
+                 samples:function(){return angleSamples(function(a){return 1-Math.cos(a);});}}
+      };
+      function angleSamples(f){var out=[];for(var k=0;k<=CURVE_STEPS;k++)out.push(f(k/CURVE_STEPS*Math.PI/2));out[CURVE_STEPS]=1;return out;}
+      var shapeCache={};
+      /* Returns the top surface as polygons in unit cell coordinates [fx, fy, h]. Each polygon lists
+         which of its edges are contour lines: hairlines that show a curve's shape. */
+      function topSurface(kind,dir,profileName){
+        var key=kind+dir+profileName; if(shapeCache[key]) return shapeCache[key];
+        var prof=PROFILES[profileName||'straight'], g=prof.height;
+        var ex=/E/.test(dir)?1:/W/.test(dir)?-1:0, ey=/S/.test(dir)?1:/N/.test(dir)?-1:0;
+        var polys=[];
+        if(kind==='box'){
+          polys.push({pts:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],contour:[0,0,0,0]});
+        }else if(kind==='slope'){
+          var ts=prof.samples(), n=ts.length-1;
+          var at=function(t,s){var h=g(t);return ex?[ex>0?t:1-t,s,h]:[s,ey>0?t:1-t,h];};
+          for(var i=0;i<n;i++){
+            polys.push({pts:[at(ts[i],0),at(ts[i+1],0),at(ts[i+1],1),at(ts[i],1)],
+                        contour:[0,(i+1)%2===0&&i+1<n,0,i%2===0&&i>0]});
+          }
+        }else{
+          // corner: profile runs out from the high vertex; inner: in from the low vertex
+          var outer=kind==='corner', rs=prof.samples(), nr=rs.length===2?CURVE_STEPS:rs.length-1;
+          if(rs.length===2){rs=[];for(var q=0;q<=nr;q++)rs.push(q/nr);}
+          var cell=function(u,v,h){return [ex>0?u:1-u, ey>0?v:1-v, h];};
+          var polar=function(r,a){
+            return outer?cell(r*Math.cos(a),r*Math.sin(a),g(r))
+                        :cell(1-r*Math.cos(a),1-r*Math.sin(a),g(1-r));
+          };
+          var na=CURVE_STEPS;
+          for(var k=0;k<nr;k++)for(var m=0;m<na;m++){
+            var a0=m/na*Math.PI/2, a1=(m+1)/na*Math.PI/2;
+            polys.push({pts:[polar(rs[k],a0),polar(rs[k+1],a0),polar(rs[k+1],a1),polar(rs[k],a1)],
+                        contour:[m%2===0&&m>0,(k+1)%2===0&&k+1<nr,(m+1)%2===0&&m+1<na,k%2===0&&k>0]});
+          }
+          var rest=[];
+          for(m=0;m<=na;m++) rest.push(polar(1,m/na*Math.PI/2));
+          rest.push(outer?cell(1,1,g(1)):cell(0,0,g(0)));
+          polys.push({pts:rest,contour:rest.map(function(){return 0;})});
+        }
+        return (shapeCache[key]=polys);
+      }
       function Iso(canvas,W,H,TW,TH,ZH,OX,OY){
         var dpr=Math.min(window.devicePixelRatio||1,2);
         canvas.width=W*dpr; canvas.height=H*dpr;
         var ctx=canvas.getContext('2d'); ctx.scale(dpr,dpr);
-        var items=[];
+        var items=[], VIEW=[1,1,TH/ZH];
         function P(x,y,z){return [OX+(x-y)*TW/2, OY+(x+y)*TH/2-z*ZH];}
         function stroke(w,c){ctx.lineJoin='round';ctx.strokeStyle=c;ctx.lineWidth=w+3;ctx.globalAlpha=.16;ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=w;ctx.stroke();}
         function poly(pts,fill,c,w,dash){
@@ -435,37 +492,83 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
           if(c){ctx.setLineDash(dash||[]);stroke(w||1,c);ctx.setLineDash([]);}
         }
         function add(key,fn){items.push({k:key,f:fn});}
-        function box(x,y,z,w,d,h,c,frame){
-          var fL=frame?null:C.LEFT, fR=frame?null:C.BG, fT=frame?null:C.TOP, dash=frame?[4,3]:null;
+        function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+        function newell(pts){
+          var n=[0,0,0];
+          for(var i=0;i<pts.length;i++){var a=pts[i],b=pts[(i+1)%pts.length];
+            n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);}
+          var l=Math.sqrt(dot(n,n)); return l<1e-9?null:[n[0]/l,n[1]/l,n[2]/l];
+        }
+        function shade(n){return n[2]>=0.6?C.TOP:n[1]>n[0]?C.LEFT:C.BG;}
+        /* Turns a top surface into a closed solid: walls rise from the cell floor to wherever the
+           surface meets each side, using the surface's own boundary points so edges are shared. */
+        function solid(top){
+          var faces=top.map(function(p){return {pts:p.pts,contour:p.contour,out:[0,0,1]};});
+          var sides=[[0,0,[-1,0,0]],[0,1,[1,0,0]],[1,0,[0,-1,0]],[1,1,[0,1,0]]];
+          sides.forEach(function(sd){
+            var axis=sd[0], val=sd[1], other=1-axis, seen={}, edge=[];
+            top.forEach(function(p){p.pts.forEach(function(q){
+              if(Math.abs(q[axis]-val)<1e-6){var k=q[other].toFixed(6); if(!seen[k]){seen[k]=1;edge.push(q);}}
+            });});
+            edge.sort(function(a,b){return a[other]-b[other];});
+            var lo=[0,0,0],hi=[0,0,0]; lo[axis]=hi[axis]=val; hi[other]=1;
+            var pts=[lo,hi].concat(edge.slice().reverse());
+            faces.push({pts:pts,contour:pts.map(function(){return 0;}),out:sd[2]});
+          });
+          faces.push({pts:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]],contour:[0,0,0,0],out:[0,0,-1]});
+          return faces;
+        }
+        function piece(x,y,z,w,d,h,top,c,frame){
           add(x+y+z,function(){
-            poly([P(x,y+d,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x,y+d,z)],fL,c,1,dash);
-            poly([P(x+w,y,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x+w,y,z)],fR,c,1,dash);
-            poly([P(x,y,z+h),P(x+w,y,z+h),P(x+w,y+d,z+h),P(x,y+d,z+h)],fT,c,1,dash);
+            var faces=[], edges={}, edgeList=[];
+            solid(top).forEach(function(f){
+              var pts=f.pts.map(function(q){return [x+q[0]*w,y+q[1]*d,z+q[2]*h];});
+              var n=newell(pts); if(!n) return;
+              if(dot(n,f.out)<0) n=[-n[0],-n[1],-n[2]];
+              var cen=[0,0,0]; pts.forEach(function(q){cen[0]+=q[0];cen[1]+=q[1];cen[2]+=q[2];});
+              var face={pts:pts,n:n,front:dot(n,VIEW)>1e-9,depth:dot(cen,VIEW)/pts.length,own:[]};
+              faces.push(face);
+              for(var i=0;i<pts.length;i++){
+                var a=pts[i],b=pts[(i+1)%pts.length], ka=a.map(function(v){return v.toFixed(5);}).join(), kb=b.map(function(v){return v.toFixed(5);}).join();
+                if(ka===kb) continue;
+                var key=ka<kb?ka+'|'+kb:kb+'|'+ka, e=edges[key];
+                if(!e){e=edges[key]={a:a,b:b,faces:[],contour:false};edgeList.push(e);}
+                e.faces.push(face); if(f.contour[i]) e.contour=true;
+              }
+            });
+            var front=faces.filter(function(f){return f.front;}).sort(function(p,q){return p.depth-q.depth;});
+            front.forEach(function(f,i){f.order=i;});
+            edgeList.forEach(function(e){
+              var fr=e.faces.filter(function(f){return f.front;}); if(!fr.length) return;
+              var kind='line';
+              if(fr.length===2&&e.faces.length===2){
+                var cos=dot(fr[0].n,fr[1].n);
+                kind=cos<CREASE_COS?'line':(e.contour&&cos<CONTOUR_COS&&!frame)?'contour':null;
+              }
+              if(!kind) return;
+              var owner=fr.reduce(function(p,q){return q.order>p.order?q:p;});
+              owner.own.push({a:P(e.a[0],e.a[1],e.a[2]),b:P(e.b[0],e.b[1],e.b[2]),kind:kind});
+            });
+            front.forEach(function(f){
+              if(!frame) poly(f.pts.map(function(q){return P(q[0],q[1],q[2]);}),shade(f.n));
+              ['line','contour'].forEach(function(kind){
+                var segs=f.own.filter(function(s){return s.kind===kind;}); if(!segs.length) return;
+                // Chain touching segments so dashes and glow run continuously round corners.
+                var last=null; ctx.beginPath(); segs.forEach(function(s){
+                  var a=s.a,b=s.b; if(last&&Math.abs(last[0]-b[0])+Math.abs(last[1]-b[1])<0.01){a=s.b;b=s.a;}
+                  if(!last||Math.abs(last[0]-a[0])+Math.abs(last[1]-a[1])>=0.01) ctx.moveTo(a[0],a[1]);
+                  ctx.lineTo(b[0],b[1]); last=b;});
+                if(kind==='line'){ctx.setLineDash(frame?[4,3]:[]);stroke(1,c);ctx.setLineDash([]);}
+                else{ctx.strokeStyle=c;ctx.lineWidth=1;ctx.globalAlpha=.35;ctx.stroke();ctx.globalAlpha=1;}
+              });
+            });
           });
         }
+        function box(x,y,z,w,d,h,c,frame){piece(x,y,z,w,d,h,topSurface('box','',''),c,frame);}
         function cube(x,y,z,c,frame,s){s=s||1;box(x,y,z,s,s,s,c,frame);}
-        function slope(x,y,z,dir,c,s,frame){
-          s=s||1;
-          var fL=frame?null:C.LEFT, fR=frame?null:C.BG, fT=frame?null:C.TOP, dash=frame?[4,3]:null;
-          add(x+y+z,function(){
-            var X=x+s,Y=y+s,Z=z+s;
-            if(dir==='E'){
-              poly([P(x,Y,Z),P(X,Y,z),P(x,Y,z)],fL,c,1,dash);
-              poly([P(x,y,Z),P(X,y,z),P(X,Y,z),P(x,Y,Z)],fT,c,1,dash);
-            }else if(dir==='W'){
-              poly([P(X,Y,Z),P(X,Y,z),P(x,Y,z)],fL,c,1,dash);
-              poly([P(X,y,Z),P(X,Y,Z),P(X,Y,z),P(X,y,z)],fR,c,1,dash);
-              poly([P(x,y,z),P(X,y,Z),P(X,Y,Z),P(x,Y,z)],fT,c,1,dash);
-            }else if(dir==='S'){
-              poly([P(X,y,Z),P(X,Y,z),P(X,y,z)],fR,c,1,dash);
-              poly([P(x,y,Z),P(X,y,Z),P(X,Y,z),P(x,Y,z)],fT,c,1,dash);
-            }else{
-              poly([P(x,Y,Z),P(X,Y,Z),P(X,Y,z),P(x,Y,z)],fL,c,1,dash);
-              poly([P(X,Y,Z),P(X,Y,z),P(X,y,z)],fR,c,1,dash);
-              poly([P(x,y,z),P(X,y,z),P(X,Y,Z),P(x,Y,Z)],fT,c,1,dash);
-            }
-          });
-        }
+        function slope(x,y,z,dir,c,s,frame,profile){s=s||1;piece(x,y,z,s,s,s,topSurface('slope',dir,profile||'straight'),c,frame);}
+        function corner(x,y,z,dir,c,s,frame,profile){s=s||1;piece(x,y,z,s,s,s,topSurface('corner',dir,profile||'straight'),c,frame);}
+        function inner(x,y,z,dir,c,s,frame,profile){s=s||1;piece(x,y,z,s,s,s,topSurface('inner',dir,profile||'straight'),c,frame);}
         function flag(x,y,z){
           add(x+y+z+6,function(){
             var p=P(x,y,z);
@@ -493,7 +596,7 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
           function cx(i){return ox+i*s;} function cy(j){return oy+j*s;}
           for(var n=0;n<cells.length;n++){ var i=cells[n][0],j=cells[n][1];
             if((i===1&&j===0)||(i===1&&j===2)) slope(cx(i),cy(j),z,'W',C.PEACH,s); else cube(cx(i),cy(j),z,L,false,s); }
-          slope(cx(5),cy(1),z,'E',L,s);
+          slope(cx(5),cy(1),z,'E',L,s,false,'convex');
           var z2=z+s;
           if(open){
             for(n=0;n<cells.length;n++){ i=cells[n][0];j=cells[n][1]; var r=rooms[i+','+j];
@@ -510,12 +613,12 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
           for(n=0;n<cells.length;n++){ i=cells[n][0];j=cells[n][1];
             var c=(i===2&&j===1)||(i===4&&j===0)?C.CYAN:L;
             if(i===1&&(j===0||j===2)) slope(cx(i),cy(j),z3,'W',L,s,open); else cube(cx(i),cy(j),z3,c,open,s); }
-          slope(cx(5),cy(1),z3,'E',L,s,open);
+          slope(cx(5),cy(1),z3,'E',L,s,open,'convex');
           return cells.length*3+3;
         }
         function clear(){ctx.fillStyle=C.BG;ctx.fillRect(0,0,W,H);}
         function flush(){items.sort(function(a,b){return a.k-b.k;});for(var i=0;i<items.length;i++)items[i].f();return items.length;}
-        return {P:P,box:box,cube:cube,slope:slope,flag:flag,grid:grid,path:path,trail:trail,ship:ship,clear:clear,flush:flush};
+        return {P:P,box:box,cube:cube,slope:slope,corner:corner,inner:inner,flag:flag,grid:grid,path:path,trail:trail,ship:ship,clear:clear,flush:flush};
       }
       function ring(iso,cx,cy,z,R,c){
         var pts=[];
@@ -525,10 +628,23 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
       function star(iso,x,y){iso.cube(x,y,0,C.FLAG);}
       function planetCube(iso,gx,gy,s){
         ring(iso,gx+s/2,gy+s/2,0,s*0.95,C.PINK);
-        for(var x=0;x<s;x++)for(var y=0;y<s;y++)for(var z=0;z<s-1;z++)iso.cube(gx+x,gy+y,z,C.LAV);
-        for(var i=0;i<s;i++){iso.slope(gx+i,gy,s-1,'N',C.LAV);iso.slope(gx+i,gy+s-1,s-1,'S',C.LAV);}
-        for(var j=1;j<s-1;j++){iso.slope(gx,gy+j,s-1,'W',C.LAV);iso.slope(gx+s-1,gy+j,s-1,'E',C.LAV);}
-        for(var a=1;a<s-1;a++)for(var b=1;b<s-1;b++)iso.cube(gx+a,gy+b,s-1,C.LAV);
+        var top=s-1;
+        for(var x=0;x<s;x++)for(var y=0;y<s;y++)for(var z=0;z<top;z++)iso.cube(gx+x,gy+y,z,C.LAV);
+        for(x=0;x<s;x++)for(y=0;y<s;y++){
+          var dir=(y===0?'N':y===top?'S':'')+(x===0?'W':x===top?'E':'');
+          if(!dir) iso.cube(gx+x,gy+y,top,C.LAV);
+          else if(dir.length===2) iso.corner(gx+x,gy+y,top,dir,C.LAV,1,false,'convex');
+          else iso.slope(gx+x,gy+y,top,dir,C.LAV,1,false,'convex');
+        }
+      }
+      /* A roof of one profile over a w × d footprint: slopes on the edges, corners at the corners. */
+      function roof(iso,gx,gy,z,w,d,c,profile){
+        for(var x=0;x<w;x++)for(var y=0;y<d;y++){
+          var dir=(y===0?'N':y===d-1?'S':'')+(x===0?'W':x===w-1?'E':'');
+          if(!dir) iso.cube(gx+x,gy+y,z,c);
+          else if(dir.length===2) iso.corner(gx+x,gy+y,z,dir,c,1,false,profile);
+          else iso.slope(gx+x,gy+y,z,dir,c,1,false,profile);
+        }
       }
 
       var hero=document.getElementById('heroIso');
@@ -542,17 +658,16 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
         for(var k=0;k<9;k++){ var ox=13.6+k*0.55+((k*7)%3)*0.15, oy=-7.6-k*0.3+((k*5)%3)*0.2, oz=4.3-k*0.15; H.box(ox,oy,oz,0.18,0.18,0.18,C.PEACH); }
         var x,y,z;
         for(x=0;x<4;x++)for(y=0;y<4;y++)for(z=0;z<2;z++)H.cube(x,y,z,C.LAV);
-        for(x=0;x<4;x++){H.slope(x,0,2,'N',C.LAV);H.slope(x,3,2,'S',C.LAV);}
-        for(y=1;y<3;y++){H.slope(0,y,2,'W',C.LAV);H.slope(3,y,2,'E',C.LAV);}
-        for(x=1;x<3;x++)for(y=1;y<3;y++)H.cube(x,y,2,C.LAV);
+        roof(H,0,0,2,4,4,C.LAV,'straight');
         H.flag(2,2,3);
         for(x=4;x<8;x++)for(y=1;y<3;y++)H.cube(x,y,0,C.LAV);
         for(x=-4;x<0;x++)for(y=1;y<3;y++)H.cube(x,y,0,C.LAV);
         for(y=-4;y<0;y++)for(x=1;x<3;x++)H.cube(x,y,0,C.LAV);
         for(y=4;y<10;y++)for(x=1;x<3;x++)H.cube(x,y,0,C.LAV);
         for(x=8;x<12;x++)for(y=0;y<4;y++)for(z=0;z<2;z++)H.cube(x,y,z,C.CYAN);
-        for(x=8;x<12;x++){H.slope(x,0,2,'N',C.CYAN);H.slope(x,3,2,'S',C.CYAN);}
-        for(y=1;y<3;y++){H.slope(8,y,2,'W',C.CYAN);H.slope(11,y,2,'E',C.CYAN);}
+        roof(H,8,0,2,4,4,C.CYAN,'convex');
+        for(y=1;y<3;y++){H.slope(4,y,1,'E',C.LAV,1,false,'concave');H.slope(-1,y,1,'W',C.LAV,1,false,'concave');}
+        for(x=1;x<3;x++){H.slope(x,-1,1,'N',C.LAV,1,false,'concave');H.slope(x,4,1,'S',C.LAV,1,false,'concave');}
         for(x=-8;x<-4;x++)for(y=1;y<3;y++)for(z=0;z<2;z++)H.cube(x,y,z,C.LAV);
         for(y=-8;y<-4;y++)for(x=1;x<3;x++)H.cube(x,y,0,C.LAV);
         for(y=-8;y<-4;y++){for(x=-3;x<1;x++)H.box(x,y,0.4,1,1,0.15,C.CYAN);for(x=3;x<7;x++)H.box(x,y,0.4,1,1,0.15,C.CYAN);}
@@ -576,6 +691,25 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
         planetCube(D,6,-4,2);
         D.ship(0,1,0,1,true);
         D.flush();
+      }
+      var sheet=document.getElementById('pieceSheet');
+      if(sheet){
+        // Columns run screen-right (+x, −y) and rows screen-down (+x, +y), so the sheet reads as a table.
+        var S=Iso(sheet,720,290,60,30,34,250,86), COL=2.1, ROW=2.4;
+        S.clear();
+        var profiles=['straight','convex','concave'], kinds=['slope','corner','inner'], names=['SLOPE','CORNER','INNER CORNER'];
+        var colors=[C.LAV,C.CYAN,C.PEACH];
+        function at(k,r){return [k*COL+r*ROW, -k*COL+r*ROW];}
+        for(var r=0;r<3;r++)for(var k=0;k<3;k++){
+          var p=at(k,r);
+          S[kinds[k]](p[0],p[1],0,k===0?'E':'SE',colors[r],1,false,profiles[r]);
+        }
+        S.flush();
+        var sctx=sheet.getContext('2d');
+        sctx.font='11px "IBM Plex Mono", ui-monospace, monospace'; sctx.fillStyle='#8A8AA8'; sctx.textAlign='center';
+        for(k=0;k<3;k++){var tp=at(k,0), tq=S.P(tp[0]+0.5,tp[1]+0.5,1);sctx.fillText(names[k],tq[0],tq[1]-44);}
+        sctx.textAlign='right';
+        for(r=0;r<3;r++){var lp=at(0,r), lq=S.P(lp[0],lp[1]+1,0.5);sctx.fillText(profiles[r].toUpperCase(),lq[0]-18,lq[1]+4);}
       }
     })();
     </script>
