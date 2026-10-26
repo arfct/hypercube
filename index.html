@@ -91,6 +91,14 @@
   .card .k.peach{color:var(--peach)}
   .card .k a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
   .card .k a:hover{color:var(--chart)}
+  .planlist{margin-top:28px}
+  .planlist h3{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);margin:22px 0 6px}
+  .planlist .plan{display:grid;grid-template-columns:36px 230px 1fr;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line-soft)}
+  .planlist .n{font-family:var(--mono);color:var(--chart);font-size:13px}
+  .planlist a{font-family:var(--mono);font-size:14px;color:var(--ink);text-decoration:none}
+  .planlist a:hover{color:var(--chart)}
+  .planlist p{margin:0;font-size:14px;color:var(--ink-dim)}
+  @media (max-width:720px){.planlist .plan{grid-template-columns:36px 1fr}.planlist p{grid-column:2}}
   .bigcall{border:1px solid var(--line);border-radius:18px;padding:26px;background:linear-gradient(180deg,var(--bg2),var(--bg));margin-top:6px}
   .bigcall p{font-size:17px}
   .bigcall p:last-child{margin-bottom:0}
@@ -407,7 +415,7 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
   <section id="plans">
     <div class="sec-head">
       <div class="sec-num">10 — Plans</div>
-      <h2>Twenty-one plans, <span class="lav">one repo.</span></h2>
+      <h2>21 plans, <span class="lav">one repo.</span></h2>
       <p class="lede">Each area of the game has a plan: what is settled, what is open, a proposed default, and an exit test that can be played or diffed. These are the proposals, in five groups; <a href="plans/00-index.html">the index</a> links every plan.</p>
     </div>
     <div class="grid2">
@@ -417,6 +425,36 @@ TURRET LOGGED IT. IT DID NOT LOG A KILL.</span></pre></div>
       <div class="card"><div class="k chart">Economy · <a href="plans/30-resources.html">30</a> <a href="plans/31-mining.html">31</a> <a href="plans/32-storage-and-logistics.html">32</a> <a href="plans/33-trading.html">33</a> <a href="plans/34-quests.html">34</a> <a href="plans/35-tech-progression.html">35</a></div><h3>Four classes, no cash</h3><p>Mined, fabricated, earned, traded. Resources pool within a grid; docking joins pools; between grids a ship hauls or the figure carries. Miners and drones run on a day clock, a person runs faster. Quests from a model-generated, hand-culled library; trading goods for goods at fixed rates; a tech tree of materials with quality, parts in block slots, blueprints as flags.</p></div>
       <div class="card"><div class="k">Conflict · <a href="plans/40-threat.html">40</a> · Gaps · <a href="plans/90-gaps.html">90</a></div><h3>Something in the dark</h3><p>One threat kind in v1, drawn to loose ore and growing bases, killed by Turret or a piloted Gun, logged either way. Shots and breaches are a gap, listed in <a href="plans/90-gaps.html">plan 90</a>.</p></div>
       <div class="card"><div class="k chart">For the group</div><h3>What the plans change here</h3><p>Three cut-list items return: more than one ore, trade without cash, fuel. Six build faces, not one. Square orbits lose "the one cue that says isometric". The figure welds and the beam only mines. Each is a proposal until decided; the page stays as it was until then.</p></div>
+    </div>
+
+    <div class="planlist">
+      <h3>Foundations</h3>
+      <div class="plan"><span class="n">01</span><a href="plans/01-tech-spikes.html">Tech spikes</a><p>The fixed stack points (Durable Objects via PartyServer, Landroid&#x27;s rules ported, the page&#x27;s renderer) and eight spikes with exit tests.</p></div>
+      <div class="plan"><span class="n">02</span><a href="plans/02-rendering-layer.html">Rendering layer</a><p>How one game is drawn on iOS, Android, desktop and web; TypeScript + Canvas first, Kotlin Multiplatform as fallback.</p></div>
+      <div class="plan"><span class="n">03</span><a href="plans/03-server-and-state.html">Server and state</a><p>One Durable Object per world, alive only while someone is connected, fast-forward on wake; event log plus snapshot; identity.</p></div>
+      <h3>World and play</h3>
+      <div class="plan"><span class="n">10</span><a href="plans/10-sectors-and-bodies.html">Sectors and bodies</a><p>Generation from a seed; planets and moons as corner-standing cubes with six faces and square rings; the sector graph and warp.</p></div>
+      <div class="plan"><span class="n">11</span><a href="plans/11-lore.html">Lore</a><p>Where names come from: real astronomy and Landroid&#x27;s catalog as the spine; open settings as style only; a public-domain fiction list.</p></div>
+      <div class="plan"><span class="n">12</span><a href="plans/12-movement.html">Movement</a><p>A 2D plane with levels 0, 1, 4, orbit, system and warp set by thruster tiers T1 to T6; mass sets mobility; collide with fixed grids, pass through moving ones.</p></div>
+      <div class="plan"><span class="n">13</span><a href="plans/13-flight-and-clocks.html">Flight and the two clocks</a><p>Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range.</p></div>
+      <div class="plan"><span class="n">14</span><a href="plans/14-player-builder.html">The player is a builder</a><p>Bolo&#x27;s builder transposed: the ship is the player; a jetpack figure goes out to build, fetch and repair; light movement without a ship.</p></div>
+      <div class="plan"><span class="n">15</span><a href="plans/15-session-and-away-log.html">Session and the away log</a><p>Drop in and out, orders that outlast a session, the generated log, the spectator view.</p></div>
+      <h3>Building and the look</h3>
+      <div class="plan"><span class="n">20</span><a href="plans/20-style-and-rendering.html">Style and rendering</a><p>Four compass views, roof off, underside in space, squares everywhere, four layers (surface, orbit, system, sector map), select-then-tap construction.</p></div>
+      <div class="plan"><span class="n">21</span><a href="plans/21-blocks-and-building.html">Blocks and building</a><p>Pieces and profiles, the 3 × 3 × 3 subgrid and thirds, the two grids, three layers, frame and weld, the editor, components.</p></div>
+      <div class="plan"><span class="n">22</span><a href="plans/22-ships.html">Ships</a><p>The six ship blocks, cargo, one ship per player, death and the wreck, vehicles.</p></div>
+      <div class="plan"><span class="n">23</span><a href="plans/23-bases-and-membership.html">Bases and membership</a><p>Station and planet bases, Bays, Power budget, many-to-many membership with one home.</p></div>
+      <h3>Economy</h3>
+      <div class="plan"><span class="n">30</span><a href="plans/30-resources.html">Resources</a><p>Four classes: mined, fabricated, earned, traded. No cash. Fuel returns.</p></div>
+      <div class="plan"><span class="n">31</span><a href="plans/31-mining.html">Mining</a><p>The ore chain and the Attractor; ore kinds; Miners and drones on the day clock, hand mining at session speed.</p></div>
+      <div class="plan"><span class="n">32</span><a href="plans/32-storage-and-logistics.html">Storage and logistics</a><p>Bases and ships are grids; resources pool within a grid; between grids something travels; docking joins pools.</p></div>
+      <div class="plan"><span class="n">33</span><a href="plans/33-trading.html">Trading</a><p>Goods for goods at fixed NPC rates; exotics only from trade and quests; drones run routes.</p></div>
+      <div class="plan"><span class="n">34</span><a href="plans/34-quests.html">Quests</a><p>Generated carry jobs, hand-culled strings from a model-generated library, standing per crew.</p></div>
+      <div class="plan"><span class="n">35</span><a href="plans/35-tech-progression.html">Tech progression</a><p>Materials with quality, parts in block slots, blueprints as flags; the tree itself is plan 36, unwritten.</p></div>
+      <h3>Conflict</h3>
+      <div class="plan"><span class="n">40</span><a href="plans/40-threat.html">Threat</a><p>Environmental threat, Turrets, where damage lands, what the away log reports.</p></div>
+      <h3>Meta</h3>
+      <div class="plan"><span class="n">90</span><a href="plans/90-gaps.html">Gaps</a><p>What has no plan yet, and which gaps block which exit tests.</p></div>
     </div>
 
     <div class="diagram" style="margin-top:16px" aria-label="Four layers a grid can be in">
