@@ -1,0 +1,151 @@
+// Piece geometry from the page's height field (index.html, topSurface() behind FIG. 05): a piece's top is a
+// height field over its unit cell in one of four kinds, box, slope, corner (outer) and inner,
+// with a straight, convex or concave profile; corners sweep the profile round a vertex. The
+// solid is closed by walls that rise to wherever the top meets each side. Each (kind, dir,
+// profile) is built once into flat arrays of triangles by shade, crease lines and contour
+// hairlines in unit-cell coordinates; mergePieces() lays them into one geometry per station.
+import * as THREE from "three";
+import { shadeOf } from "./palette.js";
+
+export const CURVE_STEPS = 8;
+export const CREASE_COS = Math.cos((25 * Math.PI) / 180);
+const CONTOUR_COS = Math.cos(Math.PI / 180);
+
+const PROFILES = {
+  straight: { height: (t) => 1 - t, samples: () => [0, 1] },
+  convex: { height: (t) => Math.sqrt(Math.max(0, 1 - t * t)), samples: () => angleSamples((a) => Math.sin(a)) },
+  concave: { height: (t) => 1 - Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))), samples: () => angleSamples((a) => 1 - Math.cos(a)) },
+};
+function angleSamples(f) { const out = []; for (let k = 0; k <= CURVE_STEPS; k++) out.push(f((k / CURVE_STEPS) * Math.PI / 2)); out[CURVE_STEPS] = 1; return out; }
+
+// The top surface as polygons [fx, fy, h] with per-edge contour flags. Same as the page's.
+export function topSurface(kind, dir, profileName) {
+  const prof = PROFILES[profileName || "straight"], g = prof.height;
+  const ex = /E/.test(dir) ? 1 : /W/.test(dir) ? -1 : 0, ey = /S/.test(dir) ? 1 : /N/.test(dir) ? -1 : 0;
+  const polys = [];
+  if (kind === "box") {
+    polys.push({ pts: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], contour: [0, 0, 0, 0] });
+  } else if (kind === "slope") {
+    const ts = prof.samples(), n = ts.length - 1;
+    const at = (t, s) => { const h = g(t); return ex ? [ex > 0 ? t : 1 - t, s, h] : [s, ey > 0 ? t : 1 - t, h]; };
+    for (let i = 0; i < n; i++) polys.push({ pts: [at(ts[i], 0), at(ts[i + 1], 0), at(ts[i + 1], 1), at(ts[i], 1)], contour: [0, (i + 1) % 2 === 0 && i + 1 < n, 0, i % 2 === 0 && i > 0] });
+  } else {
+    const outer = kind === "corner";
+    let rs = prof.samples();
+    const nr = rs.length === 2 ? CURVE_STEPS : rs.length - 1;
+    if (rs.length === 2) { rs = []; for (let q = 0; q <= nr; q++) rs.push(q / nr); }
+    const cell = (u, v, h) => [ex > 0 ? u : 1 - u, ey > 0 ? v : 1 - v, h];
+    const polar = (r, a) => (outer ? cell(r * Math.cos(a), r * Math.sin(a), g(r)) : cell(1 - r * Math.cos(a), 1 - r * Math.sin(a), g(1 - r)));
+    const na = CURVE_STEPS;
+    for (let k = 0; k < nr; k++) for (let m = 0; m < na; m++) {
+      const a0 = (m / na) * Math.PI / 2, a1 = ((m + 1) / na) * Math.PI / 2;
+      polys.push({ pts: [polar(rs[k], a0), polar(rs[k + 1], a0), polar(rs[k + 1], a1), polar(rs[k], a1)], contour: [m % 2 === 0 && m > 0, (k + 1) % 2 === 0 && k + 1 < nr, (m + 1) % 2 === 0 && m + 1 < na, k % 2 === 0 && k > 0] });
+    }
+    const rest = [];
+    for (let m = 0; m <= na; m++) rest.push(polar(1, (m / na) * Math.PI / 2));
+    rest.push(outer ? cell(1, 1, g(1)) : cell(0, 0, g(0)));
+    polys.push({ pts: rest, contour: rest.map(() => 0) });
+  }
+  return polys;
+}
+
+function solid(top) {
+  const faces = top.map((p) => ({ pts: p.pts, contour: p.contour, out: [0, 0, 1] }));
+  const sides = [[0, 0, [-1, 0, 0]], [0, 1, [1, 0, 0]], [1, 0, [0, -1, 0]], [1, 1, [0, 1, 0]]];
+  for (const [axis, val, out] of sides) {
+    const other = 1 - axis, seen = {}, edge = [];
+    for (const p of top) for (const q of p.pts) {
+      if (Math.abs(q[axis] - val) < 1e-6) { const k = q[other].toFixed(6); if (!seen[k]) { seen[k] = 1; edge.push(q); } }
+    }
+    edge.sort((a, b) => a[other] - b[other]);
+    const lo = [0, 0, 0], hi = [0, 0, 0]; lo[axis] = hi[axis] = val; hi[other] = 1;
+    const pts = [lo, hi].concat(edge.slice().reverse());
+    faces.push({ pts, contour: pts.map(() => 0), out });
+  }
+  faces.push({ pts: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], contour: [0, 0, 0, 0], out: [0, 0, -1] });
+  return faces;
+}
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function newell(pts) {
+  const n = [0, 0, 0];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const l = Math.hypot(n[0], n[1], n[2]);
+  return l < 1e-9 ? null : [n[0] / l, n[1] / l, n[2] / l];
+}
+
+// Triangulates a planar polygon by dropping its dominant axis and running earcut, then orients
+// every triangle so its winding faces along n.
+function triangulate(pts, n) {
+  const drop = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])].indexOf(Math.max(Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])));
+  const keep = [0, 1, 2].filter((i) => i !== drop);
+  const flat = pts.map((p) => new THREE.Vector2(p[keep[0]], p[keep[1]]));
+  const tris = THREE.ShapeUtils.triangulateShape(flat, []);
+  const out = [];
+  for (const [a, b, c] of tris) {
+    const p = pts[a], q = pts[b], r = pts[c];
+    const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+    const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (dot(cross, n) >= 0) out.push(...p, ...q, ...r); else out.push(...p, ...r, ...q);
+  }
+  return out;
+}
+
+const cache = new Map();
+// Unit-cell arrays for one piece: tris by shade (0 top, 1 left, 2 background), crease lines, and
+// contour hairlines. Edges are creases past 25 degrees between two faces; curved facets get a
+// contour every second step. Silhouettes of curves are view-dependent and are not stroked.
+export function pieceData(kind, dir, profile) {
+  const key = `${kind}|${dir}|${profile}`;
+  if (cache.has(key)) return cache.get(key);
+  const tris = [[], [], []], lines = [], contours = [], edges = new Map();
+  for (const f of solid(topSurface(kind, dir, profile))) {
+    let n = newell(f.pts); if (!n) continue;
+    if (dot(n, f.out) < 0) n = [-n[0], -n[1], -n[2]];
+    tris[shadeOf(n)].push(...triangulate(f.pts, n));
+    const face = { n };
+    for (let i = 0; i < f.pts.length; i++) {
+      const a = f.pts[i], b = f.pts[(i + 1) % f.pts.length];
+      const ka = a.map((v) => v.toFixed(5)).join(), kb = b.map((v) => v.toFixed(5)).join();
+      if (ka === kb) continue;
+      const ek = ka < kb ? ka + "|" + kb : kb + "|" + ka;
+      let e = edges.get(ek);
+      if (!e) edges.set(ek, (e = { a, b, faces: [], contour: false }));
+      e.faces.push(face); if (f.contour[i]) e.contour = true;
+    }
+  }
+  for (const e of edges.values()) {
+    let kind = "line";
+    if (e.faces.length === 2) {
+      const cos = dot(e.faces[0].n, e.faces[1].n);
+      kind = cos < CREASE_COS ? "line" : e.contour && cos < CONTOUR_COS ? "contour" : null;
+    }
+    if (kind === "line") lines.push(...e.a, ...e.b); else if (kind === "contour") contours.push(...e.a, ...e.b);
+  }
+  const data = { tris: tris.map((t) => new Float32Array(t)), lines: new Float32Array(lines), contours: new Float32Array(contours) };
+  cache.set(key, data);
+  return data;
+}
+
+// Lays a list of pieces into merged arrays. A piece is {kind, dir, profile, x, y, z, w, d, h,
+// color, frame}: the unit cell is scaled by (w, d, h) and moved to (x, y, z). Frames have no
+// fill, dashed lines and no contours. Returns typed arrays for faces (with one group per
+// shade), lines with per-vertex colour, contours, and frame lines with colour.
+export function mergePieces(pieces) {
+  const faces = [[], [], []], lines = [], lineColors = [], contours = [], contourColors = [], frames = [], frameColors = [];
+  const color = new THREE.Color();
+  const put = (src, dst, p) => { for (let i = 0; i < src.length; i += 3) dst.push(p.x + src[i] * p.w, p.y + src[i + 1] * p.d, p.z + src[i + 2] * p.h); };
+  const putColor = (count, dst, c) => { color.set(c); for (let i = 0; i < count; i++) dst.push(color.r, color.g, color.b); };
+  for (const p of pieces) {
+    const data = pieceData(p.kind, p.dir || "", p.profile || "straight");
+    if (p.frame) { put(data.lines, frames, p); putColor(data.lines.length / 3, frameColors, p.color); continue; }
+    for (let s = 0; s < 3; s++) put(data.tris[s], faces[s], p);
+    put(data.lines, lines, p); putColor(data.lines.length / 3, lineColors, p.color);
+    put(data.contours, contours, p); putColor(data.contours.length / 3, contourColors, p.color);
+  }
+  const f32 = (a) => new Float32Array(a);
+  return { faces: faces.map(f32), lines: f32(lines), lineColors: f32(lineColors), contours: f32(contours), contourColors: f32(contourColors), frames: f32(frames), frameColors: f32(frameColors) };
+}

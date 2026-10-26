@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>exo*space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
+  canvas#map { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; color:var(--lav); pointer-events:none; text-transform:uppercase; }
+  .console.loaded { animation: flicker .9s steps(1) both; }
+  @keyframes flicker { 0%{opacity:0} 12%{opacity:1} 20%{opacity:0} 28%{opacity:1} 41%{opacity:0} 55%{opacity:1} 63%{opacity:0} 70%{opacity:1} 100%{opacity:1} }
+  @media (prefers-reduced-motion: reduce) { .console.loaded { animation:none } }
+  #catalog { left:0; top:0; max-height:60vh; overflow:hidden; }
+  #ship { left:0; bottom:52px; }
+  #awaylog { right:0; top:0; text-align:right; max-width:46vw; white-space:pre-wrap; color:var(--dim); }
+  #awaylog .new { color:var(--lav); }
+  #toast { right:0; bottom:52px; text-align:right; color:var(--flag); }
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:8px 10px; flex-wrap:wrap; background:linear-gradient(transparent, var(--bg) 30%); }
+  button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
+  button:disabled { opacity:.35; cursor:default; }
+  button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
+  button.link { border-color:var(--dim); color:var(--dim); margin-left:auto; }
+  #stick { position:fixed; right:12px; bottom:52px; display:none; gap:8px; }
+  #stick button { width:56px; height:56px; font-size:18px; border-color:var(--cyan); color:var(--cyan); touch-action:none; }
+  #stick.on { display:flex; }
+  #gate { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
+  #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:.06em; }
+  #gate input { font:inherit; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); background:var(--fill); border:1px solid var(--lav); padding:8px 10px; width:220px; outline:none; }
+  #gate.hidden { display:none; }
+  .hint { color:var(--dim); font-size:10px; max-width:320px; white-space:pre-wrap; }
+  #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+  #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
+  #views { display:inline-flex; gap:6px; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="labels"></div>
+<pre id="catalog" class="console"></pre>
+<pre id="ship" class="console"></pre>
+<pre id="awaylog" class="console"></pre>
+<pre id="toast" class="console"></pre>
+<div id="stick"><button data-k="left">◀</button><button data-k="thrust">▲</button><button data-k="right">▶</button></div>
+<div id="bar">
+  <button id="btnBuild" disabled>Build Extractor</button>
+  <button id="btnScoop" disabled>Scoop here</button>
+  <button id="btnHaul">Haul to hub</button>
+  <button id="btnReturn">Return</button>
+  <button id="btnPilot">Pilot</button>
+  <button id="btnZoom">Zoom</button>
+  <span id="views"><button data-view="0" class="on">View N</button><button data-view="1">E</button><button data-view="2">S</button><button data-view="3">W</button></span>
+  <button id="btnBelow">Below</button>
+  <button id="btnBuilder" class="link">Surface builder</button>
+</div>
+<div id="gate">
+  <form id="gateForm">
+    <label for="nameInput">NAME:</label>
+    <input id="nameInput" maxlength="16" autocomplete="off" autofocus>
+    <button type="submit">Dock</button>
+    <div class="hint">ONE WORLD PER URL. TWO TABS, TWO NAMES, ONE SECTOR.
+CLICK YOUR SHIP, THEN A PLANET: THE AUTOPILOT GOES.
+PILOT: A/D TURN, W THRUST. Q/E TURN THE VIEW, B LOOKS FROM BELOW.</div>
+  </form>
+</div>
+<script type="module" src="/dist/main.js"></script>
+</body>
+</html>

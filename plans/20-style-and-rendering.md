@@ -19,7 +19,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 ## The model
 
-1. **Four views, and a driving camera.** At rest and while building, the camera looks from N, E, S or W in the page's dimetric projection, a quarter turn at a time. While piloting or driving, it cuts to an overhead view with perspective, centred on the grid and turning with its heading, so the ground recedes and the path ahead reads as a road; letting go of the stick cuts back to the nearest compass view. The two cameras share the scene and the line rules; only the projection differs, and the renderer already carries two (plan 10's bodies). Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
+1. **Four views, and a driving camera.** At rest and while building, the camera looks from N, E, S or W in the page's dimetric projection, a quarter turn at a time. While piloting or driving, it goes to an overhead view with perspective, centred on the grid and turning with its heading, so the ground recedes and the path ahead reads as a road; letting go of the stick returns to the nearest compass view. The projection switch is a dolly-and-fov morph: the camera dollies out while the lens narrows (or in while it widens), every frame a true perspective, and the orthographic camera takes over at the limit, as in size.fyi. The two cameras share the scene and the line rules; only the projection differs, and the renderer already carries two (plan 10's bodies). Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
    ![Fig. L2. The same station from N, E, S, W, and with the roof off](img/views.svg)
 
@@ -51,7 +51,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 ## Proposed
 
 1. Per player. The world is the same; the camera is yours.
-2. A cut, not a tween. Nothing animates.
+2. A cut, not a tween, between compass views. The switch to and from the driving camera is the morph above, since a cut between projections reads as a jump; nothing else animates.
 5. Elevation 60°, a narrow field of view so the perspective is felt and not seen, heading-up. Measured in spike S4 on a phone, since perspective makes the hairline rule (width divided by scale) depth-dependent.
 3. Surface and orbit only. System and sector map are top views by definition.
 4. Keplerian timing kept: the body runs the rectangle's perimeter at the speed `Universe.kt` gives it along the equivalent ellipse, so the sim is unchanged and only the drawn path is square.

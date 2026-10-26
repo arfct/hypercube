@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>exo*space surface builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --fill:#1C1C26; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
+  canvas#site { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; pointer-events:none; text-transform:uppercase; }
+  #status { left:0; top:0; }
+  #hint { right:0; top:0; text-align:right; color:var(--dim); }
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:8px 10px; flex-wrap:wrap; align-items:center; background:linear-gradient(transparent, var(--bg) 30%); }
+  #bar .sep { width:8px; }
+  button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 9px; cursor:pointer; }
+  button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
+  button.link { border-color:var(--dim); color:var(--dim); margin-left:auto; }
+  button[data-color="#6FE3E0"] { color:var(--cyan); border-color:var(--cyan); } button[data-color="#FFC79A"] { color:var(--peach); border-color:var(--peach); } button[data-color="#FFB7D5"] { color:var(--pink); border-color:var(--pink); }
+  button.on[data-color] { color:var(--bg); }
+  #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+  #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<canvas id="site"></canvas>
+<div id="labels"></div>
+<pre id="status" class="console"></pre>
+<pre id="hint" class="console">TAP A CELL: LAY A FRAME. TAP A FRAME: TAKE IT BACK.
+THE FIGURE WELDS FRAMES FROM THE POOL, ONE LOAD A TRIP.
+LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
+<div id="bar">
+  <span id="kinds"><button data-kind="cube" class="on">Cube</button><button data-kind="slope">Slope</button><button data-kind="corner">Corner</button><button data-kind="inner">Inner</button></span>
+  <span class="sep"></span>
+  <span id="profiles"><button data-profile="straight" class="on">Straight</button><button data-profile="convex">Convex</button><button data-profile="concave">Concave</button></span>
+  <span class="sep"></span>
+  <span id="dirs"><button data-dir="N">N</button><button data-dir="E" class="on">E</button><button data-dir="S">S</button><button data-dir="W">W</button></span>
+  <span class="sep"></span>
+  <span id="colors"><button data-color="#B7B7FF" class="on">Lav</button><button data-color="#6FE3E0">Cyan</button><button data-color="#FFC79A">Peach</button><button data-color="#FFB7D5">Pink</button></span>
+  <span class="sep"></span>
+  <span id="layers"><button data-layer="0" class="on">L1</button><button data-layer="1">L2</button><button data-layer="2">L3</button></span>
+  <span class="sep"></span>
+  <span id="views"><button data-view="0" class="on">View N</button><button data-view="1">E</button><button data-view="2">S</button><button data-view="3">W</button></span>
+  <button id="btnRoof">Roof off</button>
+  <button id="btnMetal">+10 metal</button>
+  <button id="btnClear">Clear</button>
+  <button id="btnMap" class="link">Map</button>
+</div>
+<script type="module" src="/dist/build.js"></script>
+</body>
+</html>
