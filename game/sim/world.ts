@@ -332,6 +332,8 @@ export function fastForward(state: WorldState, elapsed: number): string[] {
     const lost = dropLostOre(state);
     if (lost) lines.push(`${lost} ore drifted off`);
   }
+  // A gap under ten seconds is a hibernation wake, not an absence: apply it, say nothing.
+  if (elapsed < 10) return [];
   for (const l of lines) log(state, l);
   return lines.map((l) => l.toUpperCase());
 }
