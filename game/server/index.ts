@@ -2,14 +2,14 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, step, DT, type WorldState, type ClientOrder } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, upgradeState, step, DT, type WorldState, type ClientOrder } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
 type ConnState = { name?: string };
 type Inbound =
   | { type: "hello"; name: string }
   | { type: "order"; kind: ClientOrder["kind"]; target?: string }
-  | { type: "pilot"; on: boolean; turn?: number; thrust?: number }
+  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; damping?: boolean }
   | { type: "ping" };
 
 const TICK_MS = DT * 1000;
@@ -30,6 +30,7 @@ export class World extends Server<Env> {
     const now = Date.now();
     if (stored) {
       this.state = stored;
+      upgradeState(this.state);
       const lines = fastForward(this.state, (now - stored.savedAt) / 1000);
       if (lines.length) console.log(`[${this.name}] fast-forward: ${lines.join(" | ")}`);
     } else {
@@ -65,7 +66,8 @@ export class World extends Server<Env> {
       const refused = giveOrder(this.state, ship, { kind: msg.kind, target: msg.target });
       if (refused) conn.send(JSON.stringify({ type: "error", text: refused }));
     } else if (msg.type === "pilot") {
-      setPilot(this.state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0);
+      if (typeof msg.damping === "boolean") setDamping(ship, msg.damping);
+      setPilot(this.state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null);
     }
   }
 

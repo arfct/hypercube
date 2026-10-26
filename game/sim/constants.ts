@@ -15,7 +15,7 @@ export const SHIP_RADIUS = 12;
 
 // v0 additions, not in Landroid.
 export const DT = 0.05;
-export const DRAG = 0.02;
+export const DAMPING_DRAG = 0.5;
 export const TURN_RATE = Math.PI;
 export const PILOT_DEADMAN = 2;
 export const HUB_GAP = 3000;

@@ -23,7 +23,7 @@ export function spawnShip(state, name) {
     const hub = state.sector.hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, landed: "hub", launchedAt: -1e9, order: null, pilot: null, online: true, lastSeen: state.t,
+        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, landed: "hub", launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
     };
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
@@ -42,14 +42,34 @@ export function giveOrder(state, ship, o) {
     ship.order = { kind: o.kind, target: planet?.id ?? null, issuedAt: state.t, exe: "SELECTING" };
     return null;
 }
-export function setPilot(state, ship, on, turn, thrust) {
+export function setPilot(state, ship, on, turn, thrust, aim = null) {
     if (!on) {
         ship.pilot = null;
         ship.thrust = 0;
         return;
     }
     ship.order = null;
-    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, 0, 1), at: state.t };
+    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, 0, 1), aim: Number.isFinite(aim) ? norm(aim) : null, at: state.t };
+}
+export function setDamping(ship, on) { ship.damping = on; }
+// Ships stored before the damping field existed coast as if it were on.
+export function upgradeState(state) {
+    for (const s of state.ships)
+        if (typeof s.damping !== "boolean")
+            s.damping = true;
+}
+// The time the autopilot's profile takes over a straight distance from a closing speed: accelerate
+// at the main engine to the limit, cruise, brake at the braking rate (plan 13, proposal 6). Gravity
+// and the detour round the star are ignored, so this is a floor.
+export function flightEta(dist, closingSpeed) {
+    const a = K.MAIN_ENGINE_ACCEL, b = BRAKE_ACCEL, vmax = K.CRAFT_SPEED_LIMIT;
+    const v = clamp(closingSpeed, 0, vmax);
+    const accelDist = (vmax * vmax - v * v) / (2 * a), brakeDist = (vmax * vmax) / (2 * b);
+    if (accelDist + brakeDist >= dist) {
+        const peak = Math.sqrt((2 * a * b * dist + b * v * v) / (a + b));
+        return Math.max(0, (peak - v) / a) + peak / b;
+    }
+    return (vmax - v) / a + (dist - accelDist - brakeDist) / vmax + vmax / b;
 }
 export function orePos(state, ore, t = state.t) {
     const p = planetById(state, ore.planet);
@@ -76,7 +96,7 @@ function controlShip(state, ship, dt) {
     if (ship.pilot) {
         if (state.t - ship.pilot.at > K.PILOT_DEADMAN)
             ship.pilot.thrust = 0;
-        ship.heading = norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
+        ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
         ship.thrust = ship.pilot.thrust;
         if (ship.landed && ship.thrust > 0)
             launch(state, ship);
@@ -228,9 +248,11 @@ function moveShip(state, ship, dt) {
         ship.vx += Math.cos(ship.heading) * a;
         ship.vy += Math.sin(ship.heading) * a;
     }
-    const drag = Math.max(0, 1 - K.DRAG * dt);
-    ship.vx *= drag;
-    ship.vy *= drag;
+    if (ship.damping && ship.thrust === 0) {
+        const drag = Math.max(0, 1 - K.DAMPING_DRAG * dt);
+        ship.vx *= drag;
+        ship.vy *= drag;
+    }
     const speed = Math.hypot(ship.vx, ship.vy);
     if (speed > K.CRAFT_SPEED_LIMIT) {
         ship.vx *= K.CRAFT_SPEED_LIMIT / speed;
