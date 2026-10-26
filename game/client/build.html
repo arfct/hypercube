@@ -7,7 +7,7 @@
 <title>exo*space surface builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=3d_rotation,add,delete,map,more_horiz,roofing,rotate_left,rotate_right,undo&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=3d_rotation,add,delete,map,more_horiz,roofing,rotate_left,rotate_right,undo&display=block" rel="stylesheet">
 <style>
   :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
@@ -15,7 +15,7 @@
   .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; pointer-events:none; text-transform:uppercase; }
   #status { left:0; top:0; }
   #hint { right:0; top:0; text-align:right; color:var(--dim); }
-  .ms { font-family:"Material Symbols Outlined"; font-weight:normal; font-style:normal; font-size:22px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-block; white-space:nowrap; direction:ltr; font-variation-settings:"FILL" 0, "wght" 300, "GRAD" -25, "opsz" 24; -webkit-font-smoothing:antialiased; }
+  .ms { font-family:"Material Symbols Sharp"; font-weight:normal; font-style:normal; font-size:22px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-block; white-space:nowrap; direction:ltr; font-variation-settings:"FILL" 0, "wght" 100, "GRAD" 0, "opsz" 24; -webkit-font-smoothing:antialiased; }
   button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 9px; cursor:pointer; }
   button:disabled { opacity:.35; cursor:default; }
   button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
@@ -28,8 +28,8 @@
   #picker .sep { width:8px; }
   #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:4px 10px 8px; align-items:stretch; overflow-x:auto; scrollbar-width:none; background:var(--bg); }
   #bar::-webkit-scrollbar { display:none; }
-  .ib { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-width:58px; padding:5px 6px 4px; flex:none; }
-  .ib .t { font-size:9px; letter-spacing:.06em; line-height:1; }
+  .ib { display:flex; align-items:center; justify-content:center; min-width:44px; width:44px; height:44px; padding:0; flex:none; }
+  .ib .t { display:none; }
   #btnMore { margin-left:auto; position:sticky; right:0; }
   #menu { position:fixed; right:10px; bottom:60px; min-width:220px; max-width:calc(100vw - 20px); padding:4px 0; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:5; }
   #menu[hidden] { display:none; }
@@ -40,7 +40,7 @@
   #menu .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
-  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; padding:0; } .ib .t { display:none; } #hint { display:none; } }
+  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; } #hint { display:none; } }
 </style>
 </head>
 <body>
