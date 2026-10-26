@@ -15,6 +15,7 @@ type Meta = {
   elapsedHandled: number;
   maxCatchUp: number;
   sleptAt: number | null;
+  stopped: boolean;
   lastFastForward: null | { elapsed: number; logLines: number; at: string };
 };
 
@@ -27,6 +28,7 @@ const freshMeta = (): Meta => ({
   elapsedHandled: 0,
   maxCatchUp: 0,
   sleptAt: null,
+  stopped: false,
   lastFastForward: null,
 });
 
@@ -111,6 +113,7 @@ abstract class ToyWorld extends Server<Env> {
       maxCatchUp: this.meta.maxCatchUp,
       connections: this.liveConnections(),
       sleptAt: this.meta.sleptAt ? new Date(this.meta.sleptAt).toISOString() : null,
+      stopped: this.meta.stopped,
       lastFastForward: this.meta.lastFastForward,
       state: summary(this.state),
       log: this.state.log,
@@ -130,6 +133,12 @@ abstract class ToyWorld extends Server<Env> {
       await this.afterReset();
       return json(this.status());
     }
+    if (route === "stop" && request.method === "POST") {
+      this.meta.stopped = true;
+      await this.ctx.storage.deleteAlarm();
+      await this.persist();
+      return json(this.status());
+    }
     if (route === "bench") {
       const ticks = Math.min(Number(url.searchParams.get("ticks")) || 100000, 5_000_000);
       const copy = clone(this.state);
@@ -137,7 +146,7 @@ abstract class ToyWorld extends Server<Env> {
       for (let i = 0; i < ticks; i++) tick(copy);
       return json({ ticks, serverMs: Date.now() - started, t: copy.t, ship: [copy.ship.x, copy.ship.y] });
     }
-    return new Response("status | reset | bench", { status: 404 });
+    return new Response("status | reset | stop | bench", { status: 404 });
   }
 
   async statusExtra(): Promise<Record<string, unknown>> {
@@ -161,6 +170,7 @@ export class WorldA extends ToyWorld {
   }
 
   async ensureAlarm() {
+    if (this.meta.stopped) return;
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
@@ -170,7 +180,7 @@ export class WorldA extends ToyWorld {
     this.meta.alarmTicks += n;
     this.meta.elapsedHandled += n;
     await this.persist();
-    if (this.liveConnections() === 0) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (this.liveConnections() === 0 && !this.meta.stopped) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
   async onConnect(connection: Connection) {

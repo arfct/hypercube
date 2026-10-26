@@ -46,13 +46,13 @@
   }
   function scene(n,zoom,drift){
     var TW=36*zoom, TH=18*zoom, ZH=20*zoom;
-    var iso=Iso(canvas,W,H,TW,TH,ZH,W/2+drift[0],H*0.35+drift[1]);
+    var iso=Iso(canvas,W,H,TW,TH,ZH,W/2+drift[0],H*0.55+drift[1]);
     iso.clear(); iso.grid(Math.round(24/zoom));
     var side=Math.round(Math.sqrt(n/3));
     var stationBlocks=station(iso,n,-Math.floor(side/2),-Math.floor(side/2)), blocks=stationBlocks;
     var far=side/2+8;
-    orbits(iso,far+6,-far-6);
-    iso.body(far+6,-far-6,0,2.6,C.LAV,true);
+    orbits(iso,-far-4,-far-4);
+    iso.body(-far-4,-far-4,0,2.6,C.LAV,true);
     blocks+=iso.ship(-far,far,0,0.5); blocks+=iso.ship(far,far,0,0.5);
     blocks+=iso.ship(far,-far+4,0.4,0.5,true); blocks+=iso.ship(-far-4,-far,0.8,0.5);
     iso.trail([iso.P(-far+3,far,0.5),iso.P(0,far+3,0.7),iso.P(far-3,far,0.5)],C.LAV);

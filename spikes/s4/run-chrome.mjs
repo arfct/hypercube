@@ -1,7 +1,7 @@
 // Runs spikes/s4/index.html in Chrome over CDP, waits for the results table,
 // prints it, and saves a screenshot. Headless Chrome throttles
 // requestAnimationFrame, so HEADED=1 opens a real window for the frame rate.
-// Usage: [HEADED=1] node run-chrome.mjs <out.png> [width] [height] [query]
+// Usage: [HEADED=1] [DPR=1] node run-chrome.mjs <out.png> [width] [height] [query]
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +26,7 @@ let id = 0;
 const pending = new Map();
 ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); pending.delete(m.id); });
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-await send("Emulation.setDeviceMetricsOverride", { width: +width, height: +height, deviceScaleFactor: 2, mobile: false });
+await send("Emulation.setDeviceMetricsOverride", { width: +width, height: +height, deviceScaleFactor: Number(process.env.DPR ?? 2), mobile: false });
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 await send("Page.navigate", { url: page });
 const result = await send("Runtime.evaluate", { expression: "new Promise(r=>{const f=()=>window.S4_RESULT?r(window.S4_RESULT):setTimeout(f,500);f()})", awaitPromise: true, returnByValue: true });
