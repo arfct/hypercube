@@ -28,7 +28,7 @@
 
 ## Depends on
 
-- Plan 05 for loose ore.
+- Plan 14 for loose ore.
 - Plan 07 for the Gun and damage to rooms.
 - Plan 10 for the log lines.
 

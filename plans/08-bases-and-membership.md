@@ -31,7 +31,7 @@
 ## Depends on
 
 - Plan 06 for the large grid and welding.
-- Plan 05 for the pile and Power rates.
+- Plan 14 for Power rates; plan 13 for the pile.
 - Plan 10 for the away log per base.
 - Spike S7 for who a crew member is.
 

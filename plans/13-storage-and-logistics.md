@@ -47,7 +47,7 @@ The page's rule is complexity good, complication bad. A belt or pipe layer is a 
 
 ## Depends on
 
-- Plan 05 for the resources and their rates.
+- Plan 05 for the resource classes; plan 14 for rates.
 - Plan 08 for what a base is and the Power budget.
 - Plan 12 for the figure's loads.
 - Plan 06 for frames and projectors.
