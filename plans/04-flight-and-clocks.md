@@ -25,6 +25,7 @@
 ## Depends on
 
 - Spikes S1 (physics port), S3 (clock options), S8 (latency).
+- Plan 19 for the plane, lift levels and collision rules the physics runs under.
 - Plan 11 for how the server ticks and catches up.
 
 ## Exit test

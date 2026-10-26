@@ -25,7 +25,7 @@
 3. Nobody walks. The interior exists for systems and damage. The figure that leaves the ship to build works outside the hull; see [12-player-builder.md](12-player-builder.md).
 4. Cargo holds 10 ore per block; the beam breaks 1 ore a second; the Scanner reads any body in the sector from anywhere in it.
 5. A fixed starter component, the ship in FIG. 03 (12 cells, three layers), so every crew starts from the same drawing and the first act is refitting it.
-6. Vehicles are cut from v1 and listed under "Not in it" until a planet base needs one.
+6. Reversed by plan 19: a vehicle is a grid on a planet's face with wheels or hover or flight thrusters, carrying more and reaching less than a ship.
 
 ## Depends on
 

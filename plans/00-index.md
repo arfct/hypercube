@@ -21,10 +21,12 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 15 | [Quests](15-quests.md) | Escape Velocity's mission layer cut to a co-op server: generated carry jobs, a few strings, standing per crew, no cash. |
 | 16 | [Trading](16-trading.md) | Goods for goods at fixed NPC rates; exotics only from trade and quests; drones run routes. |
 | 17 | [Tech progression](17-tech-progression.md) | Materials with quality, parts in block slots, blueprints as flags; the tree itself deferred to 17a. |
+| 18 | [Style and rendering](18-style-and-rendering.md) | Four compass views, roof off, underside in space, square orbits, select-then-tap construction. |
+| 19 | [Movement](19-movement.md) | A 2D plane with lift levels 0, 1, 4 and space; mass sets mobility; collide with fixed grids, pass through moving ones. |
 
 ## How a plan is written
 
-Each game-area plan (03 to 17) has the same sections, so the set can be read across:
+Each game-area plan (03 to 19) has the same sections, so the set can be read across:
 
 1. **Settled.** What the page and [docs/decisions.md](../docs/decisions.md) already fix, with links. A plan does not reopen these without naming the input that changed.
 2. **Open.** The questions the plan has to answer, numbered. The page's own open questions (section 10) are cited by their number there.
@@ -36,7 +38,7 @@ The two tech plans (01, 02) are decision records: options argued as their advoca
 
 ## Order
 
-Plans 01 and 02 come first because every other plan's exit test needs a sim and a renderer to run in. Among the game areas, 03, 04 and 11 are the v0 toy on the page (section 08); 05 to 10, 12 and 13 are v0.5 and v1; 14 to 17 are v1 and after, and reopen three items on the page's cut list, which the group decides.
+Plans 01 and 02 come first because every other plan's exit test needs a sim and a renderer to run in. Among the game areas, 03, 04, 11, 18 and 19 are the v0 toy on the page (section 08); 05 to 10, 12 and 13 are v0.5 and v1; 14 to 17 are v1 and after, and reopen three items on the page's cut list, which the group decides.
 
 ## Rules that apply to every plan
 

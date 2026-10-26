@@ -41,7 +41,7 @@ The page's rule is complexity good, complication bad. A belt or pipe layer is a 
 
 1. One Storage block, both resources, a shared capacity. Typing is complication.
 2. Standing orders in v1, one trip in v0.5. A standing haul is what the Autopilot was for.
-3. A vehicle is a grid that moves on a face without a gravity-well landing, for the case where ore spills far from the Pad. Kept cut until that case is seen in play.
+3. A vehicle is a grid that moves on a face without a gravity-well landing, carrying more than a ship (plan 19), for hauling on a face between a Miner and the Pad.
 4. Only toward the shared pool. Capacity is the blocks that stay when the ship leaves.
 5. First come, first served per tick, with the away log naming what starved. Priorities are a v1 question.
 
