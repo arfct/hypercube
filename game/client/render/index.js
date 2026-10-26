@@ -1,0 +1,182 @@
+// The renderer: one WebGL canvas, the page's look (flat dark faces with no lights, 1 px line
+// edges on top through polygon offset, eigengrau clear), the camera rig, the grids, and the
+// handles the map and the builder draw with. Geometry is built when state changes; a frame
+// only moves objects and renders.
+import * as THREE from "three";
+import { C, SHADES } from "./palette.js";
+import { mergePieces } from "./pieces.js";
+import { bodyData, facesGeometry } from "./bodies.js";
+import { makeLattice, makeSubcell, updateGrids } from "./grid.js";
+import { createRig } from "./camera.js";
+
+export { C } from "./palette.js";
+export * from "./camera.js";
+
+const DASH_PX = 4, GAP_PX = 3;
+
+export function createView(canvas, labelLayer) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(new THREE.Color(C.BG), 1);
+  renderer.sortObjects = true;
+  const scene = new THREE.Scene();
+  scene.scale.y = -1; // the page's handedness, see camera.js
+  let width = canvas.clientWidth || innerWidth, height = canvas.clientHeight || innerHeight;
+  const rig = createRig(width / height);
+  const grids = new Set(), dashed = new Set(), labels = new Set();
+  let worldPerPixel = 1;
+
+  const faceMaterials = SHADES.map((c) => new THREE.MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
+  const lineMaterials = new Map();
+  const lineMaterial = (color, opacity = 1) => {
+    const key = color + opacity;
+    if (!lineMaterials.has(key)) lineMaterials.set(key, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+    return lineMaterials.get(key);
+  };
+  const vertexLines = new THREE.LineBasicMaterial({ vertexColors: true });
+  const vertexContours = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35 });
+  const dashedMaterial = (color) => { const m = new THREE.LineDashedMaterial(color === undefined ? { vertexColors: true, dashSize: DASH_PX, gapSize: GAP_PX } : { color, dashSize: DASH_PX, gapSize: GAP_PX }); dashed.add(m); return m; };
+
+  function lineGeometry(pos, colors) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    if (colors) g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  }
+  function dispose(obj) {
+    obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    obj.parent?.remove(obj);
+  }
+
+  // A station: any list of pieces merged into one faces mesh, one line set, one contour set and
+  // one dashed frame set. set(pieces) rebuilds; the frame dash runs in pixels.
+  function station() {
+    const group = new THREE.Group(); scene.add(group);
+    let frameMat = null;
+    function set(pieces) {
+      for (const child of [...group.children]) dispose(child);
+      const m = mergePieces(pieces);
+      const faces = new THREE.Mesh(facesGeometry(m.faces), faceMaterials); faces.frustumCulled = false; group.add(faces);
+      if (m.lines.length) { const l = new THREE.LineSegments(lineGeometry(m.lines, m.lineColors), vertexLines); l.frustumCulled = false; group.add(l); }
+      if (m.contours.length) { const l = new THREE.LineSegments(lineGeometry(m.contours, m.contourColors), vertexContours); l.frustumCulled = false; group.add(l); }
+      if (m.frames.length) {
+        if (!frameMat) frameMat = dashedMaterial();
+        const l = new THREE.LineSegments(lineGeometry(m.frames, m.frameColors), frameMat); l.computeLineDistances(); l.frustumCulled = false; group.add(l);
+      }
+    }
+    return { group, set, remove: () => dispose(group) };
+  }
+
+  // A body: faces, edges in its colour, the ring in pink. place() moves and scales it; the
+  // bottom vertex sits at (x, y, z).
+  function body(color, ring = false, phi = 45) {
+    const d = bodyData(phi), group = new THREE.Group();
+    group.add(new THREE.Mesh(facesGeometry(d.tris), faceMaterials));
+    group.add(new THREE.LineSegments(lineGeometry(d.lines), lineMaterial(color)));
+    if (ring) group.add(new THREE.LineLoop(lineGeometry(d.ring), lineMaterial(C.PINK)));
+    scene.add(group);
+    return { group, place(x, y, z, side) { group.position.set(x, y, z); group.scale.setScalar(side); }, remove: () => dispose(group) };
+  }
+
+  // A flag: a pole and a triangle, chartreuse, height 1 before scaling. The triangle lies in the
+  // x-z plane, so it is seen from every compass view.
+  const flagTri = new THREE.BufferGeometry(); flagTri.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 1, 0.78, 0, 0.72, 0, 0, 0.45, 0, 0, 1, 0, 0, 0.45, 0.78, 0, 0.72], 3));
+  const flagPole = lineGeometry(new Float32Array([0, 0, 0, 0, 0, 1]));
+  const flagFill = new THREE.MeshBasicMaterial({ color: C.FLAG, side: THREE.DoubleSide });
+  function flag() {
+    const group = new THREE.Group();
+    group.add(new THREE.Line(flagPole, lineMaterial(C.FLAG)), new THREE.Mesh(flagTri, flagFill));
+    scene.add(group);
+    return { group, place(x, y, z, h) { group.position.set(x, y, z); group.scale.setScalar(h); }, remove: () => dispose(group) };
+  }
+
+  // A square on a horizontal plane: orbits, markers, ranges. Solid or dashed in pixels.
+  function square(color, dash = false) {
+    const geo = lineGeometry(new Float32Array(12));
+    const line = new THREE.LineLoop(geo, dash ? dashedMaterial(color) : lineMaterial(color));
+    scene.add(line);
+    return {
+      line,
+      place(cx, cy, z, half) {
+        geo.attributes.position.set([cx - half, cy - half, z, cx + half, cy - half, z, cx + half, cy + half, z, cx - half, cy + half, z]);
+        geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances(); geo.computeBoundingSphere();
+      },
+      show(on) { line.visible = on; },
+      remove: () => dispose(line),
+    };
+  }
+
+  // A polyline of up to `max` points, solid or dashed: trails, the heading line, the thrust line.
+  function polyline(color, max = 64, dash = false) {
+    const geo = lineGeometry(new Float32Array(max * 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, dash ? dashedMaterial(color) : lineMaterial(color));
+    line.frustumCulled = false;
+    scene.add(line);
+    return {
+      line,
+      set(points) {
+        const a = geo.attributes.position.array, n = Math.min(points.length, max);
+        for (let i = 0; i < n; i++) { a[i * 3] = points[i][0]; a[i * 3 + 1] = points[i][1]; a[i * 3 + 2] = points[i][2]; }
+        geo.setDrawRange(0, n); geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances();
+      },
+      show(on) { line.visible = on; },
+      remove: () => dispose(line),
+    };
+  }
+
+  function lattice(opts) { const l = makeLattice(opts); grids.add(l); scene.add(l); return { line: l, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } }; }
+  function subcell() {
+    const l = makeSubcell(); grids.add(l); scene.add(l);
+    return { line: l, place(x, y, z, size = 1) { l.position.set(x, y, z); l.scale.setScalar(size); }, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } };
+  }
+
+  // HTML labels in the page's type, placed at a world point each frame.
+  function label(color) {
+    const el = document.createElement("div");
+    el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
+    const h = {
+      el,
+      place(x, y, z, text) {
+        const [px, py, depth] = rig.project(x, y, z, width, height);
+        if (depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50) { el.style.display = "none"; return; }
+        el.style.display = ""; if (el.textContent !== text) el.textContent = text;
+        el.style.transform = `translate(-50%, -100%) translate(${px.toFixed(1)}px, ${(py - 6).toFixed(1)}px)`;
+      },
+      show(on) { el.style.display = on ? "" : "none"; },
+      remove() { el.remove(); labels.delete(h); },
+    };
+    labels.add(h);
+    return h;
+  }
+
+  function resize() {
+    width = canvas.clientWidth || innerWidth; height = canvas.clientHeight || innerHeight;
+    renderer.setSize(width, height, false);
+    rig.resize(width / height);
+  }
+
+  const _subject = new THREE.Vector3();
+  // Steps the camera, feeds the grids, renders. subject is where the flashlight centres.
+  // Returns the CPU time of the render call in ms.
+  function render(now, subject) {
+    if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+    const camera = rig.update(now);
+    worldPerPixel = camera.isOrthographicCamera ? (2 * camera.top) / height : (2 * rig.distance() * Math.tan((camera.fov / 2) * Math.PI / 180)) / height;
+    for (const m of dashed) { m.dashSize = DASH_PX * worldPerPixel; m.gapSize = GAP_PX * worldPerPixel; }
+    _subject.set(subject.x, -subject.y, subject.z || 0);
+    updateGrids(grids, camera, renderer, _subject);
+    const t0 = performance.now();
+    renderer.render(scene, camera);
+    return performance.now() - t0;
+  }
+
+  resize();
+  return {
+    renderer, scene, rig, station, body, flag, square, polyline, lattice, subcell, label, render, resize,
+    get width() { return width; }, get height() { return height; },
+    get worldPerPixel() { return worldPerPixel; },
+    project: (x, y, z) => rig.project(x, y, z, width, height),
+    pickPlane: (px, py, level) => rig.pickPlane(px, py, width, height, level),
+  };
+}
