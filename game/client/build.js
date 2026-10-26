@@ -1,8 +1,8 @@
 // The surface builder: one player, a large grid, frames laid by tap and welded by the figure
-// (plan 14), roof off and four compass views (plan 20). State lives in localStorage only.
+// (plan 14), roof off, quarter turns and a tilt (plan 20). State lives in localStorage only.
 // Drawn with the Three.js renderer in render/: the station is rebuilt when a piece changes,
-// the camera turns a quarter at a time, and taps snap on the 3 x 3 subgrid (plan 21).
-import { createView, C, compassAzimuth, COMPASS_ELEVATION } from "./render/index.js";
+// the camera orbits a quarter at a time in a short tween, and taps snap on the 3 x 3 subgrid (plan 21).
+import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
 const FIGURE_SPEED = 2, WELD_TIME = 0.4, FIGURE_RANGE = 10;
@@ -14,7 +14,7 @@ const canvas = document.getElementById("site");
 const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
 
-const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0 };
+const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tilted: false };
 let roofOff = false, dirty = true, hover = null;
 let state = load() || { pieces: [], pool: 20 };
 const figure = { x: ANCHOR.x, y: ANCHOR.y, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0 };
@@ -38,9 +38,9 @@ const padFlag = view.flag(); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 
 const compass = ["N", "E", "S", "W"].map(() => view.label(C.DIM));
 const COMPASS_AT = [[N / 2, -0.8], [N + 0.8, N / 2], [N / 2, N + 1.2], [-0.8, N / 2]];
 
-function setCamera() {
+function setCamera({ animate = true } = {}) {
   const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
-  view.rig.set({ centre: { x: N / 2, y: N / 2, z: 1.2 }, az: compassAzimuth(pick.view), el: COMPASS_ELEVATION, halfH: Math.max(9.5, halfW / aspect), ortho: true });
+  view.rig.set({ centre: { x: N / 2, y: N / 2, z: 1.2 }, az: compassAzimuth(pick.view), el: pick.tilted ? TILT_ELEVATION : COMPASS_ELEVATION, halfH: Math.max(9.5, halfW / aspect), ortho: true }, { animate, ms: TURN_MS });
 }
 
 // ---- the figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN ----
@@ -110,7 +110,7 @@ function drawStatus() {
     `${pad("WELDED")}: ${welded}`,
     `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" ? "" : " " + pick.profile + " " + pick.dir}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
-    `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${roofOff ? "  ROOF OFF" : ""}`,
+    `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${pick.tilted ? " TILT" : ""}${roofOff ? "  ROOF OFF" : ""}`,
   ].join("\n");
 }
 
@@ -147,18 +147,21 @@ canvas.addEventListener("pointerdown", (e) => {
 // Corners take two low sides; the chosen compass point names the first and the next clockwise.
 function cornerDir(d) { return { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
 
-function setView(k) { pick.view = k; document.querySelectorAll("#views button").forEach((b, i) => b.classList.toggle("on", i === k)); setCamera(); }
+function rotate(quarters) { pick.view = (((pick.view + quarters) % 4) + 4) % 4; setCamera(); }
+function setTilt(on) { pick.tilted = on; document.getElementById("btnTilt").classList.toggle("on", on); setCamera(); }
 
-for (const [group, prop] of [["kinds", "kind"], ["profiles", "profile"], ["dirs", "dir"], ["colors", "color"], ["layers", "layer"], ["views", "view"]]) {
+for (const [group, prop] of [["kinds", "kind"], ["profiles", "profile"], ["dirs", "dir"], ["colors", "color"], ["layers", "layer"]]) {
   const el = document.getElementById(group);
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const v = b.dataset[prop];
-    if (prop === "view") { setView(Number(v)); return; }
     pick[prop] = prop === "layer" ? Number(v) : v;
     for (const o of el.querySelectorAll("button")) o.classList.toggle("on", o === b);
   });
 }
+document.getElementById("btnLeft").addEventListener("click", () => rotate(-1));
+document.getElementById("btnRight").addEventListener("click", () => rotate(1));
+document.getElementById("btnTilt").addEventListener("click", () => setTilt(!pick.tilted));
 document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.target.classList.toggle("on", roofOff); dirty = true; });
 document.getElementById("btnMetal").addEventListener("click", () => { state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
 document.getElementById("btnClear").addEventListener("click", () => { state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; save(); });
@@ -166,13 +169,15 @@ document.getElementById("btnMap").addEventListener("click", () => { location.hre
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "r") document.getElementById("btnRoof").click();
-  if (k === "q" || k === "e") setView((pick.view + (k === "e" ? 1 : 3)) % 4);
+  if (k === "q" || k === "e") rotate(k === "e" ? 1 : -1);
+  if (k === "t") setTilt(!pick.tilted);
   if ("123".includes(k) && k) { pick.layer = Number(k) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
 });
-addEventListener("resize", () => { view.resize(); setCamera(); });
+addEventListener("resize", () => { view.resize(); setCamera({ animate: false }); });
 
-setCamera();
+setCamera({ animate: false });
 requestAnimationFrame(draw);
 
 // For the test driver: screen position of a cell's centre on the current layer.
 window.__dbg = (x, y) => view.project(x + 0.5, y + 0.5, pick.layer);
+window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view }; };

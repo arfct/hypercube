@@ -4,8 +4,9 @@
 // perspective camera (vertical fov 40) for piloting. A switch between projections is size.fyi's
 // morph: distance and the frame half-height are interpolated and the lens follows, fov = 2
 // atan(halfH / d), dollying 50x toward the orthographic limit, so every frame of the transition
-// is a real perspective projection; the cameras swap at the end. A turn between compass views
-// is a cut (plan 20, proposal 2).
+// is a real perspective projection; the cameras swap at the end. A step of the zoom path (plan 20)
+// is a tween of the centre and the half-height under the orthographic camera, interrupted by the
+// next step; a quarter turn or a tilt is a tween of the azimuth or the elevation (plan 20).
 import * as THREE from "three";
 
 export const VIEW_FOV = 40;
@@ -14,6 +15,9 @@ export const COMPASS_ELEVATION = 30;
 export const BELOW_ELEVATION = -30;
 export const PILOT_ELEVATION = 60;
 export const MORPH_MS = 500;
+export const ZOOM_MS = 550;
+export const TURN_MS = 350;
+export const TILT_ELEVATION = 60;
 const TAN_HALF_FOV = Math.tan((VIEW_FOV / 2) * Math.PI / 180);
 
 export const compassAzimuth = (k) => 45 + 90 * (((k % 4) + 4) % 4);
@@ -42,7 +46,9 @@ export function createRig(aspect) {
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.001, 1e6);
   persp.up.set(0, 0, 1); ortho.up.set(0, 0, 1);
   let camera = ortho, pose = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true };
-  let morph = null;
+  // The pose on screen this frame; a morph or a tween starts from it, so an interruption continues from where it was.
+  let shown = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true, dist: 10 / TAN_HALF_FOV };
+  let morph = null, tween = null;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const _dir = new THREE.Vector3(), _centre = new THREE.Vector3();
 
@@ -51,50 +57,72 @@ export function createRig(aspect) {
     cam.position.copy(_centre).addScaledVector(dirOf(p.az, p.el, _dir), dist);
     cam.lookAt(_centre);
   }
+  function remember(p, isOrtho, dist) { shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.ortho = isOrtho; shown.dist = dist; }
   function applyOrtho(p) {
     const dist = p.halfH / TAN_HALF_FOV;
     place(ortho, p, dist);
     ortho.top = p.halfH; ortho.bottom = -p.halfH; ortho.right = p.halfH * aspect; ortho.left = -ortho.right;
     ortho.near = 0.001; ortho.far = dist * 3; ortho.updateProjectionMatrix();
-    camera = ortho;
+    camera = ortho; remember(p, true, dist);
   }
   function applyPersp(p, dist, fov) {
     place(persp, p, dist);
     persp.aspect = aspect; persp.fov = fov; persp.near = Math.max(0.02, dist * 0.002); persp.far = dist * 4; persp.updateProjectionMatrix();
-    camera = persp;
+    camera = persp; remember({ ...p, halfH: dist * Math.tan((fov / 2) * Math.PI / 180) }, false, dist);
   }
   function apply(p) { if (p.ortho) applyOrtho(p); else applyPersp(p, p.halfH / TAN_HALF_FOV, VIEW_FOV); }
+  const snapshot = () => ({ centre: shown.centre.clone(), az: shown.az, el: shown.el, halfH: shown.halfH, ortho: shown.ortho, dist: shown.dist });
 
-  // Sets the pose now. A change of projection animates (unless reduced motion); anything else cuts.
-  function set(next, { animate = true } = {}) {
-    const from = pose;
+  // Sets the pose. A change of projection morphs; any other change tweens over ms (the zoom step's
+  // time by default; a turn or a tilt passes TURN_MS); animate false cuts.
+  function set(next, { animate = true, ms = ZOOM_MS } = {}) {
+    const from = snapshot();
     pose = { centre: new THREE.Vector3(next.centre.x, next.centre.y, next.centre.z || 0), az: next.az, el: next.el, halfH: next.halfH, ortho: next.ortho };
     if (animate && !reduced && from.ortho !== next.ortho) {
       const fromNear = from.halfH / TAN_HALF_FOV, toNear = next.halfH / TAN_HALF_FOV;
+      tween = null;
       morph = {
         from, start: performance.now(),
-        fromDist: from.ortho ? fromNear * ORTHO_DOLLY : fromNear, toDist: next.ortho ? toNear * ORTHO_DOLLY : toNear,
+        fromDist: from.ortho ? fromNear * ORTHO_DOLLY : from.dist || fromNear, toDist: next.ortho ? toNear * ORTHO_DOLLY : toNear,
         fromHalfH: from.halfH, toHalfH: next.halfH,
       };
       return;
     }
-    morph = null; apply(pose);
+    if (animate && !reduced) {
+      morph = null;
+      tween = { from, start: performance.now(), ms };
+      return;
+    }
+    morph = null; tween = null; apply(pose);
   }
-  // Moves the settled pose's centre and azimuth (the pilot follow) without restarting a morph.
-  function follow(centre, az) { pose.centre.set(centre.x, centre.y, centre.z || 0); if (az !== undefined) pose.az = az; if (!morph) apply(pose); }
+  // Moves the settled pose's centre, azimuth and half-height (the follow of a moving focus) without restarting a morph or a tween.
+  function follow(centre, az, halfH) {
+    pose.centre.set(centre.x, centre.y, centre.z || 0);
+    if (az !== undefined) pose.az = az;
+    if (halfH !== undefined) pose.halfH = halfH;
+    if (!morph && !tween) apply(pose);
+  }
 
-  // Steps the morph; returns the camera to render with.
+  // Steps the morph or the tween; returns the camera to render with.
   function update(now) {
-    if (!morph) return camera;
-    const t = Math.min(1, (now - morph.start) / MORPH_MS), e = easeInOutCubic(t);
-    morph.toDist = (pose.ortho ? ORTHO_DOLLY : 1) * pose.halfH / TAN_HALF_FOV; morph.toHalfH = pose.halfH;
-    const { dist, fovDeg } = morphStep(morph, e);
-    const p = { centre: morph.from.centre.clone().lerp(pose.centre, e), az: lerpAngle(morph.from.az, pose.az, e), el: morph.from.el + (pose.el - morph.from.el) * e };
-    applyPersp(p, dist, fovDeg);
-    if (t >= 1) { morph = null; apply(pose); }
+    if (morph) {
+      const t = Math.min(1, (now - morph.start) / MORPH_MS), e = easeInOutCubic(t);
+      morph.toDist = (pose.ortho ? ORTHO_DOLLY : 1) * pose.halfH / TAN_HALF_FOV; morph.toHalfH = pose.halfH;
+      const { dist, fovDeg } = morphStep(morph, e);
+      const p = { centre: morph.from.centre.clone().lerp(pose.centre, e), az: lerpAngle(morph.from.az, pose.az, e), el: morph.from.el + (pose.el - morph.from.el) * e };
+      applyPersp(p, dist, fovDeg);
+      if (t >= 1) { morph = null; apply(pose); }
+      return camera;
+    }
+    if (tween) {
+      const t = Math.min(1, (now - tween.start) / tween.ms), e = easeInOutCubic(t);
+      const p = { centre: tween.from.centre.clone().lerp(pose.centre, e), az: lerpAngle(tween.from.az, pose.az, e), el: tween.from.el + (pose.el - tween.from.el) * e, halfH: tween.from.halfH * (pose.halfH / tween.from.halfH) ** e, ortho: pose.ortho };
+      apply(p);
+      if (t >= 1) { tween = null; apply(pose); }
+    }
     return camera;
   }
-  function resize(a) { aspect = a; if (!morph) apply(pose); }
+  function resize(a) { aspect = a; if (!morph && !tween) apply(pose); }
 
   const _v = new THREE.Vector3();
   // World point to CSS pixels in a width x height viewport.
@@ -112,5 +140,9 @@ export function createRig(aspect) {
   }
 
   const distance = () => camera.position.distanceTo(_centre);
-  return { persp, ortho, get camera() { return camera; }, get pose() { return pose; }, get morphing() { return !!morph; }, set, follow, update, resize, project, pickPlane, distance };
+  return {
+    persp, ortho, get camera() { return camera; }, get pose() { return pose; }, get shown() { return shown; },
+    get morphing() { return !!morph; }, get animating() { return !!morph || !!tween; },
+    set, follow, update, resize, project, pickPlane, distance,
+  };
 }

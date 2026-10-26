@@ -33,22 +33,30 @@ void main() {
   });
 }
 
-// A lattice of (2n + 1) lines each way on the plane z, cell size step, centred on (cx, cy).
-export function makeLattice({ cx = 0, cy = 0, z = 0, n = 10, step = 1, color = C.GRID, opacity = 0.9 } = {}) {
-  const pos = [], norm = [], lo = -n * step, hi = n * step;
+// A lattice of (2n + 1) lines each way on the plane z, cell size step, centred on (cx, cy). With
+// `major`, every major-th line is heavier, Landroid's VisibleUniverse grid (its 3 px against
+// 1.5 px); WebGL lines are one pixel, so the weight is opacity here: the major lines at full,
+// the rest at `minor` of it. Returns a group of one or two line sets under the grid shader.
+export function makeLattice({ cx = 0, cy = 0, z = 0, n = 10, step = 1, color = C.GRID, opacity = 0.9, major = 0, minor = 0.45 } = {}) {
+  const sets = { minor: { pos: [], norm: [] }, major: { pos: [], norm: [] } }, lo = -n * step, hi = n * step;
   for (let i = -n; i <= n; i++) {
-    const c = i * step;
-    pos.push(cx + c, cy + lo, z, cx + c, cy + hi, z, cx + lo, cy + c, z, cx + hi, cy + c, z);
-    for (let k = 0; k < 4; k++) norm.push(0, 0, 1);
+    const c = i * step, set = major && i % major === 0 ? sets.major : sets.minor;
+    set.pos.push(cx + c, cy + lo, z, cx + c, cy + hi, z, cx + lo, cy + c, z, cx + hi, cy + c, z);
+    for (let k = 0; k < 4; k++) set.norm.push(0, 0, 1);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norm, 3));
-  const lines = new THREE.LineSegments(geo, gridMaterial(color, opacity, false));
-  lines.renderOrder = -1;
-  lines.userData.center = new THREE.Vector3(cx, -cy, z); // in Three space: the scene mirrors y, see camera.js
-  lines.userData.radius = n * step * Math.SQRT2;
-  return lines;
+  const group = new THREE.Group();
+  for (const [name, set] of Object.entries(sets)) {
+    if (!set.pos.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(set.pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(set.norm, 3));
+    const lines = new THREE.LineSegments(geo, gridMaterial(color, name === "minor" && major ? opacity * minor : opacity, false));
+    lines.renderOrder = -1; lines.frustumCulled = false;
+    group.add(lines);
+  }
+  group.userData.center = new THREE.Vector3(cx, -cy, z); // in Three space: the scene mirrors y, see camera.js
+  group.userData.radius = n * step * Math.SQRT2;
+  return group;
 }
 
 // The 3 x 3 subcell lattice inside one unit cell (plan 21): the two inner lines each way. The
@@ -71,8 +79,8 @@ export function updateGrids(grids, camera, renderer, subject) {
   camera.getWorldPosition(_camPos); camera.getWorldDirection(_viewDir); renderer.getDrawingBufferSize(_size);
   _light.copy(subject).project(camera);
   const ortho = camera.isOrthographicCamera ? 1 : 0;
-  for (const g of grids) {
-    const u = g.material.uniforms;
+  for (const g of grids) for (const m of g.isGroup ? g.children.map((c) => c.material) : [g.material]) {
+    const u = m.uniforms;
     u.uCameraPos.value.copy(_camPos); u.uViewDir.value.copy(_viewDir); u.uResolution.value.copy(_size);
     u.uLightCenter.value.set(_light.x, _light.y); u.uOrtho.value = ortho;
     u.uCenter.value.copy(g.userData.center || subject); u.uRadius.value = g.userData.radius || 1;

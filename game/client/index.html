@@ -35,7 +35,7 @@
   .hint { color:var(--dim); font-size:10px; max-width:320px; white-space:pre-wrap; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
-  #views { display:inline-flex; gap:6px; }
+  @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } .console { font-size:10px; } #awaylog { max-width:40vw; } }
 </style>
 </head>
 <body>
@@ -52,9 +52,14 @@
   <button id="btnHaul">Haul to hub</button>
   <button id="btnReturn">Return</button>
   <button id="btnPilot">Pilot</button>
-  <button id="btnZoom">Zoom</button>
-  <span id="views"><button data-view="0" class="on">View N</button><button data-view="1">E</button><button data-view="2">S</button><button data-view="3">W</button></span>
+  <button id="btnCockpit">Cockpit</button>
+  <button id="btnDamping" class="on">Damping</button>
+  <button id="btnZoomOut">Zoom out</button>
+  <button id="btnLeft">Rotate left</button>
+  <button id="btnRight">Rotate right</button>
+  <button id="btnTilt">Tilt</button>
   <button id="btnBelow">Below</button>
+  <button id="btnLog">Log</button>
   <button id="btnBuilder" class="link">Surface builder</button>
 </div>
 <div id="gate">
@@ -63,8 +68,10 @@
     <input id="nameInput" maxlength="16" autocomplete="off" autofocus>
     <button type="submit">Dock</button>
     <div class="hint">ONE WORLD PER URL. TWO TABS, TWO NAMES, ONE SECTOR.
-CLICK YOUR SHIP, THEN A PLANET: THE AUTOPILOT GOES.
-PILOT: A/D TURN, W THRUST. Q/E TURN THE VIEW, B LOOKS FROM BELOW.</div>
+TAP A PLANET TO ZOOM IN; WHEEL, PINCH OR ESCAPE ZOOM OUT.
+TAP YOUR SHIP, THEN A PLANET: THE AUTOPILOT GOES.
+PILOT: A/D TURN, W THRUST, DRAG TO BOOST, TAP A TARGET TO NAVIGATE.
+F DAMPING, Q/E ROTATE, T TILT, B BELOW, Z COCKPIT.</div>
   </form>
 </div>
 <script type="module" src="/dist/main.js"></script>

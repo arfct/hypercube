@@ -5,9 +5,11 @@
 import * as THREE from "three";
 import { C, SHADES } from "./palette.js";
 import { mergePieces } from "./pieces.js";
-import { bodyData, facesGeometry } from "./bodies.js";
+import { facesGeometry } from "./bodies.js";
+import { polyData } from "./polyhedra.js";
 import { makeLattice, makeSubcell, updateGrids } from "./grid.js";
 import { createRig } from "./camera.js";
+import { makeStarfield } from "./starfield.js";
 
 export { C } from "./palette.js";
 export * from "./camera.js";
@@ -67,15 +69,47 @@ export function createView(canvas, labelLayer) {
     return { group, set, remove: () => dispose(group) };
   }
 
-  // A body: faces, edges in its colour, the ring in pink. place() moves and scales it; the
-  // bottom vertex sits at (x, y, z).
-  function body(color, ring = false, phi = 45) {
-    const d = bodyData(phi), group = new THREE.Group();
+  // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in pink as
+  // a square round the midline. place() moves it so its bottom vertex sits at (x, y, z) and
+  // scales it to the circumradius r; spin() turns it about its axis.
+  function body(color, ring = false, shape = "cube") {
+    const d = polyData(shape), group = new THREE.Group();
     group.add(new THREE.Mesh(facesGeometry(d.tris), faceMaterials));
     group.add(new THREE.LineSegments(lineGeometry(d.lines), lineMaterial(color)));
-    if (ring) group.add(new THREE.LineLoop(lineGeometry(d.ring), lineMaterial(C.PINK)));
+    if (ring) { const rr = 1.2; group.add(new THREE.LineLoop(lineGeometry(new Float32Array([-rr, -rr, 0, rr, -rr, 0, rr, rr, 0, -rr, rr, 0])), lineMaterial(C.PINK))); }
     scene.add(group);
-    return { group, place(x, y, z, side) { group.position.set(x, y, z); group.scale.setScalar(side); }, remove: () => dispose(group) };
+    return { group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.z = a; }, remove: () => dispose(group) };
+  }
+
+  // A circle on a horizontal plane, faded: orbits (decision 15).
+  function circle(color, opacity = 0.3, segments = 96) {
+    const geo = lineGeometry(new Float32Array(segments * 3));
+    const line = new THREE.LineLoop(geo, lineMaterial(color, opacity));
+    scene.add(line);
+    return {
+      line,
+      place(cx, cy, z, r) {
+        const a = geo.attributes.position.array;
+        for (let i = 0; i < segments; i++) { const t = (i / segments) * 2 * Math.PI; a[i * 3] = cx + r * Math.cos(t); a[i * 3 + 1] = cy + r * Math.sin(t); a[i * 3 + 2] = z; }
+        geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere();
+      },
+      show(on) { line.visible = on; },
+      remove: () => dispose(line),
+    };
+  }
+
+  // An outline of points on a horizontal plane: the face of a body projected to the ground.
+  function outline(color, max = 16) {
+    const geo = lineGeometry(new Float32Array(max * 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.LineLoop(geo, lineMaterial(color));
+    line.frustumCulled = false; scene.add(line);
+    return {
+      line,
+      set(points, z = 0) { const a = geo.attributes.position.array, n = Math.min(points.length, max); for (let i = 0; i < n; i++) { a[i * 3] = points[i][0]; a[i * 3 + 1] = points[i][1]; a[i * 3 + 2] = z; } geo.setDrawRange(0, n); geo.attributes.position.needsUpdate = true; },
+      show(on) { line.visible = on; },
+      remove: () => dispose(line),
+    };
   }
 
   // A flag: a pole and a triangle, chartreuse, height 1 before scaling. The triangle lies in the
@@ -126,28 +160,42 @@ export function createView(canvas, labelLayer) {
   }
 
   function lattice(opts) { const l = makeLattice(opts); grids.add(l); scene.add(l); return { line: l, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } }; }
+  function starfield(rng, count) { const s = makeStarfield(rng, count); scene.add(s.group); return s; }
   function subcell() {
     const l = makeSubcell(); grids.add(l); scene.add(l);
     return { line: l, place(x, y, z, size = 1) { l.position.set(x, y, z); l.scale.setScalar(size); }, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } };
   }
 
-  // HTML labels in the page's type, placed at a world point each frame.
-  function label(color) {
+  // HTML labels in the page's type, placed at a world point each frame. priority orders the
+  // overlap check at render: when two anchors come within LABEL_GAP_PX, the lower one hides.
+  function label(color, priority = 0) {
     const el = document.createElement("div");
     el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
     const h = {
-      el,
+      el, priority, px: 0, py: 0, on: false,
       place(x, y, z, text) {
         const [px, py, depth] = rig.project(x, y, z, width, height);
-        if (depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50) { el.style.display = "none"; return; }
-        el.style.display = ""; if (el.textContent !== text) el.textContent = text;
+        h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
+        if (!h.on) return;
+        h.px = px; h.py = py;
+        if (el.textContent !== text) el.textContent = text;
         el.style.transform = `translate(-50%, -100%) translate(${px.toFixed(1)}px, ${(py - 6).toFixed(1)}px)`;
       },
-      show(on) { el.style.display = on ? "" : "none"; },
+      show(on) { h.on = on; },
       remove() { el.remove(); labels.delete(h); },
     };
     labels.add(h);
     return h;
+  }
+  const LABEL_GAP_PX = 44;
+  function settleLabels() {
+    const kept = [];
+    for (const h of [...labels].sort((a, b) => b.priority - a.priority)) {
+      let visible = h.on;
+      if (visible) for (const k of kept) if (Math.hypot(k.px - h.px, k.py - h.py) < LABEL_GAP_PX) { visible = false; break; }
+      if (visible) kept.push(h);
+      h.el.style.display = visible ? "" : "none";
+    }
   }
 
   function resize() {
@@ -168,12 +216,13 @@ export function createView(canvas, labelLayer) {
     updateGrids(grids, camera, renderer, _subject);
     const t0 = performance.now();
     renderer.render(scene, camera);
+    settleLabels();
     return performance.now() - t0;
   }
 
   resize();
   return {
-    renderer, scene, rig, station, body, flag, square, polyline, lattice, subcell, label, render, resize,
+    renderer, scene, rig, station, body, circle, outline, flag, square, polyline, lattice, starfield, subcell, label, render, resize,
     get width() { return width; }, get height() { return height; },
     get worldPerPixel() { return worldPerPixel; },
     project: (x, y, z) => rig.project(x, y, z, width, height),

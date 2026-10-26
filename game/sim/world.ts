@@ -68,9 +68,21 @@ export function setPilot(state: WorldState, ship: Ship, on: boolean, turn: numbe
 
 export function setDamping(ship: Ship, on: boolean): void { ship.damping = on; }
 
-// Ships stored before the damping field existed coast as if it were on.
+// Ships stored before the damping field existed coast as if it were on. A sector stored before
+// bodies had shapes and spins, and before orbits were circles, takes them from a fresh generation
+// of its seed and re-seats its landed ships on their planets' new positions.
 export function upgradeState(state: WorldState): void {
   for (const s of state.ships) if (typeof s.damping !== "boolean") s.damping = true;
+  if (state.sector.planets.every((p) => typeof p.shape === "string")) return;
+  const fresh = generateSector(state.sector.seed);
+  state.sector.star.shape = fresh.star.shape; state.sector.star.spin = fresh.star.spin;
+  state.sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[0]; p.shape = f.shape; p.spin = f.spin; });
+  for (const s of state.ships) {
+    const p = s.landed && s.landed !== "hub" ? planetById(state, s.landed) : undefined;
+    if (!p) continue;
+    const { pos, vel } = planetAt(p, state.t);
+    s.x = pos.x + Math.cos(s.heading) * (p.radius + K.SHIP_RADIUS); s.y = pos.y + Math.sin(s.heading) * (p.radius + K.SHIP_RADIUS); s.vx = vel.x; s.vy = vel.y;
+  }
 }
 
 // The time the autopilot's profile takes over a straight distance from a closing speed: accelerate
