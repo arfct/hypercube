@@ -1,0 +1,49 @@
+# Blocks and building
+
+## Settled
+
+- Blocks come from the Tea in Space: Block Builder doc; the look is isometric line art (decision 3). Every piece occupies one cube cell; within it, each vertex is full, straight, convex or concave (page section 07). The renderer draws slope, corner and inner corner in all three profiles (decision 11; FIG. 05).
+- Pieces stretch 1 to 3 cells per axis. Hull takes any shape; the six functional ship blocks keep theirs (section 07).
+- Two grids, one subgrid. Bases are large grid, ships and vehicles are small grid (decision 7). Both grids subdivide 3 × 3 × 3: a large cell is 27 small cells, and placement inside a cell snaps to thirds. This settles the ratio decisions.md listed as proposed.
+- Some blocks are not full cubes: flat floors at ⅓ height, solar panels centred in the cell at ⅓ height, ramps at ⅓ or ⅔ height, on either grid. Thirds are a rendering matter: each piece still occupies its whole cell for placement, cost and hit points, as decision 10 requires; the subgrid is where its geometry sits.
+- Three layers, all full cubes: foundation, one FTL-style interior deck, roof. Walls are 1 × 1 × 1 (decisions 9 and 10).
+- Space Engineers building: placing lays a dashed frame, welding spends ore or Metal to finish it, anyone can weld anyone's frame, grinding reverses it, a projector lays a blueprint as frames, symmetry mode mirrors placement (section 07).
+- A system works only while a passageway connects its room to the cockpit (decisions.md, proposed).
+- Components: a ship, a module, a nacelle, saved with a canonical URL and shared. A 12-cell grid is proposed (page question 04).
+- Color per face from the five line colors; no gradients (section 07).
+- The Workshop is a two-person editor with mitered shapes and three layers (section 08, v0.5).
+
+![Fig. B1. The 3 × 3 × 3 subgrid and the third-height pieces](img/subgrid.svg)
+
+## Open
+
+1. Page question 04: an 8- or 12-cell ship grid.
+2. Shell versus solid pieces and the four thicknesses (hairline, ⅓, ½, solid) from the doc. Listed on the page, not drawn, and not given a game meaning.
+3. What a block costs to weld, by piece and by grid.
+4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench.
+5. How a component is stored and shared: a file in the state, a URL on the server, both.
+6. Rotation and the quarter-turn view (page section 07, Projection): whether the editor needs it in v0.5.
+7. Which third-height blocks exist beyond the three named (floor, solar panel, ramp).
+
+## Proposed
+
+1. 12 cells. The doc calls 8 hard to center on; 12 has the divisors.
+2. Thickness is cosmetic in v0.5 (every piece is solid for hit points and cost) and shell pieces are cut until something needs them. Drawing them waits on a reason.
+3. Cost is per cell: one ore per small-grid cell, one Metal per large-grid cell, whatever the piece's shape. Shape is free so the editor is a place to draw, not to optimise.
+4. One tool, two places. The Workshop is building on a bench with the ship's grid; a base is building in the world. Same placement, same frames, same weld.
+5. A component is a JSON block list with a content hash; the server stores it by hash and the URL is the hash. Two crews who draw the same nacelle get the same URL.
+6. Settled by plan 20: four compass views as a camera control, a cut between them, not an editor feature.
+7. The three named and no more. A ⅓ floor and a ⅔ ramp are the Block Builder's stretch along one axis applied to height; the renderer draws them with the existing `box` and `slope` pieces at fractional height, on both grids.
+
+## Depends on
+
+- Plan 02 for the renderer the editor draws with.
+- Plan 03 for where components live.
+- Plan 22 for the six ship blocks' shapes.
+
+## Exit test
+
+- The editor: two people place, carve, color and weld pieces on one small-grid ship at once, roof popped, and the result is a component with a URL that a third person can lay as a frame.
+- A base: one person lays a module as frames from a component and another welds it.
+- A written cost table replacing proposal 3.
+- FIG. 01 or a new figure showing a ⅓ floor, a centred solar panel, a ⅓ and a ⅔ ramp on the large grid beside a 27-cell small-grid cube, so the subgrid is visible, and the same three on the small grid.

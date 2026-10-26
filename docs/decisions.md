@@ -4,7 +4,7 @@ The record of one working session that turned a daily-turn proposal into the cur
 
 ## Summary
 
-exo*space is a drop-in co-op basebuilder, not a daily-turn game. Every player owns a ship; bases are shared. Ships are ordered at the map and piloted when zoomed in. Everything is built from mitered cubes in three layers, Space Engineers outside and FTL inside, and the world is drawn isometric in Landroid's line style. Dan Sandler's daily-turn 4X, exo*planets, is a separate game on the same engine. Decisions 1 through 11 below were made by people in the group. The list under "Proposed by the page, not decided" was filled in by the page author and has not been reviewed.
+exo*space is a drop-in co-op basebuilder, not a daily-turn game. Every player owns a ship; bases are shared. Ships are ordered at the map and piloted when zoomed in. Everything is built from mitered cubes in three layers, Space Engineers outside and FTL inside, and the world is drawn isometric in Landroid's line style. Dan Sandler's daily-turn 4X, exo*planets, is a separate game on the same engine. Decisions 1 through 12 below were made by people in the group. The list under "Proposed by the page, not decided" was filled in by the page author and has not been reviewed.
 
 ## The starting point was a daily-turn co-op design
 
@@ -25,6 +25,7 @@ Of Dan's four documents, only Stardle was readable through the Docs connector; t
 9. **Ships and bases have three layers, with one FTL-style interior.** Space Engineers-like ships but more like FTL; only one interior layer; the top layer pops off to look inside; all passageways are 2D.
 10. **All three layers are full cubes.** A correction to the first version of decision 9: the bottom layer is foundation, wheels or thrusters; walls are 1 × 1 × 1; a thinner or angled piece still occupies its whole cube. The same correction asked for the page's prose to be condensed, which cut it from 4,981 words to 2,785.
 11. **Pieces come straight, convex or concave, and the renderer draws all three.** Convex and concave pieces are supported too. The page already listed the Block Builder's four vertex treatments but drew only straight slopes. The renderer now builds every piece as a height field, in slope, corner and inner-corner kinds with each profile. FIG. 04 shows the nine. In FIG. 01 the hub roof is straight with quarter-cone corners, the workshop roof is convex, concave fillets join the corridors to the hub, and the planet's top edges and corners are convex. No reopening condition was given.
+12. **A planet is one cube standing on its point; orbits and rings are squares; bodies and grids are never drawn together.** Planets, moons and stars are drawn by their own routine as a single cube with its body diagonal vertical, projected with the page's own dimetric projection, poles at the top and bottom vertices, not built from cells. The page's camera sits at 32.5° elevation and a top face of a cube on its point has its normal at 35.3°, so with a top face toward the viewer the cube reads as a flat square; the default turn shows two upper faces and one lower face instead. Drawing a body beside a base at the same scale read as a block, so the hero and the ship figure lost their bodies and FIG. 04 holds only bodies.
 
 ## Proposed by the page, not decided
 
@@ -45,4 +46,4 @@ These fill gaps the decisions left. Each is a reasonable default, and none has b
 
 Section 10 of the page holds eight: how the map clock and the cockpit clock meet; whether loose ore drifts away; whether anyone walks the passageways; an 8- or 12-cell grid; ships per player; server language; ship death; and whether exo*planets can share the server as an outer zoom level. The first decides the server's architecture and is the v0 toy's stated job.
 
-The next change to the page starts from decision 11 and the list above, not from the daily-turn draft.
+The next change to the page starts from decision 12 and the list above, not from the daily-turn draft.
