@@ -7,7 +7,9 @@
     "strings": "node scripts/strings-from-xml.ts",
     "generate": "node scripts/generate.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test test/"
+    "check:worker": "sh worker/check.sh",
+    "coverage": "node scripts/coverage.ts",
+    "test": "node --test \"test/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

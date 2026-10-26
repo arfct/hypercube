@@ -103,8 +103,8 @@ export class Container implements Constraint {
   }
 }
 
-// Entities and constraints iterate in insertion order; the Kotlin ArraySet iterates in hash
-// order, which the sim's output does not depend on (see the README).
+// Entities and constraints iterate in insertion order. The Kotlin ArraySet iterates in hash
+// order, which varies from run to run; the README states when the order matters.
 export class Simulator {
   private wallClockNanos = 0n;
   now = 0;

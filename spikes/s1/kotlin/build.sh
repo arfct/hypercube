@@ -4,6 +4,6 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p out ../fixture
-kotlinc -nowarn -include-runtime src/*.kt stubs/*.kt harness/Main.kt -d out/landroid.jar
+kotlinc -nowarn -include-runtime src/*.kt stubs/*.kt harness/*.kt -d out/landroid.jar
 java "$@" -jar out/landroid.jar src/landroid_strings.xml > ../fixture/kotlin.json
 echo "wrote $(wc -c < ../fixture/kotlin.json) bytes to fixture/kotlin.json"
