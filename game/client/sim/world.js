@@ -54,19 +54,36 @@ export function setPilot(state, ship, on, turn, thrust, aim = null) {
 export function setDamping(ship, on) { ship.damping = on; }
 // Ships stored before the damping field existed coast as if it were on. A sector stored before
 // bodies had shapes and spins, and before orbits were circles, takes them from a fresh generation
-// of its seed and re-seats its landed ships on their planets' new positions.
+// of its seed; one stored before orbits were spaced takes the fresh orbits and hub as well. Landed
+// and docked ships are re-seated on their planets' and the hub's new positions.
 export function upgradeState(state) {
     for (const s of state.ships)
         if (typeof s.damping !== "boolean")
             s.damping = true;
-    if (state.sector.planets.every((p) => typeof p.shape === "string"))
+    const sector = state.sector;
+    const shaped = sector.planets.every((p) => typeof p.shape === "string");
+    const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
+    if (shaped && spaced)
         return;
-    const fresh = generateSector(state.sector.seed);
-    state.sector.star.shape = fresh.star.shape;
-    state.sector.star.spin = fresh.star.spin;
-    state.sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[0]; p.shape = f.shape; p.spin = f.spin; });
+    const fresh = generateSector(sector.seed);
+    if (!shaped) {
+        sector.star.shape = fresh.star.shape;
+        sector.star.spin = fresh.star.spin;
+        sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[0]; p.shape = f.shape; p.spin = f.spin; });
+    }
+    if (!spaced) {
+        sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[fresh.planets.length - 1]; p.orbit = f.orbit; p.period = f.period; p.speed = f.speed; });
+        sector.hub.x = fresh.hub.x;
+        sector.hub.y = fresh.hub.y;
+    }
     for (const s of state.ships) {
-        const p = s.landed && s.landed !== "hub" ? planetById(state, s.landed) : undefined;
+        if (s.landed === "hub") {
+            s.x = sector.hub.x + K.HUB_RADIUS * 1.6 * Math.cos(s.heading);
+            s.y = sector.hub.y + K.HUB_RADIUS * 1.6 * Math.sin(s.heading);
+            s.vx = s.vy = 0;
+            continue;
+        }
+        const p = s.landed ? planetById(state, s.landed) : undefined;
         if (!p)
             continue;
         const { pos, vel } = planetAt(p, state.t);

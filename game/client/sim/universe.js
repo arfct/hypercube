@@ -30,6 +30,14 @@ function pickShape(rng) {
 }
 // Spin in radians per second of sim time: a turn in two to eight minutes, either way.
 function pickSpin(rng) { return ((2 * Math.PI) / (120 + rng.next() * 360)) * (rng.next() < 0.5 ? 1 : -1); }
+// Orbit radii in ascending order with every adjacent pair at least ORBIT_MIN_GAP apart: sorted
+// uniforms over the range less the gaps, then the gaps added back, so the layout stays random
+// where the gaps leave room.
+export function spacedOrbits(rng, count, lo, hi) {
+    const span = Math.max(0, hi - lo - K.ORBIT_MIN_GAP * (count - 1));
+    const u = Array.from({ length: count }, () => rng.next()).sort((a, b) => a - b);
+    return u.map((x, i) => lo + i * K.ORBIT_MIN_GAP + x * span);
+}
 export function generateSector(seed) {
     const rng = makeRng(hashSeed(seed));
     const namer = new Namer();
@@ -38,10 +46,11 @@ export function generateSector(seed) {
     const starRadius = rng.range(...K.STAR_RADIUS_RANGE);
     const star = { name, cls, radius: starRadius, mass: (4 / 3) * Math.PI * starRadius ** 3 * K.STELLAR_DENSITY, color: STAR_COLORS[cls], shape: pickShape(rng), spin: pickSpin(rng) };
     const count = rng.int(...K.NUM_PLANETS_RANGE);
+    const orbits = spacedOrbits(rng, count, Math.max(K.PLANET_ORBIT_RANGE[0], starRadius * K.INNER_ORBIT_STAR_RADII), K.PLANET_ORBIT_RANGE[1]);
     const planets = [];
     for (let i = 0; i < count; i++) {
         const radius = rng.range(...K.PLANET_RADIUS_RANGE);
-        const orbit = rng.range(K.PLANET_ORBIT_RANGE[0], K.PLANET_ORBIT_RANGE[1]);
+        const orbit = orbits[i];
         const period = Math.sqrt(orbit ** 3 / star.mass) * K.KEPLER_CONSTANT;
         planets.push({
             id: "", name: "", radius, mass: (4 / 3) * Math.PI * radius ** 3 * K.PLANETARY_DENSITY, orbit, period,

@@ -4,6 +4,11 @@ export const STAR_RADIUS_RANGE: [number, number] = [1000, 8000];
 export const PLANET_RADIUS_RANGE: [number, number] = [300, 2000];
 export const PLANET_ORBIT_RANGE: [number, number] = [STAR_RADIUS_RANGE[1] * 2, UNIVERSE_RANGE * 0.75];
 export const NUM_PLANETS_RANGE: [number, number] = [3, 6];
+// Adjacent orbits sit at least this far apart (five cells, ten largest planet radii), and the
+// innermost at least this many star radii out, so bodies cannot meet in the world and the map
+// has room to draw them apart.
+export const ORBIT_MIN_GAP = 20_000;
+export const INNER_ORBIT_STAR_RADII = 4;
 export const GRAVITATION = 1e-2;
 export const KEPLER_CONSTANT = 50;
 export const PLANETARY_DENSITY = 2.5;
