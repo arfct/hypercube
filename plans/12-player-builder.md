@@ -2,7 +2,7 @@
 
 ## Summary
 
-The player's body in the world is their ship. A small figure leaves it to build, repair or fetch, and comes back; while it is out, it is a cursor with a travel time, not a character. This is Bolo's builder (the LGM, "little green man") transposed from a tank to a ship, with a jetpack in place of legs. It answers page question 03 (nobody walks the passageways: the figure works outside the hull) and changes one proposal in the decisions list: the welder is the figure, not the ship's beam.
+The player's body in the world is their ship. A small figure leaves it to build, repair or fetch, and comes back; while it is out, it is a cursor with a travel time, not a character. Without a ship, at a Workshop or a bench, the figure can move on its own over a short range, so a crew can build its first vehicle; the player still taps to build, and the figure zips to and fro bringing nearby resources to the frame. This is Bolo's builder (the LGM, "little green man") transposed from a tank to a ship, with a jetpack in place of legs. It answers page question 03 (nobody walks the passageways: the figure works outside the hull) and changes one proposal in the decisions list: the welder is the figure, not the ship's beam.
 
 This plan does not cover the ship itself (plan 07) or what can be built (plan 06).
 
@@ -29,18 +29,20 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 
 1. **The ship is the player.** Camera, orders, hull, cargo, death: all the ship's. There is no second body with its own hit points on the map screen.
 2. **The figure is an order.** Build, weld, grind, repair, fetch: each is a click (or an order from the map) that sends the figure out on a jetpack from the ship to the target, does the work, and returns. One figure, one job at a time, Bolo's three states plus `WORKING`.
-3. **Range and travel.** The figure flies in a straight line at a fixed speed; the order is refused past a radius from the ship. The ship stays where it is, so building far away means moving the ship first. Travel time is the cost of building at a distance, as in Bolo, and the reason to park well.
-4. **Resources ride with the ship.** An order spends the ship's cargo when accepted, and the figure carries only that job's cost. A base's pile is spent when the ship is docked.
+3. **Range and travel.** The figure flies in a straight line at a fixed speed; the order is refused past a radius from its anchor. The anchor is the ship when the player has one, and the figure's own position when they do not. The ship stays where it is, so building far away means moving the ship first. Travel time is the cost of building at a distance, as in Bolo, and the reason to park well.
+4. **Resources are fetched, not teleported.** A build order is paid by the figure carrying resources from the nearest source within range to the frame, one load per trip: the ship's cargo, a Storage, a pile of loose ore on the ground. A frame finishes when enough loads have arrived. The player taps once; the trips are the figure's. Welding a large module is many short trips, which is what makes it visible and interruptible.
 5. **Fetching.** The figure brings back one thing at a time: a dropped component, a piece of a wreck, an item on a planet's face. Bulk ore is scooped by the ship, not the figure. This keeps the Cargo block meaningful and makes "pick up" a short trip.
 6. **Loss.** The figure can be hit by the same threat that hits hulls. A lost figure means no building until a new one is issued at the home Bay or by a Workshop, after a delay. It respawns at the ship's position, as Bolo's man does. The ship dying cancels the figure's orders; if the ship dies while the figure is returning, it waits for the loaner.
 7. **Seen by everyone.** The figure is drawn for every player, so a crewmate can see what is being built and where. The away log reports what a figure did ("welded Solar Wing #2 to the hub" is the figure's line).
 8. **Piloting and the figure.** At the map, the figure is an order like any other. Zoomed in, the figure's trip is drawn in real time and the pilot can cancel it by moving the ship out of range, which recalls it.
+9. **Light movement without a ship.** A player with no ship (a new player at the home Bay, a crew building its first vehicle at a Workshop, a pilot whose ship is a wreck) is the figure alone. It moves by tap within a small radius of a Bay, Workshop or Landing Pad, with the jetpack, slowly, and can build and fetch there. It cannot leave the base, scoop, fight or carry more than one load. The first thing it builds is a ship, and then the ship is the player again. This is the one case where the figure is a character, and it is kept small so it does not become one.
 
 ## Open
 
 1. The welder. The page says the ship's Extractor beam is also the welder (section 05), so a ship needs no seventh block. This plan says the figure welds. One has to go.
 2. Whether the figure is drawn inside the ship when idle, or not at all.
 3. Whether the figure's speed, range and respawn delay are constants or upgrades (a Workshop refit).
+5. How far "light movement" reaches: the module's cell, the base, or anywhere on a planet's face.
 4. Whether two players' figures can work the same frame, as two Bolo men could repair the same pillbox.
 
 ## Proposed
@@ -49,6 +51,7 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 2. Not drawn when idle. The ship is the player.
 3. Constants in v0.5: range 6 large cells, speed 2 cells a second, respawn 60 s of sim time. Refits are a v1 question.
 4. Yes. Anyone can weld anyone's frame (page section 07) applies to figures; two figures on one frame finish it twice as fast.
+5. The base's connected grid plus the figure's range beyond its edge, and on a planet, the same from a Landing Pad. Not the open sector. A figure that has nothing to anchor to is recalled to the nearest Bay.
 
 ## Depends on
 
@@ -62,4 +65,5 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 - In the S2 world: click a frame within range, the figure flies out, welds for the frame's cost in cargo, returns; click out of range, the order is refused with the range shown.
 - A figure lost to a threat, the ship unable to build, a new figure issued after the delay at the ship's position, all in the away log.
 - A fetch: a wreck piece carried back to the ship one trip at a time, while the ship scoops ore by flying through it.
+- A new player with no ship: the figure at the home Bay taps a frame at the Workshop, zips between Storage and the frame until it is welded, and the result is a ship it then boards.
 - Proposal 1 confirmed or reversed by the group, and the page's Extractor beam card and decisions.md updated to match.
