@@ -19,6 +19,10 @@ What to click:
 
 The telemetry follows Landroid's catalog format: STAR, CLASS, RADIUS, MASS, BODIES and the hub pile; one BODY block per discovered planet with TYPE, ATMO, FAUNA, FLORA, RICH; the ship block with the autopilot's TGT and EXE lines, ALT, THR, HDG, POS, VEL, CARGO.
 
+## Surface builder
+
+https://exo-space.arfct.workers.dev/build.html, linked from the map's Surface builder button. One player, local state only (localStorage), no server. Pick a piece (cube, slope, corner, inner corner), a profile (straight, convex, concave), a low side, a color and a layer, then tap a cell on a 12 by 12 large grid: a chartreuse dashed frame appears. The figure (a chartreuse square at the pad with the flag) takes one Metal from the pool, zips to the frame at 2 cells a second, welds for 0.4 s and returns, one load a trip, in Bolo's four states (plan 14); the pool starts at 20, +10 metal refills it, a frame further than 10 cells from the pad waits as out of range. Tapping a frame takes it back; tapping a welded piece grinds it and returns its Metal. Roof off (R) lifts layer 3 as frames by 2.4 cells, the page's FIG. 03 treatment. View N, E, S, W (Q and E turn) are the four compass views of plan 20, a cut between them, not a tween. Verified on the deployed URL in headless Chrome: six taps, two welds in nine seconds, the pool counting down, view E with the roof off.
+
 ## Run locally
 
 ```
@@ -65,7 +69,7 @@ Verified on the deployed URL with two headless Chrome tabs and two Node sockets:
 ## Not verified
 
 - Build Extractor, Scoop here and Haul to hub through the browser buttons (only through the sim headless and the socket protocol).
-- Touch buttons on a phone.
+- Touch buttons on a phone, on either page.
 - A multi-hour absence on the deployed Durable Object (the headless test covers three hours in the sim; the live world has only been left for minutes).
 - Whether the Durable Object hibernates with an interval running, and what the dashboard bills for a day with a tab left open.
 - Two tabs in the same browser profile are two sockets; a tab put in the background stops drawing until it returns (requestAnimationFrame), the state keeps arriving.
@@ -77,7 +81,7 @@ Verified on the deployed URL with two headless Chrome tabs and two Node sockets:
 - Plan 12: no levels, no vehicles, no fixed-structure collision beyond the star, the planets and the hub cube. Ships pass through each other, as the plan says.
 - Plan 13: one clock. The sim runs at wall clock whether or not anyone pilots; there is no map speed. A linear drag of 2 percent per second is added to Landroid's physics so a piloted ship settles. The autopilot is a proportional controller with gravity fed forward and a waypoint round the star, not a port of Landroid's strategies; its telemetry keeps Landroid's three lines.
 - Plan 20: the cockpit is the same dimetric camera scaled up and following the ship, not the overhead perspective camera; no compass views on the map. Square orbits keep Keplerian timing as proposed.
-- Plan 21 and 14: no building on the map beyond the Extractor, which costs nothing. The surface builder is a separate local page, see below.
+- Plan 21 and 14: no building on the map beyond the Extractor, which costs nothing. The surface builder is a separate local page with no thirds, no components, no symmetry, no tap-and-hold; corners take one compass point and use it and the next one clockwise as their low sides; the figure cannot be lost.
 - Plan 31: the Extractor spills one ore per minute per Richness point (the page says per hour) so a session shows ore; ore drifts outward at a constant rate and is lost past a radius, as proposed.
 - Plan 32: the hub pile is one number; cargo is one number capped at 20; no Storage blocks, no docking pools.
 - Namer: a small word bag in Landroid's shape (constellation plus suffix, letter and number; TYPE, ATMO, FAUNA, FLORA from descriptor bags), not Landroid's lists in full, and not its RNG.
