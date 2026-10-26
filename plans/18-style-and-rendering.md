@@ -21,6 +21,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
 3. **Underside.** In space, the view can flip to look up at a grid from below: the foundation layer, thrusters, what is welded under. On a planet there is no underside. The flip is a fifth view, not a free camera.
 4. **Squares.** Orbits are drawn as rectangles on the ground plane, projected to parallelograms, with the body at a corner or along a side as the sim says. Belts are square rings. Ranges (Attractor, Turret, figure) are squares. The circle does not appear.
+   Planets and moons stand on a corner: the polar axis runs through two opposite three-face corners, so in the 2:1 view the north pole is the top vertex and the body reads as a diamond. The page's cubes already draw this way; the plan names it. A ring is a square around the midline, drawn in the plane perpendicular to the axis, so it projects as a tilted square the body passes through. Moons take their planet's orientation.
 5. **Layers.** The page's three zoom levels (section 06) become four layers, each a place a grid can be and a view the camera can show. Line width divides by scale so hairlines stay 1 px; what is drawn at each layer is a per-layer list, not a continuous LOD.
 
    | Layer | Where a grid is | What the view shows | How you leave it |

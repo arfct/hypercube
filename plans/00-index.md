@@ -24,7 +24,6 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 18 | [Style and rendering](18-style-and-rendering.md) | Four compass views, roof off, underside in space, square orbits, select-then-tap construction. |
 | 19 | [Movement](19-movement.md) | A 2D plane with lift levels 0, 1, 4 and space; mass sets mobility; collide with fixed grids, pass through moving ones. |
 | 20 | [Lore](20-lore.md) | Where names and backdrop may come from: real astronomy and Landroid's catalog as the spine; open settings as style only. |
-| 20a | [Escape Velocity as a lore anchor](20a-escape-velocity-as-anchor.md) | Contained investigation: not usable as found; rights fragmented; who to ask. |
 
 ## How a plan is written
 
@@ -36,7 +35,7 @@ Each game-area plan (03 to 20) has the same sections, so the set can be read acr
 4. **Depends on.** Other plans whose answers this one needs.
 5. **Exit test.** What has to be runnable or written for the area to count as defined. Every plan ends in something that can be played or diffed, not a document alone.
 
-The two tech plans (01, 02) and the investigation (20a) are decision records: options argued as their advocates would, a decision where one is made, and what would reopen it.
+The two tech plans (01, 02) are decision records: options argued as their advocates would, a decision where one is made, and what would reopen it.
 
 ## Order
 
