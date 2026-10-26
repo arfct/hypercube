@@ -19,7 +19,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 ## The model
 
-1. **Four views.** The camera looks from N, E, S or W, a quarter turn at a time. Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
+1. **Four views, and a driving camera.** At rest and while building, the camera looks from N, E, S or W in the page's dimetric projection, a quarter turn at a time. While piloting or driving, it cuts to an overhead view with perspective, centred on the grid and turning with its heading, so the ground recedes and the path ahead reads as a road; letting go of the stick cuts back to the nearest compass view. The two cameras share the scene and the line rules; only the projection differs, and the renderer already carries two (plan 10's bodies). Block data is 3D (section 07, Projection), so a turn is a change of projection, not of data. The page's Fez idea, which plan 21 deferred, is settled as a view control, not an editor feature. The default view is the page's.
 2. **Roof off.** A button lifts layer 3 as frames, the FIG. 03 treatment, on whatever grid the camera is on. Interiors are only ever seen this way.
    ![Fig. L2. The same station from N, E, S, W, and with the roof off](img/views.svg)
 
@@ -44,6 +44,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 1. Whether the four views are free to any player or shared per crew (a crewmate's screen turns with yours).
 2. Whether a quarter turn is animated. Section 07 says nothing animates.
+5. The driving camera's elevation and field of view, and whether it turns with the heading or keeps north up.
 3. Whether the underside view is also available at the system layer or only at surface and orbit.
 4. Whether rectangles for orbits keep Keplerian timing (speed varies along the sides) or run at constant speed.
 
@@ -51,6 +52,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 1. Per player. The world is the same; the camera is yours.
 2. A cut, not a tween. Nothing animates.
+5. Elevation 60°, a narrow field of view so the perspective is felt and not seen, heading-up. Measured in spike S4 on a phone, since perspective makes the hairline rule (width divided by scale) depth-dependent.
 3. Surface and orbit only. System and sector map are top views by definition.
 4. Keplerian timing kept: the body runs the rectangle's perimeter at the speed `Universe.kt` gives it along the equivalent ellipse, so the sim is unchanged and only the drawn path is square.
 
@@ -64,6 +66,7 @@ One rule here contradicts the page: section 07's Bodies card calls orbits "groun
 
 - FIG. 01 redrawn with rectangular orbits, a square belt, and the planet's square range ring, published beside the current one.
 - In the S4 renderer: the hero station in all four views and from below, the roof off in each, at 60 fps on the Fold8.
+- A ship piloted across the station in the overhead perspective camera at 60 fps, hairlines 1 px at every depth, and the cut back to the compass view on release.
 - One ship taken through all four layers in order, surface to sector map and back, with a screenshot of each layer and the range and fuel readout at the system layer.
 - The editor: select, tap, attach; tap-and-hold to pick; a selection mirrored and saved as a component, with a screenshot of each state.
 - The page's Bodies card, AGENTS.md and `ring()` updated if the group takes the square orbits.

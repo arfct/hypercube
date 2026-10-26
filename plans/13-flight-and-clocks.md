@@ -6,6 +6,7 @@
 - Command by default, pilot by choice: at the map a ship takes an order and the Autopilot flies it; zoomed in, the owner takes the stick. Same physics, different controller (decision 2).
 - Orders are go, scoop, haul, build, return (page section 02). An order can outlast a session (section 04, step 4).
 - Thrust only in directions the ship has Thrusters; full cargo flies heavy (section 05 and 07).
+- Piloting switches the camera to an overhead perspective view that follows the grid (plan 20); the map keeps the dimetric view.
 - At the system layer, a move within the sector shows its range and fuel cost before it is ordered (plan 20). Fuel is a resource a ship carries and burns per move; this reopens "Fuel" on the page's cut list (section 09), a group decision, and makes fuel the fourth mined-or-fabricated thing a ship needs (plan 30).
 - A planet base is reached by a real landing into the gravity well; a Landing Pad is where a ship sets down without a hard landing (section 03).
 
