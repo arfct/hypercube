@@ -3,3 +3,6 @@ _site
 node_modules
 package-lock.json
 package.json
+!spikes/*/package.json
+!spikes/*/package-lock.json
+.wrangler
