@@ -193,7 +193,7 @@ function draw(now) {
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
-    const o = shipObjects(ship), p = predicted(ship), cx = cell(p.x), cy = cell(p.y), s = zoomed ? SHIP_SCALE : Math.max(minPx(1.1), 0.02);
+    const o = shipObjects(ship), p = predicted(ship), cx = cell(p.x), cy = cell(p.y), s = zoomed ? SHIP_SCALE : Math.min(0.45, minPx(4));
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
     if (tr && tr.length > 1) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
@@ -223,15 +223,17 @@ function rememberTrail(ship, cx, cy) {
   if (!last || Math.hypot(last[0] - cx, last[1] - cy) > 0.05) { tr.push([cx, cy]); if (tr.length > TRAIL_LENGTH) tr.shift(); }
 }
 
-// ---- bench: ?bench=N lays N mixed pieces round the hub and reports fps over 5 s ----
+// ---- bench: ?bench=N lays N mixed pieces round the hub and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
 
+const BENCH_WARMUP_MS = 1000, BENCH_MS = 5000;
 const bench = {
   n: Number(new URLSearchParams(location.search).get("bench")) || 0, frames: 0, drawMs: 0, start: 0, done: false, station: null,
   frame(now, drawMs) {
     if (!this.station || this.done) return;
-    if (!this.start) { this.start = now; return; }
+    if (!this.start) { this.start = now + BENCH_WARMUP_MS; return; }
+    if (now < this.start) return;
     this.frames++; this.drawMs += drawMs;
-    if (now - this.start >= 5000) {
+    if (now - this.start >= BENCH_MS) {
       this.done = true;
       const fps = (this.frames / ((now - this.start) / 1000)).toFixed(1), draw = (this.drawMs / this.frames).toFixed(2);
       const line = `BENCH: ${this.n} BLOCKS, ${fps} FPS, ${draw} MS DRAW/FRAME`;

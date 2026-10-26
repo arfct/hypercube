@@ -6,6 +6,6 @@ const watch = process.argv.includes("--watch");
 const options = {
   entryPoints: ["client/main.js", "client/build.js"],
   bundle: true, format: "esm", target: "es2022", outdir: "client/dist",
-  minify: !watch, sourcemap: true, logLevel: "info",
+  minify: !watch, sourcemap: watch, logLevel: "info",
 };
 await build(options);

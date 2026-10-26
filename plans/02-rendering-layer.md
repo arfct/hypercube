@@ -2,7 +2,7 @@
 
 ## Summary
 
-The constraint that decides this is the server, not the screen: the simulation has to run inside a Cloudflare Durable Object and on every client, so it is written in a language that runs in a Worker. That rules in TypeScript and anything compiled to Wasm, and rules out JVM Kotlin on the server. Given that, the first option to test is one TypeScript codebase: the sim shared by server and clients, the page's isometric line renderer on Canvas 2D (WebGL if S4 says so), shipped as a web app and wrapped for the stores with Capacitor on iOS and Android and Tauri 2 on desktop. Kotlin Multiplatform is the second option and keeps Landroid's code as written; it is tested only if S1's port cost or S4's WebView frame rate fails. This is a proposal until S4 and S6 report.
+The constraint that decides this is the server, not the screen: the simulation has to run inside a Cloudflare Durable Object and on every client, so it is written in a language that runs in a Worker. That rules in TypeScript and anything compiled to Wasm, and rules out JVM Kotlin on the server. Given that, the first option to test is one TypeScript codebase: the sim shared by server and clients, the page's line look drawn with Three.js on WebGL (the Canvas 2D renderer stays for the proposal page's figures only), shipped as a web app and wrapped for the stores with Capacitor on iOS and Android and Tauri 2 on desktop. Kotlin Multiplatform is the second option and keeps Landroid's code as written; it is tested only if S1's port cost or S4's WebView frame rate fails. This is a proposal until S4 and S6 report.
 
 This plan does not cover the renderer's visual rules; [AGENTS.md](../AGENTS.md) and page section 07 do.
 
@@ -15,13 +15,13 @@ This plan does not cover the renderer's visual rules; [AGENTS.md](../AGENTS.md) 
 
 ## Options
 
-### A. TypeScript, Canvas, web shells
+### A. TypeScript, Three.js, web shells
 
-Sim in TypeScript, shared by the Durable Object and the clients. Renderer in Canvas 2D, the page's own code grown up; WebGL only if S4 measures a need. Web first. iOS and Android through Capacitor, which runs the bundle in WKWebView and Android System WebView. Desktop through Tauri 2 (stable since 2024-10-02, with iOS and Android targets of its own) or Electron.
+Sim in TypeScript, shared by the Durable Object and the clients. Renderer in Three.js on WebGL, keeping the page's rules (flat fills, one-pixel edges, no lights) and the page's height-field pieces; the Canvas 2D renderer in `index.html` is kept for the proposal page's figures only. The Canvas path was the first build and S4 measured it at 34 to 38 fps for 507 blocks and 11 fps for 2,028 on an M4, because it rebuilt every face and edge each frame; the Three.js renderer builds geometry once per state change and holds 60 fps at 2,000 blocks on the same machine (`game/README.md`, Frames per second). Web first. iOS and Android through Capacitor, which runs the bundle in WKWebView and Android System WebView. Desktop through Tauri 2 (stable since 2024-10-02, with iOS and Android targets of its own) or Electron.
 
-As its advocate would argue: one language, one renderer, one build; the sim runs unchanged in the Worker; the page's renderer is already this; the group can play in a browser tab before any store build exists. The Kotlin is 2,695 lines to port once (S1).
+As its advocate would argue: one language, one renderer, one build; the sim runs unchanged in the Worker; the page's piece geometry carries over; the group can play in a browser tab before any store build exists. The Kotlin is 2,695 lines to port once (S1).
 
-The assumption it relies on: a WebView draws a 500-block isometric scene at 60 fps on a phone. Not verified. S4 measures it.
+The assumption it relies on: a WebView draws a 500-block scene at 60 fps on a phone with WebGL. Verified on an M4 in Chrome only; S4 on a phone is still open.
 
 ### B. Kotlin Multiplatform with Compose Multiplatform
 
@@ -49,7 +49,7 @@ SwiftUI and Metal, Compose, a desktop toolkit. Three renderers for one look. No 
 |---|---|---|---|---|
 | Sim runs in a Durable Object | Yes | Unverified (Wasm/JS) | No | No |
 | Port of Landroid needed | Yes, 2,695 lines | No | Yes | Yes, ×3 |
-| Renderer starting point | `Iso()` in `index.html` | Landroid's `VisibleUniverse.kt` | None | None |
+| Renderer starting point | `game/client/render/`, from the page's `Iso()` and size.fyi's scene | Landroid's `VisibleUniverse.kt` | None | None |
 | iOS / Android | WebView via Capacitor | Native, stable | Native | Native |
 | Desktop | Tauri 2 or Electron | JVM, stable | Native | Native |
 | Web | Native | Wasm, beta | Single-thread export | No |
@@ -58,7 +58,7 @@ SwiftUI and Metal, Compose, a desktop toolkit. Three renderers for one look. No 
 
 ## Decision
 
-Option A is built first, as the shell for spikes S4 and S6. Option B is kept as the fallback and gets its own spike only if S4 fails on a phone or S1's port diverges from the Kotlin reference in ways that cannot be fixed. Decided by this plan's author as a proposal; the group confirms or changes it when S4 and S6 report.
+Option A is built first, as the shell for spikes S4 and S6, with Three.js as the renderer after S4's Canvas numbers. Option B is kept as the fallback and gets its own spike only if S4 fails on a phone or S1's port diverges from the Kotlin reference in ways that cannot be fixed. Decided by this plan's author as a proposal; the group confirms or changes it when S4 and S6 report.
 
 ## What would reopen this
 
