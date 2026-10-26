@@ -44,6 +44,10 @@ Not taken: export for 3D printing, falling-sand voxels, three.js or Unity.
 
 Each of EXTRACTORS, REFINERS and REACTORS has a small glyph beside it. The top-left sketch shows a ship beside a ribbed structure and scattered dots, read as an extractor spilling resources.
 
+## Resource demo
+
+`demos/resources.html`, a playable sketch generated in Google AI Studio, added 2026-10-25. A lander on a round planet carries structures from Storage and drops them; Extractors throw ore, an Attractor pulls it in, and a Refiner and Storage beside the Attractor raise what each ore pays. Its code comments say the structure glyphs follow a sketch: one chevron for a T1 Extractor, two for T2, a funnel for the Attractor, an hourglass for the Refiner, shelves for Storage. Its Attractor works differently from the intended one; [demos/README.md](../demos/README.md) describes what the code does.
+
 ## Outside games
 
 - **Bolo** (Stuart Cheshire, Macintosh, 1987): the zoomed-in piloting layer.
