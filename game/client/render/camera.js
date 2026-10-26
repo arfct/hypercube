@@ -140,12 +140,20 @@ export function createRig(aspect) {
     return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: -hit.y } : null;
   }
 
+  // CSS pixel to a ray in game coordinates (origin and unit direction), for picking cells.
+  function rayAt(px, py, width, height) {
+    ndc.set((px / width) * 2 - 1, 1 - (py / height) * 2);
+    ray.setFromCamera(ndc, camera);
+    const o = ray.ray.origin, d = ray.ray.direction;
+    return { ox: o.x, oy: -o.y, oz: o.z, dx: d.x, dy: -d.y, dz: d.z };
+  }
+
   const distance = () => camera.position.distanceTo(_centre);
   return {
     persp, ortho, get camera() { return camera; }, get pose() { return pose; }, get shown() { return shown; },
     get morphing() { return !!morph; }, get animating() { return !!morph || !!tween; },
     // The morph in flight for the sky (starfield.js): its eased progress and the half-heights of its two ends.
     get morph() { return morph ? { e: morphEase, fromOrtho: morph.from.ortho, fromHalfH: morph.from.halfH, toHalfH: pose.halfH } : null; },
-    set, follow, update, resize, project, pickPlane, distance,
+    set, follow, update, resize, project, pickPlane, rayAt, distance,
   };
 }
