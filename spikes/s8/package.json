@@ -1,0 +1,16 @@
+{
+  "name": "exo-space-s8",
+  "version": "1.0.0",
+  "description": "WebSocket relay with artificial latency",
+  "scripts": {
+    "relay": "node relay.mjs",
+    "probe": "node probe.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.22.0"
+  }
+}

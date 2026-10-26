@@ -1,0 +1,709 @@
+{
+ "runId": "overnight-2026-10-26",
+ "base": "https://exo-space-s2.arfct.workers.dev",
+ "startedAt": "2026-10-26T05:41:11.493Z",
+ "events": [
+  {
+   "at": "2026-10-26T05:41:13.472Z",
+   "label": "reset",
+   "epoch": "2026-10-26T05:41:11.494Z",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:41:11.849Z",
+    "ticks": 0,
+    "simTime": 0,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 0.355,
+    "lastWake": "2026-10-26T05:41:11.849Z",
+    "wakes": 1,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 0,
+    "elapsedHandled": 0,
+    "maxCatchUp": 0,
+    "connections": 0,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 0,
+     "bodyAngle": 0,
+     "body": [
+      100,
+      0
+     ],
+     "ship": [
+      0,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": []
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:41:13.307Z",
+    "ticks": 0,
+    "simTime": 0,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 1.813,
+    "lastWake": "2026-10-26T05:41:13.307Z",
+    "wakes": 1,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 0,
+    "elapsedHandled": 0,
+    "maxCatchUp": 0,
+    "connections": 0,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 0,
+     "bodyAngle": 0,
+     "body": [
+      100,
+      0
+     ],
+     "ship": [
+      0,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": []
+   }
+  },
+  {
+   "at": "2026-10-26T05:41:13.589Z",
+   "label": "connect a1",
+   "helloMs": 116,
+   "ticks": 2
+  },
+  {
+   "at": "2026-10-26T05:41:13.709Z",
+   "label": "connect a2",
+   "helloMs": 120,
+   "ticks": 2
+  },
+  {
+   "at": "2026-10-26T05:41:13.860Z",
+   "label": "connect b1",
+   "helloMs": 151,
+   "fastForwarded": true,
+   "elapsed": 2,
+   "ticks": 2
+  },
+  {
+   "at": "2026-10-26T05:41:14.072Z",
+   "label": "connect b2",
+   "helloMs": 212,
+   "fastForwarded": false,
+   "ticks": 2
+  },
+  {
+   "at": "2026-10-26T05:41:44.277Z",
+   "label": "mid-connect status",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:41:44.188Z",
+    "ticks": 32,
+    "simTime": 32,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 32.694,
+    "lastWake": "2026-10-26T05:41:11.849Z",
+    "wakes": 1,
+    "alarms": 1,
+    "alarmTicks": 1,
+    "intervalTicks": 30,
+    "elapsedHandled": 32,
+    "maxCatchUp": 1,
+    "connections": 2,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 32,
+     "bodyAngle": 0.33510321638291124,
+     "body": [
+      94.43763702374811,
+      32.88666467385832
+     ],
+     "ship": [
+      64,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "roundTripMs": 131
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:41:44.260Z",
+    "ticks": 32,
+    "simTime": 32,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 32.766,
+    "lastWake": "2026-10-26T05:41:13.307Z",
+    "wakes": 1,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 30,
+    "elapsedHandled": 32,
+    "maxCatchUp": 1,
+    "connections": 2,
+    "sleptAt": null,
+    "lastFastForward": {
+     "elapsed": 2,
+     "logLines": 0,
+     "at": "2026-10-26T05:41:13.807Z"
+    },
+    "state": {
+     "t": 32,
+     "bodyAngle": 0.33510321638291124,
+     "body": [
+      94.43763702374811,
+      32.88666467385832
+     ],
+     "ship": [
+      64,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "roundTripMs": 72
+   }
+  },
+  {
+   "at": "2026-10-26T05:42:15.142Z",
+   "label": "connected status",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:42:15.078Z",
+    "ticks": 63,
+    "simTime": 63,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 63.584,
+    "lastWake": "2026-10-26T05:41:11.849Z",
+    "wakes": 1,
+    "alarms": 1,
+    "alarmTicks": 1,
+    "intervalTicks": 61,
+    "elapsedHandled": 63,
+    "maxCatchUp": 1,
+    "connections": 2,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 63,
+     "bodyAngle": 0.6597344572538569,
+     "body": [
+      79.01550123756903,
+      61.29070536529768
+     ],
+     "ship": [
+      126,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "roundTripMs": 130
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:42:15.130Z",
+    "ticks": 63,
+    "simTime": 63,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 63.636,
+    "lastWake": "2026-10-26T05:41:13.307Z",
+    "wakes": 1,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 61,
+    "elapsedHandled": 63,
+    "maxCatchUp": 1,
+    "connections": 2,
+    "sleptAt": null,
+    "lastFastForward": {
+     "elapsed": 2,
+     "logLines": 0,
+     "at": "2026-10-26T05:41:13.807Z"
+    },
+    "state": {
+     "t": 63,
+     "bodyAngle": 0.6597344572538569,
+     "body": [
+      79.01550123756903,
+      61.29070536529768
+     ],
+     "ship": [
+      126,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "roundTripMs": 50
+   }
+  },
+  {
+   "at": "2026-10-26T05:42:15.209Z",
+   "label": "disconnected",
+   "ticksSeen": [
+    61,
+    61,
+    61,
+    61
+   ]
+  },
+  {
+   "at": "2026-10-26T05:47:27.814Z",
+   "label": "mid-absence status",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:47:15.389Z",
+    "ticks": 363,
+    "simTime": 363,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 363.895,
+    "lastWake": "2026-10-26T05:41:11.849Z",
+    "wakes": 1,
+    "alarms": 298,
+    "alarmTicks": 301,
+    "intervalTicks": 61,
+    "elapsedHandled": 363,
+    "maxCatchUp": 3,
+    "connections": 0,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 363,
+     "bodyAngle": 3.801327110843616,
+     "body": [
+      -79.0155012375711,
+      -61.290705365295
+     ],
+     "ship": [
+      726,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "roundTripMs": 193
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:47:27.646Z",
+    "ticks": 63,
+    "simTime": 63,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 376.152,
+    "lastWake": "2026-10-26T05:47:27.646Z",
+    "wakes": 2,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 61,
+    "elapsedHandled": 63,
+    "maxCatchUp": 1,
+    "connections": 0,
+    "sleptAt": "2026-10-26T05:42:15.222Z",
+    "lastFastForward": {
+     "elapsed": 2,
+     "logLines": 0,
+     "at": "2026-10-26T05:41:13.807Z"
+    },
+    "state": {
+     "t": 63,
+     "bodyAngle": 0.6597344572538569,
+     "body": [
+      79.01550123756903,
+      61.29070536529768
+     ],
+     "ship": [
+      126,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0
+    },
+    "log": [],
+    "projected": {
+     "elapsed": 312,
+     "t": 375,
+     "bodyAngle": 3.9269908169872414,
+     "body": [
+      -70.71067811865477,
+      -70.71067811865474
+     ],
+     "ship": [
+      750,
+      0
+     ],
+     "leg": 0,
+     "eta": 400,
+     "arrivals": 0,
+     "lines": []
+    },
+    "roundTripMs": 12409
+   }
+  },
+  {
+   "at": "2026-10-26T05:52:28.254Z",
+   "label": "reconnect b",
+   "helloMs": 298,
+   "fastForwarded": true,
+   "elapsed": 612,
+   "lines": [
+    {
+     "t": 400,
+     "event": "arrive",
+     "leg": 0,
+     "at": [
+      800,
+      0
+     ]
+    }
+   ],
+   "lastWake": "2026-10-26T05:52:28.147Z",
+   "wakes": 3
+  },
+  {
+   "at": "2026-10-26T05:52:29.518Z",
+   "label": "reconnect a",
+   "helloMs": 188,
+   "caughtUp": 0,
+   "lastWake": "2026-10-26T05:48:08.755Z",
+   "wakes": 2,
+   "alarms": 610
+  },
+  {
+   "at": "2026-10-26T05:52:31.902Z",
+   "label": "after-wake status",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:52:31.829Z",
+    "ticks": 679,
+    "simTime": 679,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 680.335,
+    "lastWake": "2026-10-26T05:48:08.755Z",
+    "wakes": 2,
+    "alarms": 610,
+    "alarmTicks": 615,
+    "intervalTicks": 63,
+    "elapsedHandled": 679,
+    "maxCatchUp": 3,
+    "connections": 1,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 679,
+     "bodyAngle": 0.827286065445327,
+     "body": [
+      67.68759696826498,
+      73.60970871197443
+     ],
+     "ship": [
+      800,
+      558
+     ],
+     "leg": 1,
+     "eta": 700,
+     "arrivals": 1
+    },
+    "log": [
+     {
+      "t": 400,
+      "event": "arrive",
+      "leg": 0,
+      "at": [
+       800,
+       0
+      ]
+     }
+    ],
+    "roundTripMs": 202
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:52:31.814Z",
+    "ticks": 679,
+    "simTime": 679,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 680.32,
+    "lastWake": "2026-10-26T05:52:28.147Z",
+    "wakes": 3,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 65,
+    "elapsedHandled": 679,
+    "maxCatchUp": 2,
+    "connections": 1,
+    "sleptAt": null,
+    "lastFastForward": {
+     "elapsed": 612,
+     "logLines": 1,
+     "at": "2026-10-26T05:52:28.147Z"
+    },
+    "state": {
+     "t": 679,
+     "bodyAngle": 0.8272860654453122,
+     "body": [
+      67.68759696826608,
+      73.60970871197343
+     ],
+     "ship": [
+      800,
+      558
+     ],
+     "leg": 1,
+     "eta": 700,
+     "arrivals": 1
+    },
+    "log": [
+     {
+      "t": 400,
+      "event": "arrive",
+      "leg": 0,
+      "at": [
+       800,
+       0
+      ]
+     }
+    ],
+    "roundTripMs": 202
+   }
+  },
+  {
+   "at": "2026-10-26T05:52:31.902Z",
+   "label": "compare",
+   "simTimeA": 679,
+   "simTimeB": 679,
+   "simTimeDiff": 0,
+   "angleDiff": 1.4765966227514582e-14,
+   "angleWithinOneTick": true,
+   "shipDiff": 0,
+   "shipWithinOneTick": true,
+   "arrivalsA": 1,
+   "arrivalsB": 1,
+   "logA": [
+    {
+     "t": 400,
+     "event": "arrive",
+     "leg": 0,
+     "at": [
+      800,
+      0
+     ]
+    }
+   ],
+   "logB": [
+    {
+     "t": 400,
+     "event": "arrive",
+     "leg": 0,
+     "at": [
+      800,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "at": "2026-10-26T05:52:32.792Z",
+   "label": "bench",
+   "remoteRoundTripMs": {
+    "100000": 78.05825000000186,
+    "1000000": 128.87779099994805,
+    "statusBaseline": 43.30299999995623
+   },
+   "perTickRemoteNs": 56.5,
+   "perTickLocalNs": 26.4,
+   "replayRemote": {
+    "1h": {
+     "ticksAt1Hz": 3600,
+     "msAt1Hz": 0.2,
+     "ticksAt60Hz": 216000,
+     "msAt60Hz": 12
+    },
+    "24h": {
+     "ticksAt1Hz": 86400,
+     "msAt1Hz": 4.9,
+     "ticksAt60Hz": 5184000,
+     "msAt60Hz": 293
+    },
+    "72h": {
+     "ticksAt1Hz": 259200,
+     "msAt1Hz": 14.6,
+     "ticksAt60Hz": 15552000,
+     "msAt60Hz": 878
+    }
+   },
+   "replayLocal": {
+    "1h": {
+     "ticksAt1Hz": 3600,
+     "msAt1Hz": 0.1,
+     "ticksAt60Hz": 216000,
+     "msAt60Hz": 6
+    },
+    "24h": {
+     "ticksAt1Hz": 86400,
+     "msAt1Hz": 2.3,
+     "ticksAt60Hz": 5184000,
+     "msAt60Hz": 137
+    },
+    "72h": {
+     "ticksAt1Hz": 259200,
+     "msAt1Hz": 6.9,
+     "ticksAt60Hz": 15552000,
+     "msAt60Hz": 411
+    }
+   }
+  },
+  {
+   "at": "2026-10-26T05:52:39.493Z",
+   "label": "final status",
+   "a": {
+    "world": "A",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:52:39.416Z",
+    "ticks": 687,
+    "simTime": 687,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 687.922,
+    "lastWake": "2026-10-26T05:48:08.755Z",
+    "wakes": 2,
+    "alarms": 611,
+    "alarmTicks": 617,
+    "intervalTicks": 69,
+    "elapsedHandled": 687,
+    "maxCatchUp": 3,
+    "connections": 0,
+    "sleptAt": null,
+    "lastFastForward": null,
+    "state": {
+     "t": 687,
+     "bodyAngle": 0.911061869541055,
+     "body": [
+      61.290705365296475,
+      79.01550123756995
+     ],
+     "ship": [
+      800,
+      574
+     ],
+     "leg": 1,
+     "eta": 700,
+     "arrivals": 1
+    },
+    "log": [
+     {
+      "t": 400,
+      "event": "arrive",
+      "leg": 0,
+      "at": [
+       800,
+       0
+      ]
+     }
+    ],
+    "roundTripMs": 134
+   },
+   "b": {
+    "world": "B",
+    "name": "overnight-2026-10-26",
+    "now": "2026-10-26T05:52:39.483Z",
+    "ticks": 686,
+    "simTime": 686,
+    "epoch": "2026-10-26T05:41:11.494Z",
+    "wallSinceEpoch": 687.989,
+    "lastWake": "2026-10-26T05:52:28.147Z",
+    "wakes": 3,
+    "alarms": 0,
+    "alarmTicks": 0,
+    "intervalTicks": 71,
+    "elapsedHandled": 685,
+    "maxCatchUp": 2,
+    "connections": 0,
+    "sleptAt": "2026-10-26T05:52:37.805Z",
+    "lastFastForward": {
+     "elapsed": 612,
+     "logLines": 1,
+     "at": "2026-10-26T05:52:28.147Z"
+    },
+    "state": {
+     "t": 686,
+     "bodyAngle": 0.9005898940290742,
+     "body": [
+      62.11477802783103,
+      78.36934573258398
+     ],
+     "ship": [
+      800,
+      572
+     ],
+     "leg": 1,
+     "eta": 700,
+     "arrivals": 1
+    },
+    "log": [
+     {
+      "t": 400,
+      "event": "arrive",
+      "leg": 0,
+      "at": [
+       800,
+       0
+      ]
+     }
+    ],
+    "projected": {
+     "elapsed": 1,
+     "t": 687,
+     "bodyAngle": 0.9110618695410402,
+     "body": [
+      61.29070536529764,
+      79.01550123756904
+     ],
+     "ship": [
+      800,
+      574
+     ],
+     "leg": 1,
+     "eta": 700,
+     "arrivals": 1,
+     "lines": []
+    },
+    "roundTripMs": 62
+   }
+  }
+ ],
+ "finishedAt": "2026-10-26T05:52:39.493Z"
+}
