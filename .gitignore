@@ -6,3 +6,4 @@ package-lock.json
 !game/package.json
 !game/package-lock.json
 .wrangler
+game/client/dist
