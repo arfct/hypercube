@@ -1,6 +1,6 @@
 # Editing the exo*space page
 
-Rules for an agent changing `index.html` or the live artifact. Each rule comes from a correction the group made on 2026-10-25; [docs/decisions.md](docs/decisions.md) has the record.
+Rules for an agent changing `index.html`, which is the live page. Each rule comes from a correction the group made on 2026-10-25; [docs/decisions.md](docs/decisions.md) has the record.
 
 ## The page states the current proposal and nothing else
 
@@ -10,11 +10,11 @@ No references to earlier drafts, version numbers, chat messages, or who said wha
 
 The last full rewrite cut the page from 4,981 words to 2,785, at the group's request. A card is two to four sentences. A change that adds a system removes words elsewhere. The page's own rule applies to the design as well: anything added later pays by removing or simplifying something else.
 
-## Republishing keeps the URL
+## Merging to main publishes
 
-The artifact is https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX. From a new conversation, read it with the Artifact tool's `read` action, then publish with `url` set to that link. Publishing without `url` creates a separate artifact. After publishing, copy the published file back into `index.html` so the repo and the live page match.
+GitHub Pages serves `index.html` at https://arfct.github.io/exo-space/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html` alone; keep anything quoting private documents out of it. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
 
-The artifact is shared with anyone who has the link. Viewers see a publish immediately.
+The earlier Claude artifact (https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX) is frozen at version 12. Don't publish to it.
 
 ## Visual system
 
@@ -37,4 +37,4 @@ The design rules the renderer must keep: every piece occupies a whole cube cell;
 
 ## Checking a change
 
-There is no build. After editing, extract the `<script>` block and run `node --check` on it, publish, then look at FIG. 01 and FIG. 03 on the live page. The artifact viewer caches; append a query string such as `?v=13` to the URL to see the new version.
+There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01 and FIG. 03. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.
