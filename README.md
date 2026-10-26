@@ -12,6 +12,7 @@ The proposal is a single web page. GitHub Pages serves it from `main` of this re
 | Source documents and what each contributed | [docs/sources.md](docs/sources.md) |
 | Block primitives (full, straight, convex, concave), drawn in FIG. 04 at https://arfct.github.io/exo-space/#pieces | [Tea in Space: Block Builder](https://docs.google.com/document/d/14Ca5wjXMt2FyBUo9cQOt3fjwZh6N6KkquL6_vwRd0qk/edit) (Google Doc, unchanged by this repo) |
 | Rules for agents editing the page | [AGENTS.md](AGENTS.md) |
+| Plans: tech spikes, rendering layer, one plan per game area | [plans/00-index.md](plans/00-index.md) |
 | Playable demos | [demos/](demos/README.md); the resource chain at https://arfct.github.io/exo-space/demos/resources.html |
 
 ## Publishing is merging to main
