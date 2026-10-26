@@ -1,6 +1,6 @@
 name: Pages
 
-# Publishes index.html alone. docs/ and sources/ quote private documents and stay in the repo.
+# Publishes index.html and demos/*.html only. docs/ and sources/ quote private documents and stay in the repo.
 on:
   push:
     branches: [main]
@@ -25,7 +25,7 @@ jobs:
         run: |
           node -e "const s=require('fs').readFileSync('index.html','utf8');require('fs').writeFileSync('page.js',s.slice(s.lastIndexOf('<script>')+8,s.lastIndexOf('</script>')))"
           node --check page.js
-      - run: mkdir _site && cp index.html _site/
+      - run: mkdir -p _site/demos && cp index.html _site/ && cp demos/*.html _site/demos/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

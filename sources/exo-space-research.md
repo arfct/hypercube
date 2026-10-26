@@ -27,14 +27,14 @@
 
 ## 1. Purpose and how this file relates to the synthesis and the web page
 
-This file is the **research layer**. It exists so that anyone — Dan included — can check every design claim in exo\*space back to the document or the code it came from.
+This file is the **research layer**. It exists so that anyone can check every design claim in exo\*space back to the document or the code it came from.
 
 There are three artefacts, and they do different jobs:
 
 | Artefact | Job | Relationship to this file |
 |---|---|---|
 | **This research companion** (`exo-space-research.md`) | Record what the sources actually say: inventories, quotations, constants, open problems, and the trace from source to design. Comprehensive; completeness over brevity. | The evidence base. |
-| **The synthesis document** (`~/workspace/your_files/spacecube-basecamp/Spacecube-Basecamp-synthesis.md`) | State the resulting game design — exo\*space as a playable proposal: the daily loop, the systems, the seasons, the build plan, and the open questions for Dan. | The design that this research supports. §6 of this file maps each synthesis element back to its source. |
+| **The synthesis document** (`~/workspace/your_files/spacecube-basecamp/Spacecube-Basecamp-synthesis.md`) | State the resulting game design — exo\*space as a playable proposal: the daily loop, the systems, the seasons, the build plan, and the open questions for the group. | The design that this research supports. §6 of this file maps each synthesis element back to its source. |
 | **The web page** (artifact slug `spacecube-basecamp`) | Present the same design in shareable HTML, in Landroid's visual language, with imagery. | A presentation of the synthesis, not a separate source. Where the page and this file differ in detail, the synthesis document and the primary sources govern. |
 
 Reading order, if you are new to the project: start with §2 for the question, §3–§4 for what Dan wrote and how it evolved, §5 for the code that already exists, then §6 for how the synthesis was assembled.
@@ -46,7 +46,7 @@ A note on provenance: the four Google Docs were exported as plain text to `~/wor
 
 ## 2. The research questions this project started from
 
-The project did not start from the four documents. It started from a meta-idea supplied by Nicholas, in his own words:
+The project did not start from the four documents. It started from a meta-idea, quoted from the brief:
 
 > "here is my project meta-idea: our little group loves basebuilding. is it possible to make a thing that we can basebuild?"
 >
@@ -191,7 +191,7 @@ The document attributes this push to Joe Williams of Delta Tao ("Joe Williams pu
 
 **References list.** Stardle ends with a references section, reproduced in full as further reading in §11.3. In summary: computer/video games "Obviously" — Spaceward Ho!, Dave's Galaxy, Nexus 5X, Wordle; "But also" — Lunatic Fringe / Escape Velocity, No Man's Sky (frigates), Gnorp Apologue / Sixty Four / "highly abstract weird things", Starcom: Unknown Space, and ancient 4X games Stars! and VGA Planets; and a board-game list introduced as "mostly just a list of short, abstract space games I kind of want to look into".
 
-Note for §2: Nicholas's brief names "lunatic fringe / escape velocity" — both appear, as a single combined entry, in Stardle's own references. The synthesis did not import them from outside the lineage.
+Note for §2: the brief names "lunatic fringe / escape velocity" — both appear, as a single combined entry, in Stardle's own references. The synthesis did not import them from outside the lineage.
 
 
 ### 3.3 game idea post-its
@@ -243,7 +243,7 @@ This is the only place in the four documents where the lineage is stated as a li
 >
 > "It is heavily inspired by Dave's Galaxy at the macro level and Spaceward Ho! at the systems level."
 
-(The title glyph in the export is ✳; Dan's naming elsewhere — and the name Nicholas leaned into — uses the asterisk form, exo\*planets. This file uses exo\*planets except in direct quotation.)
+(The title glyph in the export is ✳; Dan's naming elsewhere — and the exo\*space name — uses the asterisk form, exo\*planets. This file uses exo\*planets except in direct quotation.)
 
 **The human play loop, verbatim:**
 
@@ -316,7 +316,7 @@ The commenters are not named in the export beyond the footnote letters; the sour
 - Transport: REST assumed, ActivityPub proposed and left undecided.
 - Movement model: spacelanes with a SPEED stat, with simulated accel/decel burns explicitly deferred under "let's KISS for now".
 
-**What exo\*planets removed, relative to Stardle** (detailed in §4): five ship classes became ships with SPEED/HP/ATK; the element list became two global stockpiles (METAL, CASH); per-planet minerals and atmosphere became two 0–15 stats; three weapon types disappeared entirely. What it did *not* remove is empire structure: planets are still owned, colonised, and administered — which is precisely the part Nicholas's brief (§2) takes aim at.
+**What exo\*planets removed, relative to Stardle** (detailed in §4): five ship classes became ships with SPEED/HP/ATK; the element list became two global stockpiles (METAL, CASH); per-planet minerals and atmosphere became two 0–15 stats; three weapon types disappeared entirely. What it did *not* remove is empire structure: planets are still owned, colonised, and administered — which is precisely the part the brief (§2) takes aim at.
 
 
 ---
@@ -586,7 +586,7 @@ This closes the loop with Stardle (§3.2): Dan's document says the easter egg "r
 
 ## 6. Synthesis mapping: every exo*space element traced to its source
 
-Each row traces one element of the synthesis design (as stated in the synthesis document) to the source it came from, and states what the synthesis changed. "Source silent" rows mark elements with no antecedent in Dan's documents — they come from Nicholas's brief (§2) or were created by the synthesis itself, and are labelled as such so they are not mistaken for Dan's ideas.
+Each row traces one element of the synthesis design (as stated in the synthesis document) to the source it came from, and states what the synthesis changed. "Source silent" rows mark elements with no antecedent in Dan's documents — they come from the brief (§2) or were created by the synthesis itself, and are labelled as such so they are not mistaken for Dan's ideas.
 
 | exo\*space element | Source | What changed in synthesis |
 |---|---|---|
@@ -615,12 +615,12 @@ Each row traces one element of the synthesis design (as stated in the synthesis 
 | Midday voyage glance (possible, later) | Baklava `UniverseProgressNotifier.kt` (Live Updates progress notification) | Listed as a later option only, and only if it never becomes a nag — the no-homework constraint applied to notifications. |
 | Seasons: ~30 daily turns, one shared goal, then a fresh start | Post-its: "Sessions. A time boxed game with a beginning, middle and end" | Applied at universe scale: a season is a time-boxed session; artifacts and stories persist, the base does not. Length (~30) and the Season 1 example goal ("Light the Gate") are the synthesis' specifics, not in any source. |
 | Co-op carrying: a latecomer is never behind | Post-its: "Co-op is another cheat… allow large backpacks to carry inexperienced players"; "No homework" | Made structural: because the base is shared, a returning player's contribution counts from turn one. |
-| **Basebuilding as the centre of the game** | **Nicholas's meta-idea (§2)** — *source silent in Dan's docs*: building appears only as ship-crafting (Spacecube Ho!), one-building-per-planet (Stardle), and slotted structures (exo\*planets) | The synthesis' core move: the base — a station growing module-by-module on a 2D grid ("2D Space Engineers, a little", in Nicholas's words) — becomes the persistent, shared object of play; planets become destinations that feed it rather than possessions to administer. |
-| **Many bases, typically built by a collaborating crew** | **Nicholas's revision, 2026-10-25 (§7)** — *source silent in Dan's docs*, which assume one player's empire | Data model keyed by base from v0; membership many-to-many; bases share one universe and one season clock. Full consequences in §7. |
+| **Basebuilding as the centre of the game** | **The brief's meta-idea (§2)** — *source silent in Dan's docs*: building appears only as ship-crafting (Spacecube Ho!), one-building-per-planet (Stardle), and slotted structures (exo\*planets) | The synthesis' core move: the base — a station growing module-by-module on a 2D grid ("2D Space Engineers, a little", in the brief's words) — becomes the persistent, shared object of play; planets become destinations that feed it rather than possessions to administer. |
+| **Many bases, typically built by a collaborating crew** | **Revision, 2026-10-25 (§7)** — *source silent in Dan's docs*, which assume one player's empire | Data model keyed by base from v0; membership many-to-many; bases share one universe and one season clock. Full consequences in §7. |
 | **The build vote** (one vote per collaborator per day; top-voted affordable proposal builds) | *Source silent* — no voting mechanism appears in any of the four documents or in Landroid | Created by the synthesis to make basebuilding the *social* game: deliberation in the crew chat replaces five separate optimisations. Flagged here as an invention to be tested (open question 1, §9). |
 | **Six base modules, exactly** (Solar Wing, Habitat, Workshop, Extractor Dock, Lab, Turret) | Structure antecedents: exo\*planets' MINES/SETTLEMENTS/SHIPYARDS; Stardle's Factory/Shipyard/Capital | A synthesis composition under the simplify rule (§8): Solar Wing and Turret have no direct antecedent; Habitat absorbs Settlement/population questions by making crew a capacity, not a resource — which dissolves exo\*planets' population TBD rather than answering it. |
 | **Two resources** (Metal stockpile; Power as generated-vs-used) | exo\*planets' global METAL (kept); power as a balance has *no antecedent* in the docs | Power replaces CASH as the second constraint for v1; if demand exceeds supply the newest module goes dark. Synthesis invention, listed in §9 as an open question (hard cap vs. brownouts). |
-| **The name exo\*space** | Dan's exo\*planets naming (lowercase, asterisk as star/wildcard); Nicholas directed leaning into "exo" | Decided 2026-10-25 (§7). Names the medium — planets, bases, scouts — rather than one object in it. |
+| **The name exo\*space** | Dan's exo\*planets naming (lowercase, asterisk as star/wildcard); chosen to lean into "exo" | Decided 2026-10-25 (§7). Names the medium — planets, bases, scouts — rather than one object in it. |
 
 
 ---
@@ -631,9 +631,9 @@ Dated decisions made during the synthesis work. Only decisions are logged here �
 
 | Date | Decision | Consequences recorded at the time |
 |---|---|---|
-| 2026-10-25 | **Name decided: exo\*space.** Nicholas directed leaning into Dan's exo naming; exo\*space was chosen and the earlier working title (Spacecube: Basecamp) was retired to a single historical mention. | The asterisk is a star and a wildcard, as in exo\*planets; lowercase throughout. |
-| 2026-10-25 | **Naming alternates dropped.** At Nicholas's direction, the candidate-name list was removed from the synthesis document and the web page, and the page's tap-to-pick name interaction was removed with it. Focus moves to features. | The alternates are deliberately **not** listed in this file. The name is presented as settled, not as a shortlist outcome. |
-| 2026-10-25 | **Many bases, collaboration as the common case.** Nicholas: plan for there to be many bases, but often people collaborate on one. The design was revised from one shared base to a universe of bases, each typically built by a collaborating crew of 3–6. | Model consequences, worked through in the synthesis: (1) **everything scopes per-base** — stockpile, build queue, build votes, discovered-sector map, season progress are keyed by base, never global; (2) **membership is many-to-many** — a player can collaborate on more than one base, with one home base as the intended rhythm; (3) the **build vote adapts** — collaborators vote, a solo founder's proposal *is* the queue; (4) **bases share one universe** — scouts cross paths in the same seeded sectors and can dock at another crew's base; for v1 that is presence, not diplomacy; (5) **threat stays environmental, not PvP**, so more bases does not recreate an arms race; (6) **seasons become universe-wide** — same ~30-turn clock and same goal for every crew, so bases can compare notes, help, or quietly race; (7) many-bases is a **data shape from v0**, not a later rewrite — state is keyed by base from the first version even if a playtest fields only one base. |
+| 2026-10-25 | **Name decided: exo\*space.** The name leans into Dan's exo naming; exo\*space was chosen and the earlier working title (Spacecube: Basecamp) was retired to a single historical mention. | The asterisk is a star and a wildcard, as in exo\*planets; lowercase throughout. |
+| 2026-10-25 | **Naming alternates dropped.** The candidate-name list was removed from the synthesis document and the web page, and the page's tap-to-pick name interaction was removed with it. Focus moves to features. | The alternates are deliberately **not** listed in this file. The name is presented as settled, not as a shortlist outcome. |
+| 2026-10-25 | **Many bases, collaboration as the common case.** Plan for there to be many bases, but often people collaborate on one. The design was revised from one shared base to a universe of bases, each typically built by a collaborating crew of 3–6. | Model consequences, worked through in the synthesis: (1) **everything scopes per-base** — stockpile, build queue, build votes, discovered-sector map, season progress are keyed by base, never global; (2) **membership is many-to-many** — a player can collaborate on more than one base, with one home base as the intended rhythm; (3) the **build vote adapts** — collaborators vote, a solo founder's proposal *is* the queue; (4) **bases share one universe** — scouts cross paths in the same seeded sectors and can dock at another crew's base; for v1 that is presence, not diplomacy; (5) **threat stays environmental, not PvP**, so more bases does not recreate an arms race; (6) **seasons become universe-wide** — same ~30-turn clock and same goal for every crew, so bases can compare notes, help, or quietly race; (7) many-bases is a **data shape from v0**, not a later rewrite — state is keyed by base from the first version even if a playtest fields only one base. |
 | 2026-10-25 | **Incorporate Landroid directly — style and code.** Dan's Android 14/15 easter egg is adopted as exo\*space's visual language and as the starting codebase for generation, simulation, naming, and autopilot behaviour. | Attribution: the code is AOSP, distributed under the **Apache License 2.0** via the collection repository (https://github.com/hushenghao/AndroidEasterEggs); reference copies, including the licence text, are vendored at `~/workspace/spacecube-basecamp/landroid/`. What is *not* taken: real-time thrust-and-gravity piloting as the main input — input stays daily orders; the physics runs under the hood (simulation and turn replay), the autopilot flies, the players direct. |
 | 2026-10-25 | **Focus on features.** With the name settled and alternates dropped, the open design questions (§9) become the working agenda. | — |
 
