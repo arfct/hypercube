@@ -38,10 +38,10 @@ FIG. 05 to 07 in section 10 are inline SVG copied from `plans/img/` (`layers.svg
 - Edges are stroked where faces crease by more than 25° or where a front face meets a back face. Curves are sampled at equal angles in 8 steps and get faint contour hairlines every second step.
 - `cube`, `box`, `slope`, `corner` and `inner` take an optional frame flag that draws dashed outlines with no fill, for frames and lifted roofs. `slope`, `corner` and `inner` take the profile last. `roof()` caps a footprint with edge slopes and corner pieces of one profile.
 - `ship(x, y, z, scale, open)` builds the three-layer ship: foundation, interior rooms with back walls, roof. `open` lifts the roof by 2.4 cells and draws it as frames. Scale 0.5 is small grid against the station.
-- `planetCube(x, y, side)` builds a planet from cells with convex top edges and convex corners. `star()` is one chartreuse cube.
+- `body(x, y, z, R, color, ring)` draws a planet or moon as one cube standing on a corner: a regular hexagon of radius R pixels centred on the projected point, three faces meeting at the centre, axis vertical, and an optional square ring as a flat diamond round the midline. Bodies are never built from cells. `planetCube()` wraps it. `star()` is one chartreuse cube; orbits are squares drawn by `ring()`.
 - The hero's block count in the caption is computed by the script, not typed.
 
-The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; planets and stars are cubes; orbits are circles on the ground plane, which the projection turns into ellipses.
+The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; planets and moons are single corner-standing cubes and stars are cubes; orbits and rings are squares.
 
 ## Checking a change
 

@@ -57,8 +57,18 @@ function Iso({ W, H, TW = 36, TH = 18, ZH = 20, OX = W / 2, OY = H / 2 }) {
     for (const [i, j] of [[0, 1], [1, 1], [2, 1], [1, 0], [1, 2]]) cube(ox + i * s, oy + j * s, z, c, false, s);
     slope(ox + 3 * s, oy + s, z, "E", c, s);
   }
+  function body(x, y, z, R, c, ring) {
+    const o = P(x, y, z), V = [];
+    for (let k = 0; k < 6; k++) { const a = (-90 + 60 * k) * Math.PI / 180; V.push([o[0] + R * Math.cos(a), o[1] + R * Math.sin(a)]); }
+    const rw = R * 1.3, rh = R * 0.4;
+    let out = "";
+    if (ring) out += `<polyline points="${pts([[o[0] - rw, o[1]], [o[0], o[1] - rh], [o[0] + rw, o[1]]])}" fill="none" stroke="${C.PINK}"/>`;
+    out += poly([o, V[5], V[0], V[1]], C.TOP, c) + poly([o, V[5], V[4], V[3]], C.LEFT, c) + poly([o, V[1], V[2], V[3]], C.BG, c);
+    if (ring) out += `<polyline points="${pts([[o[0] + rw, o[1]], [o[0], o[1] + rh], [o[0] - rw, o[1]]])}" fill="none" stroke="${C.PINK}"/>`;
+    add(x + y + z, out);
+  }
   function flush() { items.sort((a, b) => a.k - b.k); return items.map((i) => i.s).join("") + over.join(""); }
-  return { P, box, cube, slope, grid, path3, rect3, label, flag, ship, flush, raw: (s) => over.push(s), under: (s) => items.push({ k: -1e9, s }) };
+  return { P, box, cube, slope, grid, path3, rect3, label, flag, ship, body, flush, raw: (s) => over.push(s), under: (s) => items.push({ k: -1e9, s }) };
 }
 
 function svg(W, H, body, caption) {
@@ -72,26 +82,19 @@ const line = (a, b, c, dash, w = 1) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[
 const rect = (x, y, w, h, c, fill = "none", dash) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${c}" rx="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 const files = {};
 
-// ---- planet: diamond cube, poles, square ring, moon on a square orbit (plan 10) ----
+// ---- planet: one cube standing on a corner, square ring, moon on a square orbit (plan 10) ----
 {
-  const W = 720, H = 400, iso = Iso({ W, H, TW: 40, TH: 20, ZH: 24, OX: 330, OY: 170 });
-  const s = 4;
-  for (let x = 0; x < s; x++) for (let y = 0; y < s; y++) for (let z = 0; z < s - 1; z++) iso.cube(x, y, z, C.LAV);
-  for (let i = 0; i < s; i++) { iso.slope(i, 0, s - 1, "N", C.LAV); iso.slope(i, s - 1, s - 1, "S", C.LAV); }
-  for (let j = 1; j < s - 1; j++) { iso.slope(0, j, s - 1, "W", C.LAV); iso.slope(s - 1, j, s - 1, "E", C.LAV); }
-  for (let a = 1; a < s - 1; a++) for (let b = 1; b < s - 1; b++) iso.cube(a, b, s - 1, C.LAV);
-  // ring: square in the plane perpendicular to the body diagonal, through the centre
-  const c = [s / 2, s / 2, s / 2], u = [1 / Math.SQRT2, -1 / Math.SQRT2, 0], v = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)], R = 3.4;
-  const ringPts = [[1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]].map(([a, b]) => [0, 1, 2].map((k) => c[k] + R * (a * u[k] + b * v[k]) / Math.SQRT2));
-  iso.raw(iso.path3(ringPts, C.PINK));
-  iso.label(s, 0, s, "N POLE", C.FLAG, 0, -10);
-  iso.label(0, s, 0, "S POLE", C.FLAG, 0, 16);
-  iso.label(s + 1.2, -1.2, 3.2, "RING: A SQUARE ROUND THE MIDLINE", C.PINK, 6, 0, "start");
-  // moon on a square orbit on the ground plane
-  iso.raw(iso.rect3(-2, -2, 0, 8, 8, C.CYAN));
-  iso.cube(6, -2, 0, C.LAV);
-  iso.label(7, -2, 1, "MOON, SAME ORIENTATION", C.CYAN, 8, -6, "start");
-  iso.label(6, 6, 0, "ORBIT: A SQUARE", C.CYAN, 12, 4, "start");
+  const W = 720, H = 400, iso = Iso({ W, H, TW: 40, TH: 20, ZH: 24, OX: 300, OY: 200 });
+  iso.raw(iso.rect3(-5, -5, 0, 10, 10, C.CYAN));
+  iso.body(0, 0, 0, 92, C.LAV, true);
+  iso.body(5, -5, 0, 26, C.LAV);
+  iso.flag(0, 0, 3.9);
+  iso.raw(text(300, 86, "N POLE", C.FLAG, 11, "middle"));
+  iso.raw(text(300, 318, "S POLE", C.FLAG, 11, "middle"));
+  iso.raw(text(430, 196, "RING: A SQUARE ROUND THE MIDLINE", C.PINK, 11, "start"));
+  iso.label(5.6, -5, 1.2, "MOON, SAME ORIENTATION", C.CYAN, 10, -6, "start");
+  iso.label(5, 5, 0, "ORBIT: A SQUARE", C.CYAN, 12, 4, "start");
+  iso.raw(text(18, 36, "ONE CUBE, NOT CELLS · THREE FACES MEET AT THE NEAR CORNER · AXIS VERTICAL", C.MUTED, 10));
   files["planet.svg"] = svg(W, H, iso.flush(), "Fig. P1 · Planets stand on a corner: poles at two three-face corners, ring and orbits square");
 }
 
@@ -128,14 +131,14 @@ const files = {};
       iso.box(-0.5, 2.5, 0.2, 0.3, 0.3, 0.3, C.FLAG);
       iso.raw(text(ox + 10, 246, "ONE FACE · LEVELS 0 1 4", C.MUTED, 10));
     } else if (i === 1) {
-      const s = 3; for (let x = 0; x < s; x++) for (let y = 0; y < s; y++) for (let z = 0; z < s; z++) iso.cube(x - 1.5, y - 1.5, z - 1.5, C.LAV);
-      iso.raw(iso.rect3(-3, -3, 2.4, 6, 6, C.CYAN, "3 3"));
-      iso.ship(-3.3, 2.6, 2.4, 0.5, C.CYAN);
+      iso.body(0, 0, 0, 40, C.LAV);
+      iso.raw(iso.rect3(-3, -3, 3.6, 6, 6, C.CYAN, "3 3"));
+      iso.ship(-3.3, 2.6, 3.6, 0.5, C.CYAN);
       iso.raw(text(ox + 10, 246, "ABOVE ONE FACE · DOCK OR BURN", C.MUTED, 10));
     } else if (i === 2) {
-      iso.cube(-0.5, -0.5, 0, C.FLAG);
+      iso.body(0, 0, 0, 10, C.FLAG);
       iso.raw(iso.rect3(-3, -3, 0, 6, 6, C.CYAN)); iso.raw(iso.rect3(-5.5, -5.5, 0, 11, 11, C.CYAN));
-      iso.cube(2.5, -3.5, 0, C.LAV, false, 0.8); iso.cube(-5.5, 2, 0, C.LAV, false, 1);
+      iso.body(3, -3, 0, 12, C.LAV); iso.body(-5.5, 5.5, 0, 16, C.LAV, true);
       iso.raw(iso.rect3(-2.2, -0.2, 0, 4.4, 4.4, C.PEACH, "2 3"));
       iso.ship(-1.3, 1.5, 0, 0.35, C.CYAN);
       iso.raw(text(ox + 10, 246, "RANGE ON FUEL · SQUARE ORBITS", C.MUTED, 10));
