@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arfct.github.io/exo-space/spikes/s5/state.schema.json",
+  "title": "exo-space world state (draft, spike S5)",
+  "description": "A world is a seed, an append-only event log, and periodic snapshots. A sector is a seed plus the subset of events that touch it; terrain is never stored. Every id is a string; every time is sim seconds from the world's epoch; every position is in sector units on the ground plane.",
+  "type": "object",
+  "required": ["format", "world", "events"],
+  "properties": {
+    "format": { "const": "exo-space/0" },
+    "world": { "$ref": "#/$defs/world" },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+    "snapshot": { "$ref": "#/$defs/snapshot" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{16,64}$", "description": "Content hash; components and block palettes are stored by hash." },
+    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "cell": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3, "description": "x, y, layer on a grid" },
+    "world": {
+      "type": "object",
+      "required": ["id", "seed", "epoch", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "seed": { "type": "integer", "description": "The universe seed; sectors derive theirs from it and their coordinates." },
+        "epoch": { "type": "string", "format": "date-time", "description": "Wall time of sim t = 0, UTC." },
+        "version": { "type": "integer", "description": "Sim version that produced the log; a replay with another version is not expected to match." },
+        "players": { "type": "array", "items": { "$ref": "#/$defs/player" } }
+      }
+    },
+    "player": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "maxLength": 32 },
+        "key": { "type": "string", "description": "Public half of the device key, if S7 chooses device keys." }
+      }
+    },
+    "sector": {
+      "type": "object",
+      "required": ["id", "coords", "seed"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "coords": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "seed": { "type": "integer" },
+        "bodies": { "type": "array", "items": { "$ref": "#/$defs/body" }, "description": "Derived from the seed; present in a snapshot only as a cache." },
+        "grids": { "type": "array", "items": { "$ref": "#/$defs/grid" } }
+      }
+    },
+    "body": {
+      "type": "object",
+      "required": ["id", "kind", "side"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["star", "planet", "moon", "belt"] },
+        "side": { "type": "number", "description": "Cube side in cells." },
+        "orbit": {
+          "type": "object",
+          "required": ["parent", "radius", "period", "phase"],
+          "properties": {
+            "parent": { "$ref": "#/$defs/id" },
+            "radius": { "type": "number" },
+            "period": { "type": "number", "description": "Seconds per orbit; position is closed form in t." },
+            "phase": { "type": "number", "description": "Angle at t = 0, radians." }
+          }
+        },
+        "ring": { "type": "boolean" },
+        "name": { "type": "string" }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "required": ["id", "kind", "blocks"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["ship", "base", "station", "wreck"] },
+        "where": {
+          "oneOf": [
+            { "type": "object", "required": ["surface", "face"], "properties": { "surface": { "$ref": "#/$defs/id" }, "face": { "type": "integer", "minimum": 0, "maximum": 5 }, "at": { "$ref": "#/$defs/vec2" } } },
+            { "type": "object", "required": ["orbit"], "properties": { "orbit": { "$ref": "#/$defs/id" }, "face": { "type": "integer" } } },
+            { "type": "object", "required": ["space"], "properties": { "space": { "$ref": "#/$defs/vec2" }, "heading": { "type": "number" }, "velocity": { "$ref": "#/$defs/vec2" } } }
+          ]
+        },
+        "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+        "components": { "type": "array", "items": { "$ref": "#/$defs/hash" } }
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["cell", "kind"],
+      "properties": {
+        "cell": { "$ref": "#/$defs/cell" },
+        "kind": { "enum": ["cube", "slope", "corner", "inner", "frame"] },
+        "dir": { "enum": ["N", "E", "S", "W", "NE", "SE", "SW", "NW"] },
+        "profile": { "enum": ["straight", "convex", "concave"] },
+        "material": { "type": "string" },
+        "module": { "type": "string", "description": "Functional module in the cell, if any: thruster, extractor, turret, hold." }
+      }
+    },
+    "ship": {
+      "description": "A ship is a grid of kind ship with an order; kept as a named alias so the away log can refer to it.",
+      "$ref": "#/$defs/grid"
+    },
+    "order": {
+      "type": "object",
+      "required": ["id", "grid", "kind", "issued"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "grid": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["goto", "orbit", "land", "mine", "dock", "jump", "hold"] },
+        "target": { "oneOf": [{ "$ref": "#/$defs/id" }, { "$ref": "#/$defs/vec2" }] },
+        "issued": { "type": "number", "description": "Sim time issued." },
+        "eta": { "type": "number", "description": "Sim time of completion if nothing intervenes; fast-forward completes the order at eta." }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["seq", "t", "kind"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0, "description": "Dense, increasing; the replay test replays by seq." },
+        "t": { "type": "number", "description": "Sim time." },
+        "kind": { "enum": ["order", "arrive", "place", "grind", "weld", "mine", "hit", "join", "leave", "wake", "sleep"] },
+        "by": { "$ref": "#/$defs/id", "description": "Player, or absent for sim-produced events." },
+        "sector": { "$ref": "#/$defs/id" },
+        "data": { "type": "object", "description": "Per kind: order carries an order; place carries a block; arrive carries grid and target." }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["atSeq", "t", "sectors"],
+      "properties": {
+        "atSeq": { "type": "integer", "description": "The last event folded into this snapshot." },
+        "t": { "type": "number" },
+        "sectors": { "type": "array", "items": { "$ref": "#/$defs/sector" } },
+        "orders": { "type": "array", "items": { "$ref": "#/$defs/order" } },
+        "bytes": { "type": "integer", "description": "Size when written; the exit test records it." }
+      }
+    }
+  }
+}
