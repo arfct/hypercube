@@ -184,6 +184,7 @@ fun seedRecord(resources: Resources, seed: Long): String {
 
 fun main(args: Array<String>) {
     val resources = loadStringArrays(args[0])
+    if (args.size > 1) return trace(resources, args[1].toLong())
     val seeds = (0 until SEED_COUNT).map { seedRecord(resources, it.toLong()) }
     val doc = json.obj(
         "generator" to json.str("kotlin"),
