@@ -70,15 +70,15 @@ npm run deploy     # builds the sim and the client bundle, then wrangler deploy
 
 | Blocks | Three.js, headed Chrome, M4 | Three.js, headless unthrottled, M4 | Canvas 2D (S4, headed, M4) |
 |---|---|---|---|
-| 100 | 60 fps, 0.27 ms draw | 243 fps, 2.5 ms draw | 108 blocks: 60 fps |
-| 500 | 60 fps, 0.23 ms draw | 253 fps, 2.4 ms draw | 507 blocks: 34 to 38 fps |
-| 2000 | 60 fps, 0.29 ms draw | 242 fps, 2.7 ms draw | 2028 blocks: 11 fps |
+| 100 | 60 fps, 0.27 to 0.32 ms draw | 187 to 243 fps, 2.5 to 3.8 ms draw | 108 blocks: 60 fps |
+| 500 | 60 fps, 0.23 to 0.24 ms draw | 247 to 253 fps, 2.4 to 2.5 ms draw | 507 blocks: 34 to 38 fps |
+| 2000 | 60 fps, 0.27 to 0.29 ms draw | 178 to 242 fps, 2.7 to 4.5 ms draw | 2028 blocks: 11 fps |
 
-Headed Chrome is vsync-capped at 60. Measured 2026-10-26 on the deployed URL at 1220 x 839, device pixel ratio 1 (headed) and on localhost at 1200 x 800, ratio 2 (headless). Not measured on a phone.
+Headed Chrome is vsync-capped at 60. Two runs each, measured 2026-10-26 on the deployed URL at 1220 x 839, device pixel ratio 1 (headed, the gate overlay up) and on localhost at 1200 x 800, ratio 2 (headless, with wrangler dev running on the same machine, which is the spread). Not measured on a phone.
 
 ## What works
 
-Verified on the deployed URL with two headless Chrome tabs and two Node sockets: two names get two ships at the hub and both tabs receive the same state at 10 Hz; click ship then planet launches, flies, lands and discovers the planet; the pilot toggle launches a ship with W and turns with D; the cockpit zoom follows the piloted ship; the away log shows the fast-forward lines after both tabs close. Verified headless in `scripts/sim-run.mjs` on three seeds: build, spill, scoop, haul, and a three-hour fast-forward with an order in flight.
+Verified on the deployed URL with two headless Chrome tabs and two Node sockets: two names get two ships at the hub and both tabs receive the same state at 10 Hz; click ship then planet launches, flies, lands and discovers the planet; the pilot toggle launches a ship with W and turns with D; the cockpit zoom follows the piloted ship; the away log shows the fast-forward lines after both tabs close. Verified headless in `scripts/sim-run.mjs` on three seeds: build, spill, scoop, haul, and a three-hour fast-forward with an order in flight. Verified on the deployed URL with the Three.js renderer: two worlds drawn (bodies on their points, square orbits, the hub with its flag, ships turned to their headings, trails), View S and the from-below view, the morph to the pilot camera sampled frame by frame (orthographic, then a real perspective from 0.8 degrees of lens at 5,300 cells out to 40 degrees at 11 cells), click ship then planet, two tabs with one piloting, and the builder's taps, welds, view E and roof off.
 
 ## What does not yet
 
@@ -90,8 +90,10 @@ Verified on the deployed URL with two headless Chrome tabs and two Node sockets:
 
 ## Not verified
 
-- Build Extractor, Scoop here and Haul to hub through the browser buttons (only through the sim headless and the socket protocol).
-- Touch buttons on a phone, on either page.
+- Scoop here and Haul to hub through the browser buttons (only through the sim headless and the socket protocol). Build Extractor through its button is verified on localhost: the cyan cube with its flag beside the planet and peach chunks drifting out, seen in the pilot camera.
+- Touch buttons on a phone, on either page; pinch zoom (only the wheel zooms) and the frame rate on a phone.
+- The renderer on a 1x display and in Safari or Firefox; only Chrome on an M4 has been looked at.
+- A free orbit of the camera (size.fyi's OrbitControls) is not implemented; the views are the four compass views, below, and the pilot camera.
 - A multi-hour absence on the deployed Durable Object (the headless test covers three hours in the sim; the live world has only been left for minutes).
 - Whether the Durable Object hibernates with an interval running, and what the dashboard bills for a day with a tab left open.
 - Two tabs in the same browser profile are two sockets; a tab put in the background stops drawing until it returns (requestAnimationFrame), the state keeps arriving.
