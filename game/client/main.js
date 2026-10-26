@@ -3,6 +3,7 @@
 // once; a frame moves objects, steps the camera and renders. The view is one scene under one
 // orthographic camera framed at a focus (system, planet, face, station: the zoom path of plan
 // 20); the cockpit is the perspective camera that follows the ship, north up, the one rotation.
+import { labelShortcuts } from "./keys.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
 import { polyData, topFace, faceOnGround } from "./render/polyhedra.js";
@@ -632,22 +633,26 @@ function toggleDamping() {
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
 }
 
-const KEYMAP = { a: "left", arrowleft: "left", d: "right", arrowright: "right", w: "thrust", arrowup: "thrust", " ": "thrust" };
+// Keys are physical positions (e.code), so the WASD cluster and the shortcuts sit in the same
+// place on every layout; the menu's shortcut tags read the layout's own letter for each position
+// through navigator.keyboard where the browser has it, QWERTY's otherwise.
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust" };
 addEventListener("keydown", (e) => {
-  if (e.target === ui.nameInput) return;
-  const key = e.key.toLowerCase(), k = KEYMAP[key];
+  if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
+  const c = e.code, k = KEYMAP[c];
   if (k) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
-  if (e.key === "Escape") { if (menuOpen) setMenu(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
-  if (key === "z") { if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
-  if (key === "f") toggleDamping();
-  if (key === "l") ui.log.click();
-  if (key === "q" || key === "e") rotate(key === "e" ? 1 : -1);
-  if (key === "t") { if (cockpit) setPilot(false); setTilt(!tilted); }
-  if (key === "b") { if (cockpit) setPilot(false); setBelow(!below); }
-  if (key === "=" || key === "+") zoomIn(view.width / 2, view.height / 2);
-  if (key === "-" || key === "_") zoomOut();
+  if (c === "Escape") { if (menuOpen) setMenu(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
+  if (c === "KeyZ") { if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
+  if (c === "KeyF") toggleDamping();
+  if (c === "KeyL") ui.log.click();
+  if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
+  if (c === "KeyT") { if (cockpit) setPilot(false); setTilt(!tilted); }
+  if (c === "KeyB") { if (cockpit) setPilot(false); setBelow(!below); }
+  if (c === "Equal" || c === "NumpadAdd") zoomIn(view.width / 2, view.height / 2);
+  if (c === "Minus" || c === "NumpadSubtract") zoomOut();
 });
-addEventListener("keyup", (e) => { const k = KEYMAP[e.key.toLowerCase()]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
+addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
+labelShortcuts();
 for (const b of ui.stick.querySelectorAll("button")) {
   const k = b.dataset.k;
   const down = (e) => { e.preventDefault(); keys[k] = true; sendStick(); };

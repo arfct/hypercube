@@ -7,7 +7,7 @@
 <title>exo*space</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=3d_rotation,architecture,center_focus_strong,explore,flight,flip,front_loader,history,home,local_shipping,more_horiz,precision_manufacturing,rotate_left,rotate_right,speed,zoom_out&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=3d_rotation,architecture,center_focus_strong,explore,flip,front_loader,history,home,local_shipping,more_horiz,precision_manufacturing,rocket_launch,rotate_left,rotate_right,speed,zoom_out&display=block" rel="stylesheet">
 <style>
   :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
@@ -65,7 +65,7 @@
 <pre id="toast" class="console"></pre>
 <div id="stick"><button data-k="left">◀</button><button data-k="thrust">▲</button><button data-k="right">▶</button></div>
 <div id="bar">
-  <button id="btnPilot" class="ib" aria-label="Pilot" title="Pilot: take the stick"><span class="ms">flight</span><span class="t">Pilot</span></button>
+  <button id="btnPilot" class="ib" aria-label="Pilot" title="Pilot: take the stick"><span class="ms">rocket_launch</span><span class="t">Pilot</span></button>
   <button id="btnZoomSel" class="ib" aria-label="Zoom to ship" title="Zoom to where the ship is" hidden><span class="ms">center_focus_strong</span><span class="t">To ship</span></button>
   <button id="btnZoomOut" class="ib" aria-label="Zoom out" title="Zoom out (Escape, -)"><span class="ms">zoom_out</span><span class="t">Zoom out</span></button>
   <button id="btnLeft" class="ib" aria-label="Rotate left" title="Rotate left (Q)"><span class="ms">rotate_left</span><span class="t">Left</span></button>
@@ -77,12 +77,12 @@
   <button id="btnMore" class="ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
 </div>
 <div id="menu" role="menu" hidden>
-  <button id="btnDamping" class="row on" role="menuitem"><span class="ms fill">speed</span><span class="t">Damping: on</span><kbd>F</kbd></button>
-  <button id="btnCockpit" class="row" role="menuitem"><span class="ms">explore</span><span class="t">Cockpit view</span><kbd>Z</kbd></button>
-  <button id="btnBelow" class="row" role="menuitem"><span class="ms">flip</span><span class="t">View from below</span><kbd>B</kbd></button>
+  <button id="btnDamping" class="row on" role="menuitem"><span class="ms fill">speed</span><span class="t">Damping: on</span><kbd data-code="KeyF">F</kbd></button>
+  <button id="btnCockpit" class="row" role="menuitem"><span class="ms">explore</span><span class="t">Cockpit view</span><kbd data-code="KeyZ">Z</kbd></button>
+  <button id="btnBelow" class="row" role="menuitem"><span class="ms">flip</span><span class="t">View from below</span><kbd data-code="KeyB">B</kbd></button>
   <button id="btnReturn" class="row" role="menuitem"><span class="ms">home</span><span class="t">Return ship to hub</span></button>
   <button id="btnHaulMenu" class="row" role="menuitem"><span class="ms">local_shipping</span><span class="t">Haul cargo to hub</span></button>
-  <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd>L</kbd></button>
+  <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>
   <button id="btnBuilder" class="row" role="menuitem"><span class="ms">architecture</span><span class="t">Open the surface builder</span></button>
 </div>
 <div id="gate">

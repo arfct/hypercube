@@ -18,7 +18,7 @@ One strip at the bottom holds the common buttons as Material Symbols Sharp icons
 
 | Action | Icon | Where | Shortcut |
 |---|---|---|---|
-| Pilot (take the stick) | `flight` | map strip | W, A, D |
+| Pilot (take the stick) | `rocket_launch` | map strip | W, A, D |
 | Zoom to ship | `center_focus_strong` | map strip, while the ship is selected | |
 | Zoom out | `zoom_out` | map strip | Escape, - |
 | Rotate left | `rotate_left` | map and builder strips | Q |
@@ -159,3 +159,7 @@ Verified on the deployed URL with two headless Chrome tabs and two Node sockets 
 - Plan 31: the Extractor spills one ore per minute per Richness point (the page says per hour) so a session shows ore; ore drifts outward at a constant rate and is lost past a radius, as proposed.
 - Plan 32: the hub pile is one number; cargo is one number capped at 20; no Storage blocks, no docking pools.
 - Namer: a small word bag in Landroid's shape (constellation plus suffix, letter and number; TYPE, ATMO, FAUNA, FLORA from descriptor bags), not Landroid's lists in full, and not its RNG.
+
+## Keys
+
+Shortcuts are physical key positions (`KeyboardEvent.code`), not characters, so WASD, Q and E sit in the same place on Dvorak and AZERTY as on QWERTY. The shortcut tags in the More menu read the layout's own letter for each position through `navigator.keyboard.getLayoutMap()` where the browser has it (Chromium), and show the QWERTY letter elsewhere.

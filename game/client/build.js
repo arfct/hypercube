@@ -2,6 +2,7 @@
 // (plan 14), roof off, quarter turns and a tilt (plan 20). State lives in localStorage only.
 // Drawn with the Three.js renderer in render/: the station is rebuilt when a piece changes,
 // the camera orbits a quarter at a time in a short tween, and taps snap on the 3 x 3 subgrid (plan 21).
+import { labelShortcuts } from "./keys.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
@@ -189,14 +190,16 @@ more.addEventListener("click", () => setMenu(!menuOpen));
 menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
 addEventListener("pointerdown", (e) => { if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false); });
 addEventListener("keydown", (e) => {
-  const k = e.key.toLowerCase();
-  if (e.key === "Escape") setMenu(false);
-  if (k === "r") document.getElementById("btnRoof").click();
-  if (k === "z") undo();
-  if (k === "q" || k === "e") rotate(k === "e" ? 1 : -1);
-  if (k === "t") setTilt(!pick.tilted);
-  if ("123".includes(k) && k) { pick.layer = Number(k) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const c = e.code;
+  if (c === "Escape") setMenu(false);
+  if (c === "KeyR") document.getElementById("btnRoof").click();
+  if (c === "KeyZ") undo();
+  if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
+  if (c === "KeyT") setTilt(!pick.tilted);
+  if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
 });
+labelShortcuts();
 function placePanels() { const bar = document.getElementById("bar"), picker = document.getElementById("picker"); picker.style.bottom = `${bar.offsetHeight}px`; menu.style.bottom = `${bar.offsetHeight + picker.offsetHeight + 4}px`; }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); setCamera({ animate: false }); });
