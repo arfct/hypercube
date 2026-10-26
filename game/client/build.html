@@ -7,22 +7,40 @@
 <title>exo*space surface builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=3d_rotation,add,delete,map,more_horiz,roofing,rotate_left,rotate_right,undo&display=block" rel="stylesheet">
 <style>
-  :root { --bg:#16161D; --fill:#1C1C26; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
+  :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
   canvas#site { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; pointer-events:none; text-transform:uppercase; }
   #status { left:0; top:0; }
   #hint { right:0; top:0; text-align:right; color:var(--dim); }
-  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:8px 10px; flex-wrap:wrap; align-items:center; background:linear-gradient(transparent, var(--bg) 30%); }
-  #bar .sep { width:8px; }
+  .ms { font-family:"Material Symbols Outlined"; font-weight:normal; font-style:normal; font-size:22px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-block; white-space:nowrap; direction:ltr; font-variation-settings:"FILL" 0, "wght" 300, "GRAD" -25, "opsz" 24; -webkit-font-smoothing:antialiased; }
   button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 9px; cursor:pointer; }
+  button:disabled { opacity:.35; cursor:default; }
   button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
-  button.link { border-color:var(--dim); color:var(--dim); margin-left:auto; }
   button[data-color="#6FE3E0"] { color:var(--cyan); border-color:var(--cyan); } button[data-color="#FFC79A"] { color:var(--peach); border-color:var(--peach); } button[data-color="#FFB7D5"] { color:var(--pink); border-color:var(--pink); }
   button.on[data-color] { color:var(--bg); }
+  /* The piece picker, one scrolling row above the strip; the strip, one row of icon buttons. */
+  #picker { position:fixed; left:0; right:0; display:flex; gap:6px; padding:8px 10px 4px; align-items:center; overflow-x:auto; scrollbar-width:none; background:linear-gradient(transparent, var(--bg) 60%); }
+  #picker::-webkit-scrollbar { display:none; }
+  #picker span { display:flex; gap:6px; flex:none; }
+  #picker .sep { width:8px; }
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:4px 10px 8px; align-items:stretch; overflow-x:auto; scrollbar-width:none; background:var(--bg); }
+  #bar::-webkit-scrollbar { display:none; }
+  .ib { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-width:58px; padding:5px 6px 4px; flex:none; }
+  .ib .t { font-size:9px; letter-spacing:.06em; line-height:1; }
+  #btnMore { margin-left:auto; position:sticky; right:0; }
+  #menu { position:fixed; right:10px; bottom:60px; min-width:220px; max-width:calc(100vw - 20px); padding:4px 0; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:5; }
+  #menu[hidden] { display:none; }
+  #menu .row { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:0; background:none; text-align:left; white-space:nowrap; }
+  #menu .row:hover { background:var(--fill2); }
+  #menu .row .ms { font-size:20px; flex:none; }
+  #menu .row .t { flex:1; }
+  #menu .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
+  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; padding:0; } .ib .t { display:none; } #hint { display:none; } }
 </style>
 </head>
 <body>
@@ -32,7 +50,7 @@
 <pre id="hint" class="console">TAP A CELL: LAY A FRAME. TAP A FRAME: TAKE IT BACK.
 THE FIGURE WELDS FRAMES FROM THE POOL, ONE LOAD A TRIP.
 LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
-<div id="bar">
+<div id="picker">
   <span id="kinds"><button data-kind="cube" class="on">Cube</button><button data-kind="slope">Slope</button><button data-kind="corner">Corner</button><button data-kind="inner">Inner</button></span>
   <span class="sep"></span>
   <span id="profiles"><button data-profile="straight" class="on">Straight</button><button data-profile="convex">Convex</button><button data-profile="concave">Concave</button></span>
@@ -42,12 +60,19 @@ LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
   <span id="colors"><button data-color="#B7B7FF" class="on">Lav</button><button data-color="#6FE3E0">Cyan</button><button data-color="#FFC79A">Peach</button><button data-color="#FFB7D5">Pink</button></span>
   <span class="sep"></span>
   <span id="layers"><button data-layer="0" class="on">L1</button><button data-layer="1">L2</button><button data-layer="2">L3</button></span>
-  <span class="sep"></span>
-  <button id="btnLeft">Rotate left</button><button id="btnRight">Rotate right</button><button id="btnTilt">Tilt</button>
-  <button id="btnRoof">Roof off</button>
-  <button id="btnMetal">+10 metal</button>
-  <button id="btnClear">Clear</button>
-  <button id="btnMap" class="link">Map</button>
+</div>
+<div id="bar">
+  <button id="btnLeft" class="ib" aria-label="Rotate left" title="Rotate left (Q)"><span class="ms">rotate_left</span><span class="t">Left</span></button>
+  <button id="btnRight" class="ib" aria-label="Rotate right" title="Rotate right (E)"><span class="ms">rotate_right</span><span class="t">Right</span></button>
+  <button id="btnTilt" class="ib" aria-label="Tilt" title="Tilt (T)"><span class="ms">3d_rotation</span><span class="t">Tilt</span></button>
+  <button id="btnRoof" class="ib" aria-label="Roof off" title="Roof off (R)"><span class="ms">roofing</span><span class="t">Roof off</span></button>
+  <button id="btnUndo" class="ib" aria-label="Undo" title="Undo (Z)" disabled><span class="ms">undo</span><span class="t">Undo</span></button>
+  <button id="btnMore" class="ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
+</div>
+<div id="menu" role="menu" hidden>
+  <button id="btnMetal" class="row" role="menuitem"><span class="ms">add</span><span class="t">Add 10 metal</span></button>
+  <button id="btnClear" class="row" role="menuitem"><span class="ms">delete</span><span class="t">Clear the site</span></button>
+  <button id="btnMap" class="row" role="menuitem"><span class="ms">map</span><span class="t">Back to the map</span></button>
 </div>
 <script type="module" src="/dist/build.js"></script>
 </body>

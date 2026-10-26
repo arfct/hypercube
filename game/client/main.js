@@ -6,7 +6,7 @@
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
 import { polyData, topFace, faceOnGround } from "./render/polyhedra.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, makeRng, HUB_RADIUS, CARGO_CAP } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP } from "./sim/index.js";
 
 const UNITS_PER_CELL = 4000;
 const PILOT_HALF_HEIGHT = 4;
@@ -25,9 +25,10 @@ const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
 const ui = {
   catalog: document.getElementById("catalog"), ship: document.getElementById("ship"), awaylog: document.getElementById("awaylog"), toast: document.getElementById("toast"),
-  build: document.getElementById("btnBuild"), scoop: document.getElementById("btnScoop"), haul: document.getElementById("btnHaul"), ret: document.getElementById("btnReturn"),
+  build: document.getElementById("btnBuild"), scoop: document.getElementById("btnScoop"), haul: document.getElementById("btnHaul"), haulMenu: document.getElementById("btnHaulMenu"), ret: document.getElementById("btnReturn"),
   pilot: document.getElementById("btnPilot"), cockpit: document.getElementById("btnCockpit"), damping: document.getElementById("btnDamping"), builder: document.getElementById("btnBuilder"), stick: document.getElementById("stick"), log: document.getElementById("btnLog"),
-  left: document.getElementById("btnLeft"), right: document.getElementById("btnRight"), tilt: document.getElementById("btnTilt"), below: document.getElementById("btnBelow"), zoomOut: document.getElementById("btnZoomOut"),
+  left: document.getElementById("btnLeft"), right: document.getElementById("btnRight"), tilt: document.getElementById("btnTilt"), below: document.getElementById("btnBelow"), zoomOut: document.getElementById("btnZoomOut"), zoomSel: document.getElementById("btnZoomSel"),
+  more: document.getElementById("btnMore"), menu: document.getElementById("menu"),
   gate: document.getElementById("gate"), gateForm: document.getElementById("gateForm"), nameInput: document.getElementById("nameInput"),
 };
 
@@ -108,7 +109,7 @@ function buildSector() {
   // Landroid's world grid: Eigengrau2 lines per cell, every tenth heavier, under the flashlight fade.
   ground = view.lattice({ cx: 0, cy: 0, n: Math.ceil(E), step: 1, color: C.EIGENGRAU2, opacity: 1, major: 10 });
   ground.line.userData.radius = E * 4;
-  stars = view.starfield(makeRng(hashSeed(sector.seed + ":stars")));
+  stars = view.starfield(hashSeed(sector.seed + ":stars"));
   sub = view.subcell();
   star = view.body(C.FLAG, false, shapeOf(sector.star));
   hub = view.station(); hub.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]);
@@ -185,13 +186,22 @@ function focusCentre() {
   if (focus.kind === "planet" || focus.kind === "face") { const { pos } = planetAt(planet(focus.id), simNow()); return { x: cell(pos.x), y: cell(pos.y) }; }
   return { x: 0, y: 0 };
 }
-function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.47) / aspect); }
-function focusHalfH() {
+// The system level frames the extent: 0.8 E of half-height on wide screens, 1.2 E of half-width on narrow ones.
+function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.2) / aspect); }
+function focusHalfH() { return levelHalfH(focus.kind, focus.id); }
+function levelHalfH(kind, id) {
   const aspect = view.width / view.height;
-  if (focus.kind === "station") return STATION_HALF_HEIGHT * Math.max(1, 1.47 / aspect);
-  if (focus.kind === "planet") return (cell(planet(focus.id).radius) * 3 + 0.15) * Math.max(1, 1.47 / aspect);
-  if (focus.kind === "face") return faceHalf(planet(focus.id)) * 1.15 * Math.max(1, 1.47 / aspect);
+  if (kind === "station") return STATION_HALF_HEIGHT * Math.max(1, 1.47 / aspect);
+  if (kind === "planet") return (cell(planet(id).radius) * 3 + 0.15) * Math.max(1, 1.47 / aspect);
+  if (kind === "face") return faceHalf(planet(id)) * 1.15 * Math.max(1, 1.47 / aspect);
   return systemHalfH();
+}
+// The sky is full at the system, planet and station levels and gone at the face level, fading
+// with the zoom between the planet and face framings.
+function skyOpacity() {
+  if (focus.kind !== "planet" && focus.kind !== "face") return 1;
+  const faceH = levelHalfH("face", focus.id), planetH = levelHalfH("planet", focus.id), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - faceH) / (planetH - faceH)));
+  return t * t * (3 - 2 * t);
 }
 function levelPose() {
   const c = focusCentre();
@@ -260,16 +270,19 @@ function draw(now) {
   if (following()) view.rig.follow(pilotPose(me).centre, undefined, PILOT_HALF_HEIGHT * pilotZoom);
   else view.rig.follow(levelPose().centre);
   const wpp = view.worldPerPixel, minPx = (px) => px * wpp, shown = view.rig.shown;
-  stars.show(level !== "face"); stars.place({ x: shown.centre.x, y: shown.centre.y }, shown.halfH, systemHalfH());
-  star.place(0, 0, 0, bodyRadius(sector.star.radius, wpp)); star.spin(spinAt(sector.star, sim));
-  const hubSide = Math.max(cell(HUB_RADIUS) * 1.4, minPx(22));
+  stars.frame(systemHalfH()); stars.fade(following() ? 1 : skyOpacity());
+  const caps = screenCaps(sector, wpp, shown.el);
+  drawn.star = bodyRadius(sector.star.radius, wpp, caps.star);
+  star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
+  const hubSide = (drawn.hub = Math.min(Math.max(cell(HUB_RADIUS) * 1.4, minPx(HUB_FLOOR_PX)), minPx(Math.max(caps.hub, HUB_MIN_PX))));
   hub.group.position.set(cell(sector.hub.x), cell(sector.hub.y), 0); hub.group.scale.setScalar(hubSide);
   hubFlag.place(cell(sector.hub.x), cell(sector.hub.y), hubSide, minPx(18));
   const targetId = me && me.order && me.order.target;
   const onFace = level === "face" ? faceObjects(planet(focus.id)) : null;
   if (!onFace && face) { face.grid.remove(); face.edge.remove(); face = null; }
   for (const p of sector.planets) {
-    const o = planetObjects(p), { pos } = planetAt(p, sim), R = bodyRadius(p.radius, wpp), cx = cell(pos.x), cy = cell(pos.y), side = R * 1.15;
+    const o = planetObjects(p), { pos } = planetAt(p, sim), R = bodyRadius(p.radius, wpp, caps.planets.get(p.id)), cx = cell(pos.x), cy = cell(pos.y), side = R * 1.15;
+    drawn.planets.set(p.id, R);
     const asFace = onFace && onFace.id === p.id;
     o.body.group.visible = !asFace;
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
@@ -282,6 +295,7 @@ function draw(now) {
     o.marker.show(p.id === targetId); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6));
     o.label.place(cx, cy, asFace ? 0 : R * 2.1, p.name.toUpperCase());
   }
+  hideLabelsOverBodies(sector, wpp);
   for (const o of sceneObjects.ore.values()) o.seen = false;
   for (const ore of state.ore) {
     const at = orePos(state, ore, sim); if (!at) continue;
@@ -313,8 +327,40 @@ function draw(now) {
   bench.frame(now, drawMs);
 }
 
-// A body's circumradius in cells, with a pixel floor so every body is a mark at the system level.
-function bodyRadius(radius, wpp) { return Math.max(cell(radius), 22 * wpp); }
+// Body sizes on screen. A body is drawn at its world circumradius with a pixel floor so it stays a
+// mark at the system level, capped so that no two bodies can meet on screen at any orbit phase:
+// the gap between adjacent orbits, in screen pixels along the ground's depth axis (foreshortened
+// by sin of the elevation, the tightest direction), is shared out, each planet taking GAP_SHARE
+// of the smallest gap it touches, the star STAR_SHARE of the innermost orbit and the hub cube
+// HUB_SHARE of its clearance from the outermost. When the cap bites, the floor drops to BODY_MIN_PX.
+const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6, HUB_FLOOR_PX = 22, HUB_MIN_PX = 12;
+const GAP_SHARE = 0.4, STAR_SHARE = 0.5, HUB_SHARE = 0.55, MIN_FORESHORTENING = 0.2;
+const drawn = { star: 0, hub: 0, planets: new Map() };
+function screenCaps(sector, wpp, elevationDeg) {
+  const pxPerCell = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING) / wpp;
+  const orbits = sector.planets.map((p) => cell(p.orbit));
+  const hubDist = Math.hypot(cell(sector.hub.x), cell(sector.hub.y));
+  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), hubDist - orbits[orbits.length - 1]].map((g) => g * pxPerCell);
+  const planets = new Map(sector.planets.map((p, i) => [p.id, GAP_SHARE * Math.min(gaps[i], gaps[i + 1])]));
+  return { star: STAR_SHARE * gaps[0], hub: HUB_SHARE * gaps[gaps.length - 1], planets };
+}
+// A planet's label hides when its box would sit on another body (the star or a planet), so a
+// label is only ever read against its own body.
+const LABEL_LIFT_PX = 6;
+function hideLabelsOverBodies(sector, wpp) {
+  const discs = [{ id: null, q: view.project(0, 0, drawn.star), r: drawn.star / wpp }];
+  for (const p of sector.planets) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) discs.push({ id: p.id, q: view.project(o.body.group.position.x, o.body.group.position.y, o.body.group.position.z), r: drawn.planets.get(p.id) / wpp }); }
+  for (const p of sector.planets) {
+    const l = sceneObjects.planets.get(p.id)?.label; if (!l || !l.on) continue;
+    const w = l.el.offsetWidth, h = l.el.offsetHeight, x0 = l.px - w / 2, y1 = l.py - LABEL_LIFT_PX, y0 = y1 - h;
+    for (const d of discs) {
+      if (d.id === p.id) continue;
+      const nx = Math.max(x0, Math.min(d.q[0], x0 + w)), ny = Math.max(y0, Math.min(d.q[1], y1));
+      if (Math.hypot(nx - d.q[0], ny - d.q[1]) < d.r) { l.show(false); break; }
+    }
+  }
+}
+function bodyRadius(radius, wpp, capPx = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capPx, BODY_MIN_PX) * wpp); }
 // The ship mark by level: the real size in the cockpit, two face cells long on a face, a pixel
 // floor as a mark at the system, planet and station levels.
 function shipScale(onFace, wpp) {
@@ -390,11 +436,19 @@ function drawTelemetry(me) {
   else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
   s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("CARGO")}: ${me.cargo} / ${CARGO_CAP} ORE`, `${pad("SHIP")}: ${me.name}`);
   ui.ship.textContent = s.join("\n");
-  ui.damping.classList.toggle("on", damping(me));
+  setDampingRow(damping(me));
   const atPlanet = me.landed && me.landed !== "hub" ? planet(me.landed) : null;
-  ui.build.disabled = !(atPlanet && !atPlanet.extractor) || pilotOn;
-  ui.scoop.disabled = !(nearest && nearest.id !== "hub" && state.ore.some((o) => o.planet === nearest.id)) || pilotOn;
-  ui.haul.disabled = pilotOn; ui.ret.disabled = pilotOn;
+  // The strip shows the order buttons that apply now; Haul sits in the menu when it does not.
+  ui.build.hidden = !(atPlanet && !atPlanet.extractor);
+  ui.scoop.hidden = !(nearest && nearest.id !== "hub" && state.ore.some((o) => o.planet === nearest.id));
+  ui.haul.hidden = !(me.cargo > 0 && me.landed !== "hub"); ui.haulMenu.hidden = !ui.haul.hidden;
+  ui.zoomSel.hidden = !selected;
+  for (const b of [ui.build, ui.scoop, ui.haul, ui.haulMenu, ui.ret]) b.disabled = pilotOn;
+}
+function setDampingRow(on) {
+  ui.damping.classList.toggle("on", on);
+  ui.damping.querySelector(".ms").classList.toggle("fill", on);
+  ui.damping.querySelector(".t").textContent = `Damping: ${on ? "on" : "off"}`;
 }
 
 function damping(ship) { return ship.damping !== false; }
@@ -430,8 +484,8 @@ function pick(px, py) {
   const screen = (x, y, z) => view.project(x, y, z);
   for (const ship of state.ships) { const p = predicted(ship), q = screen(cell(p.x), cell(p.y), 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
-  for (const p of state.sector.planets) { const { pos } = planetAt(p, now), R = bodyRadius(p.radius, wpp), q = screen(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wpp) * 0.8) }); }
-  const hubSide = Math.max(cell(HUB_RADIUS) * 1.4, 22 * wpp);
+  for (const p of state.sector.planets) { const { pos } = planetAt(p, now), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wpp), q = screen(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wpp) * 0.8) }); }
+  const hubSide = drawn.hub || Math.max(cell(HUB_RADIUS) * 1.4, 22 * wpp);
   const q = screen(cell(state.sector.hub.x), cell(state.sector.hub.y), hubSide * 0.5); hits.push({ kind: "hub", id: "hub", d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (hubSide / wpp) * 0.6) });
   const inRange = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
   return inRange[0] || null;
@@ -544,6 +598,8 @@ let wheelAcc = 0;
 ui.build.addEventListener("click", () => { const me = myShip(); if (me && me.landed && me.landed !== "hub") net.send({ type: "order", kind: "build", target: me.landed }); });
 ui.scoop.addEventListener("click", () => { const me = myShip(); const n = me && nearestBody(me); if (n && n.id !== "hub") net.send({ type: "order", kind: "scoop", target: n.id }); });
 ui.haul.addEventListener("click", () => net.send({ type: "order", kind: "haul" }));
+ui.haulMenu.addEventListener("click", () => net.send({ type: "order", kind: "haul" }));
+ui.zoomSel.addEventListener("click", () => { const me = myShip(); if (!me) return; selected = false; if (me.landed === "hub") setFocus({ kind: "station", id: "hub" }); else if (me.landed) setFocus({ kind: "planet", id: me.landed }); });
 ui.ret.addEventListener("click", () => net.send({ type: "order", kind: "return" }));
 ui.cockpit.addEventListener("click", () => { if (pilotOn) setPilot(false); else setCockpit(!cockpit); });
 ui.pilot.addEventListener("click", () => setPilot(!pilotOn));
@@ -555,6 +611,14 @@ ui.right.addEventListener("click", () => rotate(1));
 ui.tilt.addEventListener("click", () => { if (cockpit) setPilot(false); setTilt(!tilted); });
 ui.below.addEventListener("click", () => { if (cockpit) setPilot(false); setBelow(!below); });
 ui.zoomOut.addEventListener("click", () => { if (cockpit) setPilot(false); else zoomOut(); });
+
+// The More menu: a popover above its button holding the uncommon actions; it closes on a choice,
+// a tap outside, or Escape.
+let menuOpen = false;
+function setMenu(on) { menuOpen = on; ui.menu.hidden = !on; ui.more.classList.toggle("on", on); ui.more.setAttribute("aria-expanded", String(on)); }
+ui.more.addEventListener("click", () => setMenu(!menuOpen));
+ui.menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
+addEventListener("pointerdown", (e) => { if (menuOpen && !ui.menu.contains(e.target) && !ui.more.contains(e.target)) setMenu(false); });
 
 function setPilot(on) {
   pilotOn = on; ui.pilot.classList.toggle("on", on); ui.stick.classList.toggle("on", on);
@@ -573,7 +637,7 @@ addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput) return;
   const key = e.key.toLowerCase(), k = KEYMAP[key];
   if (k) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
-  if (e.key === "Escape") { if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
+  if (e.key === "Escape") { if (menuOpen) setMenu(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
   if (key === "z") { if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
   if (key === "f") toggleDamping();
   if (key === "l") ui.log.click();
@@ -597,7 +661,7 @@ function sendStick() {
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 
-function placePanels() { const h = document.getElementById("bar").offsetHeight; ui.ship.style.bottom = `${h}px`; ui.toast.style.bottom = `${h}px`; ui.stick.style.bottom = `${h + 8}px`; }
+function placePanels() { const h = document.getElementById("bar").offsetHeight; ui.ship.style.bottom = `${h}px`; ui.toast.style.bottom = `${h}px`; ui.stick.style.bottom = `${h + 8}px`; ui.menu.style.bottom = `${h + 4}px`; }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
@@ -618,11 +682,17 @@ window.__dbg = (what, arg) => {
   if (what === "pick") return pick(arg[0], arg[1]);
   if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };
   if (what === "pilotZoom") { pilotZoom = arg; return pilotZoom; }
+  if (what === "pan") { pan = { x: arg[0], y: arg[1] }; if (!following()) view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
+  if (what === "skyFov") return view.skyFov;
+  if (what === "menu") { setMenu(!!arg); return menuOpen; }
+  if (what === "select") { selected = !!arg; return selected; }
+  if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
+  if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / wpp, hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => [id, R / wpp]) }; }
   if (!state) return null;
   if (what === "me") { const me = myShip(); return me ? view.project(cell(me.x), cell(me.y), 0.2) : null; }
   if (what === "ship") { const me = myShip(); return me ? { x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, order: me.order && me.order.kind, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
   if (what === "ships") return state.ships.map((s) => `${s.name}:${s.landed || "flying"}:${s.order ? s.order.kind : "-"}:${s.pilot ? "pilot" : ""}`).join(",");
   if (what === "hub") return view.project(cell(state.sector.hub.x), cell(state.sector.hub.y), 0.3);
   const p = planet(what); if (!p) return null;
-  const { pos } = planetAt(p, state.t); return view.project(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : bodyRadius(p.radius, view.worldPerPixel));
+  const { pos } = planetAt(p, state.t); return view.project(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
 };

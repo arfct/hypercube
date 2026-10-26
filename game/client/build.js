@@ -17,6 +17,18 @@ const status = document.getElementById("status");
 const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tilted: false };
 let roofOff = false, dirty = true, hover = null;
 let state = load() || { pieces: [], pool: 20 };
+// Undo: snapshots of the state before each tap, refill and clear, UNDO_DEPTH deep.
+const UNDO_DEPTH = 50, history = [];
+const undoButton = document.getElementById("btnUndo");
+function remember() { history.push(JSON.stringify(state)); if (history.length > UNDO_DEPTH) history.shift(); undoButton.disabled = false; }
+function undo() {
+  const snap = history.pop(); if (!snap) return;
+  state = JSON.parse(snap); undoButton.disabled = history.length === 0;
+  // The figure's load came from the pool the snapshot restores, so it goes home empty without a refund.
+  if (figure.mode === "GOING" || figure.mode === "WORKING") { figure.mode = "RETURN"; figure.carrying = 0; }
+  figure.target = null; figure.note = "";
+  save();
+}
 const figure = { x: ANCHOR.x, y: ANCHOR.y, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0 };
 
 function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return null; } }
@@ -132,6 +144,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const z = pick.layer, cell = cellAt(e.clientX, e.clientY, z);
   if (!cell) return;
   const [x, y] = cell, existing = at(x, y, z);
+  remember();
   if (existing) {
     state.pieces = state.pieces.filter((p) => p !== existing);
     if (existing.welded) state.pool++;
@@ -162,18 +175,31 @@ for (const [group, prop] of [["kinds", "kind"], ["profiles", "profile"], ["dirs"
 document.getElementById("btnLeft").addEventListener("click", () => rotate(-1));
 document.getElementById("btnRight").addEventListener("click", () => rotate(1));
 document.getElementById("btnTilt").addEventListener("click", () => setTilt(!pick.tilted));
-document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.target.classList.toggle("on", roofOff); dirty = true; });
-document.getElementById("btnMetal").addEventListener("click", () => { state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
-document.getElementById("btnClear").addEventListener("click", () => { state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; save(); });
+document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.currentTarget.classList.toggle("on", roofOff); dirty = true; });
+undoButton.addEventListener("click", undo);
+document.getElementById("btnMetal").addEventListener("click", () => { remember(); state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
+document.getElementById("btnClear").addEventListener("click", () => { remember(); state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; save(); });
 document.getElementById("btnMap").addEventListener("click", () => { location.href = "/"; });
+
+// The More menu: a popover above its button; it closes on a choice, a tap outside, or Escape.
+const more = document.getElementById("btnMore"), menu = document.getElementById("menu");
+let menuOpen = false;
+function setMenu(on) { menuOpen = on; menu.hidden = !on; more.classList.toggle("on", on); more.setAttribute("aria-expanded", String(on)); }
+more.addEventListener("click", () => setMenu(!menuOpen));
+menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
+addEventListener("pointerdown", (e) => { if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false); });
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
+  if (e.key === "Escape") setMenu(false);
   if (k === "r") document.getElementById("btnRoof").click();
+  if (k === "z") undo();
   if (k === "q" || k === "e") rotate(k === "e" ? 1 : -1);
   if (k === "t") setTilt(!pick.tilted);
   if ("123".includes(k) && k) { pick.layer = Number(k) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
 });
-addEventListener("resize", () => { view.resize(); setCamera({ animate: false }); });
+function placePanels() { const bar = document.getElementById("bar"), picker = document.getElementById("picker"); picker.style.bottom = `${bar.offsetHeight}px`; menu.style.bottom = `${bar.offsetHeight + picker.offsetHeight + 4}px`; }
+placePanels();
+addEventListener("resize", () => { placePanels(); view.resize(); setCamera({ animate: false }); });
 
 setCamera({ animate: false });
 requestAnimationFrame(draw);
@@ -181,3 +207,4 @@ requestAnimationFrame(draw);
 // For the test driver: screen position of a cell's centre on the current layer.
 window.__dbg = (x, y) => view.project(x + 0.5, y + 0.5, pick.layer);
 window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view }; };
+window.__menu = (on) => { setMenu(!!on); return menuOpen; };
