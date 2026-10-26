@@ -7,12 +7,13 @@
 - Physics is authoritative on the server, predicted on clients (section 06).
 - One JSON state format shared with exo*planets (section 02). v0's state is one JSON file (section 08).
 - Cloudflare Durable Objects through PartyServer (plan 01).
+- A world is alive only while someone is connected. On wake it fast-forwards through the time nobody was there. The away log reports what the fast-forward produced.
 
 ## Open
 
 1. Page question 06, server language: TypeScript so client and server share the sim, or Kotlin on the JVM with a client against its JSON. Plan 02 argues the Worker constraint settles this for TypeScript; spike S1 tests it.
 2. One Durable Object per world or per sector. A world is one object's clock and one object's cost; a sector per object scales but splits the clock.
-3. Offline ticking: alarm every second, or hibernate and catch up on connect (spike S2).
+3. How fast-forward on wake is computed, and its cost for a long absence (spike S2).
 4. The state format: snapshot, event log, or both; what a "change" to a sector is; how components are stored (plan 06).
 5. Identity (spike S7): a shared link and a name, or accounts.
 6. Page question 08: whether exo*planets reads the same server.
@@ -22,7 +23,7 @@
 
 1. TypeScript. Reopened only by S1 failing.
 2. One object per world in v0 and v0.5, holding every visited sector. Per-sector objects are a v1 question answered by S2's cost numbers and by how many sectors a crew visits.
-3. Hibernate and catch up, if S2 shows the catch-up is deterministic. The log is computed from the catch-up, so "the world ticks when nobody is on" stays true as seen by the player.
+3. Fast-forward is analytic where it can be and ticked only where it must. Orbits are closed-form in time, an Extractor's output is rate × elapsed, an Autopilot order has a known arrival time, so most of a sleeping world is computed in one step whatever the absence. Only encounters (a threat at a base, a ship arriving at ore) need ticks, and those run at a coarse step inside the 30 s CPU limit. Arithmetic on why: a three-day absence is 259,200 s, which at 60 ticks a second is 15,552,000 ticks; a fast-forward that replays ticks does not fit a request. S2 measures the gap between the analytic result and a ticked one.
 4. Both: an append-only event log (orders, welds, arrivals, hits) and a snapshot every N events. A sector's change list is the subset of events that touch it. Replay from the log must reproduce the snapshot (S5). Components by content hash.
 5. A world is a link with a secret; a player is a name chosen on first connect plus a key the device generates and keeps. No passwords, no email. A lost device means asking a crewmate to re-admit the name. Accounts are a v1 question if the group wants more than one world or a phone and a desktop as the same person.
 6. Yes, read-only: exo*planets reads sectors and bodies and writes nothing in v1. Its own daily turn stays in its own server.
