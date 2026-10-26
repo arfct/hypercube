@@ -24,17 +24,19 @@ The earlier Claude artifact ((private link)) is frozen at version 12. Don't publ
 
 ## The renderer draws every block figure
 
-The script at the end of `index.html` draws FIG. 01 (the hero station) and FIG. 03 (the open ship). It is one `Iso()` function per canvas.
+The script at the end of `index.html` draws FIG. 01 (the hero station), FIG. 03 (the open ship) and FIG. 04 (the top pieces). It is one `Iso()` function per canvas.
 
 - Projection is 2:1 dimetric: screen position is `(x − y, (x + y) / 2 − z)` scaled by tile width and height.
-- Occlusion is painter's order. Every block is queued with a sort key of `x + y + z` and drawn back to front, each face filled with a background shade and then stroked, so nearer faces hide farther lines.
-- `cube`, `box` and `slope` take an optional frame flag that draws dashed outlines with no fill, for frames and lifted roofs.
+- Occlusion is painter's order. Every block is queued with a sort key of `x + y + z` and drawn back to front. Within a block, back faces are culled and the rest are drawn far to near, each filled with a background shade picked by its normal and then stroked, so nearer faces hide farther lines.
+- Every piece is a height field over its cell, closed by walls up to wherever the surface meets each side. `topSurface(kind, dir, profile)` builds it: kind is `box`, `slope`, `corner` (outer) or `inner` (inverted corner); `dir` names the low side or sides (`E`, `SE`); profile is `straight`, `convex` or `concave`. Corners sweep the profile round a vertex, so a convex corner is a sphere octant and a straight one a quarter cone. Matching pieces meet without a seam.
+- Edges are stroked where faces crease by more than 25° or where a front face meets a back face. Curves are sampled at equal angles in 8 steps and get faint contour hairlines every second step.
+- `cube`, `box`, `slope`, `corner` and `inner` take an optional frame flag that draws dashed outlines with no fill, for frames and lifted roofs. `slope`, `corner` and `inner` take the profile last. `roof()` caps a footprint with edge slopes and corner pieces of one profile.
 - `ship(x, y, z, scale, open)` builds the three-layer ship: foundation, interior rooms with back walls, roof. `open` lifts the roof by 2.4 cells and draws it as frames. Scale 0.5 is small grid against the station.
-- `planetCube(x, y, side)` builds a planet from cells with convex-mitered top edges. `star()` is one chartreuse cube.
+- `planetCube(x, y, side)` builds a planet from cells with convex top edges and convex corners. `star()` is one chartreuse cube.
 - The hero's block count in the caption is computed by the script, not typed.
 
 The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; planets and stars are cubes; orbits are circles on the ground plane, which the projection turns into ellipses.
 
 ## Checking a change
 
-There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01 and FIG. 03. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.
+There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01, FIG. 03 and FIG. 04. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.
