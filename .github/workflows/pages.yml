@@ -1,6 +1,7 @@
 name: Pages
 
 # Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ quote private documents and stay in the repo.
+# game-check only checks game/; the Worker serves the game, see game/README.md.
 on:
   push:
     branches: [main]
@@ -31,6 +32,24 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  game-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Typecheck the server and sim
+        run: npx tsc --noEmit -p .
+      - name: Rebuild the sim for the client and check it is committed
+        run: npx tsc -p sim && git diff --exit-code -- client/sim
+      - name: Syntax-check the client and run the sim headless
+        run: node scripts/check-client.mjs && node scripts/sim-run.mjs ci
 
   deploy:
     if: github.event_name != 'pull_request'

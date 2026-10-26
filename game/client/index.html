@@ -10,7 +10,7 @@
 <style>
   :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; }
-  canvas#map { position:fixed; inset:0; display:block; touch-action:none; }
+  canvas#map { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; color:var(--lav); pointer-events:none; text-transform:uppercase; }
   .console.loaded { animation: flicker .9s steps(1) both; }
   @keyframes flicker { 0%{opacity:0} 12%{opacity:1} 20%{opacity:0} 28%{opacity:1} 41%{opacity:0} 55%{opacity:1} 63%{opacity:0} 70%{opacity:1} 100%{opacity:1} }
