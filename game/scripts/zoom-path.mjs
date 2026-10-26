@@ -22,6 +22,8 @@ const shot = async (name) => { const s = await send("Page.captureScreenshot", { 
 const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}${arg === undefined ? "" : "," + JSON.stringify(arg)})`);
 const cam = async () => JSON.stringify(await dbg("cam"));
 const touch = async (type, points) => send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], i) => ({ x, y, id: i })) });
+// A tap holds for 60 ms: a touchEnd dispatched in the same instant as its touchStart reaches no pointer event in headless Chrome.
+const tapAt = async (p) => { await touch("touchStart", [p]); await sleep(60); await touch("touchEnd", []); };
 
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: +W, height: +H, deviceScaleFactor: 1, mobile: +W < 500 });
@@ -37,16 +39,17 @@ console.log("system cam", await cam());
 await shot("1-system");
 
 // Tap a planet: the tween to the planet level, sampled mid-way (every frame orthographic).
+await run(`window.__probe=[];for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend']) document.addEventListener(t,(e)=>window.__probe.push(t+'@'+(e.target.id||e.target.tagName)+'@'+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)),true); 1`);
 const p1 = await dbg("p1");
 console.log("p1 at", p1);
-await touch("touchStart", [p1]); await touch("touchEnd", []);
-await sleep(250); console.log("mid-tween", await cam());
+await tapAt(p1);
+await sleep(250); console.log("mid-tween", await cam(), await run(`JSON.stringify(window.__probe)`));
 await sleep(600); console.log("planet cam", await cam(), JSON.stringify(await dbg("focus")));
 await shot("2-planet");
 
 // Tap the planet again: the face level.
 const p1b = await dbg("p1");
-await touch("touchStart", [p1b]); await touch("touchEnd", []);
+await tapAt(p1b);
 await sleep(900); console.log("face cam", await cam(), JSON.stringify(await dbg("focus")));
 await shot("3-face");
 
@@ -59,8 +62,8 @@ await pinch(200, 100); await sleep(900); console.log("after pinch out 2", JSON.s
 // The hub as a station focus, and out again.
 const hub = await dbg("hub");
 console.log("hub at", hub, "pick", JSON.stringify(await dbg("pick", hub)));
-await touch("touchStart", [hub]); await touch("touchEnd", []); await sleep(300);
-await touch("touchStart", [hub]); await touch("touchEnd", []);
+await tapAt(hub); await sleep(300);
+await tapAt(hub);
 await sleep(900); console.log("station", JSON.stringify(await dbg("focus")), await cam());
 await shot("5-station");
 await dbg("zoomOut"); await sleep(900); console.log("back", JSON.stringify(await dbg("focus")));
@@ -103,7 +106,7 @@ await dbg("pilotZoom", 4); await sleep(300);
 let target = null;
 for (const idn of ["p1", "p2", "p3", "hub"]) { const q = await dbg(idn); if (q && q[0] > 40 && q[0] < +W - 40 && q[1] > 120 && q[1] < +H - 120) { target = [idn, q]; break; } }
 console.log("navigate target", JSON.stringify(target));
-if (target) { await touch("touchStart", [target[1]]); await touch("touchEnd", []); }
+if (target) await tapAt(target[1]);
 else { console.log("no body on screen; tapping nothing"); }
 await sleep(1500); console.log("navigating", JSON.stringify(await dbg("ship")), await run(`document.getElementById('ship').textContent`));
 await shot("11-navigate");

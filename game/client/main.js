@@ -273,7 +273,7 @@ function draw(now) {
     const asFace = onFace && onFace.id === p.id;
     o.body.group.visible = !asFace;
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
-    if (asFace) { onFace.grid.line.position.set(cx, -cy, 0); onFace.grid.line.userData.center.set(cx, -cy, 0); onFace.edge.set(onFace.loop.map(([x, y]) => [cx + x * R, cy + y * R])); }
+    if (asFace) { onFace.grid.line.position.set(cx, cy, 0); onFace.grid.line.userData.center.set(cx, -cy, 0); onFace.edge.set(onFace.loop.map(([x, y]) => [cx + x * R, cy + y * R])); }
     if (p.extractor && !o.extractor) { o.extractor = view.station(); o.extractor.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.CYAN }]); o.flag = view.flag(); }
     if (o.extractor) {
       const s = asFace ? onFace.step : Math.max(minPx(10), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
