@@ -5,7 +5,7 @@
 - Blocks come from the Tea in Space: Block Builder doc; the look is isometric line art (decision 3). Every piece occupies one cube cell; within it, each vertex is full, straight, convex or concave (page section 07). The renderer draws slope, corner and inner corner in all three profiles (decision 11; FIG. 04).
 - Pieces stretch 1 to 3 cells per axis. Hull takes any shape; the six functional ship blocks keep theirs (section 07).
 - Two grids, one subgrid. Bases are large grid, ships and vehicles are small grid (decision 7). Both grids subdivide 3 × 3 × 3: a large cell is 27 small cells, and placement inside a cell snaps to thirds. This settles the ratio decisions.md listed as proposed.
-- Some large blocks are not full cubes: flat floors at ⅓ height, solar panels centred in the cell at ⅓ height, ramps at ⅓ or ⅔ height. Each still occupies its whole cell for the grid, as decision 10 requires; the subgrid is where its geometry sits.
+- Some blocks are not full cubes: flat floors at ⅓ height, solar panels centred in the cell at ⅓ height, ramps at ⅓ or ⅔ height, on either grid. Thirds are a rendering matter: each piece still occupies its whole cell for placement, cost and hit points, as decision 10 requires; the subgrid is where its geometry sits.
 - Three layers, all full cubes: foundation, one FTL-style interior deck, roof. Walls are 1 × 1 × 1 (decisions 9 and 10).
 - Space Engineers building: placing lays a dashed frame, welding spends ore or Metal to finish it, anyone can weld anyone's frame, grinding reverses it, a projector lays a blueprint as frames, symmetry mode mirrors placement (section 07).
 - A system works only while a passageway connects its room to the cockpit (decisions.md, proposed).
@@ -21,7 +21,7 @@
 4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench.
 5. How a component is stored and shared: a file in the state, a URL on the server, both.
 6. Rotation and the quarter-turn view (page section 07, Projection): whether the editor needs it in v0.5.
-7. Which third-height large blocks exist beyond the three named (floor, solar panel, ramp), and whether small-grid pieces also come in thirds or only snap to them.
+7. Which third-height blocks exist beyond the three named (floor, solar panel, ramp).
 
 ## Proposed
 
@@ -31,7 +31,7 @@
 4. One tool, two places. The Workshop is building on a bench with the ship's grid; a base is building in the world. Same placement, same frames, same weld.
 5. A component is a JSON block list with a content hash; the server stores it by hash and the URL is the hash. Two crews who draw the same nacelle get the same URL.
 6. No rotation in v0.5. The projection stays fixed until a figure needs the other side.
-7. The three named and no more. A ⅓ floor and a ⅔ ramp are the Block Builder's stretch along one axis applied to height; the renderer draws them with the existing `box` and `slope` pieces at fractional height. Small-grid pieces are full small cells; thirds are a large-grid feature.
+7. The three named and no more. A ⅓ floor and a ⅔ ramp are the Block Builder's stretch along one axis applied to height; the renderer draws them with the existing `box` and `slope` pieces at fractional height, on both grids.
 
 ## Depends on
 
@@ -44,4 +44,4 @@
 - The editor: two people place, carve, color and weld pieces on one small-grid ship at once, roof popped, and the result is a component with a URL that a third person can lay as a frame.
 - A base: one person lays a module as frames from a component and another welds it.
 - A written cost table replacing proposal 3.
-- FIG. 01 or a new figure showing a ⅓ floor, a centred solar panel, a ⅓ and a ⅔ ramp on the large grid beside a 27-cell small-grid cube, so the subgrid is visible.
+- FIG. 01 or a new figure showing a ⅓ floor, a centred solar panel, a ⅓ and a ⅔ ramp on the large grid beside a 27-cell small-grid cube, so the subgrid is visible, and the same three on the small grid.

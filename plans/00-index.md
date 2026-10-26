@@ -15,10 +15,11 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 09 | [Threat](09-threat.md) | Environmental threat, Turrets, where damage lands, what the away log reports. |
 | 10 | [Session and the away log](10-session-and-away-log.md) | Drop in and out, orders that outlast a session, the generated log, the spectator view. |
 | 11 | [Server and state](11-server-and-state.md) | One Durable Object per world, the JSON state format, offline ticking, identity on a group server. |
+| 12 | [The player is a builder](12-player-builder.md) | Bolo's builder transposed: the ship is the player, a jetpack figure goes out to build, fetch and repair, and returns. |
 
 ## How a plan is written
 
-Each game-area plan (03 to 11) has the same sections, so the set can be read across:
+Each game-area plan (03 to 12) has the same sections, so the set can be read across:
 
 1. **Settled.** What the page and [docs/decisions.md](../docs/decisions.md) already fix, with links. A plan does not reopen these without naming the input that changed.
 2. **Open.** The questions the plan has to answer, numbered. The page's own open questions (section 10) are cited by their number there.
@@ -30,7 +31,7 @@ The two tech plans (01, 02) are decision records: options argued as their advoca
 
 ## Order
 
-Plans 01 and 02 come first because every other plan's exit test needs a sim and a renderer to run in. Among the game areas, 03, 04 and 11 are the v0 toy on the page (section 08); 05 to 10 are v0.5 and v1.
+Plans 01 and 02 come first because every other plan's exit test needs a sim and a renderer to run in. Among the game areas, 03, 04 and 11 are the v0 toy on the page (section 08); 05 to 10 and 12 are v0.5 and v1.
 
 ## Rules that apply to every plan
 
