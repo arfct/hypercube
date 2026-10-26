@@ -12,12 +12,12 @@ The proposal is a single web page. GitHub Pages serves it from `main` of this re
 | Source documents and what each contributed | [docs/sources.md](docs/sources.md) |
 | Block primitives (full, straight, convex, concave), drawn in FIG. 05 at https://arfct.github.io/exo-space/#pieces | [Tea in Space: Block Builder](https://docs.google.com/document/d/14Ca5wjXMt2FyBUo9cQOt3fjwZh6N6KkquL6_vwRd0qk/edit) (Google Doc, unchanged by this repo) |
 | Rules for agents editing the page | [AGENTS.md](AGENTS.md) |
-| Plans: foundations, world and play, building, economy, conflict, gaps; diagrams in `plans/img/` | [plans/00-index.md](plans/00-index.md) |
+| Plans: foundations, world and play, building, economy, conflict, gaps; diagrams in `plans/img/` | [plans/00-index.md](plans/00-index.md), rendered at https://arfct.github.io/exo-space/plans/00-index.html |
 | Playable demos | [demos/](demos/README.md); the resource chain at https://arfct.github.io/exo-space/demos/resources.html |
 
 ## Publishing is merging to main
 
-`.github/workflows/pages.yml` syntax-checks the page script and publishes `index.html` and `demos/*.html` on every push to `main`, so a merged PR is a publish. `docs/` and `sources/` are not served: they quote private documents. `index.html` is a standalone document and renders the same opened locally.
+`.github/workflows/pages.yml` syntax-checks the page script and publishes `index.html`, `demos/*.html` and the plans rendered to HTML (`scripts/build-plans.mjs`) on every push to `main`, so a merged PR is a publish. `docs/` and `sources/` are not served: they quote private documents. `index.html` is a standalone document and renders the same opened locally.
 
 The page started as a Claude artifact, https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX. That copy stopped at version 12 and is no longer updated.
 
