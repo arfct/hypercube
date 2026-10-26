@@ -1,0 +1,18 @@
+{
+  "name": "exo-space-spike-s1",
+  "private": true,
+  "type": "module",
+  "description": "Spike S1: Landroid's simulation core ported to TypeScript, checked against a Kotlin fixture.",
+  "scripts": {
+    "strings": "node scripts/strings-from-xml.ts",
+    "generate": "node scripts/generate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:worker": "sh worker/check.sh",
+    "coverage": "node scripts/coverage.ts",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

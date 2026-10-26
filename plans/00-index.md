@@ -14,10 +14,10 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 
 | # | Plan | What it settles |
 |---|---|---|
-| 10 | [Sectors and bodies](10-sectors-and-bodies.md) | Generation from a seed; planets and moons as corner-standing cubes with six faces and square rings; the sector graph and warp. |
+| 10 | [Sectors and bodies](10-sectors-and-bodies.md) | Generation from a seed; planets, moons and stars as spinning polyhedra from the seed on circular orbits, every face a build surface; the sector graph and warp. |
 | 11 | [Lore](11-lore.md) | Where names come from: real astronomy and Landroid's catalog as the spine; open settings as style only; a public-domain fiction list. |
-| 12 | [Movement](12-movement.md) | A 2D plane with levels 0, 1, 4, orbit, system and warp set by thruster tiers T1 to T6; mass sets mobility; collide with fixed grids, pass through moving ones. |
-| 13 | [Flight and the two clocks](13-flight-and-clocks.md) | Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range. |
+| 12 | [Movement](12-movement.md) | A 2D plane with levels 0, 1, 4, orbit, system and warp set by thruster tiers T1 to T6; mass sets mobility; collide with fixed grids, pass through moving ones; a damping setting per ship; drag to boost, two fingers to pan, tap to navigate. |
+| 13 | [Flight and the two clocks](13-flight-and-clocks.md) | Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range; a navigation target flown at full speed with a brake and an ETA. |
 | 14 | [The player is a builder](14-player-builder.md) | Bolo's builder transposed: the ship is the player; a jetpack figure goes out to build, fetch and repair; light movement without a ship. |
 | 15 | [Session and the away log](15-session-and-away-log.md) | Drop in and out, orders that outlast a session, the generated log, the spectator view. |
 
@@ -25,7 +25,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 
 | # | Plan | What it settles |
 |---|---|---|
-| 20 | [Style and rendering](20-style-and-rendering.md) | Four compass views, roof off, underside in space, squares everywhere, four layers (surface, orbit, system, sector map), select-then-tap construction. |
+| 20 | [Style and rendering](20-style-and-rendering.md) | Rotate, tilt and underside controls, roof off, faded circular orbits and spinning polyhedral bodies with a starfield behind, underside in space, squares everywhere, one nested zoom path (system, planet, face, the station as a branch) under one orthographic camera with one rotation, the tilt into the driving camera, select-then-tap construction. |
 | 21 | [Blocks and building](21-blocks-and-building.md) | Pieces and profiles, the 3 × 3 × 3 subgrid and thirds, the two grids, three layers, frame and weld, the editor, components. |
 | 22 | [Ships](22-ships.md) | The six ship blocks, cargo, one ship per player, death and the wreck, vehicles. |
 | 23 | [Bases and membership](23-bases-and-membership.md) | Station and planet bases, Bays, Power budget, many-to-many membership with one home. |

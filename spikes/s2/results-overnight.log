@@ -1,0 +1,16 @@
+2026-10-26T05:41:13.472Z reset {"epoch":"2026-10-26T05:41:11.494Z","a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:41:11.849Z","ticks":0,"simTime":0,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":0.355,"las
+2026-10-26T05:41:13.589Z connect a1 {"helloMs":116,"ticks":2}
+2026-10-26T05:41:13.709Z connect a2 {"helloMs":120,"ticks":2}
+2026-10-26T05:41:13.860Z connect b1 {"helloMs":151,"fastForwarded":true,"elapsed":2,"ticks":2}
+2026-10-26T05:41:14.072Z connect b2 {"helloMs":212,"fastForwarded":false,"ticks":2}
+2026-10-26T05:41:44.277Z mid-connect status {"a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:41:44.188Z","ticks":32,"simTime":32,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":32.694,"lastWake":"2026-10-26T05:41:11.849Z
+2026-10-26T05:42:15.142Z connected status {"a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:42:15.078Z","ticks":63,"simTime":63,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":63.584,"lastWake":"2026-10-26T05:41:11.849Z
+2026-10-26T05:42:15.209Z disconnected {"ticksSeen":[61,61,61,61]}
+2026-10-26T05:47:27.814Z mid-absence status {"a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:47:15.389Z","ticks":363,"simTime":363,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":363.895,"lastWake":"2026-10-26T05:41:11.8
+2026-10-26T05:52:28.254Z reconnect b {"helloMs":298,"fastForwarded":true,"elapsed":612,"lines":[{"t":400,"event":"arrive","leg":0,"at":[800,0]}],"lastWake":"2026-10-26T05:52:28.147Z","wakes":3}
+2026-10-26T05:52:29.518Z reconnect a {"helloMs":188,"caughtUp":0,"lastWake":"2026-10-26T05:48:08.755Z","wakes":2,"alarms":610}
+2026-10-26T05:52:31.902Z after-wake status {"a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:52:31.829Z","ticks":679,"simTime":679,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":680.335,"lastWake":"2026-10-26T05:48:08.7
+2026-10-26T05:52:31.902Z compare {"simTimeA":679,"simTimeB":679,"simTimeDiff":0,"angleDiff":1.4765966227514582e-14,"angleWithinOneTick":true,"shipDiff":0,"shipWithinOneTick":true,"arrivalsA":1,"arrivalsB":1,"logA":[{"t":400,"event":"
+2026-10-26T05:52:32.792Z bench {"remoteRoundTripMs":{"100000":78.05825000000186,"1000000":128.87779099994805,"statusBaseline":43.30299999995623},"perTickRemoteNs":56.5,"perTickLocalNs":26.4,"replayRemote":{"1h":{"ticksAt1Hz":3600,"
+2026-10-26T05:52:39.493Z final status {"a":{"world":"A","name":"overnight-2026-10-26","now":"2026-10-26T05:52:39.416Z","ticks":687,"simTime":687,"epoch":"2026-10-26T05:41:11.494Z","wallSinceEpoch":687.922,"lastWake":"2026-10-26T05:48:08.7
+wrote results/overnight-2026-10-26.json
