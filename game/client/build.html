@@ -21,10 +21,13 @@
   button.link { border-color:var(--dim); color:var(--dim); margin-left:auto; }
   button[data-color="#6FE3E0"] { color:var(--cyan); border-color:var(--cyan); } button[data-color="#FFC79A"] { color:var(--peach); border-color:var(--peach); } button[data-color="#FFB7D5"] { color:var(--pink); border-color:var(--pink); }
   button.on[data-color] { color:var(--bg); }
+  #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+  #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
 </style>
 </head>
 <body>
 <canvas id="site"></canvas>
+<div id="labels"></div>
 <pre id="status" class="console"></pre>
 <pre id="hint" class="console">TAP A CELL: LAY A FRAME. TAP A FRAME: TAKE IT BACK.
 THE FIGURE WELDS FRAMES FROM THE POOL, ONE LOAD A TRIP.
@@ -46,6 +49,6 @@ LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
   <button id="btnClear">Clear</button>
   <button id="btnMap" class="link">Map</button>
 </div>
-<script type="module" src="/build.js"></script>
+<script type="module" src="/dist/build.js"></script>
 </body>
 </html>

@@ -1,33 +1,47 @@
 // The surface builder: one player, a large grid, frames laid by tap and welded by the figure
 // (plan 14), roof off and four compass views (plan 20). State lives in localStorage only.
-import { Iso, C } from "./iso.js";
+// Drawn with the Three.js renderer in render/: the station is rebuilt when a piece changes,
+// the camera turns a quarter at a time, and taps snap on the 3 x 3 subgrid (plan 21).
+import { createView, C, compassAzimuth, COMPASS_ELEVATION } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
 const FIGURE_SPEED = 2, WELD_TIME = 0.4, FIGURE_RANGE = 10;
 const ANCHOR = { x: -2.5, y: N / 2 - 0.5 };
 const STORAGE_KEY = "exo.build";
+const SNAP = 1 / 3;
 
 const canvas = document.getElementById("site");
-const iso = Iso(canvas, innerWidth, innerHeight, 44, 22, 26, 0, 0);
+const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
 
 const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0 };
-let roofOff = false;
+let roofOff = false, dirty = true, hover = null;
 let state = load() || { pieces: [], pool: 20 };
 const figure = { x: ANCHOR.x, y: ANCHOR.y, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0 };
 
 function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return null; } }
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-const key = (x, y, z) => `${x},${y},${z}`;
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); dirty = true; }
 const at = (x, y, z) => state.pieces.find((p) => p.x === x && p.y === y && p.z === z);
 
-// ---- compass views: the grid turns a quarter at a time; directions turn with it ----
+// ---- the scene: ground lattice, layer outline, the station, the figure, the pad ----
 
-const TURN = { N: "E", E: "S", S: "W", W: "N" };
-function turnDir(dir, k) { for (let i = 0; i < k; i++) dir = dir.split("").map((c) => TURN[c]).join(""); return dir; }
-function toView(x, y, k) { for (let i = 0; i < k; i++) [x, y] = [N - 1 - y, x]; return [x, y]; }
-function fromView(x, y, k) { for (let i = 0; i < k; i++) [x, y] = [y, N - 1 - x]; return [x, y]; }
-function toViewPoint(x, y, k) { for (let i = 0; i < k; i++) [x, y] = [N - y, x]; return [x, y]; }
+const ground = view.lattice({ cx: N / 2, cy: N / 2, n: N / 2, step: 1, opacity: 1 });
+const sub = view.subcell();
+const layerOutline = view.square(C.GRID, true);
+const station = view.station();
+const figureBody = view.station(), figureLoad = view.station();
+figureBody.set([{ kind: "box", x: -0.3, y: -0.3, z: 0.1, w: 0.6, d: 0.6, h: 0.12, color: C.FLAG }]);
+figureLoad.set([{ kind: "box", x: -0.15, y: -0.15, z: 0.22, w: 0.3, d: 0.3, h: 0.3, color: C.PEACH }]);
+const pad = view.station();
+pad.set([{ kind: "box", x: ANCHOR.x - 0.5, y: ANCHOR.y - 0.5, z: 0, w: 2, d: 2, h: 0.3, color: C.LAV }]);
+const padFlag = view.flag(); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 0.9);
+const compass = ["N", "E", "S", "W"].map(() => view.label(C.DIM));
+const COMPASS_AT = [[N / 2, -0.8], [N + 0.8, N / 2], [N / 2, N + 1.2], [-0.8, N / 2]];
+
+function setCamera() {
+  const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
+  view.rig.set({ centre: { x: N / 2, y: N / 2, z: 1.2 }, az: compassAzimuth(pick.view), el: COMPASS_ELEVATION, halfH: Math.max(9.5, halfW / aspect), ortho: true });
+}
 
 // ---- the figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN ----
 
@@ -62,46 +76,28 @@ function stepFigure(dt) {
 
 // ---- drawing ----
 
+function rebuild() {
+  station.set(state.pieces.map((p) => {
+    const frame = !p.welded || (roofOff && p.z === LAYERS - 1);
+    const z = roofOff && p.z === LAYERS - 1 ? p.z + ROOF_LIFT : p.z;
+    return { kind: p.kind === "cube" ? "box" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame };
+  }));
+  dirty = false;
+}
+
 let last = performance.now();
 function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   stepFigure(dt);
-  if (canvas.width !== Math.floor(innerWidth * Math.min(devicePixelRatio || 1, 2))) iso.size(innerWidth, innerHeight);
-  const tw = Math.max(20, Math.min(56, (innerWidth - 80) / (2 * N + 6), (innerHeight - 160) / (N + 6)));
-  iso.view(tw, tw / 2, tw * 0.6, innerWidth / 2 + 2 * tw, innerHeight / 2 - tw * 1.2);
-  iso.clear();
-  drawGround();
-  const k = pick.view;
-  for (const p of state.pieces) {
-    const [vx, vy] = toView(p.x, p.y, k), dir = turnDir(p.dir, k);
-    const frame = !p.welded || (roofOff && p.z === LAYERS - 1);
-    const z = roofOff && p.z === LAYERS - 1 ? p.z + ROOF_LIFT : p.z;
-    const color = p.welded ? p.color : C.FLAG;
-    if (p.kind === "cube") iso.cube(vx, vy, z, color, frame);
-    else iso[p.kind](vx, vy, z, dir, color, 1, frame, p.profile);
-  }
-  const [fx, fy] = toViewPoint(figure.x + 0.5, figure.y + 0.5, k), fz = figure.z;
-  iso.box(fx - 0.3, fy - 0.3, fz + 0.1, 0.6, 0.6, 0.12, C.FLAG);
-  if (figure.carrying) iso.box(fx - 0.15, fy - 0.15, fz + 0.22, 0.3, 0.3, 0.3, C.PEACH);
-  const [ax, ay] = toViewPoint(ANCHOR.x + 0.5, ANCHOR.y + 0.5, k);
-  iso.box(ax - 1, ay - 1, 0, 2, 2, 0.3, C.LAV);
-  iso.flag(ax, ay, 0.3);
-  iso.flush();
+  if (dirty) rebuild();
+  figureBody.group.position.set(figure.x + 0.5, figure.y + 0.5, figure.z);
+  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.visible = !!figure.carrying;
+  layerOutline.show(pick.layer > 0); layerOutline.place(N / 2, N / 2, pick.layer, N / 2);
+  sub.show(!!hover); if (hover) sub.place(hover[0], hover[1], pick.layer);
+  view.render(now, { x: N / 2, y: N / 2, z: 0 });
+  compass.forEach((l, i) => l.place(COMPASS_AT[i][0], COMPASS_AT[i][1], 0, "NESW"[i]));
   drawStatus();
-}
-
-function drawGround() {
-  const ctx = iso.ctx, k = pick.view;
-  ctx.strokeStyle = C.GRID; ctx.lineWidth = 1;
-  for (let i = 0; i <= N; i++) {
-    const a = iso.P(i, 0, 0), b = iso.P(i, N, 0), c = iso.P(0, i, 0), d = iso.P(N, i, 0);
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
-  }
-  const z = pick.layer;
-  if (z > 0) iso.poly([iso.P(0, 0, z), iso.P(N, 0, z), iso.P(N, N, z), iso.P(0, N, z)], null, C.GRID, 1, [2, 4]);
-  const labels = ["N", "E", "S", "W"], ctxLabel = (text, x, y) => { const p = iso.P(x, y, 0); ctx.fillStyle = C.DIM || "#8A8AA8"; ctx.font = '10px "IBM Plex Mono", monospace'; ctx.textAlign = "center"; ctx.fillText(text, p[0], p[1]); };
-  ctxLabel(labels[(4 - k) % 4], N / 2, -0.8); ctxLabel(labels[(5 - k) % 4], N + 0.8, N / 2); ctxLabel(labels[(6 - k) % 4], N / 2, N + 1.2); ctxLabel(labels[(7 - k) % 4], -0.8, N / 2);
 }
 
 function drawStatus() {
@@ -120,14 +116,18 @@ function drawStatus() {
 
 // ---- input ----
 
+// The tapped point on the layer's plane, snapped to the 3 x 3 subgrid; v0 places whole cells, so
+// the cell is the floor of it.
 function cellAt(sx, sy, z) {
-  const o = iso.P(0, 0, 0), px = iso.P(1, 0, 0), halfTW = px[0] - o[0], halfTH = px[1] - o[1], zh = o[1] - iso.P(0, 0, 1)[1];
-  const u = (sx - o[0]) / halfTW, v = (sy - o[1] + z * zh) / halfTH;
-  const vx = Math.floor((u + v) / 2), vy = Math.floor((v - u) / 2);
-  if (vx < 0 || vy < 0 || vx >= N || vy >= N) return null;
-  return fromView(vx, vy, pick.view);
+  const p = view.pickPlane(sx, sy, z);
+  if (!p) return null;
+  const x = Math.floor(p.x / SNAP) * SNAP, y = Math.floor(p.y / SNAP) * SNAP;
+  if (x < 0 || y < 0 || x >= N || y >= N) return null;
+  return [Math.floor(x), Math.floor(y)];
 }
 
+canvas.addEventListener("pointermove", (e) => { hover = cellAt(e.clientX, e.clientY, pick.layer); });
+canvas.addEventListener("pointerleave", () => { hover = null; });
 canvas.addEventListener("pointerdown", (e) => {
   const z = pick.layer, cell = cellAt(e.clientX, e.clientY, z);
   if (!cell) return;
@@ -147,23 +147,32 @@ canvas.addEventListener("pointerdown", (e) => {
 // Corners take two low sides; the chosen compass point names the first and the next clockwise.
 function cornerDir(d) { return { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
 
+function setView(k) { pick.view = k; document.querySelectorAll("#views button").forEach((b, i) => b.classList.toggle("on", i === k)); setCamera(); }
+
 for (const [group, prop] of [["kinds", "kind"], ["profiles", "profile"], ["dirs", "dir"], ["colors", "color"], ["layers", "layer"], ["views", "view"]]) {
   const el = document.getElementById(group);
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    const v = b.dataset[prop]; pick[prop] = prop === "layer" || prop === "view" ? Number(v) : v;
+    const v = b.dataset[prop];
+    if (prop === "view") { setView(Number(v)); return; }
+    pick[prop] = prop === "layer" ? Number(v) : v;
     for (const o of el.querySelectorAll("button")) o.classList.toggle("on", o === b);
   });
 }
-document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.target.classList.toggle("on", roofOff); });
+document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.target.classList.toggle("on", roofOff); dirty = true; });
 document.getElementById("btnMetal").addEventListener("click", () => { state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
 document.getElementById("btnClear").addEventListener("click", () => { state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; save(); });
 document.getElementById("btnMap").addEventListener("click", () => { location.href = "/"; });
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "r") document.getElementById("btnRoof").click();
-  if (k === "q" || k === "e") { pick.view = (pick.view + (k === "e" ? 1 : 3)) % 4; const bs = document.querySelectorAll("#views button"); bs.forEach((b, i) => b.classList.toggle("on", i === pick.view)); }
+  if (k === "q" || k === "e") setView((pick.view + (k === "e" ? 1 : 3)) % 4);
   if ("123".includes(k) && k) { pick.layer = Number(k) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
 });
+addEventListener("resize", () => { view.resize(); setCamera(); });
 
+setCamera();
 requestAnimationFrame(draw);
+
+// For the test driver: screen position of a cell's centre on the current layer.
+window.__dbg = (x, y) => view.project(x + 0.5, y + 0.5, pick.layer);
