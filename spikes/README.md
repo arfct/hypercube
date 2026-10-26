@@ -4,7 +4,7 @@ Throwaways that end in a measurement or a decision record; plan 01 defines them.
 
 | Id | Question | Status | Folder |
 |---|---|---|---|
-| S1 | Does the sim port to TypeScript without changing its output? | measured, on its own branch (PR #6) | `s1/` |
+| S1 | Does the sim port to TypeScript without changing its output? | measured | [s1/](s1/README.md) |
 | S2 | What does one world cost, and does fast-forward work? | measured | [s2/](s2/README.md) |
 | S3 | Which answer to the two clocks is playable? | written | [s3/](s3/README.md) |
 | S4 | Does the line renderer hold 60 fps on a phone? | partial | [s4/](s4/README.md) |
