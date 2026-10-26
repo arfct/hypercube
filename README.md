@@ -10,6 +10,7 @@ The proposal is a single web page. GitHub Pages serves it from `main` of this re
 | Page source | [index.html](index.html) |
 | How the design got here, decision by decision | [docs/decisions.md](docs/decisions.md) |
 | Source documents and what each contributed | [docs/sources.md](docs/sources.md) |
+| Block primitives (full, straight, convex, concave), drawn in FIG. 04 at https://arfct.github.io/exo-space/#pieces | Tea in Space: Block Builder (Google Doc, unchanged by this repo) |
 | Rules for agents editing the page | [AGENTS.md](AGENTS.md) |
 | Playable demos | [demos/](demos/README.md); the resource chain at https://arfct.github.io/exo-space/demos/resources.html |
 
