@@ -21,12 +21,13 @@ export function createView(canvas, labelLayer) {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.setClearColor(new THREE.Color(C.BG), 1);
   renderer.sortObjects = true;
+  renderer.autoClear = false; // the sky pass draws first, then the world over it
   const scene = new THREE.Scene();
   scene.scale.y = -1; // the page's handedness, see camera.js
   let width = canvas.clientWidth || innerWidth, height = canvas.clientHeight || innerHeight;
   const rig = createRig(width / height);
   const grids = new Set(), dashed = new Set(), labels = new Set();
-  let worldPerPixel = 1;
+  let worldPerPixel = 1, sky = null;
 
   const faceMaterials = SHADES.map((c) => new THREE.MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
   const lineMaterials = new Map();
@@ -160,7 +161,8 @@ export function createView(canvas, labelLayer) {
   }
 
   function lattice(opts) { const l = makeLattice(opts); grids.add(l); scene.add(l); return { line: l, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } }; }
-  function starfield(rng, count) { const s = makeStarfield(rng, count); scene.add(s.group); return s; }
+  // The sky (starfield.js): its own scene and camera, drawn under the world each frame.
+  function starfield(seed) { sky = makeStarfield(seed); return sky; }
   function subcell() {
     const l = makeSubcell(); grids.add(l); scene.add(l);
     return { line: l, place(x, y, z, size = 1) { l.position.set(x, y, z); l.scale.setScalar(size); }, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } };
@@ -172,7 +174,7 @@ export function createView(canvas, labelLayer) {
     const el = document.createElement("div");
     el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
     const h = {
-      el, priority, px: 0, py: 0, on: false,
+      el, priority, px: 0, py: 0, w: 0, h: 0, on: false,
       place(x, y, z, text) {
         const [px, py, depth] = rig.project(x, y, z, width, height);
         h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
@@ -187,12 +189,14 @@ export function createView(canvas, labelLayer) {
     labels.add(h);
     return h;
   }
-  const LABEL_GAP_PX = 44;
+  // Two labels collide when their boxes (anchored bottom-centre) would meet with LABEL_GAP_PX between them.
+  const LABEL_GAP_PX = 6;
   function settleLabels() {
     const kept = [];
     for (const h of [...labels].sort((a, b) => b.priority - a.priority)) {
       let visible = h.on;
-      if (visible) for (const k of kept) if (Math.hypot(k.px - h.px, k.py - h.py) < LABEL_GAP_PX) { visible = false; break; }
+      if (visible) { h.w = h.el.offsetWidth || h.w || 0; h.h = h.el.offsetHeight || h.h || 0; }
+      if (visible) for (const k of kept) if (Math.abs(k.px - h.px) < (k.w + h.w) / 2 + LABEL_GAP_PX && Math.abs(k.py - h.py) < Math.max(k.h, h.h) + LABEL_GAP_PX) { visible = false; break; }
       if (visible) kept.push(h);
       h.el.style.display = visible ? "" : "none";
     }
@@ -215,6 +219,8 @@ export function createView(canvas, labelLayer) {
     _subject.set(subject.x, -subject.y, subject.z || 0);
     updateGrids(grids, camera, renderer, _subject);
     const t0 = performance.now();
+    renderer.clear();
+    if (sky) sky.render(renderer, camera, rig.morph, width, height);
     renderer.render(scene, camera);
     settleLabels();
     return performance.now() - t0;
@@ -225,6 +231,7 @@ export function createView(canvas, labelLayer) {
     renderer, scene, rig, station, body, circle, outline, flag, square, polyline, lattice, starfield, subcell, label, render, resize,
     get width() { return width; }, get height() { return height; },
     get worldPerPixel() { return worldPerPixel; },
+    get skyFov() { return sky ? sky.fov : null; },
     project: (x, y, z) => rig.project(x, y, z, width, height),
     pickPlane: (px, py, level) => rig.pickPlane(px, py, width, height, level),
   };

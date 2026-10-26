@@ -48,7 +48,7 @@ export function createRig(aspect) {
   let camera = ortho, pose = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true };
   // The pose on screen this frame; a morph or a tween starts from it, so an interruption continues from where it was.
   let shown = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true, dist: 10 / TAN_HALF_FOV };
-  let morph = null, tween = null;
+  let morph = null, tween = null, morphEase = 0;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const _dir = new THREE.Vector3(), _centre = new THREE.Vector3();
 
@@ -107,6 +107,7 @@ export function createRig(aspect) {
   function update(now) {
     if (morph) {
       const t = Math.min(1, (now - morph.start) / MORPH_MS), e = easeInOutCubic(t);
+      morphEase = e;
       morph.toDist = (pose.ortho ? ORTHO_DOLLY : 1) * pose.halfH / TAN_HALF_FOV; morph.toHalfH = pose.halfH;
       const { dist, fovDeg } = morphStep(morph, e);
       const p = { centre: morph.from.centre.clone().lerp(pose.centre, e), az: lerpAngle(morph.from.az, pose.az, e), el: morph.from.el + (pose.el - morph.from.el) * e };
@@ -143,6 +144,8 @@ export function createRig(aspect) {
   return {
     persp, ortho, get camera() { return camera; }, get pose() { return pose; }, get shown() { return shown; },
     get morphing() { return !!morph; }, get animating() { return !!morph || !!tween; },
+    // The morph in flight for the sky (starfield.js): its eased progress and the half-heights of its two ends.
+    get morph() { return morph ? { e: morphEase, fromOrtho: morph.from.ortho, fromHalfH: morph.from.halfH, toHalfH: pose.halfH } : null; },
     set, follow, update, resize, project, pickPlane, distance,
   };
 }
