@@ -88,7 +88,15 @@ function levelPose(now) {
   const at = state.level === "planet" ? planetPos(planets[state.planet], now) : state.centre;
   return { pos: S, at, fov: fovFor(state.h, len(sub(at, S))), up: [0, 0, 1] };
 }
-function mixPose(a, b, t) { return { pos: lerp3(a.pos, b.pos, t), at: lerp3(a.at, b.at, t), fov: Math.exp(lerp(Math.log(a.fov), Math.log(b.fov), t)), up: [0, 0, 1] }; }
+// The lens runs geometrically; the pointing runs with it, by the share of the lens change done so
+// far, so the target's offset on screen never exceeds what it was at the start: a planet zoomed
+// to stays in frame all the way in, instead of the lens outrunning the turn.
+function mixPose(a, b, t) {
+  const fov = Math.exp(lerp(Math.log(a.fov), Math.log(b.fov), t));
+  const r = fov / a.fov, r1 = b.fov / a.fov;
+  const s = Math.abs(1 - r1) < 1e-6 ? t : (1 - r) / (1 - r1);
+  return { pos: lerp3(a.pos, b.pos, s), at: lerp3(a.at, b.at, s), fov, up: [0, 0, 1] };
+}
 function basisOf(pose) {
   const back = norm(sub(pose.pos, pose.at));
   // Straight overhead the world's up is along the view; the up hint is then the limit the tilt was
@@ -326,11 +334,13 @@ function frame(now) {
     for (let i = 0; i <= 720; i++) { const a = (i / 720) * 2 * Math.PI, s = P([pl.r * Math.cos(a), pl.r * Math.sin(a), 0]); if (!s) { first = true; continue; } if (first) ctx.moveTo(s[0], s[1]); else ctx.lineTo(s[0], s[1]); first = false; }
     ctx.stroke();
   }
-  const sun = P([0, 0, 0]); if (sun) { const r = Math.max(3, 0.06 / sun[2] * H / (2 * Math.tan(pose.fov / 2))); ctx.strokeStyle = "#FFC79A"; ctx.beginPath(); ctx.arc(sun[0], sun[1], r, 0, 2 * Math.PI); ctx.stroke(); }
+  // Bodies are opaque, filled with the sky's own eigengrau, so they hide the orbits and the stars behind them.
+  ctx.fillStyle = "#16161D";
+  const sun = P([0, 0, 0]); if (sun) { const r = Math.max(3, 0.06 / sun[2] * H / (2 * Math.tan(pose.fov / 2))); ctx.strokeStyle = "#FFC79A"; ctx.beginPath(); ctx.arc(sun[0], sun[1], r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
   planets.forEach((pl, i) => {
     const s = P(planetPos(pl, simT)); if (!s) return;
     const r = Math.max(2.5, pl.size / s[2] * H / (2 * Math.tan(pose.fov / 2)));
-    ctx.strokeStyle = i === state.planet && state.level === "planet" ? "#C6FF00" : "#6FE3E0"; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 2 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = i === state.planet && state.level === "planet" ? "#C6FF00" : "#6FE3E0"; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 2 * Math.PI); ctx.fillStyle = "#16161D"; ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#8A8AA8"; ctx.fillText(pl.name, s[0] + r + 5, s[1]);
   });
   const sp = P(ship.p);
