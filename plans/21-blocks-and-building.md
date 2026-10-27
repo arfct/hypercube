@@ -20,7 +20,7 @@
 1. Page question 04: an 8- or 12-cell ship grid.
 2. Shell versus solid pieces and the four thicknesses (hairline, ⅓, ½, solid) from the doc. Listed on the page, not drawn, and not given a game meaning.
 3. What a block costs to weld, by piece and by grid.
-4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench.
+4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench. Building on a base is the Edit tool in structure view (plan 16): the same picker, strip tools and figure as the standalone builder, on a shared structure the server validates; the standalone page stays a local sandbox.
 5. How a component is stored and shared: a file in the state, a URL on the server, both.
 6. Rotation and the quarter-turn view (page section 07, Projection): whether the editor needs it in v0.5.
 7. Which third-height blocks exist beyond the three named (floor, solar panel, ramp).
