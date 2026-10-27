@@ -494,6 +494,8 @@ function draw(now) {
   drawn.star = bodyRadius(sector.star.radius, wpp, caps.star);
   star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
   const targetId = me && me.order && me.order.target;
+  // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
+  const labelled = selectedPlanet(me)?.id ?? null;
   const sid = shownSurface(), onSurface = sid ? surfaceObjects(planet(sid)) : null;
   if (!onSurface && surface) { surface.remove(); surface = null; }
   const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
@@ -512,7 +514,7 @@ function draw(now) {
       o.extractor.group.position.set(ox, oy, 0); o.extractor.group.scale.setScalar(s); o.flag.place(ox, oy, s, minPx(18));
     }
     o.marker.show(p.id === targetId && !asSurface); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6));
-    o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
+    o.label.show(p.id === labelled); if (p.id === labelled) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
   planetRing.show(!!hiddenBody);
   if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
@@ -931,29 +933,21 @@ function drawTelemetry(me) {
     lines.push("", `${pad("STRUCT")}: ${fs.name}`, `${pad("POOL")}: ${fs.pool} ORE`, `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
     if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || pick.kind === "pad" ? "" : " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
   }
-  // The bodies: at the system level every one, nearest the ship first, as a compact block with its
-  // distance (name and distance only on a narrow screen); at every other level the nearest body in full.
+  // The bodies: one block, for the selected body (the focused planet) or else the nearest to the
+  // ship, in full with its distance; never a list.
   const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
   const dist = (p) => { if (!from) return null; const { pos } = planetAt(p, state.t); return Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius); };
-  const bodies = sector.planets.map((p) => ({ p, d: dist(p) })).sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
-  const distLine = (d) => `${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`;
-  if (focus.kind === "system") {
-    const narrow = innerWidth < 480;
-    for (const { p, d } of bodies) {
-      lines.push("", `${pad("BODY")}: ${p.name}`);
-      if (p.explored && !narrow) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`); }
-      lines.push(distLine(d));
-    }
-  } else if (bodies.length) {
-    const { p, d } = bodies[0];
+  const chosen = selectedPlanet(me);
+  if (chosen) {
+    const p = chosen, d = dist(p);
     lines.push("", `${pad("BODY")}: ${p.name}`);
     if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`); }
-    lines.push(distLine(d));
+    lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
   }
   if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
   ui.catalog.textContent = lines.join("\n");
-  // The catalog stops above the ship block rather than running under it on a short screen.
-  ui.catalog.style.maxHeight = `${Math.max(160, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8)}px`;
+  // The catalog stays in the top half of the screen and above the ship block.
+  ui.catalog.style.maxHeight = `${Math.max(160, Math.min(innerHeight / 2, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8))}px`;
   if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null, null); return; }
   const s = [];
   if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
@@ -1030,6 +1024,18 @@ function orderEta(me, order) {
   const dx = to.x - me.x, dy = to.y - me.y, dist = Math.hypot(dx, dy);
   if (dist < 1) return 0;
   return flightEta(dist, (me.vx * dx + me.vy * dy) / dist);
+}
+// The one planet the map labels and the telemetry describes: the focused planet, else the order's
+// target, else the nearest planet to the ship (or to the ship's planet on a surface).
+function selectedPlanet(me) {
+  if (!state) return null;
+  if (focus.kind === "planet" && planet(focus.id)) return planet(focus.id);
+  if (me && me.order && planet(me.order.target)) return planet(me.order.target);
+  const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
+  if (!from) return state.sector.planets[0] ?? null;
+  let best = null, bd = Infinity;
+  for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); const d = Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius; if (d < bd) { bd = d; best = p; } }
+  return best;
 }
 function nearestBody(me) {
   let best = null;
