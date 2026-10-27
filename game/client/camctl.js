@@ -61,7 +61,7 @@ export function createCameraControl(container, handlers) {
     else handlers.tilt?.(p.wedge === "up" ? 1 : -1);
   };
   svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
-  return { svg, wedges };
+  return { svg, wedges, handlers };
 }
 
 // The fixed elevations the control snaps to; below is only offered in building modes.
