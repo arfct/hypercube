@@ -6,6 +6,7 @@
 // camera that follows the ship, north up, the one rotation.
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
+import { createGamepad, BTN } from "./gamepad.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
@@ -41,7 +42,7 @@ const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
   build: $("btnBuild"), scoop: $("btnScoop"), haul: $("btnHaul"), ret: $("btnReturn"),
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
-  descend: $("btnDescend"), launch: $("btnLaunch"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), drawer: $("drawer"),
+  descend: $("btnDescend"), launch: $("btnLaunch"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"),
 };
@@ -481,6 +482,7 @@ function afterState() {
 let last = performance.now();
 function draw(now) {
   requestAnimationFrame(draw);
+  pollGamepad();
   if (!state || !ground) return;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const { sector } = state, me = myShip(), sim = simNow();
@@ -603,13 +605,14 @@ function drawStructureView(s, dt) {
   const f = structureFrame(s);
   // At a space structure the edit furniture and the figure join the orbiter pass, so the hub's block does not hide them.
   const inSpace = s.plane === "space";
-  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad]) view.overlay(h, inSpace); }
+  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
   gridOutline.show(true); gridOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, 0, (N / 2) * f.step);
   layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, pick.layer * f.step, (N / 2) * f.step);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
   const sub = editing && !!hover && !hover.hit && !!hover.cell;
   gridSub.show(sub); if (sub) gridSub.place(f.ox + hover.cell[0] * f.step, f.oy + hover.cell[1] * f.step, hover.cell[2] * f.step, f.step);
   drawHover(hover, f);
+  drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
   drawShots(f);
   stepFigure(s, f, dt);
   const me = myShip(), near = me && nearStructure(state, me, s);
@@ -640,6 +643,16 @@ function drawHover(hover, f) {
     const [x, y, z] = hover.cell;
     hoverLoop.set([at([x, y, z]), at([x + 1, y, z]), at([x + 1, y + 1, z]), at([x, y + 1, z])]); hoverLoop.show(true);
   } else hoverLoop.show(false);
+}
+function drawGhost(cell, f) {
+  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${compass}|${pick.color}` : "";
+  if (key !== ghostKey) {
+    ghostKey = key;
+    const z = cell && pick.kind === "pad" ? 0 : cell && cell[2];
+    ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
+  }
+  ghost.group.visible = !!cell;
+  if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); }
 }
 // Shots in flight: a chartreuse segment SHOT_LENGTH cells long running from the figure to the block.
 function drawShots(f) {
@@ -710,9 +723,11 @@ const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer:
 let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
 let shots = [], shotQueueEnd = 0; const shotLines = [];
-const picker = createPicker(ui.picker, ui.drawer, pick, { onChange: (what) => { if (what === "drawer") placePanels(); } });
+const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
+// The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
+const ghost = view.station(); let ghostKey = "";
 // The figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN. It starts at the ship,
 // takes one load from the ship's cargo or the structure's pool, welds a frame within range and
 // returns; the weld is committed to the server when the work is done. Positions in grid cells.
@@ -753,9 +768,9 @@ function stepFigure(s, f, dt) {
   }
 }
 function setEditing(on) {
-  editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on;
+  editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
   for (const b of [ui.roof, ui.del, ui.undo]) b.hidden = !on;
-  if (!on) { setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; picker.setDrawer(false); }
+  if (!on) { setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; picker.setDrawer(false); ghost.group.visible = false; }
   placePanels();
 }
 function setTool(tool) { pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); canvas.style.cursor = tool === "delete" ? "not-allowed" : ""; }
@@ -836,6 +851,7 @@ function editPointerDown(e, del = pick.tool === "delete") {
   const entry = { placed: [], removed: [] };
   const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
   act(c);
+  if (!del && entry.placed.length) picker.remember();
   drag = { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry, del };
   remember(entry);
   return true;
@@ -909,18 +925,36 @@ function viewName() {
 function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(7), hub = structure("hub");
   const lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${hub ? hub.pool : 0} ORE`, `${pad("VIEW")}: ${viewName()}`];
-  for (const p of sector.planets.filter((p) => p.explored)) {
-    const l = layoutOf(p);
-    lines.push("", `${pad("BODY")}: ${p.name}`, `${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`);
-  }
+  if (gamepad.pad.connected) lines.push(`${pad("CONTROLLER")}: ${gamepad.pad.id}${gamepad.pad.active ? "" : "  IDLE"}`);
   const fs = focus.kind === "structure" ? structure(focus.id) : null;
   if (fs) {
     const frames = fs.pieces.filter((q) => !q.welded).length;
     lines.push("", `${pad("STRUCT")}: ${fs.name}`, `${pad("POOL")}: ${fs.pool} ORE`, `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
-    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" ? "" : " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
+    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || pick.kind === "pad" ? "" : " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
+  }
+  // The bodies: at the system level every one, nearest the ship first, as a compact block with its
+  // distance (name and distance only on a narrow screen); at every other level the nearest body in full.
+  const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
+  const dist = (p) => { if (!from) return null; const { pos } = planetAt(p, state.t); return Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius); };
+  const bodies = sector.planets.map((p) => ({ p, d: dist(p) })).sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
+  const distLine = (d) => `${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`;
+  if (focus.kind === "system") {
+    const narrow = innerWidth < 480;
+    for (const { p, d } of bodies) {
+      lines.push("", `${pad("BODY")}: ${p.name}`);
+      if (p.explored && !narrow) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`); }
+      lines.push(distLine(d));
+    }
+  } else if (bodies.length) {
+    const { p, d } = bodies[0];
+    lines.push("", `${pad("BODY")}: ${p.name}`);
+    if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`); }
+    lines.push(distLine(d));
   }
   if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
   ui.catalog.textContent = lines.join("\n");
+  // The catalog stops above the ship block rather than running under it on a short screen.
+  ui.catalog.style.maxHeight = `${Math.max(160, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8)}px`;
   if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null, null); return; }
   const s = [];
   if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
@@ -1101,7 +1135,7 @@ function buildViewMenu() {
 function navigateTo(hit) {
   if (hit.kind === "structure") return;
   order(hit);
-  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; }
+  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; }
   toast(`NAVIGATING TO ${destinationName(hit)}`);
 }
 
@@ -1114,6 +1148,7 @@ function groundPoint(px, py) { return view.pickPlane(px, py, 0); }
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
+  gamepad.release();
   // A right-click deletes the piece under the pointer with any tool (plan 21).
   if (e.button === 2) { if (editing && state) deleteAtPoint(e.clientX, e.clientY); return; }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
@@ -1246,7 +1281,7 @@ addEventListener("pointerdown", (e) => {
 
 function setPilot(on) {
   pilotOn = on; ui.pilot.classList.toggle("on", on);
-  keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null;
+  keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null;
   if (on) { selected = true; if (!cockpit) setCockpit(true); } else setCockpit(false);
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
 }
@@ -1266,9 +1301,9 @@ addEventListener("keydown", (e) => {
   const c = e.code, k = KEYMAP[c];
   if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
-  if (c === "Escape") { if (menuOpen) setMenu(null); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) setEditing(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
+  if (c === "Escape") escapeAct();
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
-  if (c === "KeyF") toggleDamping();
+  if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
   if (c === "KeyT") toggleTilt();
@@ -1276,7 +1311,9 @@ addEventListener("keydown", (e) => {
   if (c === "KeyV" && !ui.edit.hidden) setEditing(!editing);
   if (c === "KeyM") toggleMode();
   if (editing) {
-    if (c === "KeyR") ui.roof.click();
+    if (c === "KeyO") ui.roof.click();
+    if (c === "KeyR") picker.rotate(1);
+    if (c === "BracketLeft" || c === "BracketRight") picker.stepProfile(c === "BracketRight" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
     if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
   }
@@ -1285,20 +1322,57 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
+// Escape, and the controller's B: close what is open, else step out one layer.
+function escapeAct() { if (menuOpen) setMenu(null); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) setEditing(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
 function sendStick() {
   if (!pilotOn) return;
   if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
+  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop });
   else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
+
+// ---- game controllers (plan 38): detection and the flight and drive mapping ----
+// Left stick turns and thrusts, the right trigger thrusts, the left brakes, the bumpers step the
+// zoom path, A is the large contextual button, B is Escape, Y, Select and Start open the View, Go
+// and More menus. The first deflection takes the stick as a key would; a touch on the view hands
+// the input back to touch (`release`). The rest of plan 38's mapping is next.
+let padStick = null, lastPad = "";
+const gamepad = createGamepad({
+  onConnect(on, id) { toast(on ? `CONTROLLER: ${id}` : "CONTROLLER DISCONNECTED"); if (!on && padStick) { padStick = null; sendStick(); } },
+  onPress(i) {
+    if (!state) return;
+    if (i === BTN.A) { if (menuOpen) setMenu(null); else enter(); }
+    else if (i === BTN.B) escapeAct();
+    else if (i === BTN.RB) zoomIn(view.width / 2, view.height / 2);
+    else if (i === BTN.LB) zoomOut();
+    else if (i === BTN.Y) setMenu("view");
+    else if (i === BTN.SELECT) setMenu("go");
+    else if (i === BTN.START) setMenu("more");
+  },
+});
+function pollGamepad() {
+  const pad = gamepad.poll();
+  if (!pad.connected || !state) return;
+  const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust } : null;
+  const key = stick ? `${stick.turn.toFixed(2)}|${stick.thrust.toFixed(2)}` : "";
+  const now = performance.now();
+  if (key === lastPad || (stick && padStick && now - lastStickSend < STICK_SEND_MS)) return;
+  lastPad = key; lastStickSend = now;
+  if (stick && !pilotOn && !editing) setPilot(true);
+  padStick = pilotOn ? stick : null;
+  sendStick();
+}
 
 // The panels stack above the bar and the camera control: the picker row, the large button, then
 // the telemetry and the toast; the menus sit above the bar.
 function placePanels() {
   const camPx = innerWidth < 600 ? CAM_PX_PHONE : CAM_PX;
   const h = ui.bar.offsetHeight, base = Math.max(h, camPx + 16);
-  ui.picker.style.bottom = `${base}px`;
-  const ph = ui.picker.hidden ? 0 : ui.picker.offsetHeight;
+  ui.pickctl.style.bottom = `${base}px`;
+  const ch = ui.pickctl.hidden ? 0 : ui.pickctl.offsetHeight;
+  ui.picker.style.bottom = `${base + ch}px`;
+  const ph = (ui.picker.hidden ? 0 : ui.picker.offsetHeight) + ch;
   ui.drawer.style.bottom = `${base + ph + 4}px`;
   ui.enter.style.bottom = `${base + ph + 8}px`;
   const eh = ui.enter.hidden ? 0 : ui.enter.offsetHeight + 8;
@@ -1351,6 +1425,8 @@ window.__dbg = (what, arg) => {
   if (what === "edit") { setEditing(!!arg); return editing; }
   if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
+  if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, drawer: ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
+  if (what === "gamepad") return { connected: gamepad.pad.connected, id: gamepad.pad.id, active: gamepad.pad.active, turn: gamepad.pad.turn, thrust: gamepad.pad.thrust, line: [...ui.catalog.textContent.split("\n")].find((l) => l.includes("CONTROLLER")) || null };
   if (what === "cellAt") { const s = structure(focus.id); if (!s) return null; const f = structureFrame(s); return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
   if (what === "morphing") return view.rig.morphing;
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { ortho: !!c.isOrthographicCamera, fov: c.fov, dist: view.rig.distance(), morphing: view.rig.morphing, animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
@@ -1367,7 +1443,7 @@ window.__dbg = (what, arg) => {
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / wpp, hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => [id, R / wpp]) }; }
   if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
-  if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, welded: q.welded })) : null; }
+  if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
   if (what === "order") { order(arg); return recentGo; }
   if (what === "figureAt") { const me = myShip(); if (!me || !me.figure) return null; const f = surfaceFrame(planet(me.surface)); return view.project(f.ox + cell(me.figure.x) * f.k, f.oy + cell(me.figure.y) * f.k, 0); }

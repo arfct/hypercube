@@ -63,6 +63,8 @@ const padFlag = view.flag(); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 
 const compass = ["N", "E", "S", "W"].map(() => view.label(C.DIM));
 const COMPASS_AT = [[N / 2, -0.8], [N + 0.8, N / 2], [N / 2, N + 1.2], [-0.8, N / 2]];
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
+// The ghost: the picked piece drawn as a dashed frame in the cell a tap would fill, so the profile and the low side show before the tap.
+const ghost = view.station(); let ghostKey = "";
 
 function pose() {
   const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
@@ -119,6 +121,7 @@ function rebuild() {
 function drawHover() {
   const h = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
   sub.show(!!h && !h.hit && !!h.cell); if (h && !h.hit && h.cell) sub.place(h.cell[0], h.cell[1], h.cell[2]);
+  drawGhost(h && !h.del && h.cell ? h.cell : null);
   if (!h) { hoverLoop.show(false); hoverBox.show(false); return; }
   if (h.del) { hoverLoop.show(false); hoverBox.show(!!h.hit); if (h.hit) hoverBox.place(h.hit[0], h.hit[1], h.hit[2], 1); return; }
   hoverBox.show(false);
@@ -128,6 +131,13 @@ function drawHover() {
     hoverLoop.set([[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const q = base.slice(); q[b] += u; q[c] += v; return q; })); hoverLoop.show(true);
   } else if (h.cell) { const [x, y, z] = h.cell; hoverLoop.set([[x, y, z], [x + 1, y, z], [x + 1, y + 1, z], [x, y + 1, z]]); hoverLoop.show(true); }
   else hoverLoop.show(false);
+}
+function drawGhost(cell) {
+  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${pick.view}|${pick.color}` : "";
+  if (key === ghostKey) return;
+  ghostKey = key;
+  const z = cell && pick.kind === "pad" ? 0 : cell && cell[2];
+  ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
 }
 // Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
 function stepShots(now) {
@@ -255,6 +265,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (!cell) return;
   remember();
   (del ? deleteAt : placeAt)(cell);
+  if (!del) picker.remember();
   drag = { start: cell, base: state.pieces.slice(), last: cell.join(","), del };
   canvas.setPointerCapture(e.pointerId);
   save();
@@ -291,7 +302,7 @@ createCameraControl(document.getElementById("cam"), {
   dragEnd() { if (!dragView) return; const { az, el } = dragView; dragView = null; pick.view = nearestCompass(az); pick.el = snapElevation(el, ELEVATIONS); picker.refresh(); setCamera(); },
 });
 
-const picker = createPicker(document.getElementById("picker"), document.getElementById("drawer"), pick, { onChange: (what) => { if (what === "drawer") placePanels(); } });
+const picker = createPicker(document.getElementById("picker"), document.getElementById("drawer"), pick, { controls: document.getElementById("pickctl"), onChange: (what) => { if (what === "drawer") placePanels(); } });
 document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.currentTarget.classList.toggle("on", roofOff); dirty = true; });
 undoButton.addEventListener("click", undo);
 document.getElementById("btnMetal").addEventListener("click", () => { remember(); state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
@@ -314,7 +325,10 @@ addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;
   if (c === "Escape") { if (menuOpen) setMenu(false); else picker.setDrawer(false); }
-  if (c === "KeyR") document.getElementById("btnRoof").click();
+  if (c === "KeyO") document.getElementById("btnRoof").click();
+  if (c === "KeyR") picker.rotate(1);
+  if (c === "KeyF") picker.flip();
+  if (c === "BracketLeft" || c === "BracketRight") picker.stepProfile(c === "BracketRight" ? 1 : -1);
   if (c === "KeyZ") undo();
   if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
@@ -324,9 +338,9 @@ addEventListener("keydown", (e) => {
 });
 labelShortcuts();
 function placePanels() {
-  const bar = document.getElementById("bar"), pickerEl = document.getElementById("picker"), drawer = document.getElementById("drawer");
+  const bar = document.getElementById("bar"), pickerEl = document.getElementById("picker"), drawer = document.getElementById("drawer"), ctl = document.getElementById("pickctl");
   const base = Math.max(bar.offsetHeight, (innerWidth < 600 ? 72 : 88) + 16);
-  pickerEl.style.bottom = `${base}px`; drawer.style.bottom = `${base + pickerEl.offsetHeight + 4}px`; menu.style.bottom = `${bar.offsetHeight + 4}px`;
+  ctl.style.bottom = `${base}px`; pickerEl.style.bottom = `${base + ctl.offsetHeight}px`; drawer.style.bottom = `${base + ctl.offsetHeight + pickerEl.offsetHeight + 4}px`; menu.style.bottom = `${bar.offsetHeight + 4}px`;
 }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); setCamera({ animate: false }); });
@@ -338,6 +352,7 @@ requestAnimationFrame(draw);
 window.__dbg = (x, y, z = pick.layer) => view.project(x + 0.5, y + 0.5, z);
 window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view, pickEl: pick.el }; };
 window.__menu = (on) => { setMenu(!!on); return menuOpen; };
-window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
+window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, profile: p.profile, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
 window.__pick = (p) => { Object.assign(pick, p); picker.refresh(); return { ...pick }; };
+window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if (what === "profile") picker.stepProfile(n); if (what === "drawer") picker.setDrawer(!!n); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, drawer: document.getElementById("drawer").hidden ? 0 : document.querySelectorAll("#drawer .pk").length, controls: [...document.querySelectorAll("#pickctl button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; };
 window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
