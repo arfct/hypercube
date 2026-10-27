@@ -598,8 +598,12 @@ function drawSurface(o, p) {
 }
 // Structure view: the grid outline, and with the Edit tool on, the picked layer's outline, the
 // subcell lattice under the pointer and the figure's trip.
+let editOverlay = null;
 function drawStructureView(s, dt) {
   const f = structureFrame(s);
+  // At a space structure the edit furniture and the figure join the orbiter pass, so the hub's block does not hide them.
+  const inSpace = s.plane === "space";
+  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad]) view.overlay(h, inSpace); }
   gridOutline.show(true); gridOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, 0, (N / 2) * f.step);
   layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, pick.layer * f.step, (N / 2) * f.step);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
