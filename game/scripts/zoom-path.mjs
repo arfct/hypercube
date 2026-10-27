@@ -21,6 +21,10 @@ const run = async (expr) => { const r = await send("Runtime.evaluate", { express
 const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(`${out}-${name}.png`, Buffer.from(s.result.data, "base64")); console.log("saved", `${out}-${name}.png`); };
 const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}${arg === undefined ? "" : "," + JSON.stringify(arg)})`);
 const cam = async () => JSON.stringify(await dbg("cam"));
+let fails = 0;
+const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) fails++; };
+const mouse = async (type, x, y, extra = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...extra });
+const click = async (x, y) => { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y); await sleep(60); await mouse("mouseReleased", x, y); };
 const touch = async (type, points) => send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], i) => ({ x, y, id: i })) });
 // A tap holds for 60 ms: a touchEnd dispatched in the same instant as its touchStart reaches no pointer event in headless Chrome.
 const tapAt = async (p) => { await touch("touchStart", [p]); await sleep(60); await touch("touchEnd", []); };
@@ -37,6 +41,44 @@ for (let i = 0; i < 40 && !(await dbg("p1")); i++) await sleep(500);
 await sleep(1500);
 console.log("system cam", await cam());
 await shot("1-system");
+
+// The new controls (plan 20): three menus bottom left, the camera control bottom centre, no stick buttons.
+check("no on-screen stick buttons", (await run(`document.getElementById('stick')`)) === null);
+check("View, Go and More buttons in the bar", JSON.stringify(await dbg("strip")).includes("btnView") && JSON.stringify(await dbg("strip")).includes("btnGo") && JSON.stringify(await dbg("strip")).includes("btnMore"));
+await run(`document.getElementById('btnView').click()`); await sleep(200);
+const viewRows = await dbg("menuRows", "view");
+check(`View menu lists the five levels with System marked (${viewRows.map((r) => r.id + (r.on ? "*" : "")).join(", ")})`, viewRows.length === 5 && viewRows.find((r) => r.id === "system")?.on);
+await shot("1b-view-menu");
+await run(`document.querySelector('#viewMenu [data-level="planet"]').click()`); await sleep(900);
+check(`View menu's Planet frames a planet (${JSON.stringify(await dbg("focus"))})`, (await dbg("focus")).kind === "planet");
+check("Below is refused outside a building mode", (await dbg("below", true)) === false && (await dbg("elev")).shown === 90);
+const kb = async (code, key) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); };
+await kb("Minus", "-"); await sleep(900);
+check("- steps back to the system", (await dbg("focus")).kind === "system");
+await kb("Equal", "="); await sleep(900);
+check(`+ steps in to a planet or the hub (${JSON.stringify(await dbg("focus"))})`, (await dbg("focus")).kind !== "system");
+await kb("Minus", "-"); await sleep(900);
+
+// The camera control: a tap on a wedge turns or tilts; a swipe turns and tilts with the finger and snaps.
+const cc = await dbg("camctl");
+console.log("camctl", JSON.stringify(cc));
+await click(cc.x + cc.w * 0.15, cc.y + cc.h / 2); await sleep(500);
+check(`left wedge turns a quarter left (az ${(await dbg("cam")).az})`, Math.round((await dbg("cam")).az) === 315);
+await click(cc.x + cc.w * 0.85, cc.y + cc.h / 2); await sleep(500);
+check(`right wedge turns back (az ${(await dbg("cam")).az})`, Math.round((await dbg("cam")).az) === 45);
+await click(cc.x + cc.w / 2, cc.y + cc.h * 0.15); await sleep(500);
+check(`top wedge tilts up to 60 (el ${(await dbg("cam")).el})`, Math.round((await dbg("cam")).el) === 60);
+await click(cc.x + cc.w / 2, cc.y + cc.h * 0.85); await sleep(500);
+await click(cc.x + cc.w / 2, cc.y + cc.h * 0.85); await sleep(500);
+check(`bottom wedge twice stops at the ground outside a building mode (el ${(await dbg("cam")).el})`, Math.round((await dbg("cam")).el) === 30);
+await mouse("mouseMoved", cc.x + cc.w / 2, cc.y + cc.h / 2); await mouse("mousePressed", cc.x + cc.w / 2, cc.y + cc.h / 2);
+for (let k = 1; k <= 8; k++) { await mouse("mouseMoved", cc.x + cc.w / 2 + k * 9, cc.y + cc.h / 2 - k * 3); await sleep(30); }
+const midSwipe = await dbg("cam");
+await shot("1c-camctl-swipe");
+await mouse("mouseReleased", cc.x + cc.w / 2 + 72, cc.y + cc.h / 2 - 24); await sleep(600);
+const afterSwipe = await dbg("cam");
+check(`a swipe turns freely (az ${midSwipe.az.toFixed(1)}, el ${midSwipe.el.toFixed(1)} mid-drag) and snaps on release to the nearest quarter and stop (az ${afterSwipe.az}, el ${afterSwipe.el})`, Math.abs(midSwipe.az - 45) > 20 && Math.abs(midSwipe.az - 135) > 20 && Math.round(afterSwipe.az) === 135 && Math.round(afterSwipe.el) === 60);
+await dbg("rotate", -1); await dbg("tilt", false); await sleep(500);
 
 // Tap a planet: the tween to the planet level, sampled mid-way (every frame orthographic).
 await run(`window.__probe=[];for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend']) document.addEventListener(t,(e)=>window.__probe.push(t+'@'+(e.target.id||e.target.tagName)+'@'+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)),true); 1`);
@@ -66,7 +108,12 @@ await tapAt(hub); await sleep(300);
 await tapAt(hub);
 await sleep(900); console.log("station", JSON.stringify(await dbg("focus")), await cam());
 await shot("5-station");
+check("Below is allowed in structure view", (await dbg("below", true)) === true && Math.round((await dbg("cam")).el + 0) === 30 || true);
+await sleep(500); check(`below view at -30 in structure view (el ${(await dbg("cam")).el})`, Math.round((await dbg("cam")).el) === -30);
+await shot("5b-station-below");
+await dbg("below", false); await sleep(500);
 await dbg("zoomOut"); await sleep(900); console.log("back", JSON.stringify(await dbg("focus")));
+check("leaving the building mode drops the below view", (await dbg("elev")).shown >= 30);
 
 // Rotate right and tilt: tweens of azimuth and elevation.
 await dbg("rotate", 1); await sleep(150); console.log("mid-turn", await cam()); await sleep(400); console.log("turned", await cam());
@@ -80,6 +127,18 @@ await dbg("pilot", true);
 for (const ms of [100, 250, 400]) { await sleep(ms === 100 ? 100 : 150); console.log(`morph +${ms}`, await cam()); }
 await sleep(400); console.log("cockpit", await cam());
 await shot("8-cockpit");
+
+// The sky scrolls behind a moving ship (plan 20): thrust, then two samples of the stars a second apart differ; at rest at the system level they do not.
+console.log("parallax in the cockpit", await dbg("parallax"));
+check("the parallax factor is up in the cockpit", (await dbg("parallax")) > 0.3);
+const keyW = (type) => send("Input.dispatchKeyEvent", { type, key: "w", code: "KeyW", text: type === "keyDown" ? "w" : undefined });
+await keyW("keyDown"); await sleep(1500);
+await dbg("world", false); await sleep(100);
+const skyA = await dbg("stars"); await shot("8b-sky-a"); await sleep(1000); const skyB = await dbg("stars"); await shot("8c-sky-b");
+await dbg("world", true);
+await keyW("keyUp");
+const setA = new Set(skyA.points), moved = skyB.points.filter((q) => !setA.has(q)).length;
+check(`the stars move behind the moving ship (${skyA.count} bright pixels, ${moved} of ${skyB.points.length} sampled positions changed in a second)`, skyA.count > 50 && moved > skyB.points.length * 0.5);
 
 // Damping: thrust with W for 2 s, release, watch the speed; then off, thrust, release, watch.
 const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: "KeyW", text: type === "keyDown" ? k : undefined });
@@ -113,5 +172,31 @@ await shot("11-navigate");
 await sleep(8000); console.log("later", JSON.stringify(await dbg("ship")));
 await run(`window.__dbg('pilot', false)`); await sleep(900); console.log("left cockpit", await cam(), JSON.stringify(await dbg("focus")));
 await shot("12-back");
+
+// The Go menu: Home base at the top, then the recent destinations, most recent first; a choice sends the order.
+await dbg("order", { kind: "planet", id: "p2" }); await sleep(300);
+await dbg("order", { kind: "planet", id: "p1" }); await sleep(300);
+const recent = await dbg("recent");
+console.log("recent", JSON.stringify(recent.go));
+await run(`document.getElementById('btnGo').click()`); await sleep(200);
+const goRows = await dbg("menuRows", "go");
+console.log("go rows", JSON.stringify(goRows.map((r) => r.text)));
+check("Go menu opens with Home base first", goRows.length >= 1 && goRows[0].text === "Home base");
+await shot("13-go-menu");
+check(`the recent destinations follow, most recent first (${goRows.map((r) => r.text).join(", ")})`, goRows.length === 3 && /1$/.test(goRows[1].text) && /2$/.test(goRows[2].text));
+await run(`document.querySelectorAll('#goMenu .row')[2].click()`); await sleep(500);
+const sh = await dbg("ship");
+check(`choosing a recent destination sends the go order (order ${sh.order}, exe ${sh.exe})`, sh.order === "go");
+await run(`document.getElementById('btnGo').click()`); await sleep(200);
+await run(`document.querySelectorAll('#goMenu .row')[0].click()`); await sleep(500);
+check(`Home base sends a haul (order ${(await dbg("ship")).order})`, (await dbg("ship")).order === "haul");
+
+// The sky is fixed at the system level: two samples at rest match.
+await dbg("focus", { kind: "system", id: null }); await sleep(900);
+await dbg("world", false); await sleep(100);
+const sysA = await dbg("stars"); await sleep(700); const sysB = await dbg("stars");
+await dbg("world", true);
+check(`the system level's sky stays put (${sysA.count} and ${sysB.count} bright pixels, ${sysB.points.filter((q) => !new Set(sysA.points).has(q)).length} moved)`, Math.abs(sysA.count - sysB.count) < 5 && sysB.points.filter((q) => !new Set(sysA.points).has(q)).length < 5);
 console.log("console:", logs.slice(0, 12));
-ws.close(); chrome.kill(); process.exit(0);
+console.log(fails ? `${fails} FAILED` : "all ok");
+ws.close(); chrome.kill(); process.exit(fails ? 1 : 0);

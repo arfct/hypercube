@@ -125,7 +125,7 @@ export function takeFromHold(ship: Ship, n = 1): void {
 // What blocks a ship on a surface: structures' pieces always; rock when driving (plan 16).
 export function blockedAt(state: WorldState, planet: Planet, mode: SurfaceMode): (x: number, y: number) => boolean {
   const layout = layoutOf(state, planet), cells = new Set<number>();
-  for (const s of state.structures) if (s.plane === "surface" && s.planet === planet.id) for (const q of s.pieces) cells.add((s.y + q.y) * layout.side + s.x + q.x);
+  for (const s of state.structures) if (s.plane === "surface" && s.planet === planet.id) for (const q of s.pieces) if (q.kind !== "pad") cells.add((s.y + q.y) * layout.side + s.x + q.x);
   return (x, y) => (mode === "drive" && layout.rockAt(x, y)) || cells.has(y * layout.side + x);
 }
 

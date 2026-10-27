@@ -111,7 +111,8 @@ export function blockedAt(state, planet, mode) {
     for (const s of state.structures)
         if (s.plane === "surface" && s.planet === planet.id)
             for (const q of s.pieces)
-                cells.add((s.y + q.y) * layout.side + s.x + q.x);
+                if (q.kind !== "pad")
+                    cells.add((s.y + q.y) * layout.side + s.x + q.x);
     return (x, y) => (mode === "drive" && layout.rockAt(x, y)) || cells.has(y * layout.side + x);
 }
 export function log(state, line) {

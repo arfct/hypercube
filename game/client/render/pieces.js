@@ -101,6 +101,7 @@ const cache = new Map();
 export function pieceData(kind, dir, profile) {
   const key = `${kind}|${dir}|${profile}`;
   if (cache.has(key)) return cache.get(key);
+  if (kind === "pad") { const d = padData(); cache.set(key, d); return d; }
   const tris = [[], [], []], lines = [], contours = [], edges = new Map();
   for (const f of solid(topSurface(kind, dir, profile))) {
     let n = newell(f.pts); if (!n) continue;
@@ -128,6 +129,16 @@ export function pieceData(kind, dir, profile) {
   const data = { tris: tris.map((t) => new Float32Array(t)), lines: new Float32Array(lines), contours: new Float32Array(contours) };
   cache.set(key, data);
   return data;
+}
+
+// A landing pad (plan 23): a flat piece, the cell's outline with a cross, lines only, lifted a
+// little off the foundation so it reads over a grid line.
+const PAD_LIFT = 0.02;
+function padData() {
+  const z = PAD_LIFT, c = [[0, 0], [1, 0], [1, 1], [0, 1]], lines = [];
+  for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; lines.push(a[0], a[1], z, b[0], b[1], z); }
+  lines.push(0, 0, z, 1, 1, z, 1, 0, z, 0, 1, z);
+  return { tris: [new Float32Array(), new Float32Array(), new Float32Array()], lines: new Float32Array(lines), contours: new Float32Array() };
 }
 
 // Lays a list of pieces into merged arrays. A piece is {kind, dir, profile, x, y, z, w, d, h,

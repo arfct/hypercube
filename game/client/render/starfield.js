@@ -5,9 +5,13 @@
 // grid on it, and the cells near the ray are hashed (face, cell, octave, world seed) for a star:
 // whether one is there, where in the cell, and its brightness bin (Eigengrau4 at alpha 0.9 and
 // 0.5, Eigengrau3 solid). The star is shaded by its pixel distance from the ray with a half-pixel
-// smoothstep, so it is a crisp one to two pixel dot at any zoom. A pan moves nothing; a turn, a
-// tilt or the pilot morph turns the sky 1:1 with the camera; a zoom changes the lens, which
-// magnifies the sky about the screen centre.
+// smoothstep, so it is a crisp one to two pixel dot at any zoom. A turn, a tilt or the pilot
+// morph turns the sky 1:1 with the camera; a zoom changes the lens, which magnifies the sky about
+// the screen centre. A pan turns the sky by the camera centre's movement times a parallax factor
+// (0 at the system level, where the stars are fixed; rising with the zoom to the cockpit, where
+// the stars stream past a ship at cruise): the sky is rotated about the world's horizontal axes by
+// parallax times the angle a point on the centre plane would move through on screen, so following
+// a moving ship scrolls the stars behind it at that fraction of the ground's rate.
 //
 // Density holds across zoom by octaves: K grids of N0, 2 N0, 4 N0, ... cells per face edge, each
 // with its own salt, every star fixed in direction. An octave's weight follows its mean star
@@ -109,7 +113,8 @@ export function makeStarfield(seed) {
   const scene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material); quad.frustumCulled = false; scene.add(quad);
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  let systemHalfH = 1, opacity = 1;
+  let systemHalfH = 1, opacity = 1, parallax = 0;
+  const _pan = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _cam = new THREE.Matrix3(), _panT = new THREE.Matrix3();
   const synthetic = (halfH) => 2 * Math.atan(halfH / ((SKY_DOLLY * systemHalfH) / TAN_HALF_FOV));
   function lens(camera, morph) {
     if (morph) {
@@ -124,12 +129,24 @@ export function makeStarfield(seed) {
     // The system level's frame half-height, which fixes D; the sky's opacity, 1 down to 0 at the face level.
     frame(halfH) { systemHalfH = halfH; },
     fade(o) { opacity = o; },
+    // The parallax factor for the pan: 0 leaves the stars fixed, 1 moves them with the ground.
+    pan(p) { parallax = p; },
+    get parallax() { return parallax; },
     // Draws the sky: call after the clear and before the world's render, with autoClear off.
-    render(renderer, camera, morph, width, height) {
+    // shown is the camera pose on screen: its centre (game coordinates) and frame half-height.
+    render(renderer, camera, morph, width, height, shown) {
       if (opacity <= 0) return;
       camera.updateMatrixWorld();
-      uniforms.basis.value.setFromMatrix4(camera.matrixWorld);
+      _cam.setFromMatrix4(camera.matrixWorld);
       const fov = (uniforms.fov.value = lens(camera, morph));
+      if (parallax > 0 && shown) {
+        // Angle per world unit on the centre plane, times the parallax: the sky turns about world y
+        // for x movement and about world x for y movement (Three space, where y is the game's -y).
+        const rate = (parallax * fov) / (2 * shown.halfH), cx = shown.centre.x, cy = -shown.centre.y;
+        _pan.makeRotationY(-cx * rate); _rx.makeRotationX(cy * rate); _pan.premultiply(_rx);
+        _panT.setFromMatrix4(_pan).transpose();
+        uniforms.basis.value.multiplyMatrices(_panT, _cam);
+      } else uniforms.basis.value.copy(_cam);
       const dpr = renderer.getPixelRatio();
       uniforms.resolution.value.set(width * dpr, height * dpr); uniforms.dpr.value = dpr; uniforms.opacity.value = opacity;
       for (let k = 0; k < OCTAVES; k++) {
