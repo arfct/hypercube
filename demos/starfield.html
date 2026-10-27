@@ -345,12 +345,22 @@ function frame(now) {
   });
   const sp = P(ship.p);
   if (sp) {
-    const r = Math.max(4, 0.006 / sp[2] * H / (2 * Math.tan(pose.fov / 2)));
-    const hd = Math.atan2(ship.v[1], ship.v[0]); const fwd = P(add(ship.p, [Math.cos(hd) * 0.02, Math.sin(hd) * 0.02, 0]));
-    const ang = fwd ? Math.atan2(fwd[1] - sp[1], fwd[0] - sp[0]) : -Math.PI / 2;
-    ctx.strokeStyle = "#C6FF00"; ctx.beginPath();
-    for (let i = 0; i < 3; i++) { const a = ang + i * 2 * Math.PI / 3, rr = i === 0 ? r * 1.4 : r; ctx[i ? "lineTo" : "moveTo"](sp[0] + Math.cos(a) * rr, sp[1] + Math.sin(a) * rr); }
-    ctx.closePath(); ctx.stroke();
+    // A fighter outline in the ground plane, turned to the heading (kept from the last motion), with
+    // each point projected through the camera so the view's foreshortening applies; at least 12 px long.
+    if (Math.hypot(...ship.v) > 0.002) ship.hd = Math.atan2(ship.v[1], ship.v[0]);
+    const hd = ship.hd ?? 0, k = H / (2 * Math.tan(pose.fov / 2)) / sp[2];
+    const L = Math.max(0.015, 12 / k), c = Math.cos(hd), sn = Math.sin(hd);
+    const at = (x, y) => P([ship.p[0] + (x * c - y * sn) * L, ship.p[1] + (x * sn + y * c) * L, 0]);
+    const poly = (pts, fill) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => { const q = at(x, y); if (!q) return; ctx[i ? "lineTo" : "moveTo"](q[0], q[1]); });
+      ctx.closePath(); if (fill) { ctx.fillStyle = "#16161D"; ctx.fill(); } ctx.stroke();
+    };
+    ctx.strokeStyle = "#C6FF00";
+    poly([[0.5, 0], [0.2, 0.09], [-0.05, 0.12], [-0.02, 0.26], [-0.25, 0.5], [-0.42, 0.5], [-0.3, 0.18], [-0.5, 0.16], [-0.5, -0.16], [-0.3, -0.18], [-0.42, -0.5], [-0.25, -0.5], [-0.02, -0.26], [-0.05, -0.12], [0.2, -0.09]], true);
+    poly([[0.28, 0], [0.08, 0.05], [-0.04, 0.05], [-0.04, -0.05], [0.08, -0.05]], false);
+    ctx.strokeStyle = "rgba(198,255,0,0.5)";
+    poly([[-0.5, 0.1], [-0.58, 0.07], [-0.58, -0.07], [-0.5, -0.1]], false);
   }
   hud.textContent = [
     `  VIEW: ${state.level.toUpperCase()}${state.level === "planet" ? " " + planets[state.planet].name : ""}${state.from ? "  (MOVING)" : ""}`,
