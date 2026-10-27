@@ -8,7 +8,7 @@ Taken: this plan replaced the sky rule in [20-style-and-rendering.md](20-style-a
 
 - Stars are a seeded field: every star's direction, brightness and arrival are a hash of (face, cell, octave, world seed). The same world shows the same sky to every player, at every zoom, on every device.
 - Perceived density holds across zoom: the count of stars per screen area is the same at the system level and at a planet, so zooming in reveals stars that were below the threshold, not a thinner sky.
-- The stars' three brightness bins, the crisp one to two pixel dot, the fade at the surface, and the octave grids of plan 20 stand.
+- A star's luminance is exponential in its hash: equal counts per halving over seven halvings, from a tenth of Eigengrau4 to full, so most stars are faint and one in seven is above half; the dot grows a little with it. The crisp one to two pixel dot, the fade at the surface, and the octave grids of plan 20 stand.
 - The projection per level stands (plan 20): system three-quarter, planet overhead, following the ship the pilot elevation (perspective in the cockpit), surface overhead for driving and three-quarter for a base, with the sky hidden on a surface. The sky camera takes the rig's azimuth and elevation for its axis, so a tilt or a turn at any level carries it round the sun.
 - Stars are at infinity. Depth was tried as shells and rejected (below).
 - The following pose is pinned: a fixed point D out on the follow axis tracking the ship. The camera does not travel with the ship; the ship's motion turns it.
