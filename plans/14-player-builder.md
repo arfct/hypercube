@@ -26,6 +26,7 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 - The interior is where systems sit and damage lands; nobody walks it (plan 22, proposal 3, now by this plan).
 - A ship is a small factory: with ore in its cargo it lays frames and welds Tier 1 structures (section 03).
 - Cargo scoops ore by flying through it (section 05).
+- The figure's trips are two kinds in the game (plan 16): welding, from the ship to a frame and back with one load from the cargo or the structure's pool, an animation of the tab that holds the Edit tool that commits each weld to the server; and mining, from the ship to a deposit tapped within 24 cells and back with four ore at one per 2 s, stepped by the sim so every tab sees it. It is drawn as the 3 by 4 block figure of point 7 with a pink head, the palette having no red.
 
 ## The model
 

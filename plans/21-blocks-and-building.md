@@ -20,7 +20,7 @@
 1. Page question 04: an 8- or 12-cell ship grid.
 2. Shell versus solid pieces and the four thicknesses (hairline, ⅓, ½, solid) from the doc. Listed on the page, not drawn, and not given a game meaning.
 3. What a block costs to weld, by piece and by grid.
-4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench.
+4. Whether the Workshop editor is the same tool as building on the base (place frames in the world) or a separate mode with the ship on a bench. Building on a base is the Edit tool in structure view (plan 16): the same picker, strip tools and figure as the standalone builder, on a shared structure the server validates; the standalone page stays a local sandbox. Ship editing is the same tool one level further in, the ship level of the zoom path (plan 20), reachable from anywhere the ship is: the ship's own pieces at the small grid, 3 by 3 by 3 subcells per large cell, the pieces drawn from the ship's cargo, plus the base's pool when the ship is at a structure. Existing ships are edited the same way, not only built new.
 5. How a component is stored and shared: a file in the state, a URL on the server, both.
 6. Rotation and the quarter-turn view (page section 07, Projection): whether the editor needs it in v0.5.
 7. Which third-height blocks exist beyond the three named (floor, solar panel, ramp).
@@ -45,5 +45,6 @@
 
 - The editor: two people place, carve, color and weld pieces on one small-grid ship at once, roof popped, and the result is a component with a URL that a third person can lay as a frame.
 - A base: one person lays a module as frames from a component and another welds it.
+- A ship docked at the hub gains a piece from the hub's pool and the change shows in the second tab; the same ship in flight gains one from its cargo alone.
 - A written cost table replacing proposal 3.
 - FIG. 01 or a new figure showing a ⅓ floor, a centred solar panel, a ⅓ and a ⅔ ramp on the large grid beside a 27-cell small-grid cube, so the subgrid is visible, and the same three on the small grid.
