@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Starfield test</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --fill:#1C1C26; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --flag:#C6FF00; --dim:#8A8AA8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; left:env(safe-area-inset-left,0); top:env(safe-area-inset-top,0); padding:10px 12px; font-size:11px; line-height:1.45; letter-spacing:.04em; white-space:pre; text-transform:uppercase; pointer-events:none; }
+  #bar { position:fixed; left:0; right:0; bottom:0; padding:8px calc(10px + env(safe-area-inset-right,0)) calc(8px + env(safe-area-inset-bottom,0)) calc(10px + env(safe-area-inset-left,0)); display:flex; flex-wrap:wrap; gap:6px; align-items:center; background:linear-gradient(transparent, var(--bg) 40%); }
+  button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
+  button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
+  label { font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); display:inline-flex; align-items:center; gap:6px; }
+  input[type=range] { width:80px; accent-color:var(--flag); }
+  #help { position:fixed; right:env(safe-area-inset-right,0); top:env(safe-area-inset-top,0); padding:10px 12px; font-size:10px; line-height:1.5; letter-spacing:.04em; color:var(--dim); text-align:right; white-space:pre; pointer-events:none; text-transform:uppercase; }
+  @media (max-width: 599px) { #help { display:none } input[type=range] { width:56px } }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<canvas id="world"></canvas>
+<pre id="hud"></pre>
+<pre id="help">drag: pan   wheel or pinch: zoom
+tap a planet: zoom to it
+arrows / wasd: move the ship
+esc: back out</pre>
+<div id="bar">
+  <button id="bSystem" class="on">System</button>
+  <button id="bPlanet">Planet</button>
+  <button id="bFollow">Follow ship</button>
+  <label>shells <input id="shells" type="range" min="1" max="3" value="3"><span id="shellsV">3</span></label>
+  <label>D <input id="dist" type="range" min="2" max="12" value="5" step="0.5"><span id="distV">5</span></label>
+  <label>density <input id="dens" type="range" min="0" max="6" value="3" step="0.25"><span id="densV">3</span></label>
+  <label>follow tilt <input id="tilt" type="range" min="30" max="90" value="90" step="15"><span id="tiltV">90</span></label>
+</div>
+<script>
+// Plan 39's model, on its own: one sky camera (position, pointed at, lens) with a pose per level,
+// tweened between levels; stars on shells round the sun hashed by direction; the octaves as
+// magnitude bands with a limit from the lens. The world (sun, orbits, planets, ship) is drawn
+// through the same camera so the sky and the world can be checked against each other.
+const BG = [0x16, 0x16, 0x1D], E3 = [0x3C, 0x3C, 0x4F], E4 = [0xA7, 0xA7, 0xCA];
+const SHELL_R = [4, 10, 25];
+const SYSTEM_H = 1.15, PLANET_H = 0.05, FOLLOW_FOV = 40, FOLLOW_H = 0.12, AZ = 45, EL = 30;
+const TWEEN_MS = 1100;
+const sky = document.getElementById("sky"), world = document.getElementById("world"), ctx = world.getContext("2d");
+const gl = sky.getContext("webgl2", { antialias: false, alpha: false });
+const hud = document.getElementById("hud");
+const seed = (() => { const s = new URLSearchParams(location.search).get("seed") || "a"; let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; })();
+
+// ---- the system ----
+const planets = Array.from({ length: 5 }, (_, i) => ({ r: 0.22 + i * 0.19, a: (i * 2.4 + seed % 7) % (2 * Math.PI), w: 0.06 / Math.sqrt(0.22 + i * 0.19), size: 0.012 + 0.004 * ((i * 3 + seed) % 3), name: `P${i + 1}` }));
+const ship = { p: [0.5, 0.3, 0], v: [0, 0], thrust: [0, 0] };
+function planetPos(pl, t) { const a = pl.a + pl.w * t; return [pl.r * Math.cos(a), pl.r * Math.sin(a), 0]; }
+
+// ---- vectors ----
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(a[0], a[1], a[2]), norm = (a) => mul(a, 1 / (len(a) || 1));
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const lerp = (a, b, t) => a + (b - a) * t, lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const smooth = (t) => t * t * (3 - 2 * t);
+const rad = (d) => d * Math.PI / 180;
+
+// ---- the sky camera ----
+// A pose is a position, a point looked at, a lens (radians) and an up hint (north on the ground,
+// which keeps the overhead view's north up). The basis is right, up, back as columns.
+const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
+function viewAxis(az, el) { return [Math.cos(rad(el)) * Math.cos(rad(az)), Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el))]; }
+function fovFor(h, dist) { return 2 * Math.atan(h / dist); }
+function levelPose(now) {
+  if (state.level === "follow") {
+    const axis = viewAxis(AZ, state.tilt), pos = add(ship.p, mul(axis, FOLLOW_H));
+    return { pos, at: ship.p.slice(), fov: rad(FOLLOW_FOV), up: [0, 0, 1] };
+  }
+  const S = mul(viewAxis(AZ, EL), state.D);
+  const at = state.level === "planet" ? planetPos(planets[state.planet], now) : state.centre;
+  return { pos: S, at, fov: fovFor(state.h, len(sub(at, S))), up: [0, 0, 1] };
+}
+function mixPose(a, b, t) { return { pos: lerp3(a.pos, b.pos, t), at: lerp3(a.at, b.at, t), fov: Math.exp(lerp(Math.log(a.fov), Math.log(b.fov), t)), up: [0, 0, 1] }; }
+function basisOf(pose) {
+  const back = norm(sub(pose.pos, pose.at));
+  let right = cross(pose.up, back); if (len(right) < 1e-6) right = cross([0, 1, 0], back);
+  right = norm(right); const up = cross(back, right);
+  return { right, up, back };
+}
+let shown = null;
+function currentPose(now) {
+  const target = levelPose(now);
+  if (!state.from) return target;
+  const t = Math.min(1, (performance.now() - state.t0) / TWEEN_MS);
+  if (t >= 1) { state.from = null; return target; }
+  return mixPose(state.from, target, smooth(t));
+}
+function setLevel(level, planet) {
+  shown = shown || levelPose(simT);
+  state.from = { ...shown }; state.t0 = performance.now();
+  if (level === "system") { state.h = SYSTEM_H; state.centre = [0, 0, 0]; }
+  if (level === "planet") { state.h = PLANET_H; state.planet = planet ?? state.planet; }
+  state.level = level;
+  for (const [id, lv] of [["bSystem", "system"], ["bPlanet", "planet"], ["bFollow", "follow"]]) document.getElementById(id).classList.toggle("on", lv === level);
+}
+
+// ---- projection shared by the world and the sky ----
+function project(p, pose, B, W, H) {
+  const v = sub(p, pose.pos), x = dot(v, B.right), y = dot(v, B.up), depth = -dot(v, B.back);
+  if (depth <= 1e-6) return null;
+  const tanHalf = Math.tan(pose.fov / 2), aspect = W / H;
+  return [(x / depth / (tanHalf * aspect) * 0.5 + 0.5) * W, (1 - (y / depth / tanHalf * 0.5 + 0.5)) * H, depth];
+}
+
+// ---- the shader ----
+const vsrc = `#version 300 es
+in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
+const fsrc = `#version 300 es
+precision highp float; precision highp int;
+uniform vec3 camPos; uniform mat3 basis; uniform float fov; uniform vec2 resolution; uniform float dpr;
+uniform float shells[3]; uniform int nShells; uniform float mlim; uniform uint seed;
+out vec4 fragColor;
+const int OCT = 13; const float BASE = 48.0; const float FILL = 0.35; const float PI = 3.14159265;
+const vec3 BG = vec3(${BG.map((c) => (c / 255).toFixed(4)).join(",")}), E3 = vec3(${E3.map((c) => (c / 255).toFixed(4)).join(",")}), E4 = vec3(${E4.map((c) => (c / 255).toFixed(4)).join(",")});
+uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float unit(uint h) { return float(h >> 8u) / 16777216.0; }
+int faceOf(vec3 d, out vec2 uv) {
+  vec3 a = abs(d); int f;
+  if (a.x >= a.y && a.x >= a.z) { uv = d.zy / a.x; f = d.x > 0.0 ? 0 : 1; }
+  else if (a.y >= a.z) { uv = d.xz / a.y; f = d.y > 0.0 ? 2 : 3; }
+  else { uv = d.xy / a.z; f = d.z > 0.0 ? 4 : 5; }
+  uv = atan(uv) * (4.0 / PI);
+  return f;
+}
+vec3 dirOf(int f, vec2 uv) {
+  uv = tan(uv * (PI / 4.0));
+  if (f == 0) return vec3(1.0, uv.y, uv.x);
+  if (f == 1) return vec3(-1.0, uv.y, uv.x);
+  if (f == 2) return vec3(uv.x, 1.0, uv.y);
+  if (f == 3) return vec3(uv.x, -1.0, uv.y);
+  if (f == 4) return vec3(uv.x, uv.y, 1.0);
+  return vec3(uv.x, uv.y, -1.0);
+}
+void main() {
+  vec2 ndc = (gl_FragCoord.xy / resolution) * 2.0 - 1.0;
+  float tanHalf = tan(fov * 0.5), aspect = resolution.x / resolution.y;
+  vec3 ray = normalize(basis * vec3(ndc.x * tanHalf * aspect, ndc.y * tanHalf, -1.0));
+  vec3 col = BG;
+  for (int s = 0; s < 3; s++) {
+    if (s >= nShells) break;
+    float R = shells[s];
+    // The ray from the camera meets the shell where |camPos + t ray| = R; the hit's direction from the sun is hashed.
+    float b = dot(camPos, ray), c = dot(camPos, camPos) - R * R, disc = b * b - c;
+    if (disc < 0.0) continue;
+    float t = -b + sqrt(disc); if (t <= 0.0) continue;
+    vec3 q = normalize(camPos + t * ray);
+    vec2 uv; int f = faceOf(q, uv);
+    uint salt = pcg(seed ^ (uint(s) * 0x9E3779B9u) ^ (uint(f) * 0x85EBCA6Bu));
+    for (int k = 0; k < OCT; k++) {
+      float mk = 2.0 * float(k); if (mk >= mlim) break;
+      float n = BASE * exp2(float(k));
+      vec2 base = floor((uv + 1.0) * 0.5 * n - 0.5);
+      uint ksalt = pcg(salt ^ (uint(k) * 0xC2B2AE35u));
+      for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+        vec2 cc = base + vec2(float(i), float(j));
+        if (cc.x < 0.0 || cc.y < 0.0 || cc.x >= n || cc.y >= n) continue;
+        uint h = pcg(ksalt ^ pcg(uint(cc.x) * 73856093u ^ uint(cc.y) * 19349663u));
+        if (unit(h) > FILL) continue;
+        uint h2 = pcg(h), h3 = pcg(h2), h4 = pcg(h3), h5 = pcg(h4);
+        float m = mk + unit(h4) * 2.0;
+        float arrive = clamp(mlim - m, 0.0, 1.0); if (arrive <= 0.0) continue;
+        vec2 suv = ((cc + vec2(unit(h2), unit(h3))) / n) * 2.0 - 1.0;
+        vec3 sp = normalize(dirOf(f, suv)) * R - camPos;
+        float depth = -dot(sp, basis[2]); if (depth <= 0.0) continue;
+        vec2 sn = vec2(dot(sp, basis[0]) / depth / (tanHalf * aspect), dot(sp, basis[1]) / depth / tanHalf);
+        vec2 spx = (sn * 0.5 + 0.5) * resolution;
+        float dist = distance(spx, gl_FragCoord.xy);
+        float bsel = unit(h5); int bin = bsel < 0.15 ? 0 : bsel < 0.5 ? 1 : 2;
+        float r = (bin == 0 ? 1.0 : bin == 1 ? 0.75 : 0.5) * dpr;
+        float a = smoothstep(r + 0.5 * dpr, r - 0.5 * dpr, dist) * (bin == 0 ? 0.9 : bin == 1 ? 0.5 : 1.0) * arrive;
+        col = mix(col, bin == 2 ? E3 : E4, a);
+      }
+    }
+  }
+  fragColor = vec4(col, 1.0);
+}`;
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsrc)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsrc)); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = Object.fromEntries(["camPos", "basis", "fov", "resolution", "dpr", "shells", "nShells", "mlim", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+gl.uniform1fv(U.shells, new Float32Array(SHELL_R)); gl.uniform1ui(U.seed, seed);
+
+// ---- sizing ----
+let W = 0, H = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  for (const c of [sky, world]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  gl.viewport(0, 0, sky.width, sky.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", resize); resize();
+
+// ---- the limit magnitude ----
+// The system level's lens on this screen is lens0; a narrower lens raises the limit two magnitudes per halving.
+function limitFor(fov) { const lens0 = fovFor(SYSTEM_H, state.D); return state.m0 + 2 * Math.log2(lens0 / fov); }
+
+// ---- input ----
+const keys = new Set();
+addEventListener("keydown", (e) => { keys.add(e.code); if (e.code === "Escape") setLevel(state.level === "follow" ? "planet" : "system"); });
+addEventListener("keyup", (e) => keys.delete(e.code));
+let drag = null, pinch = null;
+world.addEventListener("pointerdown", (e) => { world.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; });
+world.addEventListener("pointermove", (e) => {
+  if (!drag || drag.id !== e.pointerId || pinch) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (Math.abs(dx) + Math.abs(dy) > 0) drag.moved = true;
+  if (state.level === "follow") { ship.thrust = [dx, -dy]; return; }
+  // A pan moves the centre across the camera's plane by the frame's units per pixel.
+  const pose = shown || levelPose(simT), B = basisOf(pose), upp = (2 * state.h) / H;
+  const move = add(mul(B.right, -dx * upp), mul(B.up, dy * upp));
+  if (state.level === "planet") { state.level = "system"; state.centre = planetPos(planets[state.planet], simT); document.getElementById("bPlanet").classList.remove("on"); document.getElementById("bSystem").classList.add("on"); }
+  state.centre = add(state.centre, move); state.centre[2] = 0;
+});
+world.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  if (!drag.moved) tapAt(e.clientX, e.clientY);
+  drag = null; ship.thrust = [0, 0];
+});
+world.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.002)); }, { passive: false });
+world.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) }; }, { passive: true });
+world.addEventListener("touchmove", (e) => { if (e.touches.length === 2 && pinch) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); zoomBy(pinch.d / d); pinch.d = d; } }, { passive: true });
+world.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = null; }, { passive: true });
+function zoomBy(f) {
+  if (state.level === "follow") return;
+  if (state.level === "planet") { state.level = "system"; state.centre = planetPos(planets[state.planet], simT); document.getElementById("bPlanet").classList.remove("on"); document.getElementById("bSystem").classList.add("on"); }
+  state.h = Math.min(3, Math.max(0.004, state.h * f));
+}
+function tapAt(x, y) {
+  const pose = shown || levelPose(simT), B = basisOf(pose);
+  let best = null;
+  planets.forEach((pl, i) => { const s = project(planetPos(pl, simT), pose, B, W, H); if (s && Math.hypot(s[0] - x, s[1] - y) < 28) best = i; });
+  const sp = project(ship.p, pose, B, W, H);
+  if (sp && Math.hypot(sp[0] - x, sp[1] - y) < 28) return setLevel("follow");
+  if (best !== null) setLevel("planet", best);
+}
+document.getElementById("bSystem").addEventListener("click", () => setLevel("system"));
+document.getElementById("bPlanet").addEventListener("click", () => setLevel("planet", state.planet));
+document.getElementById("bFollow").addEventListener("click", () => setLevel("follow"));
+for (const [id, key, fmt] of [["shells", "shells", (v) => v], ["dist", "D", (v) => v], ["dens", "m0", (v) => v], ["tilt", "tilt", (v) => v]]) {
+  const el = document.getElementById(id), out = document.getElementById(id + "V");
+  el.addEventListener("input", () => { state[key] = Number(el.value); out.textContent = el.value; });
+}
+
+// ---- the loop ----
+let simT = 0, last = performance.now(), fps = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.1); last = now; simT += dt; fps = fps * 0.9 + (1 / Math.max(dt, 1e-3)) * 0.1;
+  // The ship: keys or the drag give an acceleration in the ground plane; a little damping.
+  let ax = 0, ay = 0;
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) ax -= 1; if (keys.has("ArrowRight") || keys.has("KeyD")) ax += 1;
+  if (keys.has("ArrowUp") || keys.has("KeyW")) ay += 1; if (keys.has("ArrowDown") || keys.has("KeyS")) ay -= 1;
+  if (ship.thrust[0] || ship.thrust[1]) { const l = Math.hypot(...ship.thrust) || 1; ax += ship.thrust[0] / l; ay += ship.thrust[1] / l; }
+  if (ax || ay) {
+    // In the follow view the keys are screen axes, so turn them by the view azimuth.
+    const B = basisOf(shown || levelPose(simT));
+    const dir = add(mul([B.right[0], B.right[1], 0], ax), mul([B.up[0], B.up[1], 0], ay));
+    ship.v[0] += dir[0] * 0.25 * dt; ship.v[1] += dir[1] * 0.25 * dt;
+  }
+  ship.v[0] *= Math.pow(0.5, dt); ship.v[1] *= Math.pow(0.5, dt);
+  ship.p[0] += ship.v[0] * dt; ship.p[1] += ship.v[1] * dt;
+  const pose = currentPose(simT); shown = pose; const B = basisOf(pose);
+  const mlim = limitFor(pose.fov);
+  // Sky.
+  gl.uniform3fv(U.camPos, new Float32Array(pose.pos));
+  gl.uniformMatrix3fv(U.basis, false, new Float32Array([...B.right, ...B.up, ...B.back]));
+  gl.uniform1f(U.fov, pose.fov); gl.uniform2f(U.resolution, sky.width, sky.height); gl.uniform1f(U.dpr, dpr);
+  gl.uniform1i(U.nShells, state.shells); gl.uniform1f(U.mlim, mlim);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  // World, through the same camera.
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineWidth = 1; ctx.font = "10px 'IBM Plex Mono', monospace"; ctx.textBaseline = "middle";
+  const P = (p) => project(p, pose, B, W, H);
+  for (const pl of planets) {
+    ctx.strokeStyle = "rgba(183,183,255,0.25)"; ctx.beginPath(); let first = true;
+    for (let i = 0; i <= 96; i++) { const a = (i / 96) * 2 * Math.PI, s = P([pl.r * Math.cos(a), pl.r * Math.sin(a), 0]); if (!s) { first = true; continue; } if (first) ctx.moveTo(s[0], s[1]); else ctx.lineTo(s[0], s[1]); first = false; }
+    ctx.stroke();
+  }
+  const sun = P([0, 0, 0]); if (sun) { const r = Math.max(3, 0.06 / sun[2] * H / (2 * Math.tan(pose.fov / 2))); ctx.strokeStyle = "#FFC79A"; ctx.beginPath(); ctx.arc(sun[0], sun[1], r, 0, 2 * Math.PI); ctx.stroke(); }
+  planets.forEach((pl, i) => {
+    const s = P(planetPos(pl, simT)); if (!s) return;
+    const r = Math.max(2.5, pl.size / s[2] * H / (2 * Math.tan(pose.fov / 2)));
+    ctx.strokeStyle = i === state.planet && state.level === "planet" ? "#C6FF00" : "#6FE3E0"; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 2 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "#8A8AA8"; ctx.fillText(pl.name, s[0] + r + 5, s[1]);
+  });
+  const sp = P(ship.p);
+  if (sp) {
+    const r = Math.max(4, 0.006 / sp[2] * H / (2 * Math.tan(pose.fov / 2)));
+    const hd = Math.atan2(ship.v[1], ship.v[0]); const fwd = P(add(ship.p, [Math.cos(hd) * 0.02, Math.sin(hd) * 0.02, 0]));
+    const ang = fwd ? Math.atan2(fwd[1] - sp[1], fwd[0] - sp[0]) : -Math.PI / 2;
+    ctx.strokeStyle = "#C6FF00"; ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const a = ang + i * 2 * Math.PI / 3, rr = i === 0 ? r * 1.4 : r; ctx[i ? "lineTo" : "moveTo"](sp[0] + Math.cos(a) * rr, sp[1] + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.stroke();
+  }
+  hud.textContent = [
+    `  VIEW: ${state.level.toUpperCase()}${state.level === "planet" ? " " + planets[state.planet].name : ""}${state.from ? "  (MOVING)" : ""}`,
+    `   CAM: ${pose.pos.map((v) => v.toFixed(2)).join(", ")}`,
+    `    AT: ${pose.at.map((v) => v.toFixed(2)).join(", ")}`,
+    `  LENS: ${(pose.fov * 180 / Math.PI).toFixed(3)} DEG`,
+    ` LIMIT: M ${mlim.toFixed(2)}  (${Math.min(13, Math.ceil(mlim / 2))} OCTAVES)`,
+    `SHELLS: ${SHELL_R.slice(0, state.shells).join(", ")} R`,
+    `  SHIP: ${ship.p[0].toFixed(3)}, ${ship.p[1].toFixed(3)}  V ${Math.hypot(...ship.v).toFixed(3)}`,
+    `   FPS: ${fps.toFixed(0)}`,
+  ].join("\n");
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
