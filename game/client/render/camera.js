@@ -50,7 +50,7 @@ export function createRig(aspect) {
   let camera = ortho, pose = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true };
   // The pose on screen this frame; a morph or a tween starts from it, so an interruption continues from where it was.
   let shown = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, ortho: true, dist: 10 / TAN_HALF_FOV };
-  let morph = null, tween = null, morphEase = 0;
+  let morph = null, tween = null, morphEase = 0, tweenEase = 0, generation = 0;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const _dir = new THREE.Vector3(), _centre = new THREE.Vector3();
 
@@ -82,6 +82,7 @@ export function createRig(aspect) {
   // time by default; a turn or a tilt passes TURN_MS); animate false cuts.
   function set(next, { animate = true, ms = ZOOM_MS } = {}) {
     const from = snapshot();
+    generation++; morphEase = 0; tweenEase = 0;
     pose = { centre: new THREE.Vector3(next.centre.x, next.centre.y, next.centre.z || 0), az: next.az, el: next.el, halfH: next.halfH, ortho: next.ortho };
     if (animate && !reduced && from.ortho !== next.ortho) {
       const fromNear = from.halfH / TAN_HALF_FOV, toNear = next.halfH / TAN_HALF_FOV;
@@ -122,6 +123,7 @@ export function createRig(aspect) {
     }
     if (tween) {
       const t = Math.min(1, (now - tween.start) / tween.ms), e = easeInOutCubic(t);
+      tweenEase = e;
       const p = { centre: tween.from.centre.clone().lerp(pose.centre, e), az: lerpAngle(tween.from.az, pose.az, e), el: tween.from.el + (pose.el - tween.from.el) * e, halfH: tween.from.halfH * (pose.halfH / tween.from.halfH) ** e, ortho: pose.ortho };
       apply(p);
       if (t >= 1) { tween = null; apply(pose); }
@@ -157,8 +159,10 @@ export function createRig(aspect) {
   return {
     persp, ortho, get camera() { return camera; }, get pose() { return pose; }, get shown() { return shown; },
     get morphing() { return !!morph; }, get animating() { return !!morph || !!tween; },
-    // The morph in flight for the sky (starfield.js): its eased progress and the half-heights of its two ends.
-    get morph() { return morph ? { e: morphEase, fromOrtho: morph.from.ortho, fromHalfH: morph.from.halfH, toHalfH: pose.halfH } : null; },
+    // For the sky (starfield.js): the eased progress of the move in flight (null when none), and a
+    // count of the moves set, so a new move starts the sky's own tween from the pose it shows.
+    get progress() { return morph ? morphEase : tween ? tweenEase : null; },
+    get generation() { return generation; },
     set, follow, update, resize, project, pickPlane, rayAt, distance,
   };
 }
