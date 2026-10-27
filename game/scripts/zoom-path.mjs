@@ -47,11 +47,11 @@ await sleep(250); console.log("mid-tween", await cam(), await run(`JSON.stringif
 await sleep(600); console.log("planet cam", await cam(), JSON.stringify(await dbg("focus")));
 await shot("2-planet");
 
-// Tap the planet again: the face level.
+// Tap the planet again: the surface level.
 const p1b = await dbg("p1");
 await tapAt(p1b);
-await sleep(900); console.log("face cam", await cam(), JSON.stringify(await dbg("focus")));
-await shot("3-face");
+await sleep(900); console.log("surface cam", await cam(), JSON.stringify(await dbg("focus")));
+await shot("3-surface");
 
 // Pinch out twice: back to the planet, then the system.
 const pinch = async (from, to) => { const c = [+W / 2, +H / 2]; await touch("touchStart", [[c[0] - from, c[1]], [c[0] + from, c[1]]]); for (let k = 1; k <= 6; k++) { const d = from + ((to - from) * k) / 6; await touch("touchMove", [[c[0] - d, c[1]], [c[0] + d, c[1]]]); await sleep(30); } await touch("touchEnd", []); };

@@ -35,7 +35,7 @@ await waitFor("docked", async () => /DOCK: HUB/.test(await telemetry()));
 await click(await run(`window.__dbg('me')`)); await sleep(300);
 await click(await run(`window.__dbg('p1')`));
 await waitFor("autopilot engaged", async () => /AUTOPILOT ENGAGED/.test(await telemetry()));
-await waitFor("landed at planet 1", async () => /LND:/.test(await telemetry()), 180000);
+await waitFor("arrived in planet 1 space", async () => /HOLD:/.test(await telemetry()), 180000);
 await run(`document.getElementById('btnBuild').click()`);
 await waitFor("extractor built", async () => /EXTRACTOR/.test(await catalog()));
 await shot(`${out}-extractor.png`);

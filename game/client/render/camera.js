@@ -14,6 +14,8 @@ export const ORTHO_DOLLY = 50;
 export const COMPASS_ELEVATION = 30;
 export const BELOW_ELEVATION = -30;
 export const PILOT_ELEVATION = 60;
+// The overhead map views (plan 20, the projection table): straight down, north up.
+export const OVERHEAD_ELEVATION = 90;
 export const MORPH_MS = 500;
 export const ZOOM_MS = 550;
 export const TURN_MS = 350;
@@ -52,9 +54,12 @@ export function createRig(aspect) {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const _dir = new THREE.Vector3(), _centre = new THREE.Vector3();
 
+  // The up vector is the horizontal direction away from the camera: the same orientation as world
+  // up at every elevation below 90, and still defined at 90, where world up would be the view line.
   function place(cam, p, dist) {
     _centre.set(p.centre.x, -p.centre.y, p.centre.z);
     cam.position.copy(_centre).addScaledVector(dirOf(p.az, p.el, _dir), dist);
+    const a = (p.az * Math.PI) / 180; cam.up.set(-Math.cos(a), Math.sin(a), 0);
     cam.lookAt(_centre);
   }
   function remember(p, isOrtho, dist) { shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.ortho = isOrtho; shown.dist = dist; }
