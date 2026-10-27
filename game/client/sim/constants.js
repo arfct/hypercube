@@ -26,7 +26,16 @@ export const HUB_GAP = 3000;
 export const HUB_RADIUS = 600;
 export const DOCK_RADIUS = 1200;
 export const DOCK_SPEED = 400;
-export const LAND_SPEED = 600;
+// A planet's space: within this many body radii a ship has arrived; a slow ship there holds
+// with the planet (plan 13). Ships never collide with bodies (plan 12).
+export const PLANET_SPACE_RADII = 2.5;
+export const HOLD_RADII = 2;
+export const ARRIVE_SPEED = 600;
+// The surface grid (plan 21): cells per side, layers, metal a planet's pool starts with.
+export const SURFACE_CELLS = 12;
+export const SURFACE_LAYERS = 3;
+export const SURFACE_POOL_START = 20;
+export const SURFACE_REFILL = 10;
 export const CARGO_CAP = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
 export const ORE_DRIFT = 8;
