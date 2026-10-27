@@ -9,6 +9,7 @@
 - Membership is many-to-many with one home base: your crew, your away log (section 03).
 - Power: Solar Wings a little, Reactors a lot; over demand the newest module goes dark (section 05).
 - Threat is drawn to a growing base (section 05); Turrets are Tier 2.
+- Landing pads. A structure (and the hub) can carry Landing Pad pieces (plan 21). When a ship enters a structure's space or arrives at a base, it prefers a free pad over holding beside the structure: it sets down on one, and while on a pad its cargo and the structure's pool are one pool (plan 32), so unloading happens by being there. Pads are not owned: the choice leans each player toward the pad they last used at that base and away from the pad another player last used there, else any free one; the base records per player name the last pad they used (`lastPad` in the world state). A ship lifting off, launching or descending leaves its pad. The hub starts with two pads, either side of its block.
 
 ## Open
 
@@ -21,7 +22,7 @@
 
 ## Proposed
 
-1. The world starts with a bare hub at the home sector: one large-grid cube with a flag and nothing else. The first session is welding Bays onto it. The flag marks home.
+1. The world starts with a bare hub at the home sector: one large-grid cube with a flag, two landing pads and nothing else. The first session is welding Bays onto it. The flag marks home.
 2. A base is a connected large grid. Pile, Power and membership are properties of the grid. Cutting a grid in two makes two bases, each with the Storage and Bays on its side. How resources move within and between grids is plan 32.
 3. Two bases, two piles. Hauling between them is an order (haul). That is what the Landing Pad and the haul order are for.
 4. You join a base by welding onto it; the first weld adds you to its crew and log. Leaving is deleting your Bay. Home is a setting with a default of the first base you welded.

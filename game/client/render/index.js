@@ -99,6 +99,27 @@ export function createView(canvas, labelLayer) {
     };
   }
 
+  // A loop of up to `max` points anywhere in space: the lit outline of a face under the pointer.
+  function loop(color, max = 8) {
+    const geo = lineGeometry(new Float32Array(max * 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.LineLoop(geo, lineMaterial(color));
+    line.frustumCulled = false; scene.add(line);
+    return {
+      line,
+      set(points) { const a = geo.attributes.position.array, n = Math.min(points.length, max); for (let i = 0; i < n; i++) { a[i * 3] = points[i][0]; a[i * 3 + 1] = points[i][1]; a[i * 3 + 2] = points[i][2]; } geo.setDrawRange(0, n); geo.attributes.position.needsUpdate = true; },
+      show(on) { line.visible = on; },
+      remove: () => dispose(line),
+    };
+  }
+  // The twelve edges of a unit cube, for the lit outline of a block under the pointer.
+  const boxEdges = new Float32Array([0,0,0, 1,0,0, 1,0,0, 1,1,0, 1,1,0, 0,1,0, 0,1,0, 0,0,0, 0,0,1, 1,0,1, 1,0,1, 1,1,1, 1,1,1, 0,1,1, 0,1,1, 0,0,1, 0,0,0, 0,0,1, 1,0,0, 1,0,1, 1,1,0, 1,1,1, 0,1,0, 0,1,1]);
+  function box(color) {
+    const line = new THREE.LineSegments(lineGeometry(boxEdges), lineMaterial(color));
+    line.frustumCulled = false; scene.add(line);
+    return { line, place(x, y, z, size = 1) { line.position.set(x, y, z); line.scale.setScalar(size); }, show(on) { line.visible = on; }, remove: () => dispose(line) };
+  }
+
   // An outline of points on a horizontal plane: the face of a body projected to the ground.
   function outline(color, max = 16) {
     const geo = lineGeometry(new Float32Array(max * 3));
@@ -208,6 +229,15 @@ export function createView(canvas, labelLayer) {
     rig.resize(width / height);
   }
 
+  // Orbiters (ships in space, loose ore, extractors, space structures) draw in a second pass over a
+  // cleared depth buffer, so they are never hidden behind a planet (plan 20): overlay(handle, true)
+  // moves a handle's objects to that pass.
+  const ORBITER_LAYER = 1;
+  function overlay(handle, on) {
+    const root = handle.group || handle.line;
+    root.traverse((o) => { if (on) o.layers.set(ORBITER_LAYER); else o.layers.set(0); });
+  }
+
   const _subject = new THREE.Vector3();
   // Steps the camera, feeds the grids, renders. subject is where the flashlight centres.
   // Returns the CPU time of the render call in ms.
@@ -220,15 +250,18 @@ export function createView(canvas, labelLayer) {
     updateGrids(grids, camera, renderer, _subject);
     const t0 = performance.now();
     renderer.clear();
-    if (sky) sky.render(renderer, camera, rig.morph, width, height);
-    renderer.render(scene, camera);
+    if (sky) sky.render(renderer, camera, rig.morph, width, height, rig.shown);
+    camera.layers.set(0); renderer.render(scene, camera);
+    renderer.clearDepth();
+    camera.layers.set(ORBITER_LAYER); renderer.render(scene, camera);
+    camera.layers.set(0);
     settleLabels();
     return performance.now() - t0;
   }
 
   resize();
   return {
-    renderer, scene, rig, station, body, circle, outline, flag, square, polyline, lattice, starfield, subcell, label, render, resize,
+    renderer, scene, rig, station, body, circle, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
     get width() { return width; }, get height() { return height; },
     get worldPerPixel() { return worldPerPixel; },
     get skyFov() { return sky ? sky.fov : null; },

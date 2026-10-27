@@ -56,7 +56,14 @@ export const TURN_BRADS = 1;
 export const TURN_WARMUP_TICKS = 10;
 export const OBSTACLE_AHEAD = 64;
 export const WALL_SLOW = 1;
+// Every body turns once a minute of sim time.
+export const SPIN_RATE = (2 * Math.PI) / 60;
 export const FIGURE_SPEED = 16;
+// A delete is a shot from the figure at twice its walking rate; the server removes the piece when it lands.
+export const SHOT_SPEED = FIGURE_SPEED * 2;
+export const SHOT_MAX_DELAY = 10;
+// A landing pad is a flat piece on the foundation layer; a ship arriving at a base sets down on a free one (plan 23).
+export const HUB_PADS = [[2, 5], [9, 5]];
 export const FIGURE_GOAL = 16;
 export const FIGURE_WORK_TICKS = 20;
 export const FIGURE_LOAD = 4;

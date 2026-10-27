@@ -11,6 +11,11 @@
 - A system works only while a passageway connects its room to the cockpit (decisions.md, proposed).
 - Components: a ship, a module, a nacelle, saved with a canonical URL and shared. A 12-cell grid is proposed (page question 04).
 - Color per face from the five line colors; no gradients (section 07).
+- The Landing Pad is a piece kind: a flat one-cell pad on the foundation layer, drawn as the cell's outline with a cross, lines only, chosen from the picker's objects. A ship arriving at a base sets down on a free pad (plan 23) and its cargo joins the base's pool while it is there (plan 32). The hub starts with two.
+- Deleting is an act of the figure. A right-click (a two-finger tap on touch) deletes the piece under the pointer with whatever tool is on; the Delete tool stays for taps and drags. Each delete fires a shot, a 1 px chartreuse segment that travels from the figure to the block at twice the figure's pace; the block is removed when the shot arrives (the client sends the arrival as a delay, the server removes at that time, the client animates). Several deletes in a row queue their shots, each leaving when the last has landed.
+- Hover highlights, in a lit chartreuse outline, the face a placement would attach to (a loop on that face of the block under the pointer, or the cell on the layer plane when nothing is under it) and, for a delete, the whole block; a tap flashes the same highlight, which is how touch sees it.
+- A piece's orientation is relative to the camera. The picker's N, E, S, W name screen sides in the N view (E is down-right), and a quarter turn of the view turns the stored side with it, one step round N, E, S, W per turn, so a slope picked E lands with its low side down-right from any azimuth and 'toward the camera' means the same thing in every view. The thumbnails are rendered from the current view with the turned side, so what you see is what you get. The figure's movement eases in and out on each leg of a trip, a smoothstep of the leg's time at the pace of a straight walk, so the trip takes the same time; the welding trips on the client and the mining trips in the sim alike.
+- The picker is a row of the last five pieces used (kind, profile, low side and colour as one unit), most recent first, plus a drawer button (`apps`) that opens the full set as a panel above the strip: the layers, the colours, every kind by profile and low side, and the objects (the Landing Pad; the Extractor and the machines when they exist). Choosing in the drawer picks it and puts it at the head of the recent five, which persist in localStorage. Thumbnails have no boxes; the chosen one is underlined in chartreuse.
 - The Workshop is a two-person editor with mitered shapes and three layers (section 08, v0.5).
 
 ![Fig. B1. The 3 × 3 × 3 subgrid and the third-height pieces](img/subgrid.svg)
@@ -32,7 +37,7 @@
 3. Cost is per cell: one ore per small-grid cell, one Metal per large-grid cell, whatever the piece's shape. Shape is free so the editor is a place to draw, not to optimise.
 4. One tool, two places. The Workshop is building on a bench with the ship's grid; a base is building in the world. Same placement, same frames, same weld.
 5. A component is a JSON block list with a content hash; the server stores it by hash and the URL is the hash. Two crews who draw the same nacelle get the same URL.
-6. Settled by plan 20: four compass views as a camera control, a cut between them, not an editor feature.
+6. Settled by plan 20: quarter turns as a camera control, a tween between them, not an editor feature; and the piece's low side follows the view (Settled above).
 7. The three named and no more. A ⅓ floor and a ⅔ ramp are the Block Builder's stretch along one axis applied to height; the renderer draws them with the existing `box` and `slope` pieces at fractional height, on both grids.
 
 ## Depends on

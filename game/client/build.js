@@ -1,23 +1,31 @@
 // The surface builder: one player, a large grid, frames laid by tap and welded by the figure
-// (plan 14), roof off, quarter turns and a tilt (plan 20). State lives in localStorage only.
-// Drawn with the Three.js renderer in render/: the station is rebuilt when a piece changes,
-// the camera orbits a quarter at a time in a short tween, and taps snap on the 3 x 3 subgrid (plan 21).
+// (plan 14), roof off, the camera control's quarter turns, tilts and the view from below
+// (plan 20). State lives in localStorage only. Drawn with the Three.js renderer in render/: the
+// station is rebuilt when a piece changes, taps snap on the 3 x 3 subgrid (plan 21), a piece's
+// low side is relative to the camera, deleting is a shot from the figure, and the face or block
+// under the pointer is outlined in chartreuse.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, pieceDir } from "./picker.js";
-import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, TURN_MS } from "./render/index.js";
+import { createPicker, placedDir } from "./picker.js";
+import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { walkCells } from "./cells.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
 const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10;
+const SHOT_SPEED = FIGURE_SPEED * 2, SHOT_LENGTH = 0.5, FLASH_MS = 180;
 const ANCHOR = { x: -2.5, y: N / 2 - 0.5 };
 const STORAGE_KEY = "exo.build";
 const SNAP = 1 / 3;
+// The builder is a building mode, so the view from below is on its ladder (plan 20).
+const ELEVATIONS = [BELOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 
 const canvas = document.getElementById("site");
 const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
+document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
-const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tilted: false, tool: "build" };
-let roofOff = false, dirty = true, hover = null;
+const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
+let roofOff = false, dirty = true, hoverInfo = null, flashUntil = 0, dragView = null;
 let state = load() || { pieces: [], pool: 20 };
 // Undo: snapshots of the state before each tap, refill and clear, UNDO_DEPTH deep.
 const UNDO_DEPTH = 50, history = [];
@@ -27,11 +35,14 @@ function undo() {
   const snap = history.pop(); if (!snap) return;
   state = JSON.parse(snap); undoButton.disabled = history.length === 0;
   // The figure's load came from the pool the snapshot restores, so it goes home empty without a refund.
-  if (figure.mode === "GOING" || figure.mode === "WORKING") { figure.mode = "RETURN"; figure.carrying = 0; }
+  if (figure.mode === "GOING" || figure.mode === "WORKING") { startLeg("RETURN"); figure.carrying = 0; }
   figure.target = null; figure.note = "";
+  shots.length = 0;
   save();
 }
-const figure = { x: ANCHOR.x, y: ANCHOR.y, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0 };
+const figure = { x: ANCHOR.x, y: ANCHOR.y, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0, leg: null };
+// Shots in flight from the figure to blocks being deleted; the next fires when the last lands.
+const shots = []; let shotQueueEnd = 0; const shotLines = [];
 
 function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return null; } }
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); dirty = true; }
@@ -51,14 +62,18 @@ pad.set([{ kind: "box", x: ANCHOR.x - 0.5, y: ANCHOR.y - 0.5, z: 0, w: 2, d: 2, 
 const padFlag = view.flag(); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 0.9);
 const compass = ["N", "E", "S", "W"].map(() => view.label(C.DIM));
 const COMPASS_AT = [[N / 2, -0.8], [N + 0.8, N / 2], [N / 2, N + 1.2], [-0.8, N / 2]];
+const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 
-function setCamera({ animate = true } = {}) {
+function pose() {
   const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
-  view.rig.set({ centre: { x: N / 2, y: N / 2, z: 1.2 }, az: compassAzimuth(pick.view), el: pick.tilted ? TILT_ELEVATION : COMPASS_ELEVATION, halfH: Math.max(9.5, halfW / aspect), ortho: true }, { animate, ms: TURN_MS });
+  return { centre: { x: N / 2, y: N / 2, z: 1.2 }, az: dragView ? dragView.az : compassAzimuth(pick.view), el: dragView ? dragView.el : pick.el, halfH: Math.max(9.5, halfW / aspect), ortho: true };
 }
+function setCamera({ animate = true } = {}) { view.rig.set(pose(), { animate, ms: TURN_MS }); }
 
-// ---- the figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN ----
+// ---- the figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN; each leg eased ----
 
+const smooth = (t) => t * t * (3 - 2 * t);
+function startLeg(mode) { figure.mode = mode; figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 }; }
 function stepFigure(dt) {
   const home = ANCHOR;
   if (figure.mode === "IDLE") {
@@ -66,26 +81,27 @@ function stepFigure(dt) {
     if (!frame) return;
     if (state.pool <= 0) { figure.note = "NO METAL"; return; }
     if (Math.hypot(frame.x - home.x, frame.y - home.y) > FIGURE_RANGE) { frame.waiting = true; figure.note = "OUT OF RANGE"; return; }
-    state.pool--; figure.carrying = 1; figure.target = frame; figure.mode = "GOING"; figure.note = "";
+    state.pool--; figure.carrying = 1; figure.target = frame; figure.note = ""; startLeg("GOING");
     return;
   }
   const dest = figure.mode === "RETURN" ? { x: home.x, y: home.y, z: 0 } : { x: figure.target.x, y: figure.target.y, z: figure.target.z + 1 };
   if (figure.mode === "WORKING") {
-    if (!state.pieces.includes(figure.target)) { state.pool++; figure.carrying = 0; figure.mode = "RETURN"; return; }
+    if (!state.pieces.includes(figure.target)) { state.pool++; figure.carrying = 0; startLeg("RETURN"); return; }
     figure.t -= dt;
-    if (figure.t <= 0) { figure.target.welded = true; figure.carrying = 0; figure.mode = "RETURN"; save(); }
+    if (figure.t <= 0) { figure.target.welded = true; figure.carrying = 0; startLeg("RETURN"); save(); }
     return;
   }
-  const dx = dest.x - figure.x, dy = dest.y - figure.y, dz = dest.z - figure.z, d = Math.hypot(dx, dy, dz), move = FIGURE_SPEED * dt;
-  if (d <= move) {
-    figure.x = dest.x; figure.y = dest.y; figure.z = dest.z;
-    if (figure.mode === "GOING") {
-      if (!state.pieces.includes(figure.target)) { state.pool++; figure.carrying = 0; figure.mode = "RETURN"; }
-      else { figure.mode = "WORKING"; figure.t = WELD_TIME; }
-    } else figure.mode = "IDLE";
-    return;
-  }
-  figure.x += (dx / d) * move; figure.y += (dy / d) * move; figure.z += (dz / d) * move;
+  const leg = figure.leg || (figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 });
+  leg.t += dt;
+  const dx = dest.x - leg.x, dy = dest.y - leg.y, dz = dest.z - leg.z, d = Math.hypot(dx, dy, dz), T = d / FIGURE_SPEED;
+  const p = T > 0 ? Math.min(1, leg.t / T) : 1, e = smooth(p);
+  figure.x = leg.x + dx * e; figure.y = leg.y + dy * e; figure.z = leg.z + dz * e;
+  if (p < 1) return;
+  figure.leg = null;
+  if (figure.mode === "GOING") {
+    if (!state.pieces.includes(figure.target)) { state.pool++; figure.carrying = 0; startLeg("RETURN"); }
+    else { figure.mode = "WORKING"; figure.t = WELD_TIME; }
+  } else figure.mode = "IDLE";
 }
 
 // ---- drawing ----
@@ -98,17 +114,46 @@ function rebuild() {
   }));
   dirty = false;
 }
+// The lit outline under the pointer: the face a placement attaches to, the block a delete takes,
+// or the cell on the layer plane; it flashes on a tap.
+function drawHover() {
+  const h = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
+  sub.show(!!h && !h.hit && !!h.cell); if (h && !h.hit && h.cell) sub.place(h.cell[0], h.cell[1], h.cell[2]);
+  if (!h) { hoverLoop.show(false); hoverBox.show(false); return; }
+  if (h.del) { hoverLoop.show(false); hoverBox.show(!!h.hit); if (h.hit) hoverBox.place(h.hit[0], h.hit[1], h.hit[2], 1); return; }
+  hoverBox.show(false);
+  if (h.hit && h.cell) {
+    const a = [0, 1, 2].find((k) => h.hit[k] !== h.cell[k]), [b, c] = [0, 1, 2].filter((k) => k !== a), base = h.hit.slice();
+    base[a] += h.cell[a] > h.hit[a] ? 1 : 0;
+    hoverLoop.set([[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const q = base.slice(); q[b] += u; q[c] += v; return q; })); hoverLoop.show(true);
+  } else if (h.cell) { const [x, y, z] = h.cell; hoverLoop.set([[x, y, z], [x + 1, y, z], [x + 1, y + 1, z], [x, y + 1, z]]); hoverLoop.show(true); }
+  else hoverLoop.show(false);
+}
+// Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
+function stepShots(now) {
+  for (const sh of shots.filter((sh) => now >= sh.arrive)) { const q = state.pieces.find((p) => p === sh.piece); if (q) { state.pieces = state.pieces.filter((p) => p !== q); if (q.welded) state.pool++; if (figure.target === q && figure.mode === "GOING") { startLeg("RETURN"); state.pool++; figure.carrying = 0; } save(); } }
+  for (let i = shots.length - 1; i >= 0; i--) if (now >= shots[i].arrive) shots.splice(i, 1);
+  while (shotLines.length < shots.length) shotLines.push(view.polyline(C.FLAG, 2));
+  shotLines.forEach((l, i) => {
+    const sh = shots[i];
+    if (!sh || now < sh.depart) { l.show(false); return; }
+    const p = (now - sh.depart) / (sh.arrive - sh.depart), d = Math.hypot(...sh.to.map((v, k) => v - sh.from[k]));
+    const q = Math.max(0, p - SHOT_LENGTH / Math.max(d, 1e-6)), lerp = (t) => sh.from.map((v, k) => v + (sh.to[k] - v) * t);
+    l.set([lerp(q), lerp(p)]); l.show(true);
+  });
+}
 
 let last = performance.now();
 function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   stepFigure(dt);
+  stepShots(now);
   if (dirty) rebuild();
   figureBody.group.position.set(figure.x + 0.5, figure.y + 0.5, figure.z);
   figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.visible = !!figure.carrying;
   layerOutline.show(pick.layer > 0); layerOutline.place(N / 2, N / 2, pick.layer, N / 2);
-  sub.show(!!hover); if (hover) sub.place(hover[0], hover[1], hover[2]);
+  drawHover();
   view.render(now, { x: N / 2, y: N / 2, z: 0 });
   compass.forEach((l, i) => l.place(COMPASS_AT[i][0], COMPASS_AT[i][1], 0, "NESW"[i]));
   drawStatus();
@@ -117,53 +162,24 @@ function draw(now) {
 function drawStatus() {
   const pad = (s) => s.padStart(7);
   const frames = state.pieces.filter((p) => !p.welded).length, welded = state.pieces.length - frames;
+  const elName = pick.el === BELOW_ELEVATION ? " BELOW" : pick.el === TILT_ELEVATION ? " TILT" : pick.el === OVERHEAD_ELEVATION ? " TOP" : "";
   status.textContent = [
     `${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`,
     `${pad("POOL")}: ${state.pool} METAL`,
     `${pad("FRAMES")}: ${frames}`,
     `${pad("WELDED")}: ${welded}`,
-    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" ? "" : " " + pick.profile + " " + pick.dir}`,
+    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || pick.kind === "pad" ? "" : " " + pick.profile + " " + pick.dir}`,
     `${pad("TOOL")}: ${pick.tool === "delete" ? "DELETE" : "BUILD"}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
-    `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${pick.tilted ? " TILT" : ""}${roofOff ? "  ROOF OFF" : ""}`,
+    `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${elName}${roofOff ? "  ROOF OFF" : ""}`,
   ].join("\n");
 }
 
 // ---- input ----
 
-// Where a tap lands. The ray from the pixel walks the cells it passes (every piece fills its
-// whole cell, decision 10); the first occupied cell is the hit, and the cell before it is where
-// a new piece attaches, so building goes onto the face that was tapped. A ray that meets no
-// piece lands on the plane of the picked layer. Returns { hit, attach } as [x, y, z] or null.
-function cellsAlong(sx, sy) {
-  const r = view.rayAt(sx, sy);
-  const lo = [0, 0, 0], hi = [N, N, LAYERS], o = [r.ox, r.oy, r.oz], d = [r.dx, r.dy, r.dz];
-  let t0 = -Infinity, t1 = Infinity;
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] >= hi[a]) return { hit: null, attach: null, prev: null }; continue; }
-    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
-    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
-  }
-  if (t1 < Math.max(t0, 0)) return { hit: null, attach: null };
-  let t = Math.max(t0, 0) + 1e-6, prev = null;
-  const cell = () => [0, 1, 2].map((a) => Math.floor(o[a] + d[a] * t));
-  for (let guard = 0; guard < 4 * (N + LAYERS) && t < t1; guard++) {
-    const c = cell();
-    if (c.every((v, a) => v >= lo[a] && v < hi[a])) {
-      if (at(c[0], c[1], c[2])) return { hit: c, attach: prev };
-      prev = c;
-    }
-    // Advance to the next cell boundary along the ray.
-    let tn = Infinity;
-    for (let a = 0; a < 3; a++) {
-      if (Math.abs(d[a]) < 1e-9) continue;
-      const edge = d[a] > 0 ? Math.floor(o[a] + d[a] * t) + 1 : Math.ceil(o[a] + d[a] * t) - 1;
-      tn = Math.min(tn, (edge - o[a]) / d[a]);
-    }
-    t = tn + 1e-6;
-  }
-  return { hit: null, attach: null };
-}
+// Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
+// cell before it where a new piece attaches; nothing hit, and the tap lands on the picked layer's plane.
+function cellsAlong(sx, sy) { return walkCells(view.rayAt(sx, sy), [N, N, LAYERS], at); }
 function cellAt(sx, sy, z) {
   const p = view.pickPlane(sx, sy, z);
   if (!p) return null;
@@ -171,24 +187,28 @@ function cellAt(sx, sy, z) {
   if (x < 0 || y < 0 || x >= N || y >= N) return null;
   return [Math.floor(x), Math.floor(y), z];
 }
-// The cell a tap acts on for the current tool: delete takes the piece under the pointer; build
-// takes the cell on the tapped face, or the picked layer's plane when nothing is under it.
-function targetCell(sx, sy) {
+// What a pointer means for the tool: delete takes the piece under the pointer; build takes the
+// cell on the tapped face, or the picked layer's plane when nothing is under it.
+function targetInfo(sx, sy, del = pick.tool === "delete") {
   const { hit, attach } = cellsAlong(sx, sy);
-  if (pick.tool === "delete") return hit;
-  if (hit) return attach && attach[2] < LAYERS ? attach : null;
-  return cellAt(sx, sy, pick.layer);
+  if (del) return { hit, cell: hit, del: true, live: true };
+  if (hit) return { hit, cell: attach && attach[2] < LAYERS ? attach : null, del: false, live: true };
+  return { hit: null, cell: cellAt(sx, sy, pick.layer), del: false, live: true };
 }
 function placeAt([x, y, z]) {
+  if (pick.kind === "pad") z = 0;
   if (at(x, y, z)) return;
-  state.pieces.push({ x, y, z, kind: pick.kind, dir: pieceDir(pick.kind, pick.dir), profile: pick.profile, color: pick.color, welded: false });
+  state.pieces.push({ x, y, z, kind: pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, color: pick.color, welded: false });
   for (const p of state.pieces) delete p.waiting;
 }
+// Deleting is a shot from the figure at twice its pace, queued behind the last; the piece goes when it lands.
 function deleteAt([x, y, z]) {
-  const existing = at(x, y, z); if (!existing) return;
-  state.pieces = state.pieces.filter((p) => p !== existing);
-  if (existing.welded) state.pool++;
-  if (figure.target === existing && figure.mode === "GOING") { figure.mode = "RETURN"; state.pool++; figure.carrying = 0; }
+  const existing = at(x, y, z); if (!existing || shots.some((sh) => sh.piece === existing)) return;
+  const from = [figure.x + 0.5, figure.y + 0.5, figure.z + 0.5], to = [x + 0.5, y + 0.5, z + 0.5];
+  const now = performance.now(), travel = (Math.hypot(...to.map((v, k) => v - from[k])) / SHOT_SPEED) * 1000;
+  const depart = Math.max(now, shotQueueEnd), arrive = depart + travel;
+  shotQueueEnd = arrive;
+  shots.push({ piece: existing, from, to, depart, arrive });
 }
 // The cells on a straight run from a to b at a's height: the longer axis steps one cell at a
 // time and the other follows, so a drag lays a line of pieces.
@@ -199,28 +219,53 @@ function lineCells(a, b) {
 }
 
 let drag = null;
+const pointers = new Map(); let twoFinger = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointermove", (e) => {
-  hover = targetCell(e.clientX, e.clientY);
+  hoverInfo = targetInfo(e.clientX, e.clientY, drag ? drag.del : undefined);
+  const p = pointers.get(e.pointerId); if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8 && twoFinger) twoFinger.moved = true;
   if (!drag) return;
   const end = cellAt(e.clientX, e.clientY, drag.start[2]);
   if (!end) return;
   const key = end.join(","); if (key === drag.last) return; drag.last = key;
+  if (drag.del) { for (const c of lineCells(drag.start, end)) deleteAt(c); return; }
   state.pieces = drag.base.slice(); // relay the line from the snapshot so a shorter drag removes what a longer one laid
   for (const p of state.pieces) delete p.waiting;
-  for (const c of lineCells(drag.start, end)) (pick.tool === "delete" ? deleteAt : placeAt)(c);
+  for (const c of lineCells(drag.start, end)) placeAt(c);
   save();
 });
-canvas.addEventListener("pointerleave", () => { hover = null; });
+canvas.addEventListener("pointerleave", () => { if (hoverInfo) hoverInfo = { ...hoverInfo, live: false }; });
+// A right-click deletes with any tool; a two-finger tap does the same on touch.
+function deleteAtPoint(px, py) {
+  const info = targetInfo(px, py, true);
+  hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
+  if (!info.hit) return;
+  remember(); deleteAt(info.hit);
+}
 canvas.addEventListener("pointerdown", (e) => {
-  const cell = targetCell(e.clientX, e.clientY);
+  if (e.button === 2) { deleteAtPoint(e.clientX, e.clientY); return; }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    if (drag && !drag.del) { undo(); }
+    drag = null; twoFinger = { t: performance.now(), first: [...pointers.values()][0], moved: false };
+    return;
+  }
+  const del = pick.tool === "delete", info = targetInfo(e.clientX, e.clientY, del), cell = info.cell;
+  hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
   if (!cell) return;
   remember();
-  (pick.tool === "delete" ? deleteAt : placeAt)(cell);
-  drag = { start: cell, base: state.pieces.slice(), last: cell.join(",") };
+  (del ? deleteAt : placeAt)(cell);
+  drag = { start: cell, base: state.pieces.slice(), last: cell.join(","), del };
   canvas.setPointerCapture(e.pointerId);
   save();
 });
-const endDrag = () => { drag = null; };
+const endDrag = (e) => {
+  pointers.delete(e.pointerId);
+  if (twoFinger && !twoFinger.moved && performance.now() - twoFinger.t < 350 && e.type === "pointerup") { deleteAtPoint(twoFinger.first.x, twoFinger.first.y); twoFinger.moved = true; }
+  if (pointers.size === 0) twoFinger = null;
+  if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
+  drag = null;
+};
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
 
@@ -231,18 +276,28 @@ function setTool(tool) {
 }
 document.getElementById("btnDelete").addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 
-function rotate(quarters) { pick.view = (((pick.view + quarters) % 4) + 4) % 4; setCamera(); }
-function setTilt(on) { pick.tilted = on; document.getElementById("btnTilt").classList.toggle("on", on); setCamera(); }
+function rotate(quarters) { pick.view = (((pick.view + quarters) % 4) + 4) % 4; picker.refresh(); setCamera(); }
+function setElevation(e) { pick.el = e; setCamera(); }
+function tiltStep(dir) {
+  const next = dir > 0 ? ELEVATIONS.find((e) => e > pick.el + 1e-6) : [...ELEVATIONS].reverse().find((e) => e < pick.el - 1e-6);
+  if (next !== undefined) setElevation(next);
+}
+const toggleTilt = () => setElevation(pick.el === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION);
+const toggleBelow = () => setElevation(pick.el === BELOW_ELEVATION ? COMPASS_ELEVATION : BELOW_ELEVATION);
+createCameraControl(document.getElementById("cam"), {
+  rotate, tilt: tiltStep,
+  dragStart() { const s = view.rig.shown; dragView = { az0: s.az, el0: s.el, az: s.az, el: s.el }; },
+  drag({ dAz, dEl }) { if (!dragView) return; dragView.az = dragView.az0 + dAz; dragView.el = Math.max(ELEVATIONS[0], Math.min(ELEVATIONS[ELEVATIONS.length - 1], dragView.el0 + dEl)); setCamera({ animate: false }); },
+  dragEnd() { if (!dragView) return; const { az, el } = dragView; dragView = null; pick.view = nearestCompass(az); pick.el = snapElevation(el, ELEVATIONS); picker.refresh(); setCamera(); },
+});
 
-const picker = createPicker(document.getElementById("picker"), pick);
-document.getElementById("btnLeft").addEventListener("click", () => rotate(-1));
-document.getElementById("btnRight").addEventListener("click", () => rotate(1));
-document.getElementById("btnTilt").addEventListener("click", () => setTilt(!pick.tilted));
+const picker = createPicker(document.getElementById("picker"), document.getElementById("drawer"), pick, { onChange: (what) => { if (what === "drawer") placePanels(); } });
 document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.currentTarget.classList.toggle("on", roofOff); dirty = true; });
 undoButton.addEventListener("click", undo);
 document.getElementById("btnMetal").addEventListener("click", () => { remember(); state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
-document.getElementById("btnClear").addEventListener("click", () => { remember(); state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; save(); });
+document.getElementById("btnClear").addEventListener("click", () => { remember(); state = { pieces: [], pool: 20 }; figure.mode = "IDLE"; figure.x = ANCHOR.x; figure.y = ANCHOR.y; figure.z = 0; figure.carrying = 0; figure.leg = null; shots.length = 0; save(); });
 document.getElementById("btnMap").addEventListener("click", () => { location.href = "/"; });
+document.getElementById("btnBelow").addEventListener("click", toggleBelow);
 
 // The More menu: a popover above its button; it closes on a choice, a tap outside, or Escape.
 const more = document.getElementById("btnMore"), menu = document.getElementById("menu");
@@ -250,27 +305,39 @@ let menuOpen = false;
 function setMenu(on) { menuOpen = on; menu.hidden = !on; more.classList.toggle("on", on); more.setAttribute("aria-expanded", String(on)); }
 more.addEventListener("click", () => setMenu(!menuOpen));
 menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
-addEventListener("pointerdown", (e) => { if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false); });
+addEventListener("pointerdown", (e) => {
+  if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false);
+  const drawer = document.getElementById("drawer"), pickerEl = document.getElementById("picker");
+  if (picker.drawerOpen && !drawer.contains(e.target) && !pickerEl.contains(e.target)) picker.setDrawer(false);
+});
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;
-  if (c === "Escape") setMenu(false);
+  if (c === "Escape") { if (menuOpen) setMenu(false); else picker.setDrawer(false); }
   if (c === "KeyR") document.getElementById("btnRoof").click();
   if (c === "KeyZ") undo();
   if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
-  if (c === "KeyT") setTilt(!pick.tilted);
+  if (c === "KeyT") toggleTilt();
+  if (c === "KeyB") toggleBelow();
   if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
 });
 labelShortcuts();
-function placePanels() { const bar = document.getElementById("bar"), picker = document.getElementById("picker"); picker.style.bottom = `${bar.offsetHeight}px`; menu.style.bottom = `${bar.offsetHeight + picker.offsetHeight + 4}px`; }
+function placePanels() {
+  const bar = document.getElementById("bar"), pickerEl = document.getElementById("picker"), drawer = document.getElementById("drawer");
+  const base = Math.max(bar.offsetHeight, (innerWidth < 600 ? 72 : 88) + 16);
+  pickerEl.style.bottom = `${base}px`; drawer.style.bottom = `${base + pickerEl.offsetHeight + 4}px`; menu.style.bottom = `${bar.offsetHeight + 4}px`;
+}
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); setCamera({ animate: false }); });
 
 setCamera({ animate: false });
 requestAnimationFrame(draw);
 
-// For the test driver: screen position of a cell's centre on the current layer.
+// For the test driver: screen position of a cell's centre on the current layer, the camera, the menu, the pieces and the shots.
 window.__dbg = (x, y, z = pick.layer) => view.project(x + 0.5, y + 0.5, z);
-window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view }; };
+window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view, pickEl: pick.el }; };
 window.__menu = (on) => { setMenu(!!on); return menuOpen; };
+window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
+window.__pick = (p) => { Object.assign(pick, p); picker.refresh(); return { ...pick }; };
+window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };

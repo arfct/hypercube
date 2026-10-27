@@ -72,8 +72,9 @@ export function planetAt(p, t) {
     const R = p.orbit, a = p.phase * 2 * Math.PI + (p.speed / R) * t;
     return { pos: { x: R * Math.cos(a), y: R * Math.sin(a) }, vel: { x: -p.speed * Math.sin(a), y: p.speed * Math.cos(a) } };
 }
-// A body's turn about its own axis at time t, in radians; stars, planets and moons all spin.
-export function spinAt(body, t) { return (body.phase ?? 0) * 2 * Math.PI + body.spin * t; }
+// A body's turn about its own axis at time t, in radians: every body, star, planet or moon,
+// turns once a minute of sim time, the sign from the seed; the per-body magnitude is not used.
+export function spinAt(body, t) { return (body.phase ?? 0) * 2 * Math.PI + Math.sign(body.spin || 1) * K.SPIN_RATE * t; }
 export function gravityAt(sector, t, at) {
     const g = { x: 0, y: 0 };
     const pull = (pos, mass, radius) => {
