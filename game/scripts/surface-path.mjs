@@ -78,6 +78,28 @@ await A.shot("3-mining");
 console.log("A fields:", JSON.stringify(await A.dbg("fields", "p1")).slice(0, 200));
 await A.dbg("send", { type: "pilot", on: true, turn: 0, thrust: 0 }); await A.dbg("send", { type: "pilot", on: false, turn: 0, thrust: 0 });
 await sleep(500);
+const held = (await A.dbg("ship")).hold; console.log("hold:", JSON.stringify(held));
+check("the hold names an ore of the table", Object.keys(held || {}).length >= 1 && !held.Ore);
+
+// 3b. A tap on a deposit sends the figure out: it runs to the field, mines four and brings them back.
+const fieldsNow = await A.dbg("fields", "p1");
+const shipNow = await A.dbg("ship");
+const nearest = fieldsNow.layout.map((f, i) => [i, f, Math.hypot((f.x + 0.5) * 4000 - shipNow.x, (f.y + 0.5) * 4000 - shipNow.y)]).filter(([i]) => fieldsNow.left[i] > 0).sort((a, b) => a[2] - b[2])[0];
+const fieldPx = await A.dbg("fieldAt", nearest[0]);
+console.log("tap field", nearest[0], nearest[1].ore, "at", fieldPx);
+const cargoBefore = (await A.dbg("ship")).cargo;
+await A.click(fieldPx[0], fieldPx[1]);
+await A.until("figure out", async () => !!(await A.dbg("ship"))?.figure, 5000);
+await sleep(1200); console.log("figure at", await A.dbg("figureAt"), JSON.stringify((await A.dbg("ship")).figure));
+await A.shot("3b-figure-out");
+await A.until(`figure back with four (cargo ${cargoBefore} to ${cargoBefore + 4})`, async () => { const sh = await A.dbg("ship"); return !sh.figure && sh.cargo >= cargoBefore + 4; }, 60000);
+
+// 3c. Driving and flight: M switches; the telemetry shows the mode.
+check("driving by default", (await A.dbg("ship")).mode === "drive");
+await A.key("KeyM", "m"); await sleep(400);
+check("M switches to flight", (await A.dbg("ship")).mode === "fly" && /MODE: FLIGHT/.test((await A.tele()).ship));
+await A.key("KeyM", "m"); await sleep(400);
+check("M switches back to driving", (await A.dbg("ship")).mode === "drive");
 
 // 4. Found a structure at the ship; Enter opens structure view; the Edit tool shows the picker.
 await A.dbg("send", { type: "found" });
