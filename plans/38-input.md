@@ -61,6 +61,8 @@ Columns: what the action is bound to in each scheme. "none" names the fallback. 
 | Rotate (quarter turn) | Camera control's side wedges; swipe | Q, E | Right stick flicked left or right |
 | Tilt | Camera control's top and bottom wedges; swipe | T | Right stick flicked up or down |
 | Pilot | Tap Pilot; drag on the view | W, A, D or the arrows; Pilot | Left stick or RT; RS toggles |
+| Steering (Turn or Direct) | More, Settings | More, Settings | Start, D-pad, A |
+| Settings | More, Settings | More, Settings; Escape closes | Start, D-pad, A; B closes |
 | Cockpit without the stick | View menu, Ship | Z | View menu, Ship (Y, then D-pad, A) |
 | Damping | More, Damping | F | LS |
 | Return ship to hub | More, Return | More, Return | Start, D-pad, A |
@@ -86,6 +88,7 @@ As the system table, plus:
 |---|---|---|---|
 | Thrust | Drag on the view: length is thrust | W, up, space: on or off, damping stops the ship when released | Left stick forward or RT, analog |
 | Turn | Drag direction: the heading snaps to it | A, D, the arrows | Left stick x, analog turn rate |
+| Steering: Direct (the Settings dialog) | Drag direction: the ship turns toward it at its rate and thrusts within 45 degrees | The arrows or WASD as a screen vector, diagonals allowed; down brakes | Left stick as a screen vector, its deflection the strength; RT thrusts ahead, LT brakes |
 | Brake | Release (damping) | Down arrow | LT, analog |
 | Damping | More, Damping | F | LS |
 | Mode (drive or fly) | More, Fly or Drive | M | X |
@@ -101,6 +104,10 @@ As the system table, plus:
 ### Surface, driving
 
 As surface flight, in Bolo's units (plan 16): W accelerates 0.25 units a tick to the flats' cap, the down arrow brakes, the turn takes ten ticks at half rate then one brad a tick. The stick's analog turn scales the brad rate; the analog thrust scales the acceleration; LT is the brake. The camera is the overhead cockpit; the right stick pans it. Rock stops the ship; there is no action for it.
+
+| Action | Touch | Keyboard and mouse | Controller |
+|---|---|---|---|
+| Steering: Direct | Drag direction, the ship turning at a brad a tick toward it and driving within 45 degrees | The arrows or WASD as a screen vector; down brakes | Left stick as a screen vector; LT brakes |
 
 ### Structure edit (the Edit tool on, in structure view)
 
@@ -125,6 +132,15 @@ As surface flight, in Bolo's units (plan 16): W accelerates 0.25 units a tick to
 ### Ship edit
 
 The ship level (plan 20) does not exist yet; when it does, its table is the structure edit table with the small grid, the ship's cargo as the pool and no Found. The cursor's step is a subcell.
+
+## Steering modes and the Settings dialog
+
+Two steering modes, one choice for keys, touch and the controller alike, kept in localStorage (`exo.steering`, Turn by default) and switched in the Settings dialog:
+
+- **Turn**: left and right turn the ship, up (W, the stick forward, RT) thrusts along its heading, down (LT) brakes; a drag snaps the heading to the drag. The sim's own interface.
+- **Direct**: the input is a direction to thrust in, in screen space relative to the camera's azimuth (up is the top of the screen in every compass view and in the cockpit): the arrows or WASD, two at once for a diagonal; the left stick, its deflection the strength; the drag's direction, its length the strength. The ship turns toward the wanted heading at its own turn rate and thrusts once it faces within 45 degrees of it, so it moves like a ship and not a puck. Releasing everything coasts; the down arrow and LT brake. The mapping is a client layer (`client/steer.js`): each 50 ms the wanted heading is compared with the ship's and an ordinary pilot message (turn proportional to the angle left, thrust inside the cone) goes to the sim, which is unchanged.
+
+The Settings dialog (`settings`, the last row of More) is a modal in the menus' style: Steering as two radio rows, Damping as its toggle (also in More and on F), Controller as a line with the connected pad's name or none, and Close; Escape and a tap outside close it, and the stick keys are ignored while it is open. The controller reaches it through Start, the D-pad and A once the menus take the D-pad (next); B closes.
 
 ## What each scheme cannot do well, and the fallback
 

@@ -9,14 +9,14 @@ export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, SELECT:
 const dead = (v) => (Math.abs(v) < DEADZONE ? 0 : Math.sign(v) * ((Math.abs(v) - DEADZONE) / (1 - DEADZONE)));
 
 export function createGamepad({ onPress, onConnect } = {}) {
-  const pad = { connected: false, id: "", active: false, turn: 0, thrust: 0, rx: 0, ry: 0, pressed: new Set() };
+  const pad = { connected: false, id: "", active: false, turn: 0, thrust: 0, x: 0, y: 0, rx: 0, ry: 0, pressed: new Set() };
   addEventListener("gamepadconnected", (e) => { pad.connected = true; pad.id = shortId(e.gamepad.id); onConnect?.(true, pad.id); });
   addEventListener("gamepaddisconnected", () => { if (!first()) { pad.connected = false; pad.active = false; onConnect?.(false, pad.id); } });
   function first() { const list = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of list) if (g && g.connected) return g; return null; }
   // Reads the first connected controller: the stick values and the button edges since the last poll.
   function poll() {
     const g = first();
-    if (!g) { if (pad.connected) { pad.connected = false; pad.active = false; pad.turn = pad.thrust = 0; onConnect?.(false, pad.id); } return pad; }
+    if (!g) { if (pad.connected) { pad.connected = false; pad.active = false; pad.turn = pad.thrust = pad.x = pad.y = 0; onConnect?.(false, pad.id); } return pad; }
     if (!pad.connected) { pad.connected = true; pad.id = shortId(g.id); onConnect?.(true, pad.id); }
     const ax = g.axes, b = (i) => g.buttons[i] ? g.buttons[i].value || (g.buttons[i].pressed ? 1 : 0) : 0;
     const lx = dead(ax[0] || 0), ly = dead(ax[1] || 0);
@@ -25,7 +25,7 @@ export function createGamepad({ onPress, onConnect } = {}) {
     // Forward on the stick or the right trigger thrusts; the left trigger brakes when nothing thrusts.
     const forward = Math.max(rt > TRIGGER_ON ? rt : 0, Math.max(0, -ly));
     pad.thrust = forward > 0 ? Math.min(1, forward) : lt > TRIGGER_ON ? -Math.min(1, lt) : 0;
-    pad.turn = lx;
+    pad.turn = lx; pad.x = lx; pad.y = ly;
     let moved = lx !== 0 || ly !== 0 || pad.rx !== 0 || pad.ry !== 0 || rt > TRIGGER_ON || lt > TRIGGER_ON;
     for (let i = 0; i < g.buttons.length; i++) {
       const down = g.buttons[i].pressed || g.buttons[i].value > 0.5;
