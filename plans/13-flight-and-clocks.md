@@ -10,7 +10,7 @@ Amended 2026-10-26: a navigation target set by one tap, the full-speed-and-brake
 - Thrust only in directions the ship has Thrusters; full cargo flies heavy (section 05 and 07).
 - Piloting switches the camera to an overhead perspective view that follows the grid (plan 20); the map keeps the dimetric view.
 - At the system layer, a move within the sector shows its range and fuel cost before it is ordered (plan 20). Fuel is a resource a ship carries and burns per move; this reopens "Fuel" on the page's cut list (section 09), a group decision, and makes fuel the fourth mined-or-fabricated thing a ship needs (plan 30).
-- A planet base is reached by a real landing into the gravity well; a Landing Pad is where a ship sets down without a hard landing (section 03).
+- A planet is reached by entering its space, a radius round the body; nothing lands by contact and ships pass through bodies (decision 16). Descent to the surface and liftoff are commands, plan 16.
 - A tap on a target while piloting hands the ship to the autopilot as a navigation target; the stick is taken back by the first key or drag (plan 12, model point 10). The damping setting (plan 12, model point 8) applies under both controllers.
 
 ## Open
@@ -41,5 +41,5 @@ Amended 2026-10-26: a navigation target set by one tap, the full-speed-and-brake
 
 - S3's decision record replacing proposal 1 above.
 - Two people in one sector: one gives an order at the map, one pilots; both see the same ship positions, and the pilot's ship responds within the latency S8 names.
-- A landing on a Landing Pad and a hard landing without one, both reported in the log.
-- A tap on a planet from the stick: the telemetry shows TGT and ETA, the ship reaches the speed limit, brakes and lands, and the flight takes no less than the ETA shown at the tap.
+- An arrival in a planet's space reported in the log, and no event for passing through a body.
+- A tap on a planet from the stick: the telemetry shows TGT and ETA, the ship reaches the speed limit, brakes and arrives in the planet's space, and the flight takes no less than the ETA shown at the tap.
