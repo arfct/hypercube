@@ -158,6 +158,10 @@ The Settings dialog (`settings`, the last row of More) is a modal in the menus' 
 - A press edge is one call per button per press; held buttons repeat nothing except the D-pad in edit and the menus (a step every 150 ms after 400 ms held, next).
 - Remapping is deferred: the standard mapping covers the four families named; a pad without `mapping === "standard"` is listed in the telemetry as UNMAPPED and ignored.
 
+## Fullscreen and install
+
+The page is installable as a fullscreen web app (manifest display fullscreen, standalone fallback) so that on a phone no browser chrome takes space from the view and no browser gesture competes with the game's. A More row toggles document fullscreen where the browser allows it (Android Chrome, desktop) and hides once the page runs installed; iOS has no document fullscreen, so there the install (Add to Home Screen) is the fullscreen. A second More row offers the browser's install prompt when it is available.
+
 ## Open
 
 1. Whether the cursor in edit is on the picked layer only or free in three axes (the D-pad up and down change the layer; a face attach needs the cursor to point at a block).
