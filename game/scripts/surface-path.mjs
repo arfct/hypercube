@@ -120,11 +120,29 @@ check(`the large button reads LEAVE in structure view (${await A.dbg("enterLabel
 await A.key("KeyV", "v"); await sleep(600);
 const ed = await A.dbg("editing");
 check(`Edit tool on with the recent five in the picker row (${ed.picker})`, ed.editing && ed.picker === 5);
+// The picker (plan 21): the drawer lists the kinds once each; the profile and the orientation are controls under the row.
 const drawerCount = await A.dbg("drawer", true); await sleep(400);
-check(`the drawer opens with the full set (${drawerCount} thumbnails)`, drawerCount === 45);
+check(`the drawer lists the layers, colours, kinds and objects once each (${drawerCount} thumbnails)`, drawerCount === 12);
+let pk = await A.dbg("picker");
+check(`the profile and rotate controls sit under the row (${pk.controls.map((c) => c.id).join(", ")})`, pk.controls.length === 4 && pk.controls.some((c) => c.id === "btnRotate"));
 await A.shot("4-structure-edit-drawer");
 await A.dbg("drawer", false); await sleep(200);
 await A.shot("4-structure-edit");
+// Pick a slope, step the profile twice ([ ] keys) and rotate once (R): the placed piece stores that profile and the turned side.
+await A.dbg("pick", { kind: "slope", profile: "straight", dir: "E", color: "#B7B7FF", layer: 0 });
+await A.key("BracketRight", "]"); await A.key("BracketRight", "]"); await A.key("KeyR", "r"); await sleep(200);
+pk = await A.dbg("picker");
+check(`two profile steps and a rotation read concave, low side S (${pk.profile} ${pk.dir}); the concave profile button is lit`, pk.profile === "concave" && pk.dir === "S" && pk.controls.find((c) => c.id === "Profile concave")?.on);
+const taken = await A.dbg("structurePieces"), pcell = [[2, 3, 0], [3, 8, 0], [8, 3, 0]].find(([x, y]) => !taken.some((q) => q.x === x && q.y === y)), pat = await A.dbg("cellAt", pcell);
+const idsBefore = taken.map((q) => q.id);
+await A.move(pat[0], pat[1]); await sleep(150);
+check(`the hover ghost carries the pick (${(await A.dbg("picker")).ghost})`, /slope\|concave\|S/.test((await A.dbg("picker")).ghost));
+await A.shot("4b-ghost-concave-S");
+await A.click(pat[0], pat[1]);
+const placed = await A.until("the stepped piece is placed", async () => (await A.dbg("structurePieces")).find((q) => !idsBefore.includes(q.id)), 5000);
+check(`the stored piece reads back concave, dir S (${placed?.profile} ${placed?.dir})`, placed?.profile === "concave" && placed?.dir === "S");
+check(`the recent row heads with the placed combination (${JSON.stringify((await A.dbg("recent")).pieces[0])})`, (await A.dbg("recent")).pieces[0]?.profile === "concave" && (await A.dbg("recent")).pieces[0]?.dir === "S");
+await A.key("KeyO", "o"); await sleep(100); await A.key("KeyO", "o");
 
 // 5. A tap lays a frame; the figure runs ship to frame to ship and the weld commits; B sees it.
 const mine = (await A.dbg("structures")).find((s) => s.id !== "hub");
@@ -150,7 +168,7 @@ const placeAt = async (cellXY) => {
   const added = await A.until(`a frame laid by the tap at ${cellXY}`, async () => (await pieces()).find((q) => !before.includes(q.id)), 5000);
   return added;
 };
-const first = (await pieces()).find((q) => q.kind === "slope");
+const first = (await pieces()).find((q) => q.kind === "slope" && q.profile === "convex");
 check(`slope placed at azimuth 45 with the pick's low side E stores E (${first?.dir})`, first?.dir === "E");
 await A.dbg("rotate", 1); await sleep(600);
 check(`view turned to azimuth 135 (${(await A.dbg("cam")).az})`, Math.round((await A.dbg("cam")).az) === 135);
