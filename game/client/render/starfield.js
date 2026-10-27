@@ -19,20 +19,22 @@
 // The shader: one full-screen quad; each pixel's ray is built from its NDC, the lens and the
 // basis (right, up, back), mapped to a cube-map face and a tangent-angle cell grid on it, and the
 // 2 x 2 cells nearest the ray are hashed (face, cell, octave, world seed) for a star: whether one
-// is there, where in the cell, its brightness bin (Eigengrau4 at alpha 0.9 and 0.5, Eigengrau3
-// solid) and its magnitude. The star is projected back through the camera and shaded by its pixel
+// is there, where in the cell, its luminance (exponential in the hash, equal counts per halving
+// from a tenth of Eigengrau4 to full, so most stars are faint) and its magnitude. The star is projected back through the camera and shaded by its pixel
 // distance with a half-pixel smoothstep, a crisp one to two pixel dot at any zoom. The octaves are
 // magnitude bands: octave k has four times the cells of k - 1 and holds m in [2k, 2k + 2), so the
 // count brighter than m doubles per magnitude. The lens sets the limit, m_lim = m0 + ramp / 2 +
 // 2 log2(lens0 / lens) with lens0 the system level's lens on this screen, which holds the count per
 // screen area across zoom; a star arrives over the ramp of magnitudes before the limit and sits at
-// its bin's full brightness past it, so the bright stars never dim and zooming brings the dim ones
+// its full luminance past it, so the bright stars never dim and zooming brings the dim ones
 // up. Octaves run while 2k < m_lim, at most OCTAVES. Across a face edge the neighbouring cells on
 // the other face are not checked, so a star within a pixel of a seam can be clipped on one side.
 import * as THREE from "three";
 import { C } from "./palette.js";
 
 export const OCTAVES = 13, BASE_CELLS = 48, FILL = 0.35, SKY_DOLLY = 5, M0 = 3, RAMP = 3;
+// Luminance halvings between the faintest star and the brightest: 7 puts one star in seven above half.
+export const LUM_RANGE = 7;
 
 const vertex = `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const fragment = `
@@ -86,11 +88,12 @@ void main() {
       vec2 sp = s.xy / -s.z / vec2(tanHalf * aspect, tanHalf);
       vec2 spx = (sp * 0.5 + 0.5) * resolution;
       float dist = length(gl_FragCoord.xy - spx);
-      float b = unit(h4);
-      int bin = b < 0.15 ? 0 : b < 0.5 ? 1 : 2;
-      float r = (bin == 0 ? 1.0 : bin == 1 ? 0.75 : 0.5) * dpr;
-      float a = smoothstep(r + 0.5, r - 0.5, dist) * (bin == 0 ? 0.9 : bin == 1 ? 0.5 : 1.0) * arrive;
-      col = mix(col, bin == 2 ? E3 : E4, a * opacity);
+      // Luminance is exponential in the hash: equal counts per halving, from a tenth up to full,
+      // so most stars are faint and few are at the top; the dot grows a little with it.
+      float lum = mix(0.1, 1.0, exp2(-LUM_RANGE * (1.0 - unit(h4))));
+      float r = mix(0.5, 1.0, lum) * dpr;
+      float a = smoothstep(r + 0.5, r - 0.5, dist) * lum * arrive;
+      col = mix(col, E4, a * opacity);
     }
   }
   fragColor = vec4(col, 1.0);
@@ -152,7 +155,7 @@ export function makeStarfield(seed) {
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader: vertex, fragmentShader: fragment, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    defines: { OCTAVES, PI: Math.PI.toFixed(8), BASE_CELLS: `${BASE_CELLS}u`, FILL: FILL.toFixed(3), BG: glslColor(C.BG), E3: glslColor(C.EIGENGRAU3), E4: glslColor(C.EIGENGRAU4) },
+    defines: { OCTAVES, PI: Math.PI.toFixed(8), BASE_CELLS: `${BASE_CELLS}u`, FILL: FILL.toFixed(3), LUM_RANGE: LUM_RANGE.toFixed(1), BG: glslColor(C.BG), E4: glslColor(C.EIGENGRAU4) },
   });
   const scene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material); quad.frustumCulled = false; scene.add(quad);
