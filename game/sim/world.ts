@@ -4,16 +4,20 @@
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
 import { generateSector, planetAt, gravityAt, type Sector, type Planet, type Vec } from "./universe.js";
-import { surfaceLayout, surfaceSpan, fieldAt, surfaceWaypoint, type Layout } from "./surface.js";
+import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, type Layout } from "./surface.js";
 
 export type OrderKind = "go" | "build" | "scoop" | "haul" | "return";
 export type Order = { kind: OrderKind; target: string | null; field: number | null; issuedAt: number; exe: string };
 // aim: a heading the stick asks for directly (a drag on a touch screen, plan 12); null means turn by rate.
 // scoop: the Scoop button held, which mines a field the ship is over (plan 16).
 export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: boolean; at: number };
+// The figure out on a trip (plan 14, plan 16): from the ship to a field, a load mined by hand, back
+// into the cargo. Position in the surface's units; the welding trips stay on the client.
+export type Figure = { task: "mine"; field: number; phase: "going" | "working" | "return"; x: number; y: number; t: number; load: number; ore: string };
+export type SurfaceMode = "drive" | "fly";
 export type Ship = {
   id: string; name: string; x: number; y: number; vx: number; vy: number; heading: number; thrust: number;
-  cargo: number; landed: string | null; holding: string | null; surface: string | null; mining: number;
+  cargo: number; hold: Record<string, number>; landed: string | null; holding: string | null; surface: string | null; mode: SurfaceMode; mining: number; figure: Figure | null;
   launchedAt: number; order: Order | null; pilot: Pilot | null; damping: boolean; online: boolean; lastSeen: number;
 };
 export type Ore = { id: string; planet: string; angle: number; r0: number; born: number };
@@ -66,8 +70,20 @@ export function layoutOf(state: WorldState, planet: Planet): Layout { return sur
 // Ore left in each of a surface's fields: the layout's counts less what was taken.
 export function fieldsLeft(state: WorldState, planet: Planet): number[] {
   const layout = layoutOf(state, planet);
-  if (!state.surfaces[planet.id]) state.surfaces[planet.id] = { fields: layout.fields.map((f) => f.ore) };
+  if (!state.surfaces[planet.id]) state.surfaces[planet.id] = { fields: layout.fields.map((f) => f.amount) };
   return state.surfaces[planet.id].fields;
+}
+// The cargo by kind: ore mined on a surface keeps its name; ore scooped in space is "Ore".
+export function addToHold(ship: Ship, ore: string, n = 1): void { ship.cargo += n; ship.hold[ore] = (ship.hold[ore] || 0) + n; }
+export function takeFromHold(ship: Ship, n = 1): void {
+  ship.cargo = Math.max(0, ship.cargo - n);
+  for (const k of Object.keys(ship.hold)) { const take = Math.min(n, ship.hold[k]); ship.hold[k] -= take; n -= take; if (ship.hold[k] <= 0) delete ship.hold[k]; if (n <= 0) break; }
+}
+// What blocks a ship on a surface: structures' pieces always; rock when driving (plan 16).
+export function blockedAt(state: WorldState, planet: Planet, mode: SurfaceMode): (x: number, y: number) => boolean {
+  const layout = layoutOf(state, planet), cells = new Set<number>();
+  for (const s of state.structures) if (s.plane === "surface" && s.planet === planet.id) for (const q of s.pieces) cells.add((s.y + q.y) * layout.side + s.x + q.x);
+  return (x, y) => (mode === "drive" && layout.rockAt(x, y)) || cells.has(y * layout.side + x);
 }
 
 export function log(state: WorldState, line: string): void {
@@ -87,7 +103,7 @@ export function spawnShip(state: WorldState, name: string): Ship {
   const hub = state.sector.hub, n = state.ships.length;
   const ship: Ship = {
     id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-    vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, landed: "hub", holding: null, surface: null, mining: 0, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
+    vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
   };
   state.ships.push(ship);
   log(state, `${name} docked a new ship at the hub`);
@@ -128,7 +144,7 @@ export function descend(state: WorldState, ship: Ship): string | null {
   if (!p) return "NOT IN A PLANET'S SPACE";
   const at = surfacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship);
   ship.x = at.x; ship.y = at.y; ship.vx = ship.vy = 0; ship.thrust = 0; ship.order = null; ship.pilot = null;
-  ship.holding = null; ship.landed = null; ship.surface = p.id; ship.launchedAt = -1e9;
+  ship.holding = null; ship.landed = null; ship.surface = p.id; ship.mode = "drive"; ship.launchedAt = -1e9;
   log(state, `${ship.name} descended to ${p.name}`);
   return null;
 }
@@ -137,7 +153,7 @@ export function liftOff(state: WorldState, ship: Ship): string | null {
   const p = planetById(state, ship.surface);
   if (!p) return "NOT ON A SURFACE";
   const { pos, vel } = planetAt(p, state.t), at = spacePointFor(p, layoutOf(state, p), pos, ship);
-  ship.x = at.x; ship.y = at.y; ship.vx = vel.x; ship.vy = vel.y; ship.thrust = 0; ship.mining = 0;
+  ship.x = at.x; ship.y = at.y; ship.vx = vel.x; ship.vy = vel.y; ship.thrust = 0; ship.mining = 0; ship.figure = null;
   ship.surface = null; ship.holding = p.id; ship.launchedAt = -1e9;
   log(state, `${ship.name} lifted off ${p.name}`);
   return null;
@@ -145,6 +161,51 @@ export function liftOff(state: WorldState, ship: Ship): string | null {
 
 export function setLanded(state: WorldState, ship: Ship, on: boolean): string | null {
   return on ? descend(state, ship) : liftOff(state, ship);
+}
+
+// Driving or flight on the surface (plan 16): one stick, two modes.
+export function setMode(ship: Ship, mode: string): string | null {
+  if (mode !== "drive" && mode !== "fly") return "NO SUCH MODE";
+  if (!ship.surface) return "NOT ON A SURFACE";
+  ship.mode = mode;
+  return null;
+}
+
+// A tap on a deposit sends the figure (plan 14, plan 16 proposal 7): it runs from the ship to the
+// field within its range, mines a load by hand and brings it back into the cargo.
+export function sendFigure(state: WorldState, ship: Ship, field: number): string | null {
+  const p = planetById(state, ship.surface);
+  if (!p) return "NOT ON A SURFACE";
+  const layout = layoutOf(state, p), f = layout.fields[field];
+  if (!f) return "NO SUCH DEPOSIT";
+  if (ship.figure) return "THE FIGURE IS OUT";
+  if (fieldsLeft(state, p)[field] <= 0) return "THE DEPOSIT IS EMPTY";
+  if (ship.cargo >= K.CARGO_CAP) return "CARGO FULL";
+  const c = fieldCentre(f);
+  if (Math.hypot(c.x - ship.x, c.y - ship.y) > K.FIGURE_RANGE_CELLS * K.CELL_UNITS) return "OUT OF RANGE";
+  ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, t: 0, load: 0, ore: f.ore };
+  return null;
+}
+
+function stepFigure(state: WorldState, ship: Ship, dt: number): void {
+  const fig = ship.figure, p = planetById(state, ship.surface);
+  if (!fig || !p) { ship.figure = null; return; }
+  const layout = layoutOf(state, p), f = layout.fields[fig.field], left = fieldsLeft(state, p);
+  const dest = fig.phase === "return" ? { x: ship.x, y: ship.y } : fieldCentre(f);
+  if (fig.phase === "working") {
+    fig.t += dt / K.HAND_SCOOP_PERIOD;
+    while (fig.t >= 1 && left[fig.field] > 0 && fig.load < K.FIGURE_LOAD) { fig.t -= 1; left[fig.field]--; fig.load++; }
+    if (fig.load >= K.FIGURE_LOAD || left[fig.field] <= 0) fig.phase = "return";
+    return;
+  }
+  const dx = dest.x - fig.x, dy = dest.y - fig.y, d = Math.hypot(dx, dy), move = K.FIGURE_SPEED_CELLS * K.CELL_UNITS * dt;
+  if (d <= move) {
+    fig.x = dest.x; fig.y = dest.y;
+    if (fig.phase === "going") { fig.phase = "working"; fig.t = 0; }
+    else { const n = Math.min(fig.load, K.CARGO_CAP - ship.cargo); if (n > 0) addToHold(ship, fig.ore, n); ship.figure = null; }
+    return;
+  }
+  fig.x += (dx / d) * move; fig.y += (dy / d) * move;
 }
 
 // ---- structures: founded at the ship's position, edited from nearby, validated here ----
@@ -232,7 +293,7 @@ export function removePiece(state: WorldState, ship: Ship, id: string, pieceId: 
   const i = s.pieces.findIndex((q) => q.id === pieceId);
   if (i < 0) return null;
   const [gone] = s.pieces.splice(i, 1);
-  if (gone.welded) { if (ship.cargo < K.CARGO_CAP) ship.cargo++; else s.pool++; }
+  if (gone.welded) { if (ship.cargo < K.CARGO_CAP) addToHold(ship, "Scrap"); else s.pool++; }
   return null;
 }
 
@@ -243,7 +304,7 @@ export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   if (typeof s === "string") return s;
   const piece = s.pieces.find((q) => q.id === pieceId);
   if (!piece || piece.welded) return null;
-  if (ship.cargo > 0) ship.cargo--; else if (s.pool > 0) s.pool--; else return "NO METAL";
+  if (ship.cargo > 0) takeFromHold(ship); else if (s.pool > 0) s.pool--; else return "NO METAL";
   piece.welded = true;
   return null;
 }
@@ -272,6 +333,9 @@ export function upgradeState(state: WorldState): void {
     if (typeof s.holding !== "string") s.holding = null;
     if (typeof s.surface !== "string") s.surface = null;
     if (typeof s.mining !== "number") s.mining = 0;
+    if (typeof s.hold !== "object" || s.hold === null) s.hold = s.cargo > 0 ? { Ore: s.cargo } : {};
+    if (s.mode !== "drive" && s.mode !== "fly") s.mode = "drive";
+    if (s.figure === undefined) s.figure = null;
     if (s.pilot && typeof s.pilot.scoop !== "boolean") s.pilot.scoop = false;
     if (s.order && s.order.field === undefined) s.order.field = null;
     if (s.landed && s.landed !== "hub") { s.holding = s.landed; s.landed = null; }
@@ -327,6 +391,7 @@ export function orePos(state: WorldState, ore: Ore, t = state.t): { pos: Vec; ve
 export function step(state: WorldState, dt: number): void {
   const t = state.t;
   for (const ship of state.ships) controlShip(state, ship, dt);
+  for (const ship of state.ships) if (ship.figure) stepFigure(state, ship, dt);
   for (const ship of state.ships) moveShip(state, ship, dt);
   spillOre(state, dt, false);
   dropLostOre(state);
@@ -337,7 +402,8 @@ export function step(state: WorldState, dt: number): void {
 function controlShip(state: WorldState, ship: Ship, dt: number): void {
   if (ship.pilot) {
     if (state.t - ship.pilot.at > K.PILOT_DEADMAN) { ship.pilot.thrust = 0; ship.pilot.scoop = false; }
-    ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
+    const turnRate = ship.surface && ship.mode === "drive" ? K.TURN_RATE * K.DRIVE_TURN_FACTOR : K.TURN_RATE;
+    ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * turnRate * dt);
     ship.thrust = ship.pilot.thrust;
     if ((ship.landed || ship.holding) && ship.thrust > 0) launch(state, ship);
     if (ship.pilot.scoop && ship.surface) mine(state, ship, dt);
@@ -380,7 +446,7 @@ function mine(state: WorldState, ship: Ship, dt: number): boolean {
   const left = fieldsLeft(state, p);
   if (left[i] <= 0) return false;
   ship.mining += dt / K.HAND_SCOOP_PERIOD;
-  while (ship.mining >= 1 && left[i] > 0 && ship.cargo < K.CARGO_CAP) { ship.mining -= 1; left[i]--; ship.cargo++; }
+  while (ship.mining >= 1 && left[i] > 0 && ship.cargo < K.CARGO_CAP) { ship.mining -= 1; left[i]--; addToHold(ship, layout.fields[i].ore); }
   return true;
 }
 
@@ -439,7 +505,7 @@ function autopilot(state: WorldState, ship: Ship, order: Order, dt: number): voi
       const layout = layoutOf(state, planet), f = layout.fields[i];
       if (fieldAt(layout, ship.x, ship.y) === i) { mine(state, ship, dt); ship.thrust = 0; order.exe = "MINING"; return; }
       const cell = (v: number) => Math.floor(v / K.CELL_UNITS);
-      const way = surfaceWaypoint(layout, [cell(ship.x), cell(ship.y)], [f.x, f.y]);
+      const way = surfaceWaypoint(layout.side, blockedAt(state, planet, ship.mode), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
       if (!way) return finish(`${ship.name} found no way to the field on ${planet.name}`);
       const last = way[0] === f.x && way[1] === f.y;
       steer(state, ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: 0, y: 0 }, last ? f.r * K.CELL_UNITS * 0.4 : K.CELL_UNITS * 0.3, dt, true);
@@ -454,7 +520,7 @@ function autopilot(state: WorldState, ship: Ship, order: Order, dt: number): voi
   if (ship.landed === "hub") {
     if (order.kind === "haul" && ship.cargo > 0) {
       hubStructure(state).pool += ship.cargo;
-      const n = ship.cargo; ship.cargo = 0;
+      const n = ship.cargo; ship.cargo = 0; ship.hold = {};
       return finish(`${ship.name} unloaded ${n} ore at the hub`);
     }
     return finish(`${ship.name} docked at the hub`);
@@ -513,7 +579,7 @@ function moveShip(state: WorldState, ship: Ship, dt: number): void {
     ship.vx += g.x * dt; ship.vy += g.y * dt;
   }
   if (ship.thrust > 0) {
-    const a = K.MAIN_ENGINE_ACCEL * ship.thrust * dt;
+    const a = K.MAIN_ENGINE_ACCEL * (onSurface && ship.mode === "drive" ? K.DRIVE_ACCEL_FACTOR : 1) * ship.thrust * dt;
     ship.vx += Math.cos(ship.heading) * a; ship.vy += Math.sin(ship.heading) * a;
   }
   if (ship.damping && ship.thrust === 0) {
@@ -538,9 +604,10 @@ function moveOnSurface(state: WorldState, ship: Ship, dt: number): void {
   const nx = clamp(ship.x + ship.vx * dt, 0, span - 1), ny = clamp(ship.y + ship.vy * dt, 0, span - 1);
   if (nx === 0 || nx === span - 1) ship.vx = 0;
   if (ny === 0 || ny === span - 1) ship.vy = 0;
-  if (!layout.rockAt(cell(nx), cell(ny))) { ship.x = nx; ship.y = ny; return; }
-  if (!layout.rockAt(cell(nx), cell(ship.y))) { ship.x = nx; ship.vy = 0; return; }
-  if (!layout.rockAt(cell(ship.x), cell(ny))) { ship.y = ny; ship.vx = 0; return; }
+  const blocked = blockedAt(state, p, ship.mode);
+  if (!blocked(cell(nx), cell(ny))) { ship.x = nx; ship.y = ny; return; }
+  if (!blocked(cell(nx), cell(ship.y))) { ship.x = nx; ship.vy = 0; return; }
+  if (!blocked(cell(ship.x), cell(ny))) { ship.y = ny; ship.vx = 0; return; }
   ship.vx = ship.vy = 0;
 }
 
@@ -602,7 +669,7 @@ function scoopNearby(state: WorldState, ship: Ship, bulk: boolean): number {
     if (ship.cargo >= K.CARGO_CAP) return true;
     const at = orePos(state, o); if (!at) return false;
     if (Math.hypot(at.pos.x - ship.x, at.pos.y - ship.y) > K.SCOOP_RADIUS) return true;
-    ship.cargo++; took++;
+    addToHold(ship, "Ore"); took++;
     return false;
   });
   if (took && bulk) log(state, `${ship.name} scooped ${took} ore`);
@@ -651,7 +718,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
     const f = layoutOf(state, planet).fields[i], centre = { x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS };
     const flight = flightTime(centre) - LAUNCH_THRUST_TIME;
     const take = Math.min(K.CARGO_CAP - ship.cargo, left[i], Math.max(0, Math.floor((elapsed - flight) / K.HAND_SCOOP_PERIOD)));
-    ship.cargo += take; left[i] -= take;
+    addToHold(ship, f.ore, take); left[i] -= take;
     ship.x = centre.x; ship.y = centre.y; ship.vx = ship.vy = 0; ship.thrust = 0;
     if (ship.cargo >= K.CARGO_CAP || left[i] <= 0) ship.order = null;
     return [`${ship.name} mined ${take} ore on ${planet.name}`];
@@ -683,7 +750,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
     if (elapsed < eta) return [...lifted, `${ship.name} still scooping at ${planet.name}`];
     const taken = new Set(chunks.slice(0, take).map((o) => o.id));
     state.ore = state.ore.filter((o) => !taken.has(o.id));
-    ship.cargo += take;
+    addToHold(ship, "Ore", take);
     const { pos, vel } = planetAt(planet, t1);
     settle({ x: pos.x + planet.radius * 1.5 + K.ORE_SPAWN_GAP, y: pos.y }, null, planet.id, vel);
     return [...lifted, `${ship.name} scooped ${take} ore at ${planet.name}`];
@@ -692,7 +759,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
   if (elapsed < eta) return [...lifted, `${ship.name} still under way to the hub`];
   settle({ x: hub.x + K.HUB_RADIUS * 1.6, y: hub.y }, "hub", null, { x: 0, y: 0 });
   if (order.kind === "haul" && ship.cargo > 0) {
-    const n = ship.cargo; hubStructure(state).pool += n; ship.cargo = 0;
+    const n = ship.cargo; hubStructure(state).pool += n; ship.cargo = 0; ship.hold = {};
     return [...lifted, `${ship.name} unloaded ${n} ore at the hub`];
   }
   return [...lifted, `${ship.name} docked at the hub`];

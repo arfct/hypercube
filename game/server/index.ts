@@ -2,7 +2,7 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, found, placePiece, removePiece, weldPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, setMode, sendFigure, found, placePiece, removePiece, weldPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
 type ConnState = { name?: string };
@@ -11,6 +11,8 @@ type Inbound =
   | { type: "order"; kind: ClientOrder["kind"]; target?: string; field?: number }
   | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean }
   | { type: "land"; on: boolean }
+  | { type: "mode"; mode: string }
+  | { type: "figure"; field: number }
   | { type: "found" }
   | { type: "place"; structure: string; piece: ClientPiece }
   | { type: "remove"; structure: string; id: string }
@@ -77,6 +79,10 @@ export class World extends Server<Env> {
     } else if (msg.type === "land") {
       refuse(setLanded(this.state, ship, !!msg.on));
       this.broadcastState();
+    } else if (msg.type === "mode") {
+      refuse(setMode(ship, String(msg.mode)));
+    } else if (msg.type === "figure") {
+      refuse(sendFigure(this.state, ship, Number(msg.field)));
     } else if (msg.type === "found") {
       refuse(found(this.state, ship));
       this.broadcastState();

@@ -39,9 +39,15 @@ export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
 export const SPACE_CELL_UNITS = 210;
 export const STRUCTURE_NEAR_CELLS = 12;
-// The surface (plan 16): the hand scoop rate over a field, and the hub's starting pool.
+// The surface (plan 16): the hand scoop rate over a field, the hub's starting pool, the figure's
+// speed, range and load, and how driving differs from flight (proposal 7).
 export const HAND_SCOOP_PERIOD = 2;
 export const HUB_POOL_START = 20;
+export const FIGURE_SPEED_CELLS = 4;
+export const FIGURE_RANGE_CELLS = 24;
+export const FIGURE_LOAD = 4;
+export const DRIVE_TURN_FACTOR = 1 / 3;
+export const DRIVE_ACCEL_FACTOR = 2;
 export const CARGO_CAP = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
 export const ORE_DRIFT = 8;

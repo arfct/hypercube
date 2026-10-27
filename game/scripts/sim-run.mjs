@@ -1,13 +1,13 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, nearStructure, hubStructure, setPilot, CELL_UNITS, CARGO_CAP } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, nearStructure, hubStructure, setPilot, fieldCentre, TYPE_ORES, CELL_UNITS, CARGO_CAP } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
 const ship = spawnShip(state, "ALPHA");
 const planet = state.sector.planets[0];
 console.log(`sector ${state.sector.name} star ${state.sector.star.cls} r=${state.sector.star.radius | 0} planets=${state.sector.planets.length}`);
-for (const p of state.sector.planets) { const l = layoutOf(state, p); console.log(`  ${p.name}: r=${p.radius | 0} orbit=${p.orbit | 0} rich=${p.richness} ${p.type} -> ${l.type} ${l.side} cells, ${l.fields.length} fields, ${l.rock.reduce((a, b) => a + b, 0)} rock`); }
+for (const p of state.sector.planets) { const l = layoutOf(state, p); console.log(`  ${p.name}: r=${p.radius | 0} orbit=${p.orbit | 0} rich=${p.richness} ${p.type} -> ${l.type} ${l.side} cells, ${l.fields.length} fields (${l.fields.map((f) => f.ore).join(", ")}), ${l.rock.reduce((a, b) => a + b, 0)} rock`); }
 
 function runUntil(label, done, limit = 600) {
   const t0 = state.t;
@@ -46,6 +46,16 @@ runUntil("fly to a field and mine 4", () => ship.cargo >= 4, 300);
 check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - ship.cargo);
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
+const mined = Object.keys(ship.hold);
+check(`the hold names the ore (${mined.join(", ")}), one of the type's table (${TYPE_ORES[layout.type].join(", ")}) or a universal deposit`, mined.length === 1 && layout.fields.some((f) => f.ore === mined[0]));
+
+// The figure: a tap on a deposit in range sends it out and back with a load of four.
+const nearField = layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).filter(([, d]) => d < 24 && fieldsLeft(state, planet)[0] >= 0).sort((a, b) => a[1] - b[1])[0];
+const cargoBefore = ship.cargo;
+check(`figure sent to field ${nearField[0]} at ${nearField[1].toFixed(1)} cells`, sendFigure(state, ship, nearField[0]) === null && ship.figure && ship.figure.phase === "going");
+check("figure refused while out", sendFigure(state, ship, nearField[0]) === "THE FIGURE IS OUT");
+runUntil("figure back with a load", () => ship.figure === null && ship.cargo === cargoBefore + 4, 60);
+check("figure refused out of range", sendFigure(state, ship, layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).sort((a, b) => b[1] - a[1])[0][0]) === "OUT OF RANGE" || layout.fields.every((f) => Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS <= 24));
 
 // Found a structure here, lay a frame beside it, weld from the cargo, grind it back, place off the grid refused.
 check("found", found(state, ship) === null && state.structures.length === 2);
@@ -60,16 +70,25 @@ const cargo = ship.cargo;
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && ship.cargo === cargo - 1);
 check("grind returns the metal to cargo", removePiece(state, ship, mine.id, "a") === null && ship.cargo === cargo && !mine.pieces.some((q) => q.id === "a"));
 
-// Rock stops a ship; a wall stops it at the edge.
+// Rock stops a driving ship and not a flying one; a structure stops both.
 const rockCell = (() => { for (let y = 0; y < layout.side; y++) for (let x = 1; x < layout.side; x++) if (layout.rockAt(x, y) && !layout.rockAt(x - 1, y)) return [x, y]; return null; })();
 if (rockCell) {
   ship.x = (rockCell[0] - 0.5) * CELL_UNITS; ship.y = (rockCell[1] + 0.5) * CELL_UNITS; ship.vx = 3000; ship.vy = 0; ship.damping = false;
   for (let i = 0; i < 40; i++) step(state, DT);
-  check(`rock stops the ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${rockCell[0]})`, ship.x < rockCell[0] * CELL_UNITS && ship.vx === 0);
-  ship.damping = true;
+  check(`rock stops the driving ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${rockCell[0]})`, ship.x < rockCell[0] * CELL_UNITS && ship.vx === 0);
+  check("flight mode", setMode(ship, "fly") === null && ship.mode === "fly");
+  ship.x = (rockCell[0] - 0.5) * CELL_UNITS; ship.y = (rockCell[1] + 0.5) * CELL_UNITS; ship.vx = 3000; ship.vy = 0;
+  for (let i = 0; i < 40; i++) step(state, DT);
+  check(`flight passes over the rock (x=${(ship.x / CELL_UNITS).toFixed(2)})`, ship.x > rockCell[0] * CELL_UNITS);
+  ship.damping = true; setMode(ship, "drive");
 } else console.log("no rock on this surface, rock test skipped");
 
 // Lift off: back into the planet's space.
+const frameCell = [mine.x + mine.pieces[0].x, mine.y + mine.pieces[0].y];
+ship.x = (frameCell[0] - 1.5) * CELL_UNITS; ship.y = (frameCell[1] + 0.5) * CELL_UNITS; ship.vx = 2000; ship.vy = 0; ship.damping = false; setMode(ship, "fly");
+for (let i = 0; i < 100; i++) step(state, DT);
+check(`a structure stops the flying ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${frameCell[0]})`, ship.x < frameCell[0] * CELL_UNITS && ship.vx === 0);
+ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
 
@@ -97,6 +116,6 @@ if (!rides) process.exitCode = 1;
 // A surface scoop order left running through an absence mines in closed form.
 setLanded(state, ship, true); ship.cargo = 0;
 giveOrder(state, ship, { kind: "scoop", target: far.id });
-const mined = fastForward(state, 600);
-check(`fast-forward mines on the surface (${mined.find((l) => l.includes("MINED"))})`, ship.cargo > 0 && ship.cargo <= CARGO_CAP);
+const away = fastForward(state, 600);
+check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, ship.cargo > 0 && ship.cargo <= CARGO_CAP);
 console.log("log:", state.log.slice(-6).join(" | "));
