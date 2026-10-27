@@ -7,6 +7,7 @@
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
 import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, FACINGS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
@@ -34,6 +35,7 @@ const SKY_PARALLAX = 0.5, SKY_PARALLAX_ZOOM = 40;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
+const renderer = view.renderer;
 const $ = (id) => document.getElementById(id);
 const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
@@ -144,9 +146,9 @@ function shipWorld(ship) {
 }
 // Which surface plane is shown: the focused planet's, or the one a focused structure stands on.
 function shownSurface() {
+  if (following()) { const me = myShip(); return me && me.surface; }
   if (focus.kind === "surface") return focus.id;
   if (focus.kind === "structure") { const s = structure(focus.id); return s && s.plane === "surface" ? s.planet : null; }
-  if (cockpit) { const me = myShip(); return me && me.surface; }
   return null;
 }
 
@@ -758,37 +760,11 @@ const editedStructure = () => (focus.kind === "structure" && editing ? structure
 const pending = new Map();
 let pieceSeq = 0;
 function at(s, x, y, z) { return s.pieces.find((q) => q.x === x && q.y === y && q.z === z) || pending.get(`${x},${y},${z}`) || null; }
-// Where a tap lands. The ray from the pixel walks the grid's cells (every piece fills its whole
-// cell, decision 10); the first occupied cell is the hit, and the cell before it is where a new
-// piece attaches, so building goes onto the face that was tapped. A ray that meets no piece lands
-// on the plane of the picked layer. Returns { hit, attach } as [x, y, z] or null.
+// Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
+// cell before it where a new piece attaches; nothing hit, and the tap lands on the picked layer's plane.
 function cellsAlong(s, f, sx, sy) {
   const r = view.rayAt(sx, sy);
-  const lo = [0, 0, 0], hi = [N, N, LAYERS], o = [(r.ox - f.ox) / f.step, (r.oy - f.oy) / f.step, r.oz / f.step], d = [r.dx, r.dy, r.dz];
-  let t0 = -Infinity, t1 = Infinity;
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] >= hi[a]) return { hit: null, attach: null }; continue; }
-    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
-    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
-  }
-  if (t1 < Math.max(t0, 0)) return { hit: null, attach: null };
-  let t = Math.max(t0, 0) + 1e-6, prev = null;
-  const cellAt = () => [0, 1, 2].map((a) => Math.floor(o[a] + d[a] * t));
-  for (let guard = 0; guard < 4 * (N + LAYERS) && t < t1; guard++) {
-    const c = cellAt();
-    if (c.every((v, a) => v >= lo[a] && v < hi[a])) {
-      if (at(s, c[0], c[1], c[2])) return { hit: c, attach: prev };
-      prev = c;
-    }
-    let tn = Infinity;
-    for (let a = 0; a < 3; a++) {
-      if (Math.abs(d[a]) < 1e-9) continue;
-      const edge = d[a] > 0 ? Math.floor(o[a] + d[a] * t) + 1 : Math.ceil(o[a] + d[a] * t) - 1;
-      tn = Math.min(tn, (edge - o[a]) / d[a]);
-    }
-    t = tn + 1e-6;
-  }
-  return { hit: null, attach: null };
+  return walkCells({ ox: (r.ox - f.ox) / f.step, oy: (r.oy - f.oy) / f.step, oz: r.oz / f.step, dx: r.dx, dy: r.dy, dz: r.dz }, [N, N, LAYERS], (x, y, z) => at(s, x, y, z));
 }
 function cellOnLayer(f, sx, sy, z) {
   const p = view.pickPlane(sx, sy, z * f.step);
@@ -1343,18 +1319,22 @@ window.__dbg = (what, arg) => {
   if (what === "enterLabel") return ui.enter.hidden ? null : enterLabel;
   if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
   if (what === "parallax") return stars.parallax;
+  // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
+  if (what === "bright") {
+    view.render(performance.now(), { x: 0, y: 0, z: 0 });
+    const k = renderer.getPixelRatio(), r = (arg[2] || 16) * k, c = document.createElement("canvas"); c.width = c.height = Math.ceil(2 * r);
+    c.getContext("2d").drawImage(canvas, arg[0] * k - r, arg[1] * k - r, 2 * r, 2 * r, 0, 0, 2 * r, 2 * r);
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 90 || d[i + 1] > 120 || d[i + 2] > 120) n++;
+    return n / (k * k);
+  }
   // The sky sampled: the bright pixels of the canvas right after a render, as a count and a list, for the parallax check.
   if (what === "stars") {
     view.render(performance.now(), { x: 0, y: 0, z: 0 });
     const k = 2, c = document.createElement("canvas"); c.width = Math.floor(canvas.width / k); c.height = Math.floor(canvas.height / k);
     const g = c.getContext("2d"); g.drawImage(canvas, 0, 0, c.width, c.height);
     const d = g.getImageData(0, 0, c.width, c.height).data, pts = [];
-    // The telemetry (left), the bar (bottom) and the ship's label (centre) are skipped.
-    for (let i = 0; i < d.length; i += 4) {
-      const x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width);
-      if (x * k < 240 || y * k > canvas.height - 200 || (Math.abs(x - c.width / 2) < 30 && Math.abs(y - c.height / 2) < 12)) continue;
-      if (d[i] > 70 && d[i + 2] > 70) pts.push(x + "," + y);
-    }
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 70 && d[i + 2] > 70) pts.push(((i / 4) % c.width) + "," + Math.floor(i / 4 / c.width));
     return { count: pts.length, points: pts.slice(0, 400) };
   }
   if (what === "drawer") { picker.setDrawer(!!arg); return ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length; }
@@ -1372,6 +1352,7 @@ window.__dbg = (what, arg) => {
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { ortho: !!c.isOrthographicCamera, fov: c.fov, dist: view.rig.distance(), morphing: view.rig.morphing, animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
   if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
+  if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
   if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };
   if (what === "pilotZoom") { pilotZoom = arg; return pilotZoom; }
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; if (!following()) view.rig.set(levelPose(), { animate: false }); return { ...pan }; }

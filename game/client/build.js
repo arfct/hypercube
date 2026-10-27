@@ -7,6 +7,7 @@
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
@@ -176,39 +177,9 @@ function drawStatus() {
 
 // ---- input ----
 
-// Where a tap lands. The ray from the pixel walks the cells it passes (every piece fills its
-// whole cell, decision 10); the first occupied cell is the hit, and the cell before it is where
-// a new piece attaches, so building goes onto the face that was tapped. A ray that meets no
-// piece lands on the plane of the picked layer. Returns { hit, attach } as [x, y, z] or null.
-function cellsAlong(sx, sy) {
-  const r = view.rayAt(sx, sy);
-  const lo = [0, 0, 0], hi = [N, N, LAYERS], o = [r.ox, r.oy, r.oz], d = [r.dx, r.dy, r.dz];
-  let t0 = -Infinity, t1 = Infinity;
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] >= hi[a]) return { hit: null, attach: null, prev: null }; continue; }
-    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
-    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
-  }
-  if (t1 < Math.max(t0, 0)) return { hit: null, attach: null };
-  let t = Math.max(t0, 0) + 1e-6, prev = null;
-  const cell = () => [0, 1, 2].map((a) => Math.floor(o[a] + d[a] * t));
-  for (let guard = 0; guard < 4 * (N + LAYERS) && t < t1; guard++) {
-    const c = cell();
-    if (c.every((v, a) => v >= lo[a] && v < hi[a])) {
-      if (at(c[0], c[1], c[2])) return { hit: c, attach: prev };
-      prev = c;
-    }
-    // Advance to the next cell boundary along the ray.
-    let tn = Infinity;
-    for (let a = 0; a < 3; a++) {
-      if (Math.abs(d[a]) < 1e-9) continue;
-      const edge = d[a] > 0 ? Math.floor(o[a] + d[a] * t) + 1 : Math.ceil(o[a] + d[a] * t) - 1;
-      tn = Math.min(tn, (edge - o[a]) / d[a]);
-    }
-    t = tn + 1e-6;
-  }
-  return { hit: null, attach: null };
-}
+// Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
+// cell before it where a new piece attaches; nothing hit, and the tap lands on the picked layer's plane.
+function cellsAlong(sx, sy) { return walkCells(view.rayAt(sx, sy), [N, N, LAYERS], at); }
 function cellAt(sx, sy, z) {
   const p = view.pickPlane(sx, sy, z);
   if (!p) return null;

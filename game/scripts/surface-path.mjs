@@ -175,6 +175,7 @@ await A.shot("6c-hover-face-outline");
 await A.dbg("pick", { kind: "cube" });
 const farCell = await emptyCell([[11, 0], [0, 11], [11, 11], [0, 0], [11, 5]]);
 const farPiece = await placeAt(farCell);
+await A.until("the figure is back at the ship", async () => (await A.dbg("editing")).figure.mode === "IDLE", 15000);
 await sleep(200);
 const atFar = await A.dbg("cellAt", [farPiece.x, farPiece.y, farPiece.z + 0.5]);
 await A.click(atFar[0], atFar[1], "right"); await sleep(120);
@@ -203,6 +204,22 @@ await A.dbg("send", { type: "land", on: false });
 await A.until("lifted off (holding again)", async () => (await A.dbg("ship"))?.holding === "p1", 10000);
 await sleep(1000);
 await A.shot("8-lifted-off");
+
+// 7. Orbiters draw in front of bodies (plan 20): the ship thrust across the planet at the planet level stays visible over it.
+await A.dbg("focus", { kind: "planet", id: "p1" }); await sleep(900);
+// The stick aimed at the planet's centre from the hold: the ship crosses the body in a few seconds.
+let over = null;
+await A.dbg("send", { type: "pilot", on: true, turn: 0, thrust: 1, aim: await A.run(`(()=>{const me=window.__dbg('me'),q=window.__dbg('p1');const a=window.__dbg('pickPlane',[q[0],q[1]]),b=window.__dbg('pickPlane',[me[0],me[1]]);return Math.atan2(a.y-b.y,a.x-b.x)})()`) });
+for (let i = 0; i < 60 && !over; i++) {
+  await sleep(100);
+  const me = await A.dbg("me"), q = await A.dbg("p1"), sizes = await A.dbg("sizes");
+  const R = sizes.planets.find(([id]) => id === "p1")[1];
+  if (Math.hypot(me[0] - q[0], me[1] - q[1]) < R * 0.6) over = { me, q, R, bright: await A.dbg("bright", [me[0], me[1], 14]) };
+}
+await A.dbg("send", { type: "pilot", on: false, turn: 0, thrust: 0 });
+console.log("ship over the planet", JSON.stringify(over));
+check(`the ship crossing the planet is drawn over it (${over && over.bright} bright pixels in a 28 px patch at the ship)`, !!over && over.bright > 15);
+if (over) await A.shot("9-ship-over-planet", 0);
 console.log("A console:", A.logs.slice(0, 8)); console.log("B console:", B.logs.slice(0, 8));
 console.log(fails ? `${fails} FAILED` : "all ok");
 A.ws.close(); B.ws.close(); chrome.kill(); process.exit(fails ? 1 : 0);

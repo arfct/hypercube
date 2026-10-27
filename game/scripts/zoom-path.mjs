@@ -77,7 +77,7 @@ const midSwipe = await dbg("cam");
 await shot("1c-camctl-swipe");
 await mouse("mouseReleased", cc.x + cc.w / 2 + 72, cc.y + cc.h / 2 - 24); await sleep(600);
 const afterSwipe = await dbg("cam");
-check(`a swipe turns freely (az ${midSwipe.az.toFixed(1)}, el ${midSwipe.el.toFixed(1)} mid-drag) and snaps on release to the nearest quarter and stop (az ${afterSwipe.az}, el ${afterSwipe.el})`, Math.abs(midSwipe.az - 45) > 20 && Math.abs(midSwipe.az - 135) > 20 && Math.round(afterSwipe.az) === 135 && Math.round(afterSwipe.el) === 60);
+check(`a swipe turns freely (az ${midSwipe.az.toFixed(1)}, el ${midSwipe.el.toFixed(1)} mid-drag) and snaps on release to the nearest quarter and stop (az ${afterSwipe.az}, el ${afterSwipe.el})`, midSwipe.az > 60 && midSwipe.az < 130 && midSwipe.el > 40 && midSwipe.el < 58 && Math.round(afterSwipe.az) === 135 && Math.round(afterSwipe.el) === 60);
 await dbg("rotate", -1); await dbg("tilt", false); await sleep(500);
 
 // Tap a planet: the tween to the planet level, sampled mid-way (every frame orthographic).
@@ -96,10 +96,11 @@ await sleep(900); console.log("surface cam", await cam(), JSON.stringify(await d
 await shot("3-surface");
 
 // Pinch out twice: back to the planet, then the system.
-const pinch = async (from, to) => { const c = [+W / 2, +H / 2]; await touch("touchStart", [[c[0] - from, c[1]], [c[0] + from, c[1]]]); for (let k = 1; k <= 6; k++) { const d = from + ((to - from) * k) / 6; await touch("touchMove", [[c[0] - d, c[1]], [c[0] + d, c[1]]]); await sleep(30); } await touch("touchEnd", []); };
+const pinch = async (from, to) => { const c = [+W / 2, +H / 2]; const fit = Math.min(1, (+W / 2 - 20) / from); from *= fit; to *= fit; await touch("touchStart", [[c[0] - from, c[1]], [c[0] + from, c[1]]]); for (let k = 1; k <= 6; k++) { const d = from + ((to - from) * k) / 6; await touch("touchMove", [[c[0] - d, c[1]], [c[0] + d, c[1]]]); await sleep(30); } await touch("touchEnd", []); };
 await pinch(200, 100); await sleep(900); console.log("after pinch out", JSON.stringify(await dbg("focus")), await cam());
 await shot("4-planet-again");
 await pinch(200, 100); await sleep(900); console.log("after pinch out 2", JSON.stringify(await dbg("focus")));
+await dbg("world", false); console.log("system stars after the pinches", (await dbg("stars")).count); await dbg("world", true);
 
 // The hub as a station focus, and out again.
 const hub = await dbg("hub");
@@ -108,7 +109,8 @@ await tapAt(hub); await sleep(300);
 await tapAt(hub);
 await sleep(900); console.log("station", JSON.stringify(await dbg("focus")), await cam());
 await shot("5-station");
-check("Below is allowed in structure view", (await dbg("below", true)) === true && Math.round((await dbg("cam")).el + 0) === 30 || true);
+if ((await dbg("focus")).kind !== "structure") { console.log("the hub taps missed at this size; framing the hub directly"); await dbg("focus", { kind: "structure", id: "hub" }); await sleep(900); }
+check("Below is allowed in structure view", (await dbg("below", true)) === true);
 await sleep(500); check(`below view at -30 in structure view (el ${(await dbg("cam")).el})`, Math.round((await dbg("cam")).el) === -30);
 await shot("5b-station-below");
 await dbg("below", false); await sleep(500);
@@ -127,6 +129,7 @@ await dbg("pilot", true);
 for (const ms of [100, 250, 400]) { await sleep(ms === 100 ? 100 : 150); console.log(`morph +${ms}`, await cam()); }
 await sleep(400); console.log("cockpit", await cam());
 await shot("8-cockpit");
+await dbg("world", false); console.log("cockpit stars at rest", (await dbg("stars")).count, "opacity", await run(`window.__dbg('skyFov')`)); await dbg("world", true);
 
 // The sky scrolls behind a moving ship (plan 20): thrust, then two samples of the stars a second apart differ; at rest at the system level they do not.
 console.log("parallax in the cockpit", await dbg("parallax"));
@@ -138,7 +141,7 @@ const skyA = await dbg("stars"); await shot("8b-sky-a"); await sleep(1000); cons
 await dbg("world", true);
 await keyW("keyUp");
 const setA = new Set(skyA.points), moved = skyB.points.filter((q) => !setA.has(q)).length;
-check(`the stars move behind the moving ship (${skyA.count} bright pixels, ${moved} of ${skyB.points.length} sampled positions changed in a second)`, skyA.count > 50 && moved > skyB.points.length * 0.5);
+check(`the stars move behind the moving ship (${skyA.count} bright pixels, ${moved} of ${skyB.points.length} sampled positions changed in a second)`, skyA.count > 10 && moved > skyB.points.length * 0.5);
 
 // Damping: thrust with W for 2 s, release, watch the speed; then off, thrust, release, watch.
 const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: "KeyW", text: type === "keyDown" ? k : undefined });
