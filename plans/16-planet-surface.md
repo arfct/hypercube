@@ -69,6 +69,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 
 - Plan 12 for movement, plan 13 for the autopilot and ETA, plan 20 for the zoom path and the camera, plan 21 for pieces and the edit gesture, plan 14 for the figure, plan 31 for ore rates, plan 32 for pools, plan 03 for what the server stores and how it fast-forwards an Extractor on a surface while nobody is there.
 - Decision 16 (no collision with bodies; arrival is entering a planet's space).
+- [../sources/bolo-reference.md](../sources/bolo-reference.md) for the numbers to mirror from WinBolo and Orona (both GPL, read for numbers, never copied).
 
 ## Exit test
 
