@@ -7,11 +7,12 @@
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
+import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, FACINGS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, FACINGS, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 const TRAIL_LENGTH = 48;
@@ -44,6 +45,7 @@ const ui = {
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
   descend: $("btnDescend"), launch: $("btnLaunch"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
+  settings: $("btnSettings"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
   gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
@@ -52,6 +54,7 @@ const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || 
 let name = localStorage.getItem("exo.name") || "";
 let state = null, receivedAt = 0, myShipId = null, selected = false, cockpit = false;
 let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
+let steering = loadSteering();
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 // The compass view (azimuth 45 + 90 k) and the elevation off the level's own: null is the level's
 // default (overhead at the planet level, three-quarter elsewhere), else one of ELEVATIONS.
@@ -483,6 +486,7 @@ let last = performance.now();
 function draw(now) {
   requestAnimationFrame(draw);
   pollGamepad();
+  trackDirect(now);
   if (!state || !ground) return;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const { sector } = state, me = myShip(), sim = simNow();
@@ -1011,6 +1015,7 @@ function setDampingRow(on) {
   ui.damping.classList.toggle("on", on);
   ui.damping.querySelector(".ms").classList.toggle("fill", on);
   ui.damping.querySelector(".t").textContent = `Damping: ${on ? "on" : "off"}`;
+  if (settingsOpen) refreshSettings();
 }
 
 function damping(ship) { return ship.damping !== false; }
@@ -1287,7 +1292,8 @@ function setPilot(on) {
 }
 function toggleDamping() {
   const me = myShip(); if (!me) return;
-  net.send({ type: "pilot", on: pilotOn, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, damping: !damping(me) });
+  const stick = steering === "direct" ? directMessage() : { turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0 };
+  net.send({ type: "pilot", on: pilotOn, ...stick, scoop: keys.scoop, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
 }
 
@@ -1299,6 +1305,7 @@ const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "ri
 addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
+  if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
@@ -1326,11 +1333,64 @@ labelShortcuts();
 function escapeAct() { if (menuOpen) setMenu(null); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) setEditing(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
 function sendStick() {
   if (!pilotOn) return;
+  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop }); return; }
   if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
   else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop });
   else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
+
+// ---- Direct steering (steer.js): the input vector as a thrust direction in screen space ----
+// The keys and the stick give a screen vector (up is the top of the screen whatever the compass
+// view); a drag gives its ground direction already. The ship's heading moves every tick, so the
+// turn is recomputed and sent each STICK_SEND_MS while a direction is held.
+function screenHeading(ix, iy) {
+  const cx = view.width / 2, cy = view.height / 2, a = groundPoint(cx, cy), b = groundPoint(cx + ix * 40, cy - iy * 40);
+  return a && b ? Math.atan2(b.y - a.y, b.x - a.x) : null;
+}
+// What the pilot asks for: a heading and a strength, null when nothing points anywhere.
+function directWant() {
+  if (boost) return { heading: boost.aim, strength: boost.thrust };
+  if (padStick && (padStick.x || padStick.y)) { const h = screenHeading(padStick.x, -padStick.y); return h === null ? null : { heading: h, strength: Math.min(1, Math.hypot(padStick.x, padStick.y)) }; }
+  const ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), iy = keys.thrust ? 1 : 0;
+  if (!ix && !iy) return null;
+  const h = screenHeading(ix, iy); return h === null ? null : { heading: h, strength: 1 };
+}
+// The ship's turn rate in rad/s: Bolo's brads a tick on a surface, the sim's rate in space.
+function turnRateOf(me) { return me.surface ? ((TURN_BRADS / BRADS) * 2 * Math.PI) / SURFACE_TICK : TURN_RATE; }
+function directMessage() {
+  const me = myShip(), want = directWant();
+  if (keys.brake || (padStick && !want && padStick.thrust < 0)) return { turn: 0, thrust: -1 };
+  if (!want || !me) return { turn: 0, thrust: padStick && !want ? Math.max(0, padStick.thrust) : 0 };
+  return directStick(me.heading, want.heading, want.strength, turnRateOf(me));
+}
+function trackDirect(now) {
+  if (!pilotOn || steering !== "direct" || !state || !directWant() || now - lastStickSend < STICK_SEND_MS) return;
+  lastStickSend = now; sendStick();
+}
+function setSteering(mode) {
+  if (!STEERINGS.includes(mode)) return;
+  steering = mode; saveSteering(mode); refreshSettings();
+  if (pilotOn) sendStick();
+}
+
+// ---- the Settings dialog: Steering, Damping, the controller, Close ----
+let settingsOpen = false;
+function setSettings(on) {
+  settingsOpen = on; ui.dialog.hidden = !on;
+  if (on) { setMenu(null); refreshSettings(); ui.dlgClose.focus(); }
+}
+function refreshSettings() {
+  for (const b of ui.dialog.querySelectorAll("[data-steering]")) { const on = b.dataset.steering === steering; b.classList.toggle("on", on); b.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; b.setAttribute("aria-checked", String(on)); }
+  const me = myShip(), on = me ? damping(me) : true;
+  ui.dlgDamping.classList.toggle("on", on); ui.dlgDamping.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgDamping.setAttribute("aria-checked", String(on));
+  ui.dlgPad.textContent = gamepad.pad.connected ? gamepad.pad.id : "none";
+}
+ui.settings.addEventListener("click", () => setSettings(true));
+ui.dlgClose.addEventListener("click", () => setSettings(false));
+ui.dialog.addEventListener("pointerdown", (e) => { if (e.target === ui.dialog) setSettings(false); });
+for (const b of ui.dialog.querySelectorAll("[data-steering]")) b.addEventListener("click", () => setSteering(b.dataset.steering));
+ui.dlgDamping.addEventListener("click", toggleDamping);
 
 // ---- game controllers (plan 38): detection and the flight and drive mapping ----
 // Left stick turns and thrusts, the right trigger thrusts, the left brakes, the bumpers step the
@@ -1339,7 +1399,7 @@ setInterval(() => { if (pilotOn) sendStick(); }, 500);
 // the input back to touch (`release`). The rest of plan 38's mapping is next.
 let padStick = null, lastPad = "";
 const gamepad = createGamepad({
-  onConnect(on, id) { toast(on ? `CONTROLLER: ${id}` : "CONTROLLER DISCONNECTED"); if (!on && padStick) { padStick = null; sendStick(); } },
+  onConnect(on, id) { toast(on ? `CONTROLLER: ${id}` : "CONTROLLER DISCONNECTED"); if (!on && padStick) { padStick = null; sendStick(); } if (settingsOpen) refreshSettings(); },
   onPress(i) {
     if (!state) return;
     if (i === BTN.A) { if (menuOpen) setMenu(null); else enter(); }
@@ -1354,7 +1414,7 @@ const gamepad = createGamepad({
 function pollGamepad() {
   const pad = gamepad.poll();
   if (!pad.connected || !state) return;
-  const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust } : null;
+  const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust, x: pad.x, y: pad.y } : null;
   const key = stick ? `${stick.turn.toFixed(2)}|${stick.thrust.toFixed(2)}` : "";
   const now = performance.now();
   if (key === lastPad || (stick && padStick && now - lastStickSend < STICK_SEND_MS)) return;
@@ -1438,6 +1498,8 @@ window.__dbg = (what, arg) => {
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; if (!following()) view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }
+  if (what === "settings") { if (arg !== undefined) setSettings(!!arg); return { open: settingsOpen, steering, rows: [...ui.dialog.querySelectorAll(".row")].map((b) => ({ text: b.querySelector(".t").textContent, on: b.classList.contains("on") })), pad: ui.dlgPad.textContent }; }
+  if (what === "steering") { if (arg) setSteering(arg); return { steering, want: directWant(), message: pilotOn && steering === "direct" ? directMessage() : null }; }
   if (what === "menuRows") { const [, panel] = MENUS[arg] || MENUS.more; return [...panel.querySelectorAll(".row")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.dataset.level || b.querySelector(".t").textContent, on: b.classList.contains("on"), text: b.querySelector(".t").textContent })); }
   if (what === "select") { selected = !!arg; return selected; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
