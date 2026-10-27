@@ -90,7 +90,14 @@ check(`two top wedges reach 60 (el ${(await run("window.__cam()")).el})`, Math.r
 
 // The drawer: the full set, a choice puts the piece at the head of the recent five, kept in localStorage.
 await run(`document.getElementById('btnDrawer').click()`); await sleep(400);
-check(`the drawer opens with the full set (${await run("document.querySelectorAll('#drawer .pk').length")})`, (await run("document.querySelectorAll('#drawer .pk').length")) === 45);
+check(`the drawer lists the layers, colours, kinds and objects once each (${await run("document.querySelectorAll('#drawer .pk').length")})`, (await run("document.querySelectorAll('#drawer .pk').length")) === 12);
+// The profile and the orientation are controls under the row: [ ] step the profile, R turns the low side; the ghost follows.
+const kb = async (code, key) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); };
+await run(`window.__pick({ kind: "slope", profile: "straight", dir: "E" })`);
+await kb("BracketRight", "]"); await kb("KeyR", "r"); await kb("KeyR", "r"); await sleep(100);
+const pc = await run(`window.__picker("none")`);
+check(`] and R twice read convex, low side W (${pc.profile} ${pc.dir}) with the convex button lit`, pc.profile === "convex" && pc.dir === "W" && pc.controls.find((c) => c.id === "Profile convex")?.on);
+await shot("5b-controls");
 await shot("5-drawer");
 await run(`[...document.querySelectorAll('#drawer .pk')].find((b) => b.title === 'Landing pad').click()`); await sleep(300);
 const recent = JSON.parse(await run("localStorage.getItem('exo.recent')"));
