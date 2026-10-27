@@ -45,7 +45,7 @@ export type Planet = {
   explored: boolean;
   extractor: { by: string; builtAt: number; acc: number } | null;
 };
-export type Hub = { x: number; y: number; pile: number };
+export type Hub = { x: number; y: number };
 export type Sector = { seed: string; name: string; star: Star; planets: Planet[]; hub: Hub };
 
 export type Vec = { x: number; y: number };
@@ -75,7 +75,7 @@ export function generateSector(seed: string): Sector {
   planets.sort((a, b) => a.orbit - b.orbit);
   planets.forEach((p, i) => { p.id = `p${i + 1}`; p.name = `${name} ${i + 1}`; });
   const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
-  const hub: Hub = { x: -outer, y: outer * 0.12, pile: 0 };
+  const hub: Hub = { x: -outer, y: outer * 0.12 };
   return { seed, name, star, planets, hub };
 }
 

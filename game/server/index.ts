@@ -2,19 +2,19 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, placePiece, removePiece, weldPiece, refillPool, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, found, placePiece, removePiece, weldPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
 type ConnState = { name?: string };
 type Inbound =
   | { type: "hello"; name: string }
-  | { type: "order"; kind: ClientOrder["kind"]; target?: string }
-  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; damping?: boolean }
+  | { type: "order"; kind: ClientOrder["kind"]; target?: string; field?: number }
+  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean }
   | { type: "land"; on: boolean }
-  | { type: "place"; surface: string; piece: ClientPiece }
-  | { type: "remove"; surface: string; id: string }
-  | { type: "weld"; surface: string; id: string }
-  | { type: "refill"; surface: string }
+  | { type: "found" }
+  | { type: "place"; structure: string; piece: ClientPiece }
+  | { type: "remove"; structure: string; id: string }
+  | { type: "weld"; structure: string; id: string }
   | { type: "ping" };
 
 const TICK_MS = DT * 1000;
@@ -68,23 +68,24 @@ export class World extends Server<Env> {
     const ship = name ? findShip(this.state, name) : undefined;
     if (!ship) return;
     const refuse = (text: string | null) => { if (text) conn.send(JSON.stringify({ type: "error", text })); };
-    const surface = (s: unknown) => (typeof s === "string" && /^[A-Za-z0-9]{1,8}$/.test(s) ? s : "");
+    const idOf = (s: unknown) => (typeof s === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : "");
     if (msg.type === "order") {
-      refuse(giveOrder(this.state, ship, { kind: msg.kind, target: msg.target }));
+      refuse(giveOrder(this.state, ship, { kind: msg.kind, target: msg.target, field: msg.field }));
     } else if (msg.type === "pilot") {
       if (typeof msg.damping === "boolean") setDamping(ship, msg.damping);
-      setPilot(this.state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null);
+      setPilot(this.state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop);
     } else if (msg.type === "land") {
       refuse(setLanded(this.state, ship, !!msg.on));
       this.broadcastState();
+    } else if (msg.type === "found") {
+      refuse(found(this.state, ship));
+      this.broadcastState();
     } else if (msg.type === "place") {
-      refuse(placePiece(this.state, ship, surface(msg.surface), msg.piece));
+      refuse(placePiece(this.state, ship, idOf(msg.structure), msg.piece));
     } else if (msg.type === "remove") {
-      refuse(removePiece(this.state, ship, surface(msg.surface), String(msg.id)));
+      refuse(removePiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
     } else if (msg.type === "weld") {
-      refuse(weldPiece(this.state, ship, surface(msg.surface), String(msg.id)));
-    } else if (msg.type === "refill") {
-      refuse(refillPool(this.state, ship, surface(msg.surface)));
+      refuse(weldPiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
     }
   }
 

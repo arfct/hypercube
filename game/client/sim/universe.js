@@ -63,7 +63,7 @@ export function generateSector(seed) {
     planets.sort((a, b) => a.orbit - b.orbit);
     planets.forEach((p, i) => { p.id = `p${i + 1}`; p.name = `${name} ${i + 1}`; });
     const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
-    const hub = { x: -outer, y: outer * 0.12, pile: 0 };
+    const hub = { x: -outer, y: outer * 0.12 };
     return { seed, name, star, planets, hub };
 }
 // A circular orbit at Landroid's speed (decision 15): the angle is the phase plus the arc run
