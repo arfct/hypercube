@@ -37,7 +37,7 @@ This plan does not cover mining rates (plan 31) or block shapes (plan 21).
 
 ## Proposed
 
-1. Deferred. A separate document, `plans/36-tech-tree.md`, written once plans 31, 33 and 34 have exit tests and the group has played the Tier 1 chain. This plan is the shape, not the tree.
+1. Drawn in [36-tech-tree.md](36-tech-tree.md): six rungs, the machines, the thruster spine and the staging, with the numbers as proposals until the first playthrough. This plan is the shape, that one the tree.
 2. Yes, same integer, set by the inputs' lowest quality.
 3. Only from the world (quests, exotics, wrecks). The Lab stays cut unless the world runs out of things to find.
 4. Per block. A ship with two Thrusters needs two parts. Placement stays meaningful.
