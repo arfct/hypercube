@@ -42,6 +42,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 34 | [Quests](34-quests.md) | Generated carry jobs, hand-culled strings from a model-generated library, standing per crew. |
 | 35 | [Tech progression](35-tech-progression.md) | Materials with quality, parts in block slots, blueprints as flags; the shape the tree in plan 36 fills. |
 | 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities; materials, fabricators, the thruster spine, access to planets, the system and regions, and the staging that keeps the climb interesting. |
+| 37 | [Alchemy](37-alchemy.md) | The elements, their archaic and modern names and their symbols (Noto Sans Symbols); machines as the twelve operations; drams and ounces; where the symbols appear. |
 
 ## 4x Conflict
 

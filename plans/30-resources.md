@@ -49,6 +49,8 @@ This plan does not cover how resources move (plan 32) or what they build (plan 2
 
 ## Depends on
 
+- Plan 37 for the four elements as the classes' marks and the names rule.
+
 - Plans 31, 33, 34 and 35 for each class.
 - Plan 32 for pooling and capacity.
 
