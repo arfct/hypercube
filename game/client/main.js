@@ -32,9 +32,6 @@ const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGT
 // The fixed elevations the camera control steps through and snaps to; below only in a building mode (plan 20).
 const ELEVATIONS = [BELOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 const CAM_PX = 88, CAM_PX_PHONE = 72, RECENT_GO = 5;
-// The sky's parallax (plan 20): 0 at the system framing, rising with the zoom to SKY_PARALLAX at
-// SKY_PARALLAX_ZOOM times in and beyond, the cockpit included.
-const SKY_PARALLAX = 0.5, SKY_PARALLAX_ZOOM = 40;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
@@ -290,11 +287,6 @@ function focusCentre() {
   if (focus.kind === "planet") { const { pos } = planetAt(planet(focus.id), simNow()); return { x: cell(pos.x), y: cell(pos.y) }; }
   return { x: 0, y: 0 };
 }
-// The sky's parallax factor from the zoom: 0 at the system framing, SKY_PARALLAX from SKY_PARALLAX_ZOOM times in.
-function skyParallax() {
-  const t = Math.min(1, Math.max(0, Math.log(systemHalfH() / view.rig.shown.halfH) / Math.log(SKY_PARALLAX_ZOOM)));
-  return SKY_PARALLAX * t * t * (3 - 2 * t);
-}
 // The system level frames the extent: 0.8 E of half-height on wide screens, 1.2 E of half-width on narrow ones.
 function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.2) / aspect); }
 function focusHalfH() { return levelHalfH(focus.kind, focus.id); }
@@ -496,7 +488,8 @@ function draw(now) {
   if (following()) view.rig.follow(pilotPose(me).centre, undefined, PILOT_HALF_HEIGHT * (shipWorld(me).k || 1) * pilotZoom);
   else view.rig.follow(levelPose().centre);
   const wpp = view.worldPerPixel, minPx = (px) => px * wpp, shown = view.rig.shown;
-  stars.frame(systemHalfH()); stars.fade(skyOpacity()); stars.pan(skyParallax());
+  // The sky camera (plan 39) sits SKY_DOLLY system radii out; the extent is the system's radius.
+  stars.frame(systemHalfH(), extent()); stars.fade(skyOpacity());
   const caps = screenCaps(sector, wpp, shown.el);
   drawn.star = bodyRadius(sector.star.radius, wpp, caps.star);
   star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
@@ -1497,7 +1490,8 @@ window.__dbg = (what, arg) => {
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
   if (what === "enterLabel") return ui.enter.hidden ? null : enterLabel;
   if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
-  if (what === "parallax") return stars.parallax;
+  // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
+  if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
   // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
   if (what === "bright") {
     view.render(performance.now(), { x: 0, y: 0, z: 0 });
@@ -1507,7 +1501,7 @@ window.__dbg = (what, arg) => {
     for (let i = 0; i < d.length; i += 4) if (d[i] > 90 || d[i + 1] > 120 || d[i + 2] > 120) n++;
     return n / (k * k);
   }
-  // The sky sampled: the bright pixels of the canvas right after a render, as a count and a list, for the parallax check.
+  // The sky sampled: the bright pixels of the canvas right after a render, as a count and a list, for the sky checks.
   if (what === "stars") {
     view.render(performance.now(), { x: 0, y: 0, z: 0 });
     const k = 2, c = document.createElement("canvas"); c.width = Math.floor(canvas.width / k); c.height = Math.floor(canvas.height / k);

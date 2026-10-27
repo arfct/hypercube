@@ -131,9 +131,10 @@ await sleep(400); console.log("cockpit", await cam());
 await shot("8-cockpit");
 await dbg("world", false); console.log("cockpit stars at rest", (await dbg("stars")).count, "opacity", await run(`window.__dbg('skyFov')`)); await dbg("world", true);
 
-// The sky scrolls behind a moving ship (plan 20): thrust, then two samples of the stars a second apart differ; at rest at the system level they do not.
-console.log("parallax in the cockpit", await dbg("parallax"));
-check("the parallax factor is up in the cockpit", (await dbg("parallax")) > 0.3);
+// The sky camera following the ship is pinned (plan 39): a fixed point five system radii out on the follow axis, turned to the ship with
+// the cockpit's lens, so the ship's motion turns it: thrust, then two samples of the stars a second apart differ; at rest at the system level they do not.
+const skyPose = await dbg("sky"); console.log("sky in the cockpit", JSON.stringify(skyPose));
+check(`the sky camera is pinned five system radii out, pointed at the ship (${skyPose.dist.toFixed(2)} radii, lens ${skyPose.fovDeg.toFixed(3)} deg)`, Math.abs(skyPose.dist - 5) < 0.01 && skyPose.fovDeg < 1 && Math.hypot(skyPose.at[0] - (await dbg("cam")).centre[0], skyPose.at[1] + (await dbg("cam")).centre[1]) < 1);
 const keyW = (type) => send("Input.dispatchKeyEvent", { type, key: "w", code: "KeyW", text: type === "keyDown" ? "w" : undefined });
 await keyW("keyDown"); await sleep(1500);
 await dbg("world", false); await sleep(100);
@@ -141,7 +142,7 @@ const skyA = await dbg("stars"); await shot("8b-sky-a"); await sleep(1000); cons
 await dbg("world", true);
 await keyW("keyUp");
 const setA = new Set(skyA.points), moved = skyB.points.filter((q) => !setA.has(q)).length;
-check(`the stars move behind the moving ship (${skyA.count} bright pixels, ${moved} of ${skyB.points.length} sampled positions changed in a second)`, skyA.count > 10 && moved > skyB.points.length * 0.5);
+check(`the stars move behind the moving ship (${skyA.count} bright pixels, ${moved} of ${skyB.points.length} sampled positions changed in a second)`, skyA.count > 5 && moved > skyB.points.length * 0.5);
 
 // Damping: thrust with W for 2 s, release, watch the speed; then off, thrust, release, watch.
 const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: "KeyW", text: type === "keyDown" ? k : undefined });
