@@ -20,6 +20,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 13 | [Flight and the two clocks](13-flight-and-clocks.md) | Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range; a navigation target flown at full speed with a brake and an ETA. |
 | 14 | [The player is a builder](14-player-builder.md) | Bolo's builder transposed: the ship is the player; a jetpack figure goes out to build, fetch and repair; light movement without a ship. |
 | 15 | [Session and the away log](15-session-and-away-log.md) | Drop in and out, orders that outlast a session, the generated log, the spectator view. |
+| 16 | [The planet surface](16-planet-surface.md) | A second flight plane under the same rules, laid out from the seed and the planet type; structures at fixed coordinates; descent and liftoff as commands; mining in fields. |
 
 ## 2x Building and the look
 
