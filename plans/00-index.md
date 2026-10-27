@@ -43,6 +43,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 35 | [Tech progression](35-tech-progression.md) | Materials with quality, parts in block slots, blueprints as flags; the shape the tree in plan 36 fills. |
 | 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities; materials, fabricators, the thruster spine, access to planets, the system and regions, and the staging that keeps the climb interesting. |
 | 37 | [Alchemy](37-alchemy.md) | The elements, their archaic and modern names and their symbols (Noto Sans Symbols); machines as the twelve operations; drams and ounces; where the symbols appear. |
+| 38 | [Input](38-input.md) | The control scheme per level for touch, keyboard and mouse, and game controllers: the standard-mapping buttons, the cursor cell for editing without a pointer, glyph prompts, detection by polling, what each scheme cannot do and its fallback. |
 
 ## 4x Conflict
 
@@ -88,7 +89,7 @@ The foundation plans (01 to 03) are decision records: options argued as their ad
 
 ## Reading order
 
-01, 02, 03 first; every other exit test needs a sim and a renderer. Then 10, 12, 13 and 20, which are the v0 toy (page section 08). Then 21 to 23 and 14, 15 for v0.5. The 3x economy and 40 are v1 and after.
+01, 02, 03 first; every other exit test needs a sim and a renderer. Then 10, 12, 13 and 20, which are the v0 toy (page section 08). Then 21 to 23 and 14, 15 for v0.5, with 38 for the controls once a second scheme matters. The 3x economy and 40 are v1 and after.
 
 ## Rules that apply to every plan
 
