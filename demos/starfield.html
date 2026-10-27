@@ -32,8 +32,10 @@ esc: back out</pre>
   <button id="bSystem" class="on">System</button>
   <button id="bPlanet">Planet</button>
   <button id="bFollow">Follow ship</button>
+  <button id="bInf">Stars: shells</button>
+  <button id="bLens">Follow lens: 40°</button>
   <label>shells <input id="shells" type="range" min="1" max="3" value="3"><span id="shellsV">3</span></label>
-  <label>D <input id="dist" type="range" min="2" max="12" value="5" step="0.5"><span id="distV">5</span></label>
+  <label>D <input id="dist" type="range" min="2" max="5.5" value="5" step="0.5"><span id="distV">5</span></label>
   <label>density <input id="dens" type="range" min="0" max="6" value="3" step="0.25"><span id="densV">3</span></label>
   <label>follow tilt <input id="tilt" type="range" min="30" max="90" value="90" step="15"><span id="tiltV">90</span></label>
 </div>
@@ -43,7 +45,7 @@ esc: back out</pre>
 // magnitude bands with a limit from the lens. The world (sun, orbits, planets, ship) is drawn
 // through the same camera so the sky and the world can be checked against each other.
 const BG = [0x16, 0x16, 0x1D], E3 = [0x3C, 0x3C, 0x4F], E4 = [0xA7, 0xA7, 0xCA];
-const SHELL_R = [4, 10, 25];
+const SHELL_R = [6, 12, 30], INFINITY_R = 20000;
 const SYSTEM_H = 1.15, PLANET_H = 0.05, FOLLOW_FOV = 40, FOLLOW_H = 0.12, AZ = 45, EL = 30;
 const TWEEN_MS = 1100;
 const sky = document.getElementById("sky"), world = document.getElementById("world"), ctx = world.getContext("2d");
@@ -67,13 +69,17 @@ const rad = (d) => d * Math.PI / 180;
 // ---- the sky camera ----
 // A pose is a position, a point looked at, a lens (radians) and an up hint (north on the ground,
 // which keeps the overhead view's north up). The basis is right, up, back as columns.
-const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
+const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, infinity: false, narrow: false, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
 function viewAxis(az, el) { return [Math.cos(rad(el)) * Math.cos(rad(az)), Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el))]; }
 function fovFor(h, dist) { return 2 * Math.atan(h / dist); }
 function levelPose(now) {
   if (state.level === "follow") {
-    const axis = viewAxis(AZ, state.tilt), pos = add(ship.p, mul(axis, FOLLOW_H));
-    return { pos, at: ship.p.slice(), fov: rad(FOLLOW_FOV), up: [0, 0, 1] };
+    const axis = viewAxis(AZ, state.tilt);
+    // The wide lens is the cockpit's, close above the ship; the narrow one keeps the planet level's
+    // kind of lens, far above the ship at D, framing the same half-height (near orthographic).
+    const halfH = FOLLOW_H * Math.tan(rad(FOLLOW_FOV / 2));
+    if (state.narrow) return { pos: add(ship.p, mul(axis, state.D)), at: ship.p.slice(), fov: fovFor(halfH, state.D), up: [0, 0, 1] };
+    return { pos: add(ship.p, mul(axis, FOLLOW_H)), at: ship.p.slice(), fov: rad(FOLLOW_FOV), up: [0, 0, 1] };
   }
   const S = mul(viewAxis(AZ, EL), state.D);
   const at = state.level === "planet" ? planetPos(planets[state.planet], now) : state.centre;
@@ -94,9 +100,24 @@ function currentPose(now) {
   if (t >= 1) { state.from = null; return target; }
   return mixPose(state.from, target, smooth(t));
 }
+// What a move does to the sky, for the HUD: the camera's turn (angle between the two view
+// directions) and the parallax of the near shell (the angle the shell point at the new view's
+// centre moves through between the two positions). Stars at infinity have the turn only.
+let lastMove = null;
+function moveReport(from, to) {
+  const d0 = norm(sub(from.at, from.pos)), d1 = norm(sub(to.at, to.pos));
+  const turn = Math.acos(Math.max(-1, Math.min(1, dot(d0, d1)))) * 180 / Math.PI;
+  const R = state.infinity ? INFINITY_R : SHELL_R[0];
+  const b = dot(to.pos, d1), c = dot(to.pos, to.pos) - R * R, t = -b + Math.sqrt(Math.max(0, b * b - c));
+  const h = add(to.pos, mul(d1, t)), a0 = norm(sub(h, from.pos)), a1 = norm(sub(h, to.pos));
+  const par = Math.acos(Math.max(-1, Math.min(1, dot(a0, a1)))) * 180 / Math.PI;
+  return { turn, par, zoom: to.fov / from.fov };
+}
 function setLevel(level, planet) {
   shown = shown || levelPose(simT);
   state.from = { ...shown }; state.t0 = performance.now();
+  const before = { ...shown };
+  queueMicrotask(() => { lastMove = moveReport(before, levelPose(simT)); });
   if (level === "system") { state.h = SYSTEM_H; state.centre = [0, 0, 0]; }
   if (level === "planet") { state.h = PLANET_H; state.planet = planet ?? state.planet; }
   state.level = level;
@@ -190,7 +211,7 @@ gl.useProgram(prog);
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 const U = Object.fromEntries(["camPos", "basis", "fov", "resolution", "dpr", "shells", "nShells", "mlim", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)]));
-gl.uniform1fv(U.shells, new Float32Array(SHELL_R)); gl.uniform1ui(U.seed, seed);
+gl.uniform1ui(U.seed, seed);
 
 // ---- sizing ----
 let W = 0, H = 0, dpr = 1;
@@ -247,6 +268,8 @@ function tapAt(x, y) {
 document.getElementById("bSystem").addEventListener("click", () => setLevel("system"));
 document.getElementById("bPlanet").addEventListener("click", () => setLevel("planet", state.planet));
 document.getElementById("bFollow").addEventListener("click", () => setLevel("follow"));
+document.getElementById("bInf").addEventListener("click", (e) => { state.infinity = !state.infinity; e.target.textContent = state.infinity ? "Stars: infinity" : "Stars: shells"; e.target.classList.toggle("on", state.infinity); });
+document.getElementById("bLens").addEventListener("click", (e) => { state.narrow = !state.narrow; e.target.textContent = state.narrow ? "Follow lens: narrow" : "Follow lens: 40°"; e.target.classList.toggle("on", state.narrow); if (state.level === "follow") { state.from = { ...shown }; state.t0 = performance.now(); } });
 for (const [id, key, fmt] of [["shells", "shells", (v) => v], ["dist", "D", (v) => v], ["dens", "m0", (v) => v], ["tilt", "tilt", (v) => v]]) {
   const el = document.getElementById(id), out = document.getElementById(id + "V");
   el.addEventListener("input", () => { state[key] = Number(el.value); out.textContent = el.value; });
@@ -276,7 +299,8 @@ function frame(now) {
   gl.uniform3fv(U.camPos, new Float32Array(pose.pos));
   gl.uniformMatrix3fv(U.basis, false, new Float32Array([...B.right, ...B.up, ...B.back]));
   gl.uniform1f(U.fov, pose.fov); gl.uniform2f(U.resolution, sky.width, sky.height); gl.uniform1f(U.dpr, dpr);
-  gl.uniform1i(U.nShells, state.shells); gl.uniform1f(U.mlim, mlim);
+  gl.uniform1fv(U.shells, new Float32Array(state.infinity ? [INFINITY_R, INFINITY_R, INFINITY_R] : SHELL_R));
+  gl.uniform1i(U.nShells, state.infinity ? 1 : state.shells); gl.uniform1f(U.mlim, mlim);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   // World, through the same camera.
   ctx.clearRect(0, 0, W, H);
@@ -309,9 +333,10 @@ function frame(now) {
     `    AT: ${pose.at.map((v) => v.toFixed(2)).join(", ")}`,
     `  LENS: ${(pose.fov * 180 / Math.PI).toFixed(3)} DEG`,
     ` LIMIT: M ${mlim.toFixed(2)}  (${Math.min(13, Math.ceil(mlim / 2))} OCTAVES)`,
-    `SHELLS: ${SHELL_R.slice(0, state.shells).join(", ")} R`,
+    `SHELLS: ${state.infinity ? "INFINITY" : SHELL_R.slice(0, state.shells).join(", ") + " R"}`,
     `  SHIP: ${ship.p[0].toFixed(3)}, ${ship.p[1].toFixed(3)}  V ${Math.hypot(...ship.v).toFixed(3)}`,
     `   FPS: ${fps.toFixed(0)}`,
+    lastMove ? `  MOVE: TURN ${lastMove.turn.toFixed(1)} DEG, NEAR SHELL PARALLAX ${lastMove.par.toFixed(1)} DEG, LENS X${lastMove.zoom.toFixed(2)}` : "",
   ].join("\n");
 }
 requestAnimationFrame(frame);
