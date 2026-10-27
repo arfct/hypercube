@@ -1,45 +1,47 @@
-// The map client: draws the server's state with the Three.js renderer in render/, sends orders
-// and stick input. Static things (orbits, the hub, the ship model, the bench station) are built
+// The map client: draws the server's state with the Three.js renderer in render/, sends orders,
+// stick input and edits. Static things (orbits, the ship model, the bench station) are built
 // once; a frame moves objects, steps the camera and renders. The view is one scene under one
-// orthographic camera framed at a focus (system, planet, face, station: the zoom path of plan
-// 20); the cockpit is the perspective camera that follows the ship, north up, the one rotation.
+// orthographic camera framed at a focus on the zoom path of plan 20 as plan 16 extends it:
+// system, planet, surface, with the structure view as a branch; the cockpit is the perspective
+// camera that follows the ship, north up, the one rotation.
 import { labelShortcuts } from "./keys.js";
+import { createPicker, pieceDir } from "./picker.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
-import { polyData, topFace, faceOnGround } from "./render/polyhedra.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, spaceRadius, surfaceLayout, fieldAt, nearStructure, structureOrigin } from "./sim/index.js";
 
-const UNITS_PER_CELL = 4000;
 const PILOT_HALF_HEIGHT = 4;
 const TRAIL_LENGTH = 48;
 const SHIP_SCALE = 0.1;
-const FACE_CELLS = 12;
-const STATION_HALF_HEIGHT = 0.8;
 const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 const WHEEL_NOTCH = 100;
 const PINCH_STEP = 1.5;
 const STEP_COOLDOWN_MS = 300;
 const STICK_SEND_MS = 50;
+const N = STRUCTURE_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
+const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10, SNAP = 1 / 3, UNDO_DEPTH = 50;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
+const $ = (id) => document.getElementById(id);
 const ui = {
-  catalog: document.getElementById("catalog"), ship: document.getElementById("ship"), awaylog: document.getElementById("awaylog"), toast: document.getElementById("toast"),
-  build: document.getElementById("btnBuild"), scoop: document.getElementById("btnScoop"), haul: document.getElementById("btnHaul"), haulMenu: document.getElementById("btnHaulMenu"), ret: document.getElementById("btnReturn"),
-  pilot: document.getElementById("btnPilot"), cockpit: document.getElementById("btnCockpit"), damping: document.getElementById("btnDamping"), builder: document.getElementById("btnBuilder"), stick: document.getElementById("stick"), log: document.getElementById("btnLog"),
-  left: document.getElementById("btnLeft"), right: document.getElementById("btnRight"), tilt: document.getElementById("btnTilt"), below: document.getElementById("btnBelow"), zoomOut: document.getElementById("btnZoomOut"), zoomSel: document.getElementById("btnZoomSel"),
-  more: document.getElementById("btnMore"), menu: document.getElementById("menu"),
-  gate: document.getElementById("gate"), gateForm: document.getElementById("gateForm"), nameInput: document.getElementById("nameInput"),
+  catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
+  build: $("btnBuild"), scoop: $("btnScoop"), haul: $("btnHaul"), haulMenu: $("btnHaulMenu"), ret: $("btnReturn"),
+  pilot: $("btnPilot"), cockpit: $("btnCockpit"), damping: $("btnDamping"), builder: $("btnBuilder"), stick: $("stick"), log: $("btnLog"),
+  left: $("btnLeft"), right: $("btnRight"), tilt: $("btnTilt"), below: $("btnBelow"), zoomOut: $("btnZoomOut"), zoomSel: $("btnZoomSel"),
+  descend: $("btnDescend"), launch: $("btnLaunch"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"),
+  more: $("btnMore"), menu: $("menu"), bar: $("bar"),
+  gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"),
 };
 
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
 let state = null, receivedAt = 0, myShipId = null, selected = false, cockpit = false;
-let pilotOn = false, keys = { left: false, right: false, thrust: false }, boost = null;
+let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false }, boost = null;
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 let compass = 0, tilted = false, below = false;
-// The focus of the zoom path: {kind: system | planet | face | station, id}; a station remembers where it was entered from.
+// The focus of the zoom path: {kind: system | planet | surface | structure, id}; a structure remembers where it was entered from.
 let focus = { kind: "system", id: null, from: null };
 let pan = { x: 0, y: 0 }, pilotPan = { x: 0, y: 0 }, pilotZoom = 1;
 const trails = new Map();
@@ -55,6 +57,7 @@ const net = connect(worldId, {
       state = msg.state; receivedAt = performance.now();
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { buildSector(); view.rig.set(levelPose(), { animate: false }); }
+      afterState();
     } else if (msg.type === "you") { myShipId = msg.ship; }
     else if (msg.type === "error") toast(msg.text);
   },
@@ -95,14 +98,44 @@ ui.gateForm.addEventListener("submit", (e) => {
 // ---- the scene ----
 
 function myShip() { return state && state.ships.find((s) => s.id === myShipId); }
-function cell(v) { return v / UNITS_PER_CELL; }
+function cell(v) { return v / CELL_UNITS; }
 function extent() { return cell(Math.abs(state.sector.hub.x)) * 1.04; }
 function simNow() { return state.t + Math.min((performance.now() - receivedAt) / 1000, 0.25); }
 function planet(id) { return state.sector.planets.find((p) => p.id === id); }
+function structure(id) { return state.structures.find((s) => s.id === id); }
+function layoutOf(p) { return surfaceLayout(state.sector.seed, p); }
+function faceHalf(p) { return cell(p.radius) * 1.2; }
 
-const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map() };
+// The surface plane of a planet is drawn under the planet, a square of faceHalf half-width that
+// moves with it: k world cells per surface cell, origin at the plane's corner (plan 16).
+function surfaceFrame(p, t = simNow()) {
+  const layout = layoutOf(p), { pos } = planetAt(p, t), half = faceHalf(p), k = (2 * half) / layout.side;
+  return { layout, k, half, cx: cell(pos.x), cy: cell(pos.y), ox: cell(pos.x) - half, oy: cell(pos.y) - half };
+}
+// A structure's grid in world cells: origin and the size of one of its cells.
+function structureFrame(s, t = simNow()) {
+  if (s.plane === "surface") { const f = surfaceFrame(planet(s.planet), t); return { ox: f.ox + s.x * f.k, oy: f.oy + s.y * f.k, step: f.k, surface: f }; }
+  const o = structureOrigin(state, s, t);
+  return { ox: cell(o.x), oy: cell(o.y), step: cell(SPACE_CELL_UNITS), surface: null };
+}
+// Where a ship is drawn: on its surface's plane, or at its place in space.
+function shipWorld(ship) {
+  const p = predicted(ship);
+  if (ship.surface) { const f = surfaceFrame(planet(ship.surface)); return { x: f.ox + cell(p.x) * f.k, y: f.oy + cell(p.y) * f.k, k: f.k }; }
+  return { x: cell(p.x), y: cell(p.y), k: null };
+}
+// Which surface plane is shown: the focused planet's, or the one a focused structure stands on.
+function shownSurface() {
+  if (focus.kind === "surface") return focus.id;
+  if (focus.kind === "structure") { const s = structure(focus.id); return s && s.plane === "surface" ? s.planet : null; }
+  if (cockpit) { const me = myShip(); return me && me.surface; }
+  return null;
+}
+
+const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const shapeOf = (b) => b.shape || "cube";
-let ground = null, sub = null, star = null, hub = null, hubFlag = null, shipPieces = null, face = null, stars = null;
+let ground = null, sub = null, star = null, hubFlag = null, shipPieces = null, stars = null, surface = null;
+let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null;
 
 function buildSector() {
   const { sector } = state, E = extent();
@@ -113,9 +146,13 @@ function buildSector() {
   stars = view.starfield(hashSeed(sector.seed + ":stars"));
   sub = view.subcell();
   star = view.body(C.FLAG, false, shapeOf(sector.star));
-  hub = view.station(); hub.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]);
   hubFlag = view.flag();
   shipPieces = shipModel();
+  figureBody = view.station(); figureLoad = view.station();
+  figureBody.set([{ kind: "box", x: -0.3, y: -0.3, z: 0.1, w: 0.6, d: 0.6, h: 0.12, color: C.FLAG }]);
+  figureLoad.set([{ kind: "box", x: -0.15, y: -0.15, z: 0.22, w: 0.3, d: 0.3, h: 0.3, color: C.PEACH }]);
+  layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
+  planetRing = view.circle(C.LAV, 0.4);
   if (bench.n) buildBench();
 }
 
@@ -159,49 +196,72 @@ function oreObjects(id) {
   o.seen = true;
   return o;
 }
-// The surface layer at the face level: the face of the body nearest to up when the level was
-// entered, drawn as a flat 12 x 12 grid on the ground plane centred on the planet and moving with
-// it, with that face's polygon as the edge, frozen at the spin of that moment. The body itself is
-// hidden at this level (README, the face approximation).
-function faceObjects(p) {
-  if (face && face.id === p.id) return face;
-  if (face) { face.grid.remove(); face.edge.remove(); }
-  const half = faceHalf(p), step = (2 * half) / FACE_CELLS, data = polyData(shapeOf(p));
-  const grid = view.lattice({ cx: 0, cy: 0, n: FACE_CELLS / 2, step, opacity: 0.9 });
-  grid.line.userData.radius = half * 8;
-  const index = topFace(data), spin = spinAt(p, simNow());
-  face = { id: p.id, grid, edge: view.outline(p.explored ? C.LAV : C.PINK), half, step, loop: faceOnGround(data, index, spin), index };
-  return face;
+// The surface plane (plan 16), built once per planet shown: the ground lattice, the wall at the
+// edge, rock as low dark blocks, ore fields as peach rings with what is left, all in surface cells
+// under one scale. The body is hidden while its surface is shown (the face approximation, README).
+function surfaceObjects(p) {
+  if (surface && surface.id === p.id) return surface;
+  if (surface) surface.remove();
+  const { layout } = surfaceFrame(p), rock = [];
+  for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) if (layout.rockAt(x, y)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
+  const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 2, step: 1, opacity: 0.9 });
+  grid.line.userData.radius = layout.side * 4;
+  const rocks = view.station(); rocks.set(rock);
+  const fields = layout.fields.map(() => ({ ring: view.circle(C.PEACH, 0.7), label: view.label(C.PEACH, 1) }));
+  const edge = view.square(p.explored ? C.LAV : C.PINK);
+  surface = { id: p.id, layout, grid, rocks, fields, edge, remove() { grid.remove(); rocks.remove(); edge.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
+  return surface;
 }
-function faceHalf(p) { return cell(p.radius) * 1.2; }
+// A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
+// focused one); frames are dashed chartreuse until welded.
+function structureObjects(s) {
+  let o = sceneObjects.structures.get(s.id);
+  if (!o) { o = { station: view.station(), label: view.label(C.LAV, 1), key: "" }; sceneObjects.structures.set(s.id, o); }
+  const lifted = roofOff && focus.kind === "structure" && focus.id === s.id;
+  const key = s.pieces.map((q) => q.id + (q.welded ? "w" : "f")).join() + (lifted ? "|roof" : "");
+  if (key !== o.key) {
+    o.key = key;
+    o.station.set(s.pieces.map((q) => {
+      const frame = !q.welded || (lifted && q.z === LAYERS - 1);
+      return { kind: q.kind === "cube" ? "box" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z: lifted && q.z === LAYERS - 1 ? q.z + ROOF_LIFT : q.z, w: 1, d: 1, h: 1, color: q.welded ? q.color : C.FLAG, frame };
+    }));
+  }
+  return o;
+}
 
 // ---- the focus and the camera ----
 
 function predicted(ship) {
-  if (!state || ship.landed === "hub") return ship;
+  if (!state || ship.landed === "hub" || ship.holding) return ship;
   const dt = Math.min((performance.now() - receivedAt) / 1000, 0.25);
   return { x: ship.x + ship.vx * dt, y: ship.y + ship.vy * dt };
 }
 function focusCentre() {
-  if (focus.kind === "station") return { x: cell(state.sector.hub.x), y: cell(state.sector.hub.y) };
-  if (focus.kind === "planet" || focus.kind === "face") { const { pos } = planetAt(planet(focus.id), simNow()); return { x: cell(pos.x), y: cell(pos.y) }; }
+  if (focus.kind === "structure") { const s = structure(focus.id); if (!s) return { x: 0, y: 0 }; const f = structureFrame(s); return { x: f.ox + (N / 2) * f.step, y: f.oy + (N / 2) * f.step }; }
+  if (focus.kind === "surface") {
+    const me = myShip(), p = planet(focus.id);
+    if (me && me.surface === p.id) { const w = shipWorld(me); return { x: w.x, y: w.y }; }
+    const { pos } = planetAt(p, simNow()); return { x: cell(pos.x), y: cell(pos.y) };
+  }
+  if (focus.kind === "planet") { const { pos } = planetAt(planet(focus.id), simNow()); return { x: cell(pos.x), y: cell(pos.y) }; }
   return { x: 0, y: 0 };
 }
 // The system level frames the extent: 0.8 E of half-height on wide screens, 1.2 E of half-width on narrow ones.
 function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.2) / aspect); }
 function focusHalfH() { return levelHalfH(focus.kind, focus.id); }
 function levelHalfH(kind, id) {
-  const aspect = view.width / view.height;
-  if (kind === "station") return STATION_HALF_HEIGHT * Math.max(1, 1.47 / aspect);
-  if (kind === "planet") return (cell(planet(id).radius) * 3 + 0.15) * Math.max(1, 1.47 / aspect);
-  if (kind === "face") return faceHalf(planet(id)) * 1.15 * Math.max(1, 1.47 / aspect);
+  const aspect = view.width / view.height, narrow = Math.max(1, 1.47 / aspect);
+  if (kind === "structure") { const s = structure(id); return (s ? structureFrame(s).step : 0.05) * 7.5 * narrow; }
+  if (kind === "planet") return (cell(planet(id).radius) * 3 + 0.15) * narrow;
+  if (kind === "surface") { const f = surfaceFrame(planet(id)); return f.k * 14 * narrow; }
   return systemHalfH();
 }
-// The sky is full at the system, planet and station levels and gone at the face level, fading
-// with the zoom between the planet and face framings.
+// The sky is full at the system and planet levels and gone on a surface, fading with the zoom
+// between the planet and surface framings.
 function skyOpacity() {
-  if (focus.kind !== "planet" && focus.kind !== "face") return 1;
-  const faceH = levelHalfH("face", focus.id), planetH = levelHalfH("planet", focus.id), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - faceH) / (planetH - faceH)));
+  const sid = shownSurface();
+  if (!sid) return 1;
+  const surfH = levelHalfH("surface", sid), planetH = levelHalfH("planet", sid), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - surfH) / (planetH - surfH)));
   return t * t * (3 - 2 * t);
 }
 function levelPose() {
@@ -209,33 +269,34 @@ function levelPose() {
   return { centre: { x: c.x + pan.x, y: c.y + pan.y, z: 0 }, az: compassAzimuth(compass), el: orthoElevation(), halfH: focusHalfH(), ortho: true };
 }
 function pilotPose(me) {
-  const p = predicted(me);
-  return { centre: { x: cell(p.x) + pilotPan.x, y: cell(p.y) + pilotPan.y, z: 0 }, az: compassAzimuth(compass), el: PILOT_ELEVATION, halfH: PILOT_HALF_HEIGHT * pilotZoom, ortho: false };
+  const w = shipWorld(me), k = w.k || 1;
+  return { centre: { x: w.x + pilotPan.x, y: w.y + pilotPan.y, z: 0 }, az: compassAzimuth(compass), el: PILOT_ELEVATION, halfH: PILOT_HALF_HEIGHT * k * pilotZoom, ortho: false };
 }
 function following() { return cockpit && myShip(); }
 function setFocus(next, { animate = true } = {}) {
-  if (next.kind === "station" && focus.kind !== "station") next.from = { ...focus };
+  if (next.kind === "structure" && focus.kind !== "structure") next.from = { ...focus };
+  if (focus.kind === "structure" && next.kind !== "structure") setEditing(false);
   focus = next; pan = { x: 0, y: 0 };
   if (!following() && state) view.rig.set(levelPose(), { animate });
 }
 let lastStep = 0;
 function stepAllowed() { const now = performance.now(); if (now - lastStep < STEP_COOLDOWN_MS) return false; lastStep = now; return true; }
 // One step down the zoom path toward the screen point (px, py): the nearest planet or the hub at
-// the system level, the face at the planet level.
+// the system level, the surface at the planet level.
 function zoomIn(px, py) {
   if (!state || following() || !stepAllowed()) return false;
   if (focus.kind === "system") {
     const target = nearestOnScreen(px, py);
-    if (target) setFocus(target.kind === "hub" ? { kind: "station", id: "hub" } : { kind: "planet", id: target.id });
-  } else if (focus.kind === "planet") setFocus({ kind: "face", id: focus.id });
+    if (target) setFocus(target.kind === "hub" ? { kind: "structure", id: "hub" } : { kind: "planet", id: target.id });
+  } else if (focus.kind === "planet") setFocus({ kind: "surface", id: focus.id });
   else return false;
   return true;
 }
 function zoomOut() {
   if (!state || following() || !stepAllowed()) return false;
-  if (focus.kind === "face") setFocus({ kind: "planet", id: focus.id });
+  if (focus.kind === "surface") setFocus({ kind: "planet", id: focus.id });
   else if (focus.kind === "planet") setFocus({ kind: "system", id: null });
-  else if (focus.kind === "station") setFocus(focus.from || { kind: "system", id: null });
+  else if (focus.kind === "structure") setFocus(focus.from || { kind: "system", id: null });
   else return false;
   return true;
 }
@@ -258,56 +319,110 @@ function setBelow(on) { below = on; ui.below.classList.toggle("on", on); if (!fo
 function setCockpit(on) {
   cockpit = on; ui.cockpit.classList.toggle("on", on);
   const me = myShip(); if (!state) return;
-  if (on && me) { pilotPan = { x: 0, y: 0 }; view.rig.set(pilotPose(me)); }
+  if (on && me) { pilotPan = { x: 0, y: 0 }; if (editing) setEditing(false); view.rig.set(pilotPose(me)); }
   else view.rig.set(levelPose());
+}
+
+// ---- descent, liftoff, structures (plan 16) ----
+
+// Enter: in a planet's space, descend; on the surface near a structure, go to it, otherwise lift
+// off; docked at the hub, go to the hub; in structure view, back to where it was entered from.
+let wantDescent = null;
+function enter() {
+  const me = myShip(); if (!me) return;
+  if (focus.kind === "structure") { zoomOut(); return; }
+  const near = nearbyStructure(me);
+  if (me.holding) { net.send({ type: "land", on: true }); wantDescent = { planet: me.holding, down: true }; return; }
+  if (me.surface && near) { goToStructure(near); return; }
+  if (me.surface) { net.send({ type: "land", on: false }); wantDescent = { planet: me.surface, down: false }; return; }
+  if (near) { goToStructure(near); return; }
+  toast("NOT IN A PLANET'S SPACE");
+}
+function goToStructure(s) { if (cockpit) setPilot(false); setFocus({ kind: "structure", id: s.id }); }
+function nearbyStructure(me) { return state.structures.find((s) => nearStructure(state, me, s)) || null; }
+// When the server confirms a descent or liftoff, the camera steps to that level (the tween of
+// plan 20, no rotation); the cockpit keeps following the ship wherever it is.
+function afterState() {
+  const me = myShip();
+  if (wantDescent && me) {
+    const { planet: p, down } = wantDescent;
+    if (down ? me.surface === p : me.holding === p) { wantDescent = null; if (!following()) setFocus(down ? { kind: "surface", id: p } : { kind: "planet", id: p }); }
+  }
+  if (focus.kind === "structure" && !structure(focus.id)) setFocus({ kind: "system", id: null });
 }
 
 // ---- drawing ----
 
+let last = performance.now();
 function draw(now) {
   requestAnimationFrame(draw);
   if (!state || !ground) return;
-  const { sector } = state, me = myShip(), sim = simNow(), level = focus.kind;
-  if (following()) view.rig.follow(pilotPose(me).centre, undefined, PILOT_HALF_HEIGHT * pilotZoom);
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  const { sector } = state, me = myShip(), sim = simNow();
+  if (following()) view.rig.follow(pilotPose(me).centre, undefined, PILOT_HALF_HEIGHT * (shipWorld(me).k || 1) * pilotZoom);
   else view.rig.follow(levelPose().centre);
   const wpp = view.worldPerPixel, minPx = (px) => px * wpp, shown = view.rig.shown;
-  stars.frame(systemHalfH()); stars.fade(following() ? 1 : skyOpacity());
+  stars.frame(systemHalfH()); stars.fade(skyOpacity());
   const caps = screenCaps(sector, wpp, shown.el);
   drawn.star = bodyRadius(sector.star.radius, wpp, caps.star);
   star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
-  const hubSide = (drawn.hub = Math.min(Math.max(cell(HUB_RADIUS) * 1.4, minPx(HUB_FLOOR_PX)), minPx(Math.max(caps.hub, HUB_MIN_PX))));
-  hub.group.position.set(cell(sector.hub.x), cell(sector.hub.y), 0); hub.group.scale.setScalar(hubSide);
-  hubFlag.place(cell(sector.hub.x), cell(sector.hub.y), hubSide, minPx(18));
   const targetId = me && me.order && me.order.target;
-  const onFace = level === "face" ? faceObjects(planet(focus.id)) : null;
-  if (!onFace && face) { face.grid.remove(); face.edge.remove(); face = null; }
+  const sid = shownSurface(), onSurface = sid ? surfaceObjects(planet(sid)) : null;
+  if (!onSurface && surface) { surface.remove(); surface = null; }
+  const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
+  const hiddenBody = focusedStructure && focusedStructure.plane === "space" ? focusedStructure.planet : null;
   for (const p of sector.planets) {
     const o = planetObjects(p), { pos } = planetAt(p, sim), R = bodyRadius(p.radius, wpp, caps.planets.get(p.id)), cx = cell(pos.x), cy = cell(pos.y), side = R * 1.15;
     drawn.planets.set(p.id, R);
-    const asFace = onFace && onFace.id === p.id;
-    o.body.group.visible = !asFace;
+    const asSurface = onSurface && onSurface.id === p.id;
+    o.body.group.visible = !asSurface && hiddenBody !== p.id;
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
-    if (asFace) { onFace.grid.line.position.set(cx, cy, 0); onFace.grid.line.userData.center.set(cx, -cy, 0); onFace.edge.set(onFace.loop.map(([x, y]) => [cx + x * R, cy + y * R])); }
+    if (asSurface) drawSurface(onSurface, p);
     if (p.extractor && !o.extractor) { o.extractor = view.station(); o.extractor.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.CYAN }]); o.flag = view.flag(); }
     if (o.extractor) {
-      const s = asFace ? onFace.step : Math.max(minPx(10), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
+      const s = Math.max(minPx(10), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
+      o.extractor.group.visible = !asSurface; o.flag.group.visible = !asSurface;
       o.extractor.group.position.set(ox, oy, 0); o.extractor.group.scale.setScalar(s); o.flag.place(ox, oy, s, minPx(18));
     }
-    o.marker.show(p.id === targetId); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6));
-    o.label.place(cx, cy, asFace ? 0 : R * 2.1, p.name.toUpperCase());
+    o.marker.show(p.id === targetId && !asSurface); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6));
+    o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
+  planetRing.show(!!hiddenBody);
+  if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
   hideLabelsOverBodies(sector, wpp);
   for (const o of sceneObjects.ore.values()) o.seen = false;
   for (const ore of state.ore) {
     const at = orePos(state, ore, sim); if (!at) continue;
-    const o = oreObjects(ore.id), s = onFace && ore.planet === onFace.id ? onFace.step * 0.5 : Math.max(minPx(6), 0.035);
+    const o = oreObjects(ore.id), s = Math.max(minPx(6), 0.035);
+    o.group.visible = !(onSurface && ore.planet === onSurface.id);
     o.group.position.set(cell(at.pos.x), cell(at.pos.y), 0); o.group.scale.setScalar(s);
   }
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
+  // Structures: the hub and every founded one, at their anchors; a space structure keeps a pixel floor as a mark.
+  const live = new Set();
+  for (const s of state.structures) {
+    live.add(s.id);
+    const o = structureObjects(s), f = structureFrame(s, sim);
+    const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet;
+    o.station.group.visible = s.plane === "space" || !!onShownSurface;
+    let step = f.step;
+    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX), minPx(Math.max(caps.hub, HUB_MIN_PX))) / 4 : minPx(10) / 4; step = Math.max(f.step, floor); }
+    if (s.id === "hub") drawn.hub = step * 4;
+    const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
+    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
+    if (s.id === "hub") hubFlag.place(cx, cy, step * LAYERS, minPx(18));
+    o.label.show(o.station.group.visible && s.id !== "hub"); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
+  }
+  for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
+  if (focusedStructure) drawStructureView(focusedStructure, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
-    const o = shipObjects(ship), p = predicted(ship), cx = cell(p.x), cy = cell(p.y), s = shipScale(onFace, wpp);
+    const o = shipObjects(ship), w = shipWorld(ship), cx = w.x, cy = w.y;
+    const visible = ship.surface ? !!(onSurface && onSurface.id === ship.surface) : true;
+    for (const h of [o.station, o.heading, o.thrust, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
+    o.label.show(visible); if (!visible) { o.marker.show(false); continue; }
+    const s = ship.surface ? w.k / 3 : shipScale(wpp);
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
     if (tr && tr.length > 1) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
@@ -320,12 +435,36 @@ function draw(now) {
     o.label.place(cx, cy, s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
   }
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); }
-  const subject = following() ? predicted(me) : null;
-  const lightAt = subject ? { x: cell(subject.x), y: cell(subject.y), z: 0 } : { ...levelPose().centre };
-  sub.show(!!me && cockpit); if (me) { const q = predicted(me); sub.place(Math.floor(cell(q.x)), Math.floor(cell(q.y)), 0); }
+  const subject = following() ? shipWorld(me) : null;
+  const lightAt = subject ? { x: subject.x, y: subject.y, z: 0 } : { ...levelPose().centre };
+  sub.show(!!me && cockpit); if (me && cockpit) { const w = shipWorld(me), k = w.k || 1; sub.place(Math.floor(w.x / k) * k, Math.floor(w.y / k) * k, 0, k); }
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   bench.frame(now, drawMs);
+}
+function drawSurface(o, p) {
+  const f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
+  o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
+  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k);
+  o.edge.place(f.cx, f.cy, 0, f.half);
+  o.layout.fields.forEach((fd, i) => {
+    const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.ore;
+    o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0);
+    o.fields[i].label.place(x, y, 0, `ORE ${ore}`);
+  });
+}
+// Structure view: the grid outline, and with the Edit tool on, the picked layer's outline, the
+// subcell lattice under the pointer and the figure's trip.
+function drawStructureView(s, dt) {
+  const f = structureFrame(s);
+  gridOutline.show(true); gridOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, 0, (N / 2) * f.step);
+  layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (N / 2) * f.step, f.oy + (N / 2) * f.step, pick.layer * f.step, (N / 2) * f.step);
+  gridSub.show(editing && !!hover); if (hover) gridSub.place(f.ox + hover[0] * f.step, f.oy + hover[1] * f.step, hover[2] * f.step, f.step);
+  stepFigure(s, f, dt);
+  const me = myShip(), near = me && nearStructure(state, me, s);
+  figureBody.group.visible = !!near && figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
+  figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step);
+  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step);
 }
 
 // Body sizes on screen. A body is drawn at its world circumradius with a pixel floor so it stays a
@@ -362,11 +501,9 @@ function hideLabelsOverBodies(sector, wpp) {
   }
 }
 function bodyRadius(radius, wpp, capPx = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capPx, BODY_MIN_PX) * wpp); }
-// The ship mark by level: the real size in the cockpit, two face cells long on a face, a pixel
-// floor as a mark at the system, planet and station levels.
-function shipScale(onFace, wpp) {
+// The ship mark in space by level: the real size in the cockpit, a pixel floor as a mark elsewhere.
+function shipScale(wpp) {
   if (cockpit) return SHIP_SCALE;
-  if (onFace) return onFace.step / 3;
   return Math.min(0.45, (focus.kind === "system" ? 4 : 6) * wpp);
 }
 
@@ -375,7 +512,159 @@ function rememberTrail(ship, cx, cy) {
   if (!tr) trails.set(ship.id, (tr = []));
   const last = tr[tr.length - 1];
   if (!last || Math.hypot(last[0] - cx, last[1] - cy) > 0.05) { tr.push([cx, cy]); if (tr.length > TRAIL_LENGTH) tr.shift(); }
+  if (last && Math.hypot(last[0] - cx, last[1] - cy) > 3) tr.splice(0, tr.length - 1); // a plane change: the trail starts over
 }
+
+// ---- the Edit tool (plan 21 gestures, plan 14 figure), in structure view only ----
+
+const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, tool: "build" };
+let editing = false, roofOff = false, hover = null;
+const picker = createPicker(ui.picker, pick);
+// The figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN. It starts at the ship,
+// takes one load from the ship's cargo or the structure's pool, welds a frame within range and
+// returns; the weld is committed to the server when the work is done. Positions in grid cells.
+const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0, note: "" };
+const pendingWelds = new Set();
+function shipCell(me, f) { const w = shipWorld(me); return { x: (w.x - f.ox) / f.step - 0.5, y: (w.y - f.oy) / f.step - 0.5 }; }
+function stepFigure(s, f, dt) {
+  const me = myShip(); if (!me || !editing || !nearStructure(state, me, s)) { figure.mode = "IDLE"; figure.carrying = 0; return; }
+  const home = shipCell(me, f);
+  if (figure.mode === "IDLE") {
+    figure.x = home.x; figure.y = home.y; figure.z = 0;
+    const frame = s.pieces.find((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
+    if (!frame) { figure.note = s.pieces.some((q) => !q.welded && !pendingWelds.has(q.id)) ? "OUT OF RANGE" : ""; return; }
+    if (me.cargo <= 0 && s.pool <= 0) { figure.note = "NO METAL"; return; }
+    figure.carrying = 1; figure.target = frame.id; figure.mode = "GOING"; figure.note = "";
+    return;
+  }
+  const target = s.pieces.find((q) => q.id === figure.target);
+  if (figure.mode !== "RETURN" && (!target || target.welded)) { figure.carrying = 0; figure.mode = "RETURN"; }
+  const dest = figure.mode === "RETURN" || !target ? { x: home.x, y: home.y, z: 0 } : { x: target.x, y: target.y, z: target.z + 1 };
+  if (figure.mode === "WORKING") {
+    figure.t -= dt;
+    if (figure.t <= 0) { pendingWelds.add(target.id); net.send({ type: "weld", structure: s.id, id: target.id }); figure.carrying = 0; figure.mode = "RETURN"; }
+    return;
+  }
+  const dx = dest.x - figure.x, dy = dest.y - figure.y, dz = dest.z - figure.z, d = Math.hypot(dx, dy, dz), move = FIGURE_SPEED * dt;
+  if (d <= move) {
+    figure.x = dest.x; figure.y = dest.y; figure.z = dest.z;
+    if (figure.mode === "GOING") { figure.mode = "WORKING"; figure.t = WELD_TIME; } else figure.mode = "IDLE";
+    return;
+  }
+  figure.x += (dx / d) * move; figure.y += (dy / d) * move; figure.z += (dz / d) * move;
+}
+function setEditing(on) {
+  editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on;
+  for (const b of [ui.roof, ui.del, ui.undo]) b.hidden = !on;
+  if (!on) { setTool("build"); hover = null; figure.mode = "IDLE"; figure.carrying = 0; }
+  placePanels();
+}
+function setTool(tool) { pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); canvas.style.cursor = tool === "delete" ? "not-allowed" : ""; }
+const editedStructure = () => (focus.kind === "structure" && editing ? structure(focus.id) : null);
+// Pieces placed in this tab that the server has not yet echoed, so a drag's cells read as taken.
+const pending = new Map();
+let pieceSeq = 0;
+function at(s, x, y, z) { return s.pieces.find((q) => q.x === x && q.y === y && q.z === z) || pending.get(`${x},${y},${z}`) || null; }
+// Where a tap lands. The ray from the pixel walks the grid's cells (every piece fills its whole
+// cell, decision 10); the first occupied cell is the hit, and the cell before it is where a new
+// piece attaches, so building goes onto the face that was tapped. A ray that meets no piece lands
+// on the plane of the picked layer. Returns { hit, attach } as [x, y, z] or null.
+function cellsAlong(s, f, sx, sy) {
+  const r = view.rayAt(sx, sy);
+  const lo = [0, 0, 0], hi = [N, N, LAYERS], o = [(r.ox - f.ox) / f.step, (r.oy - f.oy) / f.step, r.oz / f.step], d = [r.dx, r.dy, r.dz];
+  let t0 = -Infinity, t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] >= hi[a]) return { hit: null, attach: null }; continue; }
+    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
+    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
+  }
+  if (t1 < Math.max(t0, 0)) return { hit: null, attach: null };
+  let t = Math.max(t0, 0) + 1e-6, prev = null;
+  const cellAt = () => [0, 1, 2].map((a) => Math.floor(o[a] + d[a] * t));
+  for (let guard = 0; guard < 4 * (N + LAYERS) && t < t1; guard++) {
+    const c = cellAt();
+    if (c.every((v, a) => v >= lo[a] && v < hi[a])) {
+      if (at(s, c[0], c[1], c[2])) return { hit: c, attach: prev };
+      prev = c;
+    }
+    let tn = Infinity;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) continue;
+      const edge = d[a] > 0 ? Math.floor(o[a] + d[a] * t) + 1 : Math.ceil(o[a] + d[a] * t) - 1;
+      tn = Math.min(tn, (edge - o[a]) / d[a]);
+    }
+    t = tn + 1e-6;
+  }
+  return { hit: null, attach: null };
+}
+function cellOnLayer(f, sx, sy, z) {
+  const p = view.pickPlane(sx, sy, z * f.step);
+  if (!p) return null;
+  const gx = (p.x - f.ox) / f.step, gy = (p.y - f.oy) / f.step;
+  const x = Math.floor(gx / SNAP) * SNAP, y = Math.floor(gy / SNAP) * SNAP;
+  if (x < 0 || y < 0 || x >= N || y >= N) return null;
+  return [Math.floor(x), Math.floor(y), z];
+}
+function targetCell(s, f, sx, sy) {
+  const { hit, attach } = cellsAlong(s, f, sx, sy);
+  if (pick.tool === "delete") return hit;
+  if (hit) return attach && attach[2] < LAYERS ? attach : null;
+  return cellOnLayer(f, sx, sy, pick.layer);
+}
+function placeAt(s, [x, y, z]) {
+  if (at(s, x, y, z)) return null;
+  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind: pick.kind, dir: pieceDir(pick.kind, pick.dir), profile: pick.profile, color: pick.color };
+  pending.set(`${x},${y},${z}`, { ...piece, welded: false, pendingUntil: performance.now() + 2000 });
+  net.send({ type: "place", structure: s.id, piece });
+  return piece.id;
+}
+function deleteAt(s, [x, y, z]) {
+  const existing = at(s, x, y, z); if (!existing) return null;
+  pending.delete(`${x},${y},${z}`);
+  net.send({ type: "remove", structure: s.id, id: existing.id });
+  return existing;
+}
+function lineCells(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(Math.abs(dx), Math.abs(dy)), out = [];
+  for (let i = 0; i <= n; i++) out.push([a[0] + Math.round((dx * i) / n || 0), a[1] + Math.round((dy * i) / n || 0), a[2]]);
+  return out;
+}
+// Undo: each tap or drag is one entry of what it placed (ids, undone by removing them) and what it
+// removed (pieces, undone by placing them again as frames).
+const history = [];
+function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH) history.shift(); ui.undo.disabled = false; }
+function undo() {
+  const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
+  for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of pending) if (v.id === id) pending.delete(k); }
+  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, color: q.color } });
+  ui.undo.disabled = history.length === 0;
+}
+let drag = null;
+function editPointerDown(e) {
+  const s = editedStructure(); if (!s) return false;
+  const f = structureFrame(s), c = targetCell(s, f, e.clientX, e.clientY);
+  if (!c) return true;
+  const entry = { placed: [], removed: [] };
+  const act = (cell) => { if (pick.tool === "delete") { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
+  act(c);
+  drag = { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry };
+  remember(entry);
+  return true;
+}
+function editPointerMove(e) {
+  const s = editedStructure(); if (!s) return;
+  const f = structureFrame(s);
+  hover = targetCell(s, f, e.clientX, e.clientY);
+  if (!drag) return;
+  const end = cellOnLayer(f, e.clientX, e.clientY, drag.start[2]); if (!end) return;
+  const key = end.join(","); if (key === drag.last) return; drag.last = key;
+  for (const c of lineCells(drag.start, end)) {
+    const k = c.join(","); if (drag.done.has(k)) continue; drag.done.set(k, true);
+    if (pick.tool === "delete") { const q = deleteAt(s, c); if (q) drag.entry.removed.push(q); } else { const id = placeAt(s, c); if (id) drag.entry.placed.push(id); }
+  }
+}
+function sweepPending() { const now = performance.now(); for (const [k, v] of pending) if (v.pendingUntil < now) pending.delete(k); }
+setInterval(sweepPending, 1000);
 
 // ---- bench: ?bench=N lays N mixed pieces round the hub and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
 
@@ -415,36 +704,57 @@ function viewName() {
   if (pilotOn) return "PILOT";
   if (cockpit) return "COCKPIT";
   const dir = "NESW"[compass] + (below ? " BELOW" : tilted ? " TILT" : "");
-  if (focus.kind === "station") return `STATION HUB ${dir}`;
-  if (focus.kind === "planet" || focus.kind === "face") return `${focus.kind.toUpperCase()} ${planet(focus.id).name} ${dir}`;
+  if (focus.kind === "structure") { const s = structure(focus.id); return `STRUCTURE ${s ? s.name : focus.id} ${dir}${editing ? " EDIT" : ""}`; }
+  if (focus.kind === "planet" || focus.kind === "surface") return `${focus.kind.toUpperCase()} ${planet(focus.id).name} ${dir}`;
   return `SYSTEM ${dir}`;
 }
 function drawTelemetry(me) {
-  const { sector } = state, pad = (k) => k.padStart(7);
-  const lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${sector.hub.pile} ORE`, `${pad("VIEW")}: ${viewName()}`];
+  const { sector } = state, pad = (k) => k.padStart(7), hub = structure("hub");
+  const lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${hub ? hub.pool : 0} ORE`, `${pad("VIEW")}: ${viewName()}`];
   for (const p of sector.planets.filter((p) => p.explored)) {
-    lines.push("", `${pad("BODY")}: ${p.name}`, `${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`);
+    const l = layoutOf(p);
+    lines.push("", `${pad("BODY")}: ${p.name}`, `${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS, ${l.fields.length} FIELDS`);
+  }
+  const fs = focus.kind === "structure" ? structure(focus.id) : null;
+  if (fs) {
+    const frames = fs.pieces.filter((q) => !q.welded).length;
+    lines.push("", `${pad("STRUCT")}: ${fs.name}`, `${pad("POOL")}: ${fs.pool} ORE`, `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
+    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" ? "" : " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
   }
   if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
   ui.catalog.textContent = lines.join("\n");
-  if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; return; }
+  if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); return; }
   const s = [];
   if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
   if (me.pilot) s.push("---- PILOT ----", "");
-  const nearest = nearestBody(me);
+  const nearest = me.surface ? null : nearestBody(me), near = nearbyStructure(me);
   if (me.landed === "hub") s.push(`${pad("DOCK")}: HUB`);
-  else if (me.landed) s.push(`${pad("LND")}: ${planetName(me.landed)}`);
+  else if (me.surface) { const p = planet(me.surface), i = fieldAt(layoutOf(p), me.x, me.y), left = i >= 0 && state.surfaces[p.id] ? state.surfaces[p.id].fields[i] : i >= 0 ? layoutOf(p).fields[i].ore : null; s.push(`${pad("SURF")}: ${p.name}`); if (i >= 0) s.push(`${pad("FIELD")}: ${left} ORE${me.pilot && me.pilot.scoop ? "  MINING" : ""}`); }
+  else if (me.holding) s.push(`${pad("HOLD")}: ${planetName(me.holding)}`);
   else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
+  if (near) s.push(`${pad("NEAR")}: ${near.name}`);
   s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("CARGO")}: ${me.cargo} / ${CARGO_CAP} ORE`, `${pad("SHIP")}: ${me.name}`);
   ui.ship.textContent = s.join("\n");
   setDampingRow(damping(me));
-  const atPlanet = me.landed && me.landed !== "hub" ? planet(me.landed) : null;
-  // The strip shows the order buttons that apply now; Haul sits in the menu when it does not.
-  ui.build.hidden = !(atPlanet && !atPlanet.extractor);
-  ui.scoop.hidden = !(nearest && nearest.id !== "hub" && state.ore.some((o) => o.planet === nearest.id));
+  setStrip(me, nearest, near);
+}
+// The strip shows the buttons that apply now (plan 20): the order buttons by situation, Descend
+// in a planet's space, Launch on a surface, Structure near one, Found where one can be founded,
+// the Edit tool in structure view; Haul sits in the menu when it does not apply.
+function setStrip(me, nearest, near) {
+  const inStructure = focus.kind === "structure";
+  if (!me) { for (const b of [ui.build, ui.scoop, ui.haul, ui.descend, ui.launch, ui.structure, ui.found, ui.edit]) b.hidden = true; return; }
+  ui.build.hidden = !(me.holding && !planet(me.holding).extractor);
+  ui.scoop.hidden = !((me.surface && !inStructure) || (nearest && nearest.id !== "hub" && state.ore.some((o) => o.planet === nearest.id)));
   ui.haul.hidden = !(me.cargo > 0 && me.landed !== "hub"); ui.haulMenu.hidden = !ui.haul.hidden;
+  ui.descend.hidden = !(me.holding && !inStructure);
+  ui.launch.hidden = !(me.surface && !inStructure && !near);
+  ui.structure.hidden = !(near && !inStructure);
+  ui.found.hidden = !((me.surface && !near) || (me.holding && !state.structures.some((s) => s.plane === "space" && s.planet === me.holding && s.by === me.name))) || inStructure;
+  ui.edit.hidden = !(inStructure && near && structure(focus.id) && near.id === focus.id);
+  if (ui.edit.hidden && editing) setEditing(false);
   ui.zoomSel.hidden = !selected;
-  for (const b of [ui.build, ui.scoop, ui.haul, ui.haulMenu, ui.ret]) b.disabled = pilotOn;
+  for (const b of [ui.build, ui.scoop, ui.haul, ui.haulMenu, ui.ret]) b.disabled = pilotOn && !(b === ui.scoop && me.surface);
 }
 function setDampingRow(on) {
   ui.damping.classList.toggle("on", on);
@@ -454,14 +764,18 @@ function setDampingRow(on) {
 
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { return order.target ? planetName(order.target) : "HUB"; }
+function targetName(order) { return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : "HUB"; }
 // The target's position now: a planet (or its ore field) for go, build and scoop, the hub otherwise.
-function orderTarget(order) {
-  if (order.target) { const p = planet(order.target); return p ? planetAt(p, state.t).pos : null; }
+function orderTarget(me, order) {
+  if (order.target) {
+    const p = planet(order.target); if (!p) return null;
+    if (me.surface === p.id && order.kind === "scoop") { const f = layoutOf(p).fields[order.field ?? -1]; return f ? { x: (f.x + 0.5) * CELL_UNITS, y: (f.y + 0.5) * CELL_UNITS } : null; }
+    return planetAt(p, state.t).pos;
+  }
   return state.sector.hub;
 }
 function orderEta(me, order) {
-  const to = orderTarget(order); if (!to) return null;
+  const to = orderTarget(me, order); if (!to) return null;
   const dx = to.x - me.x, dy = to.y - me.y, dist = Math.hypot(dx, dy);
   if (dist < 1) return 0;
   return flightEta(dist, (me.vx * dx + me.vy * dy) / dist);
@@ -479,15 +793,22 @@ function nearestBody(me) {
 
 // ---- input ----
 
-function pick(px, py) {
+function pick3(px, py) {
   if (!state) return null;
-  const now = state.t, hits = [], wpp = view.worldPerPixel;
+  const now = state.t, hits = [], wpp = view.worldPerPixel, sid = shownSurface();
   const screen = (x, y, z) => view.project(x, y, z);
-  for (const ship of state.ships) { const p = predicted(ship), q = screen(cell(p.x), cell(p.y), 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
-  for (const o of state.ore) { const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
-  for (const p of state.sector.planets) { const { pos } = planetAt(p, now), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wpp), q = screen(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wpp) * 0.8) }); }
-  const hubSide = drawn.hub || Math.max(cell(HUB_RADIUS) * 1.4, 22 * wpp);
-  const q = screen(cell(state.sector.hub.x), cell(state.sector.hub.y), hubSide * 0.5); hits.push({ kind: "hub", id: "hub", d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (hubSide / wpp) * 0.6) });
+  for (const ship of state.ships) { if (ship.surface && ship.surface !== sid) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
+  for (const o of state.ore) { if (sid === o.planet) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
+  for (const p of state.sector.planets) { if (sid === p.id) continue; const { pos } = planetAt(p, now), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wpp), q = screen(cell(pos.x), cell(pos.y), R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wpp) * 0.8) }); }
+  if (sid) {
+    const p = planet(sid), f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
+    f.layout.fields.forEach((fd, i) => { if (left && left[i] <= 0) return; const q = screen(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wpp) }); });
+  }
+  for (const s of state.structures) {
+    if (s.plane === "surface" && s.planet !== sid) continue;
+    const f = structureFrame(s), cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step, size = s.id === "hub" ? drawn.hub : N * f.step;
+    const q = screen(cx, cy, size * 0.3); hits.push({ kind: s.id === "hub" ? "hub" : "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wpp) * 0.6) });
+  }
   const inRange = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
   return inRange[0] || null;
 }
@@ -495,60 +816,70 @@ function pick(px, py) {
 // A tap: in the cockpit it navigates (plan 12, model point 10); at the map it selects the ship,
 // orders it when it is selected, or steps the zoom path into what was tapped.
 function tap(px, py) {
-  const hit = pick(px, py);
+  const hit = pick3(px, py);
   if (following()) { if (hit && hit.kind !== "ship") navigateTo(hit); return; }
   if (!hit) { selected = false; return; }
   if (hit.kind === "ship") {
     if (hit.id !== myShipId) { selected = false; toast("NOT YOUR SHIP"); return; }
-    // A second tap on the selected ship zooms to where it is: the station or the planet it sits at.
-    const me = myShip();
-    if (selected && me.landed === "hub") setFocus({ kind: "station", id: "hub" });
-    else if (selected && me.landed) setFocus({ kind: "planet", id: me.landed });
+    if (selected) zoomToShip();
     selected = !selected;
     return;
   }
   if (selected) { order(hit); selected = false; return; }
-  if (hit.kind === "planet") setFocus(focus.kind === "planet" && focus.id === hit.id ? { kind: "face", id: hit.id } : { kind: "planet", id: hit.id });
-  else if (hit.kind === "hub") setFocus({ kind: "station", id: "hub" });
+  if (hit.kind === "planet") setFocus(focus.kind === "planet" && focus.id === hit.id ? { kind: "surface", id: hit.id } : { kind: "planet", id: hit.id });
+  else if (hit.kind === "hub" || hit.kind === "structure") setFocus({ kind: "structure", id: hit.id });
   else if (hit.kind === "ore") setFocus({ kind: "planet", id: hit.id });
+}
+function zoomToShip() {
+  const me = myShip(); if (!me) return;
+  if (me.landed === "hub") setFocus({ kind: "structure", id: "hub" });
+  else if (me.surface) setFocus({ kind: "surface", id: me.surface });
+  else if (me.holding) setFocus({ kind: "planet", id: me.holding });
 }
 function order(hit) {
   if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id });
   else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id });
+  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field });
   else if (hit.kind === "hub") net.send({ type: "order", kind: "haul" });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the cockpit stays.
 function navigateTo(hit) {
+  if (hit.kind === "structure") return;
   order(hit);
-  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); ui.stick.classList.remove("on"); keys = { left: false, right: false, thrust: false }; boost = null; }
-  toast(`NAVIGATING TO ${hit.kind === "hub" ? "HUB" : planetName(hit.id)}`);
+  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); ui.stick.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false }; boost = null; }
+  toast(`NAVIGATING TO ${hit.kind === "hub" ? "HUB" : hit.kind === "field" ? `FIELD ${hit.field + 1}` : planetName(hit.id)}`);
 }
 
 // Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
-// along the drag. Two pointers: a pan by the midpoint and a pinch that steps the zoom path, or
-// zooms the cockpit continuously.
+// along the drag; with the Edit tool, a tap lays or removes and a drag lays a run. Two pointers:
+// a pan by the midpoint and a pinch that steps the zoom path, or zooms the cockpit continuously.
 const pointers = new Map();
 let gesture = null;
 function groundPoint(px, py) { return view.pickPlane(px, py, 0); }
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
-  if (pointers.size === 1) gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
-  else if (pointers.size === 2) {
+  if (pointers.size === 1) {
+    if (editing && state && editPointerDown(e)) { gesture = { kind: "edit", id: e.pointerId }; return; }
+    gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
+  } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     if (gesture && gesture.kind === "boost") endBoost();
+    drag = null;
     gesture = { kind: "pinch", base: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   }
 });
 canvas.addEventListener("pointermove", (e) => {
-  const p = pointers.get(e.pointerId); if (!p || !state) return;
+  const p = pointers.get(e.pointerId);
+  if (editing && state && (!p || gesture?.kind === "edit")) editPointerMove(e);
+  if (!p || !state) return;
   const prev = { x: p.x, y: p.y };
   p.x = e.clientX; p.y = e.clientY;
-  if (!gesture) return;
+  if (!gesture || gesture.kind === "edit") return;
   if (gesture.kind === "tap") {
     if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
     gesture = { kind: following() ? "boost" : "pan", id: e.pointerId };
-    if (gesture.kind === "boost" && !pilotOn) setPilot(true, { keepOrder: false });
+    if (gesture.kind === "boost" && !pilotOn) setPilot(true);
   }
   if (gesture.kind === "boost") { sendBoost(p); return; }
   if (gesture.kind === "pan") { panBy(prev, p); return; }
@@ -561,11 +892,13 @@ canvas.addEventListener("pointermove", (e) => {
     else if (gesture.base / dist > PINCH_STEP) { if (zoomOut()) gesture.base = dist; }
   }
 });
+canvas.addEventListener("pointerleave", () => { hover = null; });
 function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
   if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y);
   if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) endBoost();
+  if (gesture && gesture.kind === "edit") drag = null;
   gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
   if (gesture && following()) gesture = null;
 }
@@ -596,11 +929,16 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 let wheelAcc = 0;
 
-ui.build.addEventListener("click", () => { const me = myShip(); if (me && me.landed && me.landed !== "hub") net.send({ type: "order", kind: "build", target: me.landed }); });
-ui.scoop.addEventListener("click", () => { const me = myShip(); const n = me && nearestBody(me); if (n && n.id !== "hub") net.send({ type: "order", kind: "scoop", target: n.id }); });
+ui.build.addEventListener("click", () => { const me = myShip(); if (me && me.holding) net.send({ type: "order", kind: "build", target: me.holding }); });
+// Scoop: an order for the ore here, or for the nearest field on a surface; while piloting on a
+// surface, held (or S) to mine the field under the ship.
+ui.scoop.addEventListener("click", () => { const me = myShip(); if (!me || pilotOn) return; if (me.surface) { net.send({ type: "order", kind: "scoop", target: me.surface }); return; } const n = nearestBody(me); if (n && n.id !== "hub") net.send({ type: "order", kind: "scoop", target: n.id }); });
+const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
+const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
+ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
 ui.haul.addEventListener("click", () => net.send({ type: "order", kind: "haul" }));
 ui.haulMenu.addEventListener("click", () => net.send({ type: "order", kind: "haul" }));
-ui.zoomSel.addEventListener("click", () => { const me = myShip(); if (!me) return; selected = false; if (me.landed === "hub") setFocus({ kind: "station", id: "hub" }); else if (me.landed) setFocus({ kind: "planet", id: me.landed }); });
+ui.zoomSel.addEventListener("click", () => { selected = false; zoomToShip(); });
 ui.ret.addEventListener("click", () => net.send({ type: "order", kind: "return" }));
 ui.cockpit.addEventListener("click", () => { if (pilotOn) setPilot(false); else setCockpit(!cockpit); });
 ui.pilot.addEventListener("click", () => setPilot(!pilotOn));
@@ -612,6 +950,14 @@ ui.right.addEventListener("click", () => rotate(1));
 ui.tilt.addEventListener("click", () => { if (cockpit) setPilot(false); setTilt(!tilted); });
 ui.below.addEventListener("click", () => { if (cockpit) setPilot(false); setBelow(!below); });
 ui.zoomOut.addEventListener("click", () => { if (cockpit) setPilot(false); else zoomOut(); });
+ui.descend.addEventListener("click", enter);
+ui.launch.addEventListener("click", enter);
+ui.structure.addEventListener("click", () => { const me = myShip(), near = me && nearbyStructure(me); if (near) goToStructure(near); });
+ui.found.addEventListener("click", () => net.send({ type: "found" }));
+ui.edit.addEventListener("click", () => setEditing(!editing));
+ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
+ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
+ui.undo.addEventListener("click", undo);
 
 // The More menu: a popover above its button holding the uncommon actions; it closes on a choice,
 // a tap outside, or Escape.
@@ -623,31 +969,39 @@ addEventListener("pointerdown", (e) => { if (menuOpen && !ui.menu.contains(e.tar
 
 function setPilot(on) {
   pilotOn = on; ui.pilot.classList.toggle("on", on); ui.stick.classList.toggle("on", on);
-  keys = { left: false, right: false, thrust: false }; boost = null;
+  keys = { left: false, right: false, thrust: false, scoop: false }; boost = null;
   if (on) { selected = true; if (!cockpit) setCockpit(true); } else setCockpit(false);
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
 }
 function toggleDamping() {
   const me = myShip(); if (!me) return;
-  net.send({ type: "pilot", on: pilotOn, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0, damping: !damping(me) });
+  net.send({ type: "pilot", on: pilotOn, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0, scoop: keys.scoop, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
 }
 
 // Keys are physical positions (e.code), so the WASD cluster and the shortcuts sit in the same
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
-// through navigator.keyboard where the browser has it, QWERTY's otherwise.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust" };
+// through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
+// the stick keys are off and Z is Undo.
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "scoop" };
 addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
-  if (k) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
-  if (c === "Escape") { if (menuOpen) setMenu(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
-  if (c === "KeyZ") { if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
+  if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
+  if (c === "Escape") { if (menuOpen) setMenu(false); else if (editing) setEditing(false); else if (pilotOn || cockpit) setPilot(false); else if (focus.kind !== "system") zoomOut(); }
+  if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
   if (c === "KeyF") toggleDamping();
   if (c === "KeyL") ui.log.click();
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
   if (c === "KeyT") { if (cockpit) setPilot(false); setTilt(!tilted); }
   if (c === "KeyB") { if (cockpit) setPilot(false); setBelow(!below); }
+  if (c === "KeyV" && !ui.edit.hidden) setEditing(!editing);
+  if (editing) {
+    if (c === "KeyR") ui.roof.click();
+    if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
+    if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
+  }
   if (c === "Equal" || c === "NumpadAdd") zoomIn(view.width / 2, view.height / 2);
   if (c === "Minus" || c === "NumpadSubtract") zoomOut();
 });
@@ -661,12 +1015,16 @@ for (const b of ui.stick.querySelectorAll("button")) {
 }
 function sendStick() {
   if (!pilotOn) return;
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0 });
+  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0, scoop: keys.scoop });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 
-function placePanels() { const h = document.getElementById("bar").offsetHeight; ui.ship.style.bottom = `${h}px`; ui.toast.style.bottom = `${h}px`; ui.stick.style.bottom = `${h + 8}px`; ui.menu.style.bottom = `${h + 4}px`; }
+function placePanels() {
+  const h = ui.bar.offsetHeight, ph = ui.picker.hidden ? 0 : ui.picker.offsetHeight;
+  ui.picker.style.bottom = `${h}px`;
+  ui.ship.style.bottom = `${h + ph}px`; ui.toast.style.bottom = `${h + ph}px`; ui.stick.style.bottom = `${h + ph + 8}px`; ui.menu.style.bottom = `${h + 4}px`;
+}
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
@@ -681,10 +1039,15 @@ window.__dbg = (what, arg) => {
   if (what === "focus") { if (arg) setFocus(arg); return { ...focus }; }
   if (what === "zoomIn") { zoomIn(view.width / 2, view.height / 2); return { ...focus }; }
   if (what === "zoomOut") { zoomOut(); return { ...focus }; }
+  if (what === "enter") { enter(); return { ...focus }; }
+  if (what === "edit") { setEditing(!!arg); return editing; }
+  if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
+  if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
+  if (what === "cellAt") { const s = structure(focus.id); if (!s) return null; const f = structureFrame(s); return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
   if (what === "morphing") return view.rig.morphing;
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { ortho: !!c.isOrthographicCamera, fov: c.fov, dist: view.rig.distance(), morphing: view.rig.morphing, animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
   if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
-  if (what === "pick") return pick(arg[0], arg[1]);
+  if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };
   if (what === "pilotZoom") { pilotZoom = arg; return pilotZoom; }
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; if (!following()) view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
@@ -693,11 +1056,16 @@ window.__dbg = (what, arg) => {
   if (what === "select") { selected = !!arg; return selected; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / wpp, hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => [id, R / wpp]) }; }
+  if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
+  if (what === "send") { net.send(arg); return true; }
   if (!state) return null;
-  if (what === "me") { const me = myShip(); return me ? view.project(cell(me.x), cell(me.y), 0.2) : null; }
-  if (what === "ship") { const me = myShip(); return me ? { x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, order: me.order && me.order.kind, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
-  if (what === "ships") return state.ships.map((s) => `${s.name}:${s.landed || "flying"}:${s.order ? s.order.kind : "-"}:${s.pilot ? "pilot" : ""}`).join(",");
+  if (what === "me") { const me = myShip(); if (!me) return null; const w = shipWorld(me); return view.project(w.x, w.y, 0.2); }
+  if (what === "ship") { const me = myShip(); return me ? { x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, holding: me.holding, surface: me.surface, cargo: me.cargo, order: me.order && me.order.kind, exe: me.order && me.order.exe, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
+  if (what === "ships") return state.ships.map((s) => `${s.name}:${s.landed || s.holding || s.surface || "flying"}:${s.order ? s.order.kind : "-"}:${s.pilot ? "pilot" : ""}`).join(",");
+  if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, pool: s.pool, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
+  if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[p.id]?.fields } : null; }
+  if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
   if (what === "hub") return view.project(cell(state.sector.hub.x), cell(state.sector.hub.y), 0.3);
   const p = planet(what); if (!p) return null;
-  const { pos } = planetAt(p, state.t); return view.project(cell(pos.x), cell(pos.y), focus.kind === "face" && focus.id === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
+  const { pos } = planetAt(p, state.t); return view.project(cell(pos.x), cell(pos.y), shownSurface() === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
 };
