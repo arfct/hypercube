@@ -7,6 +7,7 @@
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
+import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
@@ -39,6 +40,7 @@ const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
 const renderer = view.renderer;
 const $ = (id) => document.getElementById(id);
+disablePageZoom();
 const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
   build: $("btnBuild"), scoop: $("btnScoop"), haul: $("btnHaul"), ret: $("btnReturn"),
@@ -1411,9 +1413,24 @@ const gamepad = createGamepad({
     else if (i === BTN.START) setMenu("more");
   },
 });
+// The right stick turns and tilts the camera like a drag on the camera control: azimuth and
+// elevation follow the deflection while it is held, and the release snaps as the control's drag does.
+const STICK_DEG_PER_S = 120;
+let stickCam = null, lastStickFrame = 0;
+function stickCamera(pad, now) {
+  const dt = lastStickFrame ? Math.min((now - lastStickFrame) / 1000, 0.1) : 0; lastStickFrame = now;
+  const on = pad.rx !== 0 || pad.ry !== 0;
+  if (on && !stickCam) { camctl.handlers.dragStart(); stickCam = { dAz: 0, dEl: 0 }; }
+  if (stickCam) {
+    stickCam.dAz += pad.rx * STICK_DEG_PER_S * dt; stickCam.dEl += -pad.ry * STICK_DEG_PER_S * dt;
+    camctl.handlers.drag(stickCam);
+    if (!on) { camctl.handlers.dragEnd(stickCam); stickCam = null; }
+  }
+}
 function pollGamepad() {
   const pad = gamepad.poll();
   if (!pad.connected || !state) return;
+  stickCamera(pad, performance.now());
   const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust, x: pad.x, y: pad.y } : null;
   const key = stick ? `${stick.turn.toFixed(2)}|${stick.thrust.toFixed(2)}` : "";
   const now = performance.now();

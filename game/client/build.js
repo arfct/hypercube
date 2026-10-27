@@ -5,6 +5,7 @@
 // low side is relative to the camera, deleting is a shot from the figure, and the face or block
 // under the pointer is outlined in chartreuse.
 import { labelShortcuts } from "./keys.js";
+import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
@@ -321,6 +322,7 @@ addEventListener("pointerdown", (e) => {
   const drawer = document.getElementById("drawer"), pickerEl = document.getElementById("picker");
   if (picker.drawerOpen && !drawer.contains(e.target) && !pickerEl.contains(e.target)) picker.setDrawer(false);
 });
+disablePageZoom();
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;

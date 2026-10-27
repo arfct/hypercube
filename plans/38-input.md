@@ -39,7 +39,7 @@ The standard mapping (`gamepad.mapping === "standard"`), the indices `client/gam
 | 11 | RS | right stick click | R3 | Pilot (take or release the stick) |
 | 12 to 15 | D-pad up, down, left, right | | | Edit: the cursor cell by cell; menus: the rows |
 | axes 0, 1 | Left stick | | | Turn (x) and thrust (y forward) in flight and driving; the cursor in edit |
-| axes 2, 3 | Right stick | | | Camera: rotate (x, a quarter per flick past 0.6), tilt (y, one stop per flick); in the cockpit, pan |
+| axes 2, 3 | Right stick | | | Camera: azimuth and elevation follow the deflection at 120 degrees a second while held; the release snaps to the nearest quarter turn and stop, as the camera control's drag does |
 
 Glyph prompts: while the controller is active, the large contextual button shows the face button's glyph (an A in a circle, drawn as text in the page's palette, the PlayStation shape when the pad id says so) at its left where the icon sits, and the menus show B at their foot. Nothing else gains a prompt; the strip buttons are not reachable from the pad except through the mappings above, by design: the strip is a touch and mouse surface.
 
