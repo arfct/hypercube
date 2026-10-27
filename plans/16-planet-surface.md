@@ -13,15 +13,45 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 - Near a structure, in space or on the surface, you can go to it: Enter the structure view (the station focus). Structure view holds the edit tool. Outside structure view there is nothing to build except the act of founding a structure: on the surface, Found (or the same button in a planet's space when that crew has none there) places a one-cell frame at the ship's position and makes a structure of it.
 - Editing is in structure view only, behind the Edit tool in the strip: the picker row of rendered pieces, attach to the face tapped, drag a run, Delete as its own tool, Undo (plan 21). The figure (plan 14) welds from the ship's pool: it runs ship to frame to ship, one load a trip, and the ship must be within its range of the structure for welding to proceed. Anyone in the crew can edit any crew structure; the server validates every place and delete.
 - Mining on the surface (plan 31). Ore lies in fields the seed lays down. A ship over a field with Scoop held takes ore into its cargo at the hand rate; an Extractor founded on a field takes it at the Extractor rate and spills it beside itself for scooping or for a drone later. Hauling to a structure or the hub unloads into that grid's pool as now.
+- Driving and flight on the surface, one stick. A ship on the surface is in one of two modes, switched by a key or button: driving (on the ground, turns slowly, accelerates hard, bumps into rock and structures) or flight (lifted, turns fast, accelerates softly, passes over rock but not through structures). The controls are the same in both; only the turn rate, the acceleration and what the ship collides with change. Plan 12's lift tiers decide which modes a ship has; the first build gives every ship both.
+- The figure (plan 14) is Bolo's builder drawn in cubes: a 3 by 4 figure of blocks each one third of a small grid cube, a red head over a green bar of arms and shoulders, a green body block, two green feet with a gap between. A tap on a resource sends the figure there: it runs from the ship to the deposit, mines a load, and runs it back to the ship's cargo; a tap on a structure sends it to work there. The figure is the miner by hand and the welder; a Scoop over a field is the ship doing the same job faster and coarser.
+- Ores follow Astroneer's table (public, well known; the names are Astroneer's, the mapping to our types is ours): six planet-specific ores, each on two planet types, each type carrying a primary and a secondary, and a smelter turning each ore into its metal. Universal deposits lie on every surface.
 - The layout comes from the seed and the planet type. Everything about a surface is a function of (world seed, planet id): its side, the ore fields, the rock that blocks flight at level 0, the flats. The server stores only what players change: structures and the ore taken.
+
+## Ores and planet types
+
+| Planet type | Primary ore | Secondary ore | On every surface |
+|---|---|---|---|
+| Terran (rocky) | Sphalerite | Malachite | Compound, Resin, Clay, Quartz, Laterite, Graphite |
+| Arid (desert) | Malachite | Wolframite | the same |
+| Tundra (ice) | Titanite | Hematite | the same |
+| Exotic (volcanic) | Lithium | Titanite | the same |
+| Moon, terran | Wolframite | Sphalerite | the same, no Resin |
+| Moon, exotic | Hematite | Lithium | the same, no Resin |
+
+| Ore | Metal (smelter) | Used first for |
+|---|---|---|
+| Laterite | Aluminum | frames and plates |
+| Sphalerite | Zinc | wiring, the constructor's first parts |
+| Malachite | Copper | power blocks, Attractor coils |
+| Wolframite | Tungsten | Extractor and Miner heads |
+| Hematite | Iron | heavy frames, Turrets |
+| Titanite | Titanium | hull plates, thruster tiers |
+| Lithium | (as is) | batteries |
+| Clay, Quartz | Ceramic, Glass | Refiner lining, Solar |
+| Compound, Resin, Graphite | (as is) | welding stock, fuel later |
+
+The six types map onto Landroid's planet descriptions by a table in the sim (plan 10 names the vocabulary); moons take the moon types. A metal is in the mined class until the smelter makes it, then fabricated (plan 30).
 
 ## Open
 
-1. The planet types and what each lays down. Landroid's star classes and planet descriptions (TYPE, ATMO, FAUNA, FLORA lines) are the vocabulary; which of them decide ore kinds, rock density and the side of the plane.
+1. Which words in Landroid's planet descriptions (TYPE, ATMO, FAUNA, FLORA lines) pick the planet type, and the rock density and side of the plane per type.
 2. Whether rock is passable at lift level 1 (hover) and above, per plan 12's lift tiers, or always blocks at this stage.
 3. How many ore fields a surface has and how fast a field runs out, in hand scoops and Extractor hours.
 4. Whether the surface wraps at its edges, stops at a wall, or fades to the planet's space (flying off the edge as a liftoff).
 5. Whether the hub counts as a structure in the star's space under the same rules (one per crew) or stays the special case it is now.
+7. The figure's mining rate by hand against the Scoop and the Extractor (plan 31), and how far from the ship it will run.
+8. The first structure chain: what the refinery, the smelter and the constructor each take and give, and what they cost to found.
 6. Where a second ship descending to the same planet appears, and whether two ships can see each other on the surface (they share the plane; the question is the camera, which follows your own ship).
 
 ## Proposed
@@ -32,6 +62,8 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 4. A wall: the plane stops at its edge and the ship slides along it. Liftoff is only the command.
 5. Yes: the hub is the crew's structure in the star's space, founded for them at world creation, so the one-per-crew rule has no exception.
 6. A ship descends to the point its approach maps to; both ships are drawn, and labels name them; each client's camera follows its own ship.
+7. By hand: one ore per 2 s at the deposit, four per trip, the figure runs 4 cells a second and will go 24 cells from the ship; the Scoop takes one per 2 s over a field without leaving the ship; the Extractor runs on the day clock (plan 31). The driving ship turns at a third of the flight rate and accelerates at twice it.
+8. Three structures, founded from the ship's pool as one-cell frames and grown with the edit tool: a Refinery (ore in, cleaned ore out, the chain's first step as on the page), a Smelter (one ore in, its metal out, by the table above, 10 s a unit), a Constructor (metals and stock in, blocks and parts out, by a short recipe table: a frame of 2 Aluminum, a Solar of 1 Glass and 1 Copper, an Extractor head of 2 Tungsten, a Thruster of 2 Titanium and 1 Lithium). Each costs 4 Aluminum and 2 Compound to found; the hub starts with enough for one of each.
 
 ## Depends on
 
@@ -44,5 +76,8 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 - Enter in the planet's space puts the ship on the surface at rest, the camera tweened to the surface framing with no rotation; Enter again lifts it back; both tabs on the world see it move.
 - The same planet lays out the same rock and fields in two worlds with the same seed and differently in two worlds with different seeds.
 - Scooping over a field raises cargo at the hand rate and lowers the field; an Extractor founded on a field spills ore beside itself while the tab is closed, by fast-forward.
+- Driving into rock stops the ship; flying over it does not; both stop at a structure. The mode shows in the telemetry.
+- A tap on a deposit sends the figure out and back with a load; cargo rises by the load; Sphalerite lies on a terran planet and Titanite on a tundra one, by the table, and neither on the other.
+- Ore hauled to the hub, smelted into metal, and a frame constructed from it and laid in a structure, through the structures' own panels.
 - Found on the surface makes a structure at the ship's position; Enter near it opens structure view; the Edit tool shows the picker; a frame laid there is welded by the figure running ship to frame to ship and appears in the second tab.
 - A ship flying into rock stops; a ship flying into another ship does not.
