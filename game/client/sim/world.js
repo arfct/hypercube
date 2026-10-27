@@ -80,7 +80,7 @@ export function spawnShip(state, name) {
     const hub = state.sector.hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
+        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
     };
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
@@ -127,6 +127,10 @@ export function descend(state, ship) {
     ship.thrust = 0;
     ship.order = null;
     ship.pilot = null;
+    ship.speed = 0;
+    ship.brad = bradOf(ship.heading);
+    ship.turnTicks = 0;
+    ship.drive = { turn: 0, accel: 0 };
     ship.holding = null;
     ship.landed = null;
     ship.surface = p.id;
@@ -147,6 +151,8 @@ export function liftOff(state, ship) {
     ship.thrust = 0;
     ship.mining = 0;
     ship.figure = null;
+    ship.heading = headingOf(ship.brad);
+    ship.speed = 0;
     ship.surface = null;
     ship.holding = p.id;
     ship.launchedAt = -1e9;
@@ -183,35 +189,27 @@ export function sendFigure(state, ship, field) {
     const c = fieldCentre(f);
     if (Math.hypot(c.x - ship.x, c.y - ship.y) > K.FIGURE_RANGE_CELLS * K.CELL_UNITS)
         return "OUT OF RANGE";
-    ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, t: 0, load: 0, ore: f.ore };
+    ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: f.ore };
     return null;
 }
-function stepFigure(state, ship, dt) {
-    const fig = ship.figure, p = planetById(state, ship.surface);
-    if (!fig || !p) {
-        ship.figure = null;
-        return;
-    }
-    const layout = layoutOf(state, p), f = layout.fields[fig.field], left = fieldsLeft(state, p);
-    const dest = fig.phase === "return" ? { x: ship.x, y: ship.y } : fieldCentre(f);
+// One Bolo tick of the figure: 16 units a tick in a straight line, blocked per axis by rock and
+// structures (both block, he turns back); arrival within 16 units; at the deposit he takes his
+// load and pauses 20 ticks; home is wherever the ship is now.
+function tickFigure(state, ship, p, blocked) {
+    const fig = ship.figure, layout = layoutOf(state, p), f = layout.fields[fig.field], left = fieldsLeft(state, p);
     if (fig.phase === "working") {
-        fig.t += dt / K.HAND_SCOOP_PERIOD;
-        while (fig.t >= 1 && left[fig.field] > 0 && fig.load < K.FIGURE_LOAD) {
-            fig.t -= 1;
-            left[fig.field]--;
-            fig.load++;
-        }
-        if (fig.load >= K.FIGURE_LOAD || left[fig.field] <= 0)
+        if (++fig.ticks >= K.FIGURE_WORK_TICKS)
             fig.phase = "return";
         return;
     }
-    const dx = dest.x - fig.x, dy = dest.y - fig.y, d = Math.hypot(dx, dy), move = K.FIGURE_SPEED_CELLS * K.CELL_UNITS * dt;
-    if (d <= move) {
-        fig.x = dest.x;
-        fig.y = dest.y;
+    const dest = fig.phase === "return" ? { x: ship.x, y: ship.y } : fieldCentre(f);
+    const dx = dest.x - fig.x, dy = dest.y - fig.y, d = Math.hypot(dx, dy);
+    if (d <= K.FIGURE_GOAL) {
         if (fig.phase === "going") {
+            fig.load = Math.min(K.FIGURE_LOAD, left[fig.field]);
+            left[fig.field] -= fig.load;
             fig.phase = "working";
-            fig.t = 0;
+            fig.ticks = 0;
         }
         else {
             const n = Math.min(fig.load, K.CARGO_CAP - ship.cargo);
@@ -221,8 +219,17 @@ function stepFigure(state, ship, dt) {
         }
         return;
     }
-    fig.x += (dx / d) * move;
-    fig.y += (dy / d) * move;
+    const step = Math.min(K.FIGURE_SPEED, d), mx = Math.round((dx / d) * step), my = Math.round((dy / d) * step);
+    const cell = (v) => Math.floor(v / K.CELL_UNITS), goal = fig.phase === "going";
+    // The blessed square: the target cell may be entered even when solid.
+    const free = (x, y) => !blocked(cell(x), cell(y)) || (goal && cell(x) === f.x && cell(y) === f.y);
+    const okX = free(fig.x + mx, fig.y), okY = free(fig.x, fig.y + my);
+    if (okX)
+        fig.x += mx;
+    if (okY)
+        fig.y += my;
+    if (!okX && !okY)
+        fig.phase = "return";
 }
 // ---- structures: founded at the ship's position, edited from nearby, validated here ----
 // A ship is near a structure when it shares the structure's plane and planet and sits within
@@ -353,7 +360,7 @@ export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = fals
         return;
     }
     ship.order = null;
-    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, 0, 1), aim: Number.isFinite(aim) ? norm(aim) : null, scoop, at: state.t };
+    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, -1, 1), aim: Number.isFinite(aim) ? norm(aim) : null, scoop, at: state.t };
 }
 export function setDamping(ship, on) { ship.damping = on; }
 // A world stored by an earlier build is brought up to v3: ships get the fields added since, the
@@ -385,6 +392,12 @@ export function upgradeState(state) {
             s.mode = "drive";
         if (s.figure === undefined)
             s.figure = null;
+        if (typeof s.speed !== "number") {
+            s.speed = 0;
+            s.brad = bradOf(s.heading);
+            s.turnTicks = 0;
+            s.drive = { turn: 0, accel: 0 };
+        }
         if (s.pilot && typeof s.pilot.scoop !== "boolean")
             s.pilot.scoop = false;
         if (s.order && s.order.field === undefined)
@@ -458,9 +471,6 @@ export function step(state, dt) {
     for (const ship of state.ships)
         controlShip(state, ship, dt);
     for (const ship of state.ships)
-        if (ship.figure)
-            stepFigure(state, ship, dt);
-    for (const ship of state.ships)
         moveShip(state, ship, dt);
     spillOre(state, dt, false);
     dropLostOre(state);
@@ -474,17 +484,24 @@ function controlShip(state, ship, dt) {
             ship.pilot.thrust = 0;
             ship.pilot.scoop = false;
         }
-        const turnRate = ship.surface && ship.mode === "drive" ? K.TURN_RATE * K.DRIVE_TURN_FACTOR : K.TURN_RATE;
-        ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * turnRate * dt);
-        ship.thrust = ship.pilot.thrust;
+        if (ship.surface) {
+            if (ship.pilot.aim !== null)
+                ship.brad = bradOf(ship.pilot.aim);
+            ship.drive = { turn: ship.pilot.turn, accel: Math.sign(ship.pilot.thrust) };
+            ship.thrust = Math.max(0, ship.pilot.thrust);
+            if (ship.pilot.scoop)
+                mine(state, ship, dt);
+            return;
+        }
+        ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
+        ship.thrust = Math.max(0, ship.pilot.thrust);
         if ((ship.landed || ship.holding) && ship.thrust > 0)
             launch(state, ship);
-        if (ship.pilot.scoop && ship.surface)
-            mine(state, ship, dt);
         return;
     }
     if (!ship.order) {
         ship.thrust = 0;
+        ship.drive = { turn: 0, accel: 0 };
         return;
     }
     autopilot(state, ship, ship.order, dt);
@@ -610,6 +627,7 @@ function autopilot(state, ship, order, dt) {
             const layout = layoutOf(state, planet), f = layout.fields[i];
             if (fieldAt(layout, ship.x, ship.y) === i) {
                 mine(state, ship, dt);
+                ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 };
                 ship.thrust = 0;
                 order.exe = "MINING";
                 return;
@@ -618,8 +636,7 @@ function autopilot(state, ship, order, dt) {
             const way = surfaceWaypoint(layout.side, blockedAt(state, planet, ship.mode), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
             if (!way)
                 return finish(`${ship.name} found no way to the field on ${planet.name}`);
-            const last = way[0] === f.x && way[1] === f.y;
-            steer(state, ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: 0, y: 0 }, last ? f.r * K.CELL_UNITS * 0.4 : K.CELL_UNITS * 0.3, dt, true);
+            drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
             return;
         }
         const chunk = nearestOre(state, ship, planet.id);
@@ -660,6 +677,18 @@ function nearestOre(state, ship, planetId) {
 // Landroid's autopilot in spirit: lead the target, brake inside the braking distance, lift off and
 // launch first if on a surface, docked or holding. Gravity is fed forward so the thrust command
 // cancels the local well; a surface has none.
+// The autopilot drives like a player: turn toward the point, the key held while the nose is near
+// it, the brake when the point is close.
+function drive(ship, order, target) {
+    const want = bradOf(Math.atan2(target.y - ship.y, target.x - ship.x));
+    let diff = ((want - ship.brad) % K.BRADS + K.BRADS * 1.5) % K.BRADS - K.BRADS / 2;
+    const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
+    const turn = Math.abs(diff) < 0.5 ? 0 : Math.sign(diff);
+    const facing = Math.abs(diff) <= K.BRADS / 16, there = dist < K.OBSTACLE_AHEAD;
+    ship.drive = { turn, accel: there ? -1 : facing ? 1 : ship.speed > 3 ? -1 : 0 };
+    ship.thrust = ship.drive.accel > 0 ? 1 : 0;
+    order.exe = "DRIVING";
+}
 function steer(state, ship, order, target, targetVel, arrive, dt, scooping = false) {
     if (ship.surface && !(order.kind === "scoop" && order.target === ship.surface)) {
         liftOff(state, ship);
@@ -708,14 +737,17 @@ function moveShip(state, ship, dt) {
         ship.thrust = 0;
         return;
     }
-    const onSurface = !!ship.surface;
-    if (!onSurface && t > ship.launchedAt + MECO) {
+    if (ship.surface) {
+        surfaceTicks(state, ship, dt);
+        return;
+    }
+    if (t > ship.launchedAt + MECO) {
         const g = gravityAt(sector, t, ship);
         ship.vx += g.x * dt;
         ship.vy += g.y * dt;
     }
     if (ship.thrust > 0) {
-        const a = K.MAIN_ENGINE_ACCEL * (onSurface && ship.mode === "drive" ? K.DRIVE_ACCEL_FACTOR : 1) * ship.thrust * dt;
+        const a = K.MAIN_ENGINE_ACCEL * ship.thrust * dt;
         ship.vx += Math.cos(ship.heading) * a;
         ship.vy += Math.sin(ship.heading) * a;
     }
@@ -729,48 +761,91 @@ function moveShip(state, ship, dt) {
         ship.vx *= K.CRAFT_SPEED_LIMIT / speed;
         ship.vy *= K.CRAFT_SPEED_LIMIT / speed;
     }
-    if (onSurface) {
-        moveOnSurface(state, ship, dt);
-        return;
-    }
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
     collide(state, ship);
     if (!ship.order)
         holdIfArrived(state, ship);
 }
-// The surface plane (plan 16): a wall at the edge the ship slides along, and rock that stops it;
-// a ship pressing on a rock face slides along it one axis at a time.
-function moveOnSurface(state, ship, dt) {
+// The surface runs Bolo's tank (sources/bolo-reference.md): 50 ticks a second inside the sim's
+// step, speed in units a tick capped by the terrain under the ship (flats 12, rock 0 when driving;
+// flight 16 over anything), 0.25 a tick of acceleration or brake with the key held, coasting with
+// none unless the damping toggle (Bolo's auto-slowdown) is on, a turn of 1 brad a tick at half
+// rate for its first ten ticks, movement checked per axis 64 units ahead: a blocked axis stops, the
+// other slides, fully blocked sheds 1 unit a tick. Positions are integers.
+function nearestFree(side, blocked, x, y) {
+    for (let ring = 1; ring < side; ring++)
+        for (let dy = -ring; dy <= ring; dy++)
+            for (let dx = -ring; dx <= ring; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring)
+                    continue;
+                const cx = x + dx, cy = y + dy;
+                if (cx >= 0 && cy >= 0 && cx < side && cy < side && !blocked(cx, cy))
+                    return [cx, cy];
+            }
+    return [x, y];
+}
+export const bradOf = (heading) => ((Math.round((heading / (2 * Math.PI)) * K.BRADS) % K.BRADS) + K.BRADS) % K.BRADS;
+export const headingOf = (brad) => norm((brad / K.BRADS) * 2 * Math.PI);
+function surfaceTicks(state, ship, dt) {
     const p = planetById(state, ship.surface);
     if (!p) {
         ship.surface = null;
         return;
     }
-    const layout = layoutOf(state, p), span = surfaceSpan(layout);
+    const layout = layoutOf(state, p), span = surfaceSpan(layout), blocked = blockedAt(state, p, ship.mode), walk = blockedAt(state, p, "drive");
     const cell = (v) => Math.floor(v / K.CELL_UNITS);
-    const nx = clamp(ship.x + ship.vx * dt, 0, span - 1), ny = clamp(ship.y + ship.vy * dt, 0, span - 1);
-    if (nx === 0 || nx === span - 1)
-        ship.vx = 0;
-    if (ny === 0 || ny === span - 1)
-        ship.vy = 0;
-    const blocked = blockedAt(state, p, ship.mode);
-    if (!blocked(cell(nx), cell(ny))) {
-        ship.x = nx;
-        ship.y = ny;
-        return;
+    // The tick count comes from the clock, so a 50 ms step runs two ticks then three (the sim's 20 Hz against Bolo's 50).
+    const ticks = Math.floor((state.t + dt) / K.SURFACE_TICK + 1e-9) - Math.floor(state.t / K.SURFACE_TICK + 1e-9);
+    for (let n = ticks; n > 0; n--) {
+        if (ship.drive.turn) {
+            ship.turnTicks++;
+            const rate = (ship.turnTicks <= K.TURN_WARMUP_TICKS ? 0.5 : 1) * K.TURN_BRADS;
+            ship.brad = ((ship.brad + ship.drive.turn * rate) % K.BRADS + K.BRADS) % K.BRADS;
+        }
+        else
+            ship.turnTicks = 0;
+        const cap = ship.mode === "fly" ? K.CAP_FLIGHT : layout.rockAt(cell(ship.x), cell(ship.y)) ? K.CAP_ROCK : K.CAP_FLATS;
+        if (ship.drive.accel > 0)
+            ship.speed = Math.min(ship.speed + K.DRIVE_ACCEL, Math.max(cap, Math.min(ship.speed, cap)));
+        else if (ship.drive.accel < 0)
+            ship.speed = Math.max(0, ship.speed - K.DRIVE_BRAKE);
+        else if (ship.damping)
+            ship.speed = Math.max(0, ship.speed - K.AUTO_SLOW);
+        if (ship.speed > cap)
+            ship.speed = Math.max(cap, ship.speed - K.DRIVE_ACCEL);
+        const a = headingOf(ship.brad), dx = Math.cos(a) * ship.speed, dy = Math.sin(a) * ship.speed;
+        const aheadX = ship.x + dx + Math.sign(dx) * K.OBSTACLE_AHEAD, aheadY = ship.y + dy + Math.sign(dy) * K.OBSTACLE_AHEAD;
+        let okX = dx !== 0 && aheadX >= 0 && aheadX < span && !blocked(cell(aheadX), cell(ship.y));
+        let okY = dy !== 0 && aheadY >= 0 && aheadY < span && !blocked(cell(ship.x), cell(aheadY));
+        // A corner ahead on the diagonal blocks the slower axis, so the ship cannot slip into a cell's corner.
+        if (okX && okY && blocked(cell(aheadX), cell(aheadY))) {
+            if (Math.abs(dx) >= Math.abs(dy))
+                okY = false;
+            else
+                okX = false;
+        }
+        if (blocked(cell(ship.x), cell(ship.y))) {
+            // On a solid: nudged off 1 unit an axis a tick toward the nearest clear cell, speed minus 1.
+            const [cx, cy] = nearestFree(layout.side, blocked, cell(ship.x), cell(ship.y));
+            ship.x += Math.sign(cx - cell(ship.x));
+            ship.y += Math.sign(cy - cell(ship.y));
+            ship.speed = Math.max(0, ship.speed - 1);
+            okX = okY = false;
+        }
+        if (okX)
+            ship.x = Math.round(ship.x + dx);
+        if (okY)
+            ship.y = Math.round(ship.y + dy);
+        if (!okX && !okY && ship.speed > 0)
+            ship.speed = Math.max(0, ship.speed - K.WALL_SLOW);
+        if (ship.figure)
+            tickFigure(state, ship, p, walk);
     }
-    if (!blocked(cell(nx), cell(ship.y))) {
-        ship.x = nx;
-        ship.vy = 0;
-        return;
-    }
-    if (!blocked(cell(ship.x), cell(ny))) {
-        ship.y = ny;
-        ship.vx = 0;
-        return;
-    }
-    ship.vx = ship.vy = 0;
+    ship.heading = headingOf(ship.brad);
+    const a = headingOf(ship.brad), perSecond = ship.speed / K.SURFACE_TICK;
+    ship.vx = Math.cos(a) * perSecond;
+    ship.vy = Math.sin(a) * perSecond;
 }
 // Ships pass through bodies (plan 12: collision is with fixed structures only) and only the hub
 // cube is solid; drifting slowly beside it docks.
@@ -901,7 +976,7 @@ function completeOrder(state, ship, order, elapsed, t1) {
             return [`${ship.name} found no ore left on ${planet.name}`];
         }
         const f = layoutOf(state, planet).fields[i], centre = { x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS };
-        const flight = flightTime(centre) - LAUNCH_THRUST_TIME;
+        const flight = (Math.hypot(centre.x - ship.x, centre.y - ship.y) / (K.CAP_FLATS / K.SURFACE_TICK)) * 1.3 + 5;
         const take = Math.min(K.CARGO_CAP - ship.cargo, left[i], Math.max(0, Math.floor((elapsed - flight) / K.HAND_SCOOP_PERIOD)));
         addToHold(ship, f.ore, take);
         left[i] -= take;

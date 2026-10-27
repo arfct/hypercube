@@ -8,7 +8,7 @@ import { labelShortcuts } from "./keys.js";
 import { createPicker, pieceDir } from "./picker.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SURFACE_TICK, FACINGS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 const TRAIL_LENGTH = 48;
@@ -20,7 +20,8 @@ const PINCH_STEP = 1.5;
 const STEP_COOLDOWN_MS = 300;
 const STICK_SEND_MS = 50;
 const N = STRUCTURE_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
-const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10, SNAP = 1 / 3, UNDO_DEPTH = 50;
+// The welding figure walks at Bolo's 16 units a tick, 3.125 cells a second (sources/bolo-reference.md); the pause there is 20 ticks.
+const FIGURE_SPEED = (FIGURE_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, WELD_TIME = 0.4, FIGURE_RANGE = 10, SNAP = 1 / 3, UNDO_DEPTH = 50;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
@@ -38,7 +39,7 @@ const ui = {
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
 let state = null, receivedAt = 0, myShipId = null, selected = false, cockpit = false;
-let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false }, boost = null;
+let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 let compass = 0, tilted = false, below = false;
 // The focus of the zoom path: {kind: system | planet | surface | structure, id}; a structure remembers where it was entered from.
@@ -219,7 +220,8 @@ function surfaceObjects(p) {
   if (surface) surface.remove();
   const { layout } = surfaceFrame(p), rock = [];
   for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) if (layout.rockAt(x, y)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
-  const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 2, step: 1, opacity: 0.9 });
+  // The lattice is drawn every 16 cells (a Bolo map is 256 a side); the cockpit's sub-grid shows the cells.
+  const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
   const fields = layout.fields.map(() => ({ ring: view.circle(C.PEACH, 0.7), label: view.label(C.PEACH, 1) }));
@@ -443,8 +445,10 @@ function draw(now) {
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
     if (tr && tr.length > 1) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
-    o.station.group.position.set(cx, cy, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = ship.heading;
-    const len = s * 6, hx = Math.cos(ship.heading) * len * 0.9, hy = Math.sin(ship.heading) * len * 0.9;
+    // On a surface the heading is drawn at one of 16 facings (Bolo's), the sim keeping the brad.
+    const facing = ship.surface ? Math.round((ship.heading / (2 * Math.PI)) * FACINGS) * ((2 * Math.PI) / FACINGS) : ship.heading;
+    o.station.group.position.set(cx, cy, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
+    const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.heading.set([[cx, cy, s * 1.5], [cx + hx, cy + hy, s * 1.5]]);
     o.thrust.show(ship.thrust > 0); if (ship.thrust > 0) o.thrust.set([[cx, cy, s * 1.5], [cx - hx * ship.thrust * 0.8, cy - hy * ship.thrust * 0.8, s * 1.5]]);
     const marked = ship.id === myShipId && selected;
@@ -885,7 +889,7 @@ function order(hit) {
 function navigateTo(hit) {
   if (hit.kind === "structure") return;
   order(hit);
-  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); ui.stick.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false }; boost = null; }
+  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); ui.stick.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; }
   toast(`NAVIGATING TO ${hit.kind === "hub" ? "HUB" : hit.kind === "field" ? `FIELD ${hit.field + 1}` : planetName(hit.id)}`);
 }
 
@@ -1010,13 +1014,13 @@ addEventListener("pointerdown", (e) => { if (menuOpen && !ui.menu.contains(e.tar
 
 function setPilot(on) {
   pilotOn = on; ui.pilot.classList.toggle("on", on); ui.stick.classList.toggle("on", on);
-  keys = { left: false, right: false, thrust: false, scoop: false }; boost = null;
+  keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null;
   if (on) { selected = true; if (!cockpit) setCockpit(true); } else setCockpit(false);
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
 }
 function toggleDamping() {
   const me = myShip(); if (!me) return;
-  net.send({ type: "pilot", on: pilotOn, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0, scoop: keys.scoop, damping: !damping(me) });
+  net.send({ type: "pilot", on: pilotOn, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
 }
 
@@ -1024,7 +1028,7 @@ function toggleDamping() {
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "scoop" };
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "scoop", ArrowDown: "brake" };
 addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
@@ -1058,7 +1062,7 @@ for (const b of ui.stick.querySelectorAll("button")) {
 function sendStick() {
   if (!pilotOn) return;
   if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : 0, scoop: keys.scoop });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 

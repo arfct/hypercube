@@ -12,7 +12,9 @@ export type Layout = { type: SurfaceType; side: number; ores: [string, string]; 
 
 // Plan 16: six types picked from the planet's Landroid-style description; a "moon" takes a moon type.
 const TYPE_WORDS: [RegExp, SurfaceType][] = [[/frozen|salt|glassy/, "tundra"], [/volcanic|burned|cratered|tessellated/, "exotic"], [/arid|plastic|hollow/, "arid"]];
-export const TYPE_SIDES: Record<SurfaceType, number> = { terran: 48, arid: 64, tundra: 48, exotic: 32, "moon terran": 32, "moon exotic": 32 };
+// Every surface is a Bolo map, 256 cells a side; the type lays its features inside that.
+export const TYPE_SIDES: Record<SurfaceType, number> = { terran: K.SURFACE_SIDE, arid: K.SURFACE_SIDE, tundra: K.SURFACE_SIDE, exotic: K.SURFACE_SIDE, "moon terran": K.SURFACE_SIDE, "moon exotic": K.SURFACE_SIDE };
+const FIELD_SETS = 4;
 // Primary and secondary ore per type, Astroneer's table (plan 16, Ores and planet types).
 export const TYPE_ORES: Record<SurfaceType, [string, string]> = {
   terran: ["Sphalerite", "Malachite"], arid: ["Malachite", "Wolframite"], tundra: ["Titanite", "Hematite"], exotic: ["Lithium", "Titanite"],
@@ -42,11 +44,13 @@ export function surfaceLayout(seed: string, p: Planet): Layout {
       fields.push({ x, y, r, ore, kind, amount }); return;
     }
   };
-  lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
-  if (type !== "arid") lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
-  lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 120));
   const universal = UNIVERSAL_ORES.filter((o) => !(type.startsWith("moon") && o === "Resin"));
-  for (const ore of [rng.pick(universal), rng.pick(universal)]) lay(ore, "universal", 2, rng.int(40, 80));
+  for (let set = 0; set < FIELD_SETS; set++) {
+    lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
+    if (type !== "arid") lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
+    lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 120));
+    for (const ore of [rng.pick(universal), rng.pick(universal)]) lay(ore, "universal", 2, rng.int(40, 80));
+  }
   const cell = (x: number, y: number) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
   const rock = new Uint8Array(side * side);
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
@@ -77,11 +81,15 @@ export const fieldAt = (layout: Layout, x: number, y: number): number => layout.
 export const fieldCentre = (f: Field) => ({ x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS });
 
 // Whether the straight line between two cell centres crosses only clear cells (a DDA walk).
+// A step that changes both x and y crosses a corner, so both cells beside it must be clear too.
 export function clearLine(blocked: (x: number, y: number) => boolean, ax: number, ay: number, bx: number, by: number): boolean {
-  const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2;
+  const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 4;
+  let px = ax, py = ay;
   for (let i = 0; i <= steps; i++) {
     const t = steps ? i / steps : 0, x = Math.floor(ax + 0.5 + (bx - ax) * t), y = Math.floor(ay + 0.5 + (by - ay) * t);
     if (blocked(x, y)) return false;
+    if (x !== px && y !== py && (blocked(px, y) || blocked(x, py))) return false;
+    px = x; py = y;
   }
   return true;
 }
@@ -92,7 +100,8 @@ export function clearLine(blocked: (x: number, y: number) => boolean, ax: number
 export function surfaceWaypoint(side: number, blocked: (x: number, y: number) => boolean, from: [number, number], to: [number, number]): [number, number] | null {
   const dist = new Int32Array(side * side).fill(-1), queue: number[] = [];
   const at = (x: number, y: number) => y * side + x;
-  if (blocked(to[0], to[1]) || blocked(from[0], from[1])) return null;
+  if (blocked(to[0], to[1])) return null;
+  const was = blocked; blocked = (x, y) => (x === from[0] && y === from[1] ? false : was(x, y)); // the start is passable even when solid: the ship is nudged off it
   dist[at(to[0], to[1])] = 0; queue.push(at(to[0], to[1]));
   for (let q = 0; q < queue.length; q++) {
     const i = queue[q], x = i % side, y = (i - x) / side;

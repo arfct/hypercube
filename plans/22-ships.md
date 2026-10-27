@@ -5,6 +5,7 @@
 - Every player owns one ship (proposed, page question 05), small grid, three layers deep, flown by the Autopilot by default and by the owner when zoomed in (page section 03).
 - Six ship blocks: Hull, Thruster (bottom layer, acceleration where it faces), Gun (fires forward), Cargo (scoops ore by flying through it; full cargo flies heavy), Scanner (reads Richness and Habitability), Extractor beam (breaks ore off asteroids; also the welder) (section 05).
 - A ship is a small factory: with ore in its cargo it lays frames and welds any Tier 1 structure anywhere (section 03). Workshops build ships; ships build bases (section 05).
+- Ships are built and edited at the ship level of the zoom path (plan 20), one step in from wherever the ship is: space, a surface, or structure view, by the Ship button or a tap on your own ship. The six ship blocks are pieces there, on the small grid (plan 21). The pool is the ship's cargo, plus the base's pool when the ship is at a structure; existing ships are edited the same way, not only built new. Escape or Zoom out returns to the level it was entered from.
 - Death leaves a wreck; the owner fetches their stuff back in a loaner the Autopilot flies (section 03; page question 07 proposes this over respawn in the bay).
 - A ship cut in half stops on the far side; thrust only in directions you have Thrusters (section 07).
 - One interior deck: every system is a room; a hit through the roof breaches a room and its system goes dark until welded (section 07).
@@ -38,3 +39,4 @@
 - The FIG. 03 ship as a component, flyable in the S2 world, refitted in the editor, scooping ore by order.
 - A ship destroyed, a wreck left, the loaner sent, the wreck ground back into cargo, all appearing in the away log.
 - Capacities in this file replaced by tuned values.
+- A ship docked at the hub gains a piece from the hub's pool and the change shows in the second tab.

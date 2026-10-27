@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, nearStructure, hubStructure, setPilot, fieldCentre, TYPE_ORES, CELL_UNITS, CARGO_CAP } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, TYPE_ORES, CELL_UNITS, CARGO_CAP } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -70,24 +70,44 @@ const cargo = ship.cargo;
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && ship.cargo === cargo - 1);
 check("grind returns the metal to cargo", removePiece(state, ship, mine.id, "a") === null && ship.cargo === cargo && !mine.pieces.some((q) => q.id === "a"));
 
-// Rock stops a driving ship and not a flying one; a structure stops both.
-const rockCell = (() => { for (let y = 0; y < layout.side; y++) for (let x = 1; x < layout.side; x++) if (layout.rockAt(x, y) && !layout.rockAt(x - 1, y)) return [x, y]; return null; })();
+// Bolo's driving (sources/bolo-reference.md): the key held accelerates 0.25 a tick to the flats'
+// cap of 12; a turn runs 1 brad a tick after ten at half rate; rock stops a driving ship 64 units
+// ahead and not a flying one; a structure stops both; positions stay integers.
+const ticks = (n) => { for (let i = 0; i < n / (DT / 0.02); i++) step(state, DT); };
+const drivePress = (turn, accel, n) => { ship.drive = { turn, accel }; ticks(n); };
+const blockedNow = blockedAt(state, planet, "drive");
+const start = (() => { const cx = Math.floor(ship.x / CELL_UNITS), cy = Math.floor(ship.y / CELL_UNITS); for (let r = 3; r < 64; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, y = cy + dy; if (x > 2 && y > 2 && x < layout.side - 6 && y < layout.side - 3 && [0, 1, 2, 3].every((k) => !blockedNow(x + k, y))) return [x, y]; } return [cx, cy]; })();
+ship.x = start[0] * CELL_UNITS + 128; ship.y = start[1] * CELL_UNITS + 128; ship.speed = 0; ship.brad = 0; ship.damping = false; ship.pilot = { turn: 0, thrust: 1, aim: null, scoop: false, at: state.t + 1e6 };
+ticks(50);
+check(`the key held 50 ticks reaches ${ship.speed} units a tick (12.5 capped at 12), x,y integers`, ship.speed === 12 && Number.isInteger(ship.x) && Number.isInteger(ship.y));
+ship.pilot.thrust = 0; ticks(20);
+check(`coasts with no key (${ship.speed})`, ship.speed === 12);
+ship.damping = true; ticks(20);
+check(`damping on, no key: slows 0.25 a tick (${ship.speed} after 20 ticks)`, ship.speed === 7);
+ship.pilot.thrust = -1; ticks(30);
+check(`the brake stops it (${ship.speed})`, ship.speed === 0);
+ship.pilot.turn = 1; ticks(10);
+check(`a turn's first 10 ticks at half rate: ${ship.brad} brads`, ship.brad === 5);
+ticks(10);
+check(`then 1 brad a tick: ${ship.brad} brads after 20`, ship.brad === 15);
+ship.pilot = null; ship.damping = false;
+const rockCell = (() => { for (let y = 0; y < layout.side; y++) for (let x = 2; x < layout.side; x++) if (layout.rockAt(x, y) && !layout.rockAt(x - 1, y) && !layout.rockAt(x - 2, y)) return [x, y]; return null; })();
 if (rockCell) {
-  ship.x = (rockCell[0] - 0.5) * CELL_UNITS; ship.y = (rockCell[1] + 0.5) * CELL_UNITS; ship.vx = 3000; ship.vy = 0; ship.damping = false;
-  for (let i = 0; i < 40; i++) step(state, DT);
-  check(`rock stops the driving ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${rockCell[0]})`, ship.x < rockCell[0] * CELL_UNITS && ship.vx === 0);
+  ship.x = (rockCell[0] - 1) * CELL_UNITS; ship.y = rockCell[1] * CELL_UNITS + 128; ship.speed = 12; ship.brad = 0; ship.mode = "drive";
+  drivePress(0, 0, 50);
+  check(`rock stops the driving ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${rockCell[0]}, speed ${ship.speed})`, ship.x < rockCell[0] * CELL_UNITS && ship.x >= rockCell[0] * CELL_UNITS - 64 - 12 && ship.speed === 0);
   check("flight mode", setMode(ship, "fly") === null && ship.mode === "fly");
-  ship.x = (rockCell[0] - 0.5) * CELL_UNITS; ship.y = (rockCell[1] + 0.5) * CELL_UNITS; ship.vx = 3000; ship.vy = 0;
-  for (let i = 0; i < 40; i++) step(state, DT);
+  ship.x = (rockCell[0] - 1) * CELL_UNITS; ship.y = rockCell[1] * CELL_UNITS + 128; ship.speed = 12; ship.brad = 0;
+  drivePress(0, 0, 50);
   check(`flight passes over the rock (x=${(ship.x / CELL_UNITS).toFixed(2)})`, ship.x > rockCell[0] * CELL_UNITS);
   ship.damping = true; setMode(ship, "drive");
 } else console.log("no rock on this surface, rock test skipped");
 
 // Lift off: back into the planet's space.
 const frameCell = [mine.x + mine.pieces[0].x, mine.y + mine.pieces[0].y];
-ship.x = (frameCell[0] - 1.5) * CELL_UNITS; ship.y = (frameCell[1] + 0.5) * CELL_UNITS; ship.vx = 2000; ship.vy = 0; ship.damping = false; setMode(ship, "fly");
-for (let i = 0; i < 100; i++) step(state, DT);
-check(`a structure stops the flying ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${frameCell[0]})`, ship.x < frameCell[0] * CELL_UNITS && ship.vx === 0);
+ship.x = (frameCell[0] - 2) * CELL_UNITS; ship.y = frameCell[1] * CELL_UNITS + 128; ship.speed = 12; ship.brad = 0; ship.damping = false; setMode(ship, "fly");
+drivePress(0, 0, 100);
+check(`a structure stops the flying ship (x=${(ship.x / CELL_UNITS).toFixed(2)} before cell ${frameCell[0]})`, ship.x < frameCell[0] * CELL_UNITS && ship.speed === 0);
 ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");

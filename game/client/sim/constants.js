@@ -33,20 +33,37 @@ export const HOLD_RADII = 2;
 export const ARRIVE_SPEED = 600;
 // Cells (plan 21): one large cell in sim units, the map's and a surface's cell. A structure is a
 // 12 x 12 x 3 grid; in space its cells are drawn at the station scale (the hub's 4-cell cube).
-export const CELL_UNITS = 4000;
+export const CELL_UNITS = 256;
 export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
 export const SPACE_CELL_UNITS = 210;
 export const STRUCTURE_NEAR_CELLS = 12;
-// The surface (plan 16): the hand scoop rate over a field, the hub's starting pool, the figure's
-// speed, range and load, and how driving differs from flight (proposal 7).
+// The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a
+// cell, a 256 by 256 cell map, headings in brads (256 to the circle) drawn at 16 facings. Speeds
+// are units a tick.
+export const SURFACE_TICK = 0.02;
+export const SURFACE_SIDE = 256;
+export const BRADS = 256;
+export const FACINGS = 16;
+export const DRIVE_ACCEL = 0.25;
+export const DRIVE_BRAKE = 0.25;
+export const AUTO_SLOW = 0.25;
+export const CAP_FLATS = 12;
+export const CAP_ROCK = 0;
+export const CAP_ROAD = 16;
+export const CAP_FLIGHT = 16;
+export const TURN_BRADS = 1;
+export const TURN_WARMUP_TICKS = 10;
+export const OBSTACLE_AHEAD = 64;
+export const WALL_SLOW = 1;
+export const FIGURE_SPEED = 16;
+export const FIGURE_GOAL = 16;
+export const FIGURE_WORK_TICKS = 20;
+export const FIGURE_LOAD = 4;
+export const FIGURE_RANGE_CELLS = 24;
+// The hand scoop rate over a field and the hub's starting pool.
 export const HAND_SCOOP_PERIOD = 2;
 export const HUB_POOL_START = 20;
-export const FIGURE_SPEED_CELLS = 4;
-export const FIGURE_RANGE_CELLS = 24;
-export const FIGURE_LOAD = 4;
-export const DRIVE_TURN_FACTOR = 1 / 3;
-export const DRIVE_ACCEL_FACTOR = 2;
 export const CARGO_CAP = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
 export const ORE_DRIFT = 8;
