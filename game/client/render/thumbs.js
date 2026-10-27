@@ -32,8 +32,9 @@ function setup() {
 }
 
 // pieces: the list mergePieces() takes, in cell units. The frame is centred on `centre` with
-// `halfH` world units of half-height, seen from the N compass view at 30 degrees.
-export function renderThumb(pieces, { centre = { x: 0.5, y: 0.5, z: 0.45 }, halfH = 1.05 } = {}) {
+// `halfH` world units of half-height, seen at 30 degrees from the given azimuth (the current
+// compass view by default, so a thumbnail shows the piece as the world will).
+export function renderThumb(pieces, { centre = { x: 0.5, y: 0.5, z: 0.45 }, halfH = 1.05, az = 45 } = {}) {
   const t = setup(), group = new THREE.Group();
   t.scene.add(group);
   const m = mergePieces(pieces);
@@ -48,7 +49,7 @@ export function renderThumb(pieces, { centre = { x: 0.5, y: 0.5, z: 0.45 }, half
   const wpp = (2 * halfH) / THUMB_PX;
   t.frames.dashSize = DASH_PX * wpp; t.frames.gapSize = GAP_PX * wpp;
   if (m.frames.length) line(m.frames, m.frameColors, t.frames, true);
-  t.rig.set({ centre, az: 45, el: COMPASS_ELEVATION, halfH, ortho: true }, { animate: false });
+  t.rig.set({ centre, az, el: COMPASS_ELEVATION, halfH, ortho: true }, { animate: false });
   const camera = t.rig.update(performance.now());
   t.renderer.render(t.scene, camera);
   const url = t.renderer.domElement.toDataURL("image/png");

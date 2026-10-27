@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, TYPE_ORES, CELL_UNITS, CARGO_CAP } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -18,6 +18,23 @@ function runUntil(label, done, limit = 600) {
   return ok;
 }
 const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) process.exitCode = 1; };
+
+// Landing pads (plan 23): the hub starts with two; a spawned ship sets down on one, a second ship
+// takes the other, a third holds beside the hub with no pad; the choice leans on the pad each
+// name last used.
+const hub = hubStructure(state), pads = hub.pieces.filter((q) => q.kind === "pad");
+check(`the hub has two pads on the foundation (${pads.map((q) => q.id).join(", ")})`, pads.length === 2 && pads.every((q) => q.z === 0 && q.welded));
+check("the spawned ship sits on a hub pad", ship.pad && ship.pad.structure === "hub" && pads.some((q) => q.id === ship.pad.piece) && hub.lastPad.ALPHA === ship.pad.piece);
+const beta = spawnShip(state, "BETA"), gamma = spawnShip(state, "GAMMA");
+check("the second ship takes the other pad", beta.pad && beta.pad.piece !== ship.pad.piece);
+check("the third ship has no pad and docks beside", gamma.pad === null && gamma.landed === "hub");
+check("a pad choice leans toward the pad this name last used", choosePad(state, ship, hub) === null && (gamma.pad = null, true));
+state.ships.splice(state.ships.indexOf(beta), 1); state.ships.splice(state.ships.indexOf(gamma), 1);
+
+// The eased leg: the pace integrates to the straight walk's time.
+const legSum = Array.from({ length: 40 }, (_, i) => easedPace(i, 40)).reduce((a, b) => a + b, 0);
+check(`eased pace over a 40-tick leg sums to ${legSum.toFixed(2)} ticks of straight walking (within 5%)`, Math.abs(legSum - 40) / 40 < 0.05);
+check("the pace starts slow and peaks mid-leg", easedPace(0, 40) < easedPace(20, 40) && easedPace(20, 40) > 1.4);
 const distTo = (p) => { const at = planetAt(p, state.t).pos; return Math.hypot(ship.x - at.x, ship.y - at.y); };
 const piece = (id, x, y, z = 0) => ({ id, x, y, z, kind: "slope", dir: "E", profile: "convex", color: "#6FE3E0" });
 
@@ -69,6 +86,18 @@ check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "C
 const cargo = ship.cargo;
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && ship.cargo === cargo - 1);
 check("grind returns the metal to cargo", removePiece(state, ship, mine.id, "a") === null && ship.cargo === cargo && !mine.pieces.some((q) => q.id === "a"));
+// The delete shot (plan 21): a remove with a delay leaves the piece until the sim reaches that time.
+check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 1, free)) === null);
+const tShot = state.t;
+check("a delayed remove keeps the piece in place", removePiece(state, ship, mine.id, "s", 0.5) === null && mine.pieces.some((q) => q.id === "s" && q.removeAt > tShot));
+for (let i = 0; i < 6; i++) step(state, DT);
+check("still there before the shot lands", mine.pieces.some((q) => q.id === "s"));
+for (let i = 0; i < 6; i++) step(state, DT);
+check("gone once the shot has landed", !mine.pieces.some((q) => q.id === "s"));
+check("place a pad on the foundation", placePiece(state, ship, mine.id, { id: "pad1", x: 2, y: free, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === null);
+check("a pad off the foundation is refused", placePiece(state, ship, mine.id, { id: "pad2", x: 3, y: free, z: 1, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === "A PAD SITS ON THE FOUNDATION");
+check("a delay past the cap is clamped", removePiece(state, ship, mine.id, "pad1", SHOT_MAX_DELAY * 5) === null && mine.pieces.find((q) => q.id === "pad1").removeAt <= state.t + SHOT_MAX_DELAY + 1e-6);
+mine.pieces = mine.pieces.filter((q) => q.id !== "pad1");
 
 // Bolo's driving (sources/bolo-reference.md): the key held accelerates 0.25 a tick to the flats'
 // cap of 12; a turn runs 1 brad a tick after ten at half rate; rock stops a driving ship 64 units
@@ -120,6 +149,7 @@ giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && ship.cargo >= 3, 300);
 giveOrder(state, ship, { kind: "haul" });
 runUntil("haul", () => ship.order === null && ship.landed === "hub" && hubStructure(state).pool >= 23);
+check("docked on a hub pad with the cargo unloaded into the pool by being there", ship.pad && ship.pad.structure === "hub" && ship.cargo === 0 && state.log.some((l) => l.includes("SET DOWN ON A PAD")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];

@@ -15,7 +15,7 @@ type Inbound =
   | { type: "figure"; field: number }
   | { type: "found" }
   | { type: "place"; structure: string; piece: ClientPiece }
-  | { type: "remove"; structure: string; id: string }
+  | { type: "remove"; structure: string; id: string; delay?: number }
   | { type: "weld"; structure: string; id: string }
   | { type: "ping" };
 
@@ -89,7 +89,7 @@ export class World extends Server<Env> {
     } else if (msg.type === "place") {
       refuse(placePiece(this.state, ship, idOf(msg.structure), msg.piece));
     } else if (msg.type === "remove") {
-      refuse(removePiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
+      refuse(removePiece(this.state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0));
     } else if (msg.type === "weld") {
       refuse(weldPiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
     }

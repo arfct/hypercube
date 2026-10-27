@@ -9,7 +9,7 @@ const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 const BRAKE_ACCEL = K.MAIN_ENGINE_ACCEL * K.AUTOPILOT_BRAKE_FRACTION;
 export const PIECE_COLORS = ["#B7B7FF", "#6FE3E0", "#FFC79A", "#FFB7D5"];
-const PIECE_KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"];
+const PIECE_KINDS = ["cube", "slope", "corner", "inner", "pad"], PROFILES = ["straight", "convex", "concave"];
 const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
@@ -28,8 +28,57 @@ function makeHub(sector) {
             for (let x = HALF - 2; x < HALF + 2; x++) {
                 pieces.push({ id: `hub-${x}-${y}-${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "" });
             }
-    return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, pool: K.HUB_POOL_START, foundedAt: 0 };
+    pieces.push(...hubPads());
+    return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, pool: K.HUB_POOL_START, foundedAt: 0, lastPad: {} };
 }
+// The hub's two landing pads, either side of its block.
+function hubPads() { return K.HUB_PADS.map(([x, y]) => ({ id: `hub-pad-${x}-${y}`, x, y, z: 0, kind: "pad", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "" })); }
+// ---- landing pads (plan 23, plan 32) ----
+export function padFree(state, s, pad) {
+    return pad.kind === "pad" && pad.welded && !state.ships.some((sh) => sh.pad && sh.pad.structure === s.id && sh.pad.piece === pad.id);
+}
+// The pad a ship takes at a base: the one it last used here if free, else a free one no other
+// player last used, else any free one; null when every pad is taken.
+export function choosePad(state, ship, s) {
+    const free = s.pieces.filter((q) => padFree(state, s, q));
+    if (!free.length)
+        return null;
+    const own = free.find((q) => q.id === s.lastPad[ship.name]);
+    if (own)
+        return own;
+    const others = new Set(Object.entries(s.lastPad).filter(([n]) => n !== ship.name).map(([, id]) => id));
+    return free.find((q) => !others.has(q.id)) ?? free[0];
+}
+// Setting down: the ship sits on the pad's cell, and while there its cargo and the base's pool
+// are one pool, so the cargo unloads by being there.
+function setDown(state, ship, s, pad) {
+    const o = structureOrigin(state, s), cell = structureCell(s);
+    ship.x = o.x + (pad.x + 0.5) * cell;
+    ship.y = o.y + (pad.y + 0.5) * cell;
+    ship.pad = { structure: s.id, piece: pad.id };
+    s.lastPad[ship.name] = pad.id;
+    if (ship.cargo > 0) {
+        const n = ship.cargo;
+        s.pool += n;
+        ship.cargo = 0;
+        ship.hold = {};
+        log(state, `${ship.name} unloaded ${n} ore at ${s.name}`);
+    }
+    log(state, `${ship.name} set down on a pad at ${s.name}`);
+}
+// A ship docking at the hub or holding in a planet's space takes a free pad at a base there if one has it.
+function settleOnPad(state, ship, bases) {
+    const ordered = [...bases].sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
+    for (const s of ordered) {
+        const pad = choosePad(state, ship, s);
+        if (pad) {
+            setDown(state, ship, s, pad);
+            return true;
+        }
+    }
+    return false;
+}
+function leavePad(ship) { ship.pad = null; }
 export function hubStructure(state) { return state.structures.find((s) => s.id === "hub"); }
 export function structureById(state, id) { return state.structures.find((s) => s.id === id); }
 // The radius of a planet's space: inside it a ship has arrived (plan 13, decision 16).
@@ -62,7 +111,8 @@ export function blockedAt(state, planet, mode) {
     for (const s of state.structures)
         if (s.plane === "surface" && s.planet === planet.id)
             for (const q of s.pieces)
-                cells.add((s.y + q.y) * layout.side + s.x + q.x);
+                if (q.kind !== "pad")
+                    cells.add((s.y + q.y) * layout.side + s.x + q.x);
     return (x, y) => (mode === "drive" && layout.rockAt(x, y)) || cells.has(y * layout.side + x);
 }
 export function log(state, line) {
@@ -80,10 +130,11 @@ export function spawnShip(state, name) {
     const hub = state.sector.hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
+        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
     };
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
+    settleOnPad(state, ship, [hubStructure(state)]);
     return ship;
 }
 export function giveOrder(state, ship, o) {
@@ -136,6 +187,7 @@ export function descend(state, ship) {
     ship.surface = p.id;
     ship.mode = "drive";
     ship.launchedAt = -1e9;
+    leavePad(ship);
     log(state, `${ship.name} descended to ${p.name}`);
     return null;
 }
@@ -189,17 +241,29 @@ export function sendFigure(state, ship, field) {
     const c = fieldCentre(f);
     if (Math.hypot(c.x - ship.x, c.y - ship.y) > K.FIGURE_RANGE_CELLS * K.CELL_UNITS)
         return "OUT OF RANGE";
-    ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: f.ore };
+    ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: f.ore, leg: 0, legTicks: legTicks(ship.x, ship.y, c) };
     return null;
 }
-// One Bolo tick of the figure: 16 units a tick in a straight line, blocked per axis by rock and
-// structures (both block, he turns back); arrival within 16 units; at the deposit he takes his
-// load and pauses 20 ticks; home is wherever the ship is now.
+// The length of a leg in ticks at the figure's straight pace, for the easing.
+function legTicks(x, y, dest) { return Math.max(1, Math.ceil(Math.hypot(dest.x - x, dest.y - y) / K.FIGURE_SPEED)); }
+// The pace along a leg eases in and out: the derivative of a smoothstep, 6 p (1 - p), whose mean
+// over the leg is 1, so the leg takes the time a straight walk would; a floor keeps the last units
+// moving when rounding or a detour leaves the figure short at the end.
+export function easedPace(leg, legTicks) {
+    const p = leg / legTicks;
+    return p >= 1 ? 1 : Math.max(6 * p * (1 - p), 0.3);
+}
+// One Bolo tick of the figure: 16 units a tick in a straight line, eased over each leg, blocked
+// per axis by rock and structures (both block, he turns back); arrival within 16 units; at the
+// deposit he takes his load and pauses 20 ticks; home is wherever the ship is now.
 function tickFigure(state, ship, p, blocked) {
     const fig = ship.figure, layout = layoutOf(state, p), f = layout.fields[fig.field], left = fieldsLeft(state, p);
     if (fig.phase === "working") {
-        if (++fig.ticks >= K.FIGURE_WORK_TICKS)
+        if (++fig.ticks >= K.FIGURE_WORK_TICKS) {
             fig.phase = "return";
+            fig.leg = 0;
+            fig.legTicks = legTicks(fig.x, fig.y, ship);
+        }
         return;
     }
     const dest = fig.phase === "return" ? { x: ship.x, y: ship.y } : fieldCentre(f);
@@ -219,7 +283,7 @@ function tickFigure(state, ship, p, blocked) {
         }
         return;
     }
-    const step = Math.min(K.FIGURE_SPEED, d), mx = Math.round((dx / d) * step), my = Math.round((dy / d) * step);
+    const step = Math.min(K.FIGURE_SPEED * easedPace(fig.leg++, fig.legTicks), d), mx = Math.round((dx / d) * step), my = Math.round((dy / d) * step);
     const cell = (v) => Math.floor(v / K.CELL_UNITS), goal = fig.phase === "going";
     // The blessed square: the target cell may be entered even when solid.
     const free = (x, y) => !blocked(cell(x), cell(y)) || (goal && cell(x) === f.x && cell(y) === f.y);
@@ -228,8 +292,11 @@ function tickFigure(state, ship, p, blocked) {
         fig.x += mx;
     if (okY)
         fig.y += my;
-    if (!okX && !okY)
+    if (!okX && !okY) {
         fig.phase = "return";
+        fig.leg = 0;
+        fig.legTicks = legTicks(fig.x, fig.y, ship);
+    }
 }
 // ---- structures: founded at the ship's position, edited from nearby, validated here ----
 // A ship is near a structure when it shares the structure's plane and planet and sits within
@@ -268,7 +335,7 @@ export function found(state, ship) {
         if (state.structures.some((s) => s.plane === "surface" && s.planet === p.id && cx >= s.x && cx < s.x + K.STRUCTURE_CELLS && cy >= s.y && cy < s.y + K.STRUCTURE_CELLS))
             return "A STRUCTURE IS HERE";
         const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
-        state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t });
+        state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t, lastPad: {} });
         log(state, `${ship.name} founded a structure on ${p.name}`);
         return null;
     }
@@ -278,7 +345,7 @@ export function found(state, ship) {
     if (state.structures.some((s) => s.plane === "space" && s.planet === p.id && s.by === ship.name))
         return "YOU HAVE A STRUCTURE HERE";
     const { pos } = planetAt(p, state.t);
-    state.structures.push({ id, name: `${ship.name} ${p.name} ORBIT`, planet: p.id, plane: "space", x: ship.x - pos.x - HALF * K.SPACE_CELL_UNITS, y: ship.y - pos.y - HALF * K.SPACE_CELL_UNITS, by: ship.name, pieces: [frame(HALF, HALF, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t });
+    state.structures.push({ id, name: `${ship.name} ${p.name} ORBIT`, planet: p.id, plane: "space", x: ship.x - pos.x - HALF * K.SPACE_CELL_UNITS, y: ship.y - pos.y - HALF * K.SPACE_CELL_UNITS, by: ship.name, pieces: [frame(HALF, HALF, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t, lastPad: {} });
     log(state, `${ship.name} founded a structure in ${p.name}'s space`);
     return null;
 }
@@ -298,9 +365,11 @@ export function validPiece(p) {
         return "OFF THE GRID";
     if (!PIECE_KINDS.includes(p.kind) || !PROFILES.includes(p.profile) || !PIECE_COLORS.includes(p.color))
         return "BAD PIECE";
-    const dirs = p.kind === "cube" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
+    const dirs = p.kind === "cube" || p.kind === "pad" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
     if (!dirs.includes(p.dir))
         return "BAD PIECE";
+    if (p.kind === "pad" && p.z !== 0)
+        return "A PAD SITS ON THE FOUNDATION";
     return null;
 }
 export function placePiece(state, ship, id, piece) {
@@ -317,23 +386,43 @@ export function placePiece(state, ship, id, piece) {
     s.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded: false, by: ship.name });
     return null;
 }
+// Removing is a shot from the figure (plan 21): the client says when it lands, at most
+// SHOT_MAX_DELAY out, and the piece goes when the sim reaches that time (at once for no delay).
 // Removing a frame takes it back; grinding a welded piece returns its Metal to the ship's cargo,
 // or to the structure's pool when the cargo is full.
-export function removePiece(state, ship, id, pieceId) {
+export function removePiece(state, ship, id, pieceId, delay = 0) {
     const s = editable(state, ship, id);
     if (typeof s === "string")
         return s;
-    const i = s.pieces.findIndex((q) => q.id === pieceId);
-    if (i < 0)
+    const piece = s.pieces.find((q) => q.id === pieceId);
+    if (!piece)
         return null;
-    const [gone] = s.pieces.splice(i, 1);
-    if (gone.welded) {
-        if (ship.cargo < K.CARGO_CAP)
-            addToHold(ship, "Scrap");
+    const wait = Number.isFinite(delay) ? clamp(delay, 0, K.SHOT_MAX_DELAY) : 0;
+    if (wait > 0) {
+        piece.removeAt = state.t + wait;
+        piece.removeBy = ship.name;
+        return null;
+    }
+    takePiece(state, s, piece, ship);
+    return null;
+}
+function takePiece(state, s, piece, by) {
+    s.pieces.splice(s.pieces.indexOf(piece), 1);
+    if (piece.welded) {
+        if (by && by.cargo < K.CARGO_CAP)
+            addToHold(by, "Scrap");
         else
             s.pool++;
     }
-    return null;
+    for (const sh of state.ships)
+        if (sh.pad && sh.pad.structure === s.id && sh.pad.piece === piece.id)
+            leavePad(sh);
+}
+// Shots that have landed take their pieces.
+function landShots(state) {
+    for (const s of state.structures)
+        for (const piece of s.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
+            takePiece(state, s, piece, findShip(state, piece.removeBy ?? ""));
 }
 // The weld commits a figure's trip: one ore from the ship's cargo, else one from the structure's
 // pool. A frame already welded (by another figure) costs nothing and refuses nothing.
@@ -392,6 +481,12 @@ export function upgradeState(state) {
             s.mode = "drive";
         if (s.figure === undefined)
             s.figure = null;
+        if (s.figure && typeof s.figure.leg !== "number") {
+            s.figure.leg = 0;
+            s.figure.legTicks = 1;
+        }
+        if (s.pad === undefined)
+            s.pad = null;
         if (typeof s.speed !== "number") {
             s.speed = 0;
             s.brad = bradOf(s.heading);
@@ -406,6 +501,12 @@ export function upgradeState(state) {
             s.holding = s.landed;
             s.landed = null;
         }
+    }
+    for (const s of state.structures) {
+        if (typeof s.lastPad !== "object" || s.lastPad === null)
+            s.lastPad = {};
+        if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad"))
+            s.pieces.push(...hubPads());
     }
     state.v = 3;
     const sector = state.sector;
@@ -472,6 +573,7 @@ export function step(state, dt) {
         controlShip(state, ship, dt);
     for (const ship of state.ships)
         moveShip(state, ship, dt);
+    landShots(state);
     spillOre(state, dt, false);
     dropLostOre(state);
     for (const ship of state.ships)
@@ -511,6 +613,7 @@ function launch(state, ship, towards) {
         ship.heading = Math.atan2(towards.y - ship.y, towards.x - ship.x);
     ship.landed = null;
     ship.holding = null;
+    leavePad(ship);
     ship.launchedAt = state.t;
 }
 // A ship inside a planet's space moving slowly with the planet holds there, riding with it, until
@@ -525,6 +628,7 @@ function hold(state, ship, p) {
         p.explored = true;
         log(state, `${ship.name} discovered ${p.name}`);
     }
+    settleOnPad(state, ship, state.structures.filter((s) => s.plane === "space" && s.planet === p.id));
 }
 function holdIfArrived(state, ship) {
     if (ship.thrust > 0 || state.t < ship.launchedAt + MECO + LAUNCH_THRUST_TIME)
@@ -864,6 +968,7 @@ function collide(state, ship) {
         ship.vx = ship.vy = 0;
         if (ship.pilot)
             log(state, `${ship.name} docked at the hub`);
+        settleOnPad(state, ship, [hubStructure(state)]);
     }
 }
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
@@ -968,7 +1073,18 @@ export function fastForward(state, elapsed) {
 function completeOrder(state, ship, order, elapsed, t1) {
     const hub = state.sector.hub, planet = planetById(state, order.target);
     const flightTime = (to) => 2 * Math.sqrt(Math.hypot(to.x - ship.x, to.y - ship.y) / BRAKE_ACCEL) * 1.3 + LAUNCH_THRUST_TIME + 5;
-    const settle = (at, landed, holding, vel) => { ship.x = at.x; ship.y = at.y; ship.vx = vel.x; ship.vy = vel.y; ship.landed = landed; ship.holding = holding; ship.thrust = 0; ship.order = null; };
+    const settle = (at, landed, holding, vel) => {
+        ship.x = at.x;
+        ship.y = at.y;
+        ship.vx = vel.x;
+        ship.vy = vel.y;
+        ship.landed = landed;
+        ship.holding = holding;
+        ship.thrust = 0;
+        ship.order = null;
+        leavePad(ship);
+        settleOnPad(state, ship, landed === "hub" ? [hubStructure(state)] : state.structures.filter((s) => s.plane === "space" && s.planet === holding));
+    };
     if (order.kind === "scoop" && planet && ship.surface === planet.id) {
         const i = targetField(state, ship, planet, order), left = fieldsLeft(state, planet);
         if (i < 0) {
