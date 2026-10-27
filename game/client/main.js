@@ -47,7 +47,7 @@ const ui = {
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
   descend: $("btnDescend"), launch: $("btnLaunch"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
-  settings: $("btnSettings"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
+  settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
   gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
@@ -1389,6 +1389,30 @@ function refreshSettings() {
   ui.dlgPad.textContent = gamepad.pad.connected ? gamepad.pad.id : "none";
 }
 ui.settings.addEventListener("click", () => setSettings(true));
+
+// Fullscreen and install (plan 38). The Fullscreen row shows where the document can go fullscreen
+// and the page is not already an installed app (Android Chrome; iOS Safari has no document
+// fullscreen and installs from the share sheet). The Install row shows once the browser offers
+// the install prompt and sends it on; the manifest asks for the fullscreen display mode.
+const installed = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone === true;
+function setFullscreenRow() {
+  const can = !!document.fullscreenEnabled && !installed();
+  ui.fullscreen.hidden = !can;
+  const on = !!document.fullscreenElement;
+  ui.fullscreen.querySelector(".ms").textContent = on ? "fullscreen_exit" : "fullscreen";
+  ui.fullscreen.querySelector(".t").textContent = on ? "Exit fullscreen" : "Fullscreen";
+}
+ui.fullscreen.addEventListener("click", () => {
+  setMenu(null);
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+});
+document.addEventListener("fullscreenchange", setFullscreenRow);
+setFullscreenRow();
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; ui.install.hidden = installed(); });
+addEventListener("appinstalled", () => { installPrompt = null; ui.install.hidden = true; setFullscreenRow(); });
+ui.install.addEventListener("click", async () => { setMenu(null); if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; ui.install.hidden = true; });
 ui.dlgClose.addEventListener("click", () => setSettings(false));
 ui.dialog.addEventListener("pointerdown", (e) => { if (e.target === ui.dialog) setSettings(false); });
 for (const b of ui.dialog.querySelectorAll("[data-steering]")) b.addEventListener("click", () => setSteering(b.dataset.steering));
