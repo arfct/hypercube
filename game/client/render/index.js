@@ -250,7 +250,7 @@ export function createView(canvas, labelLayer) {
     updateGrids(grids, camera, renderer, _subject);
     const t0 = performance.now();
     renderer.clear();
-    if (sky) sky.render(renderer, camera, rig.morph, width, height, rig.shown);
+    if (sky) sky.render(renderer, rig, width, height);
     camera.layers.set(0); renderer.render(scene, camera);
     renderer.clearDepth();
     camera.layers.set(ORBITER_LAYER); renderer.render(scene, camera);
@@ -265,6 +265,7 @@ export function createView(canvas, labelLayer) {
     get width() { return width; }, get height() { return height; },
     get worldPerPixel() { return worldPerPixel; },
     get skyFov() { return sky ? sky.fov : null; },
+    get sky() { return sky ? { ...sky.pose, mlim: sky.mlim } : null; },
     project: (x, y, z) => rig.project(x, y, z, width, height),
     pickPlane: (px, py, level) => rig.pickPlane(px, py, width, height, level),
     rayAt: (px, py) => rig.rayAt(px, py, width, height),
