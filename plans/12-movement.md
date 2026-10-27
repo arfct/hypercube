@@ -69,6 +69,7 @@ Amended 2026-10-26: model points 8 to 10 add the damping setting, the pointer an
 - Plan 21 for thirds and block heights.
 - Plan 32 for docking.
 - Spike S1 for the physics port; S8 for prediction.
+- [../sources/bolo-reference.md](../sources/bolo-reference.md) for the numbers to mirror from WinBolo and Orona (both GPL, read for numbers, never copied).
 
 ## Exit test
 

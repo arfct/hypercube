@@ -62,6 +62,7 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 - Plan 22 for the ship's cargo and death.
 - Plan 40 for what can hit the figure.
 - Plan 13 for how a figure's trip plays under the two clocks.
+- [../sources/bolo-reference.md](../sources/bolo-reference.md) for the numbers to mirror from WinBolo and Orona (both GPL, read for numbers, never copied).
 
 ## Exit test
 

@@ -51,7 +51,7 @@ Each of EXTRACTORS, REFINERS and REACTORS has a small glyph beside it. The top-l
 
 ## Outside games
 
-- **Bolo** (Stuart Cheshire, Macintosh, 1987): the zoomed-in piloting layer.
+- **Bolo** (Stuart Cheshire, Macintosh, 1987): the zoomed-in piloting layer. The driving and builder numbers from WinBolo and Orona are in [../sources/bolo-reference.md](../sources/bolo-reference.md).
 - **Space Engineers** (Keen Software House): large and small grids, frame and weld, grinding, blueprints, projectors, connectivity.
 - **FTL** (Subset Games): one interior deck of rooms and passageways, seen with the roof off; damage that lands in a room.
 - **Valheim**: drop-in persistent dedicated server among friends; a grave run after death; world resets.
