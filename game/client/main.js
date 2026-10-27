@@ -6,7 +6,7 @@
 // camera that follows the ship, north up, the one rotation.
 import { labelShortcuts } from "./keys.js";
 import { createPicker, pieceDir } from "./picker.js";
-import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, TURN_MS } from "./render/index.js";
+import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
 import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
 
@@ -322,7 +322,9 @@ function nearestOnScreen(px, py) {
   consider("hub", "hub", state.sector.hub.x, state.sector.hub.y);
   return best;
 }
-function orthoElevation() { return below ? BELOW_ELEVATION : tilted ? TILT_ELEVATION : COMPASS_ELEVATION; }
+// The projection per level (plan 20, the projection table): the planet level is overhead, system,
+// surface and structure are three-quarter; Tilt and Below override at any level.
+function orthoElevation() { return below ? BELOW_ELEVATION : tilted ? TILT_ELEVATION : focus.kind === "planet" ? OVERHEAD_ELEVATION : COMPASS_ELEVATION; }
 // A quarter turn: the camera orbits the focus about the vertical axis over TURN_MS (plan 20, model point 1).
 function rotate(quarters) {
   compass = (((compass + quarters) % 4) + 4) % 4;
