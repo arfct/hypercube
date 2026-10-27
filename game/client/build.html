@@ -21,11 +21,13 @@
   button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
   button[data-color="#6FE3E0"] { color:var(--cyan); border-color:var(--cyan); } button[data-color="#FFC79A"] { color:var(--peach); border-color:var(--peach); } button[data-color="#FFB7D5"] { color:var(--pink); border-color:var(--pink); }
   button.on[data-color] { color:var(--bg); }
-  /* The piece picker, one scrolling row above the strip; the strip, one row of icon buttons. */
-  #picker { position:fixed; left:0; right:0; display:flex; gap:6px; padding:8px 10px 4px; align-items:center; overflow-x:auto; scrollbar-width:none; background:linear-gradient(transparent, var(--bg) 60%); }
+  /* The piece picker, one scrolling row of rendered thumbnails above the strip; the strip, one row of icon buttons. */
+  #picker { position:fixed; left:0; right:0; display:flex; gap:10px; padding:8px 10px 4px; align-items:center; overflow-x:auto; scrollbar-width:none; background:linear-gradient(transparent, var(--bg) 60%); }
   #picker::-webkit-scrollbar { display:none; }
-  #picker span { display:flex; gap:6px; flex:none; }
-  #picker .sep { width:8px; }
+  #picker span { display:flex; gap:4px; flex:none; }
+  .pk { width:44px; height:44px; padding:0; flex:none; background:var(--bg); border:1px solid var(--lav); display:flex; }
+  .pk img { width:100%; height:100%; display:block; }
+  .pk.on { border-color:var(--flag); box-shadow:0 0 0 1px var(--flag) inset; background:var(--bg); }
   #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:4px 10px 8px; align-items:stretch; overflow-x:auto; scrollbar-width:none; background:var(--bg); }
   #bar::-webkit-scrollbar { display:none; }
   .ib { display:flex; align-items:center; justify-content:center; min-width:44px; width:44px; height:44px; padding:0; flex:none; }
@@ -40,7 +42,7 @@
   #menu .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
-  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; } #hint { display:none; } }
+  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #hint { display:none; } }
 </style>
 </head>
 <body>
@@ -50,17 +52,7 @@
 <pre id="hint" class="console">TAP A CELL OR A FACE: LAY A FRAME. DRAG: A LINE OF THEM. DELETE IS ITS OWN TOOL.
 THE FIGURE WELDS FRAMES FROM THE POOL, ONE LOAD A TRIP.
 LOCAL ONLY: THIS PAGE KEEPS ITS OWN STATE.</pre>
-<div id="picker">
-  <span id="kinds"><button data-kind="cube" class="on">Cube</button><button data-kind="slope">Slope</button><button data-kind="corner">Corner</button><button data-kind="inner">Inner</button></span>
-  <span class="sep"></span>
-  <span id="profiles"><button data-profile="straight" class="on">Straight</button><button data-profile="convex">Convex</button><button data-profile="concave">Concave</button></span>
-  <span class="sep"></span>
-  <span id="dirs"><button data-dir="N">N</button><button data-dir="E" class="on">E</button><button data-dir="S">S</button><button data-dir="W">W</button></span>
-  <span class="sep"></span>
-  <span id="colors"><button data-color="#B7B7FF" class="on">Lav</button><button data-color="#6FE3E0">Cyan</button><button data-color="#FFC79A">Peach</button><button data-color="#FFB7D5">Pink</button></span>
-  <span class="sep"></span>
-  <span id="layers"><button data-layer="0" class="on">L1</button><button data-layer="1">L2</button><button data-layer="2">L3</button></span>
-</div>
+<div id="picker"></div>
 <div id="bar">
   <button id="btnLeft" class="ib" aria-label="Rotate left" title="Rotate left (Q)"><span class="ms">rotate_left</span><span class="t">Left</span></button>
   <button id="btnRight" class="ib" aria-label="Rotate right" title="Rotate right (E)"><span class="ms">rotate_right</span><span class="t">Right</span></button>

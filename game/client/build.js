@@ -3,6 +3,7 @@
 // Drawn with the Three.js renderer in render/: the station is rebuilt when a piece changes,
 // the camera orbits a quarter at a time in a short tween, and taps snap on the 3 x 3 subgrid (plan 21).
 import { labelShortcuts } from "./keys.js";
+import { createPicker, pieceDir } from "./picker.js";
 import { createView, C, compassAzimuth, COMPASS_ELEVATION, TILT_ELEVATION, TURN_MS } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
@@ -180,8 +181,7 @@ function targetCell(sx, sy) {
 }
 function placeAt([x, y, z]) {
   if (at(x, y, z)) return;
-  const dir = pick.kind === "cube" ? "" : pick.kind === "slope" ? pick.dir[0] : cornerDir(pick.dir);
-  state.pieces.push({ x, y, z, kind: pick.kind, dir, profile: pick.profile, color: pick.color, welded: false });
+  state.pieces.push({ x, y, z, kind: pick.kind, dir: pieceDir(pick.kind, pick.dir), profile: pick.profile, color: pick.color, welded: false });
   for (const p of state.pieces) delete p.waiting;
 }
 function deleteAt([x, y, z]) {
@@ -231,21 +231,10 @@ function setTool(tool) {
 }
 document.getElementById("btnDelete").addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 
-// Corners take two low sides; the chosen compass point names the first and the next clockwise.
-function cornerDir(d) { return { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
-
 function rotate(quarters) { pick.view = (((pick.view + quarters) % 4) + 4) % 4; setCamera(); }
 function setTilt(on) { pick.tilted = on; document.getElementById("btnTilt").classList.toggle("on", on); setCamera(); }
 
-for (const [group, prop] of [["kinds", "kind"], ["profiles", "profile"], ["dirs", "dir"], ["colors", "color"], ["layers", "layer"]]) {
-  const el = document.getElementById(group);
-  el.addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
-    const v = b.dataset[prop];
-    pick[prop] = prop === "layer" ? Number(v) : v;
-    for (const o of el.querySelectorAll("button")) o.classList.toggle("on", o === b);
-  });
-}
+const picker = createPicker(document.getElementById("picker"), pick);
 document.getElementById("btnLeft").addEventListener("click", () => rotate(-1));
 document.getElementById("btnRight").addEventListener("click", () => rotate(1));
 document.getElementById("btnTilt").addEventListener("click", () => setTilt(!pick.tilted));
@@ -271,7 +260,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
   if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
   if (c === "KeyT") setTilt(!pick.tilted);
-  if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; document.querySelectorAll("#layers button").forEach((b, i) => b.classList.toggle("on", i === pick.layer)); }
+  if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
 });
 labelShortcuts();
 function placePanels() { const bar = document.getElementById("bar"), picker = document.getElementById("picker"); picker.style.bottom = `${bar.offsetHeight}px`; menu.style.bottom = `${bar.offsetHeight + picker.offsetHeight + 4}px`; }
