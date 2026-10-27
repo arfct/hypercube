@@ -154,6 +154,8 @@ Each rung's ask is a different verb (learn, find, drive, leave, trade, jump), an
 
 ## Depends on
 
+- Plan 37 for the names and symbols every resource, machine and recipe row carries.
+
 - Plan 16 for ores by planet type, the surface and the machines' founding.
 - Plan 12 for thruster tiers and plan 13 for fuel and the autopilot.
 - Plan 10 for the sector graph, star classes and what a neighbour holds.
