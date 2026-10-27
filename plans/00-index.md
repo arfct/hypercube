@@ -44,6 +44,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities; materials, fabricators, the thruster spine, access to planets, the system and regions, and the staging that keeps the climb interesting. |
 | 37 | [Alchemy](37-alchemy.md) | The elements, their archaic and modern names and their symbols (Noto Sans Symbols); machines as the twelve operations; drams and ounces; where the symbols appear. |
 | 38 | [Input](38-input.md) | The control scheme per level for touch, keyboard and mouse, and game controllers: the standard-mapping buttons, the cursor cell for editing without a pointer, glyph prompts, detection by polling, what each scheme cannot do and its fallback. |
+| 39 | [The starfield](39-starfield.md) | One sky camera with a pose per level: fixed outside the system and turning and zooming for the system and planet views, moved above the ship when following it; stars on shells for depth; brightness normalized across zoom by a magnitude limit from the lens. |
 
 ## 4x Conflict
 
