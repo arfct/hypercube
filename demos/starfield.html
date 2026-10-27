@@ -32,7 +32,7 @@ esc: back out</pre>
   <button id="bSystem" class="on">System</button>
   <button id="bPlanet">Planet</button>
   <button id="bFollow">Follow ship</button>
-  <button id="bInf">Stars: shells</button>
+  <button id="bInf" class="on">Stars: infinity</button>
   <button id="bLens">Follow lens: 40°</button>
   <label>shells <input id="shells" type="range" min="1" max="3" value="3"><span id="shellsV">3</span></label>
   <label>D <input id="dist" type="range" min="2" max="5.5" value="5" step="0.5"><span id="distV">5</span></label>
@@ -69,7 +69,7 @@ const rad = (d) => d * Math.PI / 180;
 // ---- the sky camera ----
 // A pose is a position, a point looked at, a lens (radians) and an up hint (north on the ground,
 // which keeps the overhead view's north up). The basis is right, up, back as columns.
-const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, infinity: false, narrow: false, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
+const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, infinity: true, narrow: false, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
 function viewAxis(az, el) { return [Math.cos(rad(el)) * Math.cos(rad(az)), Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el))]; }
 function fovFor(h, dist) { return 2 * Math.atan(h / dist); }
 function levelPose(now) {

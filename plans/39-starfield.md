@@ -1,12 +1,12 @@
 # The starfield
 
-The sky is drawn as if by one camera, the sky camera, with a position, a direction and a lens. At the system and planet levels the sky camera sits at one point just outside the system and only turns and zooms: pointed at the sun it sees the whole system; pointed at a planet with a narrower lens it sees the sky behind that planet spread across the screen, with the dimmer stars between the bright ones brought up. When the view follows the ship the sky camera moves to above the ship and looks down, and the stars turn with it as a real camera's would. Stars have depth, on a few shells around the system, so the camera's position matters: a ship crossing the system sees the near shell drift against the far one. The shader draws the sky from the sky camera's pose alone; nothing is faked by a parallax factor.
+The sky is drawn as if by one camera, the sky camera, with a position, a direction and a lens. At the system and planet levels the sky camera sits at one point just outside the system and only turns and zooms: pointed at the sun it sees the whole system; pointed at a planet with a narrower lens it sees the sky behind that planet spread across the screen, with the dimmer stars between the bright ones brought up. When the view follows the ship the sky camera moves to above the ship and looks down, and the stars turn with it as a real camera's would. Stars are at infinity: the camera's position moves nothing, only its turn and its lens do. The shader draws the sky from the sky camera's pose alone; nothing is faked by a parallax factor.
 
 This plan replaces the sky rule in [20-style-and-rendering.md](20-style-and-rendering.md) (the pan-times-parallax composition) and the README's sky paragraph once taken. It does not change the stars' look (bins, dot size, palette, octaves), only what the camera is and how a star's screen position follows from it.
 
 ## Settled
 
-- Stars are a seeded field: every star's direction, depth, brightness and arrival are a hash of (shell, face, cell, octave, world seed). The same world shows the same sky to every player, at every zoom, on every device.
+- Stars are a seeded field: every star's direction, brightness and arrival are a hash of (face, cell, octave, world seed). The same world shows the same sky to every player, at every zoom, on every device.
 - Perceived density holds across zoom: the count of stars per screen area is the same at the system level and at a planet, so zooming in reveals stars that were below the threshold, not a thinner sky.
 - The stars' three brightness bins, the crisp one to two pixel dot, the fade at the surface, and the octave grids of plan 20 stand.
 - The projection per level stands (plan 20): system and planet three-quarter, following the ship overhead (perspective in the cockpit), surface overhead for driving and three-quarter for a base, with the sky hidden on a surface.
@@ -27,21 +27,13 @@ One camera, three quantities, a pose per level. The render camera (the orthograp
 Between two levels the pose is tweened (position, direction and lens together, on the zoom path's own curve), so the sky moves through every intermediate frame with the world. The two kinds of move are then what the owner described:
 
 - **System to planet** is a turn and a zoom from the same point. S is far enough that the turn is a few degrees (atan of the planet's offset over D); the zoom is the lens narrowing by the ratio of the frame half-heights, about 300 times on a phone. Every star in the planet's patch of sky stays in its place relative to the planet and spreads out from it; the stars from between them arrive dim.
-- **Planet to following the ship** is a move: the camera travels from S to above the ship and turns from elevation 30 to 90, with the lens going from the synthetic value to the cockpit's. The sky turns through 60 degrees and, because the position changes by a system radius or more, the near shells shift against the far ones. The ship's own motion afterwards moves the camera with it, and the sky drifts by the shells' parallax.
+- **Planet to following the ship** is a move: the camera travels from S to above the ship and turns from elevation 30 to 90, with the lens going from the synthetic value to the cockpit's. The sky turns through 60 degrees with the camera. The ship's own motion afterwards translates the camera, which moves the sky not at all; only the ship's turns and the view's turns move it.
 
 A pan at the system level (the camera centre moving across the system) turns the sky camera to look at the new centre: the stars move by that angle, which from S is small (a half-system pan is atan(0.5 / D)), and not at all when nothing moves.
 
-## Depth: the shells
+## Depth: none
 
-Stars at infinity would not move when the camera translates, so the camera's position would mean nothing and a ship at cruise would see a fixed sky. The owner wants the position to matter, so stars have depth: K shells centred on the sun, radii R_1 < R_2 < ... < R_K in system radii, each with its own salt and its own grid. A pixel's ray from the camera is intersected with each shell; the hit point's direction from the sun is what the shell's grid is hashed on. The camera at S or above the ship is always inside every shell (R_1 > D), so each ray hits each shell once.
-
-What the shells give:
-
-- At the system level, with the camera at S and D a fraction of R_1, a pan or a turn moves every shell by nearly the same angle: the sky reads as one field.
-- Following the ship, a move of d system radii shifts shell k by about atan(d / R_k): with R_1 = 4, a ship crossing a radius of the system sees the near stars drift 14 degrees, a third of the cockpit's screen, while the far shell at 25 moves 2 degrees. That is the stream behind a ship at cruise, slower than the ground, faster for the near stars.
-- Transitions are consistent: the frame before a move and the frame after share every star, each at the position its shell's geometry gives.
-
-Brightness does not follow the shell: a star's bin is from its hash, so a near shell is not a bright one. Shells differ in parallax only.
+Stars are at infinity. Depth was tried in the demo as shells around the sun (stars hashed on the direction of the ray's hit on each shell, so the camera's position gave parallax): with the camera moving from S to above the ship the near shell swung 24 degrees on top of the 60 degree turn, and the sky read as a thing the camera flew through rather than a backdrop. With stars at infinity the move was closer to right. So the camera's position is not an input to the sky; a translation of the camera, following a ship at cruise included, leaves every star in place, and the sky moves only when the view turns (a rotate, a tilt, the turn toward a planet or the ship, the pilot morph) or the lens changes. The demo keeps the shells behind a toggle for comparison.
 
 ## Brightness and density across zoom
 
@@ -51,27 +43,27 @@ The lens sets the limit: m_lim = m_0 + 2 log2(lens_0 / lens), with lens_0 the sy
 
 ## The shader
 
-One full-screen quad, as now. Uniforms: `camPos` (vec3, system radii, from the sun), `basis` (mat3, the sky camera's right, up and back), `fov` (radians), `shells[K]`, `mlim`, `resolution`, `seed`, `opacity`, `dpr`. The fragment builds the pixel's ray from its NDC, the lens and the basis; for each shell solves |camPos + t ray| = R_k for t > 0 and takes the hit's direction from the sun; maps it to a cube face and the tangent-angle cell grid; for each octave whose band is within the limit, hashes the 2 x 2 nearest cells for a star, projects it back through the camera to pixels and shades it by its pixel distance with the half-pixel smoothstep. The octave loop runs only over bands near the limit (about three), so the cost per pixel is K shells times three octaves times four cells.
+One full-screen quad, as now. Uniforms: `basis` (mat3, the sky camera's right, up and back), `fov` (radians), `mlim`, `resolution`, `seed`, `opacity`, `dpr`. The fragment builds the pixel's ray from its NDC, the lens and the basis; maps the ray's direction to a cube face and the tangent-angle cell grid; for each octave whose band is within the limit, hashes the 2 x 2 nearest cells for a star, projects it back through the camera to pixels and shades it by its pixel distance with the half-pixel smoothstep. The octave loop runs only over bands near the limit (about three), so the cost per pixel is three octaves times four cells.
 
 The client computes the pose per frame from the level, the zoom path's progress and the ship's position, and the tween is on the pose, so the shader never knows about levels.
 
 ## Open
 
 1. The projection table from the owner (planet orbit overhead) against this plan's planet level, which keeps the three-quarter view from S and makes the overhead the following view's. The two can both hold if the planet level's overhead is a tilt of S about the planet; the plan writes the simpler one.
-2. K and the radii: three shells at 4, 10 and 25 system radii, or two.
+2. Whether the 60 degree turn into the following view is tweened on an arc about the ship (the demo) or the sky takes a shorter path, since the turn itself is what moves the sky most.
 3. D, the sky camera's distance at the system level: 5 system radii as now, or farther, which makes a system-level pan move the sky less.
 4. H, the following camera's height, and whether the following sky camera tilts with the pilot elevation (60) or stays overhead.
 5. Whether the base-in-orbit view takes its own pose (the table) or the planet level's with a narrower lens.
-6. The cost on a phone GPU with K shells.
+6. The cost on a phone GPU.
 
 ## Proposed
 
 1. The plan's: planet three-quarter from S, overhead on following. Plan 20's projection table and the client's planet-level tilt change if taken.
-2. Three shells, 4, 10, 25.
+2. The arc, with the world; the sky and the world turn together or the move reads as a cut.
 3. D = 5.
 4. H = the cockpit's current distance; the following sky camera takes the pilot's elevation, so the cockpit's view and the sky agree.
 5. Its own pose, D_s = 5 structure heights.
-6. Measured on the fps bench with the world hidden; the shells are dropped to two if the phone frame exceeds 8 ms for the sky.
+6. Measured on the fps bench with the world hidden; the octave count is capped if the phone frame exceeds 8 ms for the sky.
 
 ## Depends on
 
@@ -83,6 +75,6 @@ The client computes the pose per frame from the level, the zoom path's progress 
 
 - A pan of half the system at the system level turns every star by atan(0.5 / D) within a pixel, and a frame with nothing moving leaves every star in place.
 - A zoom from the system level to a planet keeps every star that was visible in the planet's patch, each at its position relative to the planet scaled by the lens ratio, and adds dimmer stars between them; the brightest stars' pixels read the same brightness before and after.
-- Following the ship from the planet level, the sky turns continuously through the morph (sampled at four points, every star moving on an arc), and afterwards a ship moving d system radii shifts a shell-k star by atan(d / R_k) within a pixel, the near shell more than the far.
+- Following the ship from the planet level, the sky turns continuously through the morph (sampled at four points, every star moving on an arc), and afterwards a ship moving in a straight line leaves every star in place.
 - Leaving the following view returns the sky to the frame it had before, star for star.
 - The sky's frame cost on a phone is measured and under the budget in Proposed 6.
