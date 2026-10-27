@@ -19,3 +19,10 @@ How the chain works in the code:
 | Storage | Required within 0.15 rad to buy a structure. |
 
 The Attractor does not match the intended design. It is a point of attraction beside the Extractors, so their ore arcs overhead toward it and appears to drop into the Refiner next door. In the code, ore only ever enters the Attractor; the Refiner and Storage add a credit bonus for standing nearby, and no ore moves through them. The page's own definition, "pulls loose ore in its radius into adjacent Storage", is also unreviewed (see [decisions.md](../docs/decisions.md), "Proposed by the page, not decided").
+
+## `starfield.html`: the sky camera of plan 39
+
+Live at https://arfct.github.io/exo-space/demos/starfield.html. Written for [plans/39-starfield.md](../plans/39-starfield.md); standalone WebGL 2, no dependencies.
+
+One sky camera with a pose per view: System and Planet keep the camera at S on the three-quarter axis, D system radii from the sun, and only turn and zoom; Follow ship puts it above the ship looking down with the cockpit's 40 degree lens; a tap on a planet or the ship, or the buttons, tween the pose. Stars sit on one to three shells (4, 10 and 25 radii) and the octaves are magnitude bands with the limit set by the lens, so the count per screen area holds across zoom and the bright stars stay bright. The sun, orbits, planets and ship are drawn through the same camera, so the world and the sky can be checked against each other: a pan turns the sky by the camera's turn, a zoom spreads it about the target, a move of the ship drifts the near shell against the far. Sliders: shells (1 is a sky at infinity, where the ship's motion moves nothing), D, density (the system level's limit magnitude), follow tilt (90 overhead, down to the pilot's 60). `?seed=` picks the field.
+
