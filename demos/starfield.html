@@ -33,11 +33,12 @@ esc: back out</pre>
   <button id="bPlanet">Planet</button>
   <button id="bFollow">Follow ship</button>
   <button id="bInf" class="on">Stars: infinity</button>
-  <button id="bLens">Follow lens: 40°</button>
+  <button id="bLens" class="on">Follow: pinned</button>
   <label>shells <input id="shells" type="range" min="1" max="3" value="3"><span id="shellsV">3</span></label>
   <label>D <input id="dist" type="range" min="2" max="5.5" value="5" step="0.5"><span id="distV">5</span></label>
   <label>density <input id="dens" type="range" min="0" max="6" value="3" step="0.25"><span id="densV">3</span></label>
   <label>follow tilt <input id="tilt" type="range" min="30" max="90" value="90" step="15"><span id="tiltV">90</span></label>
+  <label>ramp <input id="ramp" type="range" min="0.5" max="6" value="3" step="0.5"><span id="rampV">3</span></label>
 </div>
 <script>
 // Plan 39's model, on its own: one sky camera (position, pointed at, lens) with a pose per level,
@@ -69,16 +70,18 @@ const rad = (d) => d * Math.PI / 180;
 // ---- the sky camera ----
 // A pose is a position, a point looked at, a lens (radians) and an up hint (north on the ground,
 // which keeps the overhead view's north up). The basis is right, up, back as columns.
-const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, infinity: true, narrow: false, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
+const state = { level: "system", planet: 0, D: 5, shells: 3, m0: 3, tilt: 90, infinity: true, narrow: true, ramp: 3, centre: [0, 0, 0], h: SYSTEM_H, t0: 0, from: null };
 function viewAxis(az, el) { return [Math.cos(rad(el)) * Math.cos(rad(az)), Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el))]; }
 function fovFor(h, dist) { return 2 * Math.atan(h / dist); }
 function levelPose(now) {
   if (state.level === "follow") {
     const axis = viewAxis(AZ, state.tilt);
-    // The wide lens is the cockpit's, close above the ship; the narrow one keeps the planet level's
-    // kind of lens, far above the ship at D, framing the same half-height (near orthographic).
+    // Pinned: the camera sits at a fixed point over the system on the follow axis, D out, and turns
+    // to track the ship as the system camera tracks a planet, with the planet level's kind of lens;
+    // the ship's motion turns the camera, so the sky moves behind it. Riding: the camera travels
+    // with the ship close above it with the cockpit's lens; a translation, so the sky stays put.
     const halfH = FOLLOW_H * Math.tan(rad(FOLLOW_FOV / 2));
-    if (state.narrow) return { pos: add(ship.p, mul(axis, state.D)), at: ship.p.slice(), fov: fovFor(halfH, state.D), up: [0, 0, 1] };
+    if (state.narrow) { const pos = mul(axis, state.D); return { pos, at: ship.p.slice(), fov: fovFor(halfH, len(sub(ship.p, pos))), up: [0, 0, 1] }; }
     return { pos: add(ship.p, mul(axis, FOLLOW_H)), at: ship.p.slice(), fov: rad(FOLLOW_FOV), up: [0, 0, 1] };
   }
   const S = mul(viewAxis(AZ, EL), state.D);
@@ -88,7 +91,14 @@ function levelPose(now) {
 function mixPose(a, b, t) { return { pos: lerp3(a.pos, b.pos, t), at: lerp3(a.at, b.at, t), fov: Math.exp(lerp(Math.log(a.fov), Math.log(b.fov), t)), up: [0, 0, 1] }; }
 function basisOf(pose) {
   const back = norm(sub(pose.pos, pose.at));
-  let right = cross(pose.up, back); if (len(right) < 1e-6) right = cross([0, 1, 0], back);
+  // Straight overhead the world's up is along the view; the up hint is then the limit the tilt was
+  // heading for, the ground direction away from the view azimuth, so the view does not roll at the end.
+  // Near overhead the hint blends from the world's up to the ground direction away from the view
+  // azimuth (the limit the tilt heads for), so the view neither rolls at the end of the tilt nor
+  // turns with the ship's bearing when the camera is a few degrees off vertical.
+  const w = smooth(Math.min(1, Math.max(0, (Math.abs(back[2]) - 0.85) / (0.99 - 0.85))));
+  const hint = norm(lerp3(pose.up, [-Math.cos(rad(AZ)), -Math.sin(rad(AZ)), 0], w));
+  let right = cross(hint, back); if (len(right) < 1e-6) right = cross([0, 1, 0], back);
   right = norm(right); const up = cross(back, right);
   return { right, up, back };
 }
@@ -138,7 +148,7 @@ in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 const fsrc = `#version 300 es
 precision highp float; precision highp int;
 uniform vec3 camPos; uniform mat3 basis; uniform float fov; uniform vec2 resolution; uniform float dpr;
-uniform float shells[3]; uniform int nShells; uniform float mlim; uniform uint seed;
+uniform float shells[3]; uniform int nShells; uniform float mlim; uniform float ramp; uniform uint seed;
 out vec4 fragColor;
 const int OCT = 13; const float BASE = 48.0; const float FILL = 0.35; const float PI = 3.14159265;
 const vec3 BG = vec3(${BG.map((c) => (c / 255).toFixed(4)).join(",")}), E3 = vec3(${E3.map((c) => (c / 255).toFixed(4)).join(",")}), E4 = vec3(${E4.map((c) => (c / 255).toFixed(4)).join(",")});
@@ -188,7 +198,8 @@ void main() {
         if (unit(h) > FILL) continue;
         uint h2 = pcg(h), h3 = pcg(h2), h4 = pcg(h3), h5 = pcg(h4);
         float m = mk + unit(h4) * 2.0;
-        float arrive = clamp(mlim - m, 0.0, 1.0); if (arrive <= 0.0) continue;
+        // A star comes up over ramp magnitudes before the limit, on a smoothstep, so it starts slow.
+        float arrive = smoothstep(0.0, ramp, mlim - m); if (arrive <= 0.0) continue;
         vec2 suv = ((cc + vec2(unit(h2), unit(h3))) / n) * 2.0 - 1.0;
         vec3 sp = normalize(dirOf(f, suv)) * R - camPos;
         float depth = -dot(sp, basis[2]); if (depth <= 0.0) continue;
@@ -210,7 +221,7 @@ if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgram
 gl.useProgram(prog);
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-const U = Object.fromEntries(["camPos", "basis", "fov", "resolution", "dpr", "shells", "nShells", "mlim", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+const U = Object.fromEntries(["camPos", "basis", "fov", "resolution", "dpr", "shells", "nShells", "mlim", "ramp", "seed"].map((n) => [n, gl.getUniformLocation(prog, n)]));
 gl.uniform1ui(U.seed, seed);
 
 // ---- sizing ----
@@ -224,7 +235,8 @@ addEventListener("resize", resize); resize();
 
 // ---- the limit magnitude ----
 // The system level's lens on this screen is lens0; a narrower lens raises the limit two magnitudes per halving.
-function limitFor(fov) { const lens0 = fovFor(SYSTEM_H, state.D); return state.m0 + 2 * Math.log2(lens0 / fov); }
+// Half the ramp is added so a longer ramp keeps the count: the stars in the ramp are dim, not gone.
+function limitFor(fov) { const lens0 = fovFor(SYSTEM_H, state.D); return state.m0 + state.ramp / 2 + 2 * Math.log2(lens0 / fov); }
 
 // ---- input ----
 const keys = new Set();
@@ -269,14 +281,14 @@ document.getElementById("bSystem").addEventListener("click", () => setLevel("sys
 document.getElementById("bPlanet").addEventListener("click", () => setLevel("planet", state.planet));
 document.getElementById("bFollow").addEventListener("click", () => setLevel("follow"));
 document.getElementById("bInf").addEventListener("click", (e) => { state.infinity = !state.infinity; e.target.textContent = state.infinity ? "Stars: infinity" : "Stars: shells"; e.target.classList.toggle("on", state.infinity); });
-document.getElementById("bLens").addEventListener("click", (e) => { state.narrow = !state.narrow; e.target.textContent = state.narrow ? "Follow lens: narrow" : "Follow lens: 40°"; e.target.classList.toggle("on", state.narrow); if (state.level === "follow") { state.from = { ...shown }; state.t0 = performance.now(); } });
-for (const [id, key, fmt] of [["shells", "shells", (v) => v], ["dist", "D", (v) => v], ["dens", "m0", (v) => v], ["tilt", "tilt", (v) => v]]) {
+document.getElementById("bLens").addEventListener("click", (e) => { state.narrow = !state.narrow; e.target.textContent = state.narrow ? "Follow: pinned" : "Follow: riding"; e.target.classList.toggle("on", state.narrow); if (state.level === "follow") { state.from = { ...shown }; state.t0 = performance.now(); } });
+for (const [id, key, fmt] of [["shells", "shells", (v) => v], ["dist", "D", (v) => v], ["dens", "m0", (v) => v], ["tilt", "tilt", (v) => v], ["ramp", "ramp", (v) => v]]) {
   const el = document.getElementById(id), out = document.getElementById(id + "V");
   el.addEventListener("input", () => { state[key] = Number(el.value); out.textContent = el.value; });
 }
 
 // ---- the loop ----
-let simT = 0, last = performance.now(), fps = 0;
+let simT = 0, last = performance.now(), fps = 0, lastDir = null, skyRate = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.1); last = now; simT += dt; fps = fps * 0.9 + (1 / Math.max(dt, 1e-3)) * 0.1;
@@ -294,13 +306,16 @@ function frame(now) {
   ship.v[0] *= Math.pow(0.5, dt); ship.v[1] *= Math.pow(0.5, dt);
   ship.p[0] += ship.v[0] * dt; ship.p[1] += ship.v[1] * dt;
   const pose = currentPose(simT); shown = pose; const B = basisOf(pose);
+  const vdir = norm(sub(pose.at, pose.pos));
+  if (lastDir && dt > 0) { const ang = Math.acos(Math.max(-1, Math.min(1, dot(vdir, lastDir)))) * 180 / Math.PI; skyRate = skyRate * 0.8 + (ang / dt) * 0.2; }
+  lastDir = vdir;
   const mlim = limitFor(pose.fov);
   // Sky.
   gl.uniform3fv(U.camPos, new Float32Array(pose.pos));
   gl.uniformMatrix3fv(U.basis, false, new Float32Array([...B.right, ...B.up, ...B.back]));
   gl.uniform1f(U.fov, pose.fov); gl.uniform2f(U.resolution, sky.width, sky.height); gl.uniform1f(U.dpr, dpr);
   gl.uniform1fv(U.shells, new Float32Array(state.infinity ? [INFINITY_R, INFINITY_R, INFINITY_R] : SHELL_R));
-  gl.uniform1i(U.nShells, state.infinity ? 1 : state.shells); gl.uniform1f(U.mlim, mlim);
+  gl.uniform1i(U.nShells, state.infinity ? 1 : state.shells); gl.uniform1f(U.mlim, mlim); gl.uniform1f(U.ramp, state.ramp);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   // World, through the same camera.
   ctx.clearRect(0, 0, W, H);
@@ -308,7 +323,7 @@ function frame(now) {
   const P = (p) => project(p, pose, B, W, H);
   for (const pl of planets) {
     ctx.strokeStyle = "rgba(183,183,255,0.25)"; ctx.beginPath(); let first = true;
-    for (let i = 0; i <= 96; i++) { const a = (i / 96) * 2 * Math.PI, s = P([pl.r * Math.cos(a), pl.r * Math.sin(a), 0]); if (!s) { first = true; continue; } if (first) ctx.moveTo(s[0], s[1]); else ctx.lineTo(s[0], s[1]); first = false; }
+    for (let i = 0; i <= 720; i++) { const a = (i / 720) * 2 * Math.PI, s = P([pl.r * Math.cos(a), pl.r * Math.sin(a), 0]); if (!s) { first = true; continue; } if (first) ctx.moveTo(s[0], s[1]); else ctx.lineTo(s[0], s[1]); first = false; }
     ctx.stroke();
   }
   const sun = P([0, 0, 0]); if (sun) { const r = Math.max(3, 0.06 / sun[2] * H / (2 * Math.tan(pose.fov / 2))); ctx.strokeStyle = "#FFC79A"; ctx.beginPath(); ctx.arc(sun[0], sun[1], r, 0, 2 * Math.PI); ctx.stroke(); }
@@ -335,6 +350,7 @@ function frame(now) {
     ` LIMIT: M ${mlim.toFixed(2)}  (${Math.min(13, Math.ceil(mlim / 2))} OCTAVES)`,
     `SHELLS: ${state.infinity ? "INFINITY" : SHELL_R.slice(0, state.shells).join(", ") + " R"}`,
     `  SHIP: ${ship.p[0].toFixed(3)}, ${ship.p[1].toFixed(3)}  V ${Math.hypot(...ship.v).toFixed(3)}`,
+    `   SKY: TURNING ${skyRate.toFixed(2)} DEG/S  (${(skyRate / (pose.fov * 180 / Math.PI)).toFixed(2)} SCREENS/S)`,
     `   FPS: ${fps.toFixed(0)}`,
     lastMove ? `  MOVE: TURN ${lastMove.turn.toFixed(1)} DEG, NEAR SHELL PARALLAX ${lastMove.par.toFixed(1)} DEG, LENS X${lastMove.zoom.toFixed(2)}` : "",
   ].join("\n");
