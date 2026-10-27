@@ -23,9 +23,9 @@ await run(`(()=>{const i=document.getElementById('nameInput');i.value='SKY';docu
 for (let i = 0; i < 40 && !(await dbg("p1")); i++) await sleep(500);
 await sleep(1000);
 await dbg("world", false);
-console.log("system", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "parallax", await dbg("parallax"));
+console.log("system", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "sky", JSON.stringify(await dbg("sky")));
 await dbg("focus", { kind: "planet", id: "p1" }); await sleep(1000);
-console.log("planet", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "parallax", await dbg("parallax"), JSON.stringify(await dbg("cam")));
+console.log("planet", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "sky", JSON.stringify(await dbg("sky")), JSON.stringify(await dbg("cam")));
 await dbg("focus", { kind: "system", id: null }); await sleep(1000);
 for (const step of process.argv.slice(6)) {
   if (step === "rotate") await dbg("rotate", 1);
@@ -40,7 +40,7 @@ for (const step of process.argv.slice(6)) {
   console.log(step, JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), JSON.stringify(await dbg("cam")));
 }
 await dbg("pilot", true); await sleep(1200);
-console.log("cockpit", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "parallax", await dbg("parallax"), JSON.stringify(await dbg("cam")));
+console.log("cockpit", JSON.stringify((await dbg("stars")).count), "fov", await dbg("skyFov"), "sky", JSON.stringify(await dbg("sky")), JSON.stringify(await dbg("cam")));
 await dbg("send", { type: "pilot", on: true, turn: 0, thrust: 1 });
 for (let i = 0; i < 6; i++) { await sleep(500); await dbg("send", { type: "pilot", on: true, turn: 0, thrust: 1 }); console.log("thrusting", (await dbg("stars")).count, JSON.stringify((await dbg("cam")).centre), (await dbg("ship")).v | 0); }
 await dbg("send", { type: "pilot", on: false, turn: 0, thrust: 0 });
