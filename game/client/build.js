@@ -137,7 +137,7 @@ function drawGhost(cell) {
   const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${pick.view}|${pick.color}` : "";
   if (key === ghostKey) return;
   ghostKey = key;
-  const z = cell && pick.kind === "pad" ? 0 : cell && cell[2];
+  const z = cell && (pick.kind === "pad" || pick.kind === "extractor") ? 0 : cell && cell[2];
   ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
 }
 // Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
@@ -179,7 +179,7 @@ function drawStatus() {
     `${pad("POOL")}: ${state.pool} METAL`,
     `${pad("FRAMES")}: ${frames}`,
     `${pad("WELDED")}: ${welded}`,
-    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || pick.kind === "pad" ? "" : " " + pick.profile + " " + pick.dir}`,
+    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || (pick.kind === "pad" || pick.kind === "extractor") ? "" : " " + pick.profile + " " + pick.dir}`,
     `${pad("TOOL")}: ${pick.tool === "delete" ? "DELETE" : "BUILD"}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
     `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${elName}${roofOff ? "  ROOF OFF" : ""}`,
@@ -207,7 +207,7 @@ function targetInfo(sx, sy, del = pick.tool === "delete") {
   return { hit: null, cell: cellAt(sx, sy, pick.layer), del: false, live: true };
 }
 function placeAt([x, y, z]) {
-  if (pick.kind === "pad") z = 0;
+  if ((pick.kind === "pad" || pick.kind === "extractor")) z = 0;
   if (at(x, y, z)) return;
   state.pieces.push({ x, y, z, kind: pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, color: pick.color, welded: false });
   for (const p of state.pieces) delete p.waiting;
