@@ -44,6 +44,8 @@
 
 ## Depends on
 
+- Plan 42 for the full orientation of a piece and the rotation keys and touch tile.
+
 - Plan 02 for the renderer the editor draws with.
 - Plan 03 for where components live.
 - Plan 22 for the six ship blocks' shapes.

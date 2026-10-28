@@ -181,6 +181,8 @@ The page is installable as a fullscreen web app (manifest display fullscreen, st
 
 ## Depends on
 
+- Plan 42 for the full orientation of a piece and the rotation keys and touch tile.
+
 - Plan 12 for the piloting input and tap to navigate.
 - Plan 14 for the figure's acts (send, weld, delete as a shot).
 - Plan 20 for the chrome, the camera control and the zoom path.
