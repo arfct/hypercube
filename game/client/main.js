@@ -332,11 +332,24 @@ function shipObjects(ship) {
   let o = sceneObjects.ships.get(ship.id);
   const mine = ship.id === myShipId;
   if (o && o.mine !== mine) { for (const h of Object.values(o)) h?.remove?.(); o = null; }
-  if (o) return o;
+  if (o) { setShipMark(o, ship); return o; }
   o = { station: view.station(), heading: view.polyline(mine ? C.CYAN : C.LAV, 2), thrust: view.polyline(C.PEACH, 2), trail: view.polyline(mine ? C.CYAN : C.GRID, TRAIL_LENGTH, true), marker: view.square(C.FLAG, true), label: view.label(mine ? C.CYAN : C.LAV, mine ? 3 : 1), mine };
-  o.station.set(shipPieces);
+  setShipMark(o, ship);
   sceneObjects.ships.set(ship.id, o);
   return o;
+}
+// A ship's mark at the map levels is drawn from its own pieces (plan 22), centred on the pieces'
+// footprint with the nose along +x as on its grid, so an edit shows everywhere the ship is drawn;
+// the page's model stands in only for a ship with no pieces.
+function setShipMark(o, ship) {
+  const pieces = ship.pieces || [], key = pieces.length ? piecesKey(pieces, false) : "model";
+  if (o.markKey === key) return;
+  o.markKey = key;
+  if (!pieces.length) { o.station.set(shipPieces); return; }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const q of pieces) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x + 1); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y + 1); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  o.station.set(pieceModels(pieces, false).map((m) => ({ ...m, x: m.x - cx, y: m.y - cy })));
 }
 function planetObjects(p) {
   let o = sceneObjects.planets.get(p.id);
@@ -1602,6 +1615,9 @@ addEventListener("pointerdown", (e) => {
 });
 
 function setPilot(on) {
+  // Taking the stick leaves the ship level: the editor and the pilot never share the view, so the
+  // grid, the ghosted base and the Edit tool cannot stay up under the cockpit.
+  if (on && focus.kind === "ship") { setEditing(false); focus = focus.from && focus.from.kind !== "ship" ? focus.from : { kind: "system", id: null }; setBelowRow(); }
   pilotOn = on; ui.pilot.classList.toggle("on", on);
   keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null;
   if (on) { selected = true; if (!cockpit) setCockpit(true); } else setCockpit(false);
@@ -1875,6 +1891,9 @@ window.__dbg = (what, arg) => {
   if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
+  if (what === "markKey") return sceneObjects.ships.get(myShipId)?.markKey ?? null;
+  if (what === "myId") return myShipId;
+  if (what === "pilotOn") return pilotOn;
   if (what === "order") { order(arg); return recentGo; }
   if (what === "figureAt") { const me = myShip(); if (!me || !me.figure) return null; const f = surfaceFrame(planet(me.surface)); return view.project(f.ox + cell(me.figure.x) * f.k, f.oy + cell(me.figure.y) * f.k, 0); }
   if (!state) return null;
