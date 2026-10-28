@@ -100,6 +100,8 @@
   #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:.06em; }
   #gate input { font:inherit; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); background:var(--fill); border:1px solid var(--lav); padding:8px 10px; width:220px; outline:none; }
   #gate.hidden { display:none; }
+  #away { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.92); z-index:8; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); cursor:pointer; }
+  #away[hidden] { display:none; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
   @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 46px); } #btnEnter { min-width:160px; height:40px; } }
@@ -175,6 +177,7 @@
     <div class="foot"><button id="dlgClose" type="button">Close</button></div>
   </div>
 </div>
+<div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
 <div id="gate">
   <form id="gateForm">
     <label for="nameInput">NAME:</label>

@@ -55,7 +55,7 @@ const ui = {
   descend: $("btnDescend"), launch: $("btnLaunch"), shipLevel: $("btnShip"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
-  gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"),
+  gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
@@ -100,7 +100,23 @@ const net = connect(worldId, {
     else if (msg.type === "error") toast(msg.text);
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
+  onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
 });
+
+// Idle: with no input for CLIENT_IDLE_MS, or the tab hidden for HIDDEN_MS, the client leaves the
+// world (the server would cut it at its own limit anyway) and shows a rejoin; any input rejoins.
+const CLIENT_IDLE_MS = 8 * 60 * 1000, HIDDEN_MS = 2 * 60 * 1000;
+let lastInput = performance.now(), hiddenSince = null;
+function noteInput() { lastInput = performance.now(); if (net.isAway() && !ui.away.hidden) rejoin(); }
+function rejoin() { ui.away.hidden = true; lastInput = performance.now(); net.rejoin(); }
+for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, noteInput, { passive: true, capture: true });
+document.addEventListener("visibilitychange", () => { hiddenSince = document.hidden ? performance.now() : null; if (!document.hidden) noteInput(); });
+setInterval(() => {
+  if (net.isAway()) return;
+  const now = performance.now();
+  if (now - lastInput > CLIENT_IDLE_MS || (hiddenSince !== null && now - hiddenSince > HIDDEN_MS)) net.leave();
+}, 5000);
+ui.away.addEventListener("click", rejoin);
 
 // New log lines show for 3 s and go; the history stays behind the Log button (plan 15; nothing
 // stays on screen uninvited).
@@ -1753,6 +1769,7 @@ function stickCamera(pad, now) {
 function pollGamepad() {
   const pad = gamepad.poll();
   if (!pad.connected || !state) return;
+  if (pad.active && (pad.turn || pad.thrust || pad.rx || pad.ry)) noteInput();
   stickCamera(pad, performance.now());
   const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust, x: pad.x, y: pad.y } : null;
   const key = stick ? `${stick.turn.toFixed(2)}|${stick.thrust.toFixed(2)}` : "";
@@ -1827,6 +1844,8 @@ window.__dbg = (what, arg) => {
   if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
   if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, drawer: ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
+  if (what === "leave") { net.leave(); return true; }
+  if (what === "socket") return net.socketState();
   if (what === "gamepad") return { connected: gamepad.pad.connected, id: gamepad.pad.id, active: gamepad.pad.active, turn: gamepad.pad.turn, thrust: gamepad.pad.thrust, line: [...ui.catalog.textContent.split("\n")].find((l) => l.includes("CONTROLLER")) || null };
   if (what === "cellAt") { const t = editTarget(); if (!t) return null; const f = t.frame; return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
   if (what === "surfaceZoom") { if (arg) setSurfaceZoom(arg); return surfaceZoom; }
