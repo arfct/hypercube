@@ -163,10 +163,10 @@ export function createView(canvas, labelLayer) {
   }
 
   // A polyline of up to `max` points, solid or dashed: trails, the heading line, the thrust line.
-  function polyline(color, max = 64, dash = false) {
+  function polyline(color, max = 64, dash = false, opacity = 1) {
     const geo = lineGeometry(new Float32Array(max * 3));
     geo.setDrawRange(0, 0);
-    const line = new THREE.Line(geo, dash ? dashedMaterial(color) : lineMaterial(color));
+    const line = new THREE.Line(geo, dash ? dashedMaterial(color) : lineMaterial(color, opacity));
     line.frustumCulled = false;
     scene.add(line);
     return {
