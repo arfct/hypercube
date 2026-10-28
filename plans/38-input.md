@@ -126,6 +126,7 @@ As surface flight, in Bolo's units (plan 16): W accelerates 0.25 units a tick to
 | Drawer | The `apps` button | The `apps` button; Escape closes | Y; B closes |
 | Roof off | Strip, Roof off | O | Start, D-pad, A (a More row, next) |
 | Rotate, tilt, below | Camera control | Q, E, T, B | Right stick; below is a tilt past the ground, one more flick down |
+| Turn a placed piece | none yet (the pick's rotate button turns the next piece) | E clockwise, Q back, with the pointer over the piece; over an empty cell they turn the pick | none yet |
 | Leave | The large button | Enter; Escape leaves edit first | A leaves; B leaves edit first |
 | The cursor | none; the finger is the cursor | none; the pointer is the cursor | A lit cell outline, chartreuse like the hover, on the picked layer; the D-pad moves it a cell, the left stick glides it (one cell per 150 ms past 0.5), it wraps at the grid's edge, and the ghost piece sits in it as it does under the pointer |
 

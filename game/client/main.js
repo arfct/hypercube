@@ -6,7 +6,7 @@
 // out with the lens that frames the level; the cockpit is the same camera at the 40 degree lens
 // following the ship, north up, the one rotation.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, placedDir } from "./picker.js";
+import { createPicker, placedDir, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
@@ -1107,6 +1107,7 @@ function undo() {
   const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
   for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of pending) if (v.id === id) pending.delete(k); }
   for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, color: q.color } });
+  for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: -t.quarters });
   ui.undo.disabled = history.length === 0;
 }
 let drag = null;
@@ -1134,8 +1135,25 @@ function deleteAtPoint(px, py) {
   const q = deleteAt(s, info.hit); if (q) remember({ placed: [], removed: [q] });
   return true;
 }
+// Q and E in the editor turn the placed piece under the pointer in place (a slope or a corner),
+// or, over an empty cell, the pick; the camera turns by the camera control there.
+let lastEditPointer = null;
+function turnUnderPointer(quarters) {
+  const s = editedStructure();
+  if (s && lastEditPointer) {
+    const info = targetInfo(s, s.frame, lastEditPointer.x, lastEditPointer.y, true), q = info.hit && at(s, ...info.hit);
+    if (q && hasSides(q.kind) && s.pieces.includes(q)) {
+      net.send({ type: "turn", structure: s.id, id: q.id, quarters });
+      remember({ placed: [], removed: [], turned: [{ id: q.id, quarters }] });
+      hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
+      return;
+    }
+  }
+  picker.rotate(quarters);
+}
 function editPointerMove(e) {
   const s = editedStructure(); if (!s) return;
+  lastEditPointer = { x: e.clientX, y: e.clientY };
   const f = s.frame;
   hoverInfo = targetInfo(s, f, e.clientX, e.clientY, drag ? drag.del : undefined);
   if (!drag) return;
@@ -1645,7 +1663,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
-  if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
+  if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV" && !ui.edit.hidden) setEditing(!editing);
@@ -1891,6 +1909,10 @@ window.__dbg = (what, arg) => {
   if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
+  if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
+  if (what === "cellScreen") { const me = myShip(); if (!me) return null; const f = shipFrame(me), [x, y, z] = arg; return view.project(f.ox + (x + 0.5) * f.step, f.oy + (y + 0.5) * f.step, (z + 0.5) * f.step); }
+  if (what === "azimuth") return Math.round(view.rig.shown.az);
+  if (what === "hitAt") { const s = editedStructure(); return s ? targetInfo(s, s.frame, arg[0], arg[1], true).hit : null; }
   if (what === "markKey") return sceneObjects.ships.get(myShipId)?.markKey ?? null;
   if (what === "myId") return myShipId;
   if (what === "pilotOn") return pilotOn;

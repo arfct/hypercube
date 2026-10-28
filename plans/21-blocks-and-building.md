@@ -2,6 +2,8 @@
 
 ## Settled
 
+- A placed slope or corner turns in place by quarter turns (E clockwise, Q back, with the pointer over it), free and undoable; in the editor Q and E turn pieces, not the camera.
+
 - Blocks come from the Tea in Space: Block Builder doc; the look is isometric line art (decision 3). Every piece occupies one cube cell; within it, each vertex is full, straight, convex or concave (page section 07). The renderer draws slope, corner and inner corner in all three profiles (decision 11; FIG. 05).
 - Pieces stretch 1 to 3 cells per axis. Hull takes any shape; the six functional ship blocks keep theirs (section 07).
 - Two grids, one subgrid. Bases are large grid, ships and vehicles are small grid (decision 7). Both grids subdivide 3 × 3 × 3: a large cell is 27 small cells, and placement inside a cell snaps to thirds. This settles the ratio decisions.md listed as proposed.
