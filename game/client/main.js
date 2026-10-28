@@ -1668,7 +1668,8 @@ function toggleDamping() {
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "scoop", ArrowDown: "brake" };
+// S is the down arrow (brake), as WASD reads; scoop, held on a surface, is C.
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop" };
 addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
