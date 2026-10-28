@@ -5,7 +5,7 @@ import { routePartykitRequest, Server, type Connection, type ConnectionContext, 
 import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, setMode, sendFigure, found, placePiece, removePiece, weldPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
-type ConnState = { name?: string };
+type ConnState = { name?: string; lastInput?: number };
 type Inbound =
   | { type: "hello"; name: string }
   | { type: "order"; kind: ClientOrder["kind"]; target?: string; field?: number }
@@ -23,6 +23,9 @@ const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;
 const SAVE_MS = 5000;
 const STORAGE_KEY = "world";
+// A connection that sends no input (pings do not count) for IDLE_MS is closed with IDLE_CODE, so a
+// tab left open cannot keep the world ticking; the client shows a rejoin and does not reconnect on its own.
+const IDLE_MS = 10 * 60 * 1000, IDLE_CODE = 4000, IDLE_CHECK_EVERY = 250;
 const NAME_RE = /^[A-Za-z0-9 _-]{1,16}$/;
 
 export class World extends Server<Env> {
@@ -48,6 +51,7 @@ export class World extends Server<Env> {
 
   async onConnect(conn: Connection<ConnState>, _ctx: ConnectionContext) {
     this.ensureTicking();
+    conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     conn.send(JSON.stringify({ type: "sync", state: this.state, log: this.state.log }));
   }
 
@@ -56,10 +60,11 @@ export class World extends Server<Env> {
     let msg: Inbound;
     try { msg = JSON.parse(raw); } catch { return; }
     this.ensureTicking();
+    if (msg.type !== "ping") conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     if (msg.type === "hello") {
       if (!NAME_RE.test(msg.name)) return conn.send(JSON.stringify({ type: "error", text: "NAME: 1 TO 16 LETTERS, DIGITS, SPACE, - OR _" }));
       const name = msg.name.trim().toUpperCase();
-      conn.setState({ name });
+      conn.setState({ name, lastInput: Date.now() });
       const ship = findShip(this.state, name) ?? spawnShip(this.state, name);
       ship.online = true;
       conn.send(JSON.stringify({ type: "you", ship: ship.id, log: this.state.log }));
@@ -121,7 +126,16 @@ export class World extends Server<Env> {
     step(this.state, DT);
     if (++this.tickCount % BROADCAST_EVERY === 0) this.broadcastState();
     const now = Date.now();
+    if (this.tickCount % IDLE_CHECK_EVERY === 0) this.closeIdle(now);
     if (now - this.lastSave > SAVE_MS) void this.save();
+  }
+
+  // Closing the last idle connection ends in onClose, which stops the tick loop and stores the world.
+  closeIdle(now: number) {
+    for (const c of this.getConnections<ConnState>()) {
+      const last = c.state?.lastInput ?? 0;
+      if (now - last > IDLE_MS) { console.log(`[${this.name}] idle: closing ${c.state?.name ?? c.id}`); c.close(IDLE_CODE, "idle"); }
+    }
   }
 
   broadcastState() {

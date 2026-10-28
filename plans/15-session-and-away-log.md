@@ -2,6 +2,8 @@
 
 ## Settled
 
+- A tab left open does not keep the world alive: the server cuts a connection idle for 10 minutes (no input; pings do not count) and the client leaves after 8 minutes idle or 2 minutes hidden, showing a rejoin; the world stops ticking with its last connection and fast-forwards on the next wake.
+
 - Drop in, send a ship, come home, drop out. No turn, no deadline (page sections 01 and 04).
 - The away log on drop-in: who was on, what they built, what scratched the hull; your ship's order and result; what happened in the dark. Written in Landroid's catalog format, uppercase `KEY:` lines, lavender on eigengrau, flicker on load (section 04; [AGENTS.md](../AGENTS.md)).
 - The Namer writes the JOB line and the planet descriptions, so the log writes itself (section 06).
