@@ -13,13 +13,14 @@ import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 
 export const KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"], DIRS = ["N", "E", "S", "W"];
-export const OBJECTS = [["pad", "Landing pad"]];
+// The objects: the pad, and the Extractor, laid on a structure at a planet for EXTRACTOR_COST from the pool (plan 31).
+export const OBJECTS = [["pad", "Landing pad"], ["extractor", "Extractor"]];
 export const COLORS = [[C.LAV, "Lavender"], [C.CYAN, "Cyan"], [C.PEACH, "Peach"], [C.PINK, "Pink"]];
 // Kinds with a flip (a second orientation the rotation cannot reach); none of the height-field pieces has one yet.
 export const FLIPS = [];
 export const LAYERS = 3;
 export const RECENT_MAX = 5;
-const KIND_NAMES = { cube: "Cube", slope: "Slope", corner: "Corner", inner: "Inner corner", pad: "Landing pad" };
+const KIND_NAMES = { cube: "Cube", slope: "Slope", corner: "Corner", inner: "Inner corner", pad: "Landing pad", extractor: "Extractor" };
 const DEFAULT_RECENT = [{ kind: "cube", profile: "straight", dir: "E", color: C.LAV }, { kind: "slope", profile: "straight", dir: "E", color: C.LAV }, { kind: "corner", profile: "straight", dir: "E", color: C.LAV }, { kind: "inner", profile: "straight", dir: "E", color: C.LAV }, { kind: "pad", profile: "straight", dir: "E", color: C.LAV }];
 
 // The picker's low side is relative to the camera: E is the side toward the right of the screen in
@@ -27,12 +28,13 @@ const DEFAULT_RECENT = [{ kind: "cube", profile: "straight", dir: "E", color: C.
 // "toward the camera" lands toward the camera from any azimuth.
 export function rotateDir(d, quarters) { const i = DIRS.indexOf(d); return i < 0 ? d : DIRS[(((i + quarters) % 4) + 4) % 4]; }
 // Corners take two low sides; the chosen compass point names the first and the next clockwise.
-export function pieceDir(kind, d) { return kind === "cube" || kind === "pad" ? "" : kind === "slope" ? d : { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
+export function pieceDir(kind, d) { return !hasSides(kind) ? "" : kind === "slope" ? d : { N: "NE", E: "SE", S: "SW", W: "NW" }[d]; }
 // The dir stored for a pick under the given compass view.
 export function placedDir(kind, d, view) { return pieceDir(kind, rotateDir(d, view)); }
 export const hasSides = (kind) => kind === "slope" || kind === "corner" || kind === "inner";
 
-const piece = (kind, profile, dir, color, view) => ({ kind: kind === "cube" ? "box" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color });
+// An extractor's thumbnail is the cyan box the map draws for one, whatever the picked colour.
+const piece = (kind, profile, dir, color, view) => ({ kind: kind === "cube" || kind === "extractor" ? "box" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: kind === "extractor" ? C.CYAN : color });
 const layerGlyph = (lit) => [0, 1, 2].map((z) => ({ kind: "box", x: 0, y: 0, z: z * 0.55, w: 1, d: 1, h: 0.18, color: z === lit ? C.FLAG : C.DIM, frame: z !== lit }));
 const unitKey = (u) => `${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
 const unitName = (u) => (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
