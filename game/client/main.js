@@ -929,8 +929,8 @@ function bodyRadius(radius, wpp, capPx = Infinity) { return Math.min(Math.max(ce
 // The ship mark in space by level: the real size in the cockpit, a pixel floor as a mark elsewhere.
 function shipScale(wpp) {
   if (cockpit) return SHIP_SCALE;
-  // A larger mark at the galaxy, where the whole sector is a dot.
-  return atGalaxy() ? 9 * wpp : Math.min(0.45, (focus.kind === "system" ? 4 : 6) * wpp);
+  // At the galaxy, where a sector is a dot, the mark is sized in pixels (the hull is six cells long, so about 13 px).
+  return atGalaxy() ? 2.2 * wpp : Math.min(0.45, (focus.kind === "system" ? 4 : 6) * wpp);
 }
 
 function rememberTrail(ship, cx, cy) {
