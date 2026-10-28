@@ -2,7 +2,7 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, setMode, sendFigure, found, placePiece, removePiece, weldPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, setMode, sendFigure, found, placePiece, removePiece, weldPiece, turnPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
 type ConnState = { name?: string; lastInput?: number };
@@ -17,6 +17,7 @@ type Inbound =
   | { type: "place"; structure: string; piece: ClientPiece }
   | { type: "remove"; structure: string; id: string; delay?: number }
   | { type: "weld"; structure: string; id: string }
+  | { type: "turn"; structure: string; id: string; quarters: number }
   | { type: "ping" };
 
 const TICK_MS = DT * 1000;
@@ -97,6 +98,9 @@ export class World extends Server<Env> {
       refuse(removePiece(this.state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0));
     } else if (msg.type === "weld") {
       refuse(weldPiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
+    } else if (msg.type === "turn") {
+      refuse(turnPiece(this.state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1));
+      this.broadcastState();
     }
   }
 
