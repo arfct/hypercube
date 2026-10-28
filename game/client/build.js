@@ -9,7 +9,7 @@ import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, FLAT_FOV } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
 const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10;
@@ -69,7 +69,7 @@ const ghost = view.station(); let ghostKey = "";
 
 function pose() {
   const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
-  return { centre: { x: N / 2, y: N / 2, z: 1.2 }, az: dragView ? dragView.az : compassAzimuth(pick.view), el: dragView ? dragView.el : pick.el, halfH: Math.max(9.5, halfW / aspect), ortho: true };
+  return { centre: { x: N / 2, y: N / 2, z: 1.2 }, az: dragView ? dragView.az : compassAzimuth(pick.view), el: dragView ? dragView.el : pick.el, halfH: Math.max(9.5, halfW / aspect), fov: FLAT_FOV };
 }
 function setCamera({ animate = true } = {}) { view.rig.set(pose(), { animate, ms: TURN_MS }); }
 

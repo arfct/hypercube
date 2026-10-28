@@ -1,12 +1,12 @@
 // Thumbnails for the piece picker: one piece (or a small stack of pieces) rendered with the same
 // geometry and materials as the world (pieces.js, the page's look) by an offscreen renderer under
-// the compass camera, on an eigengrau tile, to a data URL. About fifteen tiles are redrawn when a
+// the compass camera at the flat lens (camera.js), on an eigengrau tile, to a data URL. About fifteen tiles are redrawn when a
 // pick changes; each is one render of a few hundred triangles.
 import * as THREE from "three";
 import { C, SHADES } from "./palette.js";
 import { mergePieces } from "./pieces.js";
 import { facesGeometry } from "./bodies.js";
-import { createRig, COMPASS_ELEVATION } from "./camera.js";
+import { createRig, COMPASS_ELEVATION, FLAT_FOV } from "./camera.js";
 
 export const THUMB_PX = 44;
 const DASH_PX = 3, GAP_PX = 2;
@@ -49,7 +49,7 @@ export function renderThumb(pieces, { centre = { x: 0.5, y: 0.5, z: 0.45 }, half
   const wpp = (2 * halfH) / THUMB_PX;
   t.frames.dashSize = DASH_PX * wpp; t.frames.gapSize = GAP_PX * wpp;
   if (m.frames.length) line(m.frames, m.frameColors, t.frames, true);
-  t.rig.set({ centre, az, el: COMPASS_ELEVATION, halfH, ortho: true }, { animate: false });
+  t.rig.set({ centre, az, el: COMPASS_ELEVATION, halfH, fov: FLAT_FOV }, { animate: false });
   const camera = t.rig.update(performance.now());
   t.renderer.render(t.scene, camera);
   const url = t.renderer.domElement.toDataURL("image/png");
