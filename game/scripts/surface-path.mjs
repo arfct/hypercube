@@ -74,7 +74,7 @@ await A.until("on the surface after Enter", async () => (await A.dbg("ship"))?.s
 await sleep(300); const mid = await A.dbg("cam");
 await sleep(700); const camAfter = await A.dbg("cam");
 console.log("cam before", JSON.stringify(camBefore), "mid", JSON.stringify(mid), "after", JSON.stringify(camAfter));
-check("surface focus, camera orthographic with the same azimuth", (await A.dbg("focus")).kind === "surface" && camAfter.ortho && camAfter.az === camBefore.az);
+check("surface focus, camera at the map lens with the same azimuth", (await A.dbg("focus")).kind === "surface" && camAfter.fov < 1 && camAfter.az === camBefore.az);
 await A.shot("2-surface");
 check("B sees A on the surface", /ALPHA:p1/.test(await B.dbg("ships")));
 check(`the large button reads LAUNCH on the surface with nothing near (${await A.dbg("enterLabel")})`, (await A.dbg("enterLabel")) === "LAUNCH");

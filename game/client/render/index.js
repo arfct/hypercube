@@ -182,7 +182,7 @@ export function createView(canvas, labelLayer) {
   }
 
   function lattice(opts) { const l = makeLattice(opts); grids.add(l); scene.add(l); return { line: l, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } }; }
-  // The sky (starfield.js): its own scene and camera, drawn under the world each frame.
+  // The sky (starfield.js): its own scene, drawn under the world each frame through the world camera's pose.
   function starfield(seed) { sky = makeStarfield(seed); return sky; }
   function subcell() {
     const l = makeSubcell(); grids.add(l); scene.add(l);
@@ -260,13 +260,13 @@ export function createView(canvas, labelLayer) {
   function render(now, subject) {
     if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
     const camera = rig.update(now);
-    worldPerPixel = camera.isOrthographicCamera ? (2 * camera.top) / height : (2 * rig.distance() * Math.tan((camera.fov / 2) * Math.PI / 180)) / height;
+    worldPerPixel = (2 * rig.shown.halfH) / height;
     for (const m of dashed) { m.dashSize = DASH_PX * worldPerPixel; m.gapSize = GAP_PX * worldPerPixel; }
     _subject.set(subject.x, -subject.y, subject.z || 0);
     updateGrids(grids, camera, renderer, _subject);
     const t0 = performance.now();
     renderer.clear();
-    if (sky) sky.render(renderer, rig, width, height);
+    if (sky) sky.render(renderer, rig, camera, width, height);
     camera.layers.set(0); renderer.render(scene, camera);
     renderer.clearDepth();
     camera.layers.set(ORBITER_LAYER); renderer.render(scene, camera);
@@ -279,11 +279,16 @@ export function createView(canvas, labelLayer) {
   return {
     renderer, scene, rig, station, body, circle, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
     get width() { return width; }, get height() { return height; },
+    // World units per CSS pixel at the frame centre's depth; under a perspective lens a point nearer
+    // the camera gets fewer, so anything sized in pixels at a point uses worldPerPixelAt there.
     get worldPerPixel() { return worldPerPixel; },
+    worldPerPixelAt: (x, y, z) => rig.worldPerPixelAt(x, y, z || 0, height),
     get skyFov() { return sky ? sky.fov : null; },
     get sky() { return sky ? { ...sky.pose, mlim: sky.mlim } : null; },
     project: (x, y, z) => rig.project(x, y, z, width, height),
-    pickPlane: (px, py, level) => rig.pickPlane(px, py, width, height, level),
+    // CSS pixel to the point on the plane z = level (the ground by default): the ray through the pixel meets the plane.
+    unproject: (px, py, level) => rig.unproject(px, py, width, height, level),
+    pickPlane: (px, py, level) => rig.unproject(px, py, width, height, level),
     rayAt: (px, py) => rig.rayAt(px, py, width, height),
   };
 }

@@ -1,9 +1,10 @@
 // The map client: draws the server's state with the Three.js renderer in render/, sends orders,
 // stick input and edits. Static things (orbits, the ship model, the bench station) are built
 // once; a frame moves objects, steps the camera and renders. The view is one scene under one
-// orthographic camera framed at a focus on the zoom path of plan 20 as plan 16 extends it:
-// system, planet, surface, with the structure view as a branch; the cockpit is the perspective
-// camera that follows the ship, north up, the one rotation.
+// perspective camera framed at a focus on the zoom path of plan 20 as plan 16 extends it:
+// system, planet, surface, with the structure view as a branch, standing SKY_DOLLY system radii
+// out with the lens that frames the level; the cockpit is the same camera at the 40 degree lens
+// following the ship, north up, the one rotation.
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
@@ -11,7 +12,7 @@ import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { connect } from "./net.js";
 import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
 
@@ -339,13 +340,17 @@ function skyOpacity() {
   const surfH = levelHalfH("surface", sid, 1), planetH = levelHalfH("planet", sid), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - surfH) / (planetH - surfH)));
   return t * t * (3 - 2 * t);
 }
+// A level's pose (plan 39's rule for the world camera): SKY_DOLLY system radii out on the view
+// axis, the lens following the level's half-height, so the system level sees about 18 degrees
+// and every closer level a fraction of one.
 function levelPose() {
   const c = focusCentre();
-  return { centre: { x: c.x + pan.x, y: c.y + pan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : orthoElevation(), halfH: focusHalfH(), ortho: true };
+  return { centre: { x: c.x + pan.x, y: c.y + pan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH: focusHalfH(), dist: SKY_DOLLY * extent() };
 }
+// The cockpit: the same camera at the 40 degree lens, following the ship; the sky keeps its pinned camera there (starfield.js).
 function pilotPose(me) {
   const w = shipWorld(me), k = w.k || 1;
-  return { centre: { x: w.x + pilotPan.x, y: w.y + pilotPan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: PILOT_ELEVATION, halfH: PILOT_HALF_HEIGHT * k * pilotZoom, ortho: false };
+  return { centre: { x: w.x + pilotPan.x, y: w.y + pilotPan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: PILOT_ELEVATION, halfH: PILOT_HALF_HEIGHT * k * pilotZoom, fov: VIEW_FOV, pinned: true };
 }
 function following() { return cockpit && myShip(); }
 function setFocus(next, { animate = true } = {}) {
@@ -432,7 +437,7 @@ function nearestOnScreen(px, py) {
 // The projection per level (plan 20, the projection table): the planet level is overhead, system,
 // surface and structure are three-quarter; the camera control's tilt overrides at any level.
 function levelElevation() { return focus.kind === "planet" ? OVERHEAD_ELEVATION : COMPASS_ELEVATION; }
-function orthoElevation() { return elev ?? levelElevation(); }
+function levelElevationShown() { return elev ?? levelElevation(); }
 // The elevations the camera may stop at here: below only in a building mode.
 function elevationStops() { return ELEVATIONS.filter((e) => e >= 0 || buildingMode()); }
 // A quarter turn: the camera orbits the focus about the vertical axis over TURN_MS (plan 20, model point 1).
@@ -451,13 +456,13 @@ function setElevation(e) {
 // except in a building mode, where it goes on to the view from below.
 function tiltStep(dir) {
   if (following()) return;
-  const stops = elevationStops(), cur = orthoElevation();
+  const stops = elevationStops(), cur = levelElevationShown();
   const next = dir > 0 ? stops.find((e) => e > cur + 1e-6) : [...stops].reverse().find((e) => e < cur - 1e-6);
   if (next === undefined) return;
   setElevation(next);
 }
 // T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { if (following()) return; setElevation(orthoElevation() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
+function toggleTilt() { if (following()) return; setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() { ui.below.hidden = !buildingMode(); ui.below.classList.toggle("on", elev === BELOW_ELEVATION); }
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
@@ -485,8 +490,8 @@ const camctl = createCameraControl(ui.cam, {
 function setCockpit(on) {
   cockpit = on;
   const me = myShip(); if (!state) return;
-  if (on && me) { pilotPan = { x: 0, y: 0 }; if (editing) setEditing(false); view.rig.set(pilotPose(me)); }
-  else view.rig.set(levelPose());
+  if (on && me) { pilotPan = { x: 0, y: 0 }; if (editing) setEditing(false); view.rig.set(pilotPose(me), { ms: MORPH_MS }); }
+  else view.rig.set(levelPose(), { ms: MORPH_MS });
 }
 
 // ---- descent, liftoff, structures (plan 16) ----
@@ -532,11 +537,12 @@ function draw(now) {
   drawnAt = sim;
   if (following()) view.rig.follow(pilotPose(me).centre, undefined, PILOT_HALF_HEIGHT * (shipWorld(me).k || 1) * pilotZoom);
   else view.rig.follow(levelPose().centre);
-  const wpp = view.worldPerPixel, minPx = (px) => px * wpp, shown = view.rig.shown;
-  // The sky camera (plan 39) sits SKY_DOLLY system radii out; the extent is the system's radius.
+  // Pixel sizes are taken at the point's own depth: under the lens a near thing gets fewer world units a pixel than a far one.
+  const wpp = view.worldPerPixel, wppAt = (x, y, z = 0) => view.worldPerPixelAt(x, y, z), minPx = (px, x, y, z = 0) => px * wppAt(x, y, z), shown = view.rig.shown;
+  // The sky's pinned camera (plan 39) sits SKY_DOLLY system radii out, as the world camera does; the extent is the system's radius.
   stars.frame(systemHalfH(), extent()); stars.fade(skyOpacity());
-  const caps = screenCaps(sector, wpp, shown.el);
-  drawn.star = bodyRadius(sector.star.radius, wpp, caps.star);
+  const caps = screenCaps(sector, shown.az, shown.el);
+  drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
   star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
   const targetId = me && me.order && me.order.target;
   // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
@@ -549,7 +555,7 @@ function draw(now) {
   // One label per kind on the map (plan 20): the selected structure and your own ship.
   const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
   for (const p of sector.planets) {
-    const o = planetObjects(p), { pos } = planetAt(p, sim), R = bodyRadius(p.radius, wpp, caps.planets.get(p.id)), cx = cell(pos.x), cy = cell(pos.y), side = R * 1.15;
+    const o = planetObjects(p), { pos } = planetAt(p, sim), cx = cell(pos.x), cy = cell(pos.y), R = bodyRadius(p.radius, wppAt(cx, cy, 0), caps.planets.get(p.id)), side = R * 1.15;
     drawn.planets.set(p.id, R);
     const asSurface = onSurface && onSurface.id === p.id;
     o.body.group.visible = !asSurface && hiddenBody !== p.id;
@@ -557,22 +563,22 @@ function draw(now) {
     if (asSurface) drawSurface(onSurface, p);
     if (p.extractor && !o.extractor) { o.extractor = view.station(); o.extractor.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.CYAN }]); o.flag = view.flag(); view.overlay(o.extractor, true); view.overlay(o.flag, true); }
     if (o.extractor) {
-      const s = Math.max(minPx(10), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
+      const s = Math.max(minPx(10, cx, cy), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
       o.extractor.group.visible = !asSurface; o.flag.group.visible = !asSurface;
-      o.extractor.group.position.set(ox, oy, 0); o.extractor.group.scale.setScalar(s); o.flag.place(ox, oy, s, minPx(18));
+      o.extractor.group.position.set(ox, oy, 0); o.extractor.group.scale.setScalar(s); o.flag.place(ox, oy, s, minPx(18, ox, oy));
     }
-    o.marker.show(p.id === targetId && !asSurface); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6));
+    o.marker.show(p.id === targetId && !asSurface); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled); if (p.id === labelled) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
   planetRing.show(!!hiddenBody);
   if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
-  hideLabelsOverBodies(sector, wpp);
+  hideLabelsOverBodies(sector, wppAt);
   for (const o of sceneObjects.ore.values()) o.seen = false;
   for (const ore of state.ore) {
     const at = orePos(state, ore, sim); if (!at) continue;
-    const o = oreObjects(ore.id), s = Math.max(minPx(6), 0.035);
+    const o = oreObjects(ore.id), ox = cell(at.pos.x), oy = cell(at.pos.y), s = Math.max(minPx(6, ox, oy), 0.035);
     o.group.visible = !(onSurface && ore.planet === onSurface.id);
-    o.group.position.set(cell(at.pos.x), cell(at.pos.y), 0); o.group.scale.setScalar(s);
+    o.group.position.set(ox, oy, 0); o.group.scale.setScalar(s);
   }
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
   // Structures: the hub and every founded one, at their anchors; a space structure keeps a pixel floor as a mark.
@@ -583,12 +589,12 @@ function draw(now) {
     const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet;
     o.station.group.visible = s.plane === "space" || !!onShownSurface;
     let step = f.step;
-    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX), minPx(Math.max(caps.hub, HUB_MIN_PX))) / 4 : minPx(10) / 4; step = Math.max(f.step, floor); }
-    if (s.id === "hub") drawn.hub = step * 4;
     const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
+    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), minPx(Math.max(caps.hub, HUB_MIN_PX), cx, cy)) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
+    if (s.id === "hub") drawn.hub = step * 4;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
-    if (s.id === "hub") hubFlag.place(cx, cy, step * LAYERS, minPx(18));
-    o.label.show(o.station.group.visible && s.id === labelledStructure); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22) : 0), s.name.toUpperCase());
+    if (s.id === "hub") hubFlag.place(cx, cy, step * LAYERS, minPx(18, cx, cy));
+    o.label.show(o.station.group.visible && s.id === labelledStructure); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22, cx, cy) : 0), s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
   const target = editTarget();
@@ -608,7 +614,7 @@ function draw(now) {
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.heading, o.thrust, o.trail, o.marker]) view.overlay(h, orbiter); }
     for (const h of [o.station, o.heading, o.thrust, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
     o.label.show(visible && ship.id === myShipId); if (!visible) { o.marker.show(false); continue; }
-    const s = ship.surface ? w.k / 3 : shipScale(wpp);
+    const s = ship.surface ? w.k / 3 : shipScale(wppAt(cx, cy));
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
     // On a surface the trail is off: it is kept in world cells and the planet moves under it.
@@ -730,10 +736,12 @@ function drawShots(f) {
 // by sin of the elevation, the tightest direction), is shared out, each planet taking GAP_SHARE
 // of the smallest gap it touches, the star STAR_SHARE of the innermost orbit and the hub cube
 // HUB_SHARE of its clearance from the outermost. When the cap bites, the floor drops to BODY_MIN_PX.
+// The pixel scale is taken at the far edge of the system, where the lens makes a cell smallest.
 const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6, HUB_FLOOR_PX = 22, HUB_MIN_PX = 12;
 const GAP_SHARE = 0.4, STAR_SHARE = 0.5, HUB_SHARE = 0.55, MIN_FORESHORTENING = 0.2;
 const drawn = { star: 0, hub: 0, planets: new Map() };
-function screenCaps(sector, wpp, elevationDeg) {
+function screenCaps(sector, azimuthDeg, elevationDeg) {
+  const E = extent(), a = (azimuthDeg * Math.PI) / 180, wpp = view.worldPerPixelAt(-E * Math.cos(a), -E * Math.sin(a), 0);
   const pxPerCell = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING) / wpp;
   const orbits = sector.planets.map((p) => cell(p.orbit));
   const hubDist = Math.hypot(cell(sector.hub.x), cell(sector.hub.y));
@@ -744,9 +752,9 @@ function screenCaps(sector, wpp, elevationDeg) {
 // A planet's label hides when its box would sit on another body (the star or a planet), so a
 // label is only ever read against its own body.
 const LABEL_LIFT_PX = 6;
-function hideLabelsOverBodies(sector, wpp) {
-  const discs = [{ id: null, q: view.project(0, 0, drawn.star), r: drawn.star / wpp }];
-  for (const p of sector.planets) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) discs.push({ id: p.id, q: view.project(o.body.group.position.x, o.body.group.position.y, o.body.group.position.z), r: drawn.planets.get(p.id) / wpp }); }
+function hideLabelsOverBodies(sector, wppAt) {
+  const discs = [{ id: null, q: view.project(0, 0, drawn.star), r: drawn.star / wppAt(0, 0, drawn.star) }];
+  for (const p of sector.planets) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) { const g = o.body.group.position; discs.push({ id: p.id, q: view.project(g.x, g.y, g.z), r: drawn.planets.get(p.id) / wppAt(g.x, g.y, g.z) }); } }
   for (const p of sector.planets) {
     const l = sceneObjects.planets.get(p.id)?.label; if (!l || !l.on) continue;
     const w = l.el.offsetWidth, h = l.el.offsetHeight, x0 = l.px - w / 2, y1 = l.py - LABEL_LIFT_PX, y0 = y1 - h;
@@ -988,7 +996,7 @@ function buildBench() {
 function viewName() {
   if (pilotOn) return "PILOT";
   if (cockpit) return "COCKPIT";
-  const e = orthoElevation(), dir = "NESW"[compass] + (e === BELOW_ELEVATION ? " BELOW" : elev === null ? "" : e === TILT_ELEVATION ? " TILT" : e === OVERHEAD_ELEVATION ? " TOP" : "");
+  const e = levelElevationShown(), dir = "NESW"[compass] + (e === BELOW_ELEVATION ? " BELOW" : elev === null ? "" : e === TILT_ELEVATION ? " TILT" : e === OVERHEAD_ELEVATION ? " TOP" : "");
   if (focus.kind === "structure") { const s = structure(focus.id); return `STRUCTURE ${s ? s.name : focus.id} ${dir}${editing ? " EDIT" : ""}`; }
   if (focus.kind === "ship") { const me = myShip(); return `SHIP ${me ? me.name : ""} ${dir}${editing ? " EDIT" : ""}`; }
   if (focus.kind === "planet" || focus.kind === "surface") return `${focus.kind.toUpperCase()} ${planet(focus.id).name} ${dir}`;
@@ -1140,19 +1148,19 @@ function nearestBody(me) {
 
 function pick3(px, py) {
   if (!state) return null;
-  const now = state.t, hits = [], wpp = view.worldPerPixel, sid = shownSurface();
-  const screen = (x, y, z) => view.project(x, y, z);
+  const now = state.t, hits = [], sid = shownSurface();
+  const screen = (x, y, z) => view.project(x, y, z), wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
   for (const ship of state.ships) { if (ship.surface && ship.surface !== sid) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { if (sid === o.planet) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
-  for (const p of state.sector.planets) { if (sid === p.id) continue; const { pos } = planetAt(p, now), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wpp), q = screen(cell(pos.x), cell(pos.y), R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wpp) * 0.8) }); }
+  for (const p of state.sector.planets) { if (sid === p.id) continue; const { pos } = planetAt(p, now), cx = cell(pos.x), cy = cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
   if (sid) {
     const p = planet(sid), f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
-    f.layout.fields.forEach((fd, i) => { if (left && left[i] <= 0) return; const q = screen(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wpp) }); });
+    f.layout.fields.forEach((fd, i) => { if (left && left[i] <= 0) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
   }
   for (const s of state.structures) {
     if (s.plane === "surface" && s.planet !== sid) continue;
     const f = structureFrame(s), cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step, size = s.id === "hub" ? drawn.hub : N * f.step;
-    const q = screen(cx, cy, size * 0.3); hits.push({ kind: s.id === "hub" ? "hub" : "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wpp) * 0.6) });
+    const q = screen(cx, cy, size * 0.3); hits.push({ kind: s.id === "hub" ? "hub" : "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wppAt(cx, cy, size * 0.3)) * 0.6) });
   }
   const inRange = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
   return inRange[0] || null;
@@ -1240,7 +1248,7 @@ function navigateTo(hit) {
 // a pan by the midpoint and a pinch that steps the zoom path, or zooms the cockpit continuously.
 const pointers = new Map();
 let gesture = null;
-function groundPoint(px, py) { return view.pickPlane(px, py, 0); }
+function groundPoint(px, py) { return view.unproject(px, py, 0); }
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
@@ -1280,7 +1288,7 @@ canvas.addEventListener("pointermove", (e) => {
     if (Math.hypot(mid.x - gesture.mid.x, mid.y - gesture.mid.y) > TAP_SLOP_PX || Math.abs(dist - gesture.base) > TAP_SLOP_PX) gesture.moved = true;
     if (editing && !gesture.moved) return;
     panBy(gesture.mid, mid); gesture.mid = mid;
-    if (following()) { if (!view.rig.morphing) pilotZoom = Math.min(4, Math.max(0.4, pilotZoom * (gesture.base / Math.max(dist, 1)))); gesture.base = dist; return; }
+    if (following()) { if (!view.rig.animating) pilotZoom = Math.min(4, Math.max(0.4, pilotZoom * (gesture.base / Math.max(dist, 1)))); gesture.base = dist; return; }
     if (dist / gesture.base > PINCH_STEP) { if (zoomIn(mid.x, mid.y)) gesture.base = dist; }
     else if (gesture.base / dist > PINCH_STEP) { if (zoomOut()) gesture.base = dist; }
   }
@@ -1319,7 +1327,7 @@ function endBoost() { boost = null; sendStick(); }
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (!state) return;
-  if (following()) { if (!view.rig.morphing) pilotZoom = Math.min(4, Math.max(0.4, pilotZoom * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); return; }
+  if (following()) { if (!view.rig.animating) pilotZoom = Math.min(4, Math.max(0.4, pilotZoom * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); return; }
   wheelAcc += e.deltaY;
   if (wheelAcc <= -WHEEL_NOTCH) { wheelAcc = 0; zoomIn(e.clientX, e.clientY); }
   else if (wheelAcc >= WHEEL_NOTCH) { wheelAcc = 0; zoomOut(); }
@@ -1578,9 +1586,9 @@ requestAnimationFrame(draw);
 window.__dbg = (what, arg) => {
   if (what === "rotate") { rotate(arg); return compass; }
   if (what === "tilt") { setElevation(arg ? TILT_ELEVATION : COMPASS_ELEVATION); return elev; }
-  if (what === "tiltStep") { tiltStep(arg); return orthoElevation(); }
+  if (what === "tiltStep") { tiltStep(arg); return levelElevationShown(); }
   if (what === "below") { setBelow(!!arg); return elev === BELOW_ELEVATION; }
-  if (what === "elev") return { elev, shown: orthoElevation(), stops: elevationStops(), building: buildingMode() };
+  if (what === "elev") return { elev, shown: levelElevationShown(), stops: elevationStops(), building: buildingMode() };
   if (what === "level") { if (arg) goToLevel(arg); return viewLevel(); }
   if (what === "shots") return shots.map((sh) => ({ id: sh.id, p: (performance.now() - sh.depart) / (sh.arrive - sh.depart) }));
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
@@ -1623,8 +1631,8 @@ window.__dbg = (what, arg) => {
   if (what === "surfaceZoom") { if (arg) setSurfaceZoom(arg); return surfaceZoom; }
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
-  if (what === "morphing") return view.rig.morphing;
-  if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { ortho: !!c.isOrthographicCamera, fov: c.fov, dist: view.rig.distance(), morphing: view.rig.morphing, animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
+  if (what === "morphing") return view.rig.animating;
+  if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y], pinned: s.pinned }; }
   if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
@@ -1638,7 +1646,7 @@ window.__dbg = (what, arg) => {
   if (what === "menuRows") { const [, panel] = MENUS[arg] || MENUS.more; return [...panel.querySelectorAll(".row")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.dataset.level || b.querySelector(".t").textContent, on: b.classList.contains("on"), text: b.querySelector(".t").textContent })); }
   if (what === "select") { selected = !!arg; return selected; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
-  if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / wpp, hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => [id, R / wpp]) }; }
+  if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
