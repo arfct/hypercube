@@ -12,17 +12,17 @@ export function gridMaterial(color, opacity, cull) {
     transparent: true, depthWrite: false,
     uniforms: {
       uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity },
-      uCameraPos: { value: new THREE.Vector3() }, uViewDir: { value: new THREE.Vector3(0, 0, -1) }, uOrtho: { value: 0 },
+      uCameraPos: { value: new THREE.Vector3() }, uViewDir: { value: new THREE.Vector3(0, 0, -1) },
       uCenter: { value: new THREE.Vector3() }, uRadius: { value: 1 },
       uResolution: { value: new THREE.Vector2(1, 1) }, uLightCenter: { value: new THREE.Vector2() },
     },
     vertexShader: `varying vec3 vN; varying vec3 vW;
 void main() { vN = normalize(mat3(modelMatrix) * normal); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform vec3 uCameraPos; uniform vec3 uViewDir; uniform float uOrtho;
+    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform vec3 uCameraPos; uniform vec3 uViewDir;
 uniform vec3 uCenter; uniform float uRadius; uniform vec2 uResolution; uniform vec2 uLightCenter;
 varying vec3 vN; varying vec3 vW;
 void main() {
-  vec3 dir = uOrtho > 0.5 ? uViewDir : normalize(vW - uCameraPos);
+  vec3 dir = normalize(vW - uCameraPos);
   float facing = ${cull ? `smoothstep(0.0, ${FACING_CULL.toFixed(2)}, dot(vN, dir))` : "1.0"};
   vec2 ndc = (gl_FragCoord.xy / uResolution) * 2.0 - 1.0;
   float light = 1.0 - smoothstep(${LIGHT_INNER.toFixed(2)}, ${LIGHT_OUTER.toFixed(2)}, length(ndc - uLightCenter));
@@ -78,11 +78,10 @@ const _camPos = new THREE.Vector3(), _viewDir = new THREE.Vector3(), _light = ne
 export function updateGrids(grids, camera, renderer, subject) {
   camera.getWorldPosition(_camPos); camera.getWorldDirection(_viewDir); renderer.getDrawingBufferSize(_size);
   _light.copy(subject).project(camera);
-  const ortho = camera.isOrthographicCamera ? 1 : 0;
   for (const g of grids) for (const m of g.isGroup ? g.children.map((c) => c.material) : [g.material]) {
     const u = m.uniforms;
     u.uCameraPos.value.copy(_camPos); u.uViewDir.value.copy(_viewDir); u.uResolution.value.copy(_size);
-    u.uLightCenter.value.set(_light.x, _light.y); u.uOrtho.value = ortho;
+    u.uLightCenter.value.set(_light.x, _light.y);
     u.uCenter.value.copy(g.userData.center || subject); u.uRadius.value = g.userData.radius || 1;
   }
 }
