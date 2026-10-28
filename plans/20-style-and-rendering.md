@@ -33,7 +33,7 @@ Two rules here differ from the page: section 07's Bodies card has planets as cub
    | Planet orbit (the planet level) | perspective, elevation 90, north up |
    | Orbit base (structure view in a planet's space, and the hub) | perspective, elevation 30 |
    | Solar system (the system level) | perspective, elevation 30 |
-   | Galaxy (the sector map, when it exists) | perspective, elevation 90, north up |
+   | Galaxy ([41-galaxy.md](41-galaxy.md)) | perspective, elevation 90, north up |
    | Ship level | perspective, elevation 30 |
    | Surface flight when not piloting (the autopilot on the surface) | perspective, elevation 30 |
 
