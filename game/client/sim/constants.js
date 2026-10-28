@@ -36,6 +36,9 @@ export const ARRIVE_SPEED = 600;
 export const CELL_UNITS = 256;
 export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
+// A ship's own grid (plan 22): SHIP_CELLS a side at the small scale, half a structure's cell, three layers.
+// Six cells, so the page's FIG. 03 hull (six long, three wide) is the default.
+export const SHIP_CELLS = 6;
 export const SPACE_CELL_UNITS = 210;
 export const STRUCTURE_NEAR_CELLS = 12;
 // The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a
@@ -73,6 +76,8 @@ export const HAND_SCOOP_PERIOD = 2;
 export const HUB_POOL_START = 20;
 export const CARGO_CAP = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
+// What an extractor costs from the ship's cargo plus the docked base's pool (plan 31, proposed).
+export const EXTRACTOR_COST = 6;
 export const ORE_DRIFT = 8;
 export const ORE_SPAWN_GAP = 250;
 export const ORE_LOSE_RANGE = 5000;

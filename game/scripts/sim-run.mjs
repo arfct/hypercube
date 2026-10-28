@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, EXTRACTOR_COST } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -140,9 +140,17 @@ check(`a structure stops the flying ship (x=${(ship.x / CELL_UNITS).toFixed(2)} 
 ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
+// The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
+check(`the ship carries its default hull (${ship.pieces.length} pieces)`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded));
+check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", 0, 0), z: 1 }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
+check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
+check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "pad", dir: "" }) === "NOT ON A SHIP");
+{ const c = ship.cargo; check("the ship piece welded from the cargo", weldPiece(state, ship, ship.id, "sh1") === null && ship.cargo === c - 1 && ship.pieces.find((q) => q.id === "sh1").welded); }
+check("the ship piece ground back", removePiece(state, ship, ship.id, "sh1") === null && !ship.pieces.some((q) => q.id === "sh1"));
 
 giveOrder(state, ship, { kind: "build", target: planet.id });
-runUntil("build extractor", () => ship.order === null && planet.extractor !== null, 60);
+{ const c = ship.cargo; runUntil("build extractor", () => ship.order === null && planet.extractor !== null, 60); check(`the extractor cost ${EXTRACTOR_COST} from the cargo`, ship.cargo === c - EXTRACTOR_COST); }
+check("a second build order refused", giveOrder(state, ship, { kind: "build", target: planet.id }) === "EXTRACTOR ALREADY THERE");
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
 ship.cargo = 0;
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
