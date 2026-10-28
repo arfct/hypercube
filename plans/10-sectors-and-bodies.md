@@ -17,12 +17,13 @@
 - Orbits are circles at the radius `Universe.kt` gives, run at its speed, drawn as faded lines (decision 15; plan 20).
 - Richness and Habitability, 0 to 15 each, from exo*planets (page section 05).
 - The discovered-sector map is the union of everyone's flights, one per base (page section 03).
+- Sectors connect by the galaxy of [41-galaxy.md](41-galaxy.md), built: a disc of sectors from the world seed, lanes by the relative neighbourhood graph, a warp as a zoom in on a neighbour, a sector generated from the world seed with its index on the first arrival (its planet ids carry the sector, `s<index>p1`).
 
 ![Fig. P1. A planet stands on a corner; its ring and its moon's orbit are squares](img/planet.svg)
 
 ## Open
 
-1. How sectors connect. The page says "multiple sectors by jump" (section 08, v1) and the map in FIG. 02 draws sectors as a graph. What a jump costs, where jump points sit, and whether the graph is generated from the world seed or grown as ships explore are undefined.
+1. Settled by plan 41 (built). The page says "multiple sectors by jump" (section 08, v1) and the map in FIG. 02 draws sectors as a graph. What a jump costs, where jump points sit, and whether the graph is generated from the world seed or grown as ships explore are undefined.
 2. What a planet's top face holds before anyone lands: "a ruin, a signal, a nest" (section 05). How often, and what each does.
 3. Asteroids and wrecks give ore (section 05, Resource 01). Whether asteroids are bodies in `Universe.kt`'s sense (orbiting, generated) or loose objects.
 4. Whether exo*planets reads the same seeds (page question 08).

@@ -10,14 +10,15 @@ This plan covers the layout, the lanes, the view, the warp, what the server stor
 - A sector exists once the first ship enters it; the server stores seeds and changes, never terrain (plan 10). The galaxy adds nothing stored for an unvisited sector but its position and its lanes, both derived from the world seed.
 - A warp needs T6 thrusters and is ordered from the galaxy map or the Go menu, costs fuel by the lane, and is taken from the sector's edge (plans 10, 12, 36).
 - Every player in a world shares one galaxy; the explored part is the union of everyone's flights (plan 10).
+- Built (`game/sim/galaxy.ts`, `game/client/main.js`, the README's galaxy section): 50 sectors for v1 as a world setting (`GALAXY_SECTORS`), 200 the default once the far side has content; the relative neighbourhood graph for lanes; 10 s of sim time a lane unit, not interruptible; the galaxy reachable from the start as a map to plan by; regions as annuli at 1, 0.6 and 0.3 of the disc's radius. The world state holds `galaxy {count, home, visited}` and `sectors` by index, each ship its `sectorIndex` and `warp {from, to, t0, t1}`; `order warp <index>` is refused without a lane; the autopilot flies to the edge nearest the lane, the lane runs, the ship arrives at the new sector's edge nearest the lane, the sector generated on first arrival, the log reads `WARP: <from> -> <to>`; the fast-forward handles a warp in closed form. The home sector keeps the world seed; the others take the world seed with their index, and planet ids carry the sector (`s<index>p1`). The view is the table below with these departures: the home sector is marked by a dashed chartreuse square rather than a flag, which is edge-on from overhead; no lane is dashed and the button never reads NEEDS T6 or FUEL, since neither thruster tiers nor fuel are in the sim and every ship warps for nothing; the frame widens past 2.5 lane units where the current sector's longest lane needs it so every neighbour is in view; the pinch and the wheel zoom the galaxy continuously between 1.5 units and the whole disc since there is no level above; one clock runs every sector (plan 13's per-sector clocks are not built); the hub stays in the home sector and Haul and Return are refused elsewhere. A leaf sector with one lane occurs: the relative neighbourhood graph of a random disc gives one to four lanes a sector, not two to five. `scripts/check-galaxy.mjs` and `scripts/galaxy-path.mjs` are the exit tests' drivers.
 
 ## Layout
 
 The galaxy is a plane of sectors in a disc, generated from the world seed:
 
-- **Positions.** Sectors are points from a blue-noise sample of the disc (Poisson disc, minimum spacing one lane unit), so no two are on top of each other and the field reads as a star map, denser toward the centre by a radial density falloff. The count is fixed per world: 200 proposed, enough that a crew at R5 has seen a tenth of it.
+- **Positions.** Sectors are points from a blue-noise sample of the disc (Poisson disc, minimum spacing one lane unit), so no two are on top of each other and the field reads as a star map, denser toward the centre by a radial density falloff. The count is fixed per world: 50 for v1 as a world setting, 200 once the far side has content, enough that a crew at R5 has seen a tenth of it.
 - **Home.** The world's home sector is the one nearest the disc's edge in a seeded direction, so every crew starts at the rim and the galaxy's interior is the far side the tech tree needs. Regions (plan 36) are the annuli inward: the rim ring, the middle, the core.
-- **Lanes.** Sectors are joined by the relative neighbourhood graph of the positions (two sectors are joined if no third is closer to both than they are to each other), which gives each sector two to five lanes, no crossings, and a connected graph with long detours round gaps, so a route is a choice. A lane's length in lane units is its fuel cost at T6.
+- **Lanes.** Sectors are joined by the relative neighbourhood graph of the positions (two sectors are joined if no third is closer to both than they are to each other), which gives each sector one to five lanes, no crossings, and a connected graph with long detours round gaps, so a route is a choice. A lane's length in lane units is its warp time (10 s a unit) and, once fuel exists, its fuel cost at T6.
 - **Names and classes.** Each sector's seed is the world seed hashed with its index; its star class comes from that seed (plan 10), so the map can show a sector's class before anyone has entered it: the colour of the dot is the class colour, which is what a crew reads to decide where to go for a planet type (plan 36's access section).
 
 ## The view
@@ -36,8 +37,8 @@ Telemetry at the galaxy level: SECTOR (the current), CLASS, LANES (count), the s
 ## Warp
 
 - Zooming in on a sector that is not the current one (a tap on it, then Zoom in or the large button) orders the warp if the ship can take the lane; the view stays at the galaxy level with the ship's mark moving along the lane for the warp's duration, then zooms into the new sector as the system level. Zooming in on the current sector is the ordinary step down.
-- A warp takes the ship to the sector's edge first (an ordinary move at the system layer, autopilot), then along the lane at a fixed duration per lane unit (10 s proposed, sim time, so the fast-forward rule of plan 15 applies to a warp like any move), arriving at the edge of the new sector nearest the lane.
-- Fuel: the lane's length in units, from the ship's fuel (plan 13); a ship short of fuel cannot order it.
+- A warp takes the ship to the sector's edge first (an ordinary move at the system layer, autopilot), then along the lane at a fixed duration per lane unit (10 s of sim time, not interruptible, so the fast-forward rule of plan 15 applies to a warp like any move), arriving at the edge of the new sector nearest the lane.
+- Fuel: the lane's length in units, from the ship's fuel (plan 13); a ship short of fuel cannot order it. Until fuel is in the sim a warp costs nothing.
 - Cargo and pieces travel with the ship; the away log reports the warp as `WARP: <from> -> <to>`.
 
 ## Server and state
@@ -48,19 +49,17 @@ Telemetry at the galaxy level: SECTOR (the current), CLASS, LANES (count), the s
 
 ## Open
 
-1. The count and the disc: 200 sectors in a disc, or fewer in a smaller disc for v1 (50) with the count a world setting.
-2. Whether lanes are the relative neighbourhood graph (two to five lanes, as proposed) or the Gabriel graph (denser) or a Delaunay subset.
-3. The warp's time per lane unit and whether a warp can be interrupted.
-4. Whether the galaxy level is reachable before the crew has T6 (as a map to plan by, proposed) or only once a warp is possible.
-5. Regions' boundaries: annuli by radius (proposed) or clusters by a second seed.
+1. When the count goes from 50 to 200: a stored world keeps its count, so the change is per world.
+2. Whether a leaf sector (one lane) should be joined to a second neighbour, or is a feature (a dead end worth a detour).
+3. Per-sector clocks (plan 13) against the one clock built: a sector nobody pilots in still runs at wall clock.
+4. What a crew's base in another sector means for Haul and Return, which the hub in the home sector refuses there.
 
 ## Proposed
 
-1. 50 for v1 as a world setting, 200 the default once the far side has content.
-2. The relative neighbourhood graph.
-3. 10 s a lane unit, not interruptible.
-4. Reachable from the start, read-only until T6: a crew plans before it can go.
-5. Annuli: rim, middle, core, at radii 1, 0.6 and 0.3 of the disc.
+1. Per world, by a setting at creation; never a migration.
+2. A feature; the map shows it.
+3. One clock until the cost of a sector ticking idle is measured.
+4. A base with pads in a sector is a haul target there (plan 23); the hub's rule stays for the home sector.
 
 ## Depends on
 
@@ -73,5 +72,5 @@ Telemetry at the galaxy level: SECTOR (the current), CLASS, LANES (count), the s
 
 - Zoom out of the system level reaches the galaxy, with the current sector ringed, its neighbours' lanes at full and their classes shown as colours; Zoom in on the current sector returns to the system level star for star.
 - The galaxy of a seed is the same on two clients and on the server (positions, lanes, classes), checked by `scripts/check-galaxy.mjs` on three seeds.
-- A ship with T6 and fuel warps to a neighbour: the mark runs the lane in the stated time, the new sector is generated on arrival, the second tab sees the ship there, and the away log has the line.
-- A ship without T6 sees the lanes dashed and the large button reading NEEDS T6.
+- A ship with T6 and fuel warps to a neighbour: the mark runs the lane in the stated time, the new sector is generated on arrival, the second tab sees the ship there, and the away log has the line (`scripts/galaxy-path.mjs`; the second tab is not driven yet).
+- A ship without T6 sees the lanes dashed and the large button reading NEEDS T6 (waits on plan 12's tiers in the sim).

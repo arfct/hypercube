@@ -88,3 +88,12 @@ export const AUTOPILOT_RESPONSE = 0.6;
 export const AUTOPILOT_BRAKE_FRACTION = 0.55;
 export const LOG_CAP = 60;
 export const FAST_FORWARD_TICK_LIMIT = 120;
+// The galaxy (plan 41): sectors on a disc from the world seed, a lane unit the minimum spacing.
+// A warp runs WARP_SECONDS_PER_UNIT of sim time a lane unit and begins once the ship is within
+// WARP_EDGE_RADIUS of the sector's edge point nearest the lane; the edge is SECTOR_EDGE_HUB_RADII
+// times the hub's distance from the star. Regions are annuli at these fractions of the disc's radius.
+export const GALAXY_SECTORS = 50;
+export const WARP_SECONDS_PER_UNIT = 10;
+export const WARP_EDGE_RADIUS = 2500;
+export const SECTOR_EDGE_HUB_RADII = 1.04;
+export const GALAXY_REGIONS = [0.6, 0.3];

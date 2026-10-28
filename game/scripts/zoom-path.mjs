@@ -47,7 +47,7 @@ check("no on-screen stick buttons", (await run(`document.getElementById('stick')
 check("View, Go and More buttons in the bar", JSON.stringify(await dbg("strip")).includes("btnView") && JSON.stringify(await dbg("strip")).includes("btnGo") && JSON.stringify(await dbg("strip")).includes("btnMore"));
 await run(`document.getElementById('btnView').click()`); await sleep(200);
 const viewRows = await dbg("menuRows", "view");
-check(`View menu lists the five levels with System marked (${viewRows.map((r) => r.id + (r.on ? "*" : "")).join(", ")})`, viewRows.length === 5 && viewRows.find((r) => r.id === "system")?.on);
+check(`View menu lists the six levels, Galaxy first, with System marked (${viewRows.map((r) => r.id + (r.on ? "*" : "")).join(", ")})`, viewRows.length === 6 && viewRows[0].id === "galaxy" && viewRows.find((r) => r.id === "system")?.on);
 await shot("1b-view-menu");
 await run(`document.querySelector('#viewMenu [data-level="planet"]').click()`); await sleep(900);
 check(`View menu's Planet frames a planet (${JSON.stringify(await dbg("focus"))})`, (await dbg("focus")).kind === "planet");
@@ -58,6 +58,12 @@ check("- steps back to the system", (await dbg("focus")).kind === "system");
 await kb("Equal", "="); await sleep(900);
 check(`+ steps in to a planet or the hub (${JSON.stringify(await dbg("focus"))})`, (await dbg("focus")).kind !== "system");
 await kb("Minus", "-"); await sleep(900);
+// The galaxy (plan 41): - from the system reaches it, overhead; + on the current sector returns to the system.
+await kb("Minus", "-"); await sleep(900);
+check(`- from the system reaches the galaxy (${JSON.stringify(await dbg("focus"))}, el ${(await dbg("cam")).el})`, (await dbg("focus")).kind === "galaxy" && Math.round((await dbg("cam")).el) === 90);
+await shot("1d-galaxy");
+await kb("Equal", "="); await sleep(900);
+check(`+ at the galaxy on the current sector returns to the system (${JSON.stringify(await dbg("focus"))})`, (await dbg("focus")).kind === "system");
 
 // The camera control: a tap on a wedge turns or tilts; a swipe turns and tilts with the finger and snaps.
 const cc = await dbg("camctl");
@@ -183,7 +189,7 @@ await dbg("order", { kind: "planet", id: "p1" }); await sleep(300);
 const recent = await dbg("recent");
 console.log("recent", JSON.stringify(recent.go));
 await run(`document.getElementById('btnGo').click()`); await sleep(200);
-const goRows = await dbg("menuRows", "go");
+const goRows = (await dbg("menuRows", "go")).filter((r) => !r.text.startsWith("Warp to"));
 console.log("go rows", JSON.stringify(goRows.map((r) => r.text)));
 check("Go menu opens with Home base first", goRows.length >= 1 && goRows[0].text === "Home base");
 await shot("13-go-menu");

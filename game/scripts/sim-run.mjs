@@ -4,6 +4,7 @@ import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spa
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
+state.sector = state.sectors[state.galaxy.home]; // the home sector, as the client views it
 const ship = spawnShip(state, "ALPHA");
 const planet = state.sector.planets[0];
 console.log(`sector ${state.sector.name} star ${state.sector.star.cls} r=${state.sector.star.radius | 0} planets=${state.sector.planets.length}`);
