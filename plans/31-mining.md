@@ -45,6 +45,7 @@ Carried forward from plan 30, still open:
 3. Yes, and yes. A drone lost on a haul leaves a wreck with its cargo, logged.
 4. 20×, to be tuned in the S2 world.
 5. Fixed names, per-world amounts. Names are what players talk about across worlds.
+6. An Extractor costs 6 ore, paid at placement from the ship's cargo plus the docked base's pool (the pool rule pieces use, plan 21), whether it is laid from the drawer on a structure's cell at the planet or built by the Build extractor order; a shortfall refuses it naming the gap. One per planet; grinding the piece takes it down. The game has it; the number waits on play.
 
 ## Depends on
 

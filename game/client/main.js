@@ -269,10 +269,12 @@ function structureObjects(s) {
   let o = sceneObjects.structures.get(s.id);
   if (!o) { o = { station: view.station(), label: view.label(C.LAV, 1), key: "" }; sceneObjects.structures.set(s.id, o); }
   const lifted = roofOff && focus.kind === "structure" && focus.id === s.id;
-  const key = piecesKey(s.pieces, lifted);
+  // At the ship level the structure the ship is docked at is drawn as dashed frames, so its block does not wall off the small grid.
+  const me = myShip(), ghosted = focus.kind === "ship" && !!me && dockedStructure(state, me) === s;
+  const key = piecesKey(s.pieces, lifted) + (ghosted ? "|ghost" : "");
   if (key !== o.key) {
     o.key = key;
-    o.station.set(pieceModels(s.pieces, lifted));
+    o.station.set(pieceModels(s.pieces, lifted).map((m) => (ghosted ? { ...m, frame: true, color: m.frame ? m.color : C.DIM } : m)));
     // Space structures are orbiters: drawn in front of the planet whose space they are in.
     view.overlay(o.station, s.plane === "space");
   }
@@ -586,7 +588,7 @@ function draw(now) {
     const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
     if (s.id === "hub") hubFlag.place(cx, cy, step * LAYERS, minPx(18));
-    o.label.show(o.station.group.visible && s.id === labelledStructure); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
+    o.label.show(o.station.group.visible && s.id === labelledStructure); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22) : 0), s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
   const target = editTarget();
