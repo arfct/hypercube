@@ -96,7 +96,7 @@ await pad(); await sleep(300);
 
 // 5. B releases the stick; A is the large button; a touch hands the input back to touch.
 await press(1); await sleep(600);
-check(`B hands the ship back (pilot ${(await dbg("ship")).pilot}, cockpit off)`, !(await dbg("ship")).pilot && (await dbg("cam")).ortho);
+check(`B hands the ship back (pilot ${(await dbg("ship")).pilot}, cockpit off)`, !(await dbg("ship")).pilot && !(await dbg("cam")).pinned);
 await press(9); await sleep(200);
 check("Start opens the More menu", await run(`!document.getElementById('menu').hidden`));
 await press(1); await sleep(200);
