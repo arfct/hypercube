@@ -29,7 +29,7 @@
 <body>
 <canvas id="scene"></canvas>
 <pre id="hud" class="console"></pre>
-<pre id="keys" class="console">W / S  PITCH  (TIP TOWARD / AWAY)
+<pre id="keys" class="console">W / S  PITCH  (TIP AWAY / TOWARD)
 A / D  YAW    (TURN LEFT / RIGHT)
 Q / E  ROLL   (TILT LEFT / RIGHT)
 `      RESET
@@ -145,7 +145,7 @@ function axes() {
   if (frame === "world") return { yaw: up, pitch: new THREE.Vector3(1, 0, 0), roll: new THREE.Vector3(0, 1, 0) };
   const a = THREE.MathUtils.degToRad(view.az);
   const right = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);         // the camera's right on the ground
-  const pitch = snapHorizontal(right);                                   // W tips the top toward the camera
+  const pitch = snapHorizontal(right);                                   // W tips the top away from the camera
   const roll = new THREE.Vector3().crossVectors(up, pitch).negate();     // the camera's forward, snapped, perpendicular to pitch
   return { yaw: up, pitch, roll };
 }
@@ -156,8 +156,8 @@ const history = [];
 const keyFor = { pitch: ["W", "S"], yaw: ["D", "A"], roll: ["E", "Q"] };
 function turn(axisName, sign, source = "") {
   const axis = axes()[axisName];
-  // Yaw D is clockwise seen from above; pitch W tips the top toward the camera; roll E tilts right as seen.
-  const angle = axisName === "yaw" ? -sign * QUARTER : sign * QUARTER;
+  // Yaw D is clockwise seen from above; pitch W tips the top away from the camera, forward like a flight stick; roll E tilts the top to the right as seen.
+  const angle = -sign * QUARTER;
   const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
   history.push(target.clone());
   const from = piece.quaternion.clone();

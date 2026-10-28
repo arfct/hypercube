@@ -32,8 +32,8 @@ Rendering: the piece's model is built as now and the group is rotated by the ori
 | Action | Keys | Frame |
 |---|---|---|
 | Yaw (turn about the vertical) | A back, D on | the world's up |
-| Pitch (tip toward or away from the camera) | W toward, S away | the camera's right, snapped to the nearest grid axis |
-| Roll (tilt left or right as seen) | Q left, E right | the camera's forward, snapped to the nearest horizontal grid axis |
+| Pitch (tip away from or toward the camera) | W away (forward, as a flight stick), S toward | the camera's right, snapped to the nearest grid axis |
+| Roll (tilt left or right as seen) | Q left, E right (the top moves to the screen's right) | the camera's forward, snapped to the nearest horizontal grid axis |
 | Reset the pick's orientation | Backquote | |
 | Old yaw key | R, kept as an alias of D | |
 
@@ -87,7 +87,7 @@ With the edit cursor of plan 38: hold LB and use the right stick, horizontal for
 ## Exit test
 
 - A slope turned with W from the pick lands standing on its side and is drawn and stored with the orientation the table names; the second tab sees the same.
-- At azimuth 45 and at 135, W tips the ghost toward the camera both times, and the stored orientations differ by the yaw between the views.
+- At azimuth 45 and at 135, W tips the ghost away from the camera both times, and the stored orientations differ by the yaw between the views.
 - A placed slope under the pointer cycles through all four yaws with D and back with A, and through pitch and roll the same way, the camera never moving.
 - On a phone, a horizontal swipe on the tile turns the pick a quarter per 32 px, a vertical one pitches, an arc rolls, and a diagonal swipe turns about one axis only.
 - A world stored before this change loads with every piece drawn as before.
