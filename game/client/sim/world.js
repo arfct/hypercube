@@ -9,7 +9,7 @@ const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 const BRAKE_ACCEL = K.MAIN_ENGINE_ACCEL * K.AUTOPILOT_BRAKE_FRACTION;
 export const PIECE_COLORS = ["#B7B7FF", "#6FE3E0", "#FFC79A", "#FFB7D5"];
-const PIECE_KINDS = ["cube", "slope", "corner", "inner", "pad"], PROFILES = ["straight", "convex", "concave"];
+const PIECE_KINDS = ["cube", "slope", "corner", "inner", "pad", "extractor"], FLAT_KINDS = ["pad", "extractor"], PROFILES = ["straight", "convex", "concave"];
 const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
@@ -30,6 +30,36 @@ function makeHub(sector) {
             }
     pieces.push(...hubPads());
     return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, pool: K.HUB_POOL_START, foundedAt: 0, lastPad: {} };
+}
+// The default hull (plan 22, proposal 5): the page's FIG. 03 ship as pieces on the ship's grid, nose
+// along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
+// foundation), the cockpit and gun cyan on the roof, a convex nose.
+export function defaultHull(shipId) {
+    const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
+    const cells = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
+    const pieces = [];
+    const at = (x, y, z, kind, dir, profile, color) => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "" });
+    for (const [i, j] of cells)
+        for (const z of [0, 1, 2]) {
+            if (i === 1 && (j === 0 || j === 2))
+                at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L);
+            else
+                at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L);
+        }
+    for (const z of [0, 1, 2])
+        if (z === 1)
+            at(5, 1, z, "cube", "", "straight", L);
+        else
+            at(5, 1, z, "slope", "E", "convex", L);
+    return pieces;
+}
+// The structure a ship is docked at, whose pool joins its cargo for ship edits (plan 21): the pad's, or the hub when landed there.
+export function dockedStructure(state, ship) {
+    if (ship.pad)
+        return structureById(state, ship.pad.structure) ?? null;
+    if (ship.landed === "hub")
+        return hubStructure(state);
+    return null;
 }
 // The hub's two landing pads, either side of its block.
 function hubPads() { return K.HUB_PADS.map(([x, y]) => ({ id: `hub-pad-${x}-${y}`, x, y, z: 0, kind: "pad", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "" })); }
@@ -130,8 +160,9 @@ export function spawnShip(state, name) {
     const hub = state.sector.hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t,
+        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, pieces: [],
     };
+    ship.pieces = defaultHull(ship.id);
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
     settleOnPad(state, ship, [hubStructure(state)]);
@@ -144,6 +175,8 @@ export function giveOrder(state, ship, o) {
         return "NO SUCH BODY";
     if (o.kind === "build" && planet.extractor)
         return "EXTRACTOR ALREADY THERE";
+    if (o.kind === "build" && poolOf(ship, dockedStructure(state, ship)) < K.EXTRACTOR_COST)
+        return shortfall(ship, dockedStructure(state, ship));
     if (o.kind === "scoop" && ship.cargo >= K.CARGO_CAP)
         return "CARGO FULL";
     const field = o.kind === "scoop" && Number.isInteger(o.field) && o.field >= 0 ? o.field : null;
@@ -350,40 +383,69 @@ export function found(state, ship) {
     return null;
 }
 function editable(state, ship, id) {
+    if (id === ship.id)
+        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: dockedStructure(state, ship) };
     const s = structureById(state, id);
     if (!s)
         return "NO SUCH STRUCTURE";
     if (!nearStructure(state, ship, s))
         return "NOT NEAR THAT STRUCTURE";
-    return s;
+    return { pieces: s.pieces, cells: K.STRUCTURE_CELLS, ship: null, structure: s };
 }
-export function validPiece(p) {
+// Take n ore from the ship's cargo, then the structure's pool; null when they do not hold it together.
+export function poolOf(ship, s) { return ship.cargo + (s ? s.pool : 0); }
+export function shortfall(ship, s, n = K.EXTRACTOR_COST) { return `NEED ${n} ORE, HAVE ${poolOf(ship, s)}`; }
+export function spend(ship, s, n) {
+    if (poolOf(ship, s) < n)
+        return false;
+    const fromCargo = Math.min(n, ship.cargo);
+    takeFromHold(ship, fromCargo);
+    if (s)
+        s.pool -= n - fromCargo;
+    return true;
+}
+export function validPiece(p, cells = K.STRUCTURE_CELLS) {
     if (typeof p !== "object" || p === null || !ID_RE.test(String(p.id)))
         return "BAD PIECE";
     const int = (v, hi) => Number.isInteger(v) && v >= 0 && v < hi;
-    if (!int(p.x, K.STRUCTURE_CELLS) || !int(p.y, K.STRUCTURE_CELLS) || !int(p.z, K.STRUCTURE_LAYERS))
+    if (!int(p.x, cells) || !int(p.y, cells) || !int(p.z, K.STRUCTURE_LAYERS))
         return "OFF THE GRID";
     if (!PIECE_KINDS.includes(p.kind) || !PROFILES.includes(p.profile) || !PIECE_COLORS.includes(p.color))
         return "BAD PIECE";
-    const dirs = p.kind === "cube" || p.kind === "pad" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
+    const dirs = p.kind === "cube" || FLAT_KINDS.includes(p.kind) ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
     if (!dirs.includes(p.dir))
         return "BAD PIECE";
-    if (p.kind === "pad" && p.z !== 0)
+    if (FLAT_KINDS.includes(p.kind) && p.z !== 0)
         return "A PAD SITS ON THE FOUNDATION";
     return null;
 }
 export function placePiece(state, ship, id, piece) {
-    const s = editable(state, ship, id);
-    if (typeof s === "string")
-        return s;
-    const bad = validPiece(piece);
+    const t = editable(state, ship, id);
+    if (typeof t === "string")
+        return t;
+    const bad = validPiece(piece, t.cells);
     if (bad)
         return bad;
-    if (s.pieces.some((q) => q.id === piece.id))
+    if (t.ship && FLAT_KINDS.includes(piece.kind))
+        return "NOT ON A SHIP";
+    if (t.pieces.some((q) => q.id === piece.id))
         return "DUPLICATE ID";
-    if (s.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z))
+    if (t.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z))
         return "CELL TAKEN";
-    s.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded: false, by: ship.name });
+    let welded = false;
+    if (piece.kind === "extractor") {
+        const p = planetById(state, t.structure.planet);
+        if (!p)
+            return "NO PLANET HERE";
+        if (p.extractor)
+            return "EXTRACTOR ALREADY THERE";
+        if (!spend(ship, t.structure, K.EXTRACTOR_COST))
+            return shortfall(ship, t.structure);
+        p.extractor = { by: ship.name, builtAt: state.t, acc: 0, at: { structure: t.structure.id, piece: piece.id } };
+        welded = true;
+        log(state, `${ship.name} built an extractor at ${p.name}`);
+    }
+    t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded, by: ship.name });
     return null;
 }
 // Removing is a shot from the figure (plan 21): the client says when it lands, at most
@@ -391,10 +453,10 @@ export function placePiece(state, ship, id, piece) {
 // Removing a frame takes it back; grinding a welded piece returns its Metal to the ship's cargo,
 // or to the structure's pool when the cargo is full.
 export function removePiece(state, ship, id, pieceId, delay = 0) {
-    const s = editable(state, ship, id);
-    if (typeof s === "string")
-        return s;
-    const piece = s.pieces.find((q) => q.id === pieceId);
+    const t = editable(state, ship, id);
+    if (typeof t === "string")
+        return t;
+    const piece = t.pieces.find((q) => q.id === pieceId);
     if (!piece)
         return null;
     const wait = Number.isFinite(delay) ? clamp(delay, 0, K.SHOT_MAX_DELAY) : 0;
@@ -403,41 +465,47 @@ export function removePiece(state, ship, id, pieceId, delay = 0) {
         piece.removeBy = ship.name;
         return null;
     }
-    takePiece(state, s, piece, ship);
+    takePiece(state, t.pieces, t.structure, piece, ship);
     return null;
 }
-function takePiece(state, s, piece, by) {
-    s.pieces.splice(s.pieces.indexOf(piece), 1);
+function takePiece(state, pieces, s, piece, by) {
+    pieces.splice(pieces.indexOf(piece), 1);
     if (piece.welded) {
         if (by && by.cargo < K.CARGO_CAP)
             addToHold(by, "Scrap");
-        else
+        else if (s)
             s.pool++;
     }
-    for (const sh of state.ships)
-        if (sh.pad && sh.pad.structure === s.id && sh.pad.piece === piece.id)
-            leavePad(sh);
+    if (s)
+        for (const sh of state.ships)
+            if (sh.pad && sh.pad.structure === s.id && sh.pad.piece === piece.id)
+                leavePad(sh);
+    // An extractor ground away stops being the planet's.
+    if (piece.kind === "extractor" && s) {
+        const p = planetById(state, s.planet);
+        if (p && p.extractor && p.extractor.at && p.extractor.at.piece === piece.id)
+            p.extractor = null;
+    }
 }
 // Shots that have landed take their pieces.
 function landShots(state) {
     for (const s of state.structures)
         for (const piece of s.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
-            takePiece(state, s, piece, findShip(state, piece.removeBy ?? ""));
+            takePiece(state, s.pieces, s, piece, findShip(state, piece.removeBy ?? ""));
+    for (const sh of state.ships)
+        for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
+            takePiece(state, sh.pieces, dockedStructure(state, sh), piece, findShip(state, piece.removeBy ?? ""));
 }
 // The weld commits a figure's trip: one ore from the ship's cargo, else one from the structure's
-// pool. A frame already welded (by another figure) costs nothing and refuses nothing.
+// pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
 export function weldPiece(state, ship, id, pieceId) {
-    const s = editable(state, ship, id);
-    if (typeof s === "string")
-        return s;
-    const piece = s.pieces.find((q) => q.id === pieceId);
+    const t = editable(state, ship, id);
+    if (typeof t === "string")
+        return t;
+    const piece = t.pieces.find((q) => q.id === pieceId);
     if (!piece || piece.welded)
         return null;
-    if (ship.cargo > 0)
-        takeFromHold(ship);
-    else if (s.pool > 0)
-        s.pool--;
-    else
+    if (!spend(ship, t.structure, 1))
         return "NO METAL";
     piece.welded = true;
     return null;
@@ -501,6 +569,8 @@ export function upgradeState(state) {
             s.holding = s.landed;
             s.landed = null;
         }
+        if (!Array.isArray(s.pieces) || !s.pieces.length)
+            s.pieces = defaultHull(s.id);
     }
     for (const s of state.structures) {
         if (typeof s.lastPad !== "object" || s.lastPad === null)
@@ -711,6 +781,10 @@ function autopilot(state, ship, order, dt) {
             if (!there)
                 hold(state, ship, planet);
             if (order.kind === "build") {
+                if (planet.extractor)
+                    return finish(`${ship.name} found an extractor at ${planet.name}`);
+                if (!spend(ship, dockedStructure(state, ship), K.EXTRACTOR_COST))
+                    return finish(`${ship.name} ${shortfall(ship, dockedStructure(state, ship)).toLowerCase()} for an extractor at ${planet.name}`);
                 planet.extractor = { by: ship.name, builtAt: state.t, acc: 0 };
                 return finish(`${ship.name} built an extractor at ${planet.name}`);
             }
@@ -1122,7 +1196,7 @@ function completeOrder(state, ship, order, elapsed, t1) {
         const a = Math.atan2(ship.y - pos.y, ship.x - pos.x);
         settle({ x: pos.x + Math.cos(a) * planet.radius * K.HOLD_RADII, y: pos.y + Math.sin(a) * planet.radius * K.HOLD_RADII }, null, planet.id, vel);
         planet.explored = true;
-        if (order.kind === "build" && !planet.extractor) {
+        if (order.kind === "build" && !planet.extractor && spend(ship, dockedStructure(state, ship), K.EXTRACTOR_COST)) {
             planet.extractor = { by: ship.name, builtAt: state.t + eta, acc: 0 };
             const lines = [...lifted, `${ship.name} built an extractor at ${planet.name}`];
             lines.push(...spillOre(state, Math.max(0, elapsed - eta), true));

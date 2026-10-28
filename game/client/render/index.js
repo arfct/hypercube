@@ -195,7 +195,7 @@ export function createView(canvas, labelLayer) {
     const el = document.createElement("div");
     el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
     const h = {
-      el, priority, px: 0, py: 0, w: 0, h: 0, on: false,
+      el, priority, px: 0, py: 0, w: 0, h: 0, on: false, shown: false, blocked: false, clearSince: undefined,
       place(x, y, z, text) {
         const [px, py, depth] = rig.project(x, y, z, width, height);
         h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
@@ -210,15 +210,31 @@ export function createView(canvas, labelLayer) {
     labels.add(h);
     return h;
   }
-  // Two labels collide when their boxes (anchored bottom-centre) would meet with LABEL_GAP_PX between them.
-  const LABEL_GAP_PX = 6;
+  // Two labels collide when their boxes (anchored bottom-centre) would meet with LABEL_GAP_PX
+  // between them. The check has hysteresis so nothing toggles frame to frame: a label that is
+  // shown stays shown until a higher one overlaps it by more than its own height; one that was
+  // hidden comes back only after LABEL_CLEAR_MS of clear space.
+  const LABEL_GAP_PX = 6, LABEL_CLEAR_MS = 500;
   function settleLabels() {
-    const kept = [];
+    const kept = [], now = performance.now();
     for (const h of [...labels].sort((a, b) => b.priority - a.priority)) {
       let visible = h.on;
       if (visible) { h.w = h.el.offsetWidth || h.w || 0; h.h = h.el.offsetHeight || h.h || 0; }
-      if (visible) for (const k of kept) if (Math.abs(k.px - h.px) < (k.w + h.w) / 2 + LABEL_GAP_PX && Math.abs(k.py - h.py) < Math.max(k.h, h.h) + LABEL_GAP_PX) { visible = false; break; }
+      if (visible) {
+        const was = h.shown;
+        let clear = true, deep = false;
+        for (const k of kept) {
+          const dx = Math.abs(k.px - h.px) - (k.w + h.w) / 2, dy = Math.abs(k.py - h.py) - Math.max(k.h, h.h);
+          if (dx < LABEL_GAP_PX && dy < LABEL_GAP_PX) clear = false;
+          if (dx < -h.h && dy < -h.h) deep = true;
+        }
+        if (clear) { if (h.clearSince === undefined) h.clearSince = now; } else h.clearSince = undefined;
+        // Only a label that a collision hid waits for its clear space; one that was off (unselected, off screen) returns at once.
+        visible = was ? !deep : clear && (!h.blocked || now - h.clearSince >= LABEL_CLEAR_MS);
+        h.blocked = !visible;
+      } else { h.clearSince = undefined; h.blocked = false; }
       if (visible) kept.push(h);
+      h.shown = visible;
       h.el.style.display = visible ? "" : "none";
     }
   }

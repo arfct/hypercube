@@ -43,7 +43,8 @@ export type Planet = {
   id: string; name: string; radius: number; mass: number; orbit: number; period: number; speed: number; phase: number;
   richness: number; type: string; atmo: string; fauna: string; flora: string; ring: boolean; shape: string; spin: number;
   explored: boolean;
-  extractor: { by: string; builtAt: number; acc: number } | null;
+  // at: the structure cell the extractor was laid on as an object (plan 31); absent for one built by the order.
+  extractor: { by: string; builtAt: number; acc: number; at?: { structure: string; piece: string } } | null;
 };
 export type Hub = { x: number; y: number };
 export type Sector = { seed: string; name: string; star: Star; planets: Planet[]; hub: Hub };
