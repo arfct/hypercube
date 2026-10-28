@@ -30,7 +30,7 @@
 <canvas id="scene"></canvas>
 <pre id="hud" class="console"></pre>
 <pre id="keys" class="console">W / S  PITCH  (TIP AWAY / TOWARD)
-A / D  YAW    (TURN LEFT / RIGHT)
+A / D  YAW    (FRONT LEFT / RIGHT)
 Q / E  ROLL   (TILT LEFT / RIGHT)
 `      RESET
 ← / →  TURN THE VIEW
@@ -156,8 +156,8 @@ const history = [];
 const keyFor = { pitch: ["W", "S"], yaw: ["D", "A"], roll: ["E", "Q"] };
 function turn(axisName, sign, source = "") {
   const axis = axes()[axisName];
-  // Yaw D is clockwise seen from above; pitch W tips the top away from the camera, forward like a flight stick; roll E tilts the top to the right as seen.
-  const angle = -sign * QUARTER;
+  // Yaw D turns the piece's front to the screen's right (counter-clockwise seen from above); pitch W tips the top away from the camera, forward like a flight stick; roll E tilts the top to the right as seen.
+  const angle = (axisName === "yaw" ? sign : -sign) * QUARTER;
   const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
   history.push(target.clone());
   const from = piece.quaternion.clone();
