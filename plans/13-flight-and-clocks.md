@@ -4,6 +4,8 @@ Amended 2026-10-26: a navigation target set by one tap, the full-speed-and-brake
 
 ## Settled
 
+- A planet's space is shown, not only computed: a ring at 2.5 radii appears faint when your ship is within twice that of the nearest planet and lights chartreuse while it holds there.
+
 - Landroid's physics flies every ship; authoritative on the server, predicted on clients. Gravity wells are the terrain (page section 06).
 - Command by default, pilot by choice: at the map a ship takes an order and the Autopilot flies it; zoomed in, the owner takes the stick. Same physics, different controller (decision 2).
 - Orders are go, scoop, haul, build, return (page section 02). An order can outlast a session (section 04, step 4).

@@ -214,7 +214,7 @@ function shownSurface() {
 const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, sub = null, star = null, hubFlag = null, shipPieces = null, stars = null, surface = null;
-let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null;
+let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null;
 
 function buildSector() {
   buildSectorStatic();
@@ -225,6 +225,8 @@ function buildSector() {
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
   layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
   planetRing = view.circle(C.LAV, 0.4);
+  // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
+  zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
   buildGalaxy();
   if (bench.n) buildBench();
 }
@@ -751,6 +753,14 @@ function draw(now) {
     }
     o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
+  }
+  // The zone shows within ZONE_NEAR of the planet's space, dimly, and lights while holding there.
+  {
+    const me2 = myShip(), at = me2 && !me2.surface && !me2.warp && inShownSector(me2) && !galaxyOn ? (me2.holding ? planet(me2.holding) : nearestPlanetTo(me2)) : null;
+    const zp = at ? planetAt(at, sim).pos : null, R = at ? spaceRadius(at) : 0, w = me2 ? shipWorld(me2) : null;
+    const near = !!at && (me2.holding === at.id || Math.hypot(w.x - cell(zp.x), w.y - cell(zp.y)) <= cell(R) * ZONE_NEAR);
+    zoneDim.show(near && !me2.holding); zoneLit.show(near && !!me2.holding);
+    if (near) (me2.holding ? zoneLit : zoneDim).place(cell(zp.x), cell(zp.y), 0, cell(R));
   }
   planetRing.show(!!hiddenBody && !systemOff);
   if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
@@ -1359,6 +1369,12 @@ function selectedStructure(me, onSurface) {
   }
   return viewedIndex === state.galaxy.home ? structure("hub") : null;
 }
+const ZONE_NEAR = 2;
+function nearestPlanetTo(me) {
+  let best = null, bd = Infinity;
+  for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); const d = Math.hypot(pos.x - me.x, pos.y - me.y) / spaceRadius(p); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
 function nearestBody(me) {
   let best = null;
   for (const p of state.sector.planets) {
@@ -1917,6 +1933,8 @@ window.__dbg = (what, arg) => {
   if (what === "myId") return myShipId;
   if (what === "pilotOn") return pilotOn;
   if (what === "order") { order(arg); return recentGo; }
+  if (what === "nearPlanet") { const me = myShip(); const p = me && nearestPlanetTo(me); return p ? p.id : null; }
+  if (what === "zone") return { dim: zoneDim.line.visible, lit: zoneLit.line.visible, holding: myShip()?.holding ?? null };
   if (what === "figureAt") { const me = myShip(); if (!me || !me.figure) return null; const f = surfaceFrame(planet(me.surface)); return view.project(f.ox + cell(me.figure.x) * f.k, f.oy + cell(me.figure.y) * f.k, 0); }
   if (!state) return null;
   if (what === "me") { const me = myShip(); if (!me) return null; const w = shipWorld(me); return view.project(w.x, w.y, 0.2); }
