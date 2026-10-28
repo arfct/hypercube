@@ -162,12 +162,12 @@ function turn(axisName, sign, source = "") {
   history.push(target.clone());
   const from = piece.quaternion.clone();
   target = q.multiply(target).normalize();
-  anim = { from, to: target.clone(), t0: performance.now() };
+  anim = { from, to: target.clone(), t0: performance.now() }; invalidate();
   lastAct = `${axisName.toUpperCase()} ${sign > 0 ? keyFor[axisName][0] : keyFor[axisName][1]}${source ? " (" + source + ")" : ""}`;
   if (showHint) { /* the hint stays: it is the demo's point */ }
 }
-function reset() { history.push(target.clone()); anim = { from: piece.quaternion.clone(), to: new THREE.Quaternion(), t0: performance.now() }; target = new THREE.Quaternion(); lastAct = "RESET"; }
-function undo() { const q = history.pop(); if (!q) return; anim = { from: piece.quaternion.clone(), to: q.clone(), t0: performance.now() }; target = q; lastAct = "UNDO"; }
+function reset() { history.push(target.clone()); anim = { from: piece.quaternion.clone(), to: new THREE.Quaternion(), t0: performance.now() }; target = new THREE.Quaternion(); lastAct = "RESET"; invalidate(); }
+function undo() { const q = history.pop(); if (!q) return; anim = { from: piece.quaternion.clone(), to: q.clone(), t0: performance.now() }; target = q; lastAct = "UNDO"; invalidate(); }
 let lastAct = "-";
 
 // ---- keys ----
@@ -186,17 +186,17 @@ addEventListener("keydown", (e) => {
 
 // ---- view controls ----
 let viewAnim = null;
-function turnView(dir) { viewAnim = { from: { ...viewShown }, to: { az: view.az + dir * 90, el: view.el }, t0: performance.now() }; view.az += dir * 90; }
+function turnView(dir) { viewAnim = { from: { ...viewShown }, to: { az: view.az + dir * 90, el: view.el }, t0: performance.now() }; view.az += dir * 90; invalidate(); }
 const TILTS = [30, 60, 90];
-function cycleTilt() { const i = (TILTS.indexOf(view.el) + 1) % TILTS.length; viewAnim = { from: { ...viewShown }, to: { az: view.az, el: TILTS[i] }, t0: performance.now() }; view.el = TILTS[i]; document.getElementById("vT").textContent = `Tilt ${view.el}`; }
-function setFrame(f) { frame = f; document.getElementById("fCam").classList.toggle("on", f === "camera"); document.getElementById("fWorld").classList.toggle("on", f === "world"); toast(f === "camera" ? "AXES FROM THE CAMERA, SNAPPED" : "AXES FIXED TO THE WORLD"); }
+function cycleTilt() { const i = (TILTS.indexOf(view.el) + 1) % TILTS.length; viewAnim = { from: { ...viewShown }, to: { az: view.az, el: TILTS[i] }, t0: performance.now() }; view.el = TILTS[i]; document.getElementById("vT").textContent = `Tilt ${view.el}`; invalidate(); }
+function setFrame(f) { frame = f; document.getElementById("fCam").classList.toggle("on", f === "camera"); document.getElementById("fWorld").classList.toggle("on", f === "world"); toast(f === "camera" ? "AXES FROM THE CAMERA, SNAPPED" : "AXES FIXED TO THE WORLD"); invalidate(); }
 let showHint = true;
 document.getElementById("vL").onclick = () => turnView(-1);
 document.getElementById("vR").onclick = () => turnView(1);
 document.getElementById("vT").onclick = cycleTilt;
 document.getElementById("fCam").onclick = () => setFrame("camera");
 document.getElementById("fWorld").onclick = () => setFrame("world");
-document.getElementById("bAxes").onclick = (e) => { showHint = !showHint; e.target.classList.toggle("on", showHint); };
+document.getElementById("bAxes").onclick = (e) => { showHint = !showHint; e.target.classList.toggle("on", showHint); invalidate(); };
 document.getElementById("bReset").onclick = reset;
 document.getElementById("bUndo").onclick = undo;
 let toastTimer = null;
@@ -277,11 +277,15 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const r = tile.getBoundingClientRect(); tileRenderer.setPixelRatio(dpr); tileRenderer.setSize(r.width, r.height, false);
 }
-addEventListener("resize", resize); resize();
+addEventListener("resize", () => { resize(); invalidate(); }); resize();
 const ease = (t) => t * t * (3 - 2 * t);
 const hud = document.getElementById("hud");
+// Draw on demand: a frame runs only while something is moving or after a change, so an idle page
+// costs nothing. Every control calls invalidate(); an animation keeps asking for the next frame.
+let frameQueued = false, hintKey = "";
+function invalidate() { if (frameQueued) return; frameQueued = true; requestAnimationFrame(frameLoop); }
 function frameLoop(now) {
-  requestAnimationFrame(frameLoop);
+  frameQueued = false;
   if (anim) { const t = Math.min(1, (now - anim.t0) / ANIM_MS); piece.quaternion.slerpQuaternions(anim.from, anim.to, ease(t)); if (t >= 1) anim = null; }
   if (viewAnim) {
     const t = Math.min(1, (now - viewAnim.t0) / 350), k = ease(t);
@@ -293,13 +297,18 @@ function frameLoop(now) {
   const fit = innerWidth < 600 ? 13 : 11;
   placeCamera(camera, viewShown.az, viewShown.el, fit);
   placeCamera(tileCam, viewShown.az, viewShown.el, 6.2);
-  // The hint follows the current frame.
-  hint.clear();
-  if (showHint) { const ax = axes(); hint.add(arc(ax.yaw, C.lav, "D"), arc(ax.pitch, C.cyan, "W"), arc(ax.roll, C.peach, "E")); }
+  // The hint follows the current frame; its sprites are rebuilt only when the axes change.
+  const ax = axes();
+  const key = showHint ? `${frame}|${DIR_NAME(ax.pitch)}|${DIR_NAME(ax.roll)}` : "off";
+  if (key !== hintKey) {
+    hintKey = key;
+    for (const child of hint.children) { child.traverse((o) => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); }); }
+    hint.clear();
+    if (showHint) hint.add(arc(ax.yaw, C.lav, "D"), arc(ax.pitch, C.cyan, "W"), arc(ax.roll, C.peach, "E"));
+  }
   renderer.render(scene, camera); tileRenderer.render(tileScene, tileCam);
   // Where the piece's own axes point now.
   const qt = target, top = new THREE.Vector3(0, 0, 1).applyQuaternion(qt), low = new THREE.Vector3(-1, 0, 0).applyQuaternion(qt), fin = new THREE.Vector3(0, 1, 0).applyQuaternion(qt);
-  const ax = axes();
   hud.textContent = [
     `ORIENT: ${orientIndex(qt)} / 24`,
     `   TOP: ${DIR_NAME(top)}`,
@@ -312,8 +321,10 @@ function frameLoop(now) {
     `  ROLL: ABOUT ${DIR_NAME(ax.roll)}-${DIR_NAME(ax.roll.clone().negate())}`,
     `  LAST: ${lastAct}`,
   ].join("\n");
+  if (anim || viewAnim) invalidate();
 }
-requestAnimationFrame(frameLoop);
+invalidate();
+
 window.__rot = { turn, reset, undo, turnView, cycleTilt, setFrame, state: () => ({ orient: orientIndex(target), view: { ...view }, frame }) };
 </script>
 </body>
