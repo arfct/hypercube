@@ -1,0 +1,117 @@
+# View states
+
+Moving between zoom levels leaves the client in states it should never reach: an object's size stuck at another level's value, the editor still open after the ship has launched, the large button offering to enter something the ship is already on. This plan names the causes found in `game/client/main.js`, fixes the model the client uses for "what am I looking at", and sets the test that keeps it fixed.
+
+It does not change the levels, their projections or the controls (plans 20, 38, 41); it changes how the client moves between them.
+
+## What goes wrong, and why
+
+| Reported | Cause in the code |
+|---|---|
+| Stuck in build mode after launching | The view is about ten independent variables (`focus` with its `from`, `cockpit`, `pilotOn`, `editing`, `surfaceZoom`, `galaxyZoom`, `elev`, `pan`, `wantDescent`, `wantWarp`), written from 66 call sites. The ship's situation changes on the server (a launch, an autopilot order that lifts off, a warp, a pad) and the client reconciles only three cases (`wantDescent`, a structure that no longer exists, a ship that no longer exists). Structure view on a surface stays open, with the Edit tool on, after the ship has left that surface by any path except the Launch row, which zooms out first. |
+| ENTER <planet> on the planet's surface | The large button is right, the name is misleading: a founded base is named `<ship> <planet>` (`found()` in the sim), so near your own base on Libra the button reads ENTER GEIST LIBRA/ETA P/800 3. The label and the Enter key are also computed by two functions (`setEnterButton` and `enter`) that order their cases differently, so they can disagree. |
+| An object's scale stuck | Not yet reproduced. Sizes are set per frame from the shown pose with depth-aware floors, but several objects are drawn only in some branches (`continue` past invisible ships, extractor and flag only when built, the ship grid only at the ship level) and keep the last transform they were given; a cache keyed without the level (`markKey`, `shipGrid.key`, `piecesKey`) can also hold a model built for another scale. Which object, from which level to which, is the first thing to capture. |
+
+The common cause: the view is the product of many flags, the legal combinations are nowhere written down, and changes that come from the server do not pass through the code that keeps the flags consistent.
+
+## The model
+
+Two records, one derived from the other.
+
+**Situation**, derived from the world state for your ship on every state message, never stored:
+
+| Field | Values |
+|---|---|
+| `place` | `space`, `holding(planet)`, `surface(planet)`, `docked(structure)`, `pad(structure)`, `warp(from, to)`, `none` |
+| `sector` | the ship's sector index |
+| `near` | the structure in reach, or none |
+
+**View**, the client's own:
+
+| Field | Values |
+|---|---|
+| `level` | `galaxy`, `system`, `planet(p)`, `surface(p, zoom)`, `structure(s)`, `ship`, `cockpit` |
+| `editing` | true only at `structure` and `ship` |
+| `from` | the level to return to from `structure`, `ship` and `cockpit` |
+| `camera` | azimuth, elevation, pan, galaxy zoom |
+
+`cockpit` becomes a level, not a flag beside one, so "the cockpit over structure view" cannot be represented. `pilotOn` stays separate (it is the stick, not the view) but taking it forces the level to `cockpit`.
+
+### Legality
+
+A view is legal for a situation when:
+
+1. `structure(s)`: `s` exists, is in the shown sector, and the ship is near it or the structure is the focused one on the same planet or the same planet's space. Editing additionally needs the ship near it.
+2. `ship`: you have a ship that is not in a warp.
+3. `surface(p)`: `p` is in the shown sector.
+4. `cockpit`: you have a ship that is not in a warp.
+5. `editing`: the level is `structure` or `ship`.
+6. Everything else is legal in any situation.
+
+### Reconcile
+
+`reconcile(situation, previousSituation, view) -> view` is one pure function, run after every state message and after every local action. If the view is legal it returns it unchanged; if not, it moves to the nearest legal level by a table, and it follows the ship when the situation changed by the ship's own act:
+
+| Situation change | View was | Becomes |
+|---|---|---|
+| `surface(p)` to `holding(p)` or `space` | `structure` on `p`, `surface(p)` | `planet(p)`, editing off |
+| `holding(p)` to `surface(p)` | `planet(p)` | `surface(p)` |
+| anything to `warp` | any but `galaxy` | `galaxy` |
+| `warp` to `space` in sector k | `galaxy` | `system` of k |
+| `docked(s)` to `space` | `ship` or `structure(s)` | `system`, editing off |
+| a structure removed | `structure(s)` | its planet, or `system` |
+| the ship removed | `ship`, `cockpit` | `system` |
+
+The current special cases (`wantDescent`, `wantWarp`, the two checks at the end of `afterState`) become rows of this table.
+
+### One function for the main act
+
+`primaryAction(situation, view) -> { label, icon, enabled, run }` replaces `setEnterButton` and `enter()`; the large button shows its label and the Enter key runs it, so they cannot disagree. Labels name the kind of thing entered: ENTER BASE <name>, DESCEND TO <planet>, LAUNCH, LEAVE, EDIT SHIP, WARP TO <sector>.
+
+Base names stop carrying the planet: a base founded on a surface is `<SHIP> BASE`, numbered if the ship founds a second (`GEIST BASE 2`); stored names are renamed on load.
+
+### One way to change the view
+
+`go(event)` is the only writer of the view: events are `zoomIn(point)`, `zoomOut`, `pick(level)`, `pilot(on)`, `edit(on)`, `escape`, `primary`, `serverState`. Each event computes the next view and then runs `reconcile`, so a local action cannot leave an illegal view either. `setFocus`, `setCockpit`, `setEditing` and the zoom variables become internals of `go`.
+
+### Transforms
+
+Every drawn object takes its position, scale and visibility from the shown pose in every frame it is visible, and becomes invisible, not frozen, in every frame it is not. Caches of built models are keyed by what changes the model (pieces, roof, level) and never by a size; sizes are always applied per frame. An audit lists each `scale.setScalar` site and the branch that can skip it.
+
+## Testing: a walk through the states
+
+`scripts/view-walk.mjs`, run against a local worker, takes a seed and walks 2,000 random steps through the events above plus the server's (an autopilot go, a descent, a launch by order, a warp, docking at the hub, a base founded and removed). After every step it checks:
+
+1. The view is legal for the situation (the legality list above).
+2. The large button's label matches `primaryAction` and Enter does what it says.
+3. No Edit tool, grid or ghost is visible outside `structure` and `ship`.
+4. Every visible body, ship and structure has a screen size between its floor and its cap.
+5. The level shown in the View menu is the level drawn.
+
+A failure prints the seed, the step and the last ten events, so it can be replayed. `reconcile` and `primaryAction` are pure and get table tests in Node besides.
+
+## Order of work
+
+1. The walk and the invariants, run against main as it stands, to count failures by kind and to catch the stuck-scale case with its steps.
+2. `primaryAction` and the base names: small, and removes the ENTER <planet> report.
+3. `reconcile` on every state message: removes the stuck build mode and the other server-driven cases.
+4. `go(event)` as the only writer; `cockpit` as a level.
+5. The transforms audit, guided by what the walk caught in step 1.
+
+Each step is one PR, with the walk's failure count before and after in its body.
+
+## Open
+
+1. Whether a launch from structure view goes to the planet level (proposed) or back to wherever structure view was entered from.
+2. Whether a warp started from the ship level returns there on arrival.
+3. The base naming rule (proposed above) or a name the player gives at Found.
+
+## Depends on
+
+- Plan 20 for the levels and their projections; plan 41 for the galaxy and the warp; plan 16 for descent, liftoff and founding; plan 38 for the inputs that raise the events.
+
+## Exit test
+
+- `scripts/view-walk.mjs` on three seeds, 2,000 steps each, reports no invariant failure.
+- Launching from a base's structure view, by the Launch row, by Enter, or by an autopilot order from the Go menu, lands the view at the planet level with the editor closed.
+- On a surface, the large button never names the planet the ship is on.
