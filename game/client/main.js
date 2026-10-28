@@ -13,7 +13,7 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS } from "./render/index.js";
 import { connect } from "./net.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, FACINGS, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 const TRAIL_LENGTH = 48;
@@ -613,8 +613,8 @@ function draw(now) {
     const tr = trails.get(ship.id);
     // On a surface the trail is off: it is kept in world cells and the planet moves under it.
     if (tr && tr.length > 1 && !ship.surface) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
-    // On a surface the heading is drawn at one of 16 facings (Bolo's), the sim keeping the brad.
-    const facing = ship.surface ? Math.round((ship.heading / (2 * Math.PI)) * FACINGS) * ((2 * Math.PI) / FACINGS) : ship.heading;
+    // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
+    const facing = ship.heading;
     o.station.group.position.set(cx, cy, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.heading.set([[cx, cy, s * 1.5], [cx + hx, cy + hy, s * 1.5]]);
