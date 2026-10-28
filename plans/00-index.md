@@ -52,6 +52,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 |---|---|---|
 | 40 | [Threat](40-threat.md) | Environmental threat, Turrets, where damage lands, what the away log reports. |
 | 41 | [The galaxy](41-galaxy.md) | The outermost zoom level: sectors laid out from the world seed on a disc, joined by warp lanes (the relative neighbourhood graph); the view, the warp as a zoom in on a neighbour, what the server stores. |
+| 42 | [Rotation in the editor](42-rotation.md) | A full orientation per piece (24 quarter-turn rotations); W/S pitch, A/D yaw, Q/E roll in the camera's frame snapped to the grid, on the hovered piece or the pick; a touch preview tile turned by swipes; the controller mapping. |
 
 ## 9x Meta
 
