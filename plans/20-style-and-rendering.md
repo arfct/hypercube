@@ -87,6 +87,8 @@ Two rules here differ from the page: section 07's Bodies card has planets as cub
 
 ## Depends on
 
+- Plan 43 for how the client moves between the levels and stays consistent with the ship's situation.
+
 - Plan 02 for the renderer and spike S4 for its frame rate.
 - Plan 21 for pieces, frames and components.
 - Plan 10 for orbits in the sim and the sector graph.
