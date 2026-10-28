@@ -597,6 +597,9 @@ function draw(now) {
     o.label.show(o.station.group.visible && s.id === labelledStructure); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22, cx, cy) : 0), s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
+  // The world and surface lattices show only in a building mode (structure or ship level); the
+  // map levels and the cockpit read the orbits, the bodies and the sky instead.
+  ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode());
   const target = editTarget();
   if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
