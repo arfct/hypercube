@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Rotation test</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .console { position:fixed; margin:0; padding:10px 12px; font-size:11px; line-height:1.5; letter-spacing:.04em; white-space:pre; text-transform:uppercase; pointer-events:none; }
+  #hud { left:env(safe-area-inset-left,0); top:env(safe-area-inset-top,0); }
+  #keys { right:env(safe-area-inset-right,0); top:env(safe-area-inset-top,0); color:var(--dim); }
+  #bar { position:fixed; left:0; right:0; bottom:0; padding:8px calc(10px + env(safe-area-inset-right,0)) calc(10px + env(safe-area-inset-bottom,0)) calc(10px + env(safe-area-inset-left,0)); display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; background:linear-gradient(transparent, var(--bg) 40%); }
+  button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
+  button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
+  .grp { display:flex; gap:6px; align-items:center; }
+  .sep { width:1px; height:28px; background:var(--fill2); margin:0 4px; }
+  #tileWrap { margin-left:auto; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:9px; letter-spacing:.08em; color:var(--dim); text-transform:uppercase; }
+  #tile { width:120px; height:120px; border:1px solid var(--lav); border-radius:2px; background:var(--fill); touch-action:none; display:block; }
+  #tile.active { border-color:var(--flag); }
+  #toast { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top,0)); transform:translateX(-50%); font-size:11px; letter-spacing:.08em; color:var(--flag); text-transform:uppercase; pointer-events:none; }
+  @media (max-width: 599px) { #keys { display:none } #tile { width:96px; height:96px; } button { padding:6px 8px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.164.1/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<pre id="hud" class="console"></pre>
+<pre id="keys" class="console">W / S  PITCH  (TIP TOWARD / AWAY)
+A / D  YAW    (TURN LEFT / RIGHT)
+Q / E  ROLL   (TILT LEFT / RIGHT)
+`      RESET
+← / →  TURN THE VIEW
+T      TILT THE VIEW
+F      FRAME: CAMERA / WORLD
+Z      UNDO</pre>
+<div id="toast"></div>
+<div id="bar">
+  <div class="grp"><button id="vL">View ⟲</button><button id="vR">View ⟳</button><button id="vT">Tilt 30</button></div>
+  <span class="sep"></span>
+  <div class="grp"><button id="fCam" class="on">Camera axes</button><button id="fWorld">World axes</button></div>
+  <span class="sep"></span>
+  <div class="grp"><button id="bAxes" class="on">Axis hint</button><button id="bReset">Reset</button><button id="bUndo">Undo</button></div>
+  <div id="tileWrap"><canvas id="tile"></canvas>swipe: ↔ yaw  ↕ pitch  ⟳ edge roll</div>
+</div>
+<script type="module">
+import * as THREE from "three";
+
+// ---- palette and the piece ----
+const C = { bg: 0x16161d, fill: 0x1c1c26, fill2: 0x232330, lav: 0xb7b7ff, cyan: 0x6fe3e0, peach: 0xffc79a, pink: 0xffb7d5, flag: 0xc6ff00, dim: 0x8a8aa8, grid: 0x2c2c3c };
+const QUARTER = Math.PI / 2, ANIM_MS = 120, PX_PER_QUARTER = 32, AXIS_LOCK_PX = 12, ARC_PER_QUARTER = Math.PI / 4, LONG_PRESS_MS = 500;
+
+// An asymmetrical piece in a unit cell, centred on the origin: a wedge (low side toward -x) with a
+// cyan fin on its +y end and a peach nose block at the low edge's -y end, so all 24 orientations differ.
+function pieceGroup() {
+  const g = new THREE.Group();
+  const fills = [C.fill2, C.fill, C.bg];
+  const addSolid = (geo, edgeColor, fill) => {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: fill, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color: edgeColor }));
+    g.add(mesh, edges);
+  };
+  // The wedge: a triangular prism along y, high at +x (z up to 0.5), low at -x (z -0.5).
+  const s = new THREE.Shape(); s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.5, 0.5); s.lineTo(-0.5, -0.5);
+  const wedge = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
+  wedge.rotateX(Math.PI / 2); wedge.translate(0, 0.5, 0); // the shape's x,y become x,z; extruded along -y
+  addSolid(wedge, C.lav, C.fill2);
+  // Fin on the +y end, standing on the slope's high half, inside the cell.
+  const fin = new THREE.BoxGeometry(0.34, 0.08, 0.26); fin.translate(0.28, 0.42, 0.37);
+  addSolid(fin, C.cyan, C.fill);
+  // Nose block at the low edge, -y end.
+  const nose = new THREE.BoxGeometry(0.22, 0.22, 0.22); nose.translate(-0.36, -0.36, -0.36);
+  addSolid(nose, C.peach, C.fill);
+  return g;
+}
+
+// ---- orientations: the 24 rotations as integer matrices ----
+function matrixKey(q) { const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements; return [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => Math.round(m[i])).join(","); }
+const ORIENTS = (() => {
+  const seen = new Map(), queue = [new THREE.Quaternion()];
+  const turns = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...a), QUARTER));
+  while (queue.length) { const q = queue.shift(), k = matrixKey(q); if (seen.has(k)) continue; seen.set(k, q.clone()); for (const t of turns) queue.push(t.clone().multiply(q).normalize()); }
+  return [...seen.keys()];
+})();
+const orientIndex = (q) => ORIENTS.indexOf(matrixKey(q));
+const DIR_NAME = (v) => { const r = v.clone().round(); return r.x > 0 ? "E" : r.x < 0 ? "W" : r.y > 0 ? "N" : r.y < 0 ? "S" : r.z > 0 ? "UP" : "DOWN"; };
+
+// ---- scene ----
+const canvas = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setClearColor(C.bg);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(22, 1, 0.1, 100); camera.up.set(0, 0, 1);
+const piece = pieceGroup(); scene.add(piece);
+// The cell and a floor grid for reference.
+const cellBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineDashedMaterial({ color: C.dim, dashSize: 0.06, gapSize: 0.06 }));
+cellBox.computeLineDistances(); scene.add(cellBox);
+const grid = new THREE.GridHelper(7, 7, C.grid, C.grid); grid.rotateX(Math.PI / 2); grid.position.z = -0.5; scene.add(grid);
+// Compass letters on the floor.
+function textSprite(text, color) {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  x.font = "500 36px 'IBM Plex Mono', monospace"; x.fillStyle = color; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 32, 34);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.scale.set(0.35, 0.35, 1); return sp;
+}
+for (const [t, x, y] of [["N", 0, 3.2], ["E", 3.2, 0], ["S", 0, -3.2], ["W", -3.2, 0]]) { const s = textSprite(t, "#8A8AA8"); s.position.set(x, y, -0.5); scene.add(s); }
+
+// Axis hint: three arcs round the piece for the current yaw, pitch and roll axes, labelled with keys.
+const hint = new THREE.Group(); scene.add(hint);
+function arc(axis, color, label) {
+  const g = new THREE.Group(), pts = [];
+  for (let i = 0; i <= 40; i++) { const a = -0.9 + (i / 40) * 1.8; pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(0.95)); }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8, depthTest: false }));
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), new THREE.MeshBasicMaterial({ color, depthTest: false }));
+  tip.position.copy(pts[pts.length - 1]); tip.rotation.z = 0.9 + Math.PI; g.add(line, tip);
+  const s = textSprite(label, "#" + color.toString(16).padStart(6, "0")); s.position.copy(pts[pts.length - 1]).multiplyScalar(1.22); g.add(s);
+  // Orient the arc's plane normal along the axis.
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis.clone().normalize());
+  return g;
+}
+
+// ---- view ----
+const view = { az: 45, el: 30 };
+let viewShown = { az: 45, el: 30 };
+function placeCamera(cam, az, el, dist) {
+  const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+  // Azimuth is the bearing the camera looks from, measured from east, counter-clockwise.
+  cam.position.set(Math.cos(e) * Math.cos(a) * dist, Math.cos(e) * Math.sin(a) * dist, Math.sin(e) * dist);
+  // Straight overhead, up is the ground direction away from the camera's bearing, so the view does not roll.
+  if (el > 89.9) cam.up.set(-Math.cos(a), -Math.sin(a), 0); else cam.up.set(0, 0, 1);
+  cam.lookAt(0, 0, 0);
+}
+
+// ---- the frame: which axis each key pair turns about ----
+let frame = "camera";
+function snapHorizontal(v) {
+  // The nearest of +-x, +-y; a tie (the 45 degree views) goes to the axis clockwise of v, a fixed rule.
+  const a = Math.atan2(v.y, v.x) - 1e-3, q = Math.round(a / QUARTER) * QUARTER;
+  return new THREE.Vector3(Math.round(Math.cos(q)), Math.round(Math.sin(q)), 0);
+}
+function axes() {
+  const up = new THREE.Vector3(0, 0, 1);
+  if (frame === "world") return { yaw: up, pitch: new THREE.Vector3(1, 0, 0), roll: new THREE.Vector3(0, 1, 0) };
+  const a = THREE.MathUtils.degToRad(view.az);
+  const right = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);         // the camera's right on the ground
+  const pitch = snapHorizontal(right);                                   // W tips the top toward the camera
+  const roll = new THREE.Vector3().crossVectors(up, pitch).negate();     // the camera's forward, snapped, perpendicular to pitch
+  return { yaw: up, pitch, roll };
+}
+
+// ---- turning ----
+let target = new THREE.Quaternion(), anim = null;
+const history = [];
+const keyFor = { pitch: ["W", "S"], yaw: ["D", "A"], roll: ["E", "Q"] };
+function turn(axisName, sign, source = "") {
+  const axis = axes()[axisName];
+  // Yaw D is clockwise seen from above; pitch W tips the top toward the camera; roll E tilts right as seen.
+  const angle = axisName === "yaw" ? -sign * QUARTER : sign * QUARTER;
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+  history.push(target.clone());
+  const from = piece.quaternion.clone();
+  target = q.multiply(target).normalize();
+  anim = { from, to: target.clone(), t0: performance.now() };
+  lastAct = `${axisName.toUpperCase()} ${sign > 0 ? keyFor[axisName][0] : keyFor[axisName][1]}${source ? " (" + source + ")" : ""}`;
+  if (showHint) { /* the hint stays: it is the demo's point */ }
+}
+function reset() { history.push(target.clone()); anim = { from: piece.quaternion.clone(), to: new THREE.Quaternion(), t0: performance.now() }; target = new THREE.Quaternion(); lastAct = "RESET"; }
+function undo() { const q = history.pop(); if (!q) return; anim = { from: piece.quaternion.clone(), to: q.clone(), t0: performance.now() }; target = q; lastAct = "UNDO"; }
+let lastAct = "-";
+
+// ---- keys ----
+const KEYS = { KeyW: ["pitch", 1], KeyS: ["pitch", -1], KeyD: ["yaw", 1], KeyA: ["yaw", -1], KeyE: ["roll", 1], KeyQ: ["roll", -1] };
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = KEYS[e.code];
+  if (k) { e.preventDefault(); turn(k[0], k[1]); return; }
+  if (e.code === "Backquote") reset();
+  if (e.code === "KeyZ") undo();
+  if (e.code === "ArrowLeft") turnView(-1);
+  if (e.code === "ArrowRight") turnView(1);
+  if (e.code === "KeyT") cycleTilt();
+  if (e.code === "KeyF") setFrame(frame === "camera" ? "world" : "camera");
+});
+
+// ---- view controls ----
+let viewAnim = null;
+function turnView(dir) { viewAnim = { from: { ...viewShown }, to: { az: view.az + dir * 90, el: view.el }, t0: performance.now() }; view.az += dir * 90; }
+const TILTS = [30, 60, 90];
+function cycleTilt() { const i = (TILTS.indexOf(view.el) + 1) % TILTS.length; viewAnim = { from: { ...viewShown }, to: { az: view.az, el: TILTS[i] }, t0: performance.now() }; view.el = TILTS[i]; document.getElementById("vT").textContent = `Tilt ${view.el}`; }
+function setFrame(f) { frame = f; document.getElementById("fCam").classList.toggle("on", f === "camera"); document.getElementById("fWorld").classList.toggle("on", f === "world"); toast(f === "camera" ? "AXES FROM THE CAMERA, SNAPPED" : "AXES FIXED TO THE WORLD"); }
+let showHint = true;
+document.getElementById("vL").onclick = () => turnView(-1);
+document.getElementById("vR").onclick = () => turnView(1);
+document.getElementById("vT").onclick = cycleTilt;
+document.getElementById("fCam").onclick = () => setFrame("camera");
+document.getElementById("fWorld").onclick = () => setFrame("world");
+document.getElementById("bAxes").onclick = (e) => { showHint = !showHint; e.target.classList.toggle("on", showHint); };
+document.getElementById("bReset").onclick = reset;
+document.getElementById("bUndo").onclick = undo;
+let toastTimer = null;
+function toast(t) { const el = document.getElementById("toast"); el.textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.textContent = ""), 1800); }
+
+// ---- the touch tile: a preview of the piece, turned by swipes ----
+const tile = document.getElementById("tile");
+const tileRenderer = new THREE.WebGLRenderer({ canvas: tile, antialias: true }); tileRenderer.setClearColor(C.fill);
+const tileScene = new THREE.Scene(), tilePiece = pieceGroup(); tileScene.add(tilePiece);
+const tileCam = new THREE.PerspectiveCamera(22, 1, 0.1, 100); tileCam.up.set(0, 0, 1);
+const tileBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineDashedMaterial({ color: C.dim, dashSize: 0.06, gapSize: 0.06 })); tileBox.computeLineDistances(); tileScene.add(tileBox);
+const pointers = new Map();
+let gesture = null, longTimer = null;
+function tileCentre() { const r = tile.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; }
+tile.addEventListener("pointerdown", (e) => {
+  tile.setPointerCapture(e.pointerId); tile.classList.add("active");
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    clearTimeout(longTimer);
+    const [a, b] = [...pointers.values()];
+    gesture = { kind: "twist", angle: Math.atan2(b.y - a.y, b.x - a.x), acc: 0 };
+    return;
+  }
+  const c = tileCentre(), r = Math.hypot(e.clientX - c.x, e.clientY - c.y);
+  // A press in the outer quarter of the tile can start a roll if it moves round the edge.
+  gesture = { kind: "pending", x0: e.clientX, y0: e.clientY, edge: r > c.half * 0.62, angle0: Math.atan2(e.clientY - c.y, e.clientX - c.x), acc: 0 };
+  longTimer = setTimeout(() => { if (gesture && gesture.kind === "pending") { reset(); gesture = { kind: "done" }; } }, LONG_PRESS_MS);
+});
+tile.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId) || !gesture) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const c = tileCentre();
+  if (gesture.kind === "twist" && pointers.size === 2) {
+    const [a, b] = [...pointers.values()], ang = Math.atan2(b.y - a.y, b.x - a.x);
+    let d = ang - gesture.angle; d = Math.atan2(Math.sin(d), Math.cos(d)); gesture.angle = ang; gesture.acc += d;
+    while (gesture.acc > ARC_PER_QUARTER) { gesture.acc -= ARC_PER_QUARTER; turn("roll", 1, "twist"); }
+    while (gesture.acc < -ARC_PER_QUARTER) { gesture.acc += ARC_PER_QUARTER; turn("roll", -1, "twist"); }
+    return;
+  }
+  if (gesture.kind === "pending") {
+    const dx = e.clientX - gesture.x0, dy = e.clientY - gesture.y0;
+    if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
+    clearTimeout(longTimer);
+    if (gesture.edge) {
+      // Round the edge: the motion is mostly tangential to the radius.
+      const rx = gesture.x0 - c.x, ry = gesture.y0 - c.y, rl = Math.hypot(rx, ry) || 1;
+      const tangential = Math.abs((-ry * dx + rx * dy) / rl), radial = Math.abs((rx * dx + ry * dy) / rl);
+      if (tangential > radial * 1.4) { gesture = { kind: "roll", angle: Math.atan2(e.clientY - c.y, e.clientX - c.x), acc: 0 }; return; }
+    }
+    gesture = Math.abs(dx) >= Math.abs(dy) ? { kind: "yaw", last: e.clientX, acc: 0 } : { kind: "pitch", last: e.clientY, acc: 0 };
+  }
+  if (gesture.kind === "yaw" || gesture.kind === "pitch") {
+    const v = gesture.kind === "yaw" ? e.clientX : e.clientY;
+    gesture.acc += v - gesture.last; gesture.last = v;
+    // Yaw: a swipe right turns clockwise (D). Pitch: a swipe down tips the top toward the camera (W).
+    while (gesture.acc >= PX_PER_QUARTER) { gesture.acc -= PX_PER_QUARTER; turn(gesture.kind, 1, "swipe"); }
+    while (gesture.acc <= -PX_PER_QUARTER) { gesture.acc += PX_PER_QUARTER; turn(gesture.kind, -1, "swipe"); }
+  }
+  if (gesture.kind === "roll") {
+    const ang = Math.atan2(e.clientY - c.y, e.clientX - c.x);
+    let d = ang - gesture.angle; d = Math.atan2(Math.sin(d), Math.cos(d)); gesture.angle = ang; gesture.acc += d;
+    // Clockwise on screen (y down) is a positive angle: roll right (E).
+    while (gesture.acc > ARC_PER_QUARTER) { gesture.acc -= ARC_PER_QUARTER; turn("roll", 1, "edge"); }
+    while (gesture.acc < -ARC_PER_QUARTER) { gesture.acc += ARC_PER_QUARTER; turn("roll", -1, "edge"); }
+  }
+});
+function tileUp(e) {
+  pointers.delete(e.pointerId); clearTimeout(longTimer);
+  if (pointers.size === 0) { gesture = null; tile.classList.remove("active"); }
+  else if (gesture && gesture.kind === "twist") gesture = { kind: "done" };
+}
+tile.addEventListener("pointerup", tileUp); tile.addEventListener("pointercancel", tileUp);
+
+// ---- the loop ----
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const r = tile.getBoundingClientRect(); tileRenderer.setPixelRatio(dpr); tileRenderer.setSize(r.width, r.height, false);
+}
+addEventListener("resize", resize); resize();
+const ease = (t) => t * t * (3 - 2 * t);
+const hud = document.getElementById("hud");
+function frameLoop(now) {
+  requestAnimationFrame(frameLoop);
+  if (anim) { const t = Math.min(1, (now - anim.t0) / ANIM_MS); piece.quaternion.slerpQuaternions(anim.from, anim.to, ease(t)); if (t >= 1) anim = null; }
+  if (viewAnim) {
+    const t = Math.min(1, (now - viewAnim.t0) / 350), k = ease(t);
+    viewShown = { az: viewAnim.from.az + (viewAnim.to.az - viewAnim.from.az) * k, el: viewAnim.from.el + (viewAnim.to.el - viewAnim.from.el) * k };
+    if (t >= 1) viewAnim = null;
+  }
+  tilePiece.quaternion.copy(piece.quaternion);
+  // Fit the cell: a narrow lens from far off, so the view reads nearly as the game's three-quarter.
+  const fit = innerWidth < 600 ? 13 : 11;
+  placeCamera(camera, viewShown.az, viewShown.el, fit);
+  placeCamera(tileCam, viewShown.az, viewShown.el, 6.2);
+  // The hint follows the current frame.
+  hint.clear();
+  if (showHint) { const ax = axes(); hint.add(arc(ax.yaw, C.lav, "D"), arc(ax.pitch, C.cyan, "W"), arc(ax.roll, C.peach, "E")); }
+  renderer.render(scene, camera); tileRenderer.render(tileScene, tileCam);
+  // Where the piece's own axes point now.
+  const qt = target, top = new THREE.Vector3(0, 0, 1).applyQuaternion(qt), low = new THREE.Vector3(-1, 0, 0).applyQuaternion(qt), fin = new THREE.Vector3(0, 1, 0).applyQuaternion(qt);
+  const ax = axes();
+  hud.textContent = [
+    `ORIENT: ${orientIndex(qt)} / 24`,
+    `   TOP: ${DIR_NAME(top)}`,
+    `   LOW: ${DIR_NAME(low)}`,
+    `   FIN: ${DIR_NAME(fin)}`,
+    ``,
+    `  VIEW: AZ ${((Math.round(view.az) % 360) + 360) % 360}  EL ${view.el}`,
+    ` FRAME: ${frame.toUpperCase()}`,
+    ` PITCH: ABOUT ${DIR_NAME(ax.pitch)}-${DIR_NAME(ax.pitch.clone().negate())}`,
+    `  ROLL: ABOUT ${DIR_NAME(ax.roll)}-${DIR_NAME(ax.roll.clone().negate())}`,
+    `  LAST: ${lastAct}`,
+  ].join("\n");
+}
+requestAnimationFrame(frameLoop);
+window.__rot = { turn, reset, undo, turnView, cycleTilt, setFrame, state: () => ({ orient: orientIndex(target), view: { ...view }, frame }) };
+</script>
+</body>
+</html>
