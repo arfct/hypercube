@@ -38,11 +38,20 @@ export function spacedOrbits(rng, count, lo, hi) {
     const u = Array.from({ length: count }, () => rng.next()).sort((a, b) => a - b);
     return u.map((x, i) => lo + i * K.ORBIT_MIN_GAP + x * span);
 }
-export function generateSector(seed) {
+// The first draws of a sector's seed: its name and star class, which the galaxy map shows before
+// anyone has entered it (plan 41). generateSector continues from the same generator.
+function sectorHead(seed) {
     const rng = makeRng(hashSeed(seed));
     const namer = new Namer();
     const name = namer.nameSystem(rng);
     const cls = rng.pick(["O", "B", "A", "F", "G", "K", "M"]);
+    return { rng, namer, name, cls };
+}
+export function starOf(seed) { const { name, cls } = sectorHead(seed); return { name, cls }; }
+// idPrefix keeps planet ids unique across the sectors of one world: the home sector's are p1..,
+// another sector's s<index>p1.. (plan 41).
+export function generateSector(seed, idPrefix = "") {
+    const { rng, namer, name, cls } = sectorHead(seed);
     const starRadius = rng.range(...K.STAR_RADIUS_RANGE);
     const star = { name, cls, radius: starRadius, mass: (4 / 3) * Math.PI * starRadius ** 3 * K.STELLAR_DENSITY, color: STAR_COLORS[cls], shape: pickShape(rng), spin: pickSpin(rng) };
     const count = rng.int(...K.NUM_PLANETS_RANGE);
@@ -61,7 +70,7 @@ export function generateSector(seed) {
         });
     }
     planets.sort((a, b) => a.orbit - b.orbit);
-    planets.forEach((p, i) => { p.id = `p${i + 1}`; p.name = `${name} ${i + 1}`; });
+    planets.forEach((p, i) => { p.id = `${idPrefix}p${i + 1}`; p.name = `${name} ${i + 1}`; });
     const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
     const hub = { x: -outer, y: outer * 0.12 };
     return { seed, name, star, planets, hub };

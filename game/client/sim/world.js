@@ -1,10 +1,13 @@
-// The world: a sector plus ships, loose ore, structures and the log. step() advances it one
-// fixed tick; fastForward() covers the time nobody was connected, in closed form where it can.
+// The world: a galaxy's visited sectors plus ships, loose ore, structures and the log. step()
+// advances it one fixed tick; fastForward() covers the time nobody was connected, in closed form
+// where it can. Every ship is in one sector (ship.sectorIndex), positions in that sector's units;
+// a warp (plan 41) carries it along a lane to another, generated from its seed on first arrival.
 // Two flight planes (plan 16): space, where positions are sector units, and a planet's surface,
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
 import { generateSector, planetAt, gravityAt } from "./universe.js";
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint } from "./surface.js";
+import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 const BRAKE_ACCEL = K.MAIN_ENGINE_ACCEL * K.AUTOPILOT_BRAKE_FRACTION;
@@ -14,10 +17,78 @@ const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
-    const sector = generateSector(seed);
-    const state = { v: 3, sector, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${seed.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
+    const state = { v: 4, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
+}
+// ---- the galaxy and its sectors (plan 41) ----
+export function galaxy(state) { return galaxyOf(state.seed, state.galaxy.count); }
+export function homeSector(state) { return state.sectors[state.galaxy.home]; }
+export function sectorOf(state, ship) { return state.sectors[ship.sectorIndex] ?? homeSector(state); }
+export function allPlanets(state) { return Object.values(state.sectors).flatMap((s) => s.planets); }
+// The index of the sector a planet is in (ids are unique across the world's sectors).
+export function sectorIndexOfPlanet(state, id) {
+    for (const [i, s] of Object.entries(state.sectors))
+        if (s.planets.some((p) => p.id === id))
+            return Number(i);
+    return state.galaxy.home;
+}
+export function sectorOfPlanet(state, id) { return state.sectors[sectorIndexOfPlanet(state, id)]; }
+// The sector a structure stands in: its planet's, or the home sector for the hub.
+export function sectorIndexOfStructure(state, s) { return s.planet === null ? state.galaxy.home : sectorIndexOfPlanet(state, s.planet); }
+// A sector not yet entered is generated from its seed on the first arrival, as the home sector was.
+export function visitSector(state, index) {
+    if (!state.sectors[index]) {
+        const gs = galaxy(state).sectors[index];
+        state.sectors[index] = generateSector(gs.seed, `s${index}`);
+        if (!state.galaxy.visited.includes(index))
+            state.galaxy.visited.push(index);
+        log(state, `SECTOR ${gs.name} GENERATED`);
+    }
+    return state.sectors[index];
+}
+// The radius of a sector's edge, where a warp is taken from and arrives at.
+export function sectorEdge(sector) { return Math.hypot(sector.hub.x, sector.hub.y) * K.SECTOR_EDGE_HUB_RADII; }
+// The point on a sector's edge nearest the lane to another sector: the galaxy's direction from one to the other, in the sector's own units.
+export function laneEdgePoint(g, sector, from, to) {
+    const a = g.sectors[from], b = g.sectors[to], ang = Math.atan2(b.y - a.y, b.x - a.x), edge = sectorEdge(sector);
+    return { x: edge * Math.cos(ang), y: edge * Math.sin(ang) };
+}
+// Where a ship's warp order takes it first: its sector's edge toward the lane; null without a lane.
+export function warpEdge(state, ship, to) {
+    const g = galaxy(state);
+    if (!laneBetween(g, ship.sectorIndex, to))
+        return null;
+    return laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to);
+}
+function beginWarp(state, ship, lane, to, at = state.t) {
+    ship.warp = { from: ship.sectorIndex, to, t0: at, t1: at + warpSeconds(lane) };
+    ship.vx = ship.vy = 0;
+    ship.thrust = 0;
+    ship.landed = null;
+    ship.holding = null;
+    leavePad(ship);
+    if (ship.order)
+        ship.order.exe = "WARPING";
+}
+// Arrival: the ship is placed at the new sector's edge nearest the lane, at rest, facing the star.
+function arriveWarp(state, ship) {
+    const w = ship.warp, g = galaxy(state), sector = visitSector(state, w.to), at = laneEdgePoint(g, sector, w.to, w.from);
+    ship.sectorIndex = w.to;
+    ship.x = at.x;
+    ship.y = at.y;
+    ship.vx = ship.vy = 0;
+    ship.heading = Math.atan2(-at.y, -at.x);
+    ship.thrust = 0;
+    ship.warp = null;
+    ship.order = null;
+    ship.launchedAt = -1e9;
+    ship.holding = null;
+    ship.landed = null;
+    ship.surface = null;
+    leavePad(ship);
+    log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 // The hub is the crew's structure in the star's space, founded at world creation (plan 16,
 // proposal 5): a welded 4 x 4 x 3 lavender block in the middle of its grid.
@@ -113,7 +184,7 @@ export function hubStructure(state) { return state.structures.find((s) => s.id =
 export function structureById(state, id) { return state.structures.find((s) => s.id === id); }
 // The radius of a planet's space: inside it a ship has arrived (plan 13, decision 16).
 export function spaceRadius(p) { return p.radius * K.PLANET_SPACE_RADII; }
-export function layoutOf(state, planet) { return surfaceLayout(state.sector.seed, planet); }
+export function layoutOf(state, planet) { return surfaceLayout(sectorOfPlanet(state, planet.id).seed, planet); }
 // Ore left in each of a surface's fields: the layout's counts less what was taken.
 export function fieldsLeft(state, planet) {
     const layout = layoutOf(state, planet);
@@ -151,16 +222,21 @@ export function log(state, line) {
         state.log.splice(0, state.log.length - K.LOG_CAP);
 }
 export function planetById(state, id) {
-    return state.sector.planets.find((p) => p.id === id);
+    for (const s of Object.values(state.sectors)) {
+        const p = s.planets.find((p) => p.id === id);
+        if (p)
+            return p;
+    }
+    return undefined;
 }
 export function findShip(state, name) {
     return state.ships.find((s) => s.name === name);
 }
 export function spawnShip(state, name) {
-    const hub = state.sector.hub, n = state.ships.length;
+    const hub = homeSector(state).hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, pieces: [],
+        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [],
     };
     ship.pieces = defaultHull(ship.id);
     state.ships.push(ship);
@@ -169,10 +245,28 @@ export function spawnShip(state, name) {
     return ship;
 }
 export function giveOrder(state, ship, o) {
+    if (ship.warp)
+        return "IN WARP";
+    if (o.kind === "warp") {
+        const to = Number(o.target), g = galaxy(state);
+        if (!Number.isInteger(to) || !g.sectors[to])
+            return "NO SUCH SECTOR";
+        if (to === ship.sectorIndex)
+            return "ALREADY THERE";
+        if (!laneBetween(g, ship.sectorIndex, to))
+            return "NO LANE";
+        ship.pilot = null;
+        ship.order = { kind: "warp", target: String(to), field: null, issuedAt: state.t, exe: "SELECTING" };
+        return null;
+    }
+    if ((o.kind === "haul" || o.kind === "return") && ship.sectorIndex !== state.galaxy.home)
+        return `THE HUB IS IN ${homeSector(state).name.toUpperCase()}`;
     const needsPlanet = o.kind === "go" || o.kind === "build" || o.kind === "scoop";
     const planet = needsPlanet ? planetById(state, o.target ?? null) : undefined;
     if (needsPlanet && !planet)
         return "NO SUCH BODY";
+    if (planet && sectorIndexOfPlanet(state, planet.id) !== ship.sectorIndex)
+        return "NOT IN THIS SECTOR";
     if (o.kind === "build" && planet.extractor)
         return "EXTRACTOR ALREADY THERE";
     if (o.kind === "build" && poolOf(ship, dockedStructure(state, ship)) < K.EXTRACTOR_COST)
@@ -344,8 +438,10 @@ export function nearStructure(state, ship, s) {
     }
     if (ship.surface)
         return false;
-    if (s.planet === null)
-        return ship.landed === "hub" || Math.hypot(ship.x - state.sector.hub.x, ship.y - state.sector.hub.y) < K.DOCK_RADIUS * 2;
+    if (s.planet === null) {
+        const hub = homeSector(state).hub;
+        return ship.sectorIndex === state.galaxy.home && (ship.landed === "hub" || Math.hypot(ship.x - hub.x, ship.y - hub.y) < K.DOCK_RADIUS * 2);
+    }
     return ship.holding === s.planet;
 }
 export function nearbyStructures(state, ship) { return state.structures.filter((s) => nearStructure(state, ship, s)); }
@@ -511,6 +607,8 @@ export function weldPiece(state, ship, id, pieceId) {
     return null;
 }
 export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false) {
+    if (ship.warp)
+        return;
     if (!on) {
         ship.pilot = null;
         ship.thrust = 0;
@@ -526,15 +624,29 @@ export function setDamping(ship, on) { ship.damping = on; }
 // were spaced, takes those from a fresh generation of its seed.
 export function upgradeState(state) {
     const old = state;
+    // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
+    if (!state.sectors && old.sector) {
+        const g = galaxyOf(old.sector.seed, K.GALAXY_SECTORS);
+        state.seed = old.sector.seed;
+        state.galaxy = { count: g.count, home: g.home, visited: [g.home] };
+        state.sectors = { [g.home]: old.sector };
+        delete old.sector;
+    }
+    const home = homeSector(state);
     if (!Array.isArray(state.structures)) {
-        state.structures = [makeHub(state.sector)];
-        if (typeof old.sector.hub.pile === "number") {
-            hubStructure(state).pool += old.sector.hub.pile;
-            delete old.sector.hub.pile;
+        state.structures = [makeHub(home)];
+        const pile = home.hub.pile;
+        if (typeof pile === "number") {
+            hubStructure(state).pool += pile;
+            delete home.hub.pile;
         }
         state.surfaces = {};
     }
     for (const s of state.ships) {
+        if (typeof s.sectorIndex !== "number" || !state.sectors[s.sectorIndex])
+            s.sectorIndex = state.galaxy.home;
+        if (s.warp === undefined)
+            s.warp = null;
         if (typeof s.damping !== "boolean")
             s.damping = true;
         if (typeof s.holding !== "string")
@@ -578,8 +690,8 @@ export function upgradeState(state) {
         if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad"))
             s.pieces.push(...hubPads());
     }
-    state.v = 3;
-    const sector = state.sector;
+    state.v = 4;
+    const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
     const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
     if (shaped && spaced)
@@ -599,6 +711,8 @@ export function upgradeState(state) {
         hub.y = sector.hub.y - HALF * K.SPACE_CELL_UNITS;
     }
     for (const s of state.ships) {
+        if (s.sectorIndex !== state.galaxy.home)
+            continue;
         if (s.landed === "hub") {
             s.x = sector.hub.x + K.HUB_RADIUS * 1.6 * Math.cos(s.heading);
             s.y = sector.hub.y + K.HUB_RADIUS * 1.6 * Math.sin(s.heading);
@@ -651,6 +765,12 @@ export function step(state, dt) {
     state.t = t + dt;
 }
 function controlShip(state, ship, dt) {
+    // In the lane nothing steers; the ship arrives when the warp's time is up.
+    if (ship.warp) {
+        if (state.t >= ship.warp.t1)
+            arriveWarp(state, ship);
+        return;
+    }
     if (ship.pilot) {
         if (state.t - ship.pilot.at > K.PILOT_DEADMAN) {
             ship.pilot.thrust = 0;
@@ -703,7 +823,7 @@ function hold(state, ship, p) {
 function holdIfArrived(state, ship) {
     if (ship.thrust > 0 || state.t < ship.launchedAt + MECO + LAUNCH_THRUST_TIME)
         return;
-    for (const p of state.sector.planets) {
+    for (const p of sectorOf(state, ship).planets) {
         const { pos, vel } = planetAt(p, state.t);
         if (Math.hypot(ship.x - pos.x, ship.y - pos.y) > spaceRadius(p) || Math.hypot(ship.vx - vel.x, ship.vy - vel.y) > K.ARRIVE_SPEED)
             continue;
@@ -739,7 +859,7 @@ function mine(state, ship, dt) {
 function avoidStar(state, ship, target) {
     if (ship.surface)
         return target;
-    const avoid = state.sector.star.radius * 2.5;
+    const avoid = sectorOf(state, ship).star.radius * 2.5;
     const dx = target.x - ship.x, dy = target.y - ship.y, dist = Math.hypot(dx, dy);
     if (dist < 1)
         return target;
@@ -767,9 +887,24 @@ function targetField(state, ship, p, order) {
     return best;
 }
 function autopilot(state, ship, order, dt) {
-    const hub = state.sector.hub;
+    const hub = homeSector(state).hub;
     const finish = (line) => { ship.order = null; ship.thrust = 0; if (line)
         log(state, line); };
+    if (order.kind === "warp") {
+        // To the sector's edge nearest the lane as an ordinary move, then the lane (plan 41).
+        const to = Number(order.target), g = galaxy(state), lane = laneBetween(g, ship.sectorIndex, to);
+        if (!lane)
+            return finish();
+        const edge = laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to);
+        if (!ship.surface && Math.hypot(ship.x - edge.x, ship.y - edge.y) <= K.WARP_EDGE_RADIUS) {
+            beginWarp(state, ship, lane, to);
+            return;
+        }
+        steer(state, ship, order, edge, { x: 0, y: 0 }, K.DOCK_RADIUS, dt);
+        return;
+    }
+    if ((order.kind === "haul" || order.kind === "return") && ship.sectorIndex !== state.galaxy.home)
+        return finish(`${ship.name} is not in the hub's sector`);
     const planet = planetById(state, order.target);
     if (order.kind === "go" || order.kind === "build") {
         if (!planet)
@@ -885,7 +1020,7 @@ function steer(state, ship, order, target, targetVel, arrive, dt, scooping = fal
     const wx = way.x - ship.x, wy = way.y - ship.y, wd = Math.hypot(wx, wy);
     const ux = wd > 0 ? wx / wd : 0, uy = wd > 0 ? wy / wd : 0;
     const dvx = ux * vmax + targetVel.x - ship.vx, dvy = uy * vmax + targetVel.y - ship.vy;
-    const g = !ship.surface && state.t > ship.launchedAt + MECO ? gravityAt(state.sector, state.t, ship) : { x: 0, y: 0 };
+    const g = !ship.surface && state.t > ship.launchedAt + MECO ? gravityAt(sectorOf(state, ship), state.t, ship) : { x: 0, y: 0 };
     const cx = dvx / K.AUTOPILOT_RESPONSE - g.x, cy = dvy / K.AUTOPILOT_RESPONSE - g.y;
     const mag = Math.hypot(cx, cy);
     ship.heading = mag > 1 ? Math.atan2(cy, cx) : ship.heading;
@@ -895,7 +1030,9 @@ function steer(state, ship, order, target, targetVel, arrive, dt, scooping = fal
     order.exe = scooping ? "SCOOPING" : dist - arrive > braking ? "CHASING" : "APPROACHING";
 }
 function moveShip(state, ship, dt) {
-    const t = state.t, sector = state.sector;
+    const t = state.t, sector = sectorOf(state, ship);
+    if (ship.warp)
+        return;
     if (ship.landed === "hub") {
         ship.vx = ship.vy = 0;
         ship.thrust = 0;
@@ -1028,7 +1165,9 @@ function surfaceTicks(state, ship, dt) {
 // Ships pass through bodies (plan 12: collision is with fixed structures only) and only the hub
 // cube is solid; drifting slowly beside it docks.
 function collide(state, ship) {
-    const { hub } = state.sector, t = state.t;
+    if (ship.sectorIndex !== state.galaxy.home)
+        return;
+    const { hub } = homeSector(state), t = state.t;
     const dh = Math.hypot(ship.x - hub.x, ship.y - hub.y);
     if (dh < K.HUB_RADIUS) {
         const k = K.HUB_RADIUS / Math.max(dh, 1);
@@ -1049,7 +1188,7 @@ function collide(state, ship) {
 // outward at a constant rate, so their position is a function of time (plan 31, drift).
 function spillOre(state, elapsed, bulk) {
     const lines = [];
-    for (const p of state.sector.planets) {
+    for (const p of allPlanets(state)) {
         if (!p.extractor)
             continue;
         p.extractor.acc += p.richness * K.ORE_PER_RICHNESS_PER_SECOND * elapsed;
@@ -1082,11 +1221,11 @@ function dropLostOre(state) {
     return before - state.ore.length;
 }
 function scoopNearby(state, ship, bulk) {
-    if (ship.landed || ship.surface || ship.cargo >= K.CARGO_CAP)
+    if (ship.landed || ship.surface || ship.warp || ship.cargo >= K.CARGO_CAP)
         return 0;
     let took = 0;
     state.ore = state.ore.filter((o) => {
-        if (ship.cargo >= K.CARGO_CAP)
+        if (ship.cargo >= K.CARGO_CAP || sectorIndexOfPlanet(state, o.planet) !== ship.sectorIndex)
             return true;
         const at = orePos(state, o);
         if (!at)
@@ -1129,7 +1268,9 @@ export function fastForward(state, elapsed) {
                 ship.x += b.x - a.x;
                 ship.y += b.y - a.y;
             }
-            if (ship.order)
+            if (ship.warp)
+                lines.push(...finishWarp(state, ship, t1));
+            else if (ship.order)
                 lines.push(...completeOrder(state, ship, ship.order, elapsed, t1));
         }
         state.t = t1;
@@ -1144,8 +1285,16 @@ export function fastForward(state, elapsed) {
         log(state, l);
     return lines.map((l) => l.toUpperCase());
 }
+// A warp in flight at t1: arrived, or still in the lane.
+function finishWarp(state, ship, t1) {
+    const w = ship.warp, g = galaxy(state);
+    if (t1 < w.t1)
+        return [`${ship.name} in the lane to ${g.sectors[w.to].name}`];
+    arriveWarp(state, ship);
+    return [state.log.pop().toLowerCase()];
+}
 function completeOrder(state, ship, order, elapsed, t1) {
-    const hub = state.sector.hub, planet = planetById(state, order.target);
+    const hub = homeSector(state).hub, planet = planetById(state, order.target);
     const flightTime = (to) => 2 * Math.sqrt(Math.hypot(to.x - ship.x, to.y - ship.y) / BRAKE_ACCEL) * 1.3 + LAUNCH_THRUST_TIME + 5;
     const settle = (at, landed, holding, vel) => {
         ship.x = at.x;
@@ -1183,6 +1332,21 @@ function completeOrder(state, ship, order, elapsed, t1) {
         liftOff(state, ship);
         lifted.push(state.log.pop().toLowerCase());
         elapsed -= LAUNCH_THRUST_TIME;
+    }
+    if (order.kind === "warp") {
+        // The flight to the edge like any move, then the lane's time; a warp in flight at t1 stays in flight.
+        const to = Number(order.target), g = galaxy(state), lane = laneBetween(g, ship.sectorIndex, to);
+        if (!lane) {
+            ship.order = null;
+            return lifted;
+        }
+        const edge = laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to), eta = flightTime(edge);
+        if (elapsed < eta)
+            return [...lifted, `${ship.name} still under way to the edge`];
+        ship.x = edge.x;
+        ship.y = edge.y;
+        beginWarp(state, ship, lane, to, t1 - elapsed + eta);
+        return [...lifted, ...finishWarp(state, ship, t1)];
     }
     if (order.kind === "go" || order.kind === "build") {
         if (!planet) {
