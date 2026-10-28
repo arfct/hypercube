@@ -31,7 +31,7 @@ Rendering: the piece's model is built as now and the group is rotated by the ori
 
 | Action | Keys | Frame |
 |---|---|---|
-| Yaw (turn about the vertical) | A back, D on | the world's up |
+| Yaw (turn about the vertical) | D turns the piece's front to the screen's right, A to the left | the world's up |
 | Pitch (tip away from or toward the camera) | W away (forward, as a flight stick), S toward | the camera's right, snapped to the nearest grid axis |
 | Roll (tilt left or right as seen) | Q left, E right (the top moves to the screen's right) | the camera's forward, snapped to the nearest horizontal grid axis |
 | Reset the pick's orientation | Backquote | |
