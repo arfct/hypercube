@@ -333,7 +333,8 @@ addEventListener("keydown", (e) => {
   if (c === "BracketLeft" || c === "BracketRight") picker.stepProfile(c === "BracketRight" ? 1 : -1);
   if (c === "KeyZ") undo();
   if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
-  if (c === "KeyQ" || c === "KeyE") rotate(c === "KeyE" ? 1 : -1);
+  // Q and E turn the pick here, as in the game's editor; the camera control turns the view.
+  if (c === "KeyQ" || c === "KeyE") picker.rotate(c === "KeyE" ? 1 : -1);
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB") toggleBelow();
   if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }

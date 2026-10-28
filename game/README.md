@@ -32,7 +32,8 @@ The large button: WARP TO <name> (`rocket`) at the galaxy level with a lane neig
 | Go menu: Home base, the last five destinations, Warp to each lane neighbour | `navigation`; rows `home`, `navigation`, `front_loader`, `rocket` | map, bottom left | |
 | Warp to <name> | `rocket` | the large button at the galaxy level with a lane neighbour selected | Enter |
 | More menu | `more_horiz` | map and builder, bottom left (builder: right end) | |
-| Camera control: rotate left and right, tilt up and down, swipe | the X-divided square | map and builder, bottom centre | Q, E, T, B (below, building only) |
+| Camera control: rotate left and right, tilt up and down, swipe | the X-divided square | map and builder, bottom centre | Q, E (not while editing), T, B (below, building only) |
+| Turn a placed piece in place, or the pick | | editing (structure view, the ship level, the builder) | E clockwise, Q back, over a placed slope or corner; over an empty cell they turn the pick, as R does |
 | Descend / Edit ship / Enter <name> / Launch / Leave / Warp to <name> | `south` / `build` / `login` / `north` / `logout` / `rocket` | the large button above the strip | Enter |
 | Edit ship (the ship level) | `build` | More, whenever you have a ship and are not at its level | |
 | Pilot (take the stick) | `rocket_launch` | map strip | W, A, D, the arrows |

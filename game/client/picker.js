@@ -109,7 +109,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     const sides = hasSides(pick.kind);
     for (const { b, profile } of profileButtons) { b.querySelector("img").src = thumbOf("slope", profile, sides ? pick.dir : "E"); b.classList.toggle("on", sides && pick.profile === profile); b.disabled = !sides; }
     rotateButton.disabled = !sides; dirTag.textContent = sides ? pick.dir : "";
-    rotateButton.title = sides ? `Rotate (R): low side ${pick.dir}` : "Rotate (R)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    rotateButton.title = sides ? `Rotate (R or E; E over a placed piece turns it): low side ${pick.dir}` : "Rotate (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
   }
 

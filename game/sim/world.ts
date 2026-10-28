@@ -499,6 +499,20 @@ function landShots(state: WorldState): void {
 
 // The weld commits a figure's trip: one ore from the ship's cargo, else one from the structure's
 // pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
+// Turns a placed slope or corner in place by quarter turns, clockwise for positive; free, like a
+// rotation of the pick, and refused for a piece with no sides.
+export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: string, quarters: number): string | null {
+  const t = editable(state, ship, id);
+  if (typeof t === "string") return t;
+  const piece = t.pieces.find((q) => q.id === pieceId);
+  if (!piece) return null;
+  const dirs = piece.kind === "slope" ? SLOPE_DIRS : piece.kind === "corner" || piece.kind === "inner" ? CORNER_DIRS : null;
+  if (!dirs) return "THAT PIECE DOES NOT TURN";
+  const i = dirs.indexOf(piece.dir), q = Math.round(quarters) || 1;
+  piece.dir = dirs[(((i < 0 ? 0 : i) + q) % 4 + 4) % 4];
+  return null;
+}
+
 export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: string): string | null {
   const t = editable(state, ship, id);
   if (typeof t === "string") return t;
