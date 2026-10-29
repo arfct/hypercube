@@ -31,7 +31,11 @@
   "vars": {
     "SITE_NAME": "exo*space",
     // exospace.fyi is onboarded for Cloudflare Email Sending (dash, Email Service, Email Sending).
-    "SEND_FROM_EMAIL": "play@exospace.fyi"
+    "SEND_FROM_EMAIL": "play@exospace.fyi",
+    // Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): the game's web client
+    // in Google project artifact-sign-in, and the shared Sign in with Apple Services ID.
+    "GOOGLE_CLIENT_ID": "818010202703-6ndd5hvrakra45kgsqjdhk937lsgkfsd.apps.googleusercontent.com",
+    "APPLE_CLIENT_ID": "com.artifact.signin.web"
   },
   "observability": { "enabled": true }
 }

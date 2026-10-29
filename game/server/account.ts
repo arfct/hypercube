@@ -16,6 +16,9 @@ export type Env = {
   SITE_NAME: string;
   /** Local development only: log sign-in codes instead of sending mail. Never set in production. */
   DEV_LOG_OTP?: string;
+  /** Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): this game's Google web client and the shared Apple Services ID. */
+  GOOGLE_CLIENT_ID?: string;
+  APPLE_CLIENT_ID?: string;
 };
 
 // Headers the Worker sets on a socket's upgrade request after verifying the session cookie. They
@@ -31,6 +34,15 @@ export function createAuth(env: Env, baseURL: string) {
     database: env.DB,
     appName: env.SITE_NAME,
     emailAndPassword: { enabled: false },
+    // Google and Apple sign in with the ID token the page gets from each provider's own button
+    // (POST /api/auth/sign-in/social with idToken), so neither needs a client secret; the secret
+    // only serves the redirect flow, which the page doesn't use.
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: "" } } : {}),
+      ...(env.APPLE_CLIENT_ID ? { apple: { clientId: env.APPLE_CLIENT_ID, clientSecret: "" } } : {}),
+    },
+    // One address, one account, whichever way in: every provider returns a verified address.
+    account: { accountLinking: { enabled: true, trustedProviders: ["google", "apple", "email-otp"] } },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     // Schema is managed by POST /api/admin/migrate; runtime validation would fail every request until it runs.
     advanced: { database: { generateId: () => crypto.randomUUID(), validateSchema: false } },
@@ -98,6 +110,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
     const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(createAuth(env, url.origin).options);
     if (toBeCreated.length || toBeAdded.length) await runMigrations();
     return json({ created: toBeCreated.map((t) => t.table), added: toBeAdded.map((t) => t.table) });
+  }
+
+  // Which ways in the page offers, and the public client IDs its buttons need.
+  if (path === "/api/config" && request.method === "GET") {
+    return json({ google: env.GOOGLE_CLIENT_ID ?? null, apple: env.APPLE_CLIENT_ID ?? null });
   }
 
   if (path !== "/api/me" && !path.startsWith("/api/me/")) return json({ error: "not found" }, 404);
