@@ -429,13 +429,14 @@ function structureObjects(s) {
 }
 // A list of pieces as the station renderer's models: frames dashed chartreuse until welded, the
 // roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
-function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark ? "d" : "") + q.dir).join() + (lifted ? "|roof" : ""); }
+// Frames (pieces laid but not welded) draw only while editing; outside it a base or ship shows what is built (plan 21).
+function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark ? "d" : "") + q.dir).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : ""); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
   const color = frame ? C.FLAG : q.dark ? C.DIM : q.block === "extractor" ? C.CYAN : q.color;
   return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted) {
-  return pieces.map((q) => { const top = lifted && q.z === LAYERS - 1; return pieceModel(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
+  return pieces.filter((q) => q.welded || editing).map((q) => { const top = lifted && q.z === LAYERS - 1; return pieceModel(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
 }
 // Your ship's pieces on its grid, drawn at the ship level in place of its mark.
 const shipGrid = { station: null, key: "", overlay: null };
@@ -979,7 +980,7 @@ function drawEditView(t, dt) {
 // In the editor each functional block carries its symbol as a small label on its top face (plan 47).
 const blockLabels = [];
 function drawBlockLabels(t, f) {
-  const shown = t.pieces.filter((q) => blockOf(q.block).symbol);
+  const shown = t.pieces.filter((q) => blockOf(q.block).symbol && (q.welded || editing));
   while (blockLabels.length < shown.length) blockLabels.push(view.label(C.LAV, -1));
   blockLabels.forEach((l, i) => {
     const q = shown[i];
