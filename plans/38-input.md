@@ -64,7 +64,7 @@ Columns: what the action is bound to in each scheme. "none" names the fallback. 
 | Steering (Turn or Direct) | More, Settings | More, Settings | Start, D-pad, A |
 | Settings | More, Settings | More, Settings; Escape closes | Start, D-pad, A; B closes |
 | Cockpit without the stick | View menu, Ship | Z | View menu, Ship (Y, then D-pad, A) |
-| Damping | More, Damping | F | LS |
+| Damping | Settings, Damping | F | LS |
 | Return ship to hub | Autopilot, Home base | Autopilot, Home base | Start, D-pad, A |
 | Log | More, Show away log | L | Start, D-pad, A |
 | Name gate | The field and the button | Type, Enter | none; the gate needs the keyboard (a phone's on-screen one, a pad's is not offered) |
@@ -90,7 +90,7 @@ As the system table, plus:
 | Turn | Drag direction: the heading snaps to it | A, D, the arrows | Left stick x, analog turn rate |
 | Steering: Direct (the Settings dialog) | Drag direction: the ship turns toward it at its rate and thrusts within 45 degrees | The arrows or WASD as a screen vector, diagonals allowed; down brakes | Left stick as a screen vector, its deflection the strength; RT thrusts ahead, LT brakes |
 | Brake | Release (damping) | Down arrow, S in Turn steering; in Direct they are the down direction | LT, analog |
-| Damping | More, Damping | F | LS |
+| Damping | Settings, Damping | F | LS |
 | Mode (drive or fly) | More, Fly or Drive | M | X |
 | Scoop (hold over a field) | Hold Scoop in the strip | C held | X held |
 | Figure send (tap a deposit within range) | Tap the field with nothing selected | Click the field | none; the field nearest the ship is the Scoop order's target, the figure's trip needs a pointer (cursor next) |
@@ -141,7 +141,7 @@ Two steering modes, one choice for keys, touch and the controller alike, kept in
 - **Turn**: left and right turn the ship, up (W, the stick forward, RT) thrusts along its heading, down (LT) brakes; a drag snaps the heading to the drag. The sim's own interface.
 - **Direct**: the input is a direction to thrust in, in screen space relative to the camera's azimuth (up is the top of the screen in every compass view and in the cockpit): the arrows or WASD, two at once for a diagonal; the left stick, its deflection the strength; the drag's direction, its length the strength. The ship turns toward the wanted heading at its own turn rate and thrusts once it faces within 45 degrees of it, so it moves like a ship and not a puck. Releasing everything coasts; the down arrow and LT brake. The mapping is a client layer (`client/steer.js`): each 50 ms the wanted heading is compared with the ship's and an ordinary pilot message (turn proportional to the angle left, thrust inside the cone) goes to the sim, which is unchanged.
 
-The Settings dialog (`settings`, the last row of More) is a modal in the menus' style: Steering as two radio rows, Damping as its toggle (also in More and on F), Controller as a line with the connected pad's name or none, and Close; Escape and a tap outside close it, and the stick keys are ignored while it is open. The controller reaches it through Start, the D-pad and A once the menus take the D-pad (next); B closes.
+The Settings dialog (`settings`, the last row of More) is a modal in the menus' style: Steering as two radio rows, Damping as its toggle (also on F), Controller as a line with the connected pad's name or none, and Close; Escape and a tap outside close it, and the stick keys are ignored while it is open. The controller reaches it through Start, the D-pad and A once the menus take the D-pad (next); B closes.
 
 ## What each scheme cannot do well, and the fallback
 
