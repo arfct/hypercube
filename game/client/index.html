@@ -79,6 +79,12 @@
   .menu .row .t { flex:1; }
   .menu .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   .menu .row.on { color:var(--flag); background:none; border:0; }
+  .menu .row.sub { padding-left:32px; }
+  .menu .row.grey { opacity:.35; }
+  /* The zoom pair and the View menu's button (plan 44), centred above the camera control. */
+  #zoom { position:fixed; left:50%; transform:translateX(-50%); display:flex; gap:6px; align-items:stretch; z-index:4; }
+  #btnView { min-width:120px; height:44px; padding:0 10px; white-space:nowrap; }
+  #viewMenu { left:50%; transform:translateX(-50%); }
   .menu .row.on kbd { color:var(--flag); border-color:var(--flag); }
   .menu .empty { padding:8px 12px; color:var(--dim); font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
   /* The Settings dialog: a modal in the menus' style, centred, with section heads and radio-style rows. */
@@ -106,7 +112,7 @@
   #away[hidden] { display:none; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
-  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 46px); } #btnEnter { min-width:160px; height:40px; } }
+  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 46px); } #btnView { min-width:104px; height:40px; } #btnEnter { min-width:160px; height:40px; } }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } .console { font-size:10px; } #awaylog { max-width:40vw; } }
 </style>
 </head>
@@ -122,9 +128,13 @@
 <div id="picker" hidden></div>
 <div id="pickctl" hidden></div>
 <div id="cam"></div>
+<div id="zoom">
+  <button id="btnZoomOut" class="ib" aria-label="Zoom out" title="Zoom out (- or [)"><span class="ms">zoom_out</span><span class="t">Zoom out</span></button>
+  <button id="btnView" aria-label="View" title="View: the level stack" aria-haspopup="menu" aria-expanded="false"><span class="t">System</span></button>
+  <button id="btnZoomIn" class="ib" aria-label="Zoom in" title="Zoom in (= or ])"><span class="ms">zoom_in</span><span class="t">Zoom in</span></button>
+</div>
 <div id="bar">
   <div id="menus">
-    <button id="btnView" class="ib" aria-label="View" title="View: the level to frame (+ and - step)" aria-haspopup="menu" aria-expanded="false"><span class="ms">layers</span><span class="t">View</span></button>
     <button id="btnGo" class="ib" aria-label="Go" title="Go: send the ship to a recent destination or home" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Go</span></button>
     <button id="btnMore" class="ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
   </div>
@@ -145,14 +155,7 @@
     <button id="btnUndo" class="ib" aria-label="Undo" title="Undo (Z)" hidden disabled><span class="ms">undo</span><span class="t">Undo</span></button>
   </div>
 </div>
-<div id="viewMenu" class="menu" role="menu" hidden>
-  <button class="row" role="menuitem" data-level="galaxy"><span class="ms">scatter_plot</span><span class="t">Galaxy</span></button>
-  <button class="row" role="menuitem" data-level="system"><span class="ms">public</span><span class="t">System</span></button>
-  <button class="row" role="menuitem" data-level="planet"><span class="ms">explore</span><span class="t">Planet</span></button>
-  <button class="row" role="menuitem" data-level="surface"><span class="ms">landscape</span><span class="t">Surface</span></button>
-  <button class="row" role="menuitem" data-level="structure"><span class="ms">home_work</span><span class="t">Base</span></button>
-  <button class="row" role="menuitem" data-level="ship"><span class="ms">rocket_launch</span><span class="t">Ship</span><kbd data-code="KeyZ">Z</kbd></button>
-</div>
+<div id="viewMenu" class="menu" role="menu" hidden></div>
 <div id="goMenu" class="menu" role="menu" hidden></div>
 <div id="menu" class="menu" role="menu" hidden>
   <button id="btnDamping" class="row on" role="menuitem"><span class="ms fill">speed</span><span class="t">Damping: on</span><kbd data-code="KeyF">F</kbd></button>
