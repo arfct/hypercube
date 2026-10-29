@@ -1299,11 +1299,8 @@ function surfaceTicks(state: WorldState, ship: Ship, dt: number): void {
 function collide(state: WorldState, ship: Ship): void {
   if (ship.sectorIndex !== state.galaxy.home) return;
   const { hub } = homeSector(state), t = state.t;
+  // Ships fly over the hub at level 4 (plan 12), so nothing pushes them out of it; only docking is checked.
   const dh = Math.hypot(ship.x - hub.x, ship.y - hub.y);
-  if (dh < K.HUB_RADIUS) {
-    const k = K.HUB_RADIUS / Math.max(dh, 1);
-    ship.x = hub.x + (ship.x - hub.x) * k; ship.y = hub.y + (ship.y - hub.y) * k;
-  }
   const speed = Math.hypot(ship.vx, ship.vy);
   const wantsToDock = ship.order ? ship.order.kind === "haul" || ship.order.kind === "return" : ship.thrust === 0;
   if (dh < K.DOCK_RADIUS && speed < K.DOCK_SPEED && wantsToDock && t > ship.launchedAt + MECO + LAUNCH_THRUST_TIME) {
