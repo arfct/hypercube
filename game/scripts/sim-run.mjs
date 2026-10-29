@@ -87,11 +87,11 @@ check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 
 const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));
 check("place a frame", placePiece(state, ship, mine.id, piece("a", 0, free)) === null);
 check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "CELL TAKEN");
-check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 ALUMINUM, HAVE 0");
-ship.items.Aluminum = 1;
+check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 ALUMINUM INGOT, HAVE 0");
+ship.items["Aluminum ingot"] = 1;
 const cargo = cargoOf(ship);
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && cargoOf(ship) === cargo - 1);
-check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items.Aluminum === 1 && !mine.pieces.some((q) => q.id === "a"));
+check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items["Aluminum ingot"] === 1 && !mine.pieces.some((q) => q.id === "a"));
 // The delete shot (plan 21): a remove with a delay leaves the piece until the sim reaches that time.
 check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 1, free)) === null);
 const tShot = state.t;
@@ -160,9 +160,9 @@ check("a second base in the same orbit refused", found(state, ship) === `YOU ALR
 const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
 check("Build extractor is locked until a Furnace is welded", buildExtractor(state, ship) === "WELD A FURNACE FIRST");
 state.unlocked.push("furnace"); ship.items = {};
-check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 ALUMINUM, HAVE 0");
-ship.items.Aluminum = 4; ship.items.Ceramic = 2;
-{ const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Aluminum and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }
+check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 ALUMINUM INGOT, HAVE 0");
+ship.items["Aluminum ingot"] = 4; ship.items.Ceramic = 2;
+{ const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Aluminum ingot and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }
 check("a second extractor refused", buildExtractor(state, ship) === `${planet.name.toUpperCase()} HAS AN EXTRACTOR`);
 check("no pad: Dock refused", canDock(state, ship) === "NO BASE WITH A FREE PAD HERE");
 orbit.pieces.push({ id: "opad", x: 0, y: 0, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });

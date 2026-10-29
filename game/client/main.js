@@ -1541,7 +1541,8 @@ function setEnterButton(me) {
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
 const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
-const RELEVANCE = ["go", "scoop", "descend", "dock", "enter", "haul", "found", "extractor", "mode", "pilot"];
+// Pilot lives at the bottom of the Autopilot menu, not among the actions.
+const RELEVANCE = ["go", "scoop", "descend", "dock", "enter", "haul", "found", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
@@ -1577,7 +1578,7 @@ function buildMoreMenu() {
   if (me && state) {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
-    for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit") row(a.icon, a.label, () => runAction(a.id));
+    for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
   }
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
@@ -1762,6 +1763,14 @@ function buildGoMenu() {
     b.addEventListener("click", () => { if (warpTo(to) && pilotOn) dropStick(); });
     ui.goMenu.append(b);
   }
+  // Last, Pilot: take the stick yourself, or hand it back to the autopilot.
+  const a = me && state ? barActions(state, me, barView()).find((x) => x.id === "pilot") : null;
+  const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep);
+  const p = document.createElement("button"); p.type = "button"; p.className = "row" + (pilotOn ? " on" : "") + (a && a.reason ? " grey" : ""); p.setAttribute("role", "menuitem");
+  p.innerHTML = `<span class="ms">rocket_launch</span><span class="t"></span>`;
+  p.querySelector(".t").textContent = pilotOn ? "Pilot: on (hand back to the autopilot)" : a && a.reason ? `Pilot: ${a.reason}` : "Pilot: take the stick";
+  p.addEventListener("click", () => runAction("pilot"));
+  ui.goMenu.append(p);
 }
 // The View menu (plan 44): the level stack in order, the bases indented, each greyed with its reason when not available.
 const LEVEL_ICONS = { galaxy: "scatter_plot", system: "public", planet: "explore", orbitBase: "home_work", surface: "landscape", surfaceBase: "home_work", ship: "rocket_launch" };
@@ -2178,9 +2187,9 @@ function demoScene(st) {
   if (!hub) return;
   const at = (block, x, y, kind = "cube", extra = {}) => ({ id: `demo-${block}`, x, y, z: 0, kind, dir: "", profile: "straight", color: C.LAV, welded: true, by: "DEMO", block, weldedAt: x + y, ...extra });
   hub.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("lab", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
-  hub.items = { Laterite: 14, Clay: 6, Iron: 4, Carbon: 3, Aluminum: 5, Ceramic: 2 };
+  hub.items = { "Aluminum ore": 14, Clay: 6, "Iron ingot": 4, Carbon: 3, "Aluminum ingot": 5, Ceramic: 2 };
   st.unlocked = ["furnace"];
-  if (me) me.items = { Laterite: 6, Quartz: 3, Aluminum: 4, Glass: 2 };
+  if (me) me.items = { "Aluminum ore": 6, Quartz: 3, "Aluminum ingot": 4, Glass: 2 };
   const g = gridsOf(st).find((e) => e.structure === hub);
   if (g) for (let k = 0; k < 4; k++) hub.power = tickGrid(g.grid, 0.5);
 }

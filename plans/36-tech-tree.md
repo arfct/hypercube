@@ -12,7 +12,7 @@ The tree has six rungs, R0 to R5. A rung opens when a crew welds the block that 
 
 - Raw, material, composite, block (plan 35); the catalogs in plans 46, 47 and 48.
 - Unlock by welding the prerequisite, per world in v1 (plan 35).
-- The ores by planet type (plan 16, `TYPE_ORES`): terran Sphalerite and Malachite; arid Malachite and Wolframite; tundra Titanite and Hematite; exotic Lithium and Titanite; terran moons Wolframite and Sphalerite; exotic moons Hematite and Lithium; Laterite, Clay, Quartz, Graphite, Compound and Resin everywhere (no Resin on moons).
+- The ores by planet type (plan 16, `TYPE_ORES`): terran Zinc ore and Copper ore; arid Copper ore and Tungsten ore; tundra Titanium ore and Iron ore; exotic Lithium ingot and Titanium ore; terran moons Tungsten ore and Zinc ore; exotic moons Iron ore and Lithium ingot; Aluminum ore, Clay, Quartz, Graphite, Compound and Resin everywhere (no Resin on moons).
 - Nothing is bought or researched; everything is mined, made, traded for or earned.
 
 ## The rungs
@@ -20,9 +20,9 @@ The tree has six rungs, R0 to R5. A rung opens when a crew welds the block that 
 | Rung | Name | Opened by welding | Which needs | What it lets a crew make | What it lets a crew reach |
 |---|---|---|---|---|---|
 | R0 | Landfall | nothing | | the Kit's refining; Light armor, Pad, Cockpit, Cargo, Storage, Thruster, Solar panel, Furnace | the hub, the home planet, the system (open in v1) |
-| R1 | Furnace | a Furnace | Aluminum and Ceramic, from the universal ores | every ore refined; Battery, Generator, Extractor, Chemistry Lab | Power stored; passive mining |
-| R2 | Chemistry | a Chemistry Lab | Tungsten | composites; Heavy armor, Drill, Refinery | faster mining; the better yield |
-| R3 | Reactor | a Refinery | Steel, so Iron | Reactor, Large battery, Thruster Mk2 | the system at speed |
+| R1 | Furnace | a Furnace | Aluminum ingot and Ceramic, from the universal ores | every ore refined; Battery, Generator, Extractor, Chemistry Lab | Power stored; passive mining |
+| R2 | Chemistry | a Chemistry Lab | Tungsten ingot | composites; Heavy armor, Drill, Refinery | faster mining; the better yield |
+| R3 | Reactor | a Refinery | Steel, so Iron ingot | Reactor, Large battery, Thruster Mk2 | the system at speed |
 | R4 | Foundry | a Foundry | an exotic, traded or earned (plan 33) | quality 2 and 3; Warp drive | the neighbouring sectors |
 | R5 | Region | a Dock or Beacon | a blueprint from a far NPC base (plan 34) | region recipes | the region beyond the neighbours |
 
@@ -32,10 +32,10 @@ R0 to R3 are in the game (plan 47). R4 and R5 are planned blocks, listed below, 
 
 | Step | Scarcity | What it teaches |
 |---|---|---|
-| To R1 | **Time**: Laterite and Clay lie on every surface; the Kit is slow and wasteful | the mine, refine, weld loop |
-| Within R1 | **The home planet's own ores**: a Battery needs Zinc and Copper, a Generator Copper | the surface, and which hand the home type dealt |
-| To R2 | **A second body**: the Lab needs Tungsten, which only arid planets and terran moons have | leaving home for the nearest body that has it |
-| To R3 | **The system**: the Refinery's Steel needs Iron (tundra, exotic moons); the Reactor needs Titanium and Lithium (exotic worlds) | reading the map for a planet type |
+| To R1 | **Time**: Aluminum ore and Clay lie on every surface; the Kit is slow and wasteful | the mine, refine, weld loop |
+| Within R1 | **The home planet's own ores**: a Battery needs Zinc ingot and Copper ingot, a Generator Copper ingot | the surface, and which hand the home type dealt |
+| To R2 | **A second body**: the Lab needs Tungsten ingot, which only arid planets and terran moons have | leaving home for the nearest body that has it |
+| To R3 | **The system**: the Refinery's Steel needs Iron ingot (tundra, exotic moons); the Reactor needs Titanium ingot and Lithium ingot (exotic worlds) | reading the map for a planet type |
 | To R4 | **Other people**: the Foundry's exotic is only in NPC stock or a quest reward | trade and standing |
 | To R5 | **Distance**: the blueprint is held a warp or two away | the galaxy map |
 
@@ -43,10 +43,10 @@ R0 to R3 are in the game (plan 47). R4 and R5 are planned blocks, listed below, 
 
 | Home | Easy | Needs a trip for |
 |---|---|---|
-| Terran | Battery (Zinc, Copper), Generator | Tungsten (its moon), Iron, Titanium, Lithium |
-| Arid | Generator, Chemistry Lab (Tungsten at home) | Zinc for the Battery; Iron |
-| Tundra | Iron, so Steel once a Lab exists; Titanium | Copper and Zinc for Power; Tungsten |
-| Exotic | Lithium and Titanium for the Reactor | almost everything below it |
+| Terran | Battery (Zinc ingot, Copper ingot), Generator | Tungsten ingot (its moon), Iron ingot, Titanium ingot, Lithium ingot |
+| Arid | Generator, Chemistry Lab (Tungsten ingot at home) | Zinc ingot for the Battery; Iron ingot |
+| Tundra | Iron ingot, so Steel once a Lab exists; Titanium ingot | Copper ingot and Zinc ingot for Power; Tungsten ingot |
+| Exotic | Lithium ingot and Titanium ingot for the Reactor | almost everything below it |
 
 Two crews on different home types climb the same tree in different orders, and a trade between them is worth more than one with an NPC base.
 
@@ -54,23 +54,23 @@ Two crews on different home types climb the same tree in different orders, and a
 
 | Block | Grid | Cost | Power | Does | Needs | Rung |
 |---|---|---|---|---|---|---|
-| Thruster Mk2 | S | 2 Titanium, 1 Carbide, 1 Ceramic | −2 | system speed (plan 12's T5) | Refinery | R3 |
+| Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | −2 | system speed (plan 12's T5) | Refinery | R3 |
 | Foundry | B | 8 Steel, 4 Ceramic, 1 Isotope | −8 | quality 2 and 3 metals | Reactor | R4 |
-| Warp drive | S | 4 Titanium, 2 Alloy, 1 Isotope | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
-| Dock | B | 8 Steel, 4 Titanium, a blueprint | | trade by table with other crews | Foundry | R5 |
-| Beacon | B | 4 Copper, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
+| Warp drive | S | 4 Titanium ingot, 2 Alloy, 1 Isotope | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
+| Dock | B | 8 Steel, 4 Titanium ingot, a blueprint | | trade by table with other crews | Foundry | R5 |
+| Beacon | B | 4 Copper ingot, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
 
 Thruster Mk2 is the one R3 block not built in v1; it waits on plan 47's thrust and mass (Open 1 there).
 
 ## The thruster spine
 
-Plan 12's six tiers collapse in v1: the R0 Thruster covers T1 to T4 (driving, hover, flight, orbit), and every level is open, as now. Thruster Mk2 is T5 and the Warp drive T6. The lower tiers come back as Wheels (Rubber, plan 46) and Hover if surface travel needs its own climb. The hinge moves from T4 to T5: the first thruster a crew builds beyond the starter's needs Titanium and Carbide, which no home type has both of.
+Plan 12's six tiers collapse in v1: the R0 Thruster covers T1 to T4 (driving, hover, flight, orbit), and every level is open, as now. Thruster Mk2 is T5 and the Warp drive T6. The lower tiers come back as Wheels (Rubber, plan 46) and Hover if surface travel needs its own climb. The hinge moves from T4 to T5: the first thruster a crew builds beyond the starter's needs Titanium ingot and Carbide, which no home type has both of.
 
 ## Access: planets, the system, regions
 
 - **The home surface and the hub** at R0.
-- **The nearest other body** for R2's Tungsten, by the starter Thruster.
-- **Other planets in the system** for R3's Iron, Titanium and Lithium. Hazards cost something to withstand once plan 40 has damage: arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
+- **The nearest other body** for R2's Tungsten ingot, by the starter Thruster.
+- **Other planets in the system** for R3's Iron ingot, Titanium ingot and Lithium ingot. Hazards cost something to withstand once plan 40 has damage: arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
 - **Neighbouring sectors** with the Warp drive at R4.
 - **Regions** two or more jumps out at R5, with NPC bases holding blueprints and exotics the near sectors do not.
 
@@ -78,10 +78,10 @@ Plan 12's six tiers collapse in v1: the R0 Thruster covers T1 to T4 (driving, ho
 
 | Rung | The hour | The ask | The pace change |
 |---|---|---|---|
-| R0 | mine Laterite and Clay by hand, let the Kit refine, weld the Furnace | learn mine, dock, weld | the Kit's 3 to 1 gives way to the Furnace's 2 to 1 |
+| R0 | mine Aluminum ore and Clay by hand, let the Kit refine, weld the Furnace | learn mine, dock, weld | the Kit's 3 to 1 gives way to the Furnace's 2 to 1 |
 | R1 | Solar panel and Battery, an Extractor, the Lab's cost gathered | find the home type's ores | refining needs no person; mining becomes passive |
-| R2 | the trip for Tungsten, the Lab, Steel, the Refinery | leave the planet | composites; the Refinery's yield; Drills |
-| R3 | Iron and Lithium from the system, the Reactor | read the map | Power stops being the limit |
+| R2 | the trip for Tungsten ingot, the Lab, Steel, the Refinery | leave the planet | composites; the Refinery's yield; Drills |
+| R3 | Iron ingot and Lithium ingot from the system, the Reactor | read the map | Power stops being the limit |
 | R4 | trade for the exotic, the Foundry, the Warp drive | talk to an NPC base | quality; the first jump |
 | R5 | the region's blueprint, a Dock or Beacon | a quest chain | other crews can visit |
 
@@ -110,7 +110,7 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn.
 3. Power, from Thruster Mk2 on (plan 48, Open 2); the starter Thruster needs nothing.
 4. Three steps; blueprints are per crew and not tradable.
-5. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
+5. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
 
 ## Depends on
 
@@ -122,7 +122,7 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 ## Exit test
 
 - A crew starting at the hub on a terran world welds a Furnace in under ten minutes from the home surface alone, and a Battery after that without leaving the planet.
-- The same crew's first trip off the planet is to its moon, for Wolframite, and its Chemistry Lab is built from it.
+- The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it.
 - A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
 - Every greyed block in the picker names its prerequisite or its shortfall at every rung.
 - A base left for 24 hours of away time with a Generator burns the Carbon plan 48 says and the log reports the hour it went dark.

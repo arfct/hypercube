@@ -17,10 +17,10 @@ export const TYPE_SIDES: Record<SurfaceType, number> = { terran: K.SURFACE_SIDE,
 const FIELD_SETS = 4;
 // Primary and secondary ore per type, Astroneer's table (plan 16, Ores and planet types).
 export const TYPE_ORES: Record<SurfaceType, [string, string]> = {
-  terran: ["Sphalerite", "Malachite"], arid: ["Malachite", "Wolframite"], tundra: ["Titanite", "Hematite"], exotic: ["Lithium ore", "Titanite"],
-  "moon terran": ["Wolframite", "Sphalerite"], "moon exotic": ["Hematite", "Lithium ore"],
+  terran: ["Zinc ore", "Copper ore"], arid: ["Copper ore", "Tungsten ore"], tundra: ["Titanium ore", "Iron ore"], exotic: ["Lithium ore", "Titanium ore"],
+  "moon terran": ["Tungsten ore", "Zinc ore"], "moon exotic": ["Iron ore", "Lithium ore"],
 };
-export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Laterite", "Graphite"];
+export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
 const ROCK_DENSITY: Record<SurfaceType, number> = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
 
 export function surfaceType(p: Planet): SurfaceType {

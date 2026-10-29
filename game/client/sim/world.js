@@ -21,7 +21,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 5, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 6, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
 }
@@ -726,7 +726,9 @@ export function upgradeState(state) {
         migrateBlocks(state);
     migrateExtractors(state);
     state.unlocked ??= [];
-    state.v = 5;
+    if (state.v < 6)
+        migrateNames(state);
+    state.v = 6;
     const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
     const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -770,6 +772,41 @@ export function upgradeState(state) {
 // Cockpit and peach slopes Thrusters, each added when missing), and the blocks players already
 // welded count as unlocked. Nothing is taken away, over capacity or not.
 const OLD_NAMES = { Ore: "Regolith", Lithium: "Lithium ore" };
+// v5 to v6: metals take plain names, the ore as "<metal> ore" and the refined metal as "<metal> ingot".
+const NAMES_V6 = {
+    Laterite: "Aluminum ore", Sphalerite: "Zinc ore", Malachite: "Copper ore", Wolframite: "Tungsten ore", Hematite: "Iron ore", Titanite: "Titanium ore",
+    Aluminum: "Aluminum ingot", Zinc: "Zinc ingot", Copper: "Copper ingot", Tungsten: "Tungsten ingot", Iron: "Iron ingot", Titanium: "Titanium ingot", Lithium: "Lithium ingot",
+};
+const renamed = (n) => NAMES_V6[n] ?? n;
+function renameItems(items) {
+    if (!items)
+        return;
+    for (const [k, n] of Object.entries(items)) {
+        const to = renamed(k);
+        if (to !== k) {
+            delete items[k];
+            items[to] = (items[to] || 0) + n;
+        }
+    }
+}
+function migrateNames(state) {
+    const pieces = (ps) => { for (const q of ps)
+        if (q.batch)
+            q.batch.out = renamed(q.batch.out); };
+    for (const s of state.ships) {
+        renameItems(s.items);
+        if (s.figure)
+            s.figure.ore = renamed(s.figure.ore);
+        pieces(s.pieces);
+    }
+    for (const s of state.structures) {
+        renameItems(s.items);
+        pieces(s.pieces);
+    }
+    for (const o of state.ore)
+        if (o.kind)
+            o.kind = renamed(o.kind);
+}
 function migrateBlocks(state) {
     const renamed = (k) => OLD_NAMES[k] ?? k;
     for (const s of state.ships) {
