@@ -7,6 +7,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "dev": { "host": "localhost" },
   // The game's own domain; workers.dev stays up beside it.
+  "workers_dev": true,
   "routes": [
     { "pattern": "exospace.fyi", "custom_domain": true },
     { "pattern": "www.exospace.fyi", "custom_domain": true }
