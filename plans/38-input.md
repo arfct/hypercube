@@ -89,7 +89,7 @@ As the system table, plus:
 | Thrust | Drag on the view: length is thrust | W, up, space: on or off, damping stops the ship when released | Left stick forward or RT, analog |
 | Turn | Drag direction: the heading snaps to it | A, D, the arrows | Left stick x, analog turn rate |
 | Steering: Direct (the Settings dialog) | Drag direction: the ship turns toward it at its rate and thrusts within 45 degrees | The arrows or WASD as a screen vector, diagonals allowed; down brakes | Left stick as a screen vector, its deflection the strength; RT thrusts ahead, LT brakes |
-| Brake | Release (damping) | Down arrow, S | LT, analog |
+| Brake | Release (damping) | Down arrow, S in Turn steering; in Direct they are the down direction | LT, analog |
 | Damping | More, Damping | F | LS |
 | Mode (drive or fly) | More, Fly or Drive | M | X |
 | Scoop (hold over a field) | Hold Scoop in the strip | C held | X held |

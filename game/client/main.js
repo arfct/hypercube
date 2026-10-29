@@ -1680,7 +1680,7 @@ function toggleDamping() {
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
-// S is the down arrow (brake), as WASD reads; scoop, held on a surface, is C.
+// S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
 const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop" };
 addEventListener("keydown", (e) => {
   if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1732,7 +1732,8 @@ function screenHeading(ix, iy) {
 function directWant() {
   if (boost) return { heading: boost.aim, strength: boost.thrust };
   if (padStick && (padStick.x || padStick.y)) { const h = screenHeading(padStick.x, -padStick.y); return h === null ? null : { heading: h, strength: Math.min(1, Math.hypot(padStick.x, padStick.y)) }; }
-  const ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), iy = keys.thrust ? 1 : 0;
+  // In Direct steering S and the down arrow are a direction like the others (down the screen), not a brake.
+  const ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), iy = (keys.thrust ? 1 : 0) - (keys.brake ? 1 : 0);
   if (!ix && !iy) return null;
   const h = screenHeading(ix, iy); return h === null ? null : { heading: h, strength: 1 };
 }
@@ -1740,7 +1741,7 @@ function directWant() {
 function turnRateOf(me) { return me.surface ? ((TURN_BRADS / BRADS) * 2 * Math.PI) / SURFACE_TICK : TURN_RATE; }
 function directMessage() {
   const me = myShip(), want = directWant();
-  if (keys.brake || (padStick && !want && padStick.thrust < 0)) return { turn: 0, thrust: -1 };
+  if (padStick && !want && padStick.thrust < 0) return { turn: 0, thrust: -1 };
   if (!want || !me) return { turn: 0, thrust: padStick && !want ? Math.max(0, padStick.thrust) : 0 };
   return directStick(me.heading, want.heading, want.strength, turnRateOf(me));
 }
