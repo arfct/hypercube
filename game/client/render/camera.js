@@ -18,6 +18,8 @@ export const FLAT_FOV = 1;
 export const SKY_DOLLY = 5;
 export const COMPASS_ELEVATION = 30;
 export const BELOW_ELEVATION = -30;
+// The low stops, 15 degrees above and below the surface plane (below only in a building mode).
+export const LOW_ELEVATION = 15;
 export const PILOT_ELEVATION = 60;
 // The overhead map views (plan 20, the projection table): straight down, north up.
 export const OVERHEAD_ELEVATION = 90;
