@@ -49,6 +49,8 @@ Carried forward from plan 30, still open:
 
 ## Depends on
 
+- Plan 47 for the block catalog (costs, capacity, Power, unlocks); plans 46 and 48 for materials and Power.
+
 - Plan 35 for the parts that set Miner and drone rates.
 - Plan 03 for fast-forward of day-clock machines.
 - Plan 14 for hand fetching; plan 32 for where mined ore goes.

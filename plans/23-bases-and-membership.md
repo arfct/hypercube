@@ -31,6 +31,8 @@
 
 ## Depends on
 
+- Plan 47 for the block catalog (costs, capacity, Power, unlocks); plans 46 and 48 for materials and Power.
+
 - Plan 44 for the action bar, the meaning of a tap, docking at a pad and the one kind of extractor.
 
 - Plan 21 for the large grid and welding.

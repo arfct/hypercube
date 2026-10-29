@@ -37,12 +37,12 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 |---|---|---|
 | 30 | [Resources](30-resources.md) | Four classes: mined, fabricated, earned, traded. No cash. Fuel returns. |
 | 31 | [Mining](31-mining.md) | The ore chain and the Attractor; ore kinds; Miners and drones on the day clock, hand mining at session speed. |
-| 32 | [Storage and logistics](32-storage-and-logistics.md) | Bases and ships are grids; resources pool within a grid; between grids something travels; docking joins pools. |
+| 32 | [Storage and logistics](32-storage-and-logistics.md) | Bases and ships are grids; items pool by kind within a grid; capacity from Cargo and Storage; docking joins pools and Power. |
 | 33 | [Trading](33-trading.md) | Goods for goods at fixed NPC rates; exotics only from trade and quests; drones run routes. |
 | 34 | [Quests](34-quests.md) | Generated carry jobs, hand-culled strings from a model-generated library, standing per crew. |
-| 35 | [Tech progression](35-tech-progression.md) | Materials with quality, parts in block slots, blueprints as flags; the shape the tree in plan 36 fills. |
-| 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities; materials, fabricators, the thruster spine, access to planets, the system and regions, and the staging that keeps the climb interesting. |
-| 37 | [Alchemy](37-alchemy.md) | The elements, their archaic and modern names and their symbols (Noto Sans Symbols); machines as the twelve operations; drams and ounces; where the symbols appear. |
+| 35 | [Tech progression](35-tech-progression.md) | Four layers (raw, material, composite, block) from Astroneer and Space Engineers; machines refine on their own; a block unlocks when its prerequisite is welded; the catalogs are the source of truth, mirrored in `game/sim/catalog.ts`. |
+| 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities (time, the home planet, a second body, the system, other people, distance), the hands each home type deals, planned R3 to R5 blocks, the thruster spine and the staging. |
+| 37 | [Alchemy](37-alchemy.md) | Modern names with one alchemical symbol each (Noto Sans Symbols): the rules for choosing, the full set with code points, raw in lavender and material in the text colour. |
 | 38 | [Input](38-input.md) | The control scheme per level for touch, keyboard and mouse, and game controllers: the standard-mapping buttons, the cursor cell for editing without a pointer, glyph prompts, detection by polling, what each scheme cannot do and its fallback. |
 | 39 | [The starfield](39-starfield.md) | One sky camera with a pose per level: fixed outside the system and turning and zooming for the system and planet views, pinned on the follow axis and tracking the ship when following it; stars at infinity, so only a turn or the lens moves them; brightness normalized across zoom by a magnitude limit from the lens. |
 
@@ -56,6 +56,9 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 43 | [View states](43-view-states.md) | The client's view as one record with a legality rule, reconciled against the ship's situation on every state message; one function for the main act and its label; a random walk through the states that checks the invariants. |
 | 44 | [One action bar](44-action-bar.md) | The same eleven actions at every level, greyed with the server's own reason when unavailable; docking at a pad as an action; one kind of extractor; a tap that only selects. |
 | 45 | [Accounts](45-accounts.md) | Email-code sign-in, a handle that is the ship's name in every world, per-account settings from one whitelist; guests kept; what a handle change does to ships. |
+| 46 | [Materials](46-materials.md) | Raw ores, materials and composites with their symbols; the Kit, Furnace, Refinery and Chemistry Lab with yields, times and Power; the rule a machine uses to pick its next batch. |
+| 47 | [Blocks](47-blocks.md) | The block catalog for ships and bases: cost, grid, shape, Power, what each does and what unlocks it; capacity; the starter ship; moving old worlds. |
+| 48 | [Power](48-power.md) | U and U/s; solar by distance from the star, batteries, generators and reactors burning fuel by draw; dispatch order; newest-first darkness. |
 
 ## 9x Meta
 
