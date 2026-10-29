@@ -14,6 +14,7 @@ import { loadAccount, createGate, putSettings, signOut } from "./account.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
+import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
@@ -431,12 +432,14 @@ function structureObjects(s) {
 // roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
 // Frames (pieces laid but not welded) draw only while editing; outside it a base or ship shows what is built (plan 21).
 function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark ? "d" : "") + q.dir).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : ""); }
+// A piece's models: its block's simple model (render/blockmodels.js) in its cell.
+function pieceParts(q, z = q.z, frame = !q.welded) { return blockParts(q.block, pieceModel(q, z, frame)); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
   const color = frame ? C.FLAG : q.dark ? C.DIM : q.block === "extractor" ? C.CYAN : q.color;
   return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted) {
-  return pieces.filter((q) => q.welded || editing).map((q) => { const top = lifted && q.z === LAYERS - 1; return pieceModel(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
+  return pieces.filter((q) => q.welded || editing).flatMap((q) => { const top = lifted && q.z === LAYERS - 1; return pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
 }
 // Your ship's pieces on its grid, drawn at the ship level in place of its mark.
 const shipGrid = { station: null, key: "", overlay: null };
@@ -877,7 +880,7 @@ function draw(now) {
   // map levels and the cockpit read the orbits, the bodies and the sky instead.
   ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode());
   const target = editTarget();
-  if (target) drawEditView(target, dt); else { hideBlockLabels(); layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;
@@ -1010,27 +1013,12 @@ function drawEditView(t, dt) {
   drawHover(hover, f);
   drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
   drawShots(f);
-  drawBlockLabels(t, f);
   stepFigure(t, f, dt);
   figureBody.group.visible = t.near && figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
   figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = figure.facing;
   figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = figure.facing;
 }
 
-// In the editor each functional block carries its symbol as a small label on its top face (plan 47).
-const blockLabels = [];
-function drawBlockLabels(t, f) {
-  const shown = t.pieces.filter((q) => blockOf(q.block).symbol && (q.welded || editing));
-  while (blockLabels.length < shown.length) blockLabels.push(view.label(C.LAV, -1));
-  blockLabels.forEach((l, i) => {
-    const q = shown[i];
-    l.show(!!q);
-    if (!q) return;
-    l.el.classList.add("sym"); l.el.style.color = q.dark ? C.DIM : q.welded ? C.LAV : C.FLAG;
-    l.place(f.ox + (q.x + 0.5) * f.step, f.oy + (q.y + 0.5) * f.step, (q.z + (q.kind === "flat" ? 0.2 : 1)) * f.step, blockOf(q.block).symbol);
-  });
-}
-function hideBlockLabels() { for (const l of blockLabels) l.show(false); }
 
 // The lit outline under the pointer (plan 21): the face a placement would attach to, as a chartreuse
 // loop on that face of the block it was found on; the whole block when the delete tool is on or a
@@ -1060,7 +1048,7 @@ function drawGhost(cell, f) {
   if (key !== ghostKey) {
     ghostKey = key;
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? [pieceModel({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false })] : []);
+    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false }) : []);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); }
@@ -1420,7 +1408,7 @@ function drawTelemetry(me) {
     if (cap) lines.push(`${pad("POOL")}: ${cap} ${itemsInline(fs.kind === "ship" ? fs.structure.items : fs.items, 3)}`);
     if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}`);
     const ms = fs.pieces.filter((q) => q.welded && machineOf(q.block));
-    if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${sym(machineOf(q.block).symbol, false)}${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
+    if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
     const chosen = selectedPlanet(me);
     const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;

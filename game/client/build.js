@@ -9,6 +9,7 @@ import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
+import { blockParts } from "./render/blockmodels.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, FLAT_FOV } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
@@ -110,10 +111,10 @@ function stepFigure(dt) {
 // ---- drawing ----
 
 function rebuild() {
-  station.set(state.pieces.map((p) => {
+  station.set(state.pieces.flatMap((p) => {
     const frame = !p.welded || (roofOff && p.z === LAYERS - 1);
     const z = roofOff && p.z === LAYERS - 1 ? p.z + ROOF_LIFT : p.z;
-    return { kind: p.kind === "cube" ? "box" : p.kind === "flat" ? "pad" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame };
+    return blockParts(p.block, { kind: p.kind === "cube" ? "box" : p.kind === "flat" ? "pad" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame });
   }));
   dirty = false;
 }
@@ -138,7 +139,7 @@ function drawGhost(cell) {
   if (key === ghostKey) return;
   ghostKey = key;
   const z = cell && pick.kind === "flat" ? 0 : cell && cell[2];
-  ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind === "flat" ? "pad" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
+  ghost.set(cell ? blockParts(pick.block, { kind: pick.kind === "cube" ? "box" : pick.kind === "flat" ? "pad" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }) : []);
 }
 // Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
 function stepShots(now) {
