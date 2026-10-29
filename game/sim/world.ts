@@ -62,7 +62,7 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
-export type WorldState = { v: 5; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 6; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -78,7 +78,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 5, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 6, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   return state;
 }
@@ -620,7 +620,8 @@ export function upgradeState(state: WorldState): void {
   if (state.v < 5) migrateBlocks(state);
   migrateExtractors(state);
   state.unlocked ??= [];
-  state.v = 5;
+  if (state.v < 6) migrateNames(state);
+  state.v = 6;
   const sector = home;
   const shaped = sector.planets.every((p) => typeof p.shape === "string");
   const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -650,6 +651,22 @@ export function upgradeState(state: WorldState): void {
 // Cockpit and peach slopes Thrusters, each added when missing), and the blocks players already
 // welded count as unlocked. Nothing is taken away, over capacity or not.
 const OLD_NAMES: Record<string, string> = { Ore: "Regolith", Lithium: "Lithium ore" };
+// v5 to v6: metals take plain names, the ore as "<metal> ore" and the refined metal as "<metal> ingot".
+const NAMES_V6: Record<string, string> = {
+  Laterite: "Aluminum ore", Sphalerite: "Zinc ore", Malachite: "Copper ore", Wolframite: "Tungsten ore", Hematite: "Iron ore", Titanite: "Titanium ore",
+  Aluminum: "Aluminum ingot", Zinc: "Zinc ingot", Copper: "Copper ingot", Tungsten: "Tungsten ingot", Iron: "Iron ingot", Titanium: "Titanium ingot", Lithium: "Lithium ingot",
+};
+const renamed = (n: string): string => NAMES_V6[n] ?? n;
+function renameItems(items: Items | undefined): void {
+  if (!items) return;
+  for (const [k, n] of Object.entries(items)) { const to = renamed(k); if (to !== k) { delete items[k]; items[to] = (items[to] || 0) + n; } }
+}
+function migrateNames(state: WorldState): void {
+  const pieces = (ps: Piece[]) => { for (const q of ps) if (q.batch) q.batch.out = renamed(q.batch.out); };
+  for (const s of state.ships) { renameItems(s.items); if (s.figure) s.figure.ore = renamed(s.figure.ore); pieces(s.pieces); }
+  for (const s of state.structures) { renameItems(s.items); pieces(s.pieces); }
+  for (const o of state.ore) if (o.kind) o.kind = renamed(o.kind);
+}
 function migrateBlocks(state: WorldState): void {
   const renamed = (k: string) => OLD_NAMES[k] ?? k;
   for (const s of state.ships) {
