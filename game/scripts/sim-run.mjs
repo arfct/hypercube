@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, EXTRACTOR_COST } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, shipCap } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -14,7 +14,7 @@ function runUntil(label, done, limit = 600) {
   const t0 = state.t;
   while (!done() && state.t - t0 < limit) step(state, DT);
   const ok = done();
-  console.log(`${ok ? "ok " : "FAIL"} ${label}: ${(state.t - t0).toFixed(1)}s  pos=(${ship.x | 0},${ship.y | 0}) v=${Math.hypot(ship.vx, ship.vy) | 0} landed=${ship.landed} holding=${ship.holding} surface=${ship.surface} cargo=${ship.cargo} exe=${ship.order?.exe ?? "-"}`);
+  console.log(`${ok ? "ok " : "FAIL"} ${label}: ${(state.t - t0).toFixed(1)}s  pos=(${ship.x | 0},${ship.y | 0}) v=${Math.hypot(ship.vx, ship.vy) | 0} landed=${ship.landed} holding=${ship.holding} surface=${ship.surface} cargo=${cargoOf(ship)} exe=${ship.order?.exe ?? "-"}`);
   if (!ok) process.exitCode = 1;
   return ok;
 }
@@ -23,7 +23,7 @@ const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); i
 // Landing pads (plans 23, 44): the hub starts with two; a spawned ship is docked at the hub off the
 // pads; Dock sets it down on one, a second ship takes the other, a third is refused; the choice
 // leans on the pad each name last used.
-const hub = hubStructure(state), pads = hub.pieces.filter((q) => q.kind === "pad");
+const hub = hubStructure(state), pads = hub.pieces.filter((q) => q.block === "pad");
 check(`the hub has two pads on the foundation (${pads.map((q) => q.id).join(", ")})`, pads.length === 2 && pads.every((q) => q.z === 0 && q.welded));
 check("the spawned ship is docked at the hub, not on a pad", ship.landed === "hub" && ship.pad === null);
 check("Dock sets it down on a hub pad", dock(state, ship) === null && ship.pad && ship.pad.structure === "hub" && pads.some((q) => q.id === ship.pad.piece) && hub.lastPad.ALPHA === ship.pad.piece);
@@ -63,19 +63,19 @@ check("place on the hub refused from the surface", placePiece(state, ship, "hub"
 // Mine: the scoop order flies to a field and takes one ore per 2 s.
 const left0 = fieldsLeft(state, planet).slice();
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
-runUntil("fly to a field and mine 4", () => ship.cargo >= 4, 300);
-check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - ship.cargo);
+runUntil("fly to a field and mine 4", () => cargoOf(ship) >= 4, 300);
+check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - cargoOf(ship));
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
-const mined = Object.keys(ship.hold);
+const mined = Object.keys(ship.items);
 check(`the hold names the ore (${mined.join(", ")}), one of the type's table (${TYPE_ORES[layout.type].join(", ")}) or a universal deposit`, mined.length === 1 && layout.fields.some((f) => f.ore === mined[0]));
 
 // The figure: a tap on a deposit in range sends it out and back with a load of four.
 const nearField = layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).filter(([, d]) => d < 24 && fieldsLeft(state, planet)[0] >= 0).sort((a, b) => a[1] - b[1])[0];
-const cargoBefore = ship.cargo;
+const cargoBefore = cargoOf(ship);
 check(`figure sent to field ${nearField[0]} at ${nearField[1].toFixed(1)} cells`, sendFigure(state, ship, nearField[0]) === null && ship.figure && ship.figure.phase === "going");
 check("figure refused while out", sendFigure(state, ship, nearField[0]) === "THE FIGURE IS OUT");
-runUntil("figure back with a load", () => ship.figure === null && ship.cargo === cargoBefore + 4, 60);
+runUntil("figure back with a load", () => ship.figure === null && cargoOf(ship) === cargoBefore + 4, 60);
 check("figure refused out of range", sendFigure(state, ship, layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).sort((a, b) => b[1] - a[1])[0][0]) === "OUT OF RANGE" || layout.fields.every((f) => Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS <= 24));
 
 // Found a structure here, lay a frame beside it, weld from the cargo, grind it back, place off the grid refused.
@@ -87,9 +87,11 @@ check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 
 const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));
 check("place a frame", placePiece(state, ship, mine.id, piece("a", 0, free)) === null);
 check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "CELL TAKEN");
-const cargo = ship.cargo;
-check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && ship.cargo === cargo - 1);
-check("grind returns the metal to cargo", removePiece(state, ship, mine.id, "a") === null && ship.cargo === cargo && !mine.pieces.some((q) => q.id === "a"));
+check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 ALUMINUM, HAVE 0");
+ship.items.Aluminum = 1;
+const cargo = cargoOf(ship);
+check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && cargoOf(ship) === cargo - 1);
+check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items.Aluminum === 1 && !mine.pieces.some((q) => q.id === "a"));
 // The delete shot (plan 21): a remove with a delay leaves the piece until the sim reaches that time.
 check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 1, free)) === null);
 const tShot = state.t;
@@ -98,8 +100,8 @@ for (let i = 0; i < 6; i++) step(state, DT);
 check("still there before the shot lands", mine.pieces.some((q) => q.id === "s"));
 for (let i = 0; i < 6; i++) step(state, DT);
 check("gone once the shot has landed", !mine.pieces.some((q) => q.id === "s"));
-check("place a pad on the foundation", placePiece(state, ship, mine.id, { id: "pad1", x: 2, y: free, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === null);
-check("a pad off the foundation is refused", placePiece(state, ship, mine.id, { id: "pad2", x: 3, y: free, z: 1, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === "A PAD SITS ON THE FOUNDATION");
+check("place a pad on the foundation", placePiece(state, ship, mine.id, { id: "pad1", x: 2, y: free, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === null);
+check("a pad off the foundation is refused", placePiece(state, ship, mine.id, { id: "pad2", x: 3, y: free, z: 1, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === "A PAD SITS ON THE FOUNDATION");
 check("a delay past the cap is clamped", removePiece(state, ship, mine.id, "pad1", SHOT_MAX_DELAY * 5) === null && mine.pieces.find((q) => q.id === "pad1").removeAt <= state.t + SHOT_MAX_DELAY + 1e-6);
 mine.pieces = mine.pieces.filter((q) => q.id !== "pad1");
 
@@ -145,32 +147,38 @@ ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
 // The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
-check(`the ship carries its default hull (${ship.pieces.length} pieces)`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded));
+check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Thrusters, holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thruster").length === 2);
 check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", 0, 0), z: 1 }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
 check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
-check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "pad", dir: "" }) === "NOT ON A SHIP");
-{ const c = ship.cargo; check("the ship piece welded from the cargo", weldPiece(state, ship, ship.id, "sh1") === null && ship.cargo === c - 1 && ship.pieces.find((q) => q.id === "sh1").welded); }
+check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "flat", block: "pad", dir: "" }) === "NOT ON A SHIP");
+{ const c = cargoOf(ship); check("the ship piece welded from the cargo", weldPiece(state, ship, ship.id, "sh1") === null && cargoOf(ship) === c - 1 && ship.pieces.find((q) => q.id === "sh1").welded); }
 check("the ship piece ground back", removePiece(state, ship, ship.id, "sh1") === null && !ship.pieces.some((q) => q.id === "sh1"));
 
 // One extractor (plan 44): a piece on your base in this orbit, which Found makes; a pad on it, then Dock holds there.
 check("found a base in orbit", found(state, ship) === null);
 check("a second base in the same orbit refused", found(state, ship) === `YOU ALREADY HAVE A BASE IN ${planet.name.toUpperCase()}'S ORBIT`);
 const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
-{ const c = ship.cargo; check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check(`the extractor cost ${EXTRACTOR_COST} from the cargo`, ship.cargo === c - EXTRACTOR_COST); }
+check("Build extractor is locked until a Furnace is welded", buildExtractor(state, ship) === "WELD A FURNACE FIRST");
+state.unlocked.push("furnace"); ship.items = {};
+check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 ALUMINUM, HAVE 0");
+ship.items.Aluminum = 4; ship.items.Ceramic = 2;
+{ const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Aluminum and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }
 check("a second extractor refused", buildExtractor(state, ship) === `${planet.name.toUpperCase()} HAS AN EXTRACTOR`);
 check("no pad: Dock refused", canDock(state, ship) === "NO BASE WITH A FREE PAD HERE");
-orbit.pieces.push({ id: "opad", x: 0, y: 0, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
+orbit.pieces.push({ id: "opad", x: 0, y: 0, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
 check("Dock on the orbit base's pad, still holding", dock(state, ship) === null && ship.pad?.structure === orbit.id && ship.holding === planet.id);
 check("Undock returns to holding", undock(state, ship) === null && ship.pad === null && ship.holding === planet.id);
 // A stored planet-flag extractor becomes a piece on a base founded for it.
 { const other = state.sector.planets[1]; other.extractor = { by: "OLDTIMER", builtAt: 0, acc: 0.5 }; upgradeState(state); const ex = extractorAt(state, other.id); check("a stored flag extractor migrates to a piece on a founded base", !("extractor" in other) && ex && ex.structure.by === "OLDTIMER" && ex.piece.acc === 0.5); }
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
-ship.cargo = 0;
+check(`spilled chunks are the planet's primary ore (${TYPE_ORES[layout.type][0]})`, state.ore.every((o) => o.kind === TYPE_ORES[layout.type][0]));
+ship.items = {};
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
-runUntil("scoop in space", () => ship.order === null && ship.cargo >= 3, 300);
+runUntil("scoop in space", () => ship.order === null && cargoOf(ship) >= 3, 300);
+check("the scooped chunks keep their kind", (ship.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3);
 giveOrder(state, ship, { kind: "haul" });
-runUntil("haul", () => ship.order === null && ship.landed === "hub" && ship.cargo === 0);
-check("docked at the hub, off the pads, with the cargo unloaded", ship.pad === null && ship.cargo === 0 && state.log.some((l) => l.includes("UNLOADED")));
+runUntil("haul", () => ship.order === null && ship.landed === "hub" && cargoOf(ship) === 0);
+check("docked at the hub, off the pads, with the cargo unloaded by kind", ship.pad === null && cargoOf(ship) === 0 && (hub.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];
@@ -185,8 +193,8 @@ console.log(`${rides ? "ok " : "FAIL"} ship holds in its planet's space after fa
 if (!rides) process.exitCode = 1;
 
 // A surface scoop order left running through an absence mines in closed form.
-setLanded(state, ship, true); ship.cargo = 0;
+setLanded(state, ship, true); ship.items = {};
 giveOrder(state, ship, { kind: "scoop", target: far.id });
 const away = fastForward(state, 600);
-check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, ship.cargo > 0 && ship.cargo <= CARGO_CAP);
+check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, cargoOf(ship) > 0 && cargoOf(ship) <= shipCap(ship));
 console.log("log:", state.log.slice(-6).join(" | "));

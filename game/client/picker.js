@@ -1,7 +1,8 @@
 // The piece picker: a row of the last five pieces used (kind, profile, low side and colour as one
 // unit), most recent first, each a rendered thumbnail (render/thumbs.js), plus a drawer button
 // that opens the full set as a panel: the layer buttons, the colours, the kinds (one thumbnail
-// each, drawn with the current profile and low side) and the objects (the landing pad). Under the
+// each, drawn with the current profile and low side) and every block of the catalog (plan 47) by
+// its symbol, greyed with the reason when locked or short of its cost. Under the
 // row, two controls: the profile (one thumbnail per profile, a slope drawn in it) and the
 // orientation (a rotate button that steps the low side N, E, S, W; a flip where a kind has one).
 // Placing a piece puts it at the head of the recent five, which persist in localStorage.
@@ -11,17 +12,21 @@
 import { C } from "./render/palette.js";
 import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
+import { BLOCKS } from "./sim/catalog.js";
 
+// The kinds are armor's shapes; a functional block has its own (plan 47).
 export const KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"], DIRS = ["N", "E", "S", "W"];
-// The objects: the pad, and the Extractor, laid on a structure at a planet for EXTRACTOR_COST from the pool (plan 31).
-export const OBJECTS = [["pad", "Landing pad"], ["extractor", "Extractor"]];
+const blockById = new Map(BLOCKS.map((b) => [b.id, b]));
+const shapeKind = (block, kind) => { const s = blockById.get(block)?.shape ?? "any"; return s === "any" ? (kind === "flat" ? "cube" : kind) : s; };
 export const COLORS = [[C.LAV, "Lavender"], [C.CYAN, "Cyan"], [C.PEACH, "Peach"], [C.PINK, "Pink"]];
 // Kinds with a flip (a second orientation the rotation cannot reach); none of the height-field pieces has one yet.
 export const FLIPS = [];
 export const LAYERS = 3;
 export const RECENT_MAX = 5;
-const KIND_NAMES = { cube: "Cube", slope: "Slope", corner: "Corner", inner: "Inner corner", pad: "Landing pad", extractor: "Extractor" };
-const DEFAULT_RECENT = [{ kind: "cube", profile: "straight", dir: "E", color: C.LAV }, { kind: "slope", profile: "straight", dir: "E", color: C.LAV }, { kind: "corner", profile: "straight", dir: "E", color: C.LAV }, { kind: "inner", profile: "straight", dir: "E", color: C.LAV }, { kind: "pad", profile: "straight", dir: "E", color: C.LAV }];
+const KIND_NAMES = { cube: "Cube", slope: "Slope", corner: "Corner", inner: "Inner corner", flat: "Flat" };
+const DEFAULT_RECENT = [{ kind: "cube", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "slope", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "corner", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "inner", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "flat", profile: "straight", dir: "E", color: C.LAV, block: "pad" }];
+// A unit stored before blocks: a pad or extractor kind becomes that block, flat; anything else armor.
+const upgradeUnit = (u) => (u.kind === "pad" || u.kind === "extractor" ? { ...u, kind: "flat", block: u.kind } : blockById.has(u.block) ? u : { ...u, block: "armor" });
 
 // The picker's low side is relative to the camera: E is the side toward the right of the screen in
 // the N view, and a quarter turn of the view turns the stored side with it, so a piece placed
@@ -33,26 +38,29 @@ export function pieceDir(kind, d) { return !hasSides(kind) ? "" : kind === "slop
 export function placedDir(kind, d, view) { return pieceDir(kind, rotateDir(d, view)); }
 export const hasSides = (kind) => kind === "slope" || kind === "corner" || kind === "inner";
 
-// An extractor's thumbnail is the cyan box the map draws for one, whatever the picked colour.
-const piece = (kind, profile, dir, color, view) => ({ kind: kind === "cube" || kind === "extractor" ? "box" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: kind === "extractor" ? C.CYAN : color });
+// A flat block draws as the pad's outline, an extractor's in cyan whatever the picked colour.
+const piece = (kind, profile, dir, color, view, block) => ({ kind: kind === "cube" ? "box" : kind === "flat" ? "pad" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: block === "extractor" ? C.CYAN : color });
 const layerGlyph = (lit) => [0, 1, 2].map((z) => ({ kind: "box", x: 0, y: 0, z: z * 0.55, w: 1, d: 1, h: 0.18, color: z === lit ? C.FLAG : C.DIM, frame: z !== lit }));
-const unitKey = (u) => `${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
-const unitName = (u) => (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
+const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
+const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
 
-export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null } = {}) {
+// blockState(id) -> { reason, locked }: why a block is greyed (locked ones cannot be picked);
+// onRefused(reason) shows it on a tap, as the action bar's toast does.
+export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {} } = {}) {
+  pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
-    try { const r = JSON.parse(localStorage.getItem(storageKey)); if (Array.isArray(r) && r.length) return r.filter((u) => u && typeof u.kind === "string").slice(0, RECENT_MAX); } catch {}
+    try { const r = JSON.parse(localStorage.getItem(storageKey)); if (Array.isArray(r) && r.length) return r.filter((u) => u && typeof u.kind === "string").map(upgradeUnit).slice(0, RECENT_MAX); } catch {}
     return DEFAULT_RECENT.slice();
   }
   function remember(u = current()) {
-    const unit = { kind: u.kind, profile: u.profile, dir: u.dir, color: u.color }, key = unitKey(unit);
+    const unit = { kind: u.kind, profile: u.profile, dir: u.dir, color: u.color, block: u.block ?? "armor" }, key = unitKey(unit);
     recent = [unit, ...recent.filter((r) => unitKey(r) !== key)].slice(0, RECENT_MAX);
     localStorage.setItem(storageKey, JSON.stringify(recent));
   }
   const az = () => compassAzimuth(pick.view || 0);
-  const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, color: pick.color });
-  const thumbOf = (kind, profile, dir, color = pick.color) => renderThumb([piece(kind, profile, dir, color, pick.view)], { az: az() });
+  const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, color: pick.color, block: pick.block });
+  const thumbOf = (kind, profile, dir, color = pick.color, block = pick.block) => renderThumb([piece(kind, profile, dir, color, pick.view, block)], { az: az() });
 
   // The row: the recent five and the drawer button.
   const rowButtons = [];
@@ -62,7 +70,9 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function buildRow() {
     container.innerHTML = ""; rowButtons.length = 0;
     for (const u of recent) {
-      const b = thumbButton(() => { Object.assign(pick, u); refresh(); onChange?.("piece", u); });
+      const b = thumbButton(() => { const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return; Object.assign(pick, u); refresh(); onChange?.("piece", u); });
+      const glyph = blockById.get(u.block)?.symbol;
+      if (glyph) { const g = document.createElement("span"); g.className = "glyph badge"; g.textContent = glyph; b.append(g); }
       b.dataset.unit = unitKey(u); container.append(b); rowButtons.push({ b, u });
     }
     container.append(drawerButton);
@@ -113,7 +123,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
   }
 
-  // The drawer: layers, colours, the kinds, the objects.
+  // The drawer: layers, colours, the kinds (armor's shapes), the blocks.
   let drawerOpen = false, drawerBuilt = false;
   const drawerItems = [];
   function section(title) { const s = document.createElement("div"); s.className = "sec"; const h = document.createElement("span"); h.className = "h"; h.textContent = title; s.append(h); drawer.append(s); return s; }
@@ -123,11 +133,25 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     for (const z of [0, 1, 2]) { const b = thumbButton(() => { pick.layer = z; refresh(); onChange?.("layer", z); }); b.title = `Layer ${z + 1}`; layers.append(b); drawerItems.push({ b, thumb: () => renderThumb(layerGlyph(z), { centre: { x: 0.5, y: 0.5, z: 0.65 }, halfH: 1.25, az: az() }), on: () => pick.layer === z }); }
     const colours = section("Colour");
     for (const [c, name] of COLORS) { const b = thumbButton(() => { pick.color = c; refresh(); onChange?.("color", c); }); b.title = name; colours.append(b); drawerItems.push({ b, thumb: () => thumbOf(pick.kind, pick.profile, pick.dir, c), on: () => pick.color === c }); }
-    const choose = (kind) => () => { pick.kind = kind; remember(); refresh(); setDrawer(false); onChange?.("piece", current()); };
+    const choose = (kind, block) => () => {
+      if (block) { const st = blockState(block); if (st.reason) onRefused(st.reason); if (st.locked) return; }
+      const b = block ?? (blockById.get(pick.block)?.shape === "any" ? pick.block : "armor");
+      pick.block = b; pick.kind = shapeKind(b, kind ?? pick.kind);
+      remember(); refresh(); setDrawer(false); onChange?.("piece", current());
+    };
     const kinds = section("Kind");
-    for (const kind of KINDS) { const b = thumbButton(choose(kind)); b.title = KIND_NAMES[kind]; b.dataset.kind = kind; kinds.append(b); drawerItems.push({ b, thumb: () => thumbOf(kind, pick.profile, pick.dir), on: () => pick.kind === kind }); }
-    const objects = section("Objects");
-    for (const [kind, name] of OBJECTS) { const b = thumbButton(choose(kind)); b.title = name; b.dataset.kind = kind; objects.append(b); drawerItems.push({ b, thumb: () => thumbOf(kind, "straight", "E"), on: () => pick.kind === kind }); }
+    for (const kind of KINDS) { const b = thumbButton(choose(kind, null)); b.title = KIND_NAMES[kind]; b.dataset.kind = kind; kinds.append(b); drawerItems.push({ b, thumb: () => thumbOf(kind, pick.profile, pick.dir, pick.color, "armor"), on: () => pick.kind === kind && blockById.get(pick.block)?.shape === "any" }); }
+    const blocks = section("Blocks");
+    for (const block of BLOCKS) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "blk"; b.dataset.block = block.id;
+      if (block.symbol) { const g = document.createElement("span"); g.className = "glyph"; g.textContent = block.symbol; b.append(g); }
+      else { const img = document.createElement("img"); img.alt = ""; img.draggable = false; b.append(img); }
+      const name = document.createElement("span"); name.className = "nm"; name.textContent = block.name; b.append(name);
+      b.addEventListener("click", choose(null, block.id));
+      blocks.append(b);
+      drawerItems.push({ b, block: block.id, thumb: block.symbol ? null : () => thumbOf(shapeKind(block.id, "cube"), "straight", "E", pick.color, block.id), on: () => pick.block === block.id });
+    }
     drawerBuilt = true;
   }
   function setDrawer(on) {
@@ -139,14 +163,27 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
 
   function refreshRow() {
     const key = unitKey(current());
-    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color); b.classList.toggle("on", unitKey(u) === key); b.title = unitName(u); b.setAttribute("aria-label", unitName(u)); }
+    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
   }
-  function refreshDrawer() { if (!drawerOpen) return; for (const it of drawerItems) { it.b.querySelector("img").src = it.thumb(); it.b.classList.toggle("on", it.on()); } }
+  function refreshDrawer() {
+    if (!drawerOpen) return;
+    for (const it of drawerItems) { const img = it.b.querySelector("img"); if (img && it.thumb) img.src = it.thumb(); it.b.classList.toggle("on", it.on()); }
+    refreshBlocks();
+  }
+  // The greying alone, cheap enough to run every frame while the drawer is open.
+  function refreshBlocks() {
+    for (const it of drawerItems) {
+      if (!it.block) continue;
+      const st = blockState(it.block), name = blockById.get(it.block).name, title = st.reason ? `${name}: ${st.reason}` : name;
+      it.b.classList.toggle("off", !!st.reason); it.b.classList.toggle("locked", st.locked);
+      if (it.b.title !== title) { it.b.title = title; it.b.setAttribute("aria-label", title); }
+    }
+  }
   // Redraws the row and the controls (and the drawer when open); call after a pick or a turn of the view.
   function refresh() {
     if (!rowButtons.length || rowButtons.length !== recent.length || rowButtons.some(({ u }, i) => u !== recent[i])) buildRow();
     refreshRow(); refreshControls(); refreshDrawer();
   }
   buildControls(); buildRow(); refresh();
-  return { refresh, setDrawer, stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind), get drawerOpen() { return drawerOpen; }, get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); } };
+  return { refresh, refreshBlocks: () => { if (drawerOpen) refreshBlocks(); }, setDrawer, stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind), get drawerOpen() { return drawerOpen; }, get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); } };
 }

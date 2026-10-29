@@ -41,7 +41,7 @@ await waitFor("extractor built", async () => /EXTRACTOR/.test(await catalog()));
 await shot(`${out}-extractor.png`);
 await waitFor("scoop enabled", async () => await run(`!document.getElementById('btnScoop').disabled`), 180000);
 await run(`document.getElementById('btnScoop').click()`);
-await waitFor("cargo scooped", async () => /CARGO: [1-9]/.test(await telemetry()), 180000);
+await waitFor("cargo scooped", async () => /CAP: [1-9]\d*\/\d+/.test(await telemetry()), 180000);
 await shot(`${out}-scoop.png`);
 await run(`document.getElementById('btnHaul').click()`);
 await waitFor("hauled to hub", async () => /HUB: [1-9]/.test(await catalog()) && /DOCK: HUB/.test(await telemetry()), 180000);
