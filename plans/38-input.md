@@ -65,7 +65,7 @@ Columns: what the action is bound to in each scheme. "none" names the fallback. 
 | Settings | More, Settings | More, Settings; Escape closes | Start, D-pad, A; B closes |
 | Cockpit without the stick | View menu, Ship | Z | View menu, Ship (Y, then D-pad, A) |
 | Damping | More, Damping | F | LS |
-| Return ship to hub | More, Return | More, Return | Start, D-pad, A |
+| Return ship to hub | Autopilot, Home base | Autopilot, Home base | Start, D-pad, A |
 | Log | More, Show away log | L | Start, D-pad, A |
 | Name gate | The field and the button | Type, Enter | none; the gate needs the keyboard (a phone's on-screen one, a pad's is not offered) |
 
