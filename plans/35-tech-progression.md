@@ -1,55 +1,76 @@
 # Tech progression
 
+Rewritten 2026-10-28 on Astroneer's and Space Engineers' models. The earlier shape (materials with quality, parts in block slots, blueprints as flags) is kept as later layers. What changed is the base of the climb: four layers of material, blocks printed from them, refining machines in three yield tiers, and blocks unlocked by welding the block before them. The catalogs this plan points at are [46-materials.md](46-materials.md), [47-blocks.md](47-blocks.md) and [48-power.md](48-power.md); the rungs are [36-tech-tree.md](36-tech-tree.md); the symbols are [37-alchemy.md](37-alchemy.md).
+
 ## Summary
 
-Progression is a tree of made things: metals of rising quality for building, parts that go into ships, drones and Miners to change what they do, and blueprints that unlock the next rung. The page's three tiers are the first three rungs. Rungs are climbed by fabricating, which needs mined inputs of a given kind and quality, and sometimes an exotic (plan 33) or a blueprint from a quest (plan 34). The specifics of the tree are deliberately left for later; this plan fixes the shape and what it inherits from other games, so the specifics have somewhere to go.
+A crew mines raw ores, refines them into materials, combines materials into composites, and welds blocks from materials and composites. Machines that refine and combine are blocks too, and need Power. Each block is locked until the block it depends on has been welded once, so the climb is a chain of builds, each needing a material the rung below could not get. The ores a planet holds depend on its type, so the home planet decides which rungs come easily and which take a trip.
 
-This plan does not cover mining rates (plan 31) or block shapes (plan 21).
+This plan fixes the shape and what it takes from each game. The numbers live in the catalogs, which are the one place to change them, and in `game/sim/catalog.ts`, which the game reads.
+
+## Prior art
+
+| Game | What it does | What this game takes | What it leaves |
+|---|---|---|---|
+| Astroneer | Natural resources (Laterite, Malachite, Clay and the rest, some on every planet, some by planet) refined one to one in a Smelting Furnace; composites in a Chemistry Lab from two or three inputs; everything printed straight from resources on printers of four sizes; power in units (U) and U/s from solar, wind, generators and batteries | The ore names and their planet table (already in plan 16), the furnace and the lab, composites as the second refined layer, printing blocks straight from materials with no component layer, U and U/s | Gases (no atmosphere mining in v1), research by bytes, printer sizes as tiers |
+| Space Engineers | Ore to ingots in a refinery (the Basic Refinery yields about 30% less than the Refinery; a Survival Kit refines stone and basic ore at the start), ingots to components in an assembler, components welded into blocks; refineries pull ore from every connected container on their own; power drawn from solar and wind first, then batteries, then reactors; Progression unlocks a block when its prerequisite has been hand-welded | Yield tiers by machine, a starter kit that refines poorly, machines that work the grid's inventory with no orders, the power dispatch order, unlock by welding, grinding that returns what the block cost | The component layer (Steel Plate, Motor, Computer and the rest), conveyors, mass in kilograms, per-player unlocks |
+
+The component layer is the one deliberate omission. In Space Engineers it is where most of the inventory screen goes; Astroneer shows the loop works with materials printed straight into blocks. Plan 32 already rules out conveyors for the same reason. Components are listed under Open as the layer to add if blocks need a third differentiator besides material and power.
+
+The Chemistry Lab is a machine that combines materials. It is not the research Lab the page cut (plan 30); nothing in this game is researched.
+
+## The four layers
+
+| Layer | What | Made by | Example |
+|---|---|---|---|
+| Raw | Mined ore, as it comes out of the ground or space | Mining (plan 31) | Laterite, Malachite, Regolith |
+| Material | One raw refined into one thing | The Kit, a Furnace or a Refinery, at that machine's yield | Aluminum, Copper, Glass, Carbon |
+| Composite | Two materials combined | A Chemistry Lab | Steel, Alloy, Carbide, Plastic |
+| Block | A piece welded on a ship or base from materials and composites | Welding (plans 14 and 21) | Light armor, Furnace, Battery, Reactor |
+
+Compound and Resin are raw resources used as they are, as in Astroneer: they skip refining and go into composites directly.
 
 ## Settled
 
-- Three tiers on the page (section 05): Tier 1 from ore, built by a ship anywhere; Tier 2 from refined Metal; Tier 3 on Reactor power. They stay as rungs 1 to 3.
-- Six ship blocks (section 05); Hull takes any shape, the functional six keep theirs.
-- Workshops build and refit ships (section 05).
-- Power is the gate on Tier 3 (section 05).
+- Four layers: raw, material, composite, block. No component layer in v1.
+- Refining is automatic, as in Space Engineers: a powered machine on a grid works whatever its grid holds, by the selection rule in plan 46, with no recipe queue to set. A crew decides what gets made by what it mines and which machines it welds.
+- Yield is a property of the machine: the Kit refines poorly and slowly, the Furnace better, the Refinery best (plan 46).
+- A block is locked until its prerequisite block has been welded once in the world (Space Engineers' Progression, per world rather than per player). A locked block shows in the picker greyed, with the prerequisite named.
+- Every block cost is in materials and composites, never raw ore. Grinding a welded block returns its full cost.
+- Machines draw Power; Power is produced, stored in batteries and drawn on each grid (plan 48).
+- The catalogs are the source of truth: a number changes in the plan's table and in `game/sim/catalog.ts` in the same change, and `scripts/check-catalog.mjs` fails when they differ.
 
-## The shape
+## Later layers, kept from the earlier shape
 
-1. **Three axes.** Materials (what a block is made of), parts (what a block does), and blueprints (what can be made at all).
-2. **Materials have quality.** A metal has a kind and a quality, a small integer. Quality sets a block's hit points and mass. A ship of quality 3 hull is lighter and harder than one of quality 1, and looks the same. Quality comes from the ore's quality (plan 31, per body) and the Refiner's rung.
-3. **Parts change behaviour.** A part is a fabricated thing fitted to a block: a better beam on an Extractor beam block, a bigger core in a drone, a faster Thruster. A block has one part slot. Thruster tiers T1 to T6 (plan 12) are the rungs of the Thruster part, and T5 and T6 are where the tree's later rungs show on the map. Parts are the four fabricated kinds in v1 (plan 30) and multiply as the tree is drawn.
-4. **Blueprints unlock rungs.** A blueprint is a flag on the crew (plan 34's control bits). With it, the Workshop will fabricate the thing; without it, the recipe is not shown. The first rungs need no blueprint; later ones come from quests, exotics, or a Lab if the group reopens that cut.
-5. **Fabrication is a machine with a recipe.** The Workshop is the Tier 2 fabricator; higher rungs add machines that take Power and exotics. A recipe is inputs with kind and minimum quality, time on the day clock, output. A player at the machine does not make it faster; the rung does.
-6. **Inherited from other games**, named so the specifics can borrow without re-arguing:
-   - Space Engineers: components as the intermediate between ore and blocks; the assembler with recipes.
-   - Factorio: quality as a small integer that multiplies stats rather than new item kinds.
-   - Minecraft: tool tiers gated by the material of the tier below.
-   - Escape Velocity: outfits as discrete upgrades fitted to a ship, bought where the tech level allows.
-   - Subnautica: blueprints found in the world, not researched at a bench.
+1. **Quality.** A material carries a small integer quality from the ore's richness and the machine (a Foundry rung, plan 36). Not in v1.
+2. **Parts.** A block with a slot takes a part that changes what it does (a thruster tier, a drill head). In v1 a better block is a different block (Thruster, then Thruster Mk2), which is the same thing with less state.
+3. **Blueprints.** Flags earned from quests that unlock what welding alone cannot (plan 34). The rungs past R3 use them. Blueprints come only from the world.
+
+Other games named in the earlier shape stay as references for these layers: Factorio for quality as a multiplier, Minecraft for tiers gated by the material of the tier below, Escape Velocity for discrete outfits, Subnautica for blueprints found in the world.
 
 ## Open
 
-1. The tree itself: how many rungs, what each needs, what each gives.
-2. Whether quality applies to parts as well as materials.
-3. Whether a Lab (cut on the page) comes back as the blueprint source, or blueprints come only from the world.
-4. Whether parts are per block or per grid (one engine upgrade for the whole ship).
-5. How refitting works: swap a part at a Workshop, or grind and rebuild.
+1. Components: whether a component layer comes back, and for which blocks.
+2. Unlocks per world or per crew, once crews exist (plan 23).
+3. Whether a crew can see the whole catalog from the start (Space Engineers shows the Progression tree) or only the next rung.
+4. Quality: which rung brings it, and whether it changes cost as well as stats.
 
 ## Proposed
 
-1. Drawn in [36-tech-tree.md](36-tech-tree.md): six rungs, the machines, the thruster spine and the staging, with the numbers as proposals until the first playthrough. This plan is the shape, that one the tree.
-2. Yes, same integer, set by the inputs' lowest quality.
-3. Only from the world (quests, exotics, wrecks). The Lab stays cut unless the world runs out of things to find.
-4. Per block. A ship with two Thrusters needs two parts. Placement stays meaningful.
-5. Swap at a Workshop, old part back to the pool.
+1. Not until a playthrough shows blocks that differ only in cost. If it comes, components are flat: one component per functional block family, made at an Assembler from composites.
+2. Per world until plan 23's crews exist, then per crew.
+3. The whole catalog, locked rows greyed with their prerequisite named. The picker is the tree, as plan 36 says; no separate tree screen.
+4. R4, with the Foundry, as plan 36 has it.
 
 ## Depends on
 
-- Plans 31, 33, 34 for inputs.
-- Plan 21 for what a block is.
-- Plan 22 for the six ship blocks.
+- Plan 46 for materials and refining, plan 47 for blocks, plan 48 for power, plan 36 for the rungs, plan 37 for the symbols.
+- Plan 16 for ores by planet type; plan 31 for mining; plan 32 for inventories.
+- Plan 21 for pieces and welding.
 
 ## Exit test
 
-- A written tree (plan 36) with every rung's inputs, machine, time and output, and the three axes visible in it.
-- In the S2 world: ore of quality 2 refined to metal of quality 2, a hull block built from it with the hit points the table says; a part fabricated at the Workshop and fitted to a Thruster, the ship's acceleration changed by the stated factor; a blueprint from a quest unlocking a recipe that was hidden.
+- `scripts/check-catalog.mjs` passes: every row of plans 46, 47 and 48's tables matches `game/sim/catalog.ts`.
+- In a fresh world, a player mines Laterite and Clay on the home surface, the Kit refines them, and the first Furnace is welded from what came out, with nothing from the hub's pool.
+- A Battery is greyed in the picker until a Furnace has been welded, then shows its cost.
+- Grinding a welded Furnace returns 3 Aluminum and 2 Ceramic.

@@ -1,5 +1,7 @@
 # Storage and logistics
 
+Revised 2026-10-28 for plans 46 to 48: inventories hold items by kind, capacity comes from Cargo and Storage blocks with the numbers in plan 47, and Power is stored in batteries (plan 48), replacing point 6's "no Storage".
+
 ## Summary
 
 Bases and ships are grids. A resource anywhere in a grid is available to every machine on that grid that can consume it, with no belts, pipes or hauling inside the grid. Moving resources between grids, or between a grid and the ground, is logistics: a ship hauling, the figure carrying loads, an Attractor pulling loose ore in, a docked ship joining the grid. Storage sets how much a grid can hold; it does not set where anything is.
@@ -13,7 +15,8 @@ This plan does not cover what resources exist (plan 30) or the figure's movement
 - The pile is one stockpile per base, the sum of its Storage (page section 03).
 - A base is a connected large grid; cutting a grid in two makes two bases, each with the Storage and Bays on its side (plan 23, proposal 2).
 - Ships are small grids; Cargo scoops ore by flying through it (section 05).
-- Storage holds ore and Metal. Attractor pulls loose ore in its radius into adjacent Storage (section 05, as proposed in decisions.md).
+- An inventory holds items by kind (raw, material, composite: plan 46) in one count per kind. Storage and Cargo hold every kind; capacity is the sum over kinds (plan 47's capacity table). The Attractor pulls loose ore in its radius into the grid (section 05, as proposed in decisions.md).
+- Machines work the inventory in their reach with no transport: a base's machines its pool; a ship's machines its cargo, then the pool of the base it is docked at (plan 46).
 - A system works only while a passageway connects its room to the cockpit (decisions.md, proposed); Power over demand darkens the newest module (section 05).
 - Hauling between bases is an order (plan 23, proposal 3).
 
@@ -24,7 +27,7 @@ This plan does not cover what resources exist (plan 30) or the figure's movement
 3. **Connection is docking.** A ship docked at a Bay or landed on a Landing Pad is connected to that grid: its Cargo joins the pool while docked, and both grids' consumers see both pools. Undocking separates them again; what is in each grid's blocks at that moment stays with it. Docking is the only way two grids share a pool. Built in v0 as the pad rule (plan 23): a ship that sets down on a pad empties its cargo into the base's pool on arrival, and welding from the ship draws on the pool, so Haul and unload happen by being there.
 4. **Between grids, something travels.** A ship hauls (an order: load at one grid, fly, unload at another). The figure carries one load a trip (plan 14), which is how a frame off any grid gets built. A projector's frames are part of the grid they are placed on, so welding them draws from that grid's pool with no trip.
 5. **Loose resources are on no grid.** Ore spilled by an Extractor, a wreck's pieces, items on a planet's face. They enter a grid by scoop (ship), by fetch (figure), or by Attractor (into the grid the Attractor is on).
-6. **Power is a grid resource with no Storage.** Produced and consumed on the same grid each tick. Docking shares it: a ship at a Bay runs on the station's Reactors, which is why a Bay is worth having.
+6. **Power is a grid resource, stored in batteries.** Produced, stored and drawn on the same grid each tick by plan 48's dispatch. Docking shares it: a ship at a Pad runs on the base's producers and batteries, which is why a Pad is worth having.
 7. **Connectivity inside a grid is for systems, not resources.** The passageway rule decides whether a room's system works; it does not decide whether resources reach it. A cut passageway darkens a system; a cut grid makes two grids.
 
 ## Why no transport inside a grid

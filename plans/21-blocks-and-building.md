@@ -44,6 +44,8 @@
 
 ## Depends on
 
+- Plan 47 for the block catalog (costs, capacity, Power, unlocks); plans 46 and 48 for materials and Power.
+
 - Plan 42 for the full orientation of a piece and the rotation keys and touch tile.
 
 - Plan 02 for the renderer the editor draws with.

@@ -7,79 +7,46 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.boundsPen import BoundsPen
 
-SYMBOLS = """1F700;quintessence;Quintessence
-1F701;air;Air
-1F702;fire;Fire
-1F703;earth;Earth
-1F704;water;Water
-1F705;aquafortis;Aquafortis
-1F708;aqua-vitae;Aqua vitae
-1F70D;sulfur;Sulfur
-1F70E;philosophers-sulfur;Philosophers' sulfur
-1F714;salt;Salt
-1F715;nitre;Nitre
-1F716;vitriol;Vitriol
-1F71A;gold;Gold
-1F71B;silver;Silver
-1F71C;iron-ore;Iron ore
-1F71F;regulus-of-iron;Regulus of iron
-1F720;copper-ore;Copper ore
-1F728;verdigris;Verdigris
-1F729;tin-ore;Tin ore
-1F72A;lead-ore;Lead ore
-1F72B;antimony-ore;Antimony ore
-1F732;regulus;Regulus
-1F738;marcasite;Marcasite
-1F73A;arsenic;Arsenic
-1F73E;bismuth-ore;Bismuth ore
-1F741;quick-lime;Quick lime
-1F745;alum;Alum
-1F746;oil;Oil
-1F747;spirit;Spirit
-1F749;gum;Gum
-1F74B;powder;Powder
-1F74C;calx;Calx
-1F74D;tutty;Tutty
-1F74E;caput-mortuum;Caput mortuum
-1F74F;scepter-of-jove;Scepter of Jove
-1F751;trident;Trident
-1F753;lodestone;Lodestone
-1F757;ashes;Ashes
-1F759;brick;Brick
-1F75B;amalgam;Amalgam
-1F75E;sublimation;Sublimation
-1F75F;precipitate;Precipitate
-1F760;distill;Distill
-1F761;dissolve;Dissolve
-1F763;purify;Purify
-1F764;putrefaction;Putrefaction
-1F765;crucible;Crucible
-1F76A;alembic;Alembic
-1F76B;bath-of-mary;Bath of Mary
-1F76D;retort;Retort
-1F76E;hour;Hour
-1F76F;night;Night
-1F770;day-night;Day and night
-1F771;month;Month
-263D;moon;Silver (Moon)
-263F;mercury;Mercury
-2640;venus;Copper (Venus)
-2642;mars;Iron (Mars)
-2643;jupiter;Tin (Jupiter)
-2644;saturn;Lead (Saturn)
-2641;antimony;Antimony (Earth)
-2648;aries;Calcination
-2649;taurus;Congelation
-264A;gemini;Fixation
-264B;cancer;Solution
-264C;leo;Digestion
-264D;virgo;Distillation
-264E;libra;Sublimation
-264F;scorpio;Separation
-2650;sagittarius;Ceration
-2651;capricorn;Fermentation
-2652;aquarius;Multiplication
-2653;pisces;Projection"""
+SYMBOLS = """1F745;aluminum;Aluminum, Laterite
+1F759;ceramic;Ceramic, Clay
+1F742;glass;Glass, Quartz
+1F757;carbon;Carbon, Graphite
+1F718;compound;Compound
+1F749;resin;Resin
+1F74D;zinc;Zinc, Sphalerite
+2640;copper;Copper, Malachite
+1F751;tungsten;Tungsten, Wolframite
+2642;iron;Iron, Hematite
+1F74F;titanium;Titanium, Titanite
+1F736;lithium;Lithium
+1F703;regolith;Regolith
+1F74E;scrap;Scrap
+1F71F;steel;Steel
+1F75B;alloy;Alloy
+1F752;carbide;Carbide
+1F74A;plastic;Plastic
+1F73F;rubber;Rubber (reserved)
+1F766;cockpit;Cockpit and Kit
+1F765;furnace;Furnace
+1F763;refinery;Refinery
+1F76D;lab;Chemistry Lab
+1F702;generator;Generator
+1F70F;reactor;Reactor
+1F71A;solar;Solar panel
+1F753;battery;Battery
+1F75C;storage;Storage
+1F75D;cargo;Cargo
+1F75E;thruster;Thruster
+1F764;extractor;Extractor
+1F74B;drill;Drill
+1F767;foundry;Foundry (planned)
+1F700;isotope;Isotope (planned)
+1F70E;lattice;Lattice (planned)
+1F747;culture;Culture (planned)
+1F71B;silver;Silver (reserved)
+2643;tin;Tin (reserved)
+2644;lead;Lead (reserved)
+263F;mercury;Mercury (reserved)"""
 
 def main():
     font_path, out = sys.argv[1], pathlib.Path(sys.argv[2])

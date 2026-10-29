@@ -1,126 +1,91 @@
-# Alchemy: the elements, their names and their symbols
+# Alchemy: the symbols
 
-The science of exo*space grew out of alchemy, not chemistry. Alchemy worked, so nobody rewrote the books: the metals keep their planets, the operations keep their zodiac signs, a raw ore is called what a furnace-keeper called it and gets its modern name only once it has been through the fire. This plan fixes the vocabulary (names and symbols for every resource, machine and operation), the symbol library, where the symbols appear, and the rule for archaic against modern names. It is a dressing on plans 16, 30 and 36: nothing here changes a rate or a recipe; it changes what they are called and how they look.
-
-This plan does not cover lore (plan 11) or the tree (plan 36).
+Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The earlier draft gave every raw ore an archaic name (Alum earth, Blende, Bloodstone), counted in drams and ounces, and marked machines with zodiac signs; all three are dropped as too whimsical for a game whose names players will say aloud. One assignment was wrong for its meaning (Glass and Quartz had U+1F755, the symbol for urine), and the rest are reassigned to fit the modern names. What stays is one alchemical symbol beside each material, composite and machine, from Unicode, drawn in Noto Sans Symbols.
 
 ![Fig. A1. The symbol set, from Noto Sans Symbols](img/alchemy/sheet.svg)
 
 ## Settled
 
-- The resources, machines and rungs of plans 16 and 36 stand. This plan names and marks them.
-- Symbols come from Unicode's Alchemical Symbols block (U+1F700 to U+1F77F) and the planetary and zodiac symbols in Miscellaneous Symbols, so every symbol is a character, searchable and typeable, with a vector glyph in a font the game already loads.
-- The symbol library is Noto Sans Symbols (Google, SIL Open Font License 1.1), which covers 116 of the block's 128 characters (the twelve missing are the 2023 asteroid and dwarf-planet additions, none of which we use) and the planets and zodiac. It is served from Google Fonts for text, and `scripts/alchemy-glyphs.py` extracts the glyphs we use to `plans/img/alchemy/*.svg` (one file per symbol, `currentColor` fill) for use beside names in the client and the page. The OFL allows embedding and extraction; the licence text travels with the SVGs.
-- Names rule: a thing has an archaic name while raw and a modern name once processed. Ore in the ground, in a hold and in a pool is called by its old name with its old symbol; a metal out of the Smelter is called by its modern name with its planet. Telemetry, the picker, the drawer, the Constructor's recipe rows and the away log all follow this rule. A hover or long press shows the other name.
-- Symbols sit to the left of names everywhere a resource, operation or machine is named, in the text colour, at the text's cap height. Never a symbol alone except in the picker's drawer, where the name is the tooltip.
-- No magic. The names are a style; every recipe is deterministic, every rate is a number. The tria prima are a way of naming the three axes of plan 35, not a mechanic.
+- Every item and machine has a modern name (plans 46 and 47) and one symbol. The symbol sits to the left of the name wherever the name appears, in the text's colour, at the text's cap height. A symbol is never shown alone except in the picker's drawer, where the name is the tooltip and the label beneath.
+- A raw ore shows its material's symbol in the lavender line colour; the material shows the same symbol in the text colour. One symbol per family keeps the set small; the colour says which stage it is.
+- Symbols come from Unicode's Alchemical Symbols block (U+1F700 to U+1F77F) and the planet signs in Miscellaneous Symbols, so every symbol is a character. The library is Noto Sans Symbols (SIL Open Font License 1.1). `scripts/alchemy-glyphs.py` extracts the glyphs in its `SYMBOLS` list to `plans/img/alchemy/` as SVGs with `currentColor` fill, plus the contact sheet above, and reports any code point the font lacks.
+- Quantities are plain counts. Power is in U and U/s (plan 48).
+- No magic. The symbols are a style; every recipe is deterministic and every rate a number.
 
-## The three principles and the four elements
+## Rules for choosing a symbol
 
-Plan 35's three axes take the alchemists' three principles:
+1. Use the classical symbol where the thing has one: Copper ♀ and Iron ♂, from their planets.
+2. Otherwise use an alchemical symbol for a substance that is the same thing or its close relative: Alum for Aluminum, Tutty (zinc oxide) for Zinc, Brick for Ceramic, Borax (a glassmaker's flux) for Glass, Ashes for Carbon, Regulus of iron for Steel, Amalgam for Alloy, Wax for Plastic, Alkali for Lithium (an alkali metal), Caput mortuum (worthless residue) for Scrap, Earth for Regolith.
+3. Where nothing fits, assign a free symbol by shape and say so: the Trident for Tungsten, the Starred trident for Carbide (Tungsten's own compound), the Scepter of Jove for Titanium.
+4. Machines take the symbol of their vessel or operation: Crucible for the Furnace, the second Crucible for the Kit in the Cockpit, Purify for the Refinery, Retort for the Chemistry Lab, Fire for the Generator.
+5. Never use a symbol whose name a player would laugh at. The Unicode name is in the table so this can be checked.
 
-| Principle | Symbol | Axis | What it names |
-|---|---|---|---|
-| Salt, the body | 🜔 | materials | what a block is made of, with quality |
-| Sulfur, the soul | 🜍 | parts | what a block does |
-| Mercury, the spirit | ☿ | blueprints | what can be made at all |
+## The set
 
-Plan 30's resource classes take the four elements, with the fifth for what cannot be mined or made:
-
-| Element | Symbol | Class |
-|---|---|---|
-| Earth | 🜃 | mined: ores, stone, the universal deposits |
-| Fire | 🜂 | Power, never stored (plan 32) |
-| Water | 🜄 | fuel and solvents: Aqua vitae, Aquafortis |
-| Air | 🜁 | gases, when a planet's atmosphere is mined (not in v1) |
-| Quintessence | 🜀 | exotics: traded or earned, never mined |
-
-## Raw and processed: the table
-
-| Raw (archaic name, symbol) | Modern name of the ore | Processed (modern name, symbol) | Where |
-|---|---|---|---|
-| Alum earth 🝅 | Laterite | Aluminum 🝅 (no planet; keeps the alum) | every surface |
-| Blende 🝍 | Sphalerite | Zinc 🝍, also called Spelter | terran, terran moon |
-| Verdigris ore 🜠 | Malachite | Copper ♀ | terran, arid |
-| Wolfram 🝑 | Wolframite | Tungsten 🝑 (the trident, a modern assignment) | arid, terran moon |
-| Bloodstone 🜜 | Hematite | Iron ♂ | tundra, exotic moon |
-| Sphene 🝏 | Titanite | Titanium 🝏 (the scepter of Jove, a modern assignment) | tundra, exotic |
-| Lithia 🝓 | Lithium ore | Lithium 🝓 (lodestone, a modern assignment) | exotic, exotic moon |
-| Argil 🝙 | Clay | Ceramic 🝙 (brick) | every surface |
-| Rock crystal 🝕 | Quartz | Glass 🝕 | every surface |
-| Pitch 🝆 | Compound | Stock 🝆 (oil), the welding stock | every surface |
-| Gum 🝉 | Resin | Aqua vitae 🜈, fuel (plan 36 proposal 4) | every surface but moons |
-| Plumbago 🜪 | Graphite | Powder 🝋, the Refinery's flux | every surface |
-| Calx 🝌 | any ore cleaned | the Refinery's output, named by its ore: Calx of blende | the Refinery |
-| Regulus 🜲 | any metal of quality 2 or 3 | Regulus of iron 🜟, and so on | the Foundry |
-| Caput mortuum 🝎 | waste | the Refinery's and Smelter's tailings, dumped or sold | machines |
-| Quintessence 🜀 | the Isotope | the exotic that opens T6 and the Foundry's flux | NPC stock, quests |
-| Philosophers' sulfur 🜎 | the Lattice | the exotic for Scanner range and the Beacon | NPC stock |
-| Amalgam 🝛 | the Culture | the exotic for drone cores | quest rewards only |
-
-Where Unicode has a classical symbol for the metal (copper, iron), the modern name takes it. Where it has none (aluminum, zinc, tungsten, titanium, lithium), the plan assigns a symbol from the block and says so; the group can reassign. Gold ☉, silver ☽, tin ♃, lead ♄, mercury ☿, antimony ♁, arsenic 🜺 and bismuth 🜾 are reserved for ores the tree adds later, so that a rung that brings tin brings its planet.
-
-## Machines as operations
-
-Each machine is one of the twelve operations, with its zodiac sign, and a vessel:
-
-| Machine (plan 36) | Operation | Sign | Vessel | Symbol beside the name |
+| Thing | Symbol | Code point | Unicode name | Rule |
 |---|---|---|---|---|
-| Refinery | Solution and Separation | ♋ ♏ | the Bath of Mary 🝫 | 🝡 dissolve |
-| Smelter | Calcination and Fixation | ♈ ♊ | the Crucible 🝥 | 🝥 |
-| Constructor | Ceration | ♐ | the Retort 🝭 | 🝭 |
-| Workshop | Conjunction (the sixth, which has no sign of its own) | | the Alembic 🝪 | 🝪 |
-| Foundry | Multiplication | ♒ | the Athanor (the furnace; no symbol, drawn as 🜂 over 🝥) | 🝛 amalgam |
-| Reactor | Digestion | ♌ | the Athanor | 🜂 fire |
-| Assembler | Projection | ♓ | | 🝞 sublimation |
-| Extractor, Miner | Putrefaction (the ground gives up its ore) | | | 🝤 |
-| Dock | Fermentation | ♑ | | 🝰 day and night |
-| Beacon | Distillation | ♍ | | 🝠 distill |
+| Aluminum, Laterite | 🝅 | 1F745 | Alum | 2 |
+| Ceramic, Clay | 🝙 | 1F759 | Brick | 2 |
+| Glass, Quartz | 🝂 | 1F742 | Borax | 2 |
+| Carbon, Graphite | 🝗 | 1F757 | Ashes | 2 |
+| Compound | 🜘 | 1F718 | Rock salt | 3 |
+| Resin | 🝉 | 1F749 | Gum | 2 |
+| Zinc, Sphalerite | 🝍 | 1F74D | Tutty | 2 |
+| Copper, Malachite | ♀ | 2640 | Venus | 1 |
+| Tungsten, Wolframite | 🝑 | 1F751 | Trident | 3 |
+| Iron, Hematite | ♂ | 2642 | Mars | 1 |
+| Titanium, Titanite | 🝏 | 1F74F | Scepter of Jove | 3 |
+| Lithium | 🜶 | 1F736 | Alkali | 2 |
+| Regolith | 🜃 | 1F703 | Earth | 2 |
+| Scrap | 🝎 | 1F74E | Caput mortuum | 2 |
+| Steel | 🜟 | 1F71F | Regulus of iron | 2 |
+| Alloy | 🝛 | 1F75B | Amalgam | 2 |
+| Carbide | 🝒 | 1F752 | Starred trident | 3 |
+| Plastic | 🝊 | 1F74A | Wax | 2 |
+| Rubber (reserved) | 🜿 | 1F73F | Tartar | 3 |
+| Cockpit and Kit | 🝦 | 1F766 | Crucible-2 | 4 |
+| Furnace | 🝥 | 1F765 | Crucible | 4 |
+| Refinery | 🝣 | 1F763 | Purify | 4 |
+| Chemistry Lab | 🝭 | 1F76D | Retort | 4 |
+| Generator | 🜂 | 1F702 | Fire | 4 |
+| Reactor | 🜏 | 1F70F | Black sulfur | 3 |
+| Solar panel | 🜚 | 1F71A | Gold (the sun's sign) | 1 |
+| Battery, Large battery | 🝓 | 1F753 | Lodestone | 3 |
+| Storage | 🝜 | 1F75C | Stratum super stratum | 3 |
+| Cargo | 🝝 | 1F75D | Stratum super stratum-2 | 3 |
+| Thruster | 🝞 | 1F75E | Sublimation | 4 |
+| Extractor | 🝤 | 1F764 | Putrefaction | 4 |
+| Drill | 🝋 | 1F74B | Powder | 4 |
+| Foundry (planned) | 🝧 | 1F767 | Crucible-3 | 4 |
+| Isotope (planned) | 🜀 | 1F700 | Quintessence | 3 |
+| Lattice (planned) | 🜎 | 1F70E | Philosophers sulfur | 3 |
+| Culture (planned) | 🝇 | 1F747 | Spirit | 3 |
 
-The signs mark the machine in the telemetry and on its block; the vessel symbol is what the picker shows. A recipe row reads as the alchemists wrote one: `🝥 Calx of bloodstone 4 ʒ → ♂ Iron 1`, the input, the vessel, the output.
-
-## Units and time
-
-Quantities in holds and pools are counted in drams and ounces: 1 unit of ore is a dram ʒ, 8 drams an ounce ℥, 12 ounces a pound ℔. The telemetry shows `CARGO: 7 ʒ / 20 ʒ`; the Smelter's rate is a dram in ten seconds. The day clock (plan 31) uses the block's time symbols: 🝮 hour, 🝯ʼ night, 🝰 day and night, 🝱 month; the away log's first line reads `away 🝰 3`.
+The Solar panel takes the alchemical sign for gold, which is the sun's; Noto Sans Symbols has no ☉ (U+2609). Silver 🜛, tin ♃, lead ♄ and mercury ☿ are reserved for ores a later rung adds, so a rung that brings tin brings its planet's sign.
 
 ## Where the symbols appear
 
-- Telemetry: before every resource name and machine name.
-- The picker's drawer: objects grouped by principle (Salt for structural pieces, Sulfur for machines and parts, Mercury for blueprints), each with its symbol; the recent five show symbol and name.
-- The Constructor's recipe rows, the Go menu (a planet's ores beside its name), the map's body labels (the primary and secondary ore symbols under the name), the away log.
-- The page: section 05's resource cards get the symbols once the group takes this plan.
-
-## The symbol library
-
-`scripts/alchemy-glyphs.py <font> <outdir>` reads Noto Sans Symbols (the woff2 Google Fonts serves, or the ttf from the notofonts repository), writes one SVG per symbol in `SYMBOLS` (73 at present: the elements, solvents, ores, operations, vessels, time, the seven planets and the twelve signs) with a tight viewBox and `currentColor`, plus `sheet.svg`, the contact sheet above. The client loads the font for text and the SVGs where a symbol must scale with a button. The set grows by adding a line to `SYMBOLS`; a name not in the font is reported, never drawn as a box.
-
-Alternatives considered: Symbola (not free for this use since version 13), the Newton Project's LuedyTenger font (3,695 glyphs, academic licence), Wikimedia Commons SVGs (mixed licences, uneven drawing). Noto is one licence, one drawing hand, and already a web font.
+- Telemetry: before every item in a cargo or pool line, and before a machine's name.
+- The picker's drawer: every block, greyed with its reason when locked or unaffordable (plan 47).
+- The map's body labels: the symbols of the planet's two type ores under its name.
+- The away log, before an item or machine named in a line.
 
 ## Open
 
-1. The assigned symbols for the metals without a classical one (aluminum, zinc, tungsten, titanium, lithium): keep the assignments above or draw five glyphs in the block's manner.
-2. Whether the archaic name shows alone or as "Blende (sphalerite)" the first time a crew meets an ore.
-3. Whether drams and ounces replace plain counts everywhere or only in telemetry.
-4. The Workshop's operation: conjunction has no zodiac sign in the twelve; whether it takes one of the signs the Reactor and Foundry share.
-5. Whether planets' descriptions (plan 11, Landroid's TYPE, ATMO lines) get the same treatment (an atmosphere of 🜁 Air, a FLORA line in the old herbals' names).
+1. Whether the assigned symbols (rule 3) stay once seen in play, or five glyphs are drawn in the block's manner.
+2. Whether the page's resource cards take the symbols.
 
 ## Proposed
 
-1. Keep the assignments; draw glyphs only if the group dislikes them in play.
-2. Alone, with the modern name on hover and in the log's first mention per crew.
-3. Telemetry and the log only; the picker and recipes count plain.
-4. The Workshop takes no sign; the alembic marks it.
-5. Yes, in plan 11, as the lore plan's next edit.
+1. Keep them unless a playtest finds two that are confused at telemetry size.
+2. Yes, in the page rewrite plan 90 describes.
 
 ## Depends on
 
-- Plan 16 for the ores by planet type; plan 36 for the machines and rungs; plan 30 for the classes.
-- Plan 20 and AGENTS.md for where a symbol may sit in the page's type (cap height, text colour, no colour of its own).
-- Plan 11 for the fiction that explains why the books were never rewritten.
+- Plans 46 and 47 for the items and machines; plan 20 and AGENTS.md for type and colour.
 
 ## Exit test
 
-- Every resource and machine in plans 16 and 36 has a row here with a name for its raw and processed state and a symbol that renders from Noto Sans Symbols; `scripts/alchemy-glyphs.py` reports none missing.
-- The telemetry of a ship holding Blende reads `CARGO: 4 ʒ (🝍 Blende)` and, after the Smelter, the pool reads `🝍 Zinc 4`.
-- A recipe row in the Constructor reads in the vessel form above and the player can tell input from output without a legend.
+- Every row of plans 46 and 47 has a symbol here, and `scripts/alchemy-glyphs.py` reports none missing.
+- The telemetry of a ship holding Sphalerite reads `🝍 Sphalerite 4` with the symbol in lavender; after a Furnace, the pool reads `🝍 Zinc 2` in the text colour.
 - The contact sheet renders every symbol as a glyph, none as a box, in Chrome, Safari and Firefox.
