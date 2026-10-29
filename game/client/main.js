@@ -486,8 +486,10 @@ function pilotPose(me) {
   return { centre: { x: w.x + pilotPan.x, y: w.y + pilotPan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: PILOT_ELEVATION, halfH: PILOT_HALF_HEIGHT * k * pilotZoom, fov: VIEW_FOV, pinned: true };
 }
 function following() { return cockpit && myShip(); }
-function setFocus(next, { animate = true } = {}) {
-  if ((next.kind === "structure" || next.kind === "ship") && next.kind !== focus.kind) next.from = { ...focus };
+function setFocus(next, { animate = true, back = false } = {}) {
+  // Stepping in records where you came from; stepping back restores that level with its own from,
+  // so LEAVE from the ship level and then from structure view walks out, never back in (plan 43).
+  if (!back && (next.kind === "structure" || next.kind === "ship") && next.kind !== focus.kind) next.from = { ...focus };
   if (buildingMode() && next.kind !== focus.kind) setEditing(false);
   if (next.kind === "surface" && focus.kind !== "surface") surfaceZoom = 1;
   if (next.kind === "galaxy" && focus.kind !== "galaxy") { galaxyZoom = 1; galaxySelected = null; }
@@ -531,7 +533,7 @@ function zoomOut() {
   if (focus.kind === "surface") { if (surfaceZoom < SURFACE_ZOOMS[SURFACE_ZOOMS.length - 1]) setSurfaceZoom(surfaceZoom * 2); else setFocus({ kind: "planet", id: focus.id }); }
   else if (focus.kind === "planet") setFocus({ kind: "system", id: null });
   else if (focus.kind === "system") setFocus({ kind: "galaxy", id: null });
-  else if (focus.kind === "structure" || focus.kind === "ship") setFocus(focus.from || { kind: "system", id: null });
+  else if (focus.kind === "structure" || focus.kind === "ship") setFocus(focus.from || { kind: "system", id: null }, { back: true });
   else return false;
   return true;
 }
@@ -579,13 +581,7 @@ const VIEW_LEVELS = ["galaxy", "system", "planet", "surface", "structure", "ship
 function viewLevel() { return focus.kind; }
 // The planet a level choice means: the focused one, the one the ship is at, the focused structure's, else the nearest to the ship.
 function planetFor() {
-  const me = myShip();
-  if (focus.kind === "planet" || focus.kind === "surface") return planet(focus.id);
-  if (focus.kind === "structure") { const s = structure(focus.id); if (s && s.planet) return planet(s.planet); }
-  if (focus.kind === "ship" && focus.from) { const f = focus.from; if ((f.kind === "planet" || f.kind === "surface") && planet(f.id)) return planet(f.id); }
-  if (me && (me.holding || me.surface)) return planet(me.holding || me.surface);
-  if (me) { const n = nearestBody(me); if (n && n.id !== "hub") return planet(n.id); }
-  return state.sector.planets[0];
+  return selectedPlanet(myShip()) || state.sector.planets[0];
 }
 // The base a level choice means: the focused one, the one in reach, one at the focused planet, else the hub.
 function baseFor() {
@@ -668,8 +664,13 @@ const camctl = createCameraControl(ui.cam, {
 function setCockpit(on) {
   cockpit = on;
   const me = myShip(); if (!state) return;
-  if (on && me) { pilotPan = { x: 0, y: 0 }; if (editing) setEditing(false); view.rig.set(pilotPose(me), { ms: MORPH_MS }); }
-  else view.rig.set(levelPose(), { ms: MORPH_MS });
+  if (on && me) { pilotPan = { x: 0, y: 0 }; pilotZoom = 1; if (editing) setEditing(false); view.rig.set(pilotPose(me), { ms: MORPH_MS }); }
+  else {
+    // Back to the level you were at; a planet level returns to the planet the label names now, not
+    // the one focused before the cockpit, which the ship may have left far behind.
+    if ((focus.kind === "planet" || focus.kind === "surface") && me) { const p = selectedPlanet(me); if (p && p.id !== focus.id) focus = { kind: focus.kind === "surface" && me.surface !== p.id ? "planet" : focus.kind, id: p.id }; }
+    view.rig.set(levelPose(), { ms: MORPH_MS });
+  }
 }
 
 // ---- descent, liftoff, structures (plan 16) ----
@@ -785,7 +786,7 @@ function draw(now) {
     o.station.group.visible = (s.plane === "space" || !!onShownSurface) && !systemOff;
     let step = f.step;
     const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
-    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), minPx(Math.max(caps.hub, HUB_MIN_PX), cx, cy)) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
+    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), Math.max(caps.hub, minPx(HUB_MIN_PX, cx, cy))) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
     if (s.id === "hub") drawn.hub = step * 4;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
     if (s.id === "hub") { hubFlag.group.visible = !systemOff; hubFlag.place(cx, cy, step * LAYERS, minPx(18, cx, cy)); }
@@ -940,13 +941,15 @@ const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6, HUB_FLOOR_PX = 22, HUB_MIN_PX = 12;
 const GAP_SHARE = 0.4, STAR_SHARE = 0.5, HUB_SHARE = 0.55, MIN_FORESHORTENING = 0.2;
 const drawn = { star: 0, hub: 0, planets: new Map() };
 function screenCaps(sector, azimuthDeg, elevationDeg) {
-  const E = extent(), a = (azimuthDeg * Math.PI) / 180, wpp = view.worldPerPixelAt(-E * Math.cos(a), -E * Math.sin(a), 0);
-  const pxPerCell = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING) / wpp;
+  // In world cells, not pixels: no two bodies may meet at any orbit phase, which is a fact about the
+  // orbits; the elevation shortens the gaps on screen. Taken from the camera's depth, as before,
+  // the caps swung with the cockpit's distance and lens and a planet could fill the screen (plan 43).
+  const k = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING);
   const orbits = sector.planets.map((p) => cell(p.orbit));
   const hubDist = Math.hypot(cell(sector.hub.x), cell(sector.hub.y));
-  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), hubDist - orbits[orbits.length - 1]].map((g) => g * pxPerCell);
+  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), hubDist - orbits[orbits.length - 1]].map((g) => g * k);
   const planets = new Map(sector.planets.map((p, i) => [p.id, GAP_SHARE * Math.min(gaps[i], gaps[i + 1])]));
-  return { star: STAR_SHARE * gaps[0], hub: HUB_SHARE * gaps[gaps.length - 1], planets };
+  return { star: STAR_SHARE * gaps[0], hub: HUB_SHARE * gaps[gaps.length - 1], planets, world: true };
 }
 // A planet's label hides when its box would sit on another body (the star or a planet), so a
 // label is only ever read against its own body.
@@ -964,7 +967,8 @@ function hideLabelsOverBodies(sector, wppAt) {
     }
   }
 }
-function bodyRadius(radius, wpp, capPx = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capPx, BODY_MIN_PX) * wpp); }
+// The body's drawn radius: its world radius, raised to a pixel floor, held under its world cap (screenCaps), never under BODY_MIN_PX.
+function bodyRadius(radius, wpp, capWorld = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capWorld, BODY_MIN_PX * wpp)); }
 // The ship mark in space by level: the real size in the cockpit, a pixel floor as a mark elsewhere.
 function shipScale(wpp) {
   if (cockpit) return SHIP_SCALE;
@@ -1346,9 +1350,17 @@ function orderEta(me, order) {
 }
 // The one planet the map labels and the telemetry describes: the focused planet, else the order's
 // target, else the nearest planet to the ship (or to the ship's planet on a surface).
+// The one planet the label, the telemetry, the View menu's Planet and Surface rows and leaving the
+// cockpit all mean (plan 43): the focused planet (not while following the ship, where the focus is
+// stale), the focused base's planet, the order's target, the planet the ship holds at or stands
+// on, else the nearest.
 function selectedPlanet(me) {
   if (!state) return null;
-  if (focus.kind === "planet" && planet(focus.id)) return planet(focus.id);
+  if (!following()) {
+    if ((focus.kind === "planet" || focus.kind === "surface") && planet(focus.id)) return planet(focus.id);
+    if (focus.kind === "structure") { const s = structure(focus.id); if (s && s.planet && planet(s.planet)) return planet(s.planet); }
+  }
+  if (me && (me.holding || me.surface) && planet(me.holding || me.surface)) return planet(me.holding || me.surface);
   if (me && me.order && planet(me.order.target)) return planet(me.order.target);
   const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
   if (!from) return state.sector.planets[0] ?? null;
@@ -1930,6 +1942,12 @@ window.__dbg = (what, arg) => {
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const f = shipFrame(me), [x, y, z] = arg; return view.project(f.ox + (x + 0.5) * f.step, f.oy + (y + 0.5) * f.step, (z + 0.5) * f.step); }
   if (what === "azimuth") return Math.round(view.rig.shown.az);
   if (what === "hitAt") { const s = editedStructure(); return s ? targetInfo(s, s.frame, arg[0], arg[1], true).hit : null; }
+  if (what === "bodySizes") return state.sector.planets.map((p) => { const R = drawn.planets.get(p.id); return { id: p.id, R, world: cell(p.radius) }; });
+  if (what === "focusFull") return JSON.parse(JSON.stringify(focus));
+  if (what === "selectedPlanet") return selectedPlanet(myShip())?.id ?? null;
+  if (what === "cockpit") { if (arg !== undefined) setCockpit(!!arg); return cockpit; }
+  if (what === "zoomOut") return zoomOut();
+  if (what === "zoomIn") return zoomIn(view.width / 2, view.height / 2);
   if (what === "markKey") return sceneObjects.ships.get(myShipId)?.markKey ?? null;
   if (what === "myId") return myShipId;
   if (what === "pilotOn") return pilotOn;
