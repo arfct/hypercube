@@ -6,6 +6,11 @@
   // Better Auth needs AsyncLocalStorage.
   "compatibility_flags": ["nodejs_compat"],
   "dev": { "host": "localhost" },
+  // The game's own domain; workers.dev stays up beside it.
+  "routes": [
+    { "pattern": "exospace.fyi", "custom_domain": true },
+    { "pattern": "www.exospace.fyi", "custom_domain": true }
+  ],
   "assets": {
     "directory": "client",
     "binding": "ASSETS",
@@ -24,9 +29,8 @@
   // Secrets (wrangler secret put): BETTER_AUTH_SECRET, ADMIN_SECRET.
   "vars": {
     "SITE_NAME": "exo*space",
-    // Placeholder. The sender domain is undecided; it must be a zone in this account onboarded
-    // for Cloudflare Email Sending (dash, Email Service, Email Sending, Onboard Domain).
-    "SEND_FROM_EMAIL": "play@exo-space.example"
+    // exospace.fyi is onboarded for Cloudflare Email Sending (dash, Email Service, Email Sending).
+    "SEND_FROM_EMAIL": "play@exospace.fyi"
   },
   "observability": { "enabled": true }
 }

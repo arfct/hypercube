@@ -4,7 +4,7 @@ The page's v0 toy (section 08) on the map layer, plus piloting, the planet surfa
 
 ## Play
 
-https://exo-space.arfct.workers.dev
+https://exospace.fyi (also https://exo-space.arfct.workers.dev)
 
 Open it in two tabs (or two browsers). The root redirects to `/w/home`; any `/w/<id>` is its own world, generated from the id as the seed. The gate asks for an email and a sign-in code, then a handle the first time (Accounts, below); there are no guests. Two accounts in two tabs are two ships in one sector; one account in two tabs is one ship seen twice.
 
@@ -179,7 +179,7 @@ cd game
 npm run deploy     # builds the sim and the client bundle, then wrangler deploy
 ```
 
-`wrangler.jsonc` names the Worker `exo-space` on the Artifact account, serves `client/` as static assets with the Worker in front (`run_worker_first`, so `/w/<id>` serves `index.html` and `/parties/world/<id>` reaches the Durable Object), and declares the `World` class as a SQLite-backed Durable Object (`new_sqlite_classes`). No custom domain. Deployed 2026-10-26 from the surface-descent branch; the URL above is the workers.dev one wrangler printed. A world stored by the earlier build is upgraded on load: ships get `damping`, bodies get their shape and spin from a fresh generation of the seed, and ships landed at a planet are re-seated on the planet's circular-orbit position.
+`wrangler.jsonc` names the Worker `exo-space` on the Artifact account, serves `client/` as static assets with the Worker in front (`run_worker_first`, so `/w/<id>` serves `index.html` and `/parties/world/<id>` reaches the Durable Object), and declares the `World` class as a SQLite-backed Durable Object (`new_sqlite_classes`). Custom domains `exospace.fyi` and `www.exospace.fyi`, which also sends the sign-in codes (`play@exospace.fyi`); workers.dev stays up. Deployed 2026-10-26 from the surface-descent branch; the URL above is the workers.dev one wrangler printed. A world stored by the earlier build is upgraded on load: ships get `damping`, bodies get their shape and spin from a fresh generation of the seed, and ships landed at a planet are re-seated on the planet's circular-orbit position.
 
 ## How it is built
 
