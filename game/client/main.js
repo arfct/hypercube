@@ -16,7 +16,7 @@ import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { connect } from "./net.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -35,8 +35,8 @@ const STICK_SEND_MS = 50;
 const N = STRUCTURE_CELLS, SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The surface level frames SURFACE_CELLS cells of half-height and zooms out by doubling through SURFACE_ZOOMS before stepping to the planet.
 const SURFACE_CELLS = 28, SURFACE_ZOOMS = [1, 2, 4];
-// Flat objects sit on the foundation whatever the layer button says.
-const FLAT = (kind) => kind === "pad" || kind === "extractor";
+// Flat blocks (pads, solar panels, extractors) sit on the foundation whatever the layer button says.
+const FLAT = (kind) => kind === "flat";
 // The welding figure walks at Bolo's 16 units a tick, 3.125 cells a second (sources/bolo-reference.md); the pause there is 20 ticks.
 const FIGURE_SPEED = (FIGURE_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, WELD_TIME = 0.4, FIGURE_RANGE = 10, SNAP = 1 / 3, UNDO_DEPTH = 50;
 // A delete is a shot from the figure at twice its pace (plan 21); the segment drawn is SHOT_LENGTH cells long.
@@ -96,6 +96,7 @@ const net = connect(worldId, {
       const grew = !state || state.log.length !== msg.state.log.length || state.log[state.log.length - 1] !== msg.state.log[msg.state.log.length - 1];
       const first = !state;
       state = msg.state; receivedAt = performance.now();
+      if (demo) demo(state);
       // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
       const idx = sectorIndexShown();
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
@@ -427,11 +428,11 @@ function structureObjects(s) {
   return o;
 }
 // A list of pieces as the station renderer's models: frames dashed chartreuse until welded, the
-// roof lifted when asked; an extractor is the cyan box the map draws for one.
-function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f")).join() + (lifted ? "|roof" : ""); }
+// roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
+function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark ? "d" : "") + q.dir).join() + (lifted ? "|roof" : ""); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
-  const extractor = q.kind === "extractor";
-  return { kind: q.kind === "cube" || extractor ? "box" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color: frame ? C.FLAG : extractor ? C.CYAN : q.color, frame };
+  const color = frame ? C.FLAG : q.dark ? C.DIM : q.block === "extractor" ? C.CYAN : q.color;
+  return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted) {
   return pieces.map((q) => { const top = lifted && q.z === LAYERS - 1; return pieceModel(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
@@ -871,7 +872,7 @@ function draw(now) {
   // map levels and the cockpit read the orbits, the bodies and the sky instead.
   ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode());
   const target = editTarget();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { hideBlockLabels(); layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;
@@ -965,11 +966,27 @@ function drawEditView(t, dt) {
   drawHover(hover, f);
   drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
   drawShots(f);
+  drawBlockLabels(t, f);
   stepFigure(t, f, dt);
   figureBody.group.visible = t.near && figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
   figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = figure.facing;
   figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = figure.facing;
 }
+
+// In the editor each functional block carries its symbol as a small label on its top face (plan 47).
+const blockLabels = [];
+function drawBlockLabels(t, f) {
+  const shown = t.pieces.filter((q) => blockOf(q.block).symbol);
+  while (blockLabels.length < shown.length) blockLabels.push(view.label(C.LAV, -1));
+  blockLabels.forEach((l, i) => {
+    const q = shown[i];
+    l.show(!!q);
+    if (!q) return;
+    l.el.classList.add("sym"); l.el.style.color = q.dark ? C.DIM : q.welded ? C.LAV : C.FLAG;
+    l.place(f.ox + (q.x + 0.5) * f.step, f.oy + (q.y + 0.5) * f.step, (q.z + (q.kind === "flat" ? 0.2 : 1)) * f.step, blockOf(q.block).symbol);
+  });
+}
+function hideBlockLabels() { for (const l of blockLabels) l.show(false); }
 
 // The lit outline under the pointer (plan 21): the face a placement would attach to, as a chartreuse
 // loop on that face of the block it was found on; the whole block when the delete tool is on or a
@@ -995,11 +1012,11 @@ function drawHover(hover, f) {
   } else hoverLoop.show(false);
 }
 function drawGhost(cell, f) {
-  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${compass}|${pick.color}` : "";
+  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${pick.dir}|${compass}|${pick.color}` : "";
   if (key !== ghostKey) {
     ghostKey = key;
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? [pieceModel({ kind: pick.kind, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false })] : []);
+    ghost.set(cell ? [pieceModel({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false })] : []);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); }
@@ -1075,11 +1092,19 @@ function rememberTrail(ship, cx, cy) {
 
 // ---- the Edit tool (plan 21 gestures, plan 14 figure), in structure view and at the ship level ----
 
-const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tool: "build" };
+const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tool: "build" };
 let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
 let shots = [], shotQueueEnd = 0; const shotLines = [];
-const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, onChange: (what) => { if (what === "drawer") placePanels(); } });
+// A block in the drawer is greyed when locked, refused on this grid, or short of its cost (plan 47).
+function blockState(id) {
+  const t = editTarget(), me = myShip(), b = blockOf(id);
+  if (!state || !t || !me) return { reason: null, locked: false };
+  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : null);
+  if (locked) return { reason: locked, locked: true };
+  return { reason: costShortfall(reachOf(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
+}
+const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
@@ -1096,12 +1121,12 @@ function shipCell(me, f) { const w = shipWorld(me); return { x: (w.x - f.ox) / f
 function editTarget() {
   if (focus.kind === "structure") {
     const s = structure(focus.id), me = myShip(); if (!s) return null;
-    return { kind: "structure", id: s.id, name: s.name, pieces: s.pieces, pool: s.pool, poolName: s.name, frame: structureFrame(s), inSpace: s.plane === "space", near: !!me && nearStructure(state, me, s) };
+    return { kind: "structure", id: s.id, name: s.name, pieces: s.pieces, items: s.items, cap: structureCapacity(s), power: s.power, structure: s, frame: structureFrame(s), inSpace: s.plane === "space", near: !!me && nearStructure(state, me, s) };
   }
   if (focus.kind === "ship") {
     const me = myShip(); if (!me) return null;
     const base = dockedStructure(state, me);
-    return { kind: "ship", id: me.id, name: me.name, pieces: me.pieces, pool: base ? base.pool : 0, poolName: base ? base.name : "", frame: shipFrame(me), inSpace: !me.surface, near: true };
+    return { kind: "ship", id: me.id, name: me.name, pieces: me.pieces, items: me.items, cap: shipCap(me), power: me.power, structure: base, frame: shipFrame(me), inSpace: !me.surface, near: true };
   }
   return null;
 }
@@ -1117,7 +1142,8 @@ function stepFigure(s, f, dt) {
     figure.x = home.x; figure.y = home.y; figure.z = 0;
     const frame = s.pieces.find((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
     if (!frame) { figure.note = s.pieces.some((q) => !q.welded && !pendingWelds.has(q.id)) ? "OUT OF RANGE" : ""; return; }
-    if (me.cargo + s.pool <= 0) { figure.note = "NO METAL"; return; }
+    const short = costShortfall(reachOf(me, s.structure), blockOf(frame.block).cost);
+    if (short) { figure.note = short; return; }
     figure.carrying = 1; figure.target = frame.id; figure.note = ""; startLeg("GOING");
     return;
   }
@@ -1178,7 +1204,8 @@ function targetCell(s, f, sx, sy, del) { return targetInfo(s, f, sx, sy, del).ce
 function placeAt(s, [x, y, z]) {
   if (FLAT(pick.kind)) z = 0;
   if (at(s, x, y, z)) return null;
-  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind: pick.kind, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, color: pick.color };
+  const kind = blockShape(pick.block, pick.kind);
+  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: placedDir(kind, pick.dir, compass), profile: pick.profile, color: pick.color };
   pending.set(`${x},${y},${z}`, { ...piece, welded: false, pendingUntil: performance.now() + 2000 });
   net.send({ type: "place", structure: s.id, piece });
   return piece.id;
@@ -1209,7 +1236,7 @@ function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH)
 function undo() {
   const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
   for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of pending) if (v.id === id) pending.delete(k); }
-  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, color: q.color } });
+  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, profile: q.profile, color: q.color } });
   for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: -t.quarters });
   ui.undo.disabled = history.length === 0;
 }
@@ -1304,6 +1331,24 @@ function buildBench() {
 
 // ---- telemetry, Landroid's catalog format ----
 
+// Items and machines carry their symbol (plan 37): a raw's in lavender, a material's or a
+// composite's in the text colour. A symbol rides in a line as \u0001 + r|t + glyph + \u0002 and
+// becomes a span when the console is written.
+const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
+const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph}\u0002` : "");
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function consoleHtml(lines) { return esc(lines.join("\n")).replace(/\u0001([rt])(.*?)\u0002/gu, (_, k, g) => `<span class="${k === "r" ? "sraw" : "smat"}">${g}</span>`); }
+function itemLines(items) {
+  return Object.entries(items || {}).filter(([, n]) => n > 0).sort(([a], [b]) => (ITEM_ORDER.get(a) ?? 99) - (ITEM_ORDER.get(b) ?? 99))
+    .map(([name, n]) => { const i = itemOf(name); return `     ${sym(i?.symbol ?? "?", i?.stage === "raw")} ${name} ${n}`; });
+}
+const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
+function powerLines(p, pad) { return p ? [`${pad("POWER")}: ${fmtU(p.supply)}/${fmtU(p.demand)} U/s`, ...(p.cap ? [`${pad("STORED")}: ${Math.round(p.stored)}/${p.cap} U`] : [])] : []; }
+// One row per machine on a grid: what it makes, DARK, or IDLE (plan 48).
+function machineLines(pieces) {
+  return pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => { const m = machineOf(q.block); return `${sym(m.symbol, false)} ${m.name}: ${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`; });
+}
+
 function viewName() {
   if (pilotOn) return "PILOT";
   if (cockpit) return "COCKPIT";
@@ -1325,16 +1370,18 @@ function galaxyTelemetry(me, pad) {
 }
 function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(7), hub = structure("hub");
-  const lines = atGalaxy() ? galaxyTelemetry(me, pad) : [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${hub ? hub.pool : 0} ORE`];
+  const lines = atGalaxy() ? galaxyTelemetry(me, pad) : [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${hub ? `${totalOf(hub.items)}/${structureCapacity(hub)}` : 0}`];
   lines.push(`${pad("VIEW")}: ${viewName()}`);
   if (gamepad.pad.connected) lines.push(`${pad("CONTROLLER")}: ${gamepad.pad.id}${gamepad.pad.active ? "" : "  IDLE"}`);
   const fs = editTarget();
   if (fs) {
     const frames = fs.pieces.filter((q) => !q.welded).length;
-    // The pool line: a structure's pool; at the ship level the cargo, plus the docked base's pool.
-    const pool = fs.kind === "ship" ? `${me ? me.cargo : 0} CARGO${fs.poolName ? ` + ${fs.pool} ${fs.poolName}` : ""}` : `${fs.pool} ORE`;
-    lines.push("", `${pad(fs.kind === "ship" ? "SHIP" : "STRUCT")}: ${fs.name}`, `${pad("POOL")}: ${pool}`, `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
-    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || FLAT(pick.kind) ? "" : " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
+    // A structure's pool by kind under its capacity; at the ship level the cargo is in the ship block and the docked pool is one line.
+    lines.push("", `${pad(fs.kind === "ship" ? "SHIP" : "STRUCT")}: ${fs.name}`);
+    if (fs.kind === "ship") { if (fs.structure) lines.push(`${pad("POOL")}: ${totalOf(fs.structure.items)}/${structureCapacity(fs.structure)} ${fs.structure.name}`); }
+    else lines.push(`${pad("CAP")}: ${totalOf(fs.items)}/${fs.cap}`, ...itemLines(fs.items));
+    lines.push(...powerLines(fs.power, pad), ...machineLines(fs.pieces), `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
+    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${blockOf(pick.block).name}${pick.kind === "cube" || FLAT(pick.kind) ? "" : " " + pick.kind + " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
   }
   // The bodies: one block, for the selected body (the focused planet) or else the nearest to the
   // ship, in full with its distance; never a list.
@@ -1348,7 +1395,8 @@ function drawTelemetry(me) {
     lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
   }
   if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
-  ui.catalog.textContent = lines.join("\n");
+  ui.catalog.innerHTML = consoleHtml(lines);
+  picker.refreshBlocks();
   // The catalog stays in the top half of the screen and above the ship block.
   ui.catalog.style.maxHeight = `${Math.max(160, Math.min(innerHeight / 2, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8))}px`;
   if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null); return; }
@@ -1364,8 +1412,8 @@ function drawTelemetry(me) {
   else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
   if (near) s.push(`${pad("NEAR")}: ${near.name}`);
   if (selection) s.push(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
-  s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("CARGO")}: ${me.cargo} / ${CARGO_CAP}${Object.keys(me.hold || {}).length ? " (" + Object.entries(me.hold).map(([k, v]) => `${v} ${k}`).join(", ") + ")" : ""}`, `${pad("SHIP")}: ${me.name}`);
-  ui.ship.textContent = s.join("\n");
+  s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("SHIP")}: ${me.name}`, `${pad("CAP")}: ${cargoOf(me)}/${shipCap(me)}`, ...itemLines(me.items));
+  ui.ship.innerHTML = consoleHtml(s);
   setDampingRow(damping(me));
   setStrip(me);
   setEnterButton(me);
@@ -1995,7 +2043,23 @@ addEventListener("resize", () => { placePanels(); view.resize(); if (state && !f
 requestAnimationFrame(draw);
 
 // Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
+// __dbg("demo", true): a local-only scene for screenshots, re-applied to every state the server
+// sends: the hub carries a Solar panel, a Furnace, a Chemistry Lab, a Battery and a Refinery with a
+// pool to work, ticked by the sim's own Power rule, the Furnace unlocked, and your cargo stocked.
+let demo = null;
+function demoScene(st) {
+  const hub = st.structures.find((s) => s.id === "hub"), me = st.ships.find((s) => s.id === myShipId);
+  if (!hub) return;
+  const at = (block, x, y, kind = "cube", extra = {}) => ({ id: `demo-${block}`, x, y, z: 0, kind, dir: "", profile: "straight", color: C.LAV, welded: true, by: "DEMO", block, weldedAt: x + y, ...extra });
+  hub.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("lab", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
+  hub.items = { Laterite: 14, Clay: 6, Iron: 4, Carbon: 3, Aluminum: 5, Ceramic: 2 };
+  st.unlocked = ["furnace"];
+  if (me) me.items = { Laterite: 6, Quartz: 3, Aluminum: 4, Glass: 2 };
+  const g = gridsOf(st).find((e) => e.structure === hub);
+  if (g) for (let k = 0; k < 4; k++) hub.power = tickGrid(g.grid, 0.5);
+}
 window.__dbg = (what, arg) => {
+  if (what === "demo") { demo = arg ? demoScene : null; return !!demo; }
   if (what === "rotate") { rotate(arg); return compass; }
   if (what === "tilt") { setElevation(arg ? TILT_ELEVATION : COMPASS_ELEVATION); return elev; }
   if (what === "tiltStep") { tiltStep(arg); return levelElevationShown(); }
@@ -2092,9 +2156,9 @@ window.__dbg = (what, arg) => {
   if (what === "figureAt") { const me = myShip(); if (!me || !me.figure) return null; const f = surfaceFrame(planet(me.surface)); return view.project(f.ox + cell(me.figure.x) * f.k, f.oy + cell(me.figure.y) * f.k, 0); }
   if (!state) return null;
   if (what === "me") { const me = myShip(); if (!me) return null; const w = shipWorld(me); return view.project(w.x, w.y, 0.2); }
-  if (what === "ship") { const me = myShip(); return me ? { sector: me.sectorIndex, warp: me.warp, x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, holding: me.holding, surface: me.surface, pad: me.pad, mode: me.mode, cargo: me.cargo, hold: me.hold, figure: me.figure, order: me.order && me.order.kind, exe: me.order && me.order.exe, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
+  if (what === "ship") { const me = myShip(); return me ? { sector: me.sectorIndex, warp: me.warp, x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, holding: me.holding, surface: me.surface, pad: me.pad, mode: me.mode, items: me.items, figure: me.figure, order: me.order && me.order.kind, exe: me.order && me.order.exe, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
   if (what === "ships") return state.ships.map((s) => `${s.name}:${s.landed || s.holding || s.surface || "flying"}:${s.order ? s.order.kind : "-"}:${s.pilot ? "pilot" : ""}`).join(",");
-  if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, pool: s.pool, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
+  if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, items: s.items, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
   if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[p.id]?.fields } : null; }
   if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
   if (what === "hub") return view.project(cell(state.sector.hub.x), cell(state.sector.hub.y), 0.3);

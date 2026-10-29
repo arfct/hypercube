@@ -25,7 +25,7 @@ const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
-const pick = { kind: "cube", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
+const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
 let roofOff = false, dirty = true, hoverInfo = null, flashUntil = 0, dragView = null;
 let state = load() || { pieces: [], pool: 20 };
 // Undo: snapshots of the state before each tap, refill and clear, UNDO_DEPTH deep.
@@ -113,7 +113,7 @@ function rebuild() {
   station.set(state.pieces.map((p) => {
     const frame = !p.welded || (roofOff && p.z === LAYERS - 1);
     const z = roofOff && p.z === LAYERS - 1 ? p.z + ROOF_LIFT : p.z;
-    return { kind: p.kind === "cube" ? "box" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame };
+    return { kind: p.kind === "cube" ? "box" : p.kind === "flat" ? "pad" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame };
   }));
   dirty = false;
 }
@@ -137,8 +137,8 @@ function drawGhost(cell) {
   const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${pick.view}|${pick.color}` : "";
   if (key === ghostKey) return;
   ghostKey = key;
-  const z = cell && (pick.kind === "pad" || pick.kind === "extractor") ? 0 : cell && cell[2];
-  ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
+  const z = cell && pick.kind === "flat" ? 0 : cell && cell[2];
+  ghost.set(cell ? [{ kind: pick.kind === "cube" ? "box" : pick.kind === "flat" ? "pad" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }] : []);
 }
 // Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
 function stepShots(now) {
@@ -179,7 +179,7 @@ function drawStatus() {
     `${pad("POOL")}: ${state.pool} METAL`,
     `${pad("FRAMES")}: ${frames}`,
     `${pad("WELDED")}: ${welded}`,
-    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || (pick.kind === "pad" || pick.kind === "extractor") ? "" : " " + pick.profile + " " + pick.dir}`,
+    `${pad("PIECE")}: ${pick.kind}${pick.kind === "cube" || pick.kind === "flat" ? "" : " " + pick.profile + " " + pick.dir}`,
     `${pad("TOOL")}: ${pick.tool === "delete" ? "DELETE" : "BUILD"}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
     `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${elName}${roofOff ? "  ROOF OFF" : ""}`,
@@ -207,9 +207,9 @@ function targetInfo(sx, sy, del = pick.tool === "delete") {
   return { hit: null, cell: cellAt(sx, sy, pick.layer), del: false, live: true };
 }
 function placeAt([x, y, z]) {
-  if ((pick.kind === "pad" || pick.kind === "extractor")) z = 0;
+  if (pick.kind === "flat") z = 0;
   if (at(x, y, z)) return;
-  state.pieces.push({ x, y, z, kind: pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, color: pick.color, welded: false });
+  state.pieces.push({ x, y, z, kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, color: pick.color, welded: false });
   for (const p of state.pieces) delete p.waiting;
 }
 // Deleting is a shot from the figure at twice its pace, queued behind the last; the piece goes when it lands.
