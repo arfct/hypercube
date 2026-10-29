@@ -1339,7 +1339,8 @@ function buildBench() {
 const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph}\u0002` : "");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function consoleHtml(lines) { return esc(lines.join("\n")).replace(/\u0001([rt])(.*?)\u0002/gu, (_, k, g) => `<span class="${k === "r" ? "sraw" : "smat"}">${g}</span>`); }
+// Each line is its own block so a long one ends in an ellipsis instead of running into the other corner.
+function consoleHtml(lines) { return lines.map((l) => `<span class="ln">${esc(l).replace(/\u0001([rt])(.*?)\u0002/gu, (_, k, g) => `<span class="${k === "r" ? "sraw" : "smat"}">${g}</span>`) || " "}</span>`).join("\n"); }
 const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
 
 function viewName() {
