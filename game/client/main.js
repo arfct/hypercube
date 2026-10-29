@@ -43,7 +43,7 @@ const FIGURE_SPEED = (FIGURE_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, WELD_T
 const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGTH = 0.5, FLASH_MS = 180;
 // The fixed elevations the camera control steps through and snaps to; below only in a building mode (plan 20).
 const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
-const CAM_PX = 88, CAM_PX_PHONE = 72, RECENT_GO = 5;
+const RECENT_GO = 5;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
@@ -2059,10 +2059,9 @@ function pollGamepad() {
 // The panels stack above the bar and the camera control: the picker row, the large button, then
 // the telemetry and the toast; the menus sit above the bar.
 function placePanels() {
-  // On a phone the six buttons fill the row, so the camera control sits just above it.
-  const h = ui.bar.offsetHeight, phone = innerWidth < 600, camPx = phone ? CAM_PX_PHONE : CAM_PX;
-  ui.cam.style.bottom = phone ? `${h + 4}px` : "";
-  const base = phone ? h + camPx + 8 : Math.max(h, camPx + 12);
+  // The camera control shares the row, 1.4 buttons tall; the panels above clear whichever is taller.
+  const h = ui.bar.offsetHeight, camTop = ui.cam.getBoundingClientRect().top;
+  const base = Math.max(h, innerHeight - camTop + 4);
   ui.pickctl.style.bottom = `${base}px`;
   const ch = ui.pickctl.hidden ? 0 : ui.pickctl.offsetHeight;
   ui.picker.style.bottom = `${base + ch}px`;
