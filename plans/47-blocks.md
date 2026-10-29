@@ -8,7 +8,9 @@ The catalog of blocks a crew welds on ships and bases: what each costs, which gr
 - Placing lays a frame for free; welding spends the block's cost from the ship's cargo, then the docked base's pool (plan 32); grinding a welded block returns its whole cost to the same place, cargo first. A shortfall refuses the weld naming the first missing material: `NEED 2 CERAMIC, HAVE 0`.
 - A block is locked until its prerequisite has been welded once in the world (plan 35). The picker lists every block with its symbol; a locked one is greyed with `WELD A FURNACE FIRST`, an unaffordable one with its shortfall.
 - A ship has exactly one Cockpit. It cannot be ground while it is the ship's only one.
-- A ship with no Thruster cannot leave a pad, the hub or a surface: Go, Launch and the stick are refused with `NO THRUSTER`.
+- A ship with no Thruster cannot leave a pad, the hub or a surface: Go, Launch, Warp, Scoop, Haul (the orders that fly it) and the stick are refused with `NO THRUSTER`.
+- A block's grid is checked at placement: `NOT ON A SHIP` for a base block on a ship, `ONLY ON A SHIP` for a ship block on a base, `NO EXTRACTOR AT THE HUB`. A flat block (Pad, Solar panel, Extractor) sits on the foundation layer.
+- v1 as built: an Extractor laid from the picker is a frame welded for its cost like any block; Build extractor in the action bar spends the same cost and welds at once. A refund that finds the cargo full and no pool stays in the cargo, over capacity, rather than being lost. A ship whose cargo the base cannot take in full on setting down keeps the rest.
 
 ## The catalog
 
@@ -53,7 +55,7 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 
 ## Moving old worlds
 
-`upgradeState` gives every piece a block: armor for every existing piece, except on ships, where the first cyan cube becomes the Cockpit (one is added at the grid's centre if none exists) and peach slopes become Thrusters (one is added if none exists). Hub and base pools become `{ Regolith: n }`; a cargo's `Ore` becomes Regolith and its named ores keep their names; `Scrap` stays Scrap. Old Extractors stay and keep working. Nothing is taken away, including inventories over the new capacity.
+`upgradeState` gives every piece a block: armor for every existing piece, except on ships, where the first cyan cube becomes the Cockpit (one is added at the grid's centre if none exists) and peach slopes become Thrusters (one is added if none exists). Hub and base pools become `{ Regolith: n }`; a cargo's `Ore` becomes Regolith and its named ores keep their names; `Scrap` stays Scrap. Old Extractors stay and keep working. Nothing is taken away, including inventories over the new capacity. A cargo's `Lithium` (mined before the raw was renamed) becomes Lithium ore. Old pads and extractors keep their cells as flat blocks. `unlocked` starts with the blocks players have already welded (pieces off the hub with a builder), so nothing old is locked; the hub's own blocks do not count. The state version is 5.
 
 ## Open
 

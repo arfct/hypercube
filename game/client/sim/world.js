@@ -8,17 +8,20 @@ import * as K from "./constants.js";
 import { generateSector, planetAt, gravityAt } from "./universe.js";
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
+import { TYPE_ORES, surfaceType } from "./surface.js";
+import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX } from "./catalog.js";
+import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid } from "./economy.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 const BRAKE_ACCEL = K.MAIN_ENGINE_ACCEL * K.AUTOPILOT_BRAKE_FRACTION;
 export const PIECE_COLORS = ["#B7B7FF", "#6FE3E0", "#FFC79A", "#FFB7D5"];
-const PIECE_KINDS = ["cube", "slope", "corner", "inner", "pad", "extractor"], FLAT_KINDS = ["pad", "extractor"], PROFILES = ["straight", "convex", "concave"];
+const PIECE_KINDS = ["cube", "slope", "corner", "inner", "flat"], PROFILES = ["straight", "convex", "concave"];
 const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 4, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 5, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
 }
@@ -97,25 +100,26 @@ function makeHub(sector) {
     for (let z = 0; z < K.STRUCTURE_LAYERS; z++)
         for (let y = HALF - 2; y < HALF + 2; y++)
             for (let x = HALF - 2; x < HALF + 2; x++) {
-                pieces.push({ id: `hub-${x}-${y}-${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "" });
+                pieces.push({ id: `hub-${x}-${y}-${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "armor" });
             }
     pieces.push(...hubPads());
-    return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, pool: K.HUB_POOL_START, foundedAt: 0, lastPad: {} };
+    return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: { Regolith: K.HUB_POOL_START }, foundedAt: 0, lastPad: {} };
 }
 // The default hull (plan 22, proposal 5): the page's FIG. 03 ship as pieces on the ship's grid, nose
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
-// foundation), the cockpit and gun cyan on the roof, a convex nose.
+// foundation), the cockpit and gun cyan on the roof, a convex nose. The starter's blocks (plan 47):
+// the first cyan cube is the Cockpit, the peach slopes Thrusters, one middle cube the Cargo.
 export function defaultHull(shipId) {
     const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
     const cells = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
     const pieces = [];
-    const at = (x, y, z, kind, dir, profile, color) => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "" });
+    const at = (x, y, z, kind, dir, profile, color, block = "armor") => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "", block });
     for (const [i, j] of cells)
         for (const z of [0, 1, 2]) {
             if (i === 1 && (j === 0 || j === 2))
-                at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L);
+                at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L, z === 0 ? "thruster" : "armor");
             else
-                at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L);
+                at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L, z === 2 && i === 2 && j === 1 ? "cockpit" : z === 1 && i === 3 && j === 1 ? "cargo" : "armor");
         }
     for (const z of [0, 1, 2])
         if (z === 1)
@@ -133,10 +137,10 @@ export function dockedStructure(state, ship) {
     return null;
 }
 // The hub's two landing pads, either side of its block.
-function hubPads() { return K.HUB_PADS.map(([x, y]) => ({ id: `hub-pad-${x}-${y}`, x, y, z: 0, kind: "pad", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "" })); }
+function hubPads() { return K.HUB_PADS.map(([x, y]) => ({ id: `hub-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "pad" })); }
 // ---- landing pads (plan 23, plan 32) ----
 export function padFree(state, s, pad) {
-    return pad.kind === "pad" && pad.welded && !state.ships.some((sh) => sh.pad && sh.pad.structure === s.id && sh.pad.piece === pad.id);
+    return pad.block === "pad" && pad.welded && !state.ships.some((sh) => sh.pad && sh.pad.structure === s.id && sh.pad.piece === pad.id);
 }
 // The pad a ship takes at a base: the one it last used here if free, else a free one no other
 // player last used, else any free one; null when every pad is taken.
@@ -150,21 +154,17 @@ export function choosePad(state, ship, s) {
     const others = new Set(Object.entries(s.lastPad).filter(([n]) => n !== ship.name).map(([, id]) => id));
     return free.find((q) => !others.has(q.id)) ?? free[0];
 }
-// Setting down: the ship sits on the pad's cell, and while there its cargo and the base's pool
-// are one pool, so the cargo unloads by being there.
+// Setting down: the ship sits on the pad's cell and its cargo unloads into the base by kind, up to
+// the base's capacity; what does not fit stays aboard.
 function setDown(state, ship, s, pad) {
     const o = structureOrigin(state, s), cell = structureCell(s);
     ship.x = o.x + (pad.x + 0.5) * cell;
     ship.y = o.y + (pad.y + 0.5) * cell;
     ship.pad = { structure: s.id, piece: pad.id };
     s.lastPad[ship.name] = pad.id;
-    if (ship.cargo > 0) {
-        const n = ship.cargo;
-        s.pool += n;
-        ship.cargo = 0;
-        ship.hold = {};
-        log(state, `${ship.name} unloaded ${n} ore at ${s.name}`);
-    }
+    const n = unload(ship, s);
+    if (n > 0)
+        log(state, `${ship.name} unloaded ${n} at ${s.name}`);
     log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
 // A ship docking at the hub or holding in a planet's space takes a free pad at a base there if one has it.
@@ -192,19 +192,23 @@ export function fieldsLeft(state, planet) {
         state.surfaces[planet.id] = { fields: layout.fields.map((f) => f.amount) };
     return state.surfaces[planet.id].fields;
 }
-// The cargo by kind: ore mined on a surface keeps its name; ore scooped in space is "Ore".
-export function addToHold(ship, ore, n = 1) { ship.cargo += n; ship.hold[ore] = (ship.hold[ore] || 0) + n; }
-export function takeFromHold(ship, n = 1) {
-    ship.cargo = Math.max(0, ship.cargo - n);
-    for (const k of Object.keys(ship.hold)) {
-        const take = Math.min(n, ship.hold[k]);
-        ship.hold[k] -= take;
-        n -= take;
-        if (ship.hold[k] <= 0)
-            delete ship.hold[k];
+// The cargo by kind (plan 46): what a ship holds, what it can hold, and room left.
+export function cargoOf(ship) { return totalOf(ship.items); }
+export function shipCap(ship) { return shipCapacity(ship.pieces); }
+export function cargoRoom(ship) { return roomIn(ship.items, shipCap(ship)); }
+export function addToHold(ship, ore, n = 1) { addItem(ship.items, ore, n); }
+// Moves a ship's cargo into a structure's pool by kind, up to its capacity; returns the count moved.
+export function unload(ship, s) {
+    let moved = 0;
+    for (const k of Object.keys(ship.items)) {
+        const n = Math.min(ship.items[k], roomIn(s.items, structureCapacity(s)));
         if (n <= 0)
             break;
+        takeItem(ship.items, k, n);
+        addItem(s.items, k, n);
+        moved += n;
     }
+    return moved;
 }
 // What blocks a ship on a surface: structures' pieces always; rock when driving (plan 16).
 export function blockedAt(state, planet, mode) {
@@ -212,7 +216,7 @@ export function blockedAt(state, planet, mode) {
     for (const s of state.structures)
         if (s.plane === "surface" && s.planet === planet.id)
             for (const q of s.pieces)
-                if (q.kind !== "pad")
+                if (q.block !== "pad")
                     cells.add((s.y + q.y) * layout.side + s.x + q.x);
     return (x, y) => (mode === "drive" && layout.rockAt(x, y)) || cells.has(y * layout.side + x);
 }
@@ -236,7 +240,7 @@ export function spawnShip(state, name) {
     const hub = homeSector(state).hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, cargo: 0, hold: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [],
+        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [],
     };
     ship.pieces = defaultHull(ship.id);
     state.ships.push(ship);
@@ -387,7 +391,7 @@ function tickFigure(state, ship, p, blocked) {
             fig.ticks = 0;
         }
         else {
-            const n = Math.min(fig.load, K.CARGO_CAP - ship.cargo);
+            const n = Math.min(fig.load, cargoRoom(ship));
             if (n > 0)
                 addToHold(ship, fig.ore, n);
             ship.figure = null;
@@ -435,7 +439,7 @@ export function structureOrigin(state, s, t = state.t) {
     return { x: pos.x + s.x, y: pos.y + s.y };
 }
 export function structureCell(s) { return s.plane === "surface" ? K.CELL_UNITS : K.SPACE_CELL_UNITS; }
-const frame = (x, y, by, id) => ({ id, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: false, by });
+const frame = (x, y, by, id) => ({ id, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: false, by, block: "armor" });
 // Found (plan 16): on the surface, a structure whose grid holds the ship's cell with a one-cell
 // frame there; in a planet's space, one structure per ship name, anchored at the ship's offset.
 export function found(state, ship) {
@@ -447,7 +451,7 @@ export function found(state, ship) {
         const p = planetById(state, ship.surface), layout = layoutOf(state, p);
         const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
         const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
-        state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t, lastPad: {} });
+        state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], items: {}, foundedAt: state.t, lastPad: {} });
         log(state, `${ship.name} founded a structure on ${p.name}`);
         return null;
     }
@@ -460,7 +464,7 @@ export function found(state, ship) {
 }
 // A base in a planet's space centred at an offset from the planet.
 function orbitBase(state, id, by, p, dx, dy) {
-    return { id, name: `${by} ${p.name} ORBIT`, planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], pool: 0, foundedAt: state.t, lastPad: {} };
+    return { id, name: `${by} ${p.name} ORBIT`, planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {} };
 }
 function editable(state, ship, id) {
     if (id === ship.id)
@@ -472,18 +476,25 @@ function editable(state, ship, id) {
         return "NOT NEAR THAT STRUCTURE";
     return { pieces: s.pieces, cells: K.STRUCTURE_CELLS, ship: null, structure: s };
 }
-// Take n ore from the ship's cargo, then the structure's pool; null when they do not hold it together.
-export function poolOf(ship, s) { return ship.cargo + (s ? s.pool : 0); }
-export function shortfall(ship, s, n = K.EXTRACTOR_COST) { return `NEED ${n} ORE, HAVE ${poolOf(ship, s)}`; }
-export function spend(ship, s, n) {
-    if (poolOf(ship, s) < n)
-        return false;
-    const fromCargo = Math.min(n, ship.cargo);
-    takeFromHold(ship, fromCargo);
-    if (s)
-        s.pool -= n - fromCargo;
-    return true;
+// What a weld draws on, in order: the ship's cargo, then the structure's pool (plan 32).
+export function reachOf(ship, s) { return s ? [ship.items, s.items] : [ship.items]; }
+export function shortfall(ship, s, block) { return costShortfall(reachOf(ship, s), blockOf(block).cost); }
+export function spend(ship, s, block) { return spendCost(reachOf(ship, s), blockOf(block).cost); }
+// A block is locked until the block it needs has been welded once in the world (plan 47).
+export function lockReason(state, block) {
+    const needs = blockOf(block).needs;
+    return needs && !state.unlocked.includes(needs) ? `WELD A ${blockOf(needs).name.toUpperCase()} FIRST` : null;
 }
+function noteWeld(state, piece) {
+    piece.weldedAt = state.t;
+    if (!state.unlocked.includes(piece.block)) {
+        state.unlocked.push(piece.block);
+        if (BLOCKS.some((b) => b.needs === piece.block))
+            log(state, `${blockOf(piece.block).symbol} ${blockOf(piece.block).name} welded: new blocks unlocked`);
+    }
+}
+// The shape a block takes: its own, or the picked one for armor.
+export function blockShape(block, kind) { const s = blockOf(block).shape; return s === "any" ? kind : s; }
 export function validPiece(p, cells = K.STRUCTURE_CELLS) {
     if (typeof p !== "object" || p === null || !ID_RE.test(String(p.id)))
         return "BAD PIECE";
@@ -492,11 +503,16 @@ export function validPiece(p, cells = K.STRUCTURE_CELLS) {
         return "OFF THE GRID";
     if (!PIECE_KINDS.includes(p.kind) || !PROFILES.includes(p.profile) || !PIECE_COLORS.includes(p.color))
         return "BAD PIECE";
-    const dirs = p.kind === "cube" || FLAT_KINDS.includes(p.kind) ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
+    if (p.block !== undefined && !isBlockId(p.block))
+        return "BAD PIECE";
+    const block = blockOf(p.block);
+    if (block.shape === "any" ? p.kind === "flat" : p.kind !== block.shape)
+        return "BAD PIECE";
+    const dirs = p.kind === "cube" || p.kind === "flat" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
     if (!dirs.includes(p.dir))
         return "BAD PIECE";
-    if (FLAT_KINDS.includes(p.kind) && p.z !== 0)
-        return "A PAD SITS ON THE FOUNDATION";
+    if (p.kind === "flat" && p.z !== 0)
+        return `A ${block.name.toUpperCase()} SITS ON THE FOUNDATION`;
     return null;
 }
 export function placePiece(state, ship, id, piece) {
@@ -506,31 +522,32 @@ export function placePiece(state, ship, id, piece) {
     const bad = validPiece(piece, t.cells);
     if (bad)
         return bad;
-    if (t.ship && FLAT_KINDS.includes(piece.kind))
+    const block = blockOf(piece.block);
+    if (t.ship && block.grid !== "both" && block.grid !== "S")
         return "NOT ON A SHIP";
+    if (!t.ship && block.grid === "S")
+        return "ONLY ON A SHIP";
     if (t.pieces.some((q) => q.id === piece.id))
         return "DUPLICATE ID";
     if (t.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z))
         return "CELL TAKEN";
-    let welded = false;
-    if (piece.kind === "extractor") {
+    const locked = lockReason(state, block.id);
+    if (locked)
+        return locked;
+    if (block.id === "extractor") {
         const p = planetById(state, t.structure.planet);
         if (!p)
             return "NO EXTRACTOR AT THE HUB";
         if (extractorAt(state, p.id))
             return `${up(p.name)} HAS AN EXTRACTOR`;
-        if (!spend(ship, t.structure, K.EXTRACTOR_COST))
-            return shortfall(ship, t.structure);
-        welded = true;
-        log(state, `${ship.name} built an extractor at ${p.name}`);
     }
-    t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded, by: ship.name, ...(piece.kind === "extractor" ? { acc: 0 } : {}) });
+    t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) });
     return null;
 }
 // Removing is a shot from the figure (plan 21): the client says when it lands, at most
 // SHOT_MAX_DELAY out, and the piece goes when the sim reaches that time (at once for no delay).
-// Removing a frame takes it back; grinding a welded piece returns its Metal to the ship's cargo,
-// or to the structure's pool when the cargo is full.
+// Removing a frame takes it back; grinding a welded piece returns its whole cost to the ship's
+// cargo, then the structure's pool (plan 47). A ship's last Cockpit stays.
 export function removePiece(state, ship, id, pieceId, delay = 0) {
     const t = editable(state, ship, id);
     if (typeof t === "string")
@@ -538,6 +555,8 @@ export function removePiece(state, ship, id, pieceId, delay = 0) {
     const piece = t.pieces.find((q) => q.id === pieceId);
     if (!piece)
         return null;
+    if (t.ship && piece.block === "cockpit" && piece.welded && weldedCount(t.pieces, "cockpit") <= 1)
+        return "THE COCKPIT STAYS";
     const wait = Number.isFinite(delay) ? clamp(delay, 0, K.SHOT_MAX_DELAY) : 0;
     if (wait > 0) {
         piece.removeAt = state.t + wait;
@@ -549,16 +568,28 @@ export function removePiece(state, ship, id, pieceId, delay = 0) {
 }
 function takePiece(state, pieces, s, piece, by) {
     pieces.splice(pieces.indexOf(piece), 1);
-    if (piece.welded) {
-        if (by && by.cargo < K.CARGO_CAP)
-            addToHold(by, "Scrap");
-        else if (s)
-            s.pool++;
-    }
+    if (piece.welded)
+        refund(blockOf(piece.block).cost, by, s);
     if (s)
         for (const sh of state.ships)
             if (sh.pad && sh.pad.structure === s.id && sh.pad.piece === piece.id)
                 leavePad(sh);
+}
+// A ground block's cost goes back to the grinding ship's cargo as far as it has room (counted after
+// the piece is gone, for a ship grinding its own Cargo), then the pool; what fits nowhere stays in the cargo.
+function refund(cost, ship, s) {
+    for (const [name, n] of Object.entries(cost)) {
+        const toCargo = ship ? Math.min(n, cargoRoom(ship)) : 0;
+        if (ship)
+            addItem(ship.items, name, toCargo);
+        const rest = n - toCargo;
+        if (rest <= 0)
+            continue;
+        if (s)
+            addItem(s.items, name, rest);
+        else if (ship)
+            addItem(ship.items, name, rest);
+    }
 }
 // Shots that have landed take their pieces.
 function landShots(state) {
@@ -569,8 +600,6 @@ function landShots(state) {
         for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
             takePiece(state, sh.pieces, dockedStructure(state, sh), piece, findShip(state, piece.removeBy ?? ""));
 }
-// The weld commits a figure's trip: one ore from the ship's cargo, else one from the structure's
-// pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
 // Turns a placed slope or corner in place by quarter turns, clockwise for positive; free, like a
 // rotation of the pick, and refused for a piece with no sides.
 export function turnPiece(state, ship, id, pieceId, quarters) {
@@ -587,6 +616,8 @@ export function turnPiece(state, ship, id, pieceId, quarters) {
     piece.dir = dirs[(((i < 0 ? 0 : i) + q) % 4 + 4) % 4];
     return null;
 }
+// The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
+// pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
 export function weldPiece(state, ship, id, pieceId) {
     const t = editable(state, ship, id);
     if (typeof t === "string")
@@ -594,9 +625,10 @@ export function weldPiece(state, ship, id, pieceId) {
     const piece = t.pieces.find((q) => q.id === pieceId);
     if (!piece || piece.welded)
         return null;
-    if (!spend(ship, t.structure, 1))
-        return "NO METAL";
+    if (!spend(ship, t.structure, piece.block))
+        return shortfall(ship, t.structure, piece.block);
     piece.welded = true;
+    noteWeld(state, piece);
     return null;
 }
 export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false) {
@@ -634,7 +666,7 @@ export function upgradeState(state) {
         state.structures = [makeHub(home)];
         const pile = home.hub.pile;
         if (typeof pile === "number") {
-            hubStructure(state).pool += pile;
+            addItem(hubStructure(state).items, "Regolith", pile);
             delete home.hub.pile;
         }
         state.surfaces = {};
@@ -652,8 +684,6 @@ export function upgradeState(state) {
             s.surface = null;
         if (typeof s.mining !== "number")
             s.mining = 0;
-        if (typeof s.hold !== "object" || s.hold === null)
-            s.hold = s.cargo > 0 ? { Ore: s.cargo } : {};
         if (s.mode !== "drive" && s.mode !== "fly")
             s.mode = "drive";
         if (s.figure === undefined)
@@ -686,11 +716,14 @@ export function upgradeState(state) {
     for (const s of state.structures) {
         if (typeof s.lastPad !== "object" || s.lastPad === null)
             s.lastPad = {};
-        if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad"))
+        if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad" || q.block === "pad"))
             s.pieces.push(...hubPads());
     }
+    if (state.v < 5)
+        migrateBlocks(state);
     migrateExtractors(state);
-    state.v = 4;
+    state.unlocked ??= [];
+    state.v = 5;
     const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
     const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -728,6 +761,95 @@ export function upgradeState(state) {
         s.vx = vel.x;
         s.vy = vel.y;
     }
+}
+// v4 to v5 (plan 47, Moving old worlds): inventories by kind (Ore is Regolith, a mined Lithium the
+// raw Lithium ore, Scrap stays Scrap), a block on every piece (on ships the first cyan cube is the
+// Cockpit and peach slopes Thrusters, each added when missing), and the blocks players already
+// welded count as unlocked. Nothing is taken away, over capacity or not.
+const OLD_NAMES = { Ore: "Regolith", Lithium: "Lithium ore" };
+function migrateBlocks(state) {
+    const renamed = (k) => OLD_NAMES[k] ?? k;
+    for (const s of state.ships) {
+        const old = s, items = {};
+        for (const [k, n] of Object.entries(old.hold ?? {}))
+            if (n > 0)
+                addItem(items, renamed(k), n);
+        if ((old.cargo ?? 0) > totalOf(items))
+            addItem(items, "Regolith", old.cargo - totalOf(items));
+        s.items = items;
+        delete old.cargo;
+        delete old.hold;
+        if (s.figure)
+            s.figure.ore = renamed(s.figure.ore);
+        for (const q of s.pieces)
+            migratePiece(q);
+        const cockpit = s.pieces.find((q) => q.kind === "cube" && q.color === PIECE_COLORS[1]);
+        if (cockpit)
+            cockpit.block = "cockpit";
+        else
+            addMissing(s, "cockpit", "cube", "", [K.SHIP_CELLS / 2, K.SHIP_CELLS / 2, 1]);
+        const thrusters = s.pieces.filter((q) => q.kind === "slope" && q.color === PIECE_COLORS[2]);
+        for (const q of thrusters)
+            q.block = "thruster";
+        if (!thrusters.length)
+            addMissing(s, "thruster", "slope", "W", [0, K.SHIP_CELLS / 2, 0]);
+    }
+    for (const s of state.structures) {
+        const old = s;
+        if (!s.items)
+            s.items = (old.pool ?? 0) > 0 ? { Regolith: old.pool } : {};
+        delete old.pool;
+        for (const q of s.pieces)
+            migratePiece(q);
+    }
+    for (const o of state.ore)
+        o.kind ??= "Regolith";
+    const welded = new Set();
+    for (const s of state.structures)
+        if (s.id !== "hub")
+            for (const q of s.pieces)
+                if (q.welded && q.by)
+                    welded.add(q.block);
+    for (const sh of state.ships)
+        for (const q of sh.pieces)
+            if (q.welded && q.by)
+                welded.add(q.block);
+    state.unlocked = [...welded];
+}
+function migratePiece(q) {
+    const kind = q.kind;
+    if (kind === "pad" || kind === "extractor") {
+        q.block = kind;
+        q.kind = "flat";
+        q.dir = "";
+    }
+    else if (!isBlockId(q.block))
+        q.block = "armor";
+}
+// A block a ship lacks goes on the free cell nearest the asked one, welded.
+function addMissing(ship, block, kind, dir, [cx, cy, cz]) {
+    let best = null, bd = Infinity;
+    for (let z = 0; z < K.STRUCTURE_LAYERS; z++)
+        for (let y = 0; y < K.SHIP_CELLS; y++)
+            for (let x = 0; x < K.SHIP_CELLS; x++) {
+                if (ship.pieces.some((q) => q.x === x && q.y === y && q.z === z))
+                    continue;
+                const d = Math.hypot(x - cx, y - cy, (z - cz) * 2);
+                if (d < bd) {
+                    bd = d;
+                    best = [x, y, z];
+                }
+            }
+    if (!best) {
+        const q = ship.pieces.find((p) => p.block === "armor" && p.kind === kind) ?? ship.pieces.find((p) => p.block === "armor");
+        if (q) {
+            q.block = block;
+            q.kind = kind;
+            q.dir = dir;
+        }
+        return;
+    }
+    ship.pieces.push({ id: `${ship.id}-m${block}`, x: best[0], y: best[1], z: best[2], kind, dir, profile: "straight", color: block === "cockpit" ? PIECE_COLORS[1] : PIECE_COLORS[2], welded: true, by: "", block });
 }
 // ---- the actions (plan 44): one validator each, null or the reason; the server refuses with it and the bar greys with it ----
 const up = (s) => s.toUpperCase();
@@ -767,7 +889,7 @@ export function extractorAt(state, planetId) {
         return null;
     for (const s of state.structures)
         if (s.planet === planetId) {
-            const piece = s.pieces.find((q) => q.kind === "extractor");
+            const piece = s.pieces.find((q) => q.block === "extractor");
             if (piece)
                 return { structure: s, piece };
         }
@@ -809,9 +931,13 @@ export function extractorCell(state, s) {
         }
     return best;
 }
+// A ship with no welded Thruster cannot leave a pad, the hub or a surface (plan 47).
+export function hasThruster(ship) { return ship.pieces.some((q) => q.block === "thruster" && q.welded); }
 export function canGo(state, ship, target) {
     if (ship.warp)
         return "IN THE LANE";
+    if (!hasThruster(ship))
+        return "NO THRUSTER";
     if (!target || target.kind === "ship")
         return "SELECT A PLANET, BASE OR FIELD";
     if (target.kind === "sector") {
@@ -852,7 +978,7 @@ export function canGo(state, ship, target) {
             return "NO SUCH DEPOSIT";
         if (fieldsLeft(state, p)[f] <= 0)
             return "THE DEPOSIT IS EMPTY";
-        return ship.cargo >= K.CARGO_CAP ? "CARGO FULL" : null;
+        return cargoRoom(ship) <= 0 ? "CARGO FULL" : null;
     }
     return ship.holding === p.id || ship.surface === p.id ? `ALREADY AT ${up(p.name)}` : null;
 }
@@ -864,7 +990,9 @@ export function canDescend(state, ship) {
     return planetById(state, ship.holding) ? null : "FLY INTO A PLANET'S SPACE TO DESCEND";
 }
 export function canLaunch(state, ship) {
-    return planetById(state, ship.surface) ? null : "ONLY FROM A SURFACE";
+    if (!planetById(state, ship.surface))
+        return "ONLY FROM A SURFACE";
+    return hasThruster(ship) ? null : "NO THRUSTER";
 }
 export function canDock(state, ship) {
     if (ship.warp)
@@ -908,12 +1036,14 @@ export function canBuildExtractor(state, ship) {
     }
     if (!extractorCell(state, base))
         return `NO FREE FOUNDATION CELL ON ${up(base.name)}`;
-    return poolOf(ship, base) < K.EXTRACTOR_COST ? shortfall(ship, base) : null;
+    return lockReason(state, "extractor") ?? shortfall(ship, base, "extractor");
 }
 export function canScoop(state, ship, target = null) {
     if (ship.warp)
         return "IN THE LANE";
-    if (ship.cargo >= K.CARGO_CAP)
+    if (!hasThruster(ship))
+        return "NO THRUSTER";
+    if (cargoRoom(ship) <= 0)
         return "CARGO FULL";
     const p = target === null ? scoopTarget(state, ship) : planetById(state, target);
     if (!p)
@@ -927,7 +1057,9 @@ export function canScoop(state, ship, target = null) {
 export function canHaul(state, ship) {
     if (ship.warp)
         return "IN THE LANE";
-    if (ship.cargo <= 0)
+    if (!hasThruster(ship))
+        return "NO THRUSTER";
+    if (cargoOf(ship) <= 0)
         return "CARGO EMPTY";
     if (ship.sectorIndex !== state.galaxy.home)
         return `THE HUB IS IN ${up(homeSector(state).name)}`;
@@ -938,7 +1070,7 @@ export function canMode(ship, mode) {
         return "NO SUCH MODE";
     return ship.surface ? null : "ONLY ON A SURFACE";
 }
-export function canPilot(_state, ship) { return ship.warp ? "IN THE LANE" : null; }
+export function canPilot(_state, ship) { return ship.warp ? "IN THE LANE" : hasThruster(ship) ? null : "NO THRUSTER"; }
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
 // Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23); at the hub the ship is docked there too.
@@ -978,12 +1110,14 @@ export function buildExtractor(state, ship) {
     if (why)
         return why;
     const base = extractorBase(state, ship), [x, y] = extractorCell(state, base), p = planetById(state, base.planet);
-    spend(ship, base, K.EXTRACTOR_COST);
-    base.pieces.push(extractorPiece(`${base.id}-x${state.nextId++}`, x, y, ship.name));
+    spend(ship, base, "extractor");
+    const piece = extractorPiece(`${base.id}-x${state.nextId++}`, x, y, ship.name);
+    base.pieces.push(piece);
+    noteWeld(state, piece);
     log(state, `${ship.name} built an extractor at ${p.name}`);
     return null;
 }
-const extractorPiece = (id, x, y, by, acc = 0) => ({ id, x, y, z: 0, kind: "extractor", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc });
+const extractorPiece = (id, x, y, by, acc = 0) => ({ id, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
 // A world stored with planet-flag extractors: each becomes an extractor piece on a base in that
 // planet's orbit owned by its builder, founded for it when there is none.
 function migrateExtractors(state) {
@@ -1067,7 +1201,68 @@ export function step(state, dt) {
     dropLostOre(state);
     for (const ship of state.ships)
         scoopNearby(state, ship, false);
+    tickEconomy(state, dt);
     state.t = t + dt;
+}
+// ---- machines and Power (plans 46, 48) ----
+// Light at a point of a sector: (hub distance / distance)², clamped; the star is at the origin.
+export function lightAt(state, sectorIndex, at) {
+    const sector = state.sectors[sectorIndex] ?? homeSector(state), hub = Math.hypot(sector.hub.x, sector.hub.y), d = Math.max(1, Math.hypot(at.x, at.y));
+    return clamp((hub / d) ** 2, LIGHT_MIN, LIGHT_MAX);
+}
+// A base uses its planet's distance (the hub its own); a ship its position, its planet's on a surface, none in a lane.
+export function structureLight(state, s) {
+    const p = planetById(state, s.planet);
+    return lightAt(state, sectorIndexOfStructure(state, s), p ? planetAt(p, state.t).pos : homeSector(state).hub);
+}
+export function shipLight(state, ship) {
+    if (ship.warp)
+        return 0;
+    const p = planetById(state, ship.surface);
+    return lightAt(state, ship.sectorIndex, p ? planetAt(p, state.t).pos : ship);
+}
+// The grids (plan 48): every base with the ships docked at it, and every ship on its own.
+function shipMember(ship, s) {
+    const cargo = { items: ship.items, cap: shipCap(ship) };
+    return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name };
+}
+export function gridsOf(state) {
+    const docked = new Map(), out = [];
+    for (const ship of state.ships) {
+        const s = dockedStructure(state, ship);
+        if (s)
+            docked.set(s.id, [...(docked.get(s.id) ?? []), ship]);
+        else
+            out.push({ grid: { light: shipLight(state, ship), members: [shipMember(ship, null)], fuel: [ship.items] }, structure: null, ships: [ship] });
+    }
+    for (const s of state.structures) {
+        const ships = docked.get(s.id) ?? [];
+        const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name }, ...ships.map((sh) => shipMember(sh, s))];
+        out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)] }, structure: s, ships });
+    }
+    return out;
+}
+// While fastForward runs, the first time each machine goes dark, with the sim time.
+let darkWatch = null;
+const FUNCTIONAL = new Set(BLOCKS.filter((b) => b.draws || b.makes || b.store || machineOf(b.id)).map((b) => b.id));
+function tickEconomy(state, dt) {
+    for (const { grid, structure, ships } of gridsOf(state)) {
+        if (!grid.members.some((m) => m.pieces.some((q) => q.welded && FUNCTIONAL.has(q.block)))) {
+            if (structure)
+                delete structure.power;
+            for (const sh of ships)
+                delete sh.power;
+            continue;
+        }
+        const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch.has(q.id))
+            darkWatch.set(q.id, { line: `${blockOf(q.block).symbol} ${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
+        if (structure)
+            structure.power = report;
+        for (const sh of ships)
+            sh.power = report;
+    }
+    for (const ship of state.ships)
+        ship.drilling = false;
 }
 function controlShip(state, ship, dt) {
     // In the lane nothing steers; the ship arrives when the warp's time is up.
@@ -1137,10 +1332,12 @@ function holdIfArrived(state, ship) {
         return;
     }
 }
-// Hand mining (plan 16): a ship over a field takes one ore per HAND_SCOOP_PERIOD while scooping.
+// Hand mining (plan 16): a ship over a field takes one ore per HAND_SCOOP_PERIOD while scooping,
+// half again as fast per lit Drill, two at most (plan 47).
+export function drillBonus(ship) { return 1 + DRILL_BONUS * Math.min(DRILLS_MAX, ship.pieces.filter((q) => q.block === "drill" && q.welded && !q.dark).length); }
 function mine(state, ship, dt) {
     const p = planetById(state, ship.surface);
-    if (!p || ship.cargo >= K.CARGO_CAP)
+    if (!p || cargoRoom(ship) <= 0)
         return false;
     const layout = layoutOf(state, p), i = fieldAt(layout, ship.x, ship.y);
     if (i < 0) {
@@ -1150,8 +1347,9 @@ function mine(state, ship, dt) {
     const left = fieldsLeft(state, p);
     if (left[i] <= 0)
         return false;
-    ship.mining += dt / K.HAND_SCOOP_PERIOD;
-    while (ship.mining >= 1 && left[i] > 0 && ship.cargo < K.CARGO_CAP) {
+    ship.drilling = true;
+    ship.mining += (dt / K.HAND_SCOOP_PERIOD) * drillBonus(ship);
+    while (ship.mining >= 1 && left[i] > 0 && cargoRoom(ship) > 0) {
         ship.mining -= 1;
         left[i]--;
         addToHold(ship, layout.fields[i].ore);
@@ -1227,7 +1425,7 @@ function autopilot(state, ship, order, dt) {
     if (order.kind === "scoop") {
         if (!planet)
             return finish();
-        if (ship.cargo >= K.CARGO_CAP)
+        if (cargoRoom(ship) <= 0)
             return finish(`${ship.name} cargo full at ${planet.name}`);
         if (ship.surface === planet.id) {
             const i = targetField(state, ship, planet, order);
@@ -1256,13 +1454,8 @@ function autopilot(state, ship, order, dt) {
         return;
     }
     if (ship.landed === "hub") {
-        if (order.kind === "haul" && ship.cargo > 0) {
-            hubStructure(state).pool += ship.cargo;
-            const n = ship.cargo;
-            ship.cargo = 0;
-            ship.hold = {};
-            return finish(`${ship.name} unloaded ${n} ore at the hub`);
-        }
+        if (order.kind === "haul" && cargoOf(ship) > 0)
+            return finish(`${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`);
         return finish(`${ship.name} docked at the hub`);
     }
     steer(state, ship, order, { x: hub.x, y: hub.y }, { x: 0, y: 0 }, K.DOCK_RADIUS * 0.6, dt);
@@ -1485,8 +1678,9 @@ function spillOre(state, elapsed, bulk) {
     const lines = [];
     for (const p of allPlanets(state)) {
         const ex = extractorAt(state, p.id)?.piece;
-        if (!ex)
+        if (!ex || !ex.welded)
             continue;
+        const kind = TYPE_ORES[surfaceType(p)][0];
         ex.acc = (ex.acc ?? 0) + p.richness * K.ORE_PER_RICHNESS_PER_SECOND * elapsed;
         const n = Math.floor(ex.acc);
         if (n <= 0)
@@ -1497,11 +1691,11 @@ function spillOre(state, elapsed, bulk) {
         for (let k = 0; k < n && here < K.ORE_CHUNK_CAP; k++, here++) {
             const born = bulk ? state.t + elapsed - window + ((k + 0.5) / Math.min(n, K.ORE_CHUNK_CAP)) * window : state.t;
             const angle = ((state.nextId * 2.399) % (2 * Math.PI));
-            state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle, r0: p.radius * 1.5 + K.ORE_SPAWN_GAP, born });
+            state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle, r0: p.radius * 1.5 + K.ORE_SPAWN_GAP, born, kind });
             spawned++;
         }
         if (bulk)
-            lines.push(`extractor at ${p.name} spilled ${n} ore, ${spawned} still loose`);
+            lines.push(`extractor at ${p.name} spilled ${n} ${kind}, ${spawned} still loose`);
     }
     return lines;
 }
@@ -1517,18 +1711,18 @@ function dropLostOre(state) {
     return before - state.ore.length;
 }
 function scoopNearby(state, ship, bulk) {
-    if (ship.landed || ship.surface || ship.warp || ship.cargo >= K.CARGO_CAP)
+    if (ship.landed || ship.surface || ship.warp || cargoRoom(ship) <= 0)
         return 0;
     let took = 0;
     state.ore = state.ore.filter((o) => {
-        if (ship.cargo >= K.CARGO_CAP || sectorIndexOfPlanet(state, o.planet) !== ship.sectorIndex)
+        if (cargoRoom(ship) <= 0 || sectorIndexOfPlanet(state, o.planet) !== ship.sectorIndex)
             return true;
         const at = orePos(state, o);
         if (!at)
             return false;
         if (Math.hypot(at.pos.x - ship.x, at.pos.y - ship.y) > K.SCOOP_RADIUS)
             return true;
-        addToHold(ship, "Ore");
+        addToHold(ship, o.kind ?? "Regolith");
         took++;
         return false;
     });
@@ -1547,6 +1741,8 @@ export function fastForward(state, elapsed) {
             s.thrust = 0;
             lines.push(`${s.name} stick released`);
         }
+    const t0 = state.t;
+    darkWatch = new Map();
     if (elapsed <= K.FAST_FORWARD_TICK_LIMIT) {
         const before = state.log.length;
         for (let n = Math.round(elapsed / K.DT); n > 0; n--)
@@ -1555,6 +1751,14 @@ export function fastForward(state, elapsed) {
         state.log.splice(before);
     }
     else {
+        // Machines, Power and fuel run over the absence in steps of a few seconds, at most
+        // FAST_FORWARD_ECONOMY_STEPS of them, before the orders complete in closed form.
+        const steps = Math.min(K.FAST_FORWARD_ECONOMY_STEPS, Math.ceil(elapsed / K.FAST_FORWARD_ECONOMY_DT)), dt = elapsed / steps;
+        for (let k = 0; k < steps; k++) {
+            state.t = t0 + k * dt;
+            tickEconomy(state, dt);
+        }
+        state.t = t0;
         const t1 = state.t + elapsed;
         lines.push(...spillOre(state, elapsed, true));
         for (const ship of state.ships) {
@@ -1574,6 +1778,9 @@ export function fastForward(state, elapsed) {
         if (lost)
             lines.push(`${lost} ore drifted off`);
     }
+    for (const { line, at } of darkWatch.values())
+        lines.push(`${line} after ${formatDuration(at - t0)}`);
+    darkWatch = null;
     // A gap under ten seconds is a hibernation wake, not an absence: apply it, say nothing.
     if (elapsed < 10)
         return [];
@@ -1611,16 +1818,16 @@ function completeOrder(state, ship, order, elapsed, t1) {
         }
         const f = layoutOf(state, planet).fields[i], centre = { x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS };
         const flight = (Math.hypot(centre.x - ship.x, centre.y - ship.y) / (K.CAP_FLATS / K.SURFACE_TICK)) * 1.3 + 5;
-        const take = Math.min(K.CARGO_CAP - ship.cargo, left[i], Math.max(0, Math.floor((elapsed - flight) / K.HAND_SCOOP_PERIOD)));
+        const take = Math.min(cargoRoom(ship), left[i], Math.max(0, Math.floor((elapsed - flight) / K.HAND_SCOOP_PERIOD)));
         addToHold(ship, f.ore, take);
         left[i] -= take;
         ship.x = centre.x;
         ship.y = centre.y;
         ship.vx = ship.vy = 0;
         ship.thrust = 0;
-        if (ship.cargo >= K.CARGO_CAP || left[i] <= 0)
+        if (cargoRoom(ship) <= 0 || left[i] <= 0)
             ship.order = null;
-        return [`${ship.name} mined ${take} ore on ${planet.name}`];
+        return [`${ship.name} mined ${take} ${f.ore} on ${planet.name}`];
     }
     const lifted = [];
     if (ship.surface) {
@@ -1663,14 +1870,14 @@ function completeOrder(state, ship, order, elapsed, t1) {
             return lifted;
         }
         const chunks = state.ore.filter((o) => o.planet === planet.id);
-        const room = K.CARGO_CAP - ship.cargo;
-        const take = Math.min(room, chunks.length);
+        const take = Math.min(cargoRoom(ship), chunks.length);
         const eta = flightTime(planetAt(planet, state.t).pos) + take * 10;
         if (elapsed < eta)
             return [...lifted, `${ship.name} still scooping at ${planet.name}`];
         const taken = new Set(chunks.slice(0, take).map((o) => o.id));
         state.ore = state.ore.filter((o) => !taken.has(o.id));
-        addToHold(ship, "Ore", take);
+        for (const o of chunks.slice(0, take))
+            addToHold(ship, o.kind ?? "Regolith");
         const { pos, vel } = planetAt(planet, t1);
         settle({ x: pos.x + planet.radius * 1.5 + K.ORE_SPAWN_GAP, y: pos.y }, null, planet.id, vel);
         return [...lifted, `${ship.name} scooped ${take} ore at ${planet.name}`];
@@ -1679,13 +1886,8 @@ function completeOrder(state, ship, order, elapsed, t1) {
     if (elapsed < eta)
         return [...lifted, `${ship.name} still under way to the hub`];
     settle({ x: hub.x + K.HUB_RADIUS * 1.6, y: hub.y }, "hub", null, { x: 0, y: 0 });
-    if (order.kind === "haul" && ship.cargo > 0) {
-        const n = ship.cargo;
-        hubStructure(state).pool += n;
-        ship.cargo = 0;
-        ship.hold = {};
-        return [...lifted, `${ship.name} unloaded ${n} ore at the hub`];
-    }
+    if (order.kind === "haul" && cargoOf(ship) > 0)
+        return [...lifted, `${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`];
     return [...lifted, `${ship.name} docked at the hub`];
 }
 export function formatDuration(s) {

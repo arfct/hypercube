@@ -4,4 +4,6 @@ export * from "./namer.js";
 export * from "./universe.js";
 export * from "./galaxy.js";
 export * from "./surface.js";
+export * from "./catalog.js";
+export * from "./economy.js";
 export * from "./world.js";

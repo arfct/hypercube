@@ -11,8 +11,8 @@ export const TYPE_SIDES = { terran: K.SURFACE_SIDE, arid: K.SURFACE_SIDE, tundra
 const FIELD_SETS = 4;
 // Primary and secondary ore per type, Astroneer's table (plan 16, Ores and planet types).
 export const TYPE_ORES = {
-    terran: ["Sphalerite", "Malachite"], arid: ["Malachite", "Wolframite"], tundra: ["Titanite", "Hematite"], exotic: ["Lithium", "Titanite"],
-    "moon terran": ["Wolframite", "Sphalerite"], "moon exotic": ["Hematite", "Lithium"],
+    terran: ["Sphalerite", "Malachite"], arid: ["Malachite", "Wolframite"], tundra: ["Titanite", "Hematite"], exotic: ["Lithium ore", "Titanite"],
+    "moon terran": ["Wolframite", "Sphalerite"], "moon exotic": ["Hematite", "Lithium ore"],
 };
 export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Laterite", "Graphite"];
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };

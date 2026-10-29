@@ -20,22 +20,26 @@ function holdAt(state, ship, p) {
   const { pos, vel } = planetAt(p, state.t);
   ship.landed = null; ship.holding = p.id; ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y; ship.vx = vel.x; ship.vy = vel.y; p.explored = true;
 }
-const pad = (id) => ({ id, x: 0, y: 0, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA" });
+const pad = (id) => ({ id, x: 0, y: 0, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA" });
+const noThrusters = (ship) => { ship.pieces = ship.pieces.filter((q) => q.block !== "thruster"); };
 
 // The situations of the exit test: [name, build -> { state, ship, view }].
 const situations = [
   ["in space", () => { const w = world(); w.ship.landed = null; w.ship.x = w.state.sector.hub.x * 0.6; w.ship.y = 0; return { ...w, view: { level: "system" } }; }],
   ["docked at the hub", () => { const w = world(); return { ...w, view: { level: "system" } }; }],
-  ["on a hub pad, with cargo", () => { const w = world(); dock(w.state, w.ship); w.ship.cargo = 3; return { ...w, view: { level: "structure", focusId: "hub" } }; }],
+  ["on a hub pad, with cargo", () => { const w = world(); dock(w.state, w.ship); w.ship.items = { Regolith: 3 }; return { ...w, view: { level: "structure", focusId: "hub" } }; }],
   ["holding, no base", () => { const w = world(); holdAt(w.state, w.ship, w.p); return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
-  ["holding, own base, short of ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.ship.cargo = 2; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
-  ["holding, own base with a pad and ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); w.ship.cargo = 10; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding, own base, short of ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.ship.items = { Regolith: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding, own base with a pad and ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); w.ship.items = { Regolith: 10 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
   ["on a pad in orbit", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); dock(w.state, w.ship); return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
   ["on a surface away from a base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
-  ["on a surface at its own base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); found(w.state, w.ship); w.ship.cargo = 8; return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
+  ["on a surface at its own base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); found(w.state, w.ship); w.ship.items = { Regolith: 8 }; return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
   ["on a surface, a field selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id, selection: { kind: "field", id: w.p.id, field: 0 } } }; }],
   ["at the ship level, a planet selected", () => { const w = world(); return { ...w, view: { level: "ship", focusId: w.ship.id, selection: { kind: "planet", id: w.p.id } } }; }],
   ["in the cockpit, the hub selected while docked there", () => { const w = world(); return { ...w, view: { level: "cockpit", selection: { kind: "hub", id: "hub" } } }; }],
+  ["holding, own base with the extractor's cost, Furnace welded", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.unlocked.push("furnace"); w.ship.items = { Aluminum: 4, Ceramic: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding with no Thruster, a planet selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); noThrusters(w.ship); return { ...w, view: { level: "planet", focusId: w.p.id, selection: { kind: "planet", id: w.state.sector.planets[1].id } } }; }],
+  ["on a surface with no Thruster", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); noThrusters(w.ship); w.ship.items = { Regolith: 3 }; return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
   ["in a lane", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; w.ship.landed = null; w.ship.warp = { from: w.ship.sectorIndex, to, t0: 0, t1: 999 }; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
   ["at the galaxy, a neighbour selected", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
 ];
