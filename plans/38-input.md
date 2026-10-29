@@ -181,6 +181,8 @@ The page is installable as a fullscreen web app (manifest display fullscreen, st
 
 ## Depends on
 
+- Plan 44 for the action bar, the meaning of a tap, docking at a pad and the one kind of extractor.
+
 - Plan 42 for the full orientation of a piece and the rotation keys and touch tile.
 
 - Plan 12 for the piloting input and tap to navigate.

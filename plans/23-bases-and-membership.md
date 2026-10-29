@@ -31,6 +31,8 @@
 
 ## Depends on
 
+- Plan 44 for the action bar, the meaning of a tap, docking at a pad and the one kind of extractor.
+
 - Plan 21 for the large grid and welding.
 - Plan 31 for Power rates; plan 32 for the pile.
 - Plan 15 for the away log per base.
