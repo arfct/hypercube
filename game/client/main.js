@@ -1503,7 +1503,6 @@ function buildMoreMenu() {
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit") row(a.icon, a.label, () => runAction(a.id));
   }
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
-  row("navigation", "Destinations", () => setTimeout(() => setMenu("go")));
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
 }
 function setDampingRow(on) {
@@ -2064,8 +2063,10 @@ function pollGamepad() {
 // The panels stack above the bar and the camera control: the picker row, the large button, then
 // the telemetry and the toast; the menus sit above the bar.
 function placePanels() {
-  const h = ui.bar.offsetHeight, camPx = innerWidth < 600 ? CAM_PX_PHONE : CAM_PX;
-  const base = Math.max(h, camPx + 12);
+  // On a phone the six buttons fill the row, so the camera control sits just above it.
+  const h = ui.bar.offsetHeight, phone = innerWidth < 600, camPx = phone ? CAM_PX_PHONE : CAM_PX;
+  ui.cam.style.bottom = phone ? `${h + 4}px` : "";
+  const base = phone ? h + camPx + 8 : Math.max(h, camPx + 12);
   ui.pickctl.style.bottom = `${base}px`;
   const ch = ui.pickctl.hidden ? 0 : ui.pickctl.offsetHeight;
   ui.picker.style.bottom = `${base + ch}px`;
@@ -2073,6 +2074,27 @@ function placePanels() {
   ui.drawer.style.bottom = `${base + ph + 4}px`;
   ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
   for (const [, panel] of Object.values(MENUS)) panel.style.bottom = `${h + 4}px`;
+}
+// Tips: a button's name, and the reason when it cannot run, centred above it while the pointer
+// hovers or a finger is down (touch has no hover), and a moment after the finger lifts. The text is
+// the button's title, moved to data-tip so the browser's own tooltip never doubles it.
+const tip = $("tip");
+let tipFor = null, tipTimer = 0;
+function tipText(b) { if (b.title) { b.dataset.tip = b.title; b.removeAttribute("title"); } return b.dataset.tip || b.getAttribute("aria-label") || ""; }
+function showTip(b) {
+  const text = tipText(b); if (!text || b.hidden) return hideTip();
+  clearTimeout(tipTimer); tipFor = b; tip.textContent = text; tip.hidden = false;
+  const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
+  tip.style.left = `${x}px`; tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
+}
+function hideTip(delay = 0) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; tipFor = null; }, delay); }
+for (const b of ui.bar.querySelectorAll(".ib")) {
+  b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showTip(b); });
+  b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
+  b.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") showTip(b); });
+  b.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") hideTip(900); });
+  b.addEventListener("pointercancel", () => hideTip());
+  b.addEventListener("click", () => { if (b.getAttribute("aria-haspopup")) hideTip(); });
 }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
