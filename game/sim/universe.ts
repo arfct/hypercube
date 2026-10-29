@@ -43,8 +43,6 @@ export type Planet = {
   id: string; name: string; radius: number; mass: number; orbit: number; period: number; speed: number; phase: number;
   richness: number; type: string; atmo: string; fauna: string; flora: string; ring: boolean; shape: string; spin: number;
   explored: boolean;
-  // at: the structure cell the extractor was laid on as an object (plan 31); absent for one built by the order.
-  extractor: { by: string; builtAt: number; acc: number; at?: { structure: string; piece: string } } | null;
 };
 export type Hub = { x: number; y: number };
 export type Sector = { seed: string; name: string; star: Star; planets: Planet[]; hub: Hub };
@@ -80,7 +78,7 @@ export function generateSector(seed: string, idPrefix = ""): Sector {
       speed: (2 * Math.PI * orbit) / period, phase: rng.next(),
       richness: rng.int(1, 15), type: namer.describePlanet(rng), atmo: namer.describeAtmo(rng),
       fauna: namer.describeLife(rng), flora: namer.describeLife(rng), ring: rng.next() < 0.3, shape: pickShape(rng), spin: pickSpin(rng),
-      explored: false, extractor: null,
+      explored: false,
     });
   }
   planets.sort((a, b) => a.orbit - b.orbit);

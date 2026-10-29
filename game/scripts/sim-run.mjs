@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, EXTRACTOR_COST } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, CARGO_CAP, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, EXTRACTOR_COST } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -20,16 +20,18 @@ function runUntil(label, done, limit = 600) {
 }
 const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) process.exitCode = 1; };
 
-// Landing pads (plan 23): the hub starts with two; a spawned ship sets down on one, a second ship
-// takes the other, a third holds beside the hub with no pad; the choice leans on the pad each
-// name last used.
+// Landing pads (plans 23, 44): the hub starts with two; a spawned ship is docked at the hub off the
+// pads; Dock sets it down on one, a second ship takes the other, a third is refused; the choice
+// leans on the pad each name last used.
 const hub = hubStructure(state), pads = hub.pieces.filter((q) => q.kind === "pad");
 check(`the hub has two pads on the foundation (${pads.map((q) => q.id).join(", ")})`, pads.length === 2 && pads.every((q) => q.z === 0 && q.welded));
-check("the spawned ship sits on a hub pad", ship.pad && ship.pad.structure === "hub" && pads.some((q) => q.id === ship.pad.piece) && hub.lastPad.ALPHA === ship.pad.piece);
+check("the spawned ship is docked at the hub, not on a pad", ship.landed === "hub" && ship.pad === null);
+check("Dock sets it down on a hub pad", dock(state, ship) === null && ship.pad && ship.pad.structure === "hub" && pads.some((q) => q.id === ship.pad.piece) && hub.lastPad.ALPHA === ship.pad.piece);
 const beta = spawnShip(state, "BETA"), gamma = spawnShip(state, "GAMMA");
-check("the second ship takes the other pad", beta.pad && beta.pad.piece !== ship.pad.piece);
-check("the third ship has no pad and docks beside", gamma.pad === null && gamma.landed === "hub");
-check("a pad choice leans toward the pad this name last used", choosePad(state, ship, hub) === null && (gamma.pad = null, true));
+check("the second ship takes the other pad", dock(state, beta) === null && beta.pad && beta.pad.piece !== ship.pad.piece);
+check("the third ship is refused with the reason", dock(state, gamma) === "NO BASE WITH A FREE PAD HERE" && gamma.pad === null && gamma.landed === "hub");
+check("a pad choice leans toward the pad this name last used", choosePad(state, ship, hub) === null);
+check("Undock leaves the pad and stays docked at the hub", undock(state, ship) === null && ship.pad === null && ship.landed === "hub" && choosePad(state, ship, hub).id === hub.lastPad.ALPHA);
 state.ships.splice(state.ships.indexOf(beta), 1); state.ships.splice(state.ships.indexOf(gamma), 1);
 
 // The eased leg: the pace integrates to the straight walk's time.
@@ -46,6 +48,7 @@ check(`holds inside the planet's space (d=${distTo(planet) | 0} < ${spaceRadius(
 check("the log says arrived, not landed", state.log.some((l) => l.includes("ARRIVED AT")) && !state.log.some((l) => l.includes("LANDED")));
 for (let i = 0; i < 200; i++) step(state, DT);
 check("rides with the planet while holding", ship.holding === planet.id && distTo(planet) < spaceRadius(planet));
+check("Build extractor without a base is refused with the reason", canBuildExtractor(state, ship) === `NEED A BASE AT ${planet.name.toUpperCase()} FIRST`);
 
 // The same seed lays out the same surface; a different seed lays out another.
 const layout = layoutOf(state, planet), again = surfaceLayout(seed, { ...planet }), other = surfaceLayout(seed + "x", planet);
@@ -149,16 +152,25 @@ check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh
 { const c = ship.cargo; check("the ship piece welded from the cargo", weldPiece(state, ship, ship.id, "sh1") === null && ship.cargo === c - 1 && ship.pieces.find((q) => q.id === "sh1").welded); }
 check("the ship piece ground back", removePiece(state, ship, ship.id, "sh1") === null && !ship.pieces.some((q) => q.id === "sh1"));
 
-giveOrder(state, ship, { kind: "build", target: planet.id });
-{ const c = ship.cargo; runUntil("build extractor", () => ship.order === null && planet.extractor !== null, 60); check(`the extractor cost ${EXTRACTOR_COST} from the cargo`, ship.cargo === c - EXTRACTOR_COST); }
-check("a second build order refused", giveOrder(state, ship, { kind: "build", target: planet.id }) === "EXTRACTOR ALREADY THERE");
+// One extractor (plan 44): a piece on your base in this orbit, which Found makes; a pad on it, then Dock holds there.
+check("found a base in orbit", found(state, ship) === null);
+check("a second base in the same orbit refused", found(state, ship) === `YOU ALREADY HAVE A BASE IN ${planet.name.toUpperCase()}'S ORBIT`);
+const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
+{ const c = ship.cargo; check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check(`the extractor cost ${EXTRACTOR_COST} from the cargo`, ship.cargo === c - EXTRACTOR_COST); }
+check("a second extractor refused", buildExtractor(state, ship) === `${planet.name.toUpperCase()} HAS AN EXTRACTOR`);
+check("no pad: Dock refused", canDock(state, ship) === "NO BASE WITH A FREE PAD HERE");
+orbit.pieces.push({ id: "opad", x: 0, y: 0, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
+check("Dock on the orbit base's pad, still holding", dock(state, ship) === null && ship.pad?.structure === orbit.id && ship.holding === planet.id);
+check("Undock returns to holding", undock(state, ship) === null && ship.pad === null && ship.holding === planet.id);
+// A stored planet-flag extractor becomes a piece on a base founded for it.
+{ const other = state.sector.planets[1]; other.extractor = { by: "OLDTIMER", builtAt: 0, acc: 0.5 }; upgradeState(state); const ex = extractorAt(state, other.id); check("a stored flag extractor migrates to a piece on a founded base", !("extractor" in other) && ex && ex.structure.by === "OLDTIMER" && ex.piece.acc === 0.5); }
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
 ship.cargo = 0;
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && ship.cargo >= 3, 300);
 giveOrder(state, ship, { kind: "haul" });
-runUntil("haul", () => ship.order === null && ship.landed === "hub" && hubStructure(state).pool >= 23);
-check("docked on a hub pad with the cargo unloaded into the pool by being there", ship.pad && ship.pad.structure === "hub" && ship.cargo === 0 && state.log.some((l) => l.includes("SET DOWN ON A PAD")));
+runUntil("haul", () => ship.order === null && ship.landed === "hub" && ship.cargo === 0);
+check("docked at the hub, off the pads, with the cargo unloaded", ship.pad === null && ship.cargo === 0 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];
