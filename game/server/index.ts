@@ -2,23 +2,13 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, giveOrder, setPilot, setDamping, setLanded, setMode, sendFigure, found, placePiece, removePiece, weldPiece, turnPiece, upgradeState, step, DT, type WorldState, type ClientOrder, type ClientPiece } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, setPilot, act, upgradeState, step, DT, type WorldState, type ShipMessage } from "../sim/index.js";
 
 type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
 type ConnState = { name?: string; lastInput?: number };
-type Inbound =
-  | { type: "hello"; name: string }
-  | { type: "order"; kind: ClientOrder["kind"]; target?: string; field?: number }
-  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean }
-  | { type: "land"; on: boolean }
-  | { type: "mode"; mode: string }
-  | { type: "figure"; field: number }
-  | { type: "found" }
-  | { type: "place"; structure: string; piece: ClientPiece }
-  | { type: "remove"; structure: string; id: string; delay?: number }
-  | { type: "weld"; structure: string; id: string }
-  | { type: "turn"; structure: string; id: string; quarters: number }
-  | { type: "ping" };
+type Inbound = { type: "hello"; name: string } | { type: "ping" } | ShipMessage;
+// Messages whose effect shows at once rather than at the next broadcast.
+const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;
@@ -75,33 +65,11 @@ export class World extends Server<Env> {
     const name = conn.state?.name;
     const ship = name ? findShip(this.state, name) : undefined;
     if (!ship) return;
-    const refuse = (text: string | null) => { if (text) conn.send(JSON.stringify({ type: "error", text })); };
-    const idOf = (s: unknown) => (typeof s === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : "");
-    if (msg.type === "order") {
-      refuse(giveOrder(this.state, ship, { kind: msg.kind, target: msg.target, field: msg.field }));
-    } else if (msg.type === "pilot") {
-      if (typeof msg.damping === "boolean") setDamping(ship, msg.damping);
-      setPilot(this.state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop);
-    } else if (msg.type === "land") {
-      refuse(setLanded(this.state, ship, !!msg.on));
-      this.broadcastState();
-    } else if (msg.type === "mode") {
-      refuse(setMode(ship, String(msg.mode)));
-    } else if (msg.type === "figure") {
-      refuse(sendFigure(this.state, ship, Number(msg.field)));
-    } else if (msg.type === "found") {
-      refuse(found(this.state, ship));
-      this.broadcastState();
-    } else if (msg.type === "place") {
-      refuse(placePiece(this.state, ship, idOf(msg.structure), msg.piece));
-    } else if (msg.type === "remove") {
-      refuse(removePiece(this.state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0));
-    } else if (msg.type === "weld") {
-      refuse(weldPiece(this.state, ship, idOf(msg.structure), idOf(msg.id)));
-    } else if (msg.type === "turn") {
-      refuse(turnPiece(this.state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1));
-      this.broadcastState();
-    }
+    if (msg.type === "ping") return;
+    // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).
+    const refusal = act(this.state, ship, msg);
+    if (refusal) conn.send(JSON.stringify({ type: "error", text: refusal }));
+    if (BROADCAST_NOW.has(msg.type)) this.broadcastState();
   }
 
   async onClose(conn: Connection<ConnState>) {

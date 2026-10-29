@@ -19,6 +19,14 @@ It builds on [43-view-states.md](43-view-states.md) (the view record and `primar
 - A greyed action says why: in its tooltip on a pointer device, and in a toast when tapped on a touch device (touch has no hover). The reason names the condition and what would meet it: `FLY INTO LIBRA'S SPACE TO FOUND A BASE`, `NEED 6 ORE, HAVE 2`, `YOU ALREADY HAVE A BASE IN LIBRA'S ORBIT`.
 - The client's reasons are the server's refusals. Every action has one validator in the sim (`canFound`, `canBuildExtractor`, `canDescend`, ...) returning null or the reason; the server calls it before acting and the bar calls it to grey, so the bar never offers what the server will refuse and never greys what it would allow.
 
+Landed (the PR "One action bar (plan 44)"):
+
+- The validators are in `game/sim/world.ts` (`canGo`, `canDescend`, `canLaunch`, `canDock`, `canUndock`, `canEnter`, `canFound`, `canBuildExtractor`, `canScoop`, `canHaul`, `canMode`, `canPilot`, `canEdit`); the server's dispatch is `act()` beside them and refuses with their strings. `game/client/actions.js` builds the bar and the large button (`primaryAction`, which Enter also runs) from them; `game/scripts/actions-path.mjs`, run in CI, finds no disagreement over the exit test's situations.
+- Arrival holds, at a planet and at the hub (a spawned ship is docked at the hub off the pads); Dock and Undock are messages and actions. Docked at the hub (`landed: hub`) stays as it was; Undock there returns to the hub's docking ring. Haul still unloads into the hub's pool on arrival; at the hub, Haul is greyed and Dock unloads.
+- Build extractor is a message that lays an extractor piece on your base at the planet; the planet flag is gone, stored ones migrate on load, and the spill reads the piece. The hub takes no extractor (Proposed 4).
+- A tap selects with a chartreuse ring at every level, the cockpit included; a second tap runs Go, or Enter for a base in reach, else steps in (Proposed 1). Go on a field sends the figure when the field is in its range on foot, else drives there. Found in orbit is one base per ship per planet; on a surface, anywhere no structure is.
+- Not done: the controller paragraph (the D-pad walking the bar). Warp is the large button and Go at the galaxy, not a twelfth bar action.
+
 ## The actions
 
 In this order, left to right, after the View, Go and More menus:
@@ -54,6 +62,26 @@ An extractor is one thing: a piece on a base. Build extractor in the bar places 
 A tap selects, at every level, the cockpit included: the body, base, field or ship under it gets a chartreuse ring, the telemetry describes it, and Go and the other actions act on it. A tap on empty space clears the selection. A second tap on the selected thing does the large button's action for it when that action is Go or Enter (so two taps on a planet flies there, two taps on a base in reach enters it), and otherwise steps the view in, as now. Zooming the view is the wheel, the pinch, the View menu and the second tap; flying is Go, never a first tap.
 
 Your own ship is selected like anything else; selecting it no longer arms the next tap.
+
+## Levels and zoom
+
+A follow-up settled with the bar: the levels are one stack, outermost first, and zoom steps along it.
+
+| Level | Focus kind | Edit mode | Reached by zoom in from |
+|---|---|---|---|
+| Galaxy (overhead, no rotation) | `galaxy` | no | |
+| Solar system | `system` | no | Galaxy |
+| Planetary orbit | `planet` | no | Solar system, at the selected planet (plan 43's `selectedPlanet`) |
+| Orbit base | `structure`, a space base (the hub counts) | yes | Planetary orbit, when the base is selected or in reach and the surface is not open |
+| Planetary surface | `surface` | no | Planetary orbit, when the ship is on that planet or a surface base on it is selected |
+| Surface base | `structure`, a surface base | yes | Planetary surface, when the base is selected or in reach |
+| Ship | `ship` | yes | any level whose next step is not open |
+
+- Zoom out from a base returns to its parent level; from Ship, to the level it was entered from.
+- The controls: zoom out and zoom in (`zoom_out`, `zoom_in`) either side of the View button above the camera control; the View button names the level and opens the stack as a menu, the bases indented, each greyed with its reason when not open. Keys: `-` and `=` (and the keypad's), and `[` and `]` by key position, which steps the profile instead while editing.
+- At the ends the buttons are greyed with the reason (ALREADY AT THE GALAXY, ALREADY AT YOUR SHIP), as the bar's actions are. The galaxy greys the camera control's rotate wedges.
+- Every step between adjacent levels is the one camera morph (`MORPH_MS`, the rig's easing), the bases and Ship included.
+- The bar follows the selection: Go acts on it, Enter enters the selected base (or names it out of reach), and the labels name the target.
 
 ## Controller
 

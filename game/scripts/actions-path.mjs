@@ -1,0 +1,73 @@
+// The action bar against the server (plan 44, exit test): in each situation, every action the bar
+// offers is one the server accepts, and every greyed action's reason is the string the server
+// refuses with when it is sent anyway. The bar is client/actions.js; the server's answer is the
+// sim's act(), the dispatch the server runs on each message, applied to a copy of the world.
+// Usage: node scripts/actions-path.mjs [seed]
+import { createWorld, spawnShip, setLanded, found, dock, act, planetAt, layoutOf, hubStructure, HOLD_RADII, CELL_UNITS, STRUCTURE_CELLS, galaxyOf, neighboursOf } from "../client/sim/index.js";
+import { barActions, primaryAction, ACTION_IDS } from "../client/actions.js";
+
+const seed = process.argv[2] ?? "actions";
+let failures = 0;
+const clone = (o) => structuredClone(o);
+
+function world() {
+  const state = createWorld(seed, Date.now());
+  state.sector = state.sectors[state.galaxy.home];
+  const ship = spawnShip(state, "ALPHA");
+  return { state, ship, p: state.sector.planets[0] };
+}
+function holdAt(state, ship, p) {
+  const { pos, vel } = planetAt(p, state.t);
+  ship.landed = null; ship.holding = p.id; ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y; ship.vx = vel.x; ship.vy = vel.y; p.explored = true;
+}
+const pad = (id) => ({ id, x: 0, y: 0, z: 0, kind: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA" });
+
+// The situations of the exit test: [name, build -> { state, ship, view }].
+const situations = [
+  ["in space", () => { const w = world(); w.ship.landed = null; w.ship.x = w.state.sector.hub.x * 0.6; w.ship.y = 0; return { ...w, view: { level: "system" } }; }],
+  ["docked at the hub", () => { const w = world(); return { ...w, view: { level: "system" } }; }],
+  ["on a hub pad, with cargo", () => { const w = world(); dock(w.state, w.ship); w.ship.cargo = 3; return { ...w, view: { level: "structure", focusId: "hub" } }; }],
+  ["holding, no base", () => { const w = world(); holdAt(w.state, w.ship, w.p); return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding, own base, short of ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.ship.cargo = 2; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding, own base with a pad and ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); w.ship.cargo = 10; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["on a pad in orbit", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); dock(w.state, w.ship); return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
+  ["on a surface away from a base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
+  ["on a surface at its own base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); found(w.state, w.ship); w.ship.cargo = 8; return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
+  ["on a surface, a field selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id, selection: { kind: "field", id: w.p.id, field: 0 } } }; }],
+  ["at the ship level, a planet selected", () => { const w = world(); return { ...w, view: { level: "ship", focusId: w.ship.id, selection: { kind: "planet", id: w.p.id } } }; }],
+  ["in the cockpit, the hub selected while docked there", () => { const w = world(); return { ...w, view: { level: "cockpit", selection: { kind: "hub", id: "hub" } } }; }],
+  ["in a lane", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; w.ship.landed = null; w.ship.warp = { from: w.ship.sectorIndex, to, t0: 0, t1: 999 }; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
+  ["at the galaxy, a neighbour selected", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
+];
+
+for (const [name, build] of situations) {
+  const { state, ship, view } = build();
+  const bar = barActions(state, ship, view);
+  const order = bar.map((a) => a.id).join(",") === ACTION_IDS.join(",");
+  const rows = [];
+  for (const a of bar) {
+    if (!a.msg) { rows.push(`${a.id}:${a.reason ? "grey" : "on"}(client)`); continue; }
+    const copy = clone(state), me = copy.ships.find((s) => s.id === ship.id);
+    const answer = act(copy, me, clone(a.msg));
+    const agree = (a.reason ?? null) === (answer ?? null);
+    if (!agree) { failures++; console.log(`FAIL ${name}: ${a.id} bar=${a.reason ?? "available"} server=${answer ?? "accepted"}`); }
+    rows.push(`${a.id}:${a.reason ? "grey" : "on"}`);
+  }
+  // Greyed actions with no message (Go with nothing selected) must still give a reason.
+  const silent = bar.filter((a) => !a.msg && !a.reason && (a.id === "go" || a.id === "scoop"));
+  if (!order || silent.length) { failures++; console.log(`FAIL ${name}: order ${order}, silent ${silent.map((a) => a.id)}`); }
+  const primary = primaryAction(state, ship, view);
+  if (primary && primary.msg && !primary.reason) { const copy = clone(state); const answer = act(copy, copy.ships.find((s) => s.id === ship.id), clone(primary.msg)); if (answer) { failures++; console.log(`FAIL ${name}: large button ${primary.label} refused: ${answer}`); } }
+  console.log(`ok   ${name}: ${rows.join(" ")}${primary ? ` | large: ${primary.label}` : ""}`);
+}
+// Arrival holds; Dock sets down; Undock returns to holding.
+{
+  const { state, ship, p } = world();
+  holdAt(state, ship, p); found(state, ship); state.structures.at(-1).pieces.push(pad("p1"));
+  const held = ship.pad === null && ship.holding === p.id;
+  const docked = act(state, ship, { type: "dock" }) === null && ship.pad && ship.holding === p.id;
+  const undocked = act(state, ship, { type: "undock" }) === null && ship.pad === null && ship.holding === p.id;
+  if (!(held && docked && undocked)) { failures++; console.log(`FAIL dock cycle: held ${held} docked ${docked} undocked ${undocked}`); } else console.log("ok   holding with a free pad stays holding; Dock sets down; Undock holds again");
+}
+console.log(failures ? `${failures} disagreement(s)` : "the bar and the server agree in every situation");
+process.exitCode = failures ? 1 : 0;

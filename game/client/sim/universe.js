@@ -66,7 +66,7 @@ export function generateSector(seed, idPrefix = "") {
             speed: (2 * Math.PI * orbit) / period, phase: rng.next(),
             richness: rng.int(1, 15), type: namer.describePlanet(rng), atmo: namer.describeAtmo(rng),
             fauna: namer.describeLife(rng), flora: namer.describeLife(rng), ring: rng.next() < 0.3, shape: pickShape(rng), spin: pickSpin(rng),
-            explored: false, extractor: null,
+            explored: false,
         });
     }
     planets.sort((a, b) => a.orbit - b.orbit);
