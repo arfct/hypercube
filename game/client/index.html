@@ -94,11 +94,12 @@
   /* The zoom pair and the View menu's button (plan 44), centred above the camera control. */
   #viewMenu { min-width:220px; }
   /* Bottom row: Edit and the zoom menu left, the camera control centre, two actions and the overflow right. */
-  .ib.act { flex-direction:column; gap:2px; width:52px; min-width:52px; height:48px; }
-  .ib.act .t { display:block; font-size:9px; letter-spacing:.06em; text-transform:uppercase; max-width:48px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ib.act .ms { font-size:20px; }
-  #btnView { width:76px; min-width:76px; }
-  #btnView .t { max-width:72px; }
+  /* The bottom row: icon buttons, no captions; the name and any reason show in the tip above on hover or touch. */
+  .ib.act { width:56px; min-width:56px; height:56px; }
+  .ib.act .t { display:none; }
+  .ib.act .ms { font-size:30px; }
+  #tip { position:fixed; z-index:6; transform:translateX(-50%); max-width:min(320px, calc(100vw - 20px)); padding:6px 10px; background:var(--bg); border:1px solid var(--lav); color:var(--lav); font:11px/1.4 "IBM Plex Mono", monospace; letter-spacing:.06em; text-transform:uppercase; text-align:center; pointer-events:none; white-space:normal; }
+  #tip[hidden] { display:none; }
   .ib.act.prim { color:var(--flag); border-color:var(--flag); }
   .menu.right { left:auto; right:calc(10px + var(--sar)); }
   .menu .sep { border-top:1px solid var(--fill2); margin:4px 0; }
@@ -147,7 +148,7 @@
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
   #labels .lbl.sym { font-size:13px; text-transform:none; letter-spacing:0; }
-  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 40px); gap:4px; } .ib.act { width:46px; min-width:46px; height:46px; } .ib.act .t { max-width:44px; } #btnView { width:64px; min-width:64px; } #btnView .t { max-width:60px; } }
+  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 40px); gap:4px; } .ib.act { width:50px; min-width:50px; height:50px; } .ib.act .ms { font-size:28px; } #menus, #strip { max-width:none; } }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } .console { font-size:10px; } #awaylog { max-width:40vw; } }
 </style>
 </head>
@@ -164,9 +165,9 @@
 <div id="cam"></div>
 <div id="bar">
   <div id="menus">
+    <button id="btnGo" class="ib act" aria-label="Autopilot" title="Autopilot: send the ship to a recent destination, home or a lane" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Autopilot</span></button>
     <button id="btnEdit" data-act="edit" class="ib act" aria-label="Edit" title="Edit tool: lay and weld pieces (V)"><span class="ms">architecture</span><span class="t">Edit</span></button>
     <button id="btnView" class="ib act" aria-label="Zoom" title="Zoom: the level stack and zoom in and out" aria-haspopup="menu" aria-expanded="false"><span class="ms">zoom_in</span><span class="t">System</span></button>
-    <button id="btnGo" hidden class="ib" aria-label="Go" title="Go: send the ship to a recent destination or home" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Go</span></button>
   </div>
   <div id="strip">
     <button id="btnEnter" class="ib act prim" hidden><span class="ms">south</span><span class="t">Descend</span></button>
@@ -222,6 +223,7 @@
     <div class="foot"><button id="dlgClose" type="button">Close</button></div>
   </div>
 </div>
+<div id="tip" hidden role="tooltip"></div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
 <div id="gate" class="hidden">
   <div id="gateProviders" hidden>
