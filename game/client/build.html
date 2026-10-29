@@ -29,6 +29,11 @@
   #picker::-webkit-scrollbar { display:none; }
   #picker span { display:flex; gap:4px; flex:none; }
   .pk { width:44px; height:44px; padding:0; flex:none; background:var(--bg); border:0; border-bottom:2px solid transparent; border-radius:0; display:flex; }
+  .pop { position:fixed; z-index:7; display:flex; gap:4px; padding:6px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
+  .pop[hidden] { display:none; }
+  .pop .pk.on { border-bottom-color:var(--flag); }
+  .pk.open { border-bottom-color:var(--lav); }
+  .pk:disabled { opacity:.35; }
   .pk img { width:100%; height:100%; display:block; }
   .pk.on { border-bottom-color:var(--flag); box-shadow:0 6px 10px -6px var(--flag); background:var(--bg); }
   /* The picker's controls under the row: the profile as slope thumbnails, the rotate button with the low side on it. */
@@ -43,7 +48,7 @@
   #drawer[hidden] { display:none; }
   #drawer .blk { width:58px; height:54px; padding:3px 1px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; background:var(--bg); border:0; border-bottom:2px solid transparent; border-radius:0; }
   #drawer .blk .glyph { font-size:22px; line-height:24px; height:24px; text-transform:none; color:#EDEDF6; }
-  #drawer .blk img { width:26px; height:26px; display:block; }
+  #drawer .blk img { width:34px; height:34px; display:block; }
   #drawer .blk .nm { font-size:8px; line-height:1.1; letter-spacing:.02em; text-align:center; white-space:normal; color:var(--lav); }
   #drawer .blk.on { border-bottom-color:var(--flag); }
   .pk { position:relative; }

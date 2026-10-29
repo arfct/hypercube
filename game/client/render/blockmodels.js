@@ -1,0 +1,45 @@
+// Simple models for the functional blocks (plan 47): each block is drawn as a few boxes inside its
+// one cell, in the piece's colour and the page's line style, so a Furnace reads as a furnace without
+// a symbol. Armor keeps its shape (cube, slope, corner, inner) and the Thruster its slope; a flat
+// block (Pad, Solar panel, Extractor) stands on the cell's floor. Boxes are in cell units: x, y, z
+// the corner, w, d, h the size. Shared by the world, the ghost and the picker's thumbnails.
+
+const box = (x, y, z, w, d, h) => ({ kind: "box", dir: "", profile: "straight", x, y, z, w, d, h });
+
+// The parts of each block, as boxes in a unit cell.
+const PARTS = {
+  // A cab with a raised canopy toward the front.
+  cockpit: [box(0, 0, 0, 1, 1, 0.5), box(0.2, 0.15, 0.5, 0.6, 0.55, 0.35)],
+  // Two stacked crates.
+  cargo: [box(0.05, 0.05, 0, 0.9, 0.9, 0.42), box(0.1, 0.1, 0.44, 0.8, 0.8, 0.4)],
+  // Four bins on a plinth.
+  storage: [box(0, 0, 0, 1, 1, 0.15), box(0.05, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.05, 0.53, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.53, 0.15, 0.42, 0.42, 0.8)],
+  // A panel on a post.
+  solar: [box(0.42, 0.42, 0, 0.16, 0.16, 0.3), box(0, 0, 0.3, 1, 1, 0.06)],
+  // A squat body and a chimney.
+  furnace: [box(0, 0, 0, 1, 1, 0.6), box(0.62, 0.62, 0.6, 0.26, 0.26, 0.4)],
+  // A cell with two terminals.
+  battery: [box(0.1, 0.1, 0, 0.8, 0.8, 0.7), box(0.22, 0.4, 0.7, 0.16, 0.2, 0.15), box(0.62, 0.4, 0.7, 0.16, 0.2, 0.15)],
+  largeBattery: [box(0, 0, 0, 1, 1, 0.75), box(0.12, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.42, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.72, 0.4, 0.75, 0.16, 0.2, 0.15)],
+  // A base with a drum on top.
+  generator: [box(0, 0, 0, 1, 1, 0.45), box(0.2, 0.2, 0.45, 0.6, 0.6, 0.45)],
+  // A bench with two flasks.
+  lab: [box(0, 0, 0, 1, 1, 0.4), box(0.18, 0.3, 0.4, 0.22, 0.22, 0.45), box(0.6, 0.45, 0.4, 0.22, 0.22, 0.3)],
+  // A housing with a bit.
+  drill: [box(0, 0, 0.3, 1, 1, 0.5), box(0.35, 0.35, 0, 0.3, 0.3, 0.3)],
+  // A tank and two columns.
+  refinery: [box(0, 0, 0, 1, 1, 0.55), box(0.12, 0.12, 0.55, 0.28, 0.28, 0.45), box(0.6, 0.6, 0.55, 0.28, 0.28, 0.3)],
+  // A stepped core.
+  reactor: [box(0, 0, 0, 1, 1, 0.3), box(0.15, 0.15, 0.3, 0.7, 0.7, 0.4), box(0.3, 0.3, 0.7, 0.4, 0.4, 0.3)],
+  // A pad with a rig over the planet's ground.
+  extractor: [box(0, 0, 0, 1, 1, 0.06), box(0.38, 0.38, 0.06, 0.24, 0.24, 0.7), box(0.25, 0.25, 0.76, 0.5, 0.5, 0.08)],
+};
+
+// The models for one piece: `base` is the piece's model as the station renderer takes it (kind,
+// dir, profile, x, y, z, w, d, h, color, frame). Armor, Heavy armor, the Thruster and the Pad are
+// the base itself; every other block is its parts placed in the base's cell.
+export function blockParts(block, base) {
+  const parts = PARTS[block];
+  if (!parts) return [base];
+  return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: base.color, frame: base.frame }));
+}

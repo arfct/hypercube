@@ -4,6 +4,8 @@ The catalog of blocks a crew welds on ships and bases: what each costs, which gr
 
 ## Settled
 
+- Each functional block is drawn as a simple model of a few boxes in its cell (`game/client/render/blockmodels.js`): the Cockpit a cab with a canopy, Cargo two crates, Storage four bins, the Solar panel a panel on a post, the Furnace a body and chimney, a Battery a cell with terminals, the Generator a base and drum, the Chemistry Lab a bench with two flasks, the Drill a housing and bit, the Refinery a tank and two columns, the Reactor a stepped core, the Extractor a rig on a pad. Armor, the Thruster and the Pad keep their shapes. The picker shows the same models as thumbnails; there are no block symbols.
+
 - A piece has a shape and a block. The shape is plan 21's (cube, slope, corner, inner, with a profile and an orientation) and decides how it is drawn; the block decides what it costs and what it does. Armor takes any shape; a functional block has one shape, listed below. One cell each, on either grid's scale, as plan 21 has it.
 - Placing lays a frame for free; welding spends the block's cost from the ship's cargo, then the docked base's pool (plan 32); grinding a welded block returns its whole cost to the same place, cargo first. A shortfall refuses the weld naming the first missing material: `NEED 2 CERAMIC, HAVE 0`.
 - A block is locked until its prerequisite has been welded once in the world (plan 35). The picker lists every block with its symbol; a locked one is greyed with `WELD A FURNACE FIRST`, an unaffordable one with its shortfall.

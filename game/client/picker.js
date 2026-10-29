@@ -1,9 +1,9 @@
 // The piece picker: a row of the last five pieces used (kind, profile, low side and colour as one
 // unit), most recent first, each a rendered thumbnail (render/thumbs.js), plus a drawer button
-// that opens the full set as a panel: the layer buttons, the colours, the kinds (one thumbnail
-// each, drawn with the current profile and low side) and every block of the catalog (plan 47) by
-// its symbol, greyed with the reason when locked or short of its cost. Under the
-// row, two controls: the profile (one thumbnail per profile, a slope drawn in it) and the
+// that opens the full set as a panel: the kinds (one thumbnail
+// each, drawn with the current profile and low side) and every block of the catalog (plan 47) as
+// a thumbnail of its model, greyed with the reason when locked or short of its cost. Under the
+// row: Layer, Colour and Miter, one button each with a picker above it, and the
 // orientation (a rotate button that steps the low side N, E, S, W; a flip where a kind has one).
 // Placing a piece puts it at the head of the recent five, which persist in localStorage.
 // Thumbnails are drawn from the current compass view with the low side turned as the world will
@@ -13,6 +13,7 @@ import { C } from "./render/palette.js";
 import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
+import { blockParts } from "./render/blockmodels.js";
 
 // The kinds are armor's shapes; a functional block has its own (plan 47).
 export const KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"], DIRS = ["N", "E", "S", "W"];
@@ -60,7 +61,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   }
   const az = () => compassAzimuth(pick.view || 0);
   const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, color: pick.color, block: pick.block });
-  const thumbOf = (kind, profile, dir, color = pick.color, block = pick.block) => renderThumb([piece(kind, profile, dir, color, pick.view, block)], { az: az() });
+  const thumbOf = (kind, profile, dir, color = pick.color, block = pick.block) => renderThumb(blockParts(block, piece(kind, profile, dir, color, pick.view, block)), { az: az() });
 
   // The row: the recent five and the drawer button.
   const rowButtons = [];
@@ -71,8 +72,6 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     container.innerHTML = ""; rowButtons.length = 0;
     for (const u of recent) {
       const b = thumbButton(() => { const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return; Object.assign(pick, u); refresh(); onChange?.("piece", u); });
-      const glyph = blockById.get(u.block)?.symbol;
-      if (glyph) { const g = document.createElement("span"); g.className = "glyph badge"; g.textContent = glyph; b.append(g); }
       b.dataset.unit = unitKey(u); container.append(b); rowButtons.push({ b, u });
     }
     container.append(drawerButton);
@@ -85,19 +84,37 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     return b;
   }
 
-  // The controls under the row: the profile as three slope thumbnails, the orientation as a rotate
-  // button (and a flip where the kind has one). Dim for a kind without sides.
-  const profileButtons = [];
-  let rotateButton = null, flipButton = null, dirTag = null;
+  // The controls under the row: Layer, Colour and Miter (the profile) as one button each showing the
+  // current choice, which opens a small picker above it; then the orientation, a rotate button that
+  // steps the low side N, E, S, W (and a flip where the kind has one).
+  let layerButton = null, colourButton = null, miterButton = null, rotateButton = null, flipButton = null, dirTag = null;
+  const pop = document.createElement("div"); pop.className = "pop"; pop.hidden = true; pop.setAttribute("role", "menu"); document.body.append(pop);
+  let popFor = null;
+  function closePop() { pop.hidden = true; if (popFor) popFor.classList.remove("open"); popFor = null; }
+  function openPop(button, items) {
+    if (popFor === button) { closePop(); return; }
+    closePop(); pop.innerHTML = "";
+    for (const it of items) {
+      const b = thumbButton(() => { it.pick(); closePop(); }); b.title = it.title; b.setAttribute("aria-label", it.title); b.setAttribute("role", "menuitem");
+      b.querySelector("img").src = it.thumb(); b.classList.toggle("on", it.on()); if (it.disabled) b.disabled = true; pop.append(b);
+    }
+    pop.hidden = false; popFor = button; button.classList.add("open");
+    const r = button.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - 8 - w, r.left + r.width / 2 - w / 2))}px`; pop.style.bottom = `${innerHeight - r.top + 6}px`;
+  }
+  addEventListener("pointerdown", (e) => { if (popFor && !pop.contains(e.target) && !popFor.contains(e.target)) closePop(); });
+  const layerItems = () => [0, 1, 2].map((z) => ({ title: `Layer ${z + 1}`, thumb: () => renderThumb(layerGlyph(z), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() }), on: () => pick.layer === z, pick: () => { pick.layer = z; refresh(); onChange?.("layer", z); } }));
+  const colourItems = () => COLORS.map(([c, name]) => ({ title: name, thumb: () => thumbOf(pick.kind, pick.profile, pick.dir, c), on: () => pick.color === c, pick: () => { pick.color = c; refresh(); onChange?.("color", c); } }));
+  const miterItems = () => PROFILES.map((profile) => ({ title: `Miter: ${profile}`, thumb: () => thumbOf("slope", profile, hasSides(pick.kind) ? pick.dir : "E", pick.color, "armor"), on: () => pick.profile === profile, pick: () => setProfile(profile) }));
   function buildControls() {
     if (!controls) return;
     controls.innerHTML = "";
-    const prof = document.createElement("span"); prof.className = "grp"; prof.setAttribute("role", "group"); prof.setAttribute("aria-label", "Profile");
-    for (const profile of PROFILES) {
-      const b = thumbButton(() => setProfile(profile)); b.title = `Profile: ${profile} ([ and ] step)`; b.setAttribute("aria-label", `Profile ${profile}`);
-      prof.append(b); profileButtons.push({ b, profile });
-    }
-    controls.append(prof);
+    const grp = document.createElement("span"); grp.className = "grp";
+    layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
+    colourButton = thumbButton(() => openPop(colourButton, colourItems())); colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
+    miterButton = thumbButton(() => openPop(miterButton, miterItems())); miterButton.id = "btnMiter"; miterButton.setAttribute("aria-haspopup", "menu");
+    grp.append(layerButton, colourButton, miterButton);
+    controls.append(grp);
     const orient = document.createElement("span"); orient.className = "grp"; orient.setAttribute("role", "group"); orient.setAttribute("aria-label", "Orientation");
     rotateButton = document.createElement("button"); rotateButton.type = "button"; rotateButton.id = "btnRotate"; rotateButton.className = "ib";
     rotateButton.innerHTML = '<span class="ms">rotate_right</span><span class="dirtag"></span>';
@@ -117,7 +134,12 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function refreshControls() {
     if (!controls) return;
     const sides = hasSides(pick.kind);
-    for (const { b, profile } of profileButtons) { b.querySelector("img").src = thumbOf("slope", profile, sides ? pick.dir : "E"); b.classList.toggle("on", sides && pick.profile === profile); b.disabled = !sides; }
+    layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
+    layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
+    colourButton.querySelector("img").src = thumbOf("cube", "straight", "E", pick.color, "armor");
+    colourButton.title = `Colour: ${COLORS.find(([c]) => c === pick.color)?.[1] ?? pick.color}`; colourButton.setAttribute("aria-label", colourButton.title);
+    miterButton.querySelector("img").src = thumbOf("slope", pick.profile, sides ? pick.dir : "E", pick.color, "armor");
+    miterButton.disabled = !sides; miterButton.title = `Miter: ${pick.profile} ([ and ] step)`; miterButton.setAttribute("aria-label", miterButton.title);
     rotateButton.disabled = !sides; dirTag.textContent = sides ? pick.dir : "";
     rotateButton.title = sides ? `Rotate (R or E; E over a placed piece turns it): low side ${pick.dir}` : "Rotate (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
@@ -129,10 +151,6 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function section(title) { const s = document.createElement("div"); s.className = "sec"; const h = document.createElement("span"); h.className = "h"; h.textContent = title; s.append(h); drawer.append(s); return s; }
   function buildDrawer() {
     drawer.innerHTML = ""; drawerItems.length = 0;
-    const layers = section("Layer");
-    for (const z of [0, 1, 2]) { const b = thumbButton(() => { pick.layer = z; refresh(); onChange?.("layer", z); }); b.title = `Layer ${z + 1}`; layers.append(b); drawerItems.push({ b, thumb: () => renderThumb(layerGlyph(z), { centre: { x: 0.5, y: 0.5, z: 0.65 }, halfH: 1.25, az: az() }), on: () => pick.layer === z }); }
-    const colours = section("Colour");
-    for (const [c, name] of COLORS) { const b = thumbButton(() => { pick.color = c; refresh(); onChange?.("color", c); }); b.title = name; colours.append(b); drawerItems.push({ b, thumb: () => thumbOf(pick.kind, pick.profile, pick.dir, c), on: () => pick.color === c }); }
     const choose = (kind, block) => () => {
       if (block) { const st = blockState(block); if (st.reason) onRefused(st.reason); if (st.locked) return; }
       const b = block ?? (blockById.get(pick.block)?.shape === "any" ? pick.block : "armor");
@@ -145,12 +163,11 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     for (const block of BLOCKS) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "blk"; b.dataset.block = block.id;
-      if (block.symbol) { const g = document.createElement("span"); g.className = "glyph"; g.textContent = block.symbol; b.append(g); }
-      else { const img = document.createElement("img"); img.alt = ""; img.draggable = false; b.append(img); }
+      const img = document.createElement("img"); img.alt = ""; img.draggable = false; b.append(img);
       const name = document.createElement("span"); name.className = "nm"; name.textContent = block.name; b.append(name);
       b.addEventListener("click", choose(null, block.id));
       blocks.append(b);
-      drawerItems.push({ b, block: block.id, thumb: block.symbol ? null : () => thumbOf(shapeKind(block.id, "cube"), "straight", "E", pick.color, block.id), on: () => pick.block === block.id });
+      drawerItems.push({ b, block: block.id, thumb: () => thumbOf(shapeKind(block.id, "cube"), "straight", "E", pick.color, block.id), on: () => pick.block === block.id });
     }
     drawerBuilt = true;
   }
