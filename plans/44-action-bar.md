@@ -1,0 +1,87 @@
+# One action bar
+
+The actions a player can take change from level to level and appear and disappear without explanation: Found is there in one orbit and gone in the next, a ship sometimes holds at a planet and sometimes sets down on a pad, Build extractor comes and goes, and a tap on a planet sometimes zooms the view and sometimes flies the ship there. This plan fixes one set of actions, shown in the same place at every level, each either available or greyed with the reason, and one meaning for a tap.
+
+It builds on [43-view-states.md](43-view-states.md) (the view record and `primaryAction`) and replaces the contextual strip of [20-style-and-rendering.md](20-style-and-rendering.md) and [38-input.md](38-input.md).
+
+## Why it reads as inconsistent now
+
+| What a tester sees | The rule in the code today |
+|---|---|
+| Found is sometimes missing in orbit | Shown when the ship holds at a planet and has not already founded a structure in that planet's space (one per ship per planet), on a surface when no structure is in reach, and never in structure or ship view. A hidden button cannot say which of these it was |
+| Sometimes the ship holds, sometimes it lands on a pad | On arriving in a planet's space the sim sets the ship down on a free pad of any structure in that space, without asking; with no structure or no free pad it holds. Nothing on screen says this will happen |
+| Build extractor comes and goes | Shown only while holding at a planet that has no extractor. An extractor built this way is a flag on the planet, not a structure, so there is nothing to land on or build on. An extractor laid from the drawer is a piece on a base. Two things share one name |
+| A tap sometimes selects, sometimes flies | A tap on your own ship selects it, with nothing drawn to show it; the next tap on a body then orders the ship there. Without that selection a tap zooms the view to the body. In the cockpit every tap orders the ship |
+
+## Settled
+
+- Every action the bar can show is shown at every level, in the same order, in the same place. An action that cannot be taken is greyed, never hidden.
+- A greyed action says why: in its tooltip on a pointer device, and in a toast when tapped on a touch device (touch has no hover). The reason names the condition and what would meet it: `FLY INTO LIBRA'S SPACE TO FOUND A BASE`, `NEED 6 ORE, HAVE 2`, `YOU ALREADY HAVE A BASE IN LIBRA'S ORBIT`.
+- The client's reasons are the server's refusals. Every action has one validator in the sim (`canFound`, `canBuildExtractor`, `canDescend`, ...) returning null or the reason; the server calls it before acting and the bar calls it to grey, so the bar never offers what the server will refuse and never greys what it would allow.
+
+## The actions
+
+In this order, left to right, after the View, Go and More menus:
+
+| Action | Available when | Greyed reason, for example |
+|---|---|---|
+| Go | something is selected that the ship can travel to, and the ship is not there | `SELECT A PLANET, BASE OR FIELD`, `ALREADY AT LIBRA`, `IN THE LANE` |
+| Descend / Launch (one slot) | holding at a planet (Descend) or on a surface (Launch) | `FLY INTO A PLANET'S SPACE TO DESCEND` |
+| Dock / Undock (one slot) | in a planet's space or at the hub with a free pad on a base there (Dock), or on a pad (Undock) | `NO BASE WITH A FREE PAD HERE` |
+| Enter | a base in reach | `NO BASE IN REACH` |
+| Found base | holding or on a surface, with no base of yours in that place | `YOU ALREADY HAVE A BASE IN LIBRA'S ORBIT`, `A STRUCTURE IS HERE` |
+| Build extractor | at a base of yours at a planet, the planet without an extractor, the pool holding the cost | `NEED A BASE AT LIBRA FIRST`, `NEED 6 ORE, HAVE 2` |
+| Scoop | over a field on a surface, or near loose ore in space | `NO ORE HERE` |
+| Haul | carrying cargo, in the hub's sector, not at the hub | `CARGO EMPTY` |
+| Edit | in structure view at a base in reach, or at the ship level | `ENTER A BASE OR YOUR SHIP TO EDIT` |
+| Drive / Fly (one slot) | on a surface | `ONLY ON A SURFACE` |
+| Pilot | you have a ship, not in a lane | `IN THE LANE` |
+
+The large button of plan 43 stays: it is the one available action that is most likely wanted now (Descend when holding, Enter near a base, Launch on a surface with nothing near, Leave in a building level, Warp at the galaxy), shown large; the same action is also in the bar.
+
+On a phone the bar scrolls sideways as the strip does now; the order is fixed so the thumb learns it.
+
+## Pads become a choice
+
+Arriving in a planet's space holds, always. Setting down on a pad is the Dock action (and the large button's when a free pad is there), and Undock lifts off it back to holding. The automatic set-down on arrival goes. The pad bias of plan 23 (your last pad, away from another player's) still picks which pad.
+
+## One extractor
+
+An extractor is one thing: a piece on a base. Build extractor in the bar places it on your base at that planet (on a free foundation cell nearest the planet's fields), at the cost from the pool; the drawer's Extractor places one where you tap. The planet-flag extractor goes; stored ones become a piece on a base founded for them at load. Because it is a piece on a base, the base is what you land on, dock at and build on.
+
+## A tap
+
+A tap selects, at every level, the cockpit included: the body, base, field or ship under it gets a chartreuse ring, the telemetry describes it, and Go and the other actions act on it. A tap on empty space clears the selection. A second tap on the selected thing does the large button's action for it when that action is Go or Enter (so two taps on a planet flies there, two taps on a base in reach enters it), and otherwise steps the view in, as now. Zooming the view is the wheel, the pinch, the View menu and the second tap; flying is Go, never a first tap.
+
+Your own ship is selected like anything else; selecting it no longer arms the next tap.
+
+## Controller
+
+The bar is reachable with the D-pad (plan 38's cursor walks the bar when the stick is idle and the cursor is not in the scene), A runs the focused action, and a greyed action shows its reason in the toast when A is pressed on it.
+
+## Open
+
+1. Whether the second tap's step in should be dropped, so a tap only ever selects and only the large button and Go act.
+2. Whether Dock should also happen when the player flies onto a pad by hand (proposed: no; a pad is docked by the action only).
+3. Whether the bar shows every action at the galaxy level, where nearly all are greyed (proposed: yes, for the fixed order; Warp joins the bar there).
+4. What the hub counts as for Found and Build extractor (proposed: the hub is a base that no one owns; no extractor at the hub).
+
+## Proposed
+
+1. Keep the second tap; it is what the cockpit's tap-to-navigate became.
+2. No.
+3. Yes.
+4. As stated.
+
+## Depends on
+
+- Plan 43 for the view record, the situation and `primaryAction`.
+- Plans 16, 21 and 23 for founding, pieces, pads and the extractor; plan 31 for the extractor's mining.
+- Plan 38 for the inputs and the controller cursor.
+
+## Exit test
+
+- At every level, the bar shows the same eleven actions in the same order; for each greyed action the tooltip (pointer) and the toast (touch) give a reason, and that reason is the string the server returns if the action is sent anyway.
+- A scripted pass over the situations (in space, holding with and without a base, on a pad, on a surface near and away from a base, in structure view, at the ship level, in a lane, at the galaxy) finds no action enabled that the server refuses, and none greyed that it would allow.
+- Arriving in a planet's space with a free pad holds; Dock sets down on the pad; Undock returns to holding.
+- A first tap on a planet never moves the ship.

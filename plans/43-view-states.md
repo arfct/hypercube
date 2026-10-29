@@ -120,6 +120,8 @@ Each step is one PR, with the walk's failure count before and after in its body.
 
 ## Depends on
 
+- Plan 44 for the action bar, the meaning of a tap, docking at a pad and the one kind of extractor.
+
 - Plan 20 for the levels and their projections; plan 41 for the galaxy and the warp; plan 16 for descent, liftoff and founding; plan 38 for the inputs that raise the events.
 
 ## Exit test
