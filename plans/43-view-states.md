@@ -20,7 +20,9 @@ Reproduced since, and fixed ahead of the walk (PR "View fixes: the LEAVE walk, b
 | Toggling the cockpit and the planet level changes the planet's size, sometimes huge in the cockpit, worse after the wheel | The size caps that keep bodies apart at the map levels were computed in pixels from the camera's depth at the system's far edge, which in the cockpit is near or behind the camera, so the caps swung with the cockpit's distance and zoom | Caps in world cells from the orbit gaps and the elevation, independent of the camera; the cockpit zoom resets on entry |
 | Unclear which planet the planet level (or leaving the cockpit with Z) goes to | Three rules: `planetFor` for the View menu, `selectedPlanet` for the label, and the focus from before the cockpit for leaving it | One rule, `selectedPlanet`, for all of them, ignoring a stale focus while following the ship: the labelled planet is the one you go to |
 
-`scripts/viewfix-path.mjs` replays the three.
+| Z at the galaxy toggles to a view with everything stacked in one place | The cockpit was a flag beside the focus, so Z at the galaxy put the cockpit camera at the ship while the galaxy kept drawing at sector scale; Z in structure view kept its grid under the cockpit | Entering the cockpit leaves the galaxy for the system and a building level for the level it was entered from; there is no cockpit in a lane |
+
+`scripts/viewfix-path.mjs` replays the first three.
 
 The common cause: the view is the product of many flags, the legal combinations are nowhere written down, and changes that come from the server do not pass through the code that keeps the flags consistent.
 
