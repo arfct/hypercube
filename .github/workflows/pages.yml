@@ -48,8 +48,8 @@ jobs:
         run: npx tsc --noEmit -p .
       - name: Rebuild the sim for the client and check it is committed
         run: npx tsc -p sim && git diff --exit-code -- client/sim
-      - name: Syntax-check the client, bundle it, and run the sim headless
-        run: node scripts/check-client.mjs && npm run build:client && node scripts/sim-run.mjs ci
+      - name: Syntax-check the client, bundle it, run the sim headless, and check the action bar against the server
+        run: node scripts/check-client.mjs && npm run build:client && node scripts/sim-run.mjs ci && node scripts/actions-path.mjs
 
   deploy:
     if: github.event_name != 'pull_request'

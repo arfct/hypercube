@@ -241,42 +241,31 @@ export function spawnShip(state, name) {
     ship.pieces = defaultHull(ship.id);
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
-    settleOnPad(state, ship, [hubStructure(state)]);
     return ship;
 }
 export function giveOrder(state, ship, o) {
-    if (ship.warp)
-        return "IN WARP";
-    if (o.kind === "warp") {
-        const to = Number(o.target), g = galaxy(state);
-        if (!Number.isInteger(to) || !g.sectors[to])
-            return "NO SUCH SECTOR";
-        if (to === ship.sectorIndex)
-            return "ALREADY THERE";
-        if (!laneBetween(g, ship.sectorIndex, to))
-            return "NO LANE";
-        ship.pilot = null;
-        ship.order = { kind: "warp", target: String(to), field: null, issuedAt: state.t, exe: "SELECTING" };
-        return null;
-    }
-    if ((o.kind === "haul" || o.kind === "return") && ship.sectorIndex !== state.galaxy.home)
-        return `THE HUB IS IN ${homeSector(state).name.toUpperCase()}`;
-    const needsPlanet = o.kind === "go" || o.kind === "build" || o.kind === "scoop";
-    const planet = needsPlanet ? planetById(state, o.target ?? null) : undefined;
-    if (needsPlanet && !planet)
-        return "NO SUCH BODY";
-    if (planet && sectorIndexOfPlanet(state, planet.id) !== ship.sectorIndex)
-        return "NOT IN THIS SECTOR";
-    if (o.kind === "build" && planet.extractor)
-        return "EXTRACTOR ALREADY THERE";
-    if (o.kind === "build" && poolOf(ship, dockedStructure(state, ship)) < K.EXTRACTOR_COST)
-        return shortfall(ship, dockedStructure(state, ship));
-    if (o.kind === "scoop" && ship.cargo >= K.CARGO_CAP)
-        return "CARGO FULL";
+    const why = orderRefusal(state, ship, o);
+    if (why)
+        return why;
+    const planet = o.kind === "go" || o.kind === "scoop" ? planetById(state, o.target ?? null) : undefined;
     const field = o.kind === "scoop" && Number.isInteger(o.field) && o.field >= 0 ? o.field : null;
     ship.pilot = null;
-    ship.order = { kind: o.kind, target: planet?.id ?? null, field, issuedAt: state.t, exe: "SELECTING" };
+    ship.order = { kind: o.kind, target: o.kind === "warp" ? String(Number(o.target)) : planet?.id ?? null, field, issuedAt: state.t, exe: "SELECTING" };
     return null;
+}
+// An order is refused with the reason the bar greys its action with (plan 44).
+function orderRefusal(state, ship, o) {
+    if (o.kind === "warp")
+        return canGo(state, ship, { kind: "sector", id: Number(o.target) });
+    if (o.kind === "go")
+        return canGo(state, ship, { kind: "planet", id: String(o.target ?? "") });
+    if (o.kind === "return")
+        return canGo(state, ship, { kind: "hub", id: "hub" });
+    if (o.kind === "haul")
+        return canHaul(state, ship);
+    if (o.kind === "scoop")
+        return Number.isInteger(o.field) && o.field >= 0 ? canGo(state, ship, { kind: "field", id: String(o.target ?? ""), field: o.field }) : canScoop(state, ship, o.target ?? null);
+    return "NO SUCH ORDER";
 }
 // ---- descent and liftoff (plan 16) ----
 // The map between a ship's place in a planet's space and a surface point is fixed per planet: the
@@ -293,11 +282,10 @@ function spacePointFor(planet, layout, pos, at) {
     return { x: pos.x + Math.cos(a) * d, y: pos.y + Math.sin(a) * d };
 }
 export function descend(state, ship) {
-    if (ship.surface)
-        return "ALREADY ON THE SURFACE";
+    const why = canDescend(state, ship);
+    if (why)
+        return why;
     const p = planetById(state, ship.holding);
-    if (!p)
-        return "NOT IN A PLANET'S SPACE";
     const at = surfacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship);
     ship.x = at.x;
     ship.y = at.y;
@@ -319,9 +307,10 @@ export function descend(state, ship) {
     return null;
 }
 export function liftOff(state, ship) {
+    const why = canLaunch(state, ship);
+    if (why)
+        return why;
     const p = planetById(state, ship.surface);
-    if (!p)
-        return "NOT ON A SURFACE";
     const { pos, vel } = planetAt(p, state.t), at = spacePointFor(p, layoutOf(state, p), pos, ship);
     ship.x = at.x;
     ship.y = at.y;
@@ -343,10 +332,9 @@ export function setLanded(state, ship, on) {
 }
 // Driving or flight on the surface (plan 16): one stick, two modes.
 export function setMode(ship, mode) {
-    if (mode !== "drive" && mode !== "fly")
-        return "NO SUCH MODE";
-    if (!ship.surface)
-        return "NOT ON A SURFACE";
+    const why = canMode(ship, mode);
+    if (why)
+        return why;
     ship.mode = mode;
     return null;
 }
@@ -356,16 +344,12 @@ export function sendFigure(state, ship, field) {
     const p = planetById(state, ship.surface);
     if (!p)
         return "NOT ON A SURFACE";
-    const layout = layoutOf(state, p), f = layout.fields[field];
-    if (!f)
-        return "NO SUCH DEPOSIT";
+    const why = canGo(state, ship, { kind: "field", id: p.id, field });
+    if (why)
+        return why;
     if (ship.figure)
         return "THE FIGURE IS OUT";
-    if (fieldsLeft(state, p)[field] <= 0)
-        return "THE DEPOSIT IS EMPTY";
-    if (ship.cargo >= K.CARGO_CAP)
-        return "CARGO FULL";
-    const c = fieldCentre(f);
+    const f = layoutOf(state, p).fields[field], c = fieldCentre(f);
     if (Math.hypot(c.x - ship.x, c.y - ship.y) > K.FIGURE_RANGE_CELLS * K.CELL_UNITS)
         return "OUT OF RANGE";
     ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: f.ore, leg: 0, legTicks: legTicks(ship.x, ship.y, c) };
@@ -438,10 +422,8 @@ export function nearStructure(state, ship, s) {
     }
     if (ship.surface)
         return false;
-    if (s.planet === null) {
-        const hub = homeSector(state).hub;
-        return ship.sectorIndex === state.galaxy.home && (ship.landed === "hub" || Math.hypot(ship.x - hub.x, ship.y - hub.y) < K.DOCK_RADIUS * 2);
-    }
+    if (s.planet === null)
+        return atHub(state, ship);
     return ship.holding === s.planet;
 }
 export function nearbyStructures(state, ship) { return state.structures.filter((s) => nearStructure(state, ship, s)); }
@@ -457,26 +439,28 @@ const frame = (x, y, by, id) => ({ id, x, y, z: 0, kind: "cube", dir: "", profil
 // Found (plan 16): on the surface, a structure whose grid holds the ship's cell with a one-cell
 // frame there; in a planet's space, one structure per ship name, anchored at the ship's offset.
 export function found(state, ship) {
+    const why = canFound(state, ship);
+    if (why)
+        return why;
     const id = `t${state.nextId++}`;
     if (ship.surface) {
         const p = planetById(state, ship.surface), layout = layoutOf(state, p);
         const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
-        if (state.structures.some((s) => s.plane === "surface" && s.planet === p.id && cx >= s.x && cx < s.x + K.STRUCTURE_CELLS && cy >= s.y && cy < s.y + K.STRUCTURE_CELLS))
-            return "A STRUCTURE IS HERE";
         const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
         state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t, lastPad: {} });
         log(state, `${ship.name} founded a structure on ${p.name}`);
         return null;
     }
-    const p = planetById(state, ship.holding);
-    if (!p)
-        return "NOT IN A PLANET'S SPACE";
-    if (state.structures.some((s) => s.plane === "space" && s.planet === p.id && s.by === ship.name))
-        return "YOU HAVE A STRUCTURE HERE";
-    const { pos } = planetAt(p, state.t);
-    state.structures.push({ id, name: `${ship.name} ${p.name} ORBIT`, planet: p.id, plane: "space", x: ship.x - pos.x - HALF * K.SPACE_CELL_UNITS, y: ship.y - pos.y - HALF * K.SPACE_CELL_UNITS, by: ship.name, pieces: [frame(HALF, HALF, ship.name, `${id}-0`)], pool: 0, foundedAt: state.t, lastPad: {} });
+    const p = planetById(state, ship.holding), { pos } = planetAt(p, state.t);
+    const base = orbitBase(state, id, ship.name, p, ship.x - pos.x, ship.y - pos.y);
+    base.pieces.push(frame(HALF, HALF, ship.name, `${id}-0`));
+    state.structures.push(base);
     log(state, `${ship.name} founded a structure in ${p.name}'s space`);
     return null;
+}
+// A base in a planet's space centred at an offset from the planet.
+function orbitBase(state, id, by, p, dx, dy) {
+    return { id, name: `${by} ${p.name} ORBIT`, planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], pool: 0, foundedAt: state.t, lastPad: {} };
 }
 function editable(state, ship, id) {
     if (id === ship.id)
@@ -532,16 +516,15 @@ export function placePiece(state, ship, id, piece) {
     if (piece.kind === "extractor") {
         const p = planetById(state, t.structure.planet);
         if (!p)
-            return "NO PLANET HERE";
-        if (p.extractor)
-            return "EXTRACTOR ALREADY THERE";
+            return "NO EXTRACTOR AT THE HUB";
+        if (extractorAt(state, p.id))
+            return `${up(p.name)} HAS AN EXTRACTOR`;
         if (!spend(ship, t.structure, K.EXTRACTOR_COST))
             return shortfall(ship, t.structure);
-        p.extractor = { by: ship.name, builtAt: state.t, acc: 0, at: { structure: t.structure.id, piece: piece.id } };
         welded = true;
         log(state, `${ship.name} built an extractor at ${p.name}`);
     }
-    t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded, by: ship.name });
+    t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded, by: ship.name, ...(piece.kind === "extractor" ? { acc: 0 } : {}) });
     return null;
 }
 // Removing is a shot from the figure (plan 21): the client says when it lands, at most
@@ -576,12 +559,6 @@ function takePiece(state, pieces, s, piece, by) {
         for (const sh of state.ships)
             if (sh.pad && sh.pad.structure === s.id && sh.pad.piece === piece.id)
                 leavePad(sh);
-    // An extractor ground away stops being the planet's.
-    if (piece.kind === "extractor" && s) {
-        const p = planetById(state, s.planet);
-        if (p && p.extractor && p.extractor.at && p.extractor.at.piece === piece.id)
-            p.extractor = null;
-    }
 }
 // Shots that have landed take their pieces.
 function landShots(state) {
@@ -623,15 +600,19 @@ export function weldPiece(state, ship, id, pieceId) {
     return null;
 }
 export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false) {
-    if (ship.warp)
-        return;
     if (!on) {
-        ship.pilot = null;
-        ship.thrust = 0;
-        return;
+        if (!ship.warp) {
+            ship.pilot = null;
+            ship.thrust = 0;
+        }
+        return null;
     }
+    const why = canPilot(state, ship);
+    if (why)
+        return why;
     ship.order = null;
     ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, -1, 1), aim: Number.isFinite(aim) ? norm(aim) : null, scoop, at: state.t };
+    return null;
 }
 export function setDamping(ship, on) { ship.damping = on; }
 // A world stored by an earlier build is brought up to v3: ships get the fields added since, the
@@ -693,6 +674,8 @@ export function upgradeState(state) {
             s.pilot.scoop = false;
         if (s.order && s.order.field === undefined)
             s.order.field = null;
+        if (s.order && s.order.kind === "build")
+            s.order.kind = "go";
         if (s.landed && s.landed !== "hub") {
             s.holding = s.landed;
             s.landed = null;
@@ -706,6 +689,7 @@ export function upgradeState(state) {
         if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad"))
             s.pieces.push(...hubPads());
     }
+    migrateExtractors(state);
     state.v = 4;
     const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
@@ -744,6 +728,311 @@ export function upgradeState(state) {
         s.vx = vel.x;
         s.vy = vel.y;
     }
+}
+// ---- the actions (plan 44): one validator each, null or the reason; the server refuses with it and the bar greys with it ----
+const up = (s) => s.toUpperCase();
+// The ship is at the hub when docked there or inside twice its docking radius, in the home sector.
+export function atHub(state, ship) {
+    if (ship.surface || ship.warp || ship.sectorIndex !== state.galaxy.home)
+        return false;
+    const hub = homeSector(state).hub;
+    return ship.landed === "hub" || Math.hypot(ship.x - hub.x, ship.y - hub.y) < K.DOCK_RADIUS * 2;
+}
+// The planet a reason names: the one the ship is at, else the one whose space is nearest.
+export function nearestPlanet(state, ship) {
+    const at = planetById(state, ship.surface ?? ship.holding);
+    if (at)
+        return at;
+    let best = null, bd = Infinity;
+    for (const p of sectorOf(state, ship).planets) {
+        const { pos } = planetAt(p, state.t), d = Math.hypot(pos.x - ship.x, pos.y - ship.y) / spaceRadius(p);
+        if (d < bd) {
+            bd = d;
+            best = p;
+        }
+    }
+    return best;
+}
+// Where Scoop works: the surface the ship is on, the planet it holds at, else the nearest.
+export function scoopTarget(state, ship) { return nearestPlanet(state, ship); }
+// The bases a ship can dock at where it is: the space structures of the planet it holds at, or the hub at the hub.
+export function dockBases(state, ship) {
+    if (ship.holding)
+        return state.structures.filter((s) => s.plane === "space" && s.planet === ship.holding);
+    return atHub(state, ship) ? [hubStructure(state)] : [];
+}
+// The one extractor at a planet: an extractor piece on any base there.
+export function extractorAt(state, planetId) {
+    if (!planetId)
+        return null;
+    for (const s of state.structures)
+        if (s.planet === planetId) {
+            const piece = s.pieces.find((q) => q.kind === "extractor");
+            if (piece)
+                return { structure: s, piece };
+        }
+    return null;
+}
+// The base Build extractor lays on: yours in the orbit the ship holds in, or yours in reach on the surface.
+export function extractorBase(state, ship) {
+    if (ship.holding)
+        return state.structures.find((s) => s.plane === "space" && s.planet === ship.holding && s.by === ship.name) ?? null;
+    if (ship.surface)
+        return state.structures.find((s) => s.plane === "surface" && s.planet === ship.surface && s.by === ship.name && nearStructure(state, ship, s)) ?? null;
+    return null;
+}
+// A free foundation cell for an extractor: nearest the planet's nearest field on a surface, nearest the grid's centre in orbit.
+export function extractorCell(state, s) {
+    let tx = HALF - 0.5, ty = HALF - 0.5;
+    const p = planetById(state, s.planet);
+    if (p && s.plane === "surface") {
+        let bd = Infinity;
+        for (const f of layoutOf(state, p).fields) {
+            const d = Math.hypot(f.x - (s.x + HALF), f.y - (s.y + HALF));
+            if (d < bd) {
+                bd = d;
+                tx = f.x - s.x;
+                ty = f.y - s.y;
+            }
+        }
+    }
+    let best = null, bd = Infinity;
+    for (let y = 0; y < K.STRUCTURE_CELLS; y++)
+        for (let x = 0; x < K.STRUCTURE_CELLS; x++) {
+            if (s.pieces.some((q) => q.x === x && q.y === y && q.z === 0))
+                continue;
+            const d = Math.hypot(x - tx, y - ty);
+            if (d < bd) {
+                bd = d;
+                best = [x, y];
+            }
+        }
+    return best;
+}
+export function canGo(state, ship, target) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (!target || target.kind === "ship")
+        return "SELECT A PLANET, BASE OR FIELD";
+    if (target.kind === "sector") {
+        const to = Number(target.id), g = galaxy(state);
+        if (!Number.isInteger(to) || !g.sectors[to])
+            return "NO SUCH SECTOR";
+        if (to === ship.sectorIndex)
+            return `ALREADY IN ${up(g.sectors[to].name)}`;
+        return laneBetween(g, ship.sectorIndex, to) ? null : `NO LANE TO ${up(g.sectors[to].name)}`;
+    }
+    if (target.kind === "hub" || (target.kind === "structure" && target.id === "hub")) {
+        if (ship.sectorIndex !== state.galaxy.home)
+            return `THE HUB IS IN ${up(homeSector(state).name)}`;
+        return ship.landed === "hub" ? "ALREADY AT THE HUB" : null;
+    }
+    if (target.kind === "structure") {
+        const s = structureById(state, String(target.id));
+        if (!s)
+            return "NO SUCH BASE";
+        if (nearStructure(state, ship, s))
+            return `ALREADY AT ${up(s.name)}`;
+        if (s.plane === "surface" && ship.surface === s.planet)
+            return `DRIVE TO ${up(s.name)}`;
+        return canGo(state, ship, { kind: "planet", id: s.planet });
+    }
+    const p = planetById(state, String(target.id));
+    if (!p)
+        return "NO SUCH BODY";
+    if (sectorIndexOfPlanet(state, p.id) !== ship.sectorIndex)
+        return "NOT IN THIS SECTOR";
+    if (target.kind === "ore")
+        return canScoop(state, ship, p.id);
+    if (target.kind === "field") {
+        const f = Number(target.field);
+        if (ship.surface !== p.id)
+            return `DESCEND TO ${up(p.name)} FIRST`;
+        if (!layoutOf(state, p).fields[f])
+            return "NO SUCH DEPOSIT";
+        if (fieldsLeft(state, p)[f] <= 0)
+            return "THE DEPOSIT IS EMPTY";
+        return ship.cargo >= K.CARGO_CAP ? "CARGO FULL" : null;
+    }
+    return ship.holding === p.id || ship.surface === p.id ? `ALREADY AT ${up(p.name)}` : null;
+}
+export function canDescend(state, ship) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (ship.surface)
+        return "ALREADY ON THE SURFACE";
+    return planetById(state, ship.holding) ? null : "FLY INTO A PLANET'S SPACE TO DESCEND";
+}
+export function canLaunch(state, ship) {
+    return planetById(state, ship.surface) ? null : "ONLY FROM A SURFACE";
+}
+export function canDock(state, ship) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (ship.pad)
+        return "ALREADY ON A PAD";
+    if (ship.surface)
+        return "LAUNCH TO DOCK";
+    if (!ship.holding && !atHub(state, ship))
+        return "FLY INTO A PLANET'S SPACE OR TO THE HUB TO DOCK";
+    return dockBases(state, ship).some((s) => choosePad(state, ship, s)) ? null : "NO BASE WITH A FREE PAD HERE";
+}
+export function canUndock(_state, ship) { return ship.pad ? null : "NOT ON A PAD"; }
+export function canEnter(state, ship) { return nearbyStructures(state, ship).length ? null : "NO BASE IN REACH"; }
+export function canFound(state, ship) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (ship.surface) {
+        const p = planetById(state, ship.surface), cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
+        return state.structures.some((s) => s.plane === "surface" && s.planet === p.id && cx >= s.x && cx < s.x + K.STRUCTURE_CELLS && cy >= s.y && cy < s.y + K.STRUCTURE_CELLS) ? "A STRUCTURE IS HERE" : null;
+    }
+    const p = planetById(state, ship.holding);
+    if (!p) {
+        const n = nearestPlanet(state, ship);
+        return `FLY INTO ${n ? up(n.name) + "'S" : "A PLANET'S"} SPACE TO FOUND A BASE`;
+    }
+    return state.structures.some((s) => s.plane === "space" && s.planet === p.id && s.by === ship.name) ? `YOU ALREADY HAVE A BASE IN ${up(p.name)}'S ORBIT` : null;
+}
+export function canBuildExtractor(state, ship) {
+    if (ship.warp)
+        return "IN THE LANE";
+    const p = planetById(state, ship.holding ?? ship.surface);
+    if (!p)
+        return atHub(state, ship) ? "NO EXTRACTOR AT THE HUB" : "FLY INTO A PLANET'S SPACE TO BUILD AN EXTRACTOR";
+    if (extractorAt(state, p.id))
+        return `${up(p.name)} HAS AN EXTRACTOR`;
+    const base = extractorBase(state, ship);
+    if (!base) {
+        const far = ship.surface && state.structures.find((s) => s.plane === "surface" && s.planet === p.id && s.by === ship.name);
+        return far ? `DRIVE TO ${up(far.name)}` : `NEED A BASE AT ${up(p.name)} FIRST`;
+    }
+    if (!extractorCell(state, base))
+        return `NO FREE FOUNDATION CELL ON ${up(base.name)}`;
+    return poolOf(ship, base) < K.EXTRACTOR_COST ? shortfall(ship, base) : null;
+}
+export function canScoop(state, ship, target = null) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (ship.cargo >= K.CARGO_CAP)
+        return "CARGO FULL";
+    const p = target === null ? scoopTarget(state, ship) : planetById(state, target);
+    if (!p)
+        return "NO ORE HERE";
+    if (sectorIndexOfPlanet(state, p.id) !== ship.sectorIndex)
+        return "NOT IN THIS SECTOR";
+    if (ship.surface === p.id)
+        return fieldsLeft(state, p).some((n) => n > 0) ? null : `NO ORE LEFT ON ${up(p.name)}`;
+    return state.ore.some((o) => o.planet === p.id) ? null : `NO LOOSE ORE AT ${up(p.name)}`;
+}
+export function canHaul(state, ship) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (ship.cargo <= 0)
+        return "CARGO EMPTY";
+    if (ship.sectorIndex !== state.galaxy.home)
+        return `THE HUB IS IN ${up(homeSector(state).name)}`;
+    return ship.landed === "hub" ? "AT THE HUB: DOCK TO UNLOAD" : null;
+}
+export function canMode(ship, mode) {
+    if (mode !== "drive" && mode !== "fly")
+        return "NO SUCH MODE";
+    return ship.surface ? null : "ONLY ON A SURFACE";
+}
+export function canPilot(_state, ship) { return ship.warp ? "IN THE LANE" : null; }
+// Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
+export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
+// Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23); at the hub the ship is docked there too.
+export function dock(state, ship) {
+    const why = canDock(state, ship);
+    if (why)
+        return why;
+    ship.order = null;
+    ship.pilot = null;
+    ship.thrust = 0;
+    if (!ship.holding) {
+        ship.landed = "hub";
+        ship.vx = ship.vy = 0;
+    }
+    settleOnPad(state, ship, dockBases(state, ship));
+    return null;
+}
+// Undock: off the pad, back to holding; at the hub, back out to the hub's docking ring.
+export function undock(state, ship) {
+    const why = canUndock(state, ship);
+    if (why)
+        return why;
+    const s = structureById(state, ship.pad.structure);
+    leavePad(ship);
+    if (ship.landed === "hub") {
+        const hub = homeSector(state).hub, a = Math.atan2(ship.y - hub.y, ship.x - hub.x);
+        ship.x = hub.x + K.HUB_RADIUS * 1.6 * Math.cos(a);
+        ship.y = hub.y + K.HUB_RADIUS * 1.6 * Math.sin(a);
+        ship.vx = ship.vy = 0;
+    }
+    log(state, `${ship.name} lifted off a pad at ${s ? s.name : "a base"}`);
+    return null;
+}
+// Build extractor (plan 44): an extractor piece on your base at this planet, on the free foundation cell nearest its fields.
+export function buildExtractor(state, ship) {
+    const why = canBuildExtractor(state, ship);
+    if (why)
+        return why;
+    const base = extractorBase(state, ship), [x, y] = extractorCell(state, base), p = planetById(state, base.planet);
+    spend(ship, base, K.EXTRACTOR_COST);
+    base.pieces.push(extractorPiece(`${base.id}-x${state.nextId++}`, x, y, ship.name));
+    log(state, `${ship.name} built an extractor at ${p.name}`);
+    return null;
+}
+const extractorPiece = (id, x, y, by, acc = 0) => ({ id, x, y, z: 0, kind: "extractor", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc });
+// A world stored with planet-flag extractors: each becomes an extractor piece on a base in that
+// planet's orbit owned by its builder, founded for it when there is none.
+function migrateExtractors(state) {
+    for (const p of allPlanets(state)) {
+        const flag = p.extractor;
+        delete p.extractor;
+        if (!flag)
+            continue;
+        const laid = flag.at && structureById(state, flag.at.structure)?.pieces.find((q) => q.id === flag.at.piece);
+        if (laid) {
+            laid.acc = flag.acc;
+            continue;
+        }
+        if (extractorAt(state, p.id))
+            continue;
+        let base = state.structures.find((s) => s.plane === "space" && s.planet === p.id && s.by === flag.by);
+        if (!base) {
+            base = orbitBase(state, `t${state.nextId++}`, flag.by, p, p.radius * K.HOLD_RADII, 0);
+            state.structures.push(base);
+        }
+        const at = extractorCell(state, base);
+        if (at)
+            base.pieces.push(extractorPiece(`${base.id}-x${state.nextId++}`, at[0], at[1], flag.by, flag.acc));
+    }
+}
+const idOf = (s) => (typeof s === "string" && ID_RE.test(s) ? s : "");
+export function act(state, ship, msg) {
+    switch (msg.type) {
+        case "order": return giveOrder(state, ship, { kind: msg.kind, target: msg.target, field: msg.field });
+        case "pilot": {
+            if (typeof msg.damping === "boolean")
+                setDamping(ship, msg.damping);
+            const was = !!ship.pilot;
+            const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop);
+            return was ? null : why;
+        }
+        case "land": return setLanded(state, ship, !!msg.on);
+        case "dock": return dock(state, ship);
+        case "undock": return undock(state, ship);
+        case "found": return found(state, ship);
+        case "extractor": return buildExtractor(state, ship);
+        case "mode": return setMode(ship, String(msg.mode));
+        case "figure": return sendFigure(state, ship, Number(msg.field));
+        case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
+        case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
+        case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
+        case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+    }
+    return null;
 }
 // The time the autopilot's profile takes over a straight distance from a closing speed: accelerate
 // at the main engine to the limit, cruise, brake at the braking rate (plan 13, proposal 6). Gravity
@@ -834,7 +1123,6 @@ function hold(state, ship, p) {
         p.explored = true;
         log(state, `${ship.name} discovered ${p.name}`);
     }
-    settleOnPad(state, ship, state.structures.filter((s) => s.plane === "space" && s.planet === p.id));
 }
 function holdIfArrived(state, ship) {
     if (ship.thrust > 0 || state.t < ship.launchedAt + MECO + LAUNCH_THRUST_TIME)
@@ -922,7 +1210,7 @@ function autopilot(state, ship, order, dt) {
     if ((order.kind === "haul" || order.kind === "return") && ship.sectorIndex !== state.galaxy.home)
         return finish(`${ship.name} is not in the hub's sector`);
     const planet = planetById(state, order.target);
-    if (order.kind === "go" || order.kind === "build") {
+    if (order.kind === "go") {
         if (!planet)
             return finish();
         const { pos, vel } = planetAt(planet, state.t);
@@ -931,14 +1219,6 @@ function autopilot(state, ship, order, dt) {
         if (there || inSpace) {
             if (!there)
                 hold(state, ship, planet);
-            if (order.kind === "build") {
-                if (planet.extractor)
-                    return finish(`${ship.name} found an extractor at ${planet.name}`);
-                if (!spend(ship, dockedStructure(state, ship), K.EXTRACTOR_COST))
-                    return finish(`${ship.name} ${shortfall(ship, dockedStructure(state, ship)).toLowerCase()} for an extractor at ${planet.name}`);
-                planet.extractor = { by: ship.name, builtAt: state.t, acc: 0 };
-                return finish(`${ship.name} built an extractor at ${planet.name}`);
-            }
             return finish(`${ship.name} arrived at ${planet.name}`);
         }
         steer(state, ship, order, pos, vel, planet.radius * K.HOLD_RADII, dt);
@@ -1197,7 +1477,6 @@ function collide(state, ship) {
         ship.vx = ship.vy = 0;
         if (ship.pilot)
             log(state, `${ship.name} docked at the hub`);
-        settleOnPad(state, ship, [hubStructure(state)]);
     }
 }
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
@@ -1205,13 +1484,14 @@ function collide(state, ship) {
 function spillOre(state, elapsed, bulk) {
     const lines = [];
     for (const p of allPlanets(state)) {
-        if (!p.extractor)
+        const ex = extractorAt(state, p.id)?.piece;
+        if (!ex)
             continue;
-        p.extractor.acc += p.richness * K.ORE_PER_RICHNESS_PER_SECOND * elapsed;
-        const n = Math.floor(p.extractor.acc);
+        ex.acc = (ex.acc ?? 0) + p.richness * K.ORE_PER_RICHNESS_PER_SECOND * elapsed;
+        const n = Math.floor(ex.acc);
         if (n <= 0)
             continue;
-        p.extractor.acc -= n;
+        ex.acc -= n;
         let spawned = 0, here = state.ore.filter((o) => o.planet === p.id).length;
         const lifetime = K.ORE_LOSE_RANGE / K.ORE_DRIFT, window = Math.min(elapsed, lifetime);
         for (let k = 0; k < n && here < K.ORE_CHUNK_CAP; k++, here++) {
@@ -1322,7 +1602,6 @@ function completeOrder(state, ship, order, elapsed, t1) {
         ship.thrust = 0;
         ship.order = null;
         leavePad(ship);
-        settleOnPad(state, ship, landed === "hub" ? [hubStructure(state)] : state.structures.filter((s) => s.plane === "space" && s.planet === holding));
     };
     if (order.kind === "scoop" && planet && ship.surface === planet.id) {
         const i = targetField(state, ship, planet, order), left = fieldsLeft(state, planet);
@@ -1364,7 +1643,7 @@ function completeOrder(state, ship, order, elapsed, t1) {
         beginWarp(state, ship, lane, to, t1 - elapsed + eta);
         return [...lifted, ...finishWarp(state, ship, t1)];
     }
-    if (order.kind === "go" || order.kind === "build") {
+    if (order.kind === "go") {
         if (!planet) {
             ship.order = null;
             return lifted;
@@ -1376,12 +1655,6 @@ function completeOrder(state, ship, order, elapsed, t1) {
         const a = Math.atan2(ship.y - pos.y, ship.x - pos.x);
         settle({ x: pos.x + Math.cos(a) * planet.radius * K.HOLD_RADII, y: pos.y + Math.sin(a) * planet.radius * K.HOLD_RADII }, null, planet.id, vel);
         planet.explored = true;
-        if (order.kind === "build" && !planet.extractor && spend(ship, dockedStructure(state, ship), K.EXTRACTOR_COST)) {
-            planet.extractor = { by: ship.name, builtAt: state.t + eta, acc: 0 };
-            const lines = [...lifted, `${ship.name} built an extractor at ${planet.name}`];
-            lines.push(...spillOre(state, Math.max(0, elapsed - eta), true));
-            return lines;
-        }
         return [...lifted, `${ship.name} arrived at ${planet.name}`];
     }
     if (order.kind === "scoop") {

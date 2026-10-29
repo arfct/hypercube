@@ -56,12 +56,20 @@ export function createCameraControl(container, handlers) {
     svg.classList.remove("dragging");
     if (p.dragging) { handlers.dragEnd?.(d); return; }
     if (e.type !== "pointerup" || !p.wedge) return;
+    if ((p.wedge === "left" || p.wedge === "right") && !rotateOn) { handlers.rotateRefused?.(rotateReason); return; }
     if (p.wedge === "left") handlers.rotate?.(-1);
     else if (p.wedge === "right") handlers.rotate?.(1);
     else handlers.tilt?.(p.wedge === "up" ? 1 : -1);
   };
   svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
-  return { svg, wedges, handlers };
+  // The rotate wedges can be greyed with a reason (the galaxy level has no rotation); a tap on one then reports the reason.
+  let rotateOn = true, rotateReason = "";
+  function setRotate(on, reason = "") {
+    rotateOn = on; rotateReason = reason;
+    for (const w of [wedges.left, wedges.right]) { w.classList.toggle("off", !on); w.setAttribute("aria-disabled", String(!on)); }
+    svg.setAttribute("aria-label", on ? "Camera: rotate and tilt" : `Camera: tilt (${reason})`);
+  }
+  return { svg, wedges, handlers, setRotate };
 }
 
 // The fixed elevations the control snaps to; below is only offered in building modes.
@@ -78,5 +86,6 @@ export const CAMCTL_CSS = `
   #cam .wedge.lit polygon { fill:var(--flag); }
   #cam .wedge.lit .glyph { stroke:var(--bg); }
   #cam .dragging .frame { stroke:var(--flag); }
+  #cam .wedge.off .glyph { stroke-opacity:.25; }
   @media (max-width: 599px) { #cam { width:72px; height:72px; } }
 `;

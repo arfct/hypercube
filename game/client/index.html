@@ -15,7 +15,7 @@
 <title>exo*space</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=apps,architecture,build,delete,directions_car,download,explore,flight,flip,foundation,front_loader,fullscreen,fullscreen_exit,history,home,home_work,landscape,layers,local_shipping,login,logout,more_horiz,navigation,north,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,rocket,rocket_launch,roofing,rotate_right,scatter_plot,settings,south,speed,swap_horiz,undo&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=apps,architecture,build,delete,directions_car,download,explore,flight,flight_land,flight_takeoff,flip,foundation,front_loader,fullscreen,fullscreen_exit,history,home,home_work,landscape,layers,local_shipping,login,logout,more_horiz,navigation,near_me,north,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,rocket,rocket_launch,roofing,rotate_right,scatter_plot,settings,south,speed,swap_horiz,undo,zoom_in,zoom_out&display=block" rel="stylesheet">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
@@ -33,9 +33,11 @@
   .ms.fill { font-variation-settings:"FILL" 1, "wght" 100, "GRAD" 0, "opsz" 24; }
   button { font:inherit; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
   button:disabled { opacity:.35; cursor:default; }
+  /* A greyed action (plan 44): looks disabled, stays focusable and tappable, and a tap toasts its reason. */
+  .ib.grey { opacity:.35; }
   button.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
-  /* The bar: the three menu buttons bottom left (View, Go, More), the camera control bottom centre
-     (camctl.js), and the strip of contextual order buttons bottom right, scrolling sideways. */
+  /* The bar: the menu buttons bottom left (Go, More), the camera control and zoom bottom centre
+     (camctl.js), and the action bar bottom right (plan 44): eleven actions in a fixed order, scrolling sideways. */
   #bar { position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-between; padding:8px calc(10px + var(--sar)) calc(8px + var(--sab)) calc(10px + var(--sal)); align-items:stretch; background:linear-gradient(transparent, var(--bg) 30%); pointer-events:none; }
   #menus, #strip { display:flex; gap:6px; pointer-events:auto; max-width:calc(50% - 56px); overflow-x:auto; scrollbar-width:none; }
   #menus::-webkit-scrollbar, #strip::-webkit-scrollbar { display:none; }
@@ -77,6 +79,12 @@
   .menu .row .t { flex:1; }
   .menu .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   .menu .row.on { color:var(--flag); background:none; border:0; }
+  .menu .row.sub { padding-left:32px; }
+  .menu .row.grey { opacity:.35; }
+  /* The zoom pair and the View menu's button (plan 44), centred above the camera control. */
+  #zoom { position:fixed; left:50%; transform:translateX(-50%); display:flex; gap:6px; align-items:stretch; z-index:4; }
+  #btnView { min-width:120px; height:44px; padding:0 10px; white-space:nowrap; }
+  #viewMenu { left:50%; transform:translateX(-50%); }
   .menu .row.on kbd { color:var(--flag); border-color:var(--flag); }
   .menu .empty { padding:8px 12px; color:var(--dim); font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
   /* The Settings dialog: a modal in the menus' style, centred, with section heads and radio-style rows. */
@@ -104,7 +112,7 @@
   #away[hidden] { display:none; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:10px; letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
-  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 46px); } #btnEnter { min-width:160px; height:40px; } }
+  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } #menus, #strip { max-width:calc(50% - 46px); } #btnView { min-width:104px; height:40px; } #btnEnter { min-width:160px; height:40px; } }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } .console { font-size:10px; } #awaylog { max-width:40vw; } }
 </style>
 </head>
@@ -120,40 +128,38 @@
 <div id="picker" hidden></div>
 <div id="pickctl" hidden></div>
 <div id="cam"></div>
+<div id="zoom">
+  <button id="btnZoomOut" class="ib" aria-label="Zoom out" title="Zoom out (- or [)"><span class="ms">zoom_out</span><span class="t">Zoom out</span></button>
+  <button id="btnView" aria-label="View" title="View: the level stack" aria-haspopup="menu" aria-expanded="false"><span class="t">System</span></button>
+  <button id="btnZoomIn" class="ib" aria-label="Zoom in" title="Zoom in (= or ])"><span class="ms">zoom_in</span><span class="t">Zoom in</span></button>
+</div>
 <div id="bar">
   <div id="menus">
-    <button id="btnView" class="ib" aria-label="View" title="View: the level to frame (+ and - step)" aria-haspopup="menu" aria-expanded="false"><span class="ms">layers</span><span class="t">View</span></button>
     <button id="btnGo" class="ib" aria-label="Go" title="Go: send the ship to a recent destination or home" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Go</span></button>
     <button id="btnMore" class="ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
   </div>
   <div id="strip">
-    <button id="btnPilot" class="ib" aria-label="Pilot" title="Pilot: take the stick"><span class="ms">rocket_launch</span><span class="t">Pilot</span></button>
-    <button id="btnBuild" class="ib" aria-label="Build extractor" title="Build an extractor here" hidden><span class="ms">precision_manufacturing</span><span class="t">Extractor</span></button>
-    <button id="btnScoop" class="ib" aria-label="Scoop ore" title="Scoop the ore here; on a surface, hold over a field (S)" hidden><span class="ms">front_loader</span><span class="t">Scoop</span></button>
-    <button id="btnHaul" class="ib" aria-label="Haul cargo to hub" title="Haul the cargo to the hub" hidden><span class="ms">local_shipping</span><span class="t">Haul</span></button>
-    <button id="btnFound" class="ib" aria-label="Found a structure" title="Found a structure here" hidden><span class="ms">foundation</span><span class="t">Found</span></button>
-    <button id="btnEdit" class="ib" aria-label="Edit tool" title="Edit tool: lay and weld pieces (V)" hidden><span class="ms">architecture</span><span class="t">Edit</span></button>
+    <button id="btnGoTo" data-act="go" class="ib" aria-label="Go" title="Go: fly to the selection"><span class="ms">near_me</span><span class="t">Go</span></button>
+    <button id="btnDescend" data-act="descend" class="ib" aria-label="Descend" title="Descend to the surface, or launch from it"><span class="ms">south</span><span class="t">Descend</span></button>
+    <button id="btnDock" data-act="dock" class="ib" aria-label="Dock" title="Dock on a free pad here, or undock"><span class="ms">flight_land</span><span class="t">Dock</span></button>
+    <button id="btnEnterBase" data-act="enter" class="ib" aria-label="Enter" title="Enter the base in reach"><span class="ms">login</span><span class="t">Enter</span></button>
+    <button id="btnFound" data-act="found" class="ib" aria-label="Found base" title="Found a base here"><span class="ms">foundation</span><span class="t">Found base</span></button>
+    <button id="btnBuild" data-act="extractor" class="ib" aria-label="Build extractor" title="Build an extractor on your base here"><span class="ms">precision_manufacturing</span><span class="t">Build extractor</span></button>
+    <button id="btnScoop" data-act="scoop" class="ib" aria-label="Scoop" title="Scoop the ore here; on a surface while piloting, hold over a field (C)"><span class="ms">front_loader</span><span class="t">Scoop</span></button>
+    <button id="btnHaul" data-act="haul" class="ib" aria-label="Haul" title="Haul the cargo to the hub"><span class="ms">local_shipping</span><span class="t">Haul</span></button>
+    <button id="btnEdit" data-act="edit" class="ib" aria-label="Edit" title="Edit tool: lay and weld pieces (V)"><span class="ms">architecture</span><span class="t">Edit</span></button>
+    <button id="btnMode" data-act="mode" class="ib" aria-label="Fly" title="Drive or fly on a surface (M)"><span class="ms">flight</span><span class="t">Fly</span></button>
+    <button id="btnPilot" data-act="pilot" class="ib" aria-label="Pilot" title="Pilot: take the stick"><span class="ms">rocket_launch</span><span class="t">Pilot</span></button>
     <button id="btnRoof" class="ib" aria-label="Roof off" title="Roof off (O)" hidden><span class="ms">roofing</span><span class="t">Roof off</span></button>
     <button id="btnDelete" class="ib" aria-label="Delete" title="Delete tool (X): tap a piece to remove it, drag for a line; right-click deletes with any tool" hidden><span class="ms">delete</span><span class="t">Delete</span></button>
     <button id="btnUndo" class="ib" aria-label="Undo" title="Undo (Z)" hidden disabled><span class="ms">undo</span><span class="t">Undo</span></button>
   </div>
 </div>
-<div id="viewMenu" class="menu" role="menu" hidden>
-  <button class="row" role="menuitem" data-level="galaxy"><span class="ms">scatter_plot</span><span class="t">Galaxy</span></button>
-  <button class="row" role="menuitem" data-level="system"><span class="ms">public</span><span class="t">System</span></button>
-  <button class="row" role="menuitem" data-level="planet"><span class="ms">explore</span><span class="t">Planet</span></button>
-  <button class="row" role="menuitem" data-level="surface"><span class="ms">landscape</span><span class="t">Surface</span></button>
-  <button class="row" role="menuitem" data-level="structure"><span class="ms">home_work</span><span class="t">Base</span></button>
-  <button class="row" role="menuitem" data-level="ship"><span class="ms">rocket_launch</span><span class="t">Ship</span><kbd data-code="KeyZ">Z</kbd></button>
-</div>
+<div id="viewMenu" class="menu" role="menu" hidden></div>
 <div id="goMenu" class="menu" role="menu" hidden></div>
 <div id="menu" class="menu" role="menu" hidden>
   <button id="btnDamping" class="row on" role="menuitem"><span class="ms fill">speed</span><span class="t">Damping: on</span><kbd data-code="KeyF">F</kbd></button>
-  <button id="btnMode" class="row" role="menuitem" hidden><span class="ms">flight</span><span class="t">Fly</span><kbd data-code="KeyM">M</kbd></button>
   <button id="btnBelow" class="row" role="menuitem" hidden><span class="ms">flip</span><span class="t">View from below</span><kbd data-code="KeyB">B</kbd></button>
-  <button id="btnDescend" class="row" role="menuitem" hidden><span class="ms">south</span><span class="t">Descend to the surface</span></button>
-  <button id="btnLaunch" class="row" role="menuitem" hidden><span class="ms">north</span><span class="t">Launch</span></button>
-  <button id="btnStructure" class="row" role="menuitem" hidden><span class="ms">login</span><span class="t">Enter the structure</span></button>
   <button id="btnShip" class="row" role="menuitem" hidden><span class="ms">build</span><span class="t">Edit ship</span></button>
   <button id="btnReturn" class="row" role="menuitem"><span class="ms">home</span><span class="t">Return ship to hub</span></button>
   <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>
