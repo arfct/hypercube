@@ -9,7 +9,7 @@ import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, FLAT_FOV } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, FLAT_FOV } from "./render/index.js";
 
 const N = 12, LAYERS = 3, ROOF_LIFT = 2.4;
 const FIGURE_SPEED = 4, WELD_TIME = 0.4, FIGURE_RANGE = 10;
@@ -18,7 +18,7 @@ const ANCHOR = { x: -2.5, y: N / 2 - 0.5 };
 const STORAGE_KEY = "exo.build";
 const SNAP = 1 / 3;
 // The builder is a building mode, so the view from below is on its ladder (plan 20).
-const ELEVATIONS = [BELOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
+const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 
 const canvas = document.getElementById("site");
 const view = createView(canvas, document.getElementById("labels"));

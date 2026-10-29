@@ -13,7 +13,7 @@ import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { loadAccount, createGate, putSettings, signOut } from "./account.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { connect } from "./net.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
@@ -42,7 +42,7 @@ const FIGURE_SPEED = (FIGURE_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, WELD_T
 // A delete is a shot from the figure at twice its pace (plan 21); the segment drawn is SHOT_LENGTH cells long.
 const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGTH = 0.5, FLASH_MS = 180;
 // The fixed elevations the camera control steps through and snaps to; below only in a building mode (plan 20).
-const ELEVATIONS = [BELOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
+const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 const CAM_PX = 88, CAM_PX_PHONE = 72, RECENT_GO = 5;
 
 const canvas = document.getElementById("map");
@@ -519,7 +519,7 @@ function setFocus(next, { animate = true, back = false } = {}) {
   if (next.kind === "galaxy" && focus.kind !== "galaxy") { galaxyZoom = 1; galaxySelected = null; }
   if (next.kind !== "galaxy") { galaxySelected = null; if (selection && selection.kind === "sector") selection = null; }
   focus = next; pan = { x: 0, y: 0 };
-  if (elev === BELOW_ELEVATION && !buildingMode()) elev = null;
+  if (elev !== null && elev < 0 && !buildingMode()) elev = null;
   // Every step between levels is the one morph, the cockpit's duration and easing (plan 44, Levels and zoom).
   if (!following() && state) view.rig.set(levelPose(), { animate, ms: MORPH_MS });
   setBelowRow();
