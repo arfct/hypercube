@@ -3,6 +3,8 @@
   "account_id": "c0912e10eadeaa117b0067ab29b55da6",
   "main": "server/index.ts",
   "compatibility_date": "2026-07-01",
+  // Better Auth needs AsyncLocalStorage.
+  "compatibility_flags": ["nodejs_compat"],
   "dev": { "host": "localhost" },
   "assets": {
     "directory": "client",
@@ -15,5 +17,16 @@
     "bindings": [{ "name": "World", "class_name": "World" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
+  // Accounts: Better Auth's tables (from POST /api/admin/migrate) and migrations/ (profile, settings).
+  "d1_databases": [{ "binding": "DB", "database_name": "exo-space", "database_id": "9666bb12-e534-4e40-9921-7ebca53bcedd" }],
+  // Sign-in codes go out through Cloudflare Email Sending.
+  "send_email": [{ "name": "EMAIL" }],
+  // Secrets (wrangler secret put): BETTER_AUTH_SECRET, ADMIN_SECRET.
+  "vars": {
+    "SITE_NAME": "exo*space",
+    // Placeholder. The sender domain is undecided; it must be a zone in this account onboarded
+    // for Cloudflare Email Sending (dash, Email Service, Email Sending, Onboard Domain).
+    "SEND_FROM_EMAIL": "play@exo-space.example"
+  },
   "observability": { "enabled": true }
 }

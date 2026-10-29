@@ -6,7 +6,7 @@ The page's v0 toy (section 08) on the map layer, plus piloting, the planet surfa
 
 https://exo-space.arfct.workers.dev
 
-Open it in two tabs (or two browsers). The root redirects to `/w/home`; any `/w/<id>` is its own world, generated from the id as the seed. Each tab asks for a name once and keeps it in localStorage; two tabs with two names are two ships in one sector. The same name in two tabs is one ship seen twice.
+Open it in two tabs (or two browsers). The root redirects to `/w/home`; any `/w/<id>` is its own world, generated from the id as the seed. The gate asks for an email and a sign-in code, then a handle the first time (Accounts, below); there are no guests. Two accounts in two tabs are two ships in one sector; one account in two tabs is one ship seen twice.
 
 The zoom path (plans 16, 20 and 41), six levels. One perspective camera at every level; the elevation per level: the galaxy is overhead (elevation 90, north up), the system three-quarter (elevation 30), the planet level overhead (elevation 90, north up; the step from the system tilts as it zooms and the step on to a structure tilts back), the surface and structure views three-quarter, driving the cockpit at 60 under the 40 degree lens. The map opens at the system level: the star, the planets on their faded circular orbits, the hub, ships as marks. Tap a planet (or wheel in, or pinch out over it, or press +) and the camera tweens down to the planet level, that planet large and centred with what orbits it: ore, the extractor, ships. Tap it again (wheel, pinch, +) for the surface level: the body is replaced by its surface, a 256 by 256 cell plane laid out from the seed and the planet's type, with rock, ore fields, the structures founded there and the ships flying on it; the plane is drawn under the planet at the size the face grid had, and the body hides while it shows. The surface level opens at 28 cells of half-height and zooms out by halves (wheel, pinch in, or -) through 56 and 112 cells before the next step goes to the planet; zooming in halves it back, and from 28 cells steps on to a base or the cockpit. Tap the hub, a structure on a surface, or your docked ship twice, for the structure view: the structure's 12 by 12 grid large with the ships beside it. One step further in is the ship level (plan 22): your own ship's 6 by 6 by 3 grid at the small scale, half a structure's cell, reached by the View menu's Ship row, a tap on your ship from any level but the system, the large button reading EDIT SHIP while docked, or the More menu's Edit ship row in flight; the ship's pieces are drawn on it with the nose along +x (the grid does not turn with the heading) and the structure it is docked at as dashed frames, and the Edit tool works on them exactly as in structure view, from the ship's cargo plus the docked base's pool. Zoom out (wheel, pinch in, the Zoom out button, Escape, or -) reverses each step; a structure or the ship returns to the level it was entered from; out of the system is the galaxy (below). Every step is one continuous move of the same camera, 550 ms, interruptible; nothing turns on the way in or out, so north keeps its screen direction. One finger or the mouse drags to pan at any level; the next step recentres.
 
@@ -115,6 +115,51 @@ The piece picker (`client/picker.js`, shared by the map's Edit tool and the stan
 
 https://exo-space.arfct.workers.dev/build.html, linked from the map's More menu as the local sandbox; the shared build is in the game, in structure view. One player, local state only (localStorage), no server. Pick a piece from the thumbnail picker above, then tap a cell on a 12 by 12 large grid: a chartreuse dashed frame appears. The figure (a chartreuse square at the pad with the flag) takes one Metal from the pool, zips to the frame at 2 cells a second, welds for 0.4 s and returns, one load a trip, in Bolo's four states (plan 14); the pool starts at 20, Add 10 metal (in the More menu) refills it, a frame further than 10 cells from the pad waits as out of range. Tapping a frame takes it back; tapping a welded piece grinds it and returns its Metal. Roof off (O) lifts layer 3 as frames by 2.4 cells, the page's FIG. 03 treatment. Undo (Z) steps back through the last 50 taps, refills and clears; a load the figure is carrying for an undone frame goes home without a refund, since the restored pool already holds it. Rotate left, Rotate right (Q and E) turn the view a quarter in a 350 ms tween; Tilt (T) toggles 30 and 60 degrees of elevation. Taps snap on the 3 x 3 subgrid of plan 21 and v0 places the whole cell; the subcell lattice shows in the cell under the pointer. Verified on the deployed URL in headless Chrome with the Canvas renderer: six taps, two welds in nine seconds, the pool counting down, view E with the roof off; with the Three.js renderer, every piece and profile drawn, frames dashed, view E and the figure's trip. The builder has the camera control, the view from below, the right-click delete and its shot, the hover outline, the camera-relative low side and the drawer, driven by `scripts/builder-path.mjs`.
 
+## Accounts
+
+Sign-in is an emailed six-digit code (Better Auth with its email OTP plugin on D1, codes valid 10 minutes, sessions 30 days), mailed through Cloudflare Email Sending. Plan 45 holds the rules.
+
+- **The gate**: email, then the code, then (first time) a handle. There are no guests: a socket without a verified session is refused at hello (`SIGN IN TO PLAY`). A name the tab stored before accounts prefills the handle.
+- **Handle**: the account's ship name in every world, under the ship-name rule (1 to 16 letters, digits, space, - or _, stored trimmed and uppercase), unique regardless of case. Settings (More, Settings) has Sign in, or Handle and Sign out; the Handle row reopens the gate's handle step to change it.
+- **Ships**: a signed-in socket flies the account's ship and the name it sends is ignored. The first time an account connects to a world it claims an unowned ship already named its handle (how a tester keeps a ship from before accounts: take its name as the handle), else spawns one. Each world keeps `owners` (user id to ship id) in DO storage beside the world document, so user ids are never broadcast. After a handle change the ship is renamed in each world on the account's next connect there (`RENAMED: OLD -> NEW` in the log); another account's ship still carrying the new name takes its owner's current handle at the same moment.
+- **Settings**: steering (`turn` or `direct`) and damping (on or off), stored per account; `sim/account.ts` is the one list of keys with their defaults and validators, shared by the Worker and the client. Signed in, the server's values win: steering is applied on load and damping by the world at hello; a change in the dialog (or F) is saved.
+- **Socket identity**: the Worker reads the Better Auth session cookie on the upgrade request (`onBeforeConnect`), strips any client-sent `x-exo-user` / `x-exo-handle`, and sets them from the verified session and the `profile` row; the Durable Object reads them in `onConnect`. A sign-in, sign-out or handle change opens a fresh socket.
+
+Routes (all JSON; `/api/me*` need the session cookie and return 401 without it):
+
+| Route | Does |
+|---|---|
+| `/api/auth/*` | Better Auth: `POST /api/auth/email-otp/send-verification-otp {email, type: "sign-in"}`, `POST /api/auth/sign-in/email-otp {email, otp}`, `POST /api/auth/sign-out` |
+| `GET /api/me` | `{user: {id, email}, handle, settings}` |
+| `PUT /api/me/handle {handle}` | 400 if not a valid ship name, 409 if another account has it |
+| `PUT /api/me/settings {partial}` | merges known keys, 400 on an invalid value, unknown keys dropped; returns `{settings}` |
+| `POST /api/admin/migrate` | `Authorization: Bearer <ADMIN_SECRET>`; creates or updates Better Auth's tables |
+
+Tables in D1 `exo-space` (`9666bb12-e534-4e40-9921-7ebca53bcedd`): Better Auth's `user`, `session`, `account`, `verification` from the migrate call; `profile (user_id PK, handle UNIQUE COLLATE NOCASE, created_at, updated_at)` and `settings (user_id PK, data JSON, updated_at)` from `migrations/0001_accounts.sql`.
+
+Local test:
+
+```
+cd game
+cp .dev.vars.example .dev.vars                     # BETTER_AUTH_SECRET, ADMIN_SECRET=dev-admin, DEV_LOG_OTP=1
+npx wrangler d1 migrations apply exo-space --local
+npm run build && npx wrangler dev --port 8791      # alone, as its own process
+curl -X POST -H 'Authorization: Bearer dev-admin' localhost:8791/api/admin/migrate
+curl -H 'content-type: application/json' -d '{"email":"a@example.com","type":"sign-in"}' localhost:8791/api/auth/email-otp/send-verification-otp
+# the code is in the dev log: [dev] sign-in code for a@example.com: NNNNNN
+curl -c cj.txt -H 'content-type: application/json' -d '{"email":"a@example.com","otp":"NNNNNN"}' localhost:8791/api/auth/sign-in/email-otp
+curl -b cj.txt -X PUT -H 'content-type: application/json' -d '{"handle":"ace"}' localhost:8791/api/me/handle
+curl -b cj.txt -X PUT -H 'content-type: application/json' -d '{"steering":"direct"}' localhost:8791/api/me/settings
+curl -b cj.txt localhost:8791/api/me
+```
+
+One-time setup still owed before accounts work on the deployed Worker (nothing here has been run against production):
+
+1. Secrets: `openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put BETTER_AUTH_SECRET`, the same for `ADMIN_SECRET` (keep that value for step 3).
+2. `npx wrangler d1 migrations apply exo-space --remote`, then deploy.
+3. `curl -X POST -H 'Authorization: Bearer <ADMIN_SECRET>' https://exo-space.arfct.workers.dev/api/admin/migrate` once.
+4. The sender: pick the domain, onboard it at dash, Email Service, Email Sending (it must be an active zone in this account), and set `SEND_FROM_EMAIL` in `wrangler.jsonc`. Until then the code mails fail (the send endpoint still answers success; `npx wrangler tail exo-space` shows the failure). Never set `DEV_LOG_OTP` in production.
+
 ## Run locally
 
 ```
@@ -145,7 +190,7 @@ npm run deploy     # builds the sim and the client bundle, then wrangler deploy
 - The world state (v3) holds `structures` (the hub and every founded one: plane, planet, anchor, pieces, pool), each ship's `pieces` on its own grid (the default hull given on spawn and on load to a ship without one), an extractor as a piece (`kind: extractor`, with its spill accumulator `acc`) on a base, at most one per planet (a stored planet-flag extractor becomes one on load, on a base founded in that orbit for its builder when there is none), and `surfaces` (per planet, the ore left in each field); everything else about a surface is `sim/surface.ts`, a function of the seed and the planet: its type from the planet's description (frozen, salt, glassy: tundra; volcanic, burned-out, cratered, tessellated: exotic; arid, plastic, hollow: arid; a moon takes a moon type; else terran), its side (256 cells, a Bolo map), its rock (noise by density, ridges on tundra, rings round the vents on exotic), and its fields (two of the primary ore, one of the secondary, two universal deposits, never overlapping). A stored v1 or v2 world is upgraded on load: the hub becomes a structure carrying the old pile as its pool, ships landed by contact are set holding in that planet's space.
 - The figure's welding trips are a client animation (the figure of the tab that has the Edit tool on, drawn only there) that commits each weld as a message when the work is done; its mining trips are stepped by the sim on the server, so every tab sees them.
 - `client/render/` is the renderer, below. `client/main.js` and `client/build.js` draw with it and are bundled by esbuild into `client/dist/` (git-ignored, built by `dev`, `deploy` and CI); the Worker serves `client/` as static assets, so the bundle is what the browser loads. The client's own code stays plain ES modules importing `three`.
-- Identity: a name in localStorage, no accounts, no secret. Anyone with the URL can type any name.
+- Identity: an account (email code, handle); Accounts, above. `server/account.ts` holds Better Auth, the routes and the socket identity; `sim/account.ts` the name rule and the settings list.
 
 ## Renderer
 
@@ -192,7 +237,7 @@ Verified on localhost on 2026-10-27 with `scripts/surface-path.mjs`, `scripts/bu
 
 ## What does not yet
 
-- No Refiner, Smelter or Constructor, no accounts, no fuel, no Extractor on a surface field: v0 as the page scopes it, plus plan 16's surface and plan 41's galaxy.
+- No Refiner, Smelter or Constructor, no fuel, no Extractor on a surface field: v0 as the page scopes it, plus plan 16's surface and plan 41's galaxy.
 - The galaxy (plan 41): no thruster tiers, so every ship warps and no lane is dashed; no fuel, so a warp costs nothing; one clock for every sector rather than plan 13's per-sector clocks; the hub only in the home sector, with Haul and Return refused elsewhere and no structure founded in another sector verified through the browser; the whole state, every visited sector included, still goes to every client at 10 Hz, so a crew that visits many sectors sends more each tick; other players' bases are drawn at the galaxy level as a mark beside their sector, NPC bases do not exist; a leaf sector with one lane occurs (the relative neighbourhood graph of a random disc gives one to four here, not the plan's two to five); the ship's mark at the galaxy is drawn from its pieces at 9 px.
 - The rest of the controller mapping (plan 38): the cursor cell for editing, X, the D-pad in the menus and the drawer, the glyph prompts, the More rows for the strip's orders; a real pad in a real phone's browser has not been tried (only the scripted one, headless).
 - A flip for a piece kind: the control and the F key exist and no kind has a flip, so they stay hidden.
@@ -204,6 +249,8 @@ Verified on localhost on 2026-10-27 with `scripts/surface-path.mjs`, `scripts/bu
 - Cost: a world with anyone connected is awake the whole time (the interval keeps it from hibernating, unverified). Plan 03's arithmetic applies; nothing has been metered.
 
 ## Not verified
+
+- Accounts (verified on localhost only, 2026-10-28: migrate, a code read from the dev log, sign-in with a cookie jar, a handle set with 400 and 409 refusals, settings put and read back with an invalid value refused; over Node sockets an unowned ship claimed by the handle that matches it, forged identity headers ignored, the rename on a handle change; headless shots of the gate and of Settings signed in with the server's steering and damping applied). Not tried: a real email (no sender domain yet), the deployed Worker, a phone, the gate's code and handle steps and Sign out clicked through in a browser, two tabs of one account, a session expiring mid-play.
 
 - A real phone's touch on the 40 px icon buttons, the camera control's wedges and swipe, the two-finger tap to delete, and the sideways scroll of the strip; the controls were looked at in headless Chrome at 390 x 844 and 1200 x 800 (map and builder, menus closed and open, the drawer open) with emulated pointers.
 - Landing pads on a founded orbit base through the browser (the hub's two pads and the choice between players are verified in the sim and on the deployed page; a pad on a founded structure in a planet's space only in the sim). A ship on a pad while the pad is deleted (the sim clears its pad; not driven).
@@ -230,7 +277,7 @@ Verified on localhost on 2026-10-27 with `scripts/surface-path.mjs`, `scripts/bu
 
 ## Where the code departs from the plans
 
-- Plan 03: no event log, only the snapshot; fast-forward estimates arrival instead of solving the flight. State is one JSON document in DO storage with no R2 backup. Identity is a bare name with no device key.
+- Plan 03: no event log, only the snapshot; fast-forward estimates arrival instead of solving the flight. State is one JSON document in DO storage with no R2 backup. Identity is an email-code account, with no device key.
 - Plan 10 and 41: the sector graph is plan 41's galaxy as built (the section above); no moons. Planet count is 3 to 6, planet radius 300 to 2000 (Landroid: 1 to 10, 50 to 2000), so every body is visible at the map. The hub sits outside the outermost orbit instead of at the origin, because the star occupies the origin in Landroid's generator and a hub inside it is unreachable; this also keeps a docked ship out of the star's well. Orbits are spaced at least 20000 units (five cells) apart and the innermost at least four star radii out, by sorted uniforms over the range less the gaps, so six orbits lie nearly evenly in a system round the largest star. Bodies have a 22 px floor on their radius at the map so a small planet stays a mark, capped by the orbit gaps on screen (renderer section).
 - Plan 12: no levels and no vehicles; a ship on a surface drives or flies by a mode switch rather than by its thrusters' tier, in Bolo's units rather than Landroid's (plan 16). Fixed-structure collision is the hub cube in space and, on a surface, rock (driving) and structures' pieces; ships pass through each other and through bodies, as decision 16 says.
 - Plan 13 and 41: one clock for every sector. The sim runs at wall clock whether or not anyone pilots; there is no map speed. Arrival is entering the planet's space at 2.5 body radii at a relative speed under 600 (holding at 2 radii after a fast-forward or a liftoff), as decision 16 says; the autopilot brakes to the hold radius. The damping drag (0.5 per second while not thrusting, per ship, on by default) is added to Landroid's physics; with it off the flight is Landroid's. The autopilot is a proportional controller with gravity fed forward and a waypoint round the star, not a port of Landroid's strategies; its telemetry keeps Landroid's three lines plus the ETA, which ignores gravity and the star detour.

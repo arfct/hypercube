@@ -12,6 +12,7 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "better-auth": "^1.7.14",
     "partyserver": "^0.5.8",
     "three": "^0.185.1"
   },
