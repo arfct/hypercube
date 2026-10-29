@@ -662,8 +662,18 @@ const camctl = createCameraControl(ui.cam, {
   },
 });
 function setCockpit(on) {
+  const me = myShip();
+  // The cockpit sits below the map levels and never over the galaxy or a building level: the
+  // galaxy draws at sector scale and structure view keeps its grid, so the cockpit over either
+  // stacks everything in one place (plan 43). Entering it from the galaxy steps to the system;
+  // from structure or ship view, to the level they were entered from; in a lane there is no cockpit.
+  if (on && state && me) {
+    if (me.warp) { toast("IN THE LANE"); return; }
+    if (focus.kind === "galaxy") focus = { kind: "system", id: null };
+    if (buildingMode()) { setEditing(false); let f = focus.from; while (f && (f.kind === "structure" || f.kind === "ship")) f = f.from; focus = f && f.kind !== "galaxy" ? f : { kind: "system", id: null }; setBelowRow(); }
+  }
   cockpit = on;
-  const me = myShip(); if (!state) return;
+  if (!state) return;
   if (on && me) { pilotPan = { x: 0, y: 0 }; pilotZoom = 1; if (editing) setEditing(false); view.rig.set(pilotPose(me), { ms: MORPH_MS }); }
   else {
     // Back to the level you were at; a planet level returns to the planet the label names now, not
@@ -1950,7 +1960,7 @@ window.__dbg = (what, arg) => {
   if (what === "bodySizes") return state.sector.planets.map((p) => { const R = drawn.planets.get(p.id); return { id: p.id, R, world: cell(p.radius) }; });
   if (what === "focusFull") return JSON.parse(JSON.stringify(focus));
   if (what === "selectedPlanet") return selectedPlanet(myShip())?.id ?? null;
-  if (what === "cockpit") { if (arg !== undefined) setCockpit(!!arg); return cockpit; }
+  if (what === "isCockpit") return cockpit;
   if (what === "zoomOut") return zoomOut();
   if (what === "zoomIn") return zoomIn(view.width / 2, view.height / 2);
   if (what === "markKey") return sceneObjects.ships.get(myShipId)?.markKey ?? null;
