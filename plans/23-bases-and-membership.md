@@ -9,6 +9,7 @@
 - Membership is many-to-many with one home base: your crew, your away log (section 03).
 - Power: Solar Wings a little, Reactors a lot; over demand the newest module goes dark (section 05).
 - Threat is drawn to a growing base (section 05); Turrets are Tier 2.
+- Flying over a base. In space a ship flies at level 4 (plan 12): one cell above a base's three layers, so it passes over a base, or the hub, as it passes in front of a planet, and nothing pushes it out. Near a base it is drawn at that height and away from one it settles to the plane. Setting down on a pad it moves to hover over the pad, then descends onto it; lifting off it rises first.
 - Landing pads. A structure (and the hub) can carry Landing Pad pieces (plan 21). When a ship enters a structure's space or arrives at a base, it prefers a free pad over holding beside the structure: it sets down on one, and while on a pad its cargo and the structure's pool are one pool (plan 32), so unloading happens by being there. Pads are not owned: the choice leans each player toward the pad they last used at that base and away from the pad another player last used there, else any free one; the base records per player name the last pad they used (`lastPad` in the world state). A ship lifting off, launching or descending leaves its pad. The hub starts with two pads, either side of its block.
 
 ## Open

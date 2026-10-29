@@ -53,7 +53,7 @@ disablePageZoom();
 const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
   scoop: $("btnScoop"), strip: $("strip"),
-  pilot: $("btnPilot"), damping: $("btnDamping"), log: $("btnLog"),
+  pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
@@ -854,7 +854,7 @@ function draw(now) {
   }
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
   // Structures: the hub and every founded one, at their anchors; a space structure keeps a pixel floor as a mark.
-  const live = new Set();
+  const live = new Set(), drawnBases = new Map();
   hubFlag.group.visible = false;
   for (const s of state.structures) {
     if (sectorIndexOfStructure(state, s) !== viewedIndex) continue; // in another sector: drawn at the galaxy level as a mark
@@ -866,6 +866,7 @@ function draw(now) {
     const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
     if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), Math.max(caps.hub, minPx(HUB_MIN_PX, cx, cy))) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
     if (s.id === "hub") drawn.hub = step * 4;
+    if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`${s.id === "hub" ? "hub" : "structure"}:${s.id}`, { x: cx, y: cy, z: 0, r: (s.id === "hub" ? 3 : N * 0.6) * step });
     if (s.id === "hub") { hubFlag.group.visible = !systemOff; hubFlag.place(cx, cy, step * LAYERS, minPx(18, cx, cy)); }
@@ -884,7 +885,7 @@ function draw(now) {
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
-    const o = shipObjects(ship), w = shipWorld(ship), cx = w.x, cy = w.y;
+    const o = shipObjects(ship), w = shipWorld(ship); let cx = w.x, cy = w.y;
     const asGrid = !!grid && ship.id === myShipId;
     // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
     const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface) : true) && !asGrid;
@@ -900,13 +901,15 @@ function draw(now) {
     if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
     // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
     const facing = ship.heading;
-    o.station.group.position.set(cx, cy, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
+    const fly = ship.surface || galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now);
+    cx = fly.x; cy = fly.y; const z = fly.z;
+    o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
-    o.heading.set([[cx, cy, s * 1.5], [cx + hx, cy + hy, s * 1.5]]);
-    o.thrust.show(ship.thrust > 0); if (ship.thrust > 0) o.thrust.set([[cx, cy, s * 1.5], [cx - hx * ship.thrust * 0.8, cy - hy * ship.thrust * 0.8, s * 1.5]]);
+    o.heading.set([[cx, cy, z + s * 1.5], [cx + hx, cy + hy, z + s * 1.5]]);
+    o.thrust.show(ship.thrust > 0); if (ship.thrust > 0) o.thrust.set([[cx, cy, z + s * 1.5], [cx - hx * ship.thrust * 0.8, cy - hy * ship.thrust * 0.8, z + s * 1.5]]);
     o.marker.show(false);
-    if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z: 0, r: len * 0.8 });
-    if (!galaxyOn) o.label.place(cx, cy, s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+    if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
+    if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface);
   }
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
@@ -918,6 +921,43 @@ function draw(now) {
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   bench.frame(now, drawMs);
+}
+// A ship in space flies at level 4 over a base (plan 12): a cell above its three layers, so it
+// passes over the base, never into it, as it passes in front of a planet. Near a base it rises to
+// that height and away from one it settles to the plane. Setting down on a pad it first moves to
+// hover over the pad, then descends onto it; lifting off it rises first.
+const HOVER_LEVEL = LAYERS + 1, PAD_MOVE_MS = 700, PAD_DROP_MS = 600, LIFT_MS = 500;
+const flights = new Map();
+const ease01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+function hoverZ(x, y, bases) {
+  let z = 0;
+  for (const { cx, cy, step } of bases.values()) {
+    const half = (N / 2) * step, d = Math.max(Math.abs(x - cx), Math.abs(y - cy)), inner = half * 1.15, outer = half * 1.8;
+    z = Math.max(z, ease01((outer - d) / (outer - inner)) * HOVER_LEVEL * step);
+  }
+  return z;
+}
+function flightPose(ship, x, y, bases, now) {
+  const f = flights.get(ship.id) || { pad: null, last: null, anim: null };
+  const padKey = ship.pad ? `${ship.pad.structure}:${ship.pad.piece}` : null;
+  let goal = { x, y, z: hoverZ(x, y, bases) }, hover = null;
+  if (ship.pad) {
+    const b = bases.get(ship.pad.structure), q = b && b.s.pieces.find((p) => p.id === ship.pad.piece);
+    if (b && q) { goal = { x: b.cx + (q.x + 0.5 - N / 2) * b.step, y: b.cy + (q.y + 0.5 - N / 2) * b.step, z: 0.2 * b.step }; hover = HOVER_LEVEL * b.step; }
+  }
+  if (padKey !== f.pad && f.last) f.anim = padKey ? { kind: "land", from: f.last, t0: now } : { kind: "lift", from: f.last, t0: now };
+  f.pad = padKey;
+  let pose = goal;
+  if (f.anim) {
+    const t = now - f.anim.t0, a = f.anim.from;
+    if (f.anim.kind === "land" && hover !== null && t < PAD_MOVE_MS + PAD_DROP_MS) {
+      if (t < PAD_MOVE_MS) { const k = ease01(t / PAD_MOVE_MS); pose = { x: a.x + (goal.x - a.x) * k, y: a.y + (goal.y - a.y) * k, z: a.z + (hover - a.z) * k }; }
+      else pose = { x: goal.x, y: goal.y, z: hover + (goal.z - hover) * ease01((t - PAD_MOVE_MS) / PAD_DROP_MS) };
+    } else if (f.anim.kind === "lift" && t < LIFT_MS) { const k = ease01(t / LIFT_MS); pose = { x: a.x + (goal.x - a.x) * k, y: a.y + (goal.y - a.y) * k, z: a.z + (goal.z - a.z) * k }; }
+    else f.anim = null;
+  }
+  f.last = pose; flights.set(ship.id, f);
+  return pose;
 }
 function asSurfaceOf(onSurface, p) { return !!onSurface && onSurface.id === p.id; }
 // Where the selection's ring goes this frame, or null when the selection is not drawn.
@@ -1507,10 +1547,7 @@ function buildMoreMenu() {
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
 }
-function setDampingRow(on) {
-  ui.damping.classList.toggle("on", on);
-  ui.damping.querySelector(".ms").classList.toggle("fill", on);
-  ui.damping.querySelector(".t").textContent = `Damping: ${on ? "on" : "off"}`;
+function setDampingRow() {
   if (settingsOpen) refreshSettings();
 }
 
@@ -1826,7 +1863,6 @@ for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id
 const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
 const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
 ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
-ui.damping.addEventListener("click", toggleDamping);
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn(view.width / 2, view.height / 2));
@@ -2124,6 +2160,7 @@ window.__dbg = (what, arg) => {
   if (what === "shots") return shots.map((sh) => ({ id: sh.id, p: (performance.now() - sh.depart) / (sh.arrive - sh.depart) }));
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
+  if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
   if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
