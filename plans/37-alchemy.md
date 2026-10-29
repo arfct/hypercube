@@ -16,9 +16,9 @@ Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The 
 
 ## Rules for choosing a symbol
 
-1. Use the classical symbol where the thing has one: Copper ♀ and Iron ♂, from their planets.
-2. Otherwise use an alchemical symbol for a substance that is the same thing or its close relative: Alum for Aluminum, Tutty (zinc oxide) for Zinc, Brick for Ceramic, Borax (a glassmaker's flux) for Glass, Ashes for Carbon, Regulus of iron for Steel, Amalgam for Alloy, Wax for Plastic, Alkali for Lithium (an alkali metal), Caput mortuum (worthless residue) for Scrap, Earth for Regolith.
-3. Where nothing fits, assign a free symbol by shape and say so: the Trident for Tungsten, the Starred trident for Carbide (Tungsten's own compound), the Scepter of Jove for Titanium.
+1. Use the classical symbol where the thing has one: Copper ingot ♀ and Iron ingot ♂, from their planets.
+2. Otherwise use an alchemical symbol for a substance that is the same thing or its close relative: Alum for Aluminum ingot, Tutty (zinc oxide) for Zinc ingot, Brick for Ceramic, Borax (a glassmaker's flux) for Glass, Ashes for Carbon, Regulus of iron for Steel, Amalgam for Alloy, Wax for Plastic, Alkali for Lithium ingot (an alkali metal), Caput mortuum (worthless residue) for Scrap, Earth for Regolith.
+3. Where nothing fits, assign a free symbol by shape and say so: the Trident for Tungsten ingot, the Starred trident for Carbide (Tungsten ingot's own compound), the Scepter of Jove for Titanium ingot.
 4. Machines take the symbol of their vessel or operation: Crucible for the Furnace, the second Crucible for the Kit in the Cockpit, Purify for the Refinery, Retort for the Chemistry Lab, Fire for the Generator.
 5. Never use a symbol whose name a player would laugh at. The Unicode name is in the table so this can be checked.
 
@@ -26,18 +26,18 @@ Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The 
 
 | Thing | Symbol | Code point | Unicode name | Rule |
 |---|---|---|---|---|
-| Aluminum, Laterite | 🝅 | 1F745 | Alum | 2 |
+| Aluminum ingot, Aluminum ore | 🝅 | 1F745 | Alum | 2 |
 | Ceramic, Clay | 🝙 | 1F759 | Brick | 2 |
 | Glass, Quartz | 🝂 | 1F742 | Borax | 2 |
 | Carbon, Graphite | 🝗 | 1F757 | Ashes | 2 |
 | Compound | 🜘 | 1F718 | Rock salt | 3 |
 | Resin | 🝉 | 1F749 | Gum | 2 |
-| Zinc, Sphalerite | 🝍 | 1F74D | Tutty | 2 |
-| Copper, Malachite | ♀ | 2640 | Venus | 1 |
-| Tungsten, Wolframite | 🝑 | 1F751 | Trident | 3 |
-| Iron, Hematite | ♂ | 2642 | Mars | 1 |
-| Titanium, Titanite | 🝏 | 1F74F | Scepter of Jove | 3 |
-| Lithium | 🜶 | 1F736 | Alkali | 2 |
+| Zinc ingot, Zinc ore | 🝍 | 1F74D | Tutty | 2 |
+| Copper ingot, Copper ore | ♀ | 2640 | Venus | 1 |
+| Tungsten ingot, Tungsten ore | 🝑 | 1F751 | Trident | 3 |
+| Iron ingot, Iron ore | ♂ | 2642 | Mars | 1 |
+| Titanium ingot, Titanium ore | 🝏 | 1F74F | Scepter of Jove | 3 |
+| Lithium ingot | 🜶 | 1F736 | Alkali | 2 |
 | Regolith | 🜃 | 1F703 | Earth | 2 |
 | Scrap | 🝎 | 1F74E | Caput mortuum | 2 |
 | Steel | 🜟 | 1F71F | Regulus of iron | 2 |
@@ -89,5 +89,5 @@ The Solar panel takes the alchemical sign for gold, which is the sun's; Noto San
 ## Exit test
 
 - Every row of plans 46 and 47 has a symbol here, and `scripts/alchemy-glyphs.py` reports none missing.
-- The telemetry of a ship holding Sphalerite reads `🝍 Sphalerite 4` with the symbol in lavender; after a Furnace, the pool reads `🝍 Zinc 2` in the text colour.
+- The telemetry of a ship holding Zinc ore reads `🝍 Zinc ore 4` with the symbol in lavender; after a Furnace, the pool reads `🝍 Zinc ingot 2` in the text colour.
 - The contact sheet renders every symbol as a glyph, none as a box, in Chrome, Safari and Firefox.

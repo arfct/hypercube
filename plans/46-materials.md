@@ -6,44 +6,46 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 
 ## Settled
 
+- Metals are named plainly: the raw is "<metal> ore" (Aluminum ore, Zinc ore, Copper ore, Tungsten ore, Iron ore, Titanium ore, Lithium ore) and the refined metal "<metal> ingot". The mineral names (Laterite, Sphalerite, Malachite, Wolframite, Hematite, Titanite) are dropped; old worlds are renamed on load (state v6). Non-metals keep their names (Clay to Ceramic, Quartz to Glass, Graphite to Carbon).
+
 - The ores are Astroneer's, by planet type as plan 16 lays them out (`TYPE_ORES` and `UNIVERSAL_ORES` in `game/sim/surface.ts`). Regolith is the loose ore in space and Scrap the leftovers of grinding from before blocks had costs.
 - Refining yields are integer batches, so the inventories stay whole numbers.
 - Machines work their grid's inventory without orders (plan 35).
-- v1 as built: the raw Lithium is named `Lithium ore` in `TYPE_ORES` too, so it never shares a name with the material. An inventory already over capacity may still refine, since refining never grows it; it only refuses a batch whose output would raise it past its capacity.
+- v1 as built: the raw Lithium ingot is named `Lithium ore` in `TYPE_ORES` too, so it never shares a name with the material. An inventory already over capacity may still refine, since refining never grows it; it only refuses a batch whose output would raise it past its capacity.
 
 ## Raw
 
 | Raw | Symbol | Where | Becomes |
 |---|---|---|---|
-| Laterite | 🝅 | every surface | Aluminum |
+| Aluminum ore | 🝅 | every surface | Aluminum ingot |
 | Clay | 🝙 | every surface | Ceramic |
 | Quartz | 🝂 | every surface | Glass |
 | Graphite | 🝗 | every surface | Carbon |
 | Compound | 🜘 | every surface | used raw |
 | Resin | 🝉 | every surface but moons | used raw |
-| Sphalerite | 🝍 | terran, terran moon | Zinc |
-| Malachite | ♀ | terran, arid | Copper |
-| Wolframite | 🝑 | arid, terran moon | Tungsten |
-| Hematite | ♂ | tundra, exotic moon | Iron |
-| Titanite | 🝏 | tundra, exotic | Titanium |
-| Lithium ore | 🜶 | exotic, exotic moon | Lithium |
-| Regolith | 🜃 | loose in space, spilled by Extractors | Aluminum, at a fixed poor yield |
-| Scrap | 🝎 | old worlds' grinding | Aluminum, one for one |
+| Zinc ore | 🝍 | terran, terran moon | Zinc ingot |
+| Copper ore | ♀ | terran, arid | Copper ingot |
+| Tungsten ore | 🝑 | arid, terran moon | Tungsten ingot |
+| Iron ore | ♂ | tundra, exotic moon | Iron ingot |
+| Titanium ore | 🝏 | tundra, exotic | Titanium ingot |
+| Lithium ore | 🜶 | exotic, exotic moon | Lithium ingot |
+| Regolith | 🜃 | loose in space, spilled by Extractors | Aluminum ingot, at a fixed poor yield |
+| Scrap | 🝎 | old worlds' grinding | Aluminum ingot, one for one |
 
 ## Materials
 
 | Material | Symbol | From | First uses (plan 47) |
 |---|---|---|---|
-| Aluminum | 🝅 | Laterite, Regolith, Scrap | Light armor, Cockpit, Cargo, Storage, Thruster, Furnace |
+| Aluminum ingot | 🝅 | Aluminum ore, Regolith, Scrap | Light armor, Cockpit, Cargo, Storage, Thruster, Furnace |
 | Ceramic | 🝙 | Clay | Furnace, Storage, Thruster nozzles, Chemistry Lab |
 | Glass | 🝂 | Quartz | Solar panel, Cockpit, Chemistry Lab, Refinery |
 | Carbon | 🝗 | Graphite | Generator fuel, Steel, Carbide, Plastic |
-| Zinc | 🝍 | Sphalerite | Battery |
-| Copper | ♀ | Malachite | Battery, Generator, Refinery, Alloy |
-| Tungsten | 🝑 | Wolframite | Chemistry Lab, Carbide |
-| Iron | ♂ | Hematite | Steel |
-| Titanium | 🝏 | Titanite | Reactor |
-| Lithium | 🜶 | Lithium ore | Reactor fuel, Large battery |
+| Zinc ingot | 🝍 | Zinc ore | Battery |
+| Copper ingot | ♀ | Copper ore | Battery, Generator, Refinery, Alloy |
+| Tungsten ingot | 🝑 | Tungsten ore | Chemistry Lab, Carbide |
+| Iron ingot | ♂ | Iron ore | Steel |
+| Titanium ingot | 🝏 | Titanium ore | Reactor |
+| Lithium ingot | 🜶 | Lithium ore | Reactor fuel, Large battery |
 
 ## Composites
 
@@ -51,9 +53,9 @@ Made in a Chemistry Lab (Astroneer's), one of each input to one output, 10 s a b
 
 | Composite | Symbol | Inputs | First uses |
 |---|---|---|---|
-| Steel | 🜟 | Iron, Carbon | Heavy armor, Refinery |
-| Alloy | 🝛 | Aluminum, Copper | Large battery |
-| Carbide | 🝒 | Tungsten, Carbon | Drill, Reactor |
+| Steel | 🜟 | Iron ingot, Carbon | Heavy armor, Refinery |
+| Alloy | 🝛 | Aluminum ingot, Copper ingot | Large battery |
+| Carbide | 🝒 | Tungsten ingot, Carbon | Drill, Reactor |
 | Plastic | 🝊 | Compound, Carbon | Large battery |
 
 Astroneer's Steel also takes Argon, and its other composites take gases; with no atmosphere mining in v1 those inputs are dropped. Rubber (Resin and Compound) is reserved for wheels (plan 12's T1) and is not made in v1.
@@ -62,7 +64,7 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 
 | Machine | Symbol | Grid | Takes | Batch | Time | Power | Rung |
 |---|---|---|---|---|---|---|---|
-| Kit (in every Cockpit) | 🝦 | ship | Laterite, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | R0 |
+| Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | R0 |
 | Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 5 s | 1 U/s | R0 |
 | Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 3 s | 4 U/s | R2 |
 | Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 10 s | 2 U/s | R1 |
@@ -84,16 +86,16 @@ In reach means the grid's inventory: a base's pool, or a ship's cargo plus the p
 ## Open
 
 1. Whether the crew can steer a machine (pause it, or set a material it should not touch), for when Carbon is wanted as fuel and the Lab keeps turning it into Steel.
-2. Gases and the Air class: Astroneer's Atmospheric Condenser and its composites (Silicone, Steel with Argon, Titanium Alloy).
+2. Gases and the Air class: Astroneer's Atmospheric Condenser and its composites (Silicone, Steel with Argon, Titanium ingot Alloy).
 3. Quality (plan 35's later layer).
-4. Whether Regolith should refine to more than Aluminum (Space Engineers' Stone gives traces of iron, nickel and silicon).
+4. Whether Regolith should refine to more than Aluminum ingot (Space Engineers' Stone gives traces of iron, nickel and silicon).
 
 ## Proposed
 
 1. A per-machine hold toggle in v1.1: tapping a machine in the editor turns it off, shown dark; nothing finer until play asks for it. Carbon is protected meanwhile by the Lab's reserve of 10 being per composite, so the Lab stops once it has 10 of each.
 2. With plan 10's atmospheres, as a later rung.
 3. As plan 35 says, at R4.
-4. No; Regolith stays the poor universal ore that keeps a crew in Aluminum.
+4. No; Regolith stays the poor universal ore that keeps a crew in Aluminum ingot.
 
 ## Depends on
 
@@ -102,6 +104,6 @@ In reach means the grid's inventory: a base's pool, or a ship's cargo plus the p
 ## Exit test
 
 - `scripts/check-catalog.mjs` matches every table here against `game/sim/catalog.ts`.
-- A sim run: a Furnace with Power and 20 Laterite in its base's pool turns them into 10 Aluminum in 50 s; a Refinery with 21 Laterite makes 14 Aluminum in 21 s; the Kit makes 1 Aluminum from 3 Laterite in 10 s with no Power.
-- A Chemistry Lab with 12 Iron and 12 Carbon and no Steel stops at 10 Steel.
+- A sim run: a Furnace with Power and 20 Aluminum ore in its base's pool turns them into 10 Aluminum ingot in 50 s; a Refinery with 21 Aluminum ore makes 14 Aluminum ingot in 21 s; the Kit makes 1 Aluminum ingot from 3 Aluminum ore in 10 s with no Power.
+- A Chemistry Lab with 12 Iron ingot and 12 Carbon and no Steel stops at 10 Steel.
 - A Furnace's grid losing Power mid-batch finishes the batch after Power returns, with no input lost.

@@ -23,22 +23,22 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 
 | Planet type | Primary ore | Secondary ore | On every surface |
 |---|---|---|---|
-| Terran (rocky) | Sphalerite | Malachite | Compound, Resin, Clay, Quartz, Laterite, Graphite |
-| Arid (desert) | Malachite | Wolframite | the same |
-| Tundra (ice) | Titanite | Hematite | the same |
-| Exotic (volcanic) | Lithium | Titanite | the same |
-| Moon, terran | Wolframite | Sphalerite | the same, no Resin |
-| Moon, exotic | Hematite | Lithium | the same, no Resin |
+| Terran (rocky) | Zinc ore | Copper ore | Compound, Resin, Clay, Quartz, Aluminum ore, Graphite |
+| Arid (desert) | Copper ore | Tungsten ore | the same |
+| Tundra (ice) | Titanium ore | Iron ore | the same |
+| Exotic (volcanic) | Lithium ingot | Titanium ore | the same |
+| Moon, terran | Tungsten ore | Zinc ore | the same, no Resin |
+| Moon, exotic | Iron ore | Lithium ingot | the same, no Resin |
 
 | Ore | Metal (smelter) | Used first for |
 |---|---|---|
-| Laterite | Aluminum | frames and plates |
-| Sphalerite | Zinc | wiring, the constructor's first parts |
-| Malachite | Copper | power blocks, Attractor coils |
-| Wolframite | Tungsten | Extractor and Miner heads |
-| Hematite | Iron | heavy frames, Turrets |
-| Titanite | Titanium | hull plates, thruster tiers |
-| Lithium | (as is) | batteries |
+| Aluminum ore | Aluminum ingot | frames and plates |
+| Zinc ore | Zinc ingot | wiring, the constructor's first parts |
+| Copper ore | Copper ingot | power blocks, Attractor coils |
+| Tungsten ore | Tungsten ingot | Extractor and Miner heads |
+| Iron ore | Iron ingot | heavy frames, Turrets |
+| Titanium ore | Titanium ingot | hull plates, thruster tiers |
+| Lithium ingot | (as is) | batteries |
 | Clay, Quartz | Ceramic, Glass | Refiner lining, Solar |
 | Compound, Resin, Graphite | (as is) | welding stock, fuel later |
 
@@ -64,7 +64,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 5. Yes: the hub is the crew's structure in the star's space, founded for them at world creation, so the one-per-crew rule has no exception.
 6. A ship descends to the point its approach maps to; both ships are drawn, and labels name them; each client's camera follows its own ship.
 7. By hand: one ore per 2 s at the deposit, four per trip, the figure runs 4 cells a second and will go 24 cells from the ship; the Scoop takes one per 2 s over a field without leaving the ship; the Extractor runs on the day clock (plan 31). The driving ship turns at a third of the flight rate and accelerates at twice it.
-8. Three structures, founded from the ship's pool as one-cell frames and grown with the edit tool: a Refinery (ore in, cleaned ore out, the chain's first step as on the page), a Smelter (one ore in, its metal out, by the table above, 10 s a unit), a Constructor (metals and stock in, blocks and parts out, by a short recipe table: a frame of 2 Aluminum, a Solar of 1 Glass and 1 Copper, an Extractor head of 2 Tungsten, a Thruster of 2 Titanium and 1 Lithium). Each costs 4 Aluminum and 2 Compound to found; the hub starts with enough for one of each.
+8. Three structures, founded from the ship's pool as one-cell frames and grown with the edit tool: a Refinery (ore in, cleaned ore out, the chain's first step as on the page), a Smelter (one ore in, its metal out, by the table above, 10 s a unit), a Constructor (metals and stock in, blocks and parts out, by a short recipe table: a frame of 2 Aluminum ingot, a Solar of 1 Glass and 1 Copper ingot, an Extractor head of 2 Tungsten ingot, a Thruster of 2 Titanium ingot and 1 Lithium ingot). Each costs 4 Aluminum ingot and 2 Compound to found; the hub starts with enough for one of each.
 
 ## Depends on
 
@@ -81,7 +81,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 - The same planet lays out the same rock and fields in two worlds with the same seed and differently in two worlds with different seeds.
 - Scooping over a field raises cargo at the hand rate and lowers the field; an Extractor founded on a field spills ore beside itself while the tab is closed, by fast-forward.
 - Driving into rock stops the ship; flying over it does not; both stop at a structure. The mode shows in the telemetry.
-- A tap on a deposit sends the figure out and back with a load; cargo rises by the load; Sphalerite lies on a terran planet and Titanite on a tundra one, by the table, and neither on the other.
+- A tap on a deposit sends the figure out and back with a load; cargo rises by the load; Zinc ore lies on a terran planet and Titanium ore on a tundra one, by the table, and neither on the other.
 - Ore hauled to the hub, smelted into metal, and a frame constructed from it and laid in a structure, through the structures' own panels.
 - Found on the surface makes a structure at the ship's position; Enter near it opens structure view; the Edit tool shows the picker; a frame laid there is welded by the figure running ship to frame to ship and appears in the second tab.
 - A ship flying into rock stops; a ship flying into another ship does not.

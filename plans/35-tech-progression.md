@@ -12,7 +12,7 @@ This plan fixes the shape and what it takes from each game. The numbers live in 
 
 | Game | What it does | What this game takes | What it leaves |
 |---|---|---|---|
-| Astroneer | Natural resources (Laterite, Malachite, Clay and the rest, some on every planet, some by planet) refined one to one in a Smelting Furnace; composites in a Chemistry Lab from two or three inputs; everything printed straight from resources on printers of four sizes; power in units (U) and U/s from solar, wind, generators and batteries | The ore names and their planet table (already in plan 16), the furnace and the lab, composites as the second refined layer, printing blocks straight from materials with no component layer, U and U/s | Gases (no atmosphere mining in v1), research by bytes, printer sizes as tiers |
+| Astroneer | Natural resources (Aluminum ore, Copper ore, Clay and the rest, some on every planet, some by planet) refined one to one in a Smelting Furnace; composites in a Chemistry Lab from two or three inputs; everything printed straight from resources on printers of four sizes; power in units (U) and U/s from solar, wind, generators and batteries | The ore names and their planet table (already in plan 16), the furnace and the lab, composites as the second refined layer, printing blocks straight from materials with no component layer, U and U/s | Gases (no atmosphere mining in v1), research by bytes, printer sizes as tiers |
 | Space Engineers | Ore to ingots in a refinery (the Basic Refinery yields about 30% less than the Refinery; a Survival Kit refines stone and basic ore at the start), ingots to components in an assembler, components welded into blocks; refineries pull ore from every connected container on their own; power drawn from solar and wind first, then batteries, then reactors; Progression unlocks a block when its prerequisite has been hand-welded | Yield tiers by machine, a starter kit that refines poorly, machines that work the grid's inventory with no orders, the power dispatch order, unlock by welding, grinding that returns what the block cost | The component layer (Steel Plate, Motor, Computer and the rest), conveyors, mass in kilograms, per-player unlocks |
 
 The component layer is the one deliberate omission. In Space Engineers it is where most of the inventory screen goes; Astroneer shows the loop works with materials printed straight into blocks. Plan 32 already rules out conveyors for the same reason. Components are listed under Open as the layer to add if blocks need a third differentiator besides material and power.
@@ -23,8 +23,8 @@ The Chemistry Lab is a machine that combines materials. It is not the research L
 
 | Layer | What | Made by | Example |
 |---|---|---|---|
-| Raw | Mined ore, as it comes out of the ground or space | Mining (plan 31) | Laterite, Malachite, Regolith |
-| Material | One raw refined into one thing | The Kit, a Furnace or a Refinery, at that machine's yield | Aluminum, Copper, Glass, Carbon |
+| Raw | Mined ore, as it comes out of the ground or space | Mining (plan 31) | Aluminum ore, Copper ore, Regolith |
+| Material | One raw refined into one thing | The Kit, a Furnace or a Refinery, at that machine's yield | Aluminum ingot, Copper ingot, Glass, Carbon |
 | Composite | Two materials combined | A Chemistry Lab | Steel, Alloy, Carbide, Plastic |
 | Block | A piece welded on a ship or base from materials and composites | Welding (plans 14 and 21) | Light armor, Furnace, Battery, Reactor |
 
@@ -71,6 +71,6 @@ Other games named in the earlier shape stay as references for these layers: Fact
 ## Exit test
 
 - `scripts/check-catalog.mjs` passes: every row of plans 46, 47 and 48's tables matches `game/sim/catalog.ts`.
-- In a fresh world, a player mines Laterite and Clay on the home surface, the Kit refines them, and the first Furnace is welded from what came out, with nothing from the hub's pool.
+- In a fresh world, a player mines Aluminum ore and Clay on the home surface, the Kit refines them, and the first Furnace is welded from what came out, with nothing from the hub's pool.
 - A Battery is greyed in the picker until a Furnace has been welded, then shows its cost.
-- Grinding a welded Furnace returns 3 Aluminum and 2 Ceramic.
+- Grinding a welded Furnace returns 3 Aluminum ingot and 2 Ceramic.

@@ -8,31 +8,31 @@ export type Item = { name: string; symbol: string; stage: Stage; refinesTo: stri
 
 // Plan 46, Raw, in the table's order (the order breaks a machine's ties).
 const RAW: [string, string, string, string | null][] = [
-  ["Laterite", "🝅", "every surface", "Aluminum"],
+  ["Aluminum ore", "🝅", "every surface", "Aluminum ingot"],
   ["Clay", "🝙", "every surface", "Ceramic"],
   ["Quartz", "🝂", "every surface", "Glass"],
   ["Graphite", "🝗", "every surface", "Carbon"],
   ["Compound", "🜘", "every surface", null],
   ["Resin", "🝉", "every surface but moons", null],
-  ["Sphalerite", "🝍", "terran, terran moon", "Zinc"],
-  ["Malachite", "♀", "terran, arid", "Copper"],
-  ["Wolframite", "🝑", "arid, terran moon", "Tungsten"],
-  ["Hematite", "♂", "tundra, exotic moon", "Iron"],
-  ["Titanite", "🝏", "tundra, exotic", "Titanium"],
-  ["Lithium ore", "🜶", "exotic, exotic moon", "Lithium"],
-  ["Regolith", "🜃", "loose in space, spilled by Extractors", "Aluminum"],
-  ["Scrap", "🝎", "old worlds' grinding", "Aluminum"],
+  ["Zinc ore", "🝍", "terran, terran moon", "Zinc ingot"],
+  ["Copper ore", "♀", "terran, arid", "Copper ingot"],
+  ["Tungsten ore", "🝑", "arid, terran moon", "Tungsten ingot"],
+  ["Iron ore", "♂", "tundra, exotic moon", "Iron ingot"],
+  ["Titanium ore", "🝏", "tundra, exotic", "Titanium ingot"],
+  ["Lithium ore", "🜶", "exotic, exotic moon", "Lithium ingot"],
+  ["Regolith", "🜃", "loose in space, spilled by Extractors", "Aluminum ingot"],
+  ["Scrap", "🝎", "old worlds' grinding", "Aluminum ingot"],
 ];
 // Plan 46, Materials.
 const MATERIALS: [string, string][] = [
-  ["Aluminum", "🝅"], ["Ceramic", "🝙"], ["Glass", "🝂"], ["Carbon", "🝗"], ["Zinc", "🝍"],
-  ["Copper", "♀"], ["Tungsten", "🝑"], ["Iron", "♂"], ["Titanium", "🝏"], ["Lithium", "🜶"],
+  ["Aluminum ingot", "🝅"], ["Ceramic", "🝙"], ["Glass", "🝂"], ["Carbon", "🝗"], ["Zinc ingot", "🝍"],
+  ["Copper ingot", "♀"], ["Tungsten ingot", "🝑"], ["Iron ingot", "♂"], ["Titanium ingot", "🝏"], ["Lithium ingot", "🜶"],
 ];
 // Plan 46, Composites: one of each input to one output in a Chemistry Lab.
 export const COMPOSITES: { name: string; symbol: string; inputs: [string, string] }[] = [
-  { name: "Steel", symbol: "🜟", inputs: ["Iron", "Carbon"] },
-  { name: "Alloy", symbol: "🝛", inputs: ["Aluminum", "Copper"] },
-  { name: "Carbide", symbol: "🝒", inputs: ["Tungsten", "Carbon"] },
+  { name: "Steel", symbol: "🜟", inputs: ["Iron ingot", "Carbon"] },
+  { name: "Alloy", symbol: "🝛", inputs: ["Aluminum ingot", "Copper ingot"] },
+  { name: "Carbide", symbol: "🝒", inputs: ["Tungsten ingot", "Carbon"] },
   { name: "Plastic", symbol: "🝊", inputs: ["Compound", "Carbon"] },
 ];
 
@@ -54,7 +54,7 @@ export const LAB_RESERVE = 10;
 // a lab takes two materials or Compound. block: the block the machine is (the Kit is the Cockpit's).
 export type Machine = { id: string; block: BlockId; name: string; symbol: string; grid: "ship" | "ship or base" | "base"; kind: "refiner" | "lab"; takes: string[] | null; batchIn: number; batchOut: number; seconds: number; power: number; rung: string };
 export const MACHINES: Machine[] = [
-  { id: "kit", block: "cockpit", name: "Kit", symbol: "🝦", grid: "ship", kind: "refiner", takes: ["Laterite", "Clay", "Quartz", "Graphite", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, rung: "R0" },
+  { id: "kit", block: "cockpit", name: "Kit", symbol: "🝦", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Graphite", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, rung: "R0" },
   { id: "furnace", block: "furnace", name: "Furnace", symbol: "🝥", grid: "ship or base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 5, power: 1, rung: "R0" },
   { id: "refinery", block: "refinery", name: "Refinery", symbol: "🝣", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 3, power: 4, rung: "R2" },
   { id: "lab", block: "lab", name: "Chemistry Lab", symbol: "🝭", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 10, power: 2, rung: "R1" },
@@ -72,23 +72,23 @@ export type Block = {
   does: string; needs: BlockId | null; rung: string;
 };
 export const BLOCKS: Block[] = [
-  { id: "armor", name: "Light armor", symbol: "", grid: "both", shape: "any", cost: { Aluminum: 1 }, does: "hull", needs: null, rung: "R0" },
-  { id: "pad", name: "Pad", symbol: "", grid: "B", shape: "flat", cost: { Aluminum: 2 }, does: "a ship sets down on it (plan 44)", needs: null, rung: "R0" },
-  { id: "cockpit", name: "Cockpit", symbol: "🝦", grid: "S", shape: "cube", cost: { Aluminum: 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", needs: null, rung: "R0" },
-  { id: "cargo", name: "Cargo", symbol: "🝝", grid: "S", shape: "cube", cost: { Aluminum: 2 }, holds: 10, does: "holds 10", needs: null, rung: "R0" },
-  { id: "storage", name: "Storage", symbol: "🝜", grid: "B", shape: "cube", cost: { Aluminum: 4, Ceramic: 1 }, holds: 50, does: "holds 50", needs: null, rung: "R0" },
-  { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { Aluminum: 2, Ceramic: 1 }, does: "lets the ship fly", needs: null, rung: "R0" },
-  { id: "solar", name: "Solar panel", symbol: "🜚", grid: "both", shape: "flat", cost: { Aluminum: 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", needs: null, rung: "R0" },
-  { id: "furnace", name: "Furnace", symbol: "🝥", grid: "both", shape: "cube", cost: { Aluminum: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, rung: "R0" },
-  { id: "battery", name: "Battery", symbol: "🝓", grid: "both", shape: "cube", cost: { Aluminum: 1, Zinc: 1, Copper: 1 }, store: 50, rate: 5, does: "stores 50 U", needs: "furnace", rung: "R1" },
-  { id: "generator", name: "Generator", symbol: "🜂", grid: "both", shape: "cube", cost: { Aluminum: 2, Copper: 1, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: "furnace", rung: "R1" },
-  { id: "extractor", name: "Extractor", symbol: "🝤", grid: "B, at a planet", shape: "flat", cost: { Aluminum: 4, Ceramic: 2 }, does: "spills the planet's primary ore (plan 31)", needs: "furnace", rung: "R1" },
-  { id: "lab", name: "Chemistry Lab", symbol: "🝭", grid: "B", shape: "cube", cost: { Ceramic: 2, Tungsten: 1, Glass: 2 }, draws: 2, does: "makes composites", needs: "furnace", rung: "R1" },
+  { id: "armor", name: "Light armor", symbol: "", grid: "both", shape: "any", cost: { "Aluminum ingot": 1 }, does: "hull", needs: null, rung: "R0" },
+  { id: "pad", name: "Pad", symbol: "", grid: "B", shape: "flat", cost: { "Aluminum ingot": 2 }, does: "a ship sets down on it (plan 44)", needs: null, rung: "R0" },
+  { id: "cockpit", name: "Cockpit", symbol: "🝦", grid: "S", shape: "cube", cost: { "Aluminum ingot": 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", needs: null, rung: "R0" },
+  { id: "cargo", name: "Cargo", symbol: "🝝", grid: "S", shape: "cube", cost: { "Aluminum ingot": 2 }, holds: 10, does: "holds 10", needs: null, rung: "R0" },
+  { id: "storage", name: "Storage", symbol: "🝜", grid: "B", shape: "cube", cost: { "Aluminum ingot": 4, Ceramic: 1 }, holds: 50, does: "holds 50", needs: null, rung: "R0" },
+  { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, Ceramic: 1 }, does: "lets the ship fly", needs: null, rung: "R0" },
+  { id: "solar", name: "Solar panel", symbol: "🜚", grid: "both", shape: "flat", cost: { "Aluminum ingot": 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", needs: null, rung: "R0" },
+  { id: "furnace", name: "Furnace", symbol: "🝥", grid: "both", shape: "cube", cost: { "Aluminum ingot": 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, rung: "R0" },
+  { id: "battery", name: "Battery", symbol: "🝓", grid: "both", shape: "cube", cost: { "Aluminum ingot": 1, "Zinc ingot": 1, "Copper ingot": 1 }, store: 50, rate: 5, does: "stores 50 U", needs: "furnace", rung: "R1" },
+  { id: "generator", name: "Generator", symbol: "🜂", grid: "both", shape: "cube", cost: { "Aluminum ingot": 2, "Copper ingot": 1, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: "furnace", rung: "R1" },
+  { id: "extractor", name: "Extractor", symbol: "🝤", grid: "B, at a planet", shape: "flat", cost: { "Aluminum ingot": 4, Ceramic: 2 }, does: "spills the planet's primary ore (plan 31)", needs: "furnace", rung: "R1" },
+  { id: "lab", name: "Chemistry Lab", symbol: "🝭", grid: "B", shape: "cube", cost: { Ceramic: 2, "Tungsten ingot": 1, Glass: 2 }, draws: 2, does: "makes composites", needs: "furnace", rung: "R1" },
   { id: "heavy", name: "Heavy armor", symbol: "", grid: "both", shape: "any", cost: { Steel: 1 }, does: "hull, three times the mass", needs: "lab", rung: "R2" },
-  { id: "drill", name: "Drill", symbol: "🝋", grid: "S", shape: "cube", cost: { Aluminum: 1, Carbide: 1 }, draws: 1, does: "hand mining half again as fast per Drill, two at most", needs: "lab", rung: "R2" },
-  { id: "refinery", name: "Refinery", symbol: "🝣", grid: "B", shape: "cube", cost: { Steel: 4, Glass: 2, Copper: 1 }, draws: 4, does: "refines every raw, 3 to 2", needs: "lab", rung: "R2" },
-  { id: "reactor", name: "Reactor", symbol: "🜏", grid: "B", shape: "cube", cost: { Titanium: 4, Carbide: 2, Lithium: 2 }, makes: 20, fuel: { item: "Lithium", seconds: 600 }, does: "burns 1 Lithium per 600 s at full draw", needs: "refinery", rung: "R3" },
-  { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, Lithium: 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
+  { id: "drill", name: "Drill", symbol: "🝋", grid: "S", shape: "cube", cost: { "Aluminum ingot": 1, Carbide: 1 }, draws: 1, does: "hand mining half again as fast per Drill, two at most", needs: "lab", rung: "R2" },
+  { id: "refinery", name: "Refinery", symbol: "🝣", grid: "B", shape: "cube", cost: { Steel: 4, Glass: 2, "Copper ingot": 1 }, draws: 4, does: "refines every raw, 3 to 2", needs: "lab", rung: "R2" },
+  { id: "reactor", name: "Reactor", symbol: "🜏", grid: "B", shape: "cube", cost: { "Titanium ingot": 4, Carbide: 2, "Lithium ingot": 2 }, makes: 20, fuel: { item: "Lithium ingot", seconds: 600 }, does: "burns 1 Lithium ingot per 600 s at full draw", needs: "refinery", rung: "R3" },
+  { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
 ];
 const BLOCK_BY_ID = new Map(BLOCKS.map((b) => [b.id, b]));
 export function blockOf(id: string | undefined): Block { return BLOCK_BY_ID.get((id ?? "armor") as BlockId) ?? BLOCK_BY_ID.get("armor")!; }

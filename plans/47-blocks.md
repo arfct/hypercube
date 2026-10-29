@@ -20,25 +20,25 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 
 | Block | Symbol | Grid | Shape | Cost | Power | Does | Needs | Rung |
 |---|---|---|---|---|---|---|---|---|
-| Light armor | | both | any | 1 Aluminum | | hull | | R0 |
-| Pad | | B | flat | 2 Aluminum | | a ship sets down on it (plan 44) | | R0 |
-| Cockpit | 🝦 | S | cube | 4 Aluminum, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
-| Cargo | 🝝 | S | cube | 2 Aluminum | | holds 10 | | R0 |
-| Storage | 🝜 | B | cube | 4 Aluminum, 1 Ceramic | | holds 50 | | R0 |
-| Thruster | 🝞 | S | slope | 2 Aluminum, 1 Ceramic | | lets the ship fly | | R0 |
-| Solar panel | 🜚 | both | flat | 1 Aluminum, 2 Glass | +1 × light | Power from the star | | R0 |
-| Furnace | 🝥 | both | cube | 3 Aluminum, 2 Ceramic | −1 | refines every raw, 2 to 1 | | R0 |
-| Battery | 🝓 | both | cube | 1 Aluminum, 1 Zinc, 1 Copper | ±5 | stores 50 U | Furnace | R1 |
-| Generator | 🜂 | both | cube | 2 Aluminum, 1 Copper, 1 Ceramic | +4 | burns 1 Carbon per 30 s at full draw | Furnace | R1 |
-| Extractor | 🝤 | B, at a planet | flat | 4 Aluminum, 2 Ceramic | | spills the planet's primary ore (plan 31) | Furnace | R1 |
-| Chemistry Lab | 🝭 | B | cube | 2 Ceramic, 1 Tungsten, 2 Glass | −2 | makes composites | Furnace | R1 |
+| Light armor | | both | any | 1 Aluminum ingot | | hull | | R0 |
+| Pad | | B | flat | 2 Aluminum ingot | | a ship sets down on it (plan 44) | | R0 |
+| Cockpit | 🝦 | S | cube | 4 Aluminum ingot, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
+| Cargo | 🝝 | S | cube | 2 Aluminum ingot | | holds 10 | | R0 |
+| Storage | 🝜 | B | cube | 4 Aluminum ingot, 1 Ceramic | | holds 50 | | R0 |
+| Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | lets the ship fly | | R0 |
+| Solar panel | 🜚 | both | flat | 1 Aluminum ingot, 2 Glass | +1 × light | Power from the star | | R0 |
+| Furnace | 🝥 | both | cube | 3 Aluminum ingot, 2 Ceramic | −1 | refines every raw, 2 to 1 | | R0 |
+| Battery | 🝓 | both | cube | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | ±5 | stores 50 U | Furnace | R1 |
+| Generator | 🜂 | both | cube | 2 Aluminum ingot, 1 Copper ingot, 1 Ceramic | +4 | burns 1 Carbon per 30 s at full draw | Furnace | R1 |
+| Extractor | 🝤 | B, at a planet | flat | 4 Aluminum ingot, 2 Ceramic | | spills the planet's primary ore (plan 31) | Furnace | R1 |
+| Chemistry Lab | 🝭 | B | cube | 2 Ceramic, 1 Tungsten ingot, 2 Glass | −2 | makes composites | Furnace | R1 |
 | Heavy armor | | both | any | 1 Steel | | hull, three times the mass | Chemistry Lab | R2 |
-| Drill | 🝋 | S | cube | 1 Aluminum, 1 Carbide | −1 | hand mining half again as fast per Drill, two at most | Chemistry Lab | R2 |
-| Refinery | 🝣 | B | cube | 4 Steel, 2 Glass, 1 Copper | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
-| Reactor | 🜏 | B | cube | 4 Titanium, 2 Carbide, 2 Lithium | +20 | burns 1 Lithium per 600 s at full draw | Refinery | R3 |
-| Large battery | 🝓 | B | cube | 2 Alloy, 1 Plastic, 2 Lithium | ±25 | stores 500 U | Refinery | R3 |
+| Drill | 🝋 | S | cube | 1 Aluminum ingot, 1 Carbide | −1 | hand mining half again as fast per Drill, two at most | Chemistry Lab | R2 |
+| Refinery | 🝣 | B | cube | 4 Steel, 2 Glass, 1 Copper ingot | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
+| Reactor | 🜏 | B | cube | 4 Titanium ingot, 2 Carbide, 2 Lithium ingot | +20 | burns 1 Lithium ingot per 600 s at full draw | Refinery | R3 |
+| Large battery | 🝓 | B | cube | 2 Alloy, 1 Plastic, 2 Lithium ingot | ±25 | stores 500 U | Refinery | R3 |
 
-The Chemistry Lab's cost is Astroneer's own recipe for it (Ceramic, Tungsten, Glass), doubled where the block grid needs more. Every R0 block is made from the four universal ores, so a crew can climb to its first Furnace on any home planet with the Kit alone.
+The Chemistry Lab's cost is Astroneer's own recipe for it (Ceramic, Tungsten ingot, Glass), doubled where the block grid needs more. Every R0 block is made from the four universal ores, so a crew can climb to its first Furnace on any home planet with the Kit alone.
 
 ## Capacity
 
@@ -57,7 +57,7 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 
 ## Moving old worlds
 
-`upgradeState` gives every piece a block: armor for every existing piece, except on ships, where the first cyan cube becomes the Cockpit (one is added at the grid's centre if none exists) and peach slopes become Thrusters (one is added if none exists). Hub and base pools become `{ Regolith: n }`; a cargo's `Ore` becomes Regolith and its named ores keep their names; `Scrap` stays Scrap. Old Extractors stay and keep working. Nothing is taken away, including inventories over the new capacity. A cargo's `Lithium` (mined before the raw was renamed) becomes Lithium ore. Old pads and extractors keep their cells as flat blocks. `unlocked` starts with the blocks players have already welded (pieces off the hub with a builder), so nothing old is locked; the hub's own blocks do not count. The state version is 5.
+`upgradeState` gives every piece a block: armor for every existing piece, except on ships, where the first cyan cube becomes the Cockpit (one is added at the grid's centre if none exists) and peach slopes become Thrusters (one is added if none exists). Hub and base pools become `{ Regolith: n }`; a cargo's `Ore` becomes Regolith and its named ores keep their names; `Scrap` stays Scrap. Old Extractors stay and keep working. Nothing is taken away, including inventories over the new capacity. A cargo's `Lithium ingot` (mined before the raw was renamed) becomes Lithium ore. Old pads and extractors keep their cells as flat blocks. `unlocked` starts with the blocks players have already welded (pieces off the hub with a builder), so nothing old is locked; the hub's own blocks do not count. The state version is 5.
 
 ## Open
 
@@ -83,6 +83,6 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 ## Exit test
 
 - `scripts/check-catalog.mjs` matches this catalog against `game/sim/catalog.ts`.
-- On a base: a Storage raises capacity by 50; a Furnace with a Solar panel and a Battery refines Laterite from the pool; grinding the Furnace returns its cost.
+- On a base: a Storage raises capacity by 50; a Furnace with a Solar panel and a Battery refines Aluminum ore from the pool; grinding the Furnace returns its cost.
 - On a ship: a Cockpit and a Cargo hold 20; a ship whose Thrusters are all ground is refused Go with `NO THRUSTER`.
 - An old world loads with its ships flying, their cargo intact, the hub's pool as Regolith, and its Extractors spilling.

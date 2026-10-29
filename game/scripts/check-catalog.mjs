@@ -93,7 +93,7 @@ for (const r of prodRows) {
   same(`48 ${r.Block}: solar`, /× light/.test(r.Makes), !!b.solar);
   same(`48 ${r.Block}: stores`, r.Stores ? num(r.Stores) : undefined, b.store);
   same(`48 ${r.Block}: rate`, r["Charge and discharge"] ? num(r["Charge and discharge"]) : undefined, b.rate);
-  const fuel = r.Fuel.match(/^1 (\w+) per (\d+) s at full draw$/);
+  const fuel = r.Fuel.match(/^1 (.+?) per (\d+) s at full draw$/);
   same(`48 ${r.Block}: fuel`, fuel ? { item: fuel[1], seconds: Number(fuel[2]) } : undefined, b.fuel);
 }
 const consRows = table(P48, "Block", "Draws while working");
