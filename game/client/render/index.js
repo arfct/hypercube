@@ -99,6 +99,32 @@ export function createView(canvas, labelLayer) {
     };
   }
 
+  // An orbit that fades out over one turn (decision 15): full opacity at the body, falling to nothing
+  // a whole turn behind it, so the ring reads as the path the body has come along. Built once round
+  // the origin; aim(angle, dir) turns it so the bright end sits at the body's angle with the fade
+  // trailing against its direction of travel (dir +1 for anticlockwise).
+  function trail(color, opacity = 0.3, segments = 128) {
+    const pos = new Float32Array((segments + 1) * 3), rgba = new Float32Array((segments + 1) * 4), c = new THREE.Color(color);
+    for (let i = 0; i <= segments; i++) { const u = i / segments; rgba.set([c.r, c.g, c.b, opacity * (1 - u)], i * 4); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(rgba, 4));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+    scene.add(line);
+    let dir = 1, r = 0;
+    const build = () => {
+      const a = geo.attributes.position.array;
+      for (let i = 0; i <= segments; i++) { const t = -dir * (i / segments) * 2 * Math.PI; a[i * 3] = r * Math.cos(t); a[i * 3 + 1] = r * Math.sin(t); a[i * 3 + 2] = 0; }
+      geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere();
+    };
+    return {
+      line,
+      place(cx, cy, z, radius) { r = radius; line.position.set(cx, cy, z); build(); },
+      aim(angle, d = 1) { const nd = d >= 0 ? 1 : -1; if (nd !== dir) { dir = nd; build(); } line.rotation.z = angle; },
+      show(on) { line.visible = on; },
+      remove() { scene.remove(line); geo.dispose(); line.material.dispose(); },
+    };
+  }
+
   // A loop of up to `max` points anywhere in space: the lit outline of a face under the pointer.
   function loop(color, max = 8) {
     const geo = lineGeometry(new Float32Array(max * 3));
@@ -277,7 +303,7 @@ export function createView(canvas, labelLayer) {
 
   resize();
   return {
-    renderer, scene, rig, station, body, circle, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
+    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
     get width() { return width; }, get height() { return height; },
     // World units per CSS pixel at the frame centre's depth; under a perspective lens a point nearer
     // the camera gets fewer, so anything sized in pixels at a point uses worldPerPixelAt there.
