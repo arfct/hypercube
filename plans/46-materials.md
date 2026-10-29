@@ -9,6 +9,7 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 - The ores are Astroneer's, by planet type as plan 16 lays them out (`TYPE_ORES` and `UNIVERSAL_ORES` in `game/sim/surface.ts`). Regolith is the loose ore in space and Scrap the leftovers of grinding from before blocks had costs.
 - Refining yields are integer batches, so the inventories stay whole numbers.
 - Machines work their grid's inventory without orders (plan 35).
+- v1 as built: the raw Lithium is named `Lithium ore` in `TYPE_ORES` too, so it never shares a name with the material. An inventory already over capacity may still refine, since refining never grows it; it only refuses a batch whose output would raise it past its capacity.
 
 ## Raw
 

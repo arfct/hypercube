@@ -14,6 +14,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 - Fuel burns in proportion to the share of a fuelled producer's output that is drawn, so an idle Generator burns nothing.
 - Short Power darkens consumers newest weld first; a dark consumer pauses its batch and resumes when Power returns (plan 46).
 - Thrusters, the Kit, Pads, Storage, Cargo and armor draw nothing.
+- v1 as built: a docked ship's Cockpit battery joins its base's grid like any store; a base grid's burners take fuel from the base's pool first, then the docked ships' cargo. `POWER` is the demand served over the demand asked, so a grid with something dark reads less on the left. Away time steps the grids every 5 s, longer for long absences so there are never more than 2000 steps (`FAST_FORWARD_ECONOMY_DT`, `FAST_FORWARD_ECONOMY_STEPS`); the log line reads `🝥 FURNACE ON <GRID> WENT DARK AFTER 4M 0S`, once per machine per wake. A Drill's bonus counts the Drills lit on the tick before.
 
 ## Producers and stores
 

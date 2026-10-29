@@ -1100,7 +1100,7 @@ let shots = [], shotQueueEnd = 0; const shotLines = [];
 function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
-  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : null);
+  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR AT THE HUB" : null);
   if (locked) return { reason: locked, locked: true };
   return { reason: costShortfall(reachOf(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
 }
@@ -1412,7 +1412,9 @@ function drawTelemetry(me) {
   else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
   if (near) s.push(`${pad("NEAR")}: ${near.name}`);
   if (selection) s.push(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
-  s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("SHIP")}: ${me.name}`, `${pad("CAP")}: ${cargoOf(me)}/${shipCap(me)}`, ...itemLines(me.items));
+  // Docked, the flight lines say nothing, so the cargo's lines take their room.
+  if (!me.landed && !me.pad) s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`);
+  s.push(`${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("SHIP")}: ${me.name}`, `${pad("CAP")}: ${cargoOf(me)}/${shipCap(me)}`, ...itemLines(me.items));
   ui.ship.innerHTML = consoleHtml(s);
   setDampingRow(damping(me));
   setStrip(me);
@@ -2156,7 +2158,7 @@ window.__dbg = (what, arg) => {
   if (what === "figureAt") { const me = myShip(); if (!me || !me.figure) return null; const f = surfaceFrame(planet(me.surface)); return view.project(f.ox + cell(me.figure.x) * f.k, f.oy + cell(me.figure.y) * f.k, 0); }
   if (!state) return null;
   if (what === "me") { const me = myShip(); if (!me) return null; const w = shipWorld(me); return view.project(w.x, w.y, 0.2); }
-  if (what === "ship") { const me = myShip(); return me ? { sector: me.sectorIndex, warp: me.warp, x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, holding: me.holding, surface: me.surface, pad: me.pad, mode: me.mode, items: me.items, figure: me.figure, order: me.order && me.order.kind, exe: me.order && me.order.exe, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
+  if (what === "ship") { const me = myShip(); return me ? { sector: me.sectorIndex, warp: me.warp, x: me.x, y: me.y, vx: me.vx, vy: me.vy, v: Math.hypot(me.vx, me.vy), heading: me.heading, thrust: me.thrust, damping: me.damping, landed: me.landed, holding: me.holding, surface: me.surface, pad: me.pad, mode: me.mode, items: me.items, cargo: cargoOf(me), hold: me.items, figure: me.figure, order: me.order && me.order.kind, exe: me.order && me.order.exe, pilot: !!me.pilot, age: Math.round(performance.now() - receivedAt) } : null; }
   if (what === "ships") return state.ships.map((s) => `${s.name}:${s.landed || s.holding || s.surface || "flying"}:${s.order ? s.order.kind : "-"}:${s.pilot ? "pilot" : ""}`).join(",");
   if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, items: s.items, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
   if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[p.id]?.fields } : null; }

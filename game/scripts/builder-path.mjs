@@ -90,7 +90,7 @@ check(`two top wedges reach 60 (el ${(await run("window.__cam()")).el})`, Math.r
 
 // The drawer: the full set, a choice puts the piece at the head of the recent five, kept in localStorage.
 await run(`document.getElementById('btnDrawer').click()`); await sleep(400);
-check(`the drawer lists the layers, colours, kinds and objects once each (${await run("document.querySelectorAll('#drawer .pk').length")})`, (await run("document.querySelectorAll('#drawer .pk').length")) === 12);
+check(`the drawer lists the layers, colours, kinds and every block (${await run("document.querySelectorAll('#drawer .pk, #drawer .blk').length")})`, (await run("document.querySelectorAll('#drawer .pk').length")) === 11 && (await run("document.querySelectorAll('#drawer .blk').length")) === 17);
 // The profile and the orientation are controls under the row: [ ] step the profile, R turns the low side; the ghost follows.
 const kb = async (code, key) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); };
 await run(`window.__pick({ kind: "slope", profile: "straight", dir: "E" })`);
@@ -99,12 +99,12 @@ const pc = await run(`window.__picker("none")`);
 check(`] and R twice read convex, low side W (${pc.profile} ${pc.dir}) with the convex button lit`, pc.profile === "convex" && pc.dir === "W" && pc.controls.find((c) => c.id === "Profile convex")?.on);
 await shot("5b-controls");
 await shot("5-drawer");
-await run(`[...document.querySelectorAll('#drawer .pk')].find((b) => b.title === 'Landing pad').click()`); await sleep(300);
+await run(`document.querySelector('#drawer .blk[data-block=pad]').click()`); await sleep(300);
 const recent = JSON.parse(await run("localStorage.getItem('exo.recent')"));
-check(`choosing the landing pad closes the drawer and heads the recent five (${recent.map((u) => u.kind).join(", ")})`, (await run("document.getElementById('drawer').hidden")) === true && recent[0].kind === "pad");
+check(`choosing the landing pad closes the drawer and heads the recent five (${recent.map((u) => u.kind).join(", ")})`, (await run("document.getElementById('drawer').hidden")) === true && recent[0].block === "pad" && recent[0].kind === "flat");
 await run(`window.__pick({ layer: 1 })`);
 at = await cellAt(5, 5, 1); await click(at[0], at[1]); await sleep(150);
-const padPiece = (await st()).pieces.find((q) => q.kind === "pad");
+const padPiece = (await st()).pieces.find((q) => q.kind === "flat");
 check(`a pad laid from layer 2 lands on the foundation (z ${padPiece?.z})`, padPiece && padPiece.z === 0);
 console.log("console:", logs.slice(0, 8));
 console.log(fails ? `${fails} FAILED` : "all ok");
