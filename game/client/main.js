@@ -52,9 +52,9 @@ const $ = (id) => document.getElementById(id);
 disablePageZoom();
 const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
-  scoop: $("btnScoop"), ret: $("btnReturn"), strip: $("strip"),
-  pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
-  shipLevel: $("btnShip"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
+  scoop: $("btnScoop"), strip: $("strip"),
+  pilot: $("btnPilot"), damping: $("btnDamping"), log: $("btnLog"),
+  edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
   gate: $("gate"), away: $("away"),
@@ -707,7 +707,7 @@ function tiltStep(dir) {
 // T toggles the three-quarter view and the 60 degree tilt, as before.
 function toggleTilt() { if (following()) return; setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
-function setBelowRow() { ui.below.hidden = !buildingMode(); ui.below.classList.toggle("on", elev === BELOW_ELEVATION); }
+function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
 // and the release snaps to the nearest quarter turn and the nearest stop (plan 20).
 const camctl = createCameraControl(ui.cam, {
@@ -1417,7 +1417,6 @@ let barState = new Map(), barKey = "";
 function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn }; }
 function setStrip(me) {
   setZoomButtons();
-  ui.shipLevel.hidden = !me || focus.kind === "ship";
   const acts = state ? barActions(state, me, barView()) : [];
   barState = new Map(acts.map((a) => [a.id, a]));
   const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on]));
@@ -1825,13 +1824,9 @@ for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id
 const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
 const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
 ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
-ui.ret.addEventListener("click", () => net.send({ type: "order", kind: "return" }));
 ui.damping.addEventListener("click", toggleDamping);
-ui.builder.addEventListener("click", () => { location.href = "/build.html"; });
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
-ui.below.addEventListener("click", () => setBelow(elev !== BELOW_ELEVATION));
 ui.enter.addEventListener("click", enter);
-ui.shipLevel.addEventListener("click", goToShipLevel);
 ui.zoomIn.addEventListener("click", () => zoomIn(view.width / 2, view.height / 2));
 ui.zoomOut.addEventListener("click", () => zoomOut());
 function toggleMode() { runAction("mode"); }
