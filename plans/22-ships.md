@@ -30,6 +30,8 @@
 
 ## Depends on
 
+- Plan 47 for the block catalog (costs, capacity, Power, unlocks); plans 46 and 48 for materials and Power.
+
 - Plan 21 for the grid and the editor.
 - Plan 13 for flight and orders.
 - Plan 40 for damage.

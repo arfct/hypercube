@@ -29,7 +29,7 @@ This plan does not cover how resources move (plan 32) or what they build (plan 2
 
 ## Settled
 
-- Power: produced and consumed on a grid each tick, never stored (page section 05; plan 32).
+- Power: produced and consumed on a grid each tick (page section 05; plan 32), and stored in batteries since plan 48, which revises the page's "never stored".
 - Tier 1 is built from mined resources alone, by a ship, anywhere (section 05).
 - Complexity good, complication bad (section 05).
 
@@ -49,7 +49,7 @@ This plan does not cover how resources move (plan 32) or what they build (plan 2
 
 ## Depends on
 
-- Plan 37 for the four elements as the classes' marks and the names rule.
+- Plans 35 and 46 for the four layers of material (raw, material, composite, block), which sit inside the mined and fabricated classes; plan 37 for the symbols.
 
 - Plans 31, 33, 34 and 35 for each class.
 - Plan 32 for pooling and capacity.
