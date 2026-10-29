@@ -1329,9 +1329,10 @@ function setDampingRow(on) {
   if (settingsOpen) refreshSettings();
 }
 
-// Progress toward the next ore while mining, from the sim's accumulator (0 to 1): MINING [###  ].
+// Progress toward the next ore while mining, from the sim's accumulator (0 to 1): MINING [###  ]. The
+// sim resets it on reaching 1, so a cell lights as its fifth begins (ceil) and the bar is full for the last fifth.
 const MINING_BAR_CELLS = 5;
-function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.floor((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
+function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
 function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : "HUB"; }
