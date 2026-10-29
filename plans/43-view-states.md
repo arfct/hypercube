@@ -12,6 +12,16 @@ It does not change the levels, their projections or the controls (plans 20, 38, 
 | ENTER <planet> on the planet's surface | The large button is right, the name is misleading: a founded base is named `<ship> <planet>` (`found()` in the sim), so near your own base on Libra the button reads ENTER GEIST LIBRA/ETA P/800 3. The label and the Enter key are also computed by two functions (`setEnterButton` and `enter`) that order their cases differently, so they can disagree. |
 | An object's scale stuck | Not yet reproduced. Sizes are set per frame from the shown pose with depth-aware floors, but several objects are drawn only in some branches (`continue` past invisible ships, extractor and flag only when built, the ship grid only at the ship level) and keep the last transform they were given; a cache keyed without the level (`markKey`, `shipGrid.key`, `piecesKey`) can also hold a model built for another scale. Which object, from which level to which, is the first thing to capture. |
 
+Reproduced since, and fixed ahead of the walk (PR "View fixes: the LEAVE walk, body sizes in the cockpit, one planet rule"):
+
+| Report | Cause | Fix |
+|---|---|---|
+| At the hub, LEAVE from the ship level shows the hub, LEAVE again shows the ship, drawn giant | `setFocus` wrote a new `from` on every move into structure or ship view, including a step back, so LEAVE from structure view returned into the ship level it had come from | A step back restores the stored level with its own `from` |
+| Toggling the cockpit and the planet level changes the planet's size, sometimes huge in the cockpit, worse after the wheel | The size caps that keep bodies apart at the map levels were computed in pixels from the camera's depth at the system's far edge, which in the cockpit is near or behind the camera, so the caps swung with the cockpit's distance and zoom | Caps in world cells from the orbit gaps and the elevation, independent of the camera; the cockpit zoom resets on entry |
+| Unclear which planet the planet level (or leaving the cockpit with Z) goes to | Three rules: `planetFor` for the View menu, `selectedPlanet` for the label, and the focus from before the cockpit for leaving it | One rule, `selectedPlanet`, for all of them, ignoring a stale focus while following the ship: the labelled planet is the one you go to |
+
+`scripts/viewfix-path.mjs` replays the three.
+
 The common cause: the view is the product of many flags, the legal combinations are nowhere written down, and changes that come from the server do not pass through the code that keeps the flags consistent.
 
 ## The model
