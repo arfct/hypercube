@@ -478,8 +478,11 @@ function editable(state, ship, id) {
 }
 // What a weld draws on, in order: the ship's cargo, then the structure's pool (plan 32).
 export function reachOf(ship, s) { return s ? [ship.items, s.items] : [ship.items]; }
-export function shortfall(ship, s, block) { return costShortfall(reachOf(ship, s), blockOf(block).cost); }
-export function spend(ship, s, block) { return spendCost(reachOf(ship, s), blockOf(block).cost); }
+// What building draws on, in order: the base's pool, then the ship's cargo (the base is preferred, so
+// a ship keeps its cargo for the trip). Machines keep reachOf's order (plan 46).
+export function buildReach(ship, s) { return s ? [s.items, ship.items] : [ship.items]; }
+export function shortfall(ship, s, block) { return costShortfall(buildReach(ship, s), blockOf(block).cost); }
+export function spend(ship, s, block) { return spendCost(buildReach(ship, s), blockOf(block).cost); }
 // A block is locked until the block it needs has been welded once in the world (plan 47).
 export function lockReason(state, block) {
     const needs = blockOf(block).needs;
@@ -490,7 +493,7 @@ function noteWeld(state, piece) {
     if (!state.unlocked.includes(piece.block)) {
         state.unlocked.push(piece.block);
         if (BLOCKS.some((b) => b.needs === piece.block))
-            log(state, `${blockOf(piece.block).symbol} ${blockOf(piece.block).name} welded: new blocks unlocked`);
+            log(state, `${blockOf(piece.block).name} welded: new blocks unlocked`);
     }
 }
 // The shape a block takes: its own, or the picked one for armor.
