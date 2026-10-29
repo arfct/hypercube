@@ -1265,8 +1265,8 @@ function drawTelemetry(me) {
   if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null, null); return; }
   const s = [];
   if (me.warp) { const g = galaxy(); s.push("---- IN THE LANE ----", `${pad("TO")}: ${g.sectors[me.warp.to].name}`, `${pad("LEFT")}: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`, ""); }
-  else if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
-  if (me.pilot) s.push("---- PILOT ----", "");
+  else if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
+  if (me.pilot) { s.push("---- PILOT ----"); if (me.pilot.scoop && me.surface) s.push(`${pad("EXE")}: MINING ${miningBar(me)}`); s.push(""); }
   const nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   if (me.landed === "hub") s.push(`${pad("DOCK")}: HUB`);
   if (me.pad) s.push(`${pad("PAD")}: ${structure(me.pad.structure)?.name ?? me.pad.structure}`);
@@ -1329,6 +1329,9 @@ function setDampingRow(on) {
   if (settingsOpen) refreshSettings();
 }
 
+// Progress toward the next ore while mining, from the sim's accumulator (0 to 1): MINING [###  ].
+const MINING_BAR_CELLS = 5;
+function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.floor((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
 function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : "HUB"; }
