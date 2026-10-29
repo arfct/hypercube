@@ -1,0 +1,164 @@
+// The exit tests of plans 46, 47 and 48 that the sim can run headless: refining yields and times,
+// the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
+// and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
+import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
+
+let failures = 0;
+const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
+const run = (state, seconds) => { for (let n = Math.round(seconds / DT); n > 0; n--) step(state, DT); };
+let seq = 0;
+const piece = (block, x, kind = "cube", extra = {}) => ({ id: `t${seq++}`, x, y: 0, z: 0, kind, dir: kind === "slope" ? "W" : "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
+// A base at the hub's distance from the star (light 1), holding what it is given.
+function world(blocks, items = {}) {
+  const state = createWorld("blocks", Date.now()), hub = state.sectors[state.galaxy.home].hub;
+  const base = { id: "tb", name: "TEST BASE", planet: null, plane: "space", x: hub.x, y: hub.y, by: "TEST", pieces: blocks.map((b, i) => (typeof b === "string" ? piece(b, i, b === "solar" ? "flat" : "cube") : b)), items: { ...items }, foundedAt: 0, lastPad: {} };
+  state.structures.push(base);
+  return { state, base };
+}
+const machine = (base, block) => base.pieces.find((q) => q.block === block);
+
+// Plan 46: yields and times.
+{
+  const { state, base } = world(["solar", "furnace"], { Laterite: 20 });
+  run(state, 49.9);
+  const early = base.items.Aluminum ?? 0;
+  run(state, 0.15);
+  check("a Furnace with Power turns 20 Laterite into 10 Aluminum in 50 s", base.items.Aluminum === 10 && !base.items.Laterite && early === 9, `${early} at 49.9 s`);
+}
+{
+  const { state, base } = world(["solar", "solar", "solar", "solar", "storage", "refinery"], { Laterite: 21 });
+  run(state, 20.9);
+  const early = base.items.Aluminum ?? 0;
+  run(state, 0.15);
+  check("a Refinery makes 14 Aluminum from 21 Laterite in 21 s", base.items.Aluminum === 14 && !base.items.Laterite && early === 12, `${early} at 20.9 s`);
+}
+{
+  const { state } = world([]);
+  const ship = spawnShip(state, "KIT");
+  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { Laterite: 3 };
+  run(state, 9.9);
+  const early = ship.items.Aluminum ?? 0;
+  run(state, 0.15);
+  check("the Kit makes 1 Aluminum from 3 Laterite in 10 s with no Power", ship.items.Aluminum === 1 && !ship.items.Laterite && early === 0 && !ship.pieces.some((q) => q.block === "solar"));
+}
+{
+  const { state } = world([]);
+  const ship = spawnShip(state, "REGO");
+  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { Regolith: 8, Scrap: 1 };
+  run(state, 30.1);
+  check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Kit", ship.items.Aluminum === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
+}
+{
+  const { state, base } = world(["solar", "solar", "storage", "lab"], { Iron: 12, Carbon: 12 });
+  run(state, 200);
+  check("a Chemistry Lab with 12 Iron and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items.Iron === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
+}
+{
+  const { state, base } = world(["solar", "furnace"], { Laterite: 4 });
+  const solar = machine(base, "solar"), furnace = machine(base, "furnace");
+  run(state, 2);
+  const left = furnace.batch.left;
+  solar.welded = false; run(state, 3);
+  check("losing Power mid-batch pauses the batch, nothing lost", furnace.dark && Math.abs(furnace.batch.left - left) < 1e-9 && base.items.Laterite === 2 && !base.items.Aluminum);
+  solar.welded = true; run(state, 3.05);
+  check("the batch finishes after Power returns", !furnace.dark && base.items.Aluminum === 1, JSON.stringify(base.items));
+}
+
+// Plan 48: dispatch, darkness, batteries, fuel.
+{
+  const { state, base } = world(["solar", "storage", "furnace", "lab"], { Laterite: 40, Iron: 5, Carbon: 5 });
+  run(state, 12);
+  const furnace = machine(base, "furnace"), lab = machine(base, "lab");
+  check("Solar 1 runs the Furnace; the Lab, welded last, is dark", !furnace.dark && lab.dark && base.items.Aluminum === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);
+  base.pieces.push(piece("battery", 9, "cube", { charge: 50 }));
+  run(state, 24.5);
+  check("with a Battery at 50 U both run for 25 s", !furnace.dark && !lab.dark, `stored ${base.power.stored.toFixed(1)}`);
+  run(state, 1);
+  check("then the Lab goes dark", lab.dark && !furnace.dark && base.power.stored < 0.5);
+}
+{
+  const fuel = { Carbon: 10 }, gen = piece("generator", 0), drills = [piece("drill", 1), piece("drill", 2)];
+  const grid = { light: 0, members: [{ pieces: [gen, ...drills], reach: [], outs: [], mining: true, name: "G" }], fuel: [fuel] };
+  let minute = null, lastLit = 0;
+  for (let t = 1; t <= 620; t++) { tickGrid(grid, 1); if (t === 61) minute = fuel.Carbon ?? 0; if (!drills[0].dark) lastLit = t; }
+  check("a Generator supplying 2 U/s burns one Carbon a minute and runs dry in 10 minutes", minute === 8 && lastLit === 600 && !fuel.Carbon, `carbon ${minute} at 61 s, last lit at ${lastLit} s`);
+}
+{
+  const { state, base } = world(["solar"]);
+  base.pieces.push(piece("pad", 5, "flat"));
+  const ship = spawnShip(state, "DOCKED");
+  ship.landed = null; ship.pad = { structure: base.id, piece: base.pieces.at(-1).id };
+  ship.pieces.push({ ...piece("furnace", 5), y: 5, z: 2 });
+  ship.items = { Laterite: 2 };
+  run(state, 5.1);
+  check("a ship docked at a base with a Solar panel runs its own Furnace on the base's Power", ship.items.Aluminum === 1 && !ship.items.Laterite, JSON.stringify(ship.items));
+}
+
+// Plan 47: costs, unlocks, grinding, capacity, the Cockpit and Thruster rules.
+{
+  const state = createWorld("blocks", Date.now()), ship = spawnShip(state, "BUILDER");
+  const cube = (id, x, block) => ({ id, x, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
+  check("a ship holds 20: a Cockpit and a Cargo", shipCap(ship) === 20);
+  check("the hub holds 500", structureCapacity(state.structures[0]) === 500);
+  check("a Battery is locked until a Furnace is welded", placePiece(state, ship, "hub", cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
+  check("a Furnace frame is placed for free", placePiece(state, ship, "hub", cube("f1", 0, "furnace")) === null);
+  ship.items = { Aluminum: 3 };
+  check("the weld names the first missing material", weldPiece(state, ship, "hub", "f1") === "NEED 2 CERAMIC, HAVE 0");
+  ship.items = { Aluminum: 3, Ceramic: 2 };
+  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, "hub", "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
+  check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, "hub", cube("b1", 1, "battery")) === null);
+  check("grinding the Furnace returns 3 Aluminum and 2 Ceramic", removePiece(state, ship, "hub", "f1") === null && ship.items.Aluminum === 3 && ship.items.Ceramic === 2);
+  check("a Cockpit is refused on a base", placePiece(state, ship, "hub", cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
+  check("a Storage is refused on a ship", placePiece(state, ship, ship.id, { ...cube("s1", 0, "storage"), y: 0, z: 2 }) === "NOT ON A SHIP");
+  check("a Thruster must be a slope", placePiece(state, ship, ship.id, { ...cube("t1", 0, "thruster"), z: 2 }) === "BAD PIECE");
+  const cockpit = ship.pieces.find((q) => q.block === "cockpit");
+  check("the ship's last Cockpit cannot be ground", removePiece(state, ship, ship.id, cockpit.id) === "THE COCKPIT STAYS" && ship.pieces.includes(cockpit));
+  for (const q of ship.pieces.filter((q) => q.block === "thruster")) removePiece(state, ship, ship.id, q.id);
+  const p = state.sectors[state.galaxy.home].planets[0];
+  check("a ship whose Thrusters are all ground is refused Go with NO THRUSTER", act(state, ship, { type: "order", kind: "go", target: p.id }) === "NO THRUSTER");
+  check("and the stick", act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }) === "NO THRUSTER");
+  ship.items = {};
+  const base = { id: "tb2", name: "STORE", planet: null, plane: "space", x: 0, y: 0, by: "", pieces: [piece("storage", 0)], items: {}, foundedAt: 0, lastPad: {} };
+  check("a Storage raises a base's capacity by 50", structureCapacity(base) === 70);
+}
+
+// Plan 47, Moving old worlds: a v4 state loads with its ships flying and inventories intact.
+{
+  const state = createWorld("old", Date.now()), ship = spawnShip(state, "OLDTIMER"), p = state.sectors[state.galaxy.home].planets[1];
+  act(state, ship, { type: "order", kind: "go", target: p.id });
+  run(state, 5);
+  const v4 = structuredClone(state);
+  v4.v = 4; delete v4.unlocked;
+  const hub = v4.structures[0];
+  hub.pool = 30; delete hub.items;
+  for (const q of hub.pieces) { if (q.block === "pad") q.kind = "pad"; delete q.block; }
+  const old = v4.ships[0];
+  old.cargo = 6; old.hold = { Ore: 3, Lithium: 2, Scrap: 1 }; delete old.items;
+  for (const q of old.pieces) delete q.block;
+  old.pieces = old.pieces.filter((q) => q.color !== PIECE_COLORS[1]);
+  v4.structures.push({ id: "t99", name: "OLD ORBIT", planet: p.id, plane: "space", x: 0, y: 0, by: "OLDTIMER", pool: 4, foundedAt: 0, lastPad: {}, pieces: [{ id: "x1", x: 1, y: 1, z: 0, kind: "extractor", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by: "OLDTIMER", acc: 0.9 }] });
+  v4.ore.push({ id: "o1", planet: p.id, angle: 0, r0: p.radius * 1.5, born: v4.t });
+  upgradeState(v4);
+  const s = v4.ships[0], before = { x: s.x, y: s.y };
+  check("the state is v5 with nothing unlocked by the hub", v4.v === 5 && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
+  check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && totalOf(s.items) === 6);
+  check("the hub's pool is Regolith; a base's too", v4.structures[0].items.Regolith === 30 && v4.structures.at(-1).items.Regolith === 4);
+  check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);
+  check("pads and extractors keep working as blocks", v4.structures[0].pieces.filter((q) => q.block === "pad" && q.kind === "flat").length === 2 && v4.structures.at(-1).pieces[0].block === "extractor");
+  run(v4, 5);
+  check("the ship keeps flying its order", s.order && Math.hypot(s.x - before.x, s.y - before.y) > 100, s.order?.exe);
+  check("the old loose chunk is Regolith", v4.ore.find((o) => o.id === "o1")?.kind === "Regolith");
+  run(v4, 30);
+  check("the old Extractor spills the planet's primary ore", v4.ore.some((o) => o.id !== "o1" && o.planet === p.id && o.kind && o.kind !== "Regolith"));
+}
+
+// Away time: machines and fuel over an hour, and the log names the machine that went dark.
+{
+  const { state, base } = world(["generator", "storage", "storage", "furnace"], { Carbon: 2, Laterite: 100 });
+  const lines = fastForward(state, 3600);
+  const dark = lines.find((l) => l.includes("WENT DARK"));
+  check("an hour away burns the Carbon and names the Furnace that went dark", !base.items.Carbon && base.items.Aluminum === 48 && !!dark, dark);
+}
+
+console.log(failures ? `${failures} failure(s)` : "every materials, blocks and power test passes");
+process.exitCode = failures ? 1 : 0;

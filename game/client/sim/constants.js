@@ -74,10 +74,7 @@ export const FIGURE_RANGE_CELLS = 24;
 // The hand scoop rate over a field and the hub's starting pool.
 export const HAND_SCOOP_PERIOD = 2;
 export const HUB_POOL_START = 20;
-export const CARGO_CAP = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
-// What an extractor costs from the ship's cargo plus the docked base's pool (plan 31, proposed).
-export const EXTRACTOR_COST = 6;
 export const ORE_DRIFT = 8;
 export const ORE_SPAWN_GAP = 250;
 export const ORE_LOSE_RANGE = 5000;
@@ -88,6 +85,10 @@ export const AUTOPILOT_RESPONSE = 0.6;
 export const AUTOPILOT_BRAKE_FRACTION = 0.55;
 export const LOG_CAP = 60;
 export const FAST_FORWARD_TICK_LIMIT = 120;
+// Away time past the tick limit runs machines and Power in steps of FAST_FORWARD_ECONOMY_DT seconds,
+// at most FAST_FORWARD_ECONOMY_STEPS of them (longer steps for longer absences).
+export const FAST_FORWARD_ECONOMY_DT = 5;
+export const FAST_FORWARD_ECONOMY_STEPS = 2000;
 // The galaxy (plan 41): sectors on a disc from the world seed, a lane unit the minimum spacing.
 // A warp runs WARP_SECONDS_PER_UNIT of sim time a lane unit and begins once the ship is within
 // WARP_EDGE_RADIUS of the sector's edge point nearest the lane; the edge is SECTOR_EDGE_HUB_RADII

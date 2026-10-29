@@ -1,0 +1,159 @@
+// Inventories by kind, capacity, costs, the machines that refine on their own and the Power that
+// runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
+// the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
+import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT, type Machine, type BlockId } from "./catalog.js";
+import type { Piece } from "./world.js";
+
+export type Items = Record<string, number>;
+// A batch in progress on a machine piece: what it makes, how many, the seconds left.
+export type Batch = { out: string; n: number; left: number };
+// A grid's Power this tick (plan 48): supplied over demanded in U/s, stored over capacity in U.
+export type PowerReport = { supply: number; demand: number; stored: number; cap: number };
+
+export function totalOf(items: Items | null | undefined): number { let n = 0; for (const k in items ?? {}) n += items![k]; return n; }
+export function addItem(items: Items, name: string, n = 1): void { if (n > 0) items[name] = (items[name] || 0) + n; }
+export function takeItem(items: Items, name: string, n = 1): number {
+  const take = Math.min(n, items[name] || 0);
+  if (take > 0) { items[name] -= take; if (items[name] <= 0) delete items[name]; }
+  return take;
+}
+export function countIn(reach: Items[], name: string): number { return reach.reduce((a, i) => a + (i[name] || 0), 0); }
+// Takes n of an item across the inventories in order (cargo first); false, taking nothing, when they do not hold it.
+export function takeFrom(reach: Items[], name: string, n: number): boolean {
+  if (countIn(reach, name) < n) return false;
+  for (const items of reach) { n -= takeItem(items, name, n); if (n <= 0) break; }
+  return true;
+}
+// The first missing item of a cost, as the reason a weld is refused with: NEED 2 CERAMIC, HAVE 0.
+export function costShortfall(reach: Items[], cost: Record<string, number>): string | null {
+  for (const [name, n] of Object.entries(cost)) { const have = countIn(reach, name); if (have < n) return `NEED ${n} ${name.toUpperCase()}, HAVE ${have}`; }
+  return null;
+}
+export function spendCost(reach: Items[], cost: Record<string, number>): boolean {
+  if (costShortfall(reach, cost)) return false;
+  for (const [name, n] of Object.entries(cost)) takeFrom(reach, name, n);
+  return true;
+}
+export function weldedCount(pieces: Piece[], block: BlockId): number { return pieces.reduce((a, q) => a + (q.welded && q.block === block ? 1 : 0), 0); }
+// Plan 47, Capacity.
+export function shipCapacity(pieces: Piece[]): number { return weldedCount(pieces, "cockpit") * SHIP_HOLDS_PER_COCKPIT + weldedCount(pieces, "cargo") * SHIP_HOLDS_PER_CARGO; }
+export function structureCapacity(s: { id: string; pieces: Piece[] }): number { return s.id === "hub" ? HUB_HOLDS : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
+// Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
+export function roomIn(items: Items, cap: number): number { return Math.max(0, cap - totalOf(items)); }
+
+// One part of a grid: a base's pieces with its pool, or a docked ship's with its cargo then the pool.
+// reach is what its machines take from, in order; outs where their output goes, in order.
+export type Dest = { items: Items; cap: number };
+export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string };
+export type Grid = { light: number; members: GridMember[]; fuel: Items[] };
+
+// What a machine would start now from its reach: a refiner the raw whose material is lowest in
+// reach (ties by the Raw table), a lab the composite lowest under its reserve (ties by the table);
+// null when nothing is in reach or the output would not fit.
+type Plan = { take: [string, number][]; out: string; n: number };
+function planBatch(m: Machine, reach: Items[], outs: Dest[]): Plan | null {
+  let best: Plan | null = null, bestCount = Infinity;
+  if (m.kind === "refiner") {
+    for (const raw of RAW_ORDER) {
+      const mat = itemOf(raw)!.refinesTo;
+      if (!mat || (m.takes && !m.takes.includes(raw))) continue;
+      const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
+      if (countIn(reach, raw) < b.in) continue;
+      const have = countIn(reach, mat);
+      if (have < bestCount) { bestCount = have; best = { take: [[raw, b.in]], out: mat, n: b.out }; }
+    }
+  } else {
+    for (const c of COMPOSITES) {
+      const have = countIn(reach, c.name);
+      if (have >= LAB_RESERVE || c.inputs.some((i) => countIn(reach, i) < 1)) continue;
+      if (have < bestCount) { bestCount = have; best = { take: c.inputs.map((i) => [i, m.batchIn] as [string, number]), out: c.name, n: m.batchOut }; }
+    }
+  }
+  if (!best) return null;
+  // Refining never grows an inventory, so an inventory already over capacity may still refine down.
+  const taken = best.take.reduce((a, [, n]) => a + n, 0);
+  return outs.some((d, i) => totalOf(d.items) - (i === 0 ? taken : 0) + best!.n <= Math.max(d.cap, i === 0 ? totalOf(d.items) : 0)) ? best : null;
+}
+function deliver(outs: Dest[], name: string, n: number): boolean {
+  const d = outs.find((o) => totalOf(o.items) + n <= o.cap);
+  if (!d) return false;
+  addItem(d.items, name, n);
+  return true;
+}
+// Runs a machine for dt seconds: starts a batch when idle, finishes it, starts the next. A batch
+// whose output has nowhere to go waits finished; a finished batch an over-full inventory admitted
+// lands in the first inventory, so nothing is lost.
+function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
+  let time = dt;
+  for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
+    if (!q.batch) {
+      const plan = planBatch(m, mem.reach, mem.outs);
+      if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
+      q.batch = { out: plan.out, n: plan.n, left: m.seconds };
+    }
+    const use = Math.min(time, q.batch.left);
+    q.batch.left -= use; time -= use;
+    if (q.batch.left > 1e-9) return;
+    if (!deliver(mem.outs, q.batch.out, q.batch.n)) {
+      if (mem.outs.every((o) => totalOf(o.items) > o.cap)) { addItem(mem.outs[0].items, q.batch.out, q.batch.n); q.batch = null; continue; }
+      q.batch.left = 0; return;
+    }
+    q.batch = null;
+  }
+}
+// Whether a consumer draws Power this tick: a machine with a batch to finish or one it can start, a Drill while its ship mines.
+function wantsPower(q: Piece, mem: GridMember): boolean {
+  if (q.block === "drill") return mem.mining;
+  const m = machineOf(q.block);
+  if (!m) return false;
+  if (q.batch) return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch!.n <= o.cap);
+  return !!planBatch(m, mem.reach, mem.outs);
+}
+
+const byWeld = (a: { q: Piece; i: number }, b: { q: Piece; i: number }) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
+// One tick of a grid (plan 48, The tick): demand, solar, stores, burners, then darkness newest weld
+// first; then the machines that have Power run, and the Kits, which need none. onDark is told of a
+// consumer that goes dark this tick after being lit.
+export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMember) => void): PowerReport {
+  const all: { q: Piece; mem: GridMember; i: number }[] = [];
+  let i = 0;
+  for (const mem of g.members) for (const q of mem.pieces) if (q.welded && q.block !== "armor") all.push({ q, mem, i: i++ });
+  all.sort(byWeld);
+  const consumers = all.filter((e) => blockOf(e.q.block).draws && wantsPower(e.q, e.mem));
+  const stores = all.filter((e) => blockOf(e.q.block).store);
+  const burners = [...all.filter((e) => e.q.block === "generator"), ...all.filter((e) => e.q.block === "reactor")];
+  const solar = all.reduce((a, e) => a + (blockOf(e.q.block).solar ? blockOf(e.q.block).makes! * g.light : 0), 0);
+  const demand = consumers.reduce((a, e) => a + blockOf(e.q.block).draws!, 0);
+  const storeAvail = stores.reduce((a, e) => a + Math.min(blockOf(e.q.block).rate!, (e.q.charge ?? 0) / dt), 0);
+  const burnAvail = burners.reduce((a, e) => { const b = blockOf(e.q.block); return a + ((e.q.fuelLeft ?? 0) > 1e-9 || countIn(g.fuel, b.fuel!.item) >= 1 ? b.makes! : 0); }, 0);
+  const lit = new Set(consumers.map((e) => e.q));
+  let served = demand;
+  for (let k = consumers.length - 1; k >= 0 && served > solar + storeAvail + burnAvail + 1e-9; k--) { lit.delete(consumers[k].q); served -= blockOf(consumers[k].q.block).draws!; }
+  // Commit: solar first, its surplus charging the stores in weld order; then the stores; then the burners.
+  let need = served - Math.min(served, solar), surplus = Math.max(0, solar - served) * dt;
+  for (const { q } of stores) {
+    const b = blockOf(q.block), charge = q.charge ?? 0;
+    if (surplus > 0) { const add = Math.min(b.rate! * dt, b.store! - charge, surplus); q.charge = charge + add; surplus -= add; }
+    else if (need > 1e-9) { const give = Math.min(b.rate! * dt, charge, need * dt); q.charge = charge - give; need -= give / dt; }
+  }
+  for (const { q } of burners) {
+    if (need <= 1e-9) break;
+    const b = blockOf(q.block), want = Math.min(b.makes!, need) * dt;
+    while ((q.fuelLeft ?? 0) < want - 1e-9 && takeFrom(g.fuel, b.fuel!.item, 1)) q.fuelLeft = (q.fuelLeft ?? 0) + b.makes! * b.fuel!.seconds;
+    const give = Math.min(want, q.fuelLeft ?? 0);
+    q.fuelLeft = (q.fuelLeft ?? 0) - give; need -= give / dt;
+  }
+  for (const { q, mem } of all) {
+    const b = blockOf(q.block);
+    if (!b.draws) continue;
+    const dark = consumers.some((e) => e.q === q) && !lit.has(q);
+    if (dark && !q.dark) onDark?.(q, mem);
+    q.dark = dark;
+  }
+  for (const { q, mem } of all) {
+    const m = machineOf(q.block);
+    if (m && (m.power === 0 || lit.has(q))) runMachine(m, q, mem, dt);
+  }
+  const stored = stores.reduce((a, e) => a + (e.q.charge ?? 0), 0), cap = stores.reduce((a, e) => a + blockOf(e.q.block).store!, 0);
+  return { supply: served, demand, stored, cap };
+}

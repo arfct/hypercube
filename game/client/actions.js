@@ -96,6 +96,6 @@ export function primaryAction(state, ship, view) {
   if (ship.landed === "hub" && !ship.pad && !canDock(state, ship)) return { id: "dock", label: "DOCK AT THE HUB", icon: "flight_land", reason: null, msg: { type: "dock" } };
   if (ship.pad || ship.landed === "hub") return { id: "editShip", label: "EDIT SHIP", icon: "build", reason: null };
   if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
-  if (ship.surface) return { id: "descend", label: "LAUNCH", icon: "north", reason: null, msg: { type: "land", on: false } };
+  if (ship.surface) { const reason = canLaunch(state, ship); return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } }; }
   return null;
 }
