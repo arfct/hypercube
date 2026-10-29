@@ -55,6 +55,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 42 | [Rotation in the editor](42-rotation.md) | A full orientation per piece (24 quarter-turn rotations); W/S pitch, A/D yaw, Q/E roll in the camera's frame snapped to the grid, on the hovered piece or the pick; a touch preview tile turned by swipes; the controller mapping. |
 | 43 | [View states](43-view-states.md) | The client's view as one record with a legality rule, reconciled against the ship's situation on every state message; one function for the main act and its label; a random walk through the states that checks the invariants. |
 | 44 | [One action bar](44-action-bar.md) | The same eleven actions at every level, greyed with the server's own reason when unavailable; docking at a pad as an action; one kind of extractor; a tap that only selects. |
+| 45 | [Accounts](45-accounts.md) | Email-code sign-in, a handle that is the ship's name in every world, per-account settings from one whitelist; guests kept; what a handle change does to ships. |
 
 ## 9x Meta
 

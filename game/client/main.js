@@ -10,6 +10,7 @@ import { createPicker, placedDir, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
+import { loadAccount, createGate, putSettings, signOut } from "./account.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
@@ -55,13 +56,16 @@ const ui = {
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
   shipLevel: $("btnShip"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), zoom: $("zoom"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
-  settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
-  gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"), away: $("away"),
+  settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
+  gate: $("gate"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
+// Who this tab plays as: null until the account check returns, then "account" (the server names
+// the ship from the handle); `account` is { user, handle, settings }. There are no guests.
+let who = null, account = null;
 let state = null, receivedAt = 0, myShipId = null, cockpit = false;
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
 let selection = null;
@@ -86,7 +90,7 @@ const trails = new Map();
 // ---- net ----
 
 const net = connect(worldId, {
-  onOpen() { if (name) net.send({ type: "hello", name }); if (pilotOn) setPilot(false); },
+  onOpen() { if (who) net.send({ type: "hello", name: "" }); if (pilotOn) setPilot(false); },
   onMessage(msg) {
     if (msg.type === "sync" || msg.type === "tick") {
       const grew = !state || state.log.length !== msg.state.log.length || state.log[state.log.length - 1] !== msg.state.log[msg.state.log.length - 1];
@@ -100,7 +104,7 @@ const net = connect(worldId, {
       else if (idx !== viewedIndex) switchSector(idx);
       afterState();
     } else if (msg.type === "you") { myShipId = msg.ship; }
-    else if (msg.type === "error") toast(msg.text);
+    else if (msg.type === "error") { toast(msg.text); }
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
@@ -141,15 +145,28 @@ function toast(text) { ui.toast.textContent = text; clearTimeout(toastTimer); to
 
 // ---- identity ----
 
-if (name) ui.gate.classList.add("hidden");
-ui.gateForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const typed = ui.nameInput.value.trim().toUpperCase().slice(0, 16);
-  if (!typed) return;
-  name = typed; localStorage.setItem("exo.name", name);
-  ui.gate.classList.add("hidden");
-  net.send({ type: "hello", name });
+// Signed in with a handle, the tab plays the account; else the gate asks. A sign-in, sign-out or
+// handle change opens a fresh socket, which carries the session. The name a tab stored before
+// accounts only prefills the handle.
+const gate = createGate((acct) => playAs("account", acct, true));
+function playAs(kind, acct, fresh) {
+  const before = who;
+  who = kind; account = kind === "account" ? acct : null; myShipId = null;
+  if (account) applySettings(account.settings);
   ui.ship.textContent = "SHIP: DOCKING...";
+  if (fresh || (before && before !== kind)) net.reconnect();
+  else net.send({ type: "hello", name: "" });
+  if (settingsOpen) refreshSettings();
+}
+// On sign-in the server's settings win: steering is applied here, damping by the server at hello.
+function applySettings(settings) {
+  if (settings && STEERINGS.includes(settings.steering)) { steering = settings.steering; if (pilotOn) sendStick(); }
+}
+loadAccount().then((acct) => {
+  if (who && !(acct && acct.handle)) return;
+  if (acct && acct.handle) playAs("account", acct, false);
+  else if (acct) { account = acct; gate.show("handle", { value: name }); }
+  else gate.show("email");
 });
 
 // ---- the scene ----
@@ -1770,6 +1787,7 @@ function toggleDamping() {
   const stick = steering === "direct" ? directMessage() : { turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0 };
   net.send({ type: "pilot", on: pilotOn, ...stick, scoop: keys.scoop, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
+  if (account) putSettings({ damping: !damping(me) });
 }
 
 // Keys are physical positions (e.code), so the WASD cluster and the shortcuts sit in the same
@@ -1779,7 +1797,7 @@ function toggleDamping() {
 // S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
 const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop" };
 addEventListener("keydown", (e) => {
-  if (e.target === ui.nameInput || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
@@ -1850,7 +1868,8 @@ function trackDirect(now) {
 }
 function setSteering(mode) {
   if (!STEERINGS.includes(mode)) return;
-  steering = mode; saveSteering(mode); refreshSettings();
+  steering = mode; refreshSettings();
+  if (account) putSettings({ steering: mode }); else saveSteering(mode);
   if (pilotOn) sendStick();
 }
 
@@ -1865,6 +1884,9 @@ function refreshSettings() {
   const me = myShip(), on = me ? damping(me) : true;
   ui.dlgDamping.classList.toggle("on", on); ui.dlgDamping.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgDamping.setAttribute("aria-checked", String(on));
   ui.dlgPad.textContent = gamepad.pad.connected ? gamepad.pad.id : "none";
+  const signedIn = !!(account && account.user);
+  ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
+  ui.dlgHandleV.textContent = (account && account.handle) || "";
 }
 ui.settings.addEventListener("click", () => setSettings(true));
 
@@ -1895,6 +1917,13 @@ ui.dlgClose.addEventListener("click", () => setSettings(false));
 ui.dialog.addEventListener("pointerdown", (e) => { if (e.target === ui.dialog) setSettings(false); });
 for (const b of ui.dialog.querySelectorAll("[data-steering]")) b.addEventListener("click", () => setSteering(b.dataset.steering));
 ui.dlgDamping.addEventListener("click", toggleDamping);
+ui.dlgSignIn.addEventListener("click", () => { setSettings(false); gate.show("email", { cancellable: true }); });
+ui.dlgHandle.addEventListener("click", () => { setSettings(false); gate.show("handle", { cancellable: true, value: account?.handle || "" }); });
+ui.dlgSignOut.addEventListener("click", async () => {
+  await signOut().catch(() => null);
+  account = null; steering = loadSteering(); setSettings(false);
+  who = null; myShipId = null; net.reconnect(); gate.show("email");
+});
 
 // ---- game controllers (plan 38): detection and the flight and drive mapping ----
 // Left stick turns and thrusts, the right trigger thrusts, the left brakes, the bumpers step the

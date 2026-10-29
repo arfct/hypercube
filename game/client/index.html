@@ -15,7 +15,7 @@
 <title>exo*space</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=apps,architecture,build,delete,directions_car,download,explore,flight,flight_land,flight_takeoff,flip,foundation,front_loader,fullscreen,fullscreen_exit,history,home,home_work,landscape,layers,local_shipping,login,logout,more_horiz,navigation,near_me,north,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,rocket,rocket_launch,roofing,rotate_right,scatter_plot,settings,south,speed,swap_horiz,undo,zoom_in,zoom_out&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=apps,architecture,badge,build,delete,directions_car,download,explore,flight,flight_land,flight_takeoff,flip,foundation,front_loader,fullscreen,fullscreen_exit,history,home,home_work,landscape,layers,local_shipping,login,logout,more_horiz,navigation,near_me,north,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,rocket,rocket_launch,roofing,rotate_right,scatter_plot,settings,south,speed,swap_horiz,undo,zoom_in,zoom_out&display=block" rel="stylesheet">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
@@ -97,6 +97,8 @@
   #settings .row:hover { background:var(--fill2); }
   #settings .row .ms { font-size:20px; flex:none; width:20px; }
   #settings .row .t { flex:1; }
+  #settings .row .v { color:var(--flag); letter-spacing:.06em; }
+  #settings .row[hidden] { display:none; }
   #settings .row kbd { font:inherit; font-size:10px; color:var(--dim); border:1px solid var(--dim); border-radius:2px; padding:1px 5px; margin-left:12px; }
   #settings .row.on { color:var(--flag); background:none; border:0; }
   #settings .row.on kbd { color:var(--flag); border-color:var(--flag); }
@@ -105,8 +107,13 @@
   #settings button:focus-visible { outline:1px solid var(--flag); outline-offset:2px; }
   #settings .foot { display:flex; justify-content:flex-end; padding:10px 12px 4px; }
   #gate { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
-  #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:.06em; }
-  #gate input { font:inherit; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); background:var(--fill); border:1px solid var(--lav); padding:8px 10px; width:220px; outline:none; }
+  #gate { flex-direction:column; gap:14px; }
+  #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:.06em; width:242px; }
+  #gate form[hidden] { display:none; }
+  #gate input { font:inherit; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); background:var(--fill); border:1px solid var(--lav); padding:8px 10px; width:100%; box-sizing:border-box; outline:none; }
+  #gate input[type=email] { text-transform:none; }
+  #gate button.quiet { border-color:transparent; background:none; color:var(--dim); }
+  #gate .err { min-height:14px; font-size:11px; letter-spacing:.06em; color:var(--pink); text-transform:uppercase; }
   #gate.hidden { display:none; }
   #away { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.92); z-index:8; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); cursor:pointer; }
   #away[hidden] { display:none; }
@@ -178,18 +185,35 @@
     </div>
     <div class="h">Damping</div>
     <button id="dlgDamping" class="row" role="checkbox" aria-checked="true"><span class="ms">radio_button_checked</span><span class="t">Slow when not thrusting</span><kbd data-code="KeyF">F</kbd></button>
+    <div class="h">Account</div>
+    <button id="dlgSignIn" class="row"><span class="ms">login</span><span class="t">Sign in</span></button>
+    <button id="dlgHandle" class="row" hidden><span class="ms">badge</span><span class="t">Handle</span><span class="v" id="dlgHandleV"></span></button>
+    <button id="dlgSignOut" class="row" hidden><span class="ms">logout</span><span class="t">Sign out</span></button>
     <div class="h">Controller</div>
     <div class="line"><span class="t">Connected</span><span id="dlgPad">none</span></div>
     <div class="foot"><button id="dlgClose" type="button">Close</button></div>
   </div>
 </div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
-<div id="gate">
-  <form id="gateForm">
-    <label for="nameInput">NAME:</label>
-    <input id="nameInput" maxlength="16" autocomplete="off" autofocus>
+<div id="gate" class="hidden">
+  <form id="gateEmail">
+    <label for="emailInput">EMAIL:</label>
+    <input id="emailInput" type="email" autocomplete="email" autocapitalize="off" spellcheck="false">
+    <button type="submit">Send code</button>
+  </form>
+  <form id="gateCode" hidden>
+    <label for="codeInput">CODE:</label>
+    <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+    <button type="submit">Sign in</button>
+    <button type="button" class="quiet" data-back>Back</button>
+  </form>
+  <form id="gateHandle" hidden>
+    <label for="handleInput">HANDLE:</label>
+    <input id="handleInput" maxlength="16" autocomplete="off">
     <button type="submit">Dock</button>
   </form>
+  <div id="gateErr" class="err" role="status"></div>
+  <button type="button" id="gateCancel" class="quiet" hidden>Cancel</button>
 </div>
 <script type="module" src="/dist/main.js"></script>
 </body>

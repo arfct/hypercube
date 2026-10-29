@@ -2,10 +2,12 @@
 // one JSON document in DO storage, saved every few seconds and when the last socket closes.
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, setPilot, act, upgradeState, step, DT, type WorldState, type ShipMessage } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, act, upgradeState, step, log, DT, type WorldState, type Ship, type ShipMessage } from "../sim/index.js";
+import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
 
-type Env = { World: DurableObjectNamespace; ASSETS: Fetcher };
-type ConnState = { name?: string; lastInput?: number };
+// A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
+// verified (userId, handle) before routing here. A socket without one is refused at hello.
+type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
 type Inbound = { type: "hello"; name: string } | { type: "ping" } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
 const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn"]);
@@ -17,7 +19,9 @@ const STORAGE_KEY = "world";
 // A connection that sends no input (pings do not count) for IDLE_MS is closed with IDLE_CODE, so a
 // tab left open cannot keep the world ticking; the client shows a rejoin and does not reconnect on its own.
 const IDLE_MS = 10 * 60 * 1000, IDLE_CODE = 4000, IDLE_CHECK_EVERY = 250;
-const NAME_RE = /^[A-Za-z0-9 _-]{1,16}$/;
+// Which account owns which ship in this world, by user id; kept beside the world, not in it, so
+// user ids never go out in the state every client receives.
+const OWNERS_KEY = "owners";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
@@ -25,8 +29,10 @@ export class World extends Server<Env> {
   timer: ReturnType<typeof setInterval> | null = null;
   tickCount = 0;
   lastSave = 0;
+  owners: Record<string, string> = {};
 
   async onStart() {
+    this.owners = (await this.ctx.storage.get<Record<string, string>>(OWNERS_KEY)) ?? {};
     const stored = await this.ctx.storage.get<WorldState>(STORAGE_KEY);
     const now = Date.now();
     if (stored) {
@@ -40,9 +46,10 @@ export class World extends Server<Env> {
     await this.save();
   }
 
-  async onConnect(conn: Connection<ConnState>, _ctx: ConnectionContext) {
+  async onConnect(conn: Connection<ConnState>, ctx: ConnectionContext) {
     this.ensureTicking();
-    conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
+    const userId = ctx.request.headers.get(USER_HEADER) ?? undefined, handle = ctx.request.headers.get(HANDLE_HEADER) ?? undefined;
+    conn.setState({ ...(conn.state ?? {}), userId, handle, lastInput: Date.now() });
     conn.send(JSON.stringify({ type: "sync", state: this.state, log: this.state.log }));
   }
 
@@ -53,17 +60,26 @@ export class World extends Server<Env> {
     this.ensureTicking();
     if (msg.type !== "ping") conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     if (msg.type === "hello") {
-      if (!NAME_RE.test(msg.name)) return conn.send(JSON.stringify({ type: "error", text: "NAME: 1 TO 16 LETTERS, DIGITS, SPACE, - OR _" }));
-      const name = msg.name.trim().toUpperCase();
-      conn.setState({ name, lastInput: Date.now() });
-      const ship = findShip(this.state, name) ?? spawnShip(this.state, name);
+      const error = (text: string) => conn.send(JSON.stringify({ type: "error", text }));
+      const { userId, handle } = conn.state ?? {};
+      let ship: Ship;
+      if (userId) {
+        // Signed in: the handle is the ship's name and a typed name is ignored.
+        if (!handle) return error("CHOOSE A HANDLE IN SETTINGS");
+        ship = await this.shipFor(userId, handle);
+        const settings = await settingsOf(this.env, userId).catch(() => null);
+        if (settings) setDamping(ship, settings.damping);
+      } else {
+        // No guests: a socket without a verified session joins no ship.
+        return error("SIGN IN TO PLAY");
+      }
+      conn.setState({ ...(conn.state ?? {}), name: ship.name, shipId: ship.id, lastInput: Date.now() });
       ship.online = true;
       conn.send(JSON.stringify({ type: "you", ship: ship.id, log: this.state.log }));
       this.broadcastState();
       return;
     }
-    const name = conn.state?.name;
-    const ship = name ? findShip(this.state, name) : undefined;
+    const ship = this.shipOf(conn);
     if (!ship) return;
     if (msg.type === "ping") return;
     // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).
@@ -73,13 +89,50 @@ export class World extends Server<Env> {
   }
 
   async onClose(conn: Connection<ConnState>) {
-    const name = conn.state?.name;
+    const shipId = conn.state?.shipId;
     const remaining = [...this.getConnections<ConnState>()].filter((c) => c.id !== conn.id);
-    if (name && !remaining.some((c) => c.state?.name === name)) {
-      const ship = findShip(this.state, name);
+    if (shipId && !remaining.some((c) => c.state?.shipId === shipId)) {
+      const ship = this.shipOf(conn);
       if (ship) { ship.online = false; ship.lastSeen = this.state.t; if (ship.pilot) setPilot(this.state, ship, false, 0, 0); }
     }
     if (remaining.length === 0) await this.stopTicking();
+  }
+
+  shipOf(conn: Connection<ConnState>): Ship | undefined {
+    const id = conn.state?.shipId;
+    return id ? this.state.ships.find((s) => s.id === id) : undefined;
+  }
+
+  ownerOf(shipId: string): string | undefined {
+    return Object.keys(this.owners).find((u) => this.owners[u] === shipId);
+  }
+
+  // The ship an account flies in this world. The first time, it claims an unowned ship already
+  // named its handle (how a ship from before accounts passes to the account that takes its name) or spawns one.
+  // After a handle change the account's ship is renamed here, on its next connect to each world.
+  async shipFor(userId: string, handle: string): Promise<Ship> {
+    let ship = this.owners[userId] ? this.state.ships.find((s) => s.id === this.owners[userId]) : undefined;
+    if (!ship) {
+      const named = findShip(this.state, handle);
+      if (named && !this.ownerOf(named.id)) ship = named;
+      ship ??= spawnShip(this.state, handle);
+      this.owners[userId] = ship.id;
+      await this.ctx.storage.put(OWNERS_KEY, this.owners);
+    }
+    if (ship.name !== handle) {
+      const old = ship.name;
+      ship.name = handle;
+      log(this.state, `RENAMED: ${old} -> ${handle}`);
+    }
+    // Another account's ship still carrying this name (that account changed its handle and has
+    // not been back) takes its owner's current handle now.
+    for (const other of this.state.ships) {
+      const owner = other.id !== ship.id && other.name === handle ? this.ownerOf(other.id) : undefined;
+      if (!owner) continue;
+      const theirs = await handleOf(this.env, owner).catch(() => null);
+      if (theirs && theirs !== handle) { log(this.state, `RENAMED: ${other.name} -> ${theirs}`); other.name = theirs; }
+    }
+    return ship;
   }
 
   ensureTicking() {
@@ -126,6 +179,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/") return Response.redirect(`${url.origin}/w/home`, 302);
     if (/^\/w\/[A-Za-z0-9_-]{1,32}$/.test(url.pathname)) return env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request));
-    return (await routePartykitRequest(request, env)) ?? env.ASSETS.fetch(request);
+    const api = await handleApi(request, env);
+    if (api) return api;
+    // A socket carries the account the session cookie verifies, as headers only the Worker sets.
+    const routed = await routePartykitRequest(request, env, { onBeforeConnect: (req) => identifySocket(req, env), onBeforeRequest: (req) => stripIdentity(req) });
+    return routed ?? env.ASSETS.fetch(request);
   },
 };
