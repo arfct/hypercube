@@ -39,7 +39,9 @@ export function createCameraControl(container, handlers) {
     press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, wedge, dragging: false };
     if (wedge) wedges[wedge].classList.add("lit");
   });
-  const delta = (e) => ({ dAz: (e.clientX - press.x0) * DEG_PER_PX, dEl: (press.y0 - e.clientY) * DEG_PER_PX });
+  // A drag down raises the camera (the view tips toward overhead), as if pulling the scene toward you;
+  // the up and down wedges and the stick keep their own sense.
+  const delta = (e) => ({ dAz: (e.clientX - press.x0) * DEG_PER_PX, dEl: (e.clientY - press.y0) * DEG_PER_PX });
   svg.addEventListener("pointermove", (e) => {
     if (!press || e.pointerId !== press.id) return;
     if (!press.dragging) {
