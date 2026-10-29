@@ -14,7 +14,8 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { connect } from "./net.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
+import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CARGO_CAP, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, EXTRACTOR_COST, dockedStructure, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -50,9 +51,9 @@ const $ = (id) => document.getElementById(id);
 disablePageZoom();
 const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
-  build: $("btnBuild"), scoop: $("btnScoop"), haul: $("btnHaul"), ret: $("btnReturn"),
+  scoop: $("btnScoop"), ret: $("btnReturn"), strip: $("strip"),
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
-  descend: $("btnDescend"), launch: $("btnLaunch"), shipLevel: $("btnShip"), mode: $("btnMode"), structure: $("btnStructure"), found: $("btnFound"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
+  shipLevel: $("btnShip"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"),
   gate: $("gate"), gateForm: $("gateForm"), nameInput: $("nameInput"), away: $("away"),
@@ -61,7 +62,9 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
-let state = null, receivedAt = 0, myShipId = null, selected = false, cockpit = false;
+let state = null, receivedAt = 0, myShipId = null, cockpit = false;
+// The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
+let selection = null;
 let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
 let steering = loadSteering();
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
@@ -214,6 +217,7 @@ function shownSurface() {
 const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, sub = null, star = null, hubFlag = null, shipPieces = null, stars = null, surface = null;
+let selRing = null;
 let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null;
 
 function buildSector() {
@@ -227,6 +231,8 @@ function buildSector() {
   planetRing = view.circle(C.LAV, 0.4);
   // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
   zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
+  // The selection's ring (plan 44), chartreuse, over the bodies.
+  selRing = view.circle(C.FLAG, 0.95, 64); view.overlay(selRing, true);
   buildGalaxy();
   if (bench.n) buildBench();
 }
@@ -246,7 +252,7 @@ function buildSectorStatic() {
 function switchSector(idx) {
   viewedIndex = idx; state.sector = state.sectors[idx];
   for (const r of sceneObjects.orbits) r.remove(); sceneObjects.orbits = [];
-  for (const o of sceneObjects.planets.values()) { o.body.remove(); o.label.remove(); o.marker.remove(); o.extractor?.remove(); o.flag?.remove(); } sceneObjects.planets.clear();
+  for (const o of sceneObjects.planets.values()) { o.body.remove(); o.label.remove(); o.marker.remove(); } sceneObjects.planets.clear();
   for (const o of sceneObjects.ore.values()) o.remove(); sceneObjects.ore.clear();
   if (surface) { surface.remove(); surface = null; }
   ground.remove(); star.remove(); trails.clear(); drawn.planets.clear();
@@ -356,7 +362,7 @@ function setShipMark(o, ship) {
 function planetObjects(p) {
   let o = sceneObjects.planets.get(p.id);
   if (o && o.explored === p.explored) return o;
-  if (o) { o.body.remove(); o.label.remove(); } else o = { marker: view.square(C.FLAG, true), extractor: null, flag: null };
+  if (o) { o.body.remove(); o.label.remove(); } else o = { marker: view.square(C.FLAG, true) };
   o.explored = p.explored;
   o.body = view.body(p.explored ? C.LAV : C.PINK, p.ring, shapeOf(p));
   o.label = view.label(p.explored ? C.LAV : C.PINK, 2);
@@ -685,20 +691,18 @@ function setCockpit(on) {
 
 // ---- descent, liftoff, structures (plan 16) ----
 
-// Enter: in a planet's space, descend; on the surface near a structure, go to it, otherwise lift
-// off; docked at the hub, go to the hub; in structure view, back to where it was entered from.
+// Enter and the large button run one function, primaryAction (plan 43), so they cannot disagree.
 let wantDescent = null;
 function enter() {
-  const me = myShip(); if (!me) return;
-  if (focus.kind === "galaxy") { if (galaxySelected !== null && galaxySelected !== viewedIndex) warpTo(galaxySelected); return; }
-  if (buildingMode()) { zoomOut(); return; }
-  const near = nearbyStructure(me);
-  if (me.holding) { net.send({ type: "land", on: true }); wantDescent = { planet: me.holding, down: true }; return; }
-  if (dockedStructure(state, me)) { goToShipLevel(); return; }
-  if (me.surface && near) { goToStructure(near); return; }
-  if (me.surface) { net.send({ type: "land", on: false }); wantDescent = { planet: me.surface, down: false }; return; }
-  if (near) { goToStructure(near); return; }
-  toast("NOT IN A PLANET'S SPACE");
+  const me = myShip(); if (!me || !state) return;
+  const a = primaryAction(state, me, barView());
+  if (!a) { toast(barActions(state, me, barView()).find((b) => b.id === "enter").reason); return; }
+  if (a.reason) { toast(a.reason); return; }
+  if (a.id === "leave") { zoomOut(); return; }
+  if (a.id === "warp") { warpTo(selection && selection.kind === "sector" ? selection.id : null); return; }
+  if (a.id === "editShip") { goToShipLevel(); return; }
+  if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
+  runAction(a.id);
 }
 function goToStructure(s) { if (cockpit) setPilot(false); setFocus({ kind: "structure", id: s.id }); }
 function nearbyStructure(me) { return state.structures.find((s) => nearStructure(state, me, s)) || null; }
@@ -711,6 +715,7 @@ function afterState() {
     if (down ? me.surface === p : me.holding === p) { wantDescent = null; if (!following()) setFocus(down ? { kind: "surface", id: p } : { kind: "planet", id: p }); }
   }
   if (focus.kind === "structure" && !structure(focus.id)) setFocus({ kind: "system", id: null });
+  if (selection && (selection.kind === "structure" || selection.kind === "hub") && !structure(selection.id)) setSelection(null);
   if (focus.kind === "ship" && !me) setFocus({ kind: "system", id: null });
 }
 
@@ -749,19 +754,15 @@ function draw(now) {
   const hiddenBody = focusedStructure && focusedStructure.plane === "space" ? focusedStructure.planet : focus.kind === "ship" && me ? me.holding : null;
   // One label per kind on the map (plan 20): the selected structure and your own ship.
   const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
+  const anchors = new Map();
   for (const p of sector.planets) {
     const o = planetObjects(p), { pos } = planetAt(p, sim), cx = cell(pos.x), cy = cell(pos.y), R = bodyRadius(p.radius, wppAt(cx, cy, 0), caps.planets.get(p.id)), side = R * 1.15;
     drawn.planets.set(p.id, R);
+    if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: R, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
     o.body.group.visible = !asSurface && hiddenBody !== p.id && !systemOff;
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
     if (asSurface) drawSurface(onSurface, p);
-    if (p.extractor && !o.extractor) { o.extractor = view.station(); o.extractor.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.CYAN }]); o.flag = view.flag(); view.overlay(o.extractor, true); view.overlay(o.flag, true); }
-    if (o.extractor) {
-      const s = Math.max(minPx(10, cx, cy), 0.06), ox = cx + side * 0.75 + s / 2, oy = cy + side * 0.75 + s / 2;
-      o.extractor.group.visible = !asSurface && !systemOff; o.flag.group.visible = !asSurface && !systemOff;
-      o.extractor.group.position.set(ox, oy, 0); o.extractor.group.scale.setScalar(s); o.flag.place(ox, oy, s, minPx(18, ox, oy));
-    }
     o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
@@ -781,6 +782,7 @@ function draw(now) {
     if (!planet(ore.planet)) continue; // ore in another sector
     const at = orePos(state, ore, sim); if (!at) continue;
     const o = oreObjects(ore.id), ox = cell(at.pos.x), oy = cell(at.pos.y), s = Math.max(minPx(6, ox, oy), 0.035);
+    if (!anchors.has(`ore:${ore.planet}`)) anchors.set(`ore:${ore.planet}`, { x: ox, y: oy, z: 0, r: s * 3 });
     o.group.visible = !(onSurface && ore.planet === onSurface.id) && !systemOff;
     o.group.position.set(ox, oy, 0); o.group.scale.setScalar(s);
   }
@@ -799,6 +801,7 @@ function draw(now) {
     if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), Math.max(caps.hub, minPx(HUB_MIN_PX, cx, cy))) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
     if (s.id === "hub") drawn.hub = step * 4;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
+    if (o.station.group.visible) anchors.set(`${s.id === "hub" ? "hub" : "structure"}:${s.id}`, { x: cx, y: cy, z: 0, r: (s.id === "hub" ? 3 : N * 0.6) * step });
     if (s.id === "hub") { hubFlag.group.visible = !systemOff; hubFlag.place(cx, cy, step * LAYERS, minPx(18, cx, cy)); }
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22, cx, cy) : 0), s.name.toUpperCase());
   }
@@ -835,8 +838,8 @@ function draw(now) {
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.heading.set([[cx, cy, s * 1.5], [cx + hx, cy + hy, s * 1.5]]);
     o.thrust.show(ship.thrust > 0); if (ship.thrust > 0) o.thrust.set([[cx, cy, s * 1.5], [cx - hx * ship.thrust * 0.8, cy - hy * ship.thrust * 0.8, s * 1.5]]);
-    const marked = ship.id === myShipId && selected;
-    o.marker.show(marked); if (marked) o.marker.place(cx, cy, 0, len * 0.8);
+    o.marker.show(false);
+    if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z: 0, r: len * 0.8 });
     if (!galaxyOn) o.label.place(cx, cy, s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface);
   }
@@ -844,9 +847,24 @@ function draw(now) {
   const subject = following() ? shipWorld(me) : null;
   const lightAt = subject ? { x: subject.x, y: subject.y, z: 0 } : { ...levelPose().centre };
   sub.show(!!me && cockpit); if (me && cockpit) { const w = shipWorld(me), k = w.k || 1; sub.place(Math.floor(w.x / k) * k, Math.floor(w.y / k) * k, 0, k); }
+  const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
+  selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   bench.frame(now, drawMs);
+}
+function asSurfaceOf(onSurface, p) { return !!onSurface && onSurface.id === p.id; }
+// Where the selection's ring goes this frame, or null when the selection is not drawn.
+function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
+  if (!selection) return null;
+  if (selection.kind === "sector") { if (!galaxyOn) return null; const p = galaxyPos(selection.id); return { x: p.x, y: p.y, z: 0, r: minPx(14, p.x, p.y) }; }
+  if (galaxyOn) return null;
+  if (selection.kind === "field") {
+    if (!onSurface || onSurface.id !== selection.id) return null;
+    const f = surfaceFrame(planet(selection.id)), fd = f.layout.fields[selection.field];
+    return fd ? { x: f.ox + (fd.x + 0.5) * f.k, y: f.oy + (fd.y + 0.5) * f.k, z: 0, r: fd.r * f.k } : null;
+  }
+  return anchors.get(`${selection.kind}:${selection.id}`) ?? null;
 }
 // The figure out mining (sim-stepped): drawn at its surface point, the load on its back on the way home.
 function drawShipFigure(ship, on) {
@@ -1265,14 +1283,14 @@ function drawTelemetry(me) {
   if (chosen) {
     const p = chosen, d = dist(p);
     lines.push("", `${pad("BODY")}: ${p.name}`);
-    if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${p.extractor ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`); }
+    if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`); }
     lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
   }
   if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
   ui.catalog.textContent = lines.join("\n");
   // The catalog stays in the top half of the screen and above the ship block.
   ui.catalog.style.maxHeight = `${Math.max(160, Math.min(innerHeight / 2, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8))}px`;
-  if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null, null); return; }
+  if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null); return; }
   const s = [];
   if (me.warp) { const g = galaxy(); s.push("---- IN THE LANE ----", `${pad("TO")}: ${g.sectors[me.warp.to].name}`, `${pad("LEFT")}: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`, ""); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
@@ -1284,48 +1302,55 @@ function drawTelemetry(me) {
   else if (me.holding) s.push(`${pad("HOLD")}: ${planetName(me.holding)}`);
   else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
   if (near) s.push(`${pad("NEAR")}: ${near.name}`);
+  if (selection) s.push(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`, `${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("CARGO")}: ${me.cargo} / ${CARGO_CAP}${Object.keys(me.hold || {}).length ? " (" + Object.entries(me.hold).map(([k, v]) => `${v} ${k}`).join(", ") + ")" : ""}`, `${pad("SHIP")}: ${me.name}`);
   ui.ship.textContent = s.join("\n");
   setDampingRow(damping(me));
-  setStrip(me, nearest, near);
-  setEnterButton(me, near);
+  setStrip(me);
+  setEnterButton(me);
 }
-// The strip shows the order buttons that apply now (plan 20): Build, Scoop, Haul, Found, the
-// Edit tool and its tools in structure view; descent, launch and entering a structure are the
-// large button's, with rows in the More menu for the cases it does not show.
-function setStrip(me, nearest, near) {
-  const inStructure = buildingMode(), docked = !!dockedStructure(state, me || { pad: null, landed: null });
+// The action bar (plan 44): the eleven actions in a fixed order at every level, each available or
+// greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
+const barButtons = new Map([...ui.strip.querySelectorAll("[data-act]")].map((b) => [b.dataset.act, b]));
+let barState = new Map(), barKey = "";
+function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn }; }
+function setStrip(me) {
   ui.shipLevel.hidden = !me || focus.kind === "ship";
-  if (!me) { for (const b of [ui.build, ui.scoop, ui.haul, ui.descend, ui.launch, ui.mode, ui.structure, ui.found, ui.edit]) b.hidden = true; return; }
-  ui.build.hidden = !(me.holding && planet(me.holding) && !planet(me.holding).extractor);
-  ui.scoop.hidden = !((me.surface && !inStructure) || (nearest && nearest.id !== "hub" && state.ore.some((o) => o.planet === nearest.id)));
-  ui.haul.hidden = !(me.cargo > 0 && me.landed !== "hub" && me.sectorIndex === state.galaxy.home);
-  ui.mode.hidden = !me.surface; ui.mode.querySelector(".ms").textContent = me.mode === "fly" ? "directions_car" : "flight"; ui.mode.querySelector(".t").textContent = me.mode === "fly" ? "Drive" : "Fly";
-  // The fallbacks: the acts Enter would not do here.
-  ui.descend.hidden = !(me.holding && inStructure);
-  ui.launch.hidden = !(me.surface && (inStructure || !!near));
-  ui.structure.hidden = !(near && !inStructure && (me.holding || docked)); if (near) ui.structure.querySelector(".t").textContent = `Enter ${near.name}`;
-  ui.found.hidden = !((me.surface && !near) || (me.holding && !state.structures.some((s) => s.plane === "space" && s.planet === me.holding && s.by === me.name))) || inStructure;
-  ui.edit.hidden = !((focus.kind === "structure" && near && structure(focus.id) && near.id === focus.id) || focus.kind === "ship");
-  if (ui.edit.hidden && editing) setEditing(false);
-  for (const b of [ui.build, ui.scoop, ui.haul, ui.ret]) b.disabled = pilotOn && !(b === ui.scoop && me.surface);
-}
-// The large contextual button above the strip (plan 20): Leave in a building mode, Descend in a
-// planet's space, Edit ship when docked, Enter <name> near a structure, Launch on a surface with nothing near; Enter does the same.
-let enterLabel = "", enterKey = "";
-function setEnterButton(me, near) {
-  let label = "", icon = "", disabled = false;
-  if (me && focus.kind === "galaxy") {
-    // WARP TO <name> for a lane neighbour; the reason, dim, for any other selection (plan 41).
-    const w = galaxySelected !== null && galaxySelected !== viewedIndex ? warpChoice(galaxySelected) : me.warp ? warpChoice(me.warp.to) : null;
-    if (w) { label = w.ok ? `WARP TO ${w.name}` : w.reason === "WARPING" ? `WARPING TO ${w.name}` : w.reason; icon = "rocket"; disabled = !w.ok; }
-  } else if (me) {
-    if (buildingMode()) { label = "LEAVE"; icon = "logout"; }
-    else if (me.holding) { label = "DESCEND"; icon = "south"; }
-    else if (dockedStructure(state, me)) { label = "EDIT SHIP"; icon = "build"; }
-    else if (near) { label = `ENTER ${near.name}`; icon = "login"; }
-    else if (me.surface) { label = "LAUNCH"; icon = "north"; }
+  const acts = state ? barActions(state, me, barView()) : [];
+  barState = new Map(acts.map((a) => [a.id, a]));
+  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on]));
+  if (key === barKey) return;
+  barKey = key;
+  for (const a of acts) {
+    const b = barButtons.get(a.id);
+    b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
+    b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
+    b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = a.label;
   }
+  if (editing && barState.get("edit")?.reason) setEditing(false);
+}
+// Runs a bar action, or toasts why it cannot run.
+function runAction(id) {
+  const me = myShip(); if (!me || !state) return;
+  const a = barActions(state, me, barView()).find((b) => b.id === id) || primaryAction(state, me, barView());
+  if (!a) return;
+  if (a.reason) { toast(a.reason); return; }
+  if (id === "enter") { const s = enterBase(state, me, selection); if (s) goToStructure(s); return; }
+  if (id === "edit") { setEditing(!editing); return; }
+  if (id === "pilot") { setPilot(!pilotOn); return; }
+  if (id === "scoop" && pilotOn && me.surface) return; // held while piloting on a surface
+  if (!a.msg) return;
+  if (a.msg.type === "order" && pilotOn) dropStick();
+  if (a.msg.type === "land") { if (focus.kind === "structure" && !a.msg.on) zoomOut(); wantDescent = { planet: a.msg.on ? me.holding : me.surface, down: a.msg.on }; }
+  net.send(a.msg);
+  if (id === "go") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
+}
+function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; }
+// The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
+let enterLabel = "", enterKey = "";
+function setEnterButton(me) {
+  const a = me && state ? primaryAction(state, me, barView()) : null;
+  const label = a ? a.label : "", icon = a ? a.icon : "", disabled = !!(a && a.reason);
   const key = `${label}|${disabled}`;
   if (key === enterKey) return;
   enterKey = key; enterLabel = label; ui.enter.hidden = !label; ui.enter.disabled = disabled;
@@ -1370,6 +1395,8 @@ function orderEta(me, order) {
 // on, else the nearest.
 function selectedPlanet(me) {
   if (!state) return null;
+  const sel = selection && (selection.kind === "structure" ? structure(selection.id)?.planet : ["planet", "ore", "field"].includes(selection.kind) ? selection.id : null);
+  if (sel && planet(sel)) return planet(sel);
   if (!following()) {
     if ((focus.kind === "planet" || focus.kind === "surface") && planet(focus.id)) return planet(focus.id);
     if (focus.kind === "structure") { const s = structure(focus.id); if (s && s.planet && planet(s.planet)) return planet(s.planet); }
@@ -1441,33 +1468,28 @@ function pick3(px, py) {
   return inRange[0] || null;
 }
 
-// A tap: in the cockpit it navigates (plan 12, model point 10); at the map it selects the ship,
-// orders it when it is selected, or steps the zoom path into what was tapped.
+// A tap selects (plan 44), at every level, the cockpit included; empty space clears the selection.
+// A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
+function selectionOf(hit) { return { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
+function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null); }
+function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
 function tap(px, py) {
   const hit = pick3(px, py);
-  if (following()) { if (hit && hit.kind !== "ship") navigateTo(hit); return; }
-  if (!hit) { selected = false; return; }
-  if (hit.kind === "ship") {
-    if (hit.id !== myShipId) { selected = false; toast("NOT YOUR SHIP"); return; }
-    if (selected) zoomToShip();
-    selected = !selected;
-    return;
-  }
-  if (hit.kind === "field" && sendFigureTo(hit)) { selected = false; return; }
-  if (selected) { order(hit); selected = false; return; }
-  // A sector at the galaxy level: the first tap selects it (the label, the telemetry, the large button); a second steps in or warps.
-  if (hit.kind === "sector") { if (galaxySelected === hit.id) { if (hit.id === viewedIndex) setFocus({ kind: "system", id: null }); else warpTo(hit.id); } else galaxySelected = hit.id; return; }
-  if (hit.kind === "planet") setFocus(focus.kind === "planet" && focus.id === hit.id ? { kind: "surface", id: hit.id } : { kind: "planet", id: hit.id });
-  else if (hit.kind === "hub" || hit.kind === "structure") setFocus({ kind: "structure", id: hit.id });
-  else if (hit.kind === "ore") setFocus({ kind: "planet", id: hit.id });
-}
-// A tap on a deposit sends the figure out from the ship on that surface (plan 16, proposal 7).
-function sendFigureTo(hit) {
-  const me = myShip(); if (!me || me.surface !== hit.id) return false;
-  const c = fieldCentre(layoutOf(planet(hit.id)).fields[hit.field]);
-  if (Math.hypot(c.x - me.x, c.y - me.y) > FIGURE_RANGE_CELLS * CELL_UNITS) { toast("OUT OF THE FIGURE'S RANGE"); return true; }
-  net.send({ type: "figure", field: hit.field });
-  return true;
+  if (!hit) { setSelection(null); return; }
+  const sel = selectionOf(hit);
+  if (!sameSelection(sel, selection)) { setSelection(sel); return; }
+  const me = myShip();
+  const base = (sel.kind === "structure" || sel.kind === "hub") && me ? enterBase(state, me, sel) : null;
+  if (base && nearStructure(state, me, base) && !following()) { goToStructure(base); return; }
+  const go = me && sel.kind !== "ship" ? canGo(state, me, sel.kind === "hub" ? { kind: "hub", id: "hub" } : sel) : "SELECT A PLANET, BASE OR FIELD";
+  if (!go) { runAction("go"); return; }
+  if (following()) { toast(go); return; }
+  if (sel.kind === "sector") { if (sel.id === viewedIndex) setFocus({ kind: "system", id: null }); else toast(go); return; }
+  if (sel.kind === "ship") { if (sel.id === myShipId) zoomToShip(); return; }
+  if (sel.kind === "planet") setFocus(focus.kind === "planet" && focus.id === sel.id ? { kind: "surface", id: sel.id } : { kind: "planet", id: sel.id });
+  else if (sel.kind === "hub" || sel.kind === "structure") setFocus({ kind: "structure", id: sel.id });
+  else if (sel.kind === "ore") setFocus({ kind: "planet", id: sel.id });
+  else toast(go);
 }
 // A second tap on your ship: from the system level, to where it is; from any closer level, to the ship level.
 function zoomToShip() {
@@ -1515,7 +1537,7 @@ function buildGoMenu() {
     const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.dataset.warp = String(to);
     b.innerHTML = `<span class="ms">rocket</span><span class="t"></span>`;
     b.querySelector(".t").textContent = `Warp to ${g.sectors[to].name}`;
-    b.addEventListener("click", () => { if (warpTo(to) && pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; } });
+    b.addEventListener("click", () => { if (warpTo(to) && pilotOn) dropStick(); });
     ui.goMenu.append(b);
   }
 }
@@ -1527,7 +1549,7 @@ function buildViewMenu() {
 function navigateTo(hit) {
   if (hit.kind === "structure") return;
   order(hit);
-  if (pilotOn) { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; }
+  if (pilotOn) dropStick();
   toast(`NAVIGATING TO ${destinationName(hit)}`);
 }
 
@@ -1624,30 +1646,20 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 let wheelAcc = 0;
 
-ui.build.addEventListener("click", () => { const me = myShip(); if (me && me.holding) net.send({ type: "order", kind: "build", target: me.holding }); });
-// Scoop: an order for the ore here, or for the nearest field on a surface; while piloting on a
-// surface, held (or S) to mine the field under the ship.
-ui.scoop.addEventListener("click", () => { const me = myShip(); if (!me || pilotOn) return; if (me.surface) { net.send({ type: "order", kind: "scoop", target: me.surface }); return; } const n = nearestBody(me); if (n && n.id !== "hub") net.send({ type: "order", kind: "scoop", target: n.id }); });
+for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
+// Scoop held while piloting on a surface mines the field under the ship (plan 16).
 const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
 const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
 ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
-ui.haul.addEventListener("click", () => net.send({ type: "order", kind: "haul" }));
 ui.ret.addEventListener("click", () => net.send({ type: "order", kind: "return" }));
-ui.pilot.addEventListener("click", () => setPilot(!pilotOn));
 ui.damping.addEventListener("click", toggleDamping);
 ui.builder.addEventListener("click", () => { location.href = "/build.html"; });
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
 ui.below.addEventListener("click", () => setBelow(elev !== BELOW_ELEVATION));
 ui.enter.addEventListener("click", enter);
-ui.descend.addEventListener("click", () => { const me = myShip(); if (me && me.holding) { net.send({ type: "land", on: true }); wantDescent = { planet: me.holding, down: true }; } });
-ui.launch.addEventListener("click", () => { const me = myShip(); if (me && me.surface) { if (focus.kind === "structure") zoomOut(); net.send({ type: "land", on: false }); wantDescent = { planet: me.surface, down: false }; } });
-ui.structure.addEventListener("click", () => { const me = myShip(), near = me && nearbyStructure(me); if (near) goToStructure(near); });
 ui.shipLevel.addEventListener("click", goToShipLevel);
 for (const b of ui.viewMenu.querySelectorAll(".row")) b.addEventListener("click", () => goToLevel(b.dataset.level));
-ui.found.addEventListener("click", () => net.send({ type: "found" }));
-function toggleMode() { const me = myShip(); if (me && me.surface) net.send({ type: "mode", mode: me.mode === "fly" ? "drive" : "fly" }); }
-ui.mode.addEventListener("click", toggleMode);
-ui.edit.addEventListener("click", () => setEditing(!editing));
+function toggleMode() { runAction("mode"); }
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
@@ -1680,7 +1692,7 @@ function setPilot(on) {
   if (on && focus.kind === "ship") { setEditing(false); focus = focus.from && focus.from.kind !== "ship" ? focus.from : { kind: "system", id: null }; setBelowRow(); }
   pilotOn = on; ui.pilot.classList.toggle("on", on);
   keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null;
-  if (on) { selected = true; if (!cockpit) setCockpit(true); } else setCockpit(false);
+  if (on) { if (!cockpit) setCockpit(true); } else setCockpit(false);
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
 }
 function toggleDamping() {
@@ -1709,7 +1721,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
-  if (c === "KeyV" && !ui.edit.hidden) setEditing(!editing);
+  if (c === "KeyV") runAction("edit");
   if (c === "KeyM") toggleMode();
   if (editing) {
     if (c === "KeyO") ui.roof.click();
@@ -1947,10 +1959,14 @@ window.__dbg = (what, arg) => {
   if (what === "settings") { if (arg !== undefined) setSettings(!!arg); return { open: settingsOpen, steering, rows: [...ui.dialog.querySelectorAll(".row")].map((b) => ({ text: b.querySelector(".t").textContent, on: b.classList.contains("on") })), pad: ui.dlgPad.textContent }; }
   if (what === "steering") { if (arg) setSteering(arg); return { steering, want: directWant(), message: pilotOn && steering === "direct" ? directMessage() : null }; }
   if (what === "menuRows") { const [, panel] = MENUS[arg] || MENUS.more; return [...panel.querySelectorAll(".row")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.dataset.level || b.querySelector(".t").textContent, on: b.classList.contains("on"), text: b.querySelector(".t").textContent })); }
-  if (what === "select") { selected = !!arg; return selected; }
+  if (what === "select") { if (arg !== undefined) setSelection(arg); return selection; }
+  // The bar as drawn: each action's id, label, greyed reason (null when available) and title.
+  if (what === "bar") return [...barButtons].map(([id, b]) => ({ id, label: b.querySelector(".t").textContent, grey: b.classList.contains("grey"), title: b.title, reason: barState.get(id)?.reason ?? null }));
+  if (what === "act") { runAction(arg); return ui.toast.textContent; }
+  if (what === "primary") { const me = myShip(); return me && state ? primaryAction(state, me, barView()) : null; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
-  if (what === "strip") return [...ui.bar.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
+  if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
