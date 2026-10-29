@@ -79,7 +79,7 @@ export function snapElevation(el, stops) { return stops.reduce((best, s) => (Mat
 
 // The style, shared by both pages; injected once.
 export const CAMCTL_CSS = `
-  #cam { position:fixed; left:50%; bottom:8px; width:88px; height:88px; transform:translateX(-50%); z-index:4; touch-action:none; }
+  #cam { position:fixed; left:50%; width:calc(var(--b, 56px) * 1.4); height:calc(var(--b, 56px) * 1.4); bottom:max(4px, calc(8px + var(--sab, 0px) - var(--b, 56px) * .2)); transform:translateX(-50%); z-index:4; touch-action:none; }
   #cam .camctl { width:100%; height:100%; display:block; cursor:pointer; }
   #cam .frame { fill:var(--bg); stroke:var(--lav); stroke-width:1; vector-effect:non-scaling-stroke; }
   #cam .cross { fill:none; stroke:var(--lav); stroke-width:1; stroke-opacity:.6; vector-effect:non-scaling-stroke; pointer-events:none; }
@@ -89,5 +89,4 @@ export const CAMCTL_CSS = `
   #cam .wedge.lit .glyph { stroke:var(--bg); }
   #cam .dragging .frame { stroke:var(--flag); }
   #cam .wedge.off .glyph { stroke-opacity:.25; }
-  @media (max-width: 599px) { #cam { width:72px; height:72px; } }
 `;
