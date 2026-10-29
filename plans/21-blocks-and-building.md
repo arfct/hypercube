@@ -2,6 +2,8 @@
 
 ## Settled
 
+- The picker's controls under the recent row are Layer, Colour and Miter (the profile), one button each showing the current choice, each opening a small picker above it, then Rotate. The drawer holds the kinds and the blocks.
+
 - A placed slope or corner turns in place by quarter turns (E clockwise, Q back, with the pointer over it), free and undoable; in the editor Q and E turn pieces, not the camera.
 
 - Blocks come from the Tea in Space: Block Builder doc; the look is isometric line art (decision 3). Every piece occupies one cube cell; within it, each vertex is full, straight, convex or concave (page section 07). The renderer draws slope, corner and inner corner in all three profiles (decision 11; FIG. 05).

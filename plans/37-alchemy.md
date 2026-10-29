@@ -6,6 +6,8 @@ Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The 
 
 ## Settled
 
+- Symbols mark items only (ores, materials, composites). Blocks, machines included, carry no symbol: each is drawn as its own simple model (plan 47), in the world and in the picker. The block rows of the set below are kept as reserved code points.
+
 - Every item and machine has a modern name (plans 46 and 47) and one symbol. The symbol sits to the left of the name wherever the name appears, in the text's colour, at the text's cap height. A symbol is never shown alone except in the picker's drawer, where the name is the tooltip and the label beneath.
 - A raw ore shows its material's symbol in the lavender line colour; the material shows the same symbol in the text colour. One symbol per family keeps the set small; the colour says which stage it is.
 - Symbols come from Unicode's Alchemical Symbols block (U+1F700 to U+1F77F) and the planet signs in Miscellaneous Symbols, so every symbol is a character. The library is Noto Sans Symbols (SIL Open Font License 1.1). `scripts/alchemy-glyphs.py` extracts the glyphs in its `SYMBOLS` list to `plans/img/alchemy/` as SVGs with `currentColor` fill, plus the contact sheet above, and reports any code point the font lacks.
