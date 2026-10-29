@@ -27,6 +27,8 @@ Landed (the PR "One action bar (plan 44)"):
 - A tap selects with a chartreuse ring at every level, the cockpit included; a second tap runs Go, or Enter for a base in reach, else steps in (Proposed 1). Go on a field sends the figure when the field is in its range on foot, else drives there. Found in orbit is one base per ship per planet; on a surface, anywhere no structure is.
 - Not done: the controller paragraph (the D-pad walking the bar). Warp is the large button and Go at the galaxy, not a twelfth bar action.
 
+Amended for phones: the bar shows two actions, not eleven. The bottom right holds the most relevant two that can run (the first is the large act) beside an overflow that lists every available action; disabled actions are hidden rather than greyed, and their reasons appear when the action is tried by key or from a selection. Edit and the zoom menu sit bottom left. The fixed order below is the order of relevance and of the overflow. `game/README.md` has the layout.
+
 ## The actions
 
 In this order, left to right, after the View, Go and More menus:

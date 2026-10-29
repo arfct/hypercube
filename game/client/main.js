@@ -55,7 +55,7 @@ const ui = {
   scoop: $("btnScoop"), ret: $("btnReturn"), strip: $("strip"),
   pilot: $("btnPilot"), damping: $("btnDamping"), builder: $("btnBuilder"), log: $("btnLog"), below: $("btnBelow"),
   shipLevel: $("btnShip"), edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
-  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), zoom: $("zoom"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
+  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
   gate: $("gate"), away: $("away"),
 };
@@ -537,6 +537,8 @@ function levelOf() {
   if (focus.kind === "structure") return structure(focus.id)?.plane === "surface" ? "surfaceBase" : "orbitBase";
   return focus.kind;
 }
+// The zoom button's caption: the level in a word or two.
+const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", orbitBase: "Orbit base", surface: "Surface", surfaceBase: "Surf base", ship: "Ship", cockpit: "Cockpit" };
 function levelName(level) { return level === "cockpit" ? "Cockpit" : (LEVELS.find(([l]) => l === level) || [, level])[1]; }
 // The base a base level means, on that plane at the selected planet (the hub counts in orbit): the
 // focused one, the selected one, else one in reach.
@@ -1167,7 +1169,7 @@ function stepFigure(s, f, dt) {
 }
 function setEditing(on) {
   editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
-  for (const b of [ui.roof, ui.del, ui.undo]) b.hidden = !on;
+  setActions();
   if (!on) { setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; picker.setDrawer(false); ghost.group.visible = false; }
   placePanels();
 }
@@ -1338,16 +1340,7 @@ const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph}\u0002` : "");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function consoleHtml(lines) { return esc(lines.join("\n")).replace(/\u0001([rt])(.*?)\u0002/gu, (_, k, g) => `<span class="${k === "r" ? "sraw" : "smat"}">${g}</span>`); }
-function itemLines(items) {
-  return Object.entries(items || {}).filter(([, n]) => n > 0).sort(([a], [b]) => (ITEM_ORDER.get(a) ?? 99) - (ITEM_ORDER.get(b) ?? 99))
-    .map(([name, n]) => { const i = itemOf(name); return `     ${sym(i?.symbol ?? "?", i?.stage === "raw")} ${name} ${n}`; });
-}
 const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
-function powerLines(p, pad) { return p ? [`${pad("POWER")}: ${fmtU(p.supply)}/${fmtU(p.demand)} U/s`, ...(p.cap ? [`${pad("STORED")}: ${Math.round(p.stored)}/${p.cap} U`] : [])] : []; }
-// One row per machine on a grid: what it makes, DARK, or IDLE (plan 48).
-function machineLines(pieces) {
-  return pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => { const m = machineOf(q.block); return `${sym(m.symbol, false)} ${m.name}: ${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`; });
-}
 
 function viewName() {
   if (pilotOn) return "PILOT";
@@ -1359,62 +1352,58 @@ function viewName() {
   if (focus.kind === "galaxy") return `GALAXY ${dir}`;
   return `SYSTEM ${dir}`;
 }
-// The galaxy level's catalog (plan 41): the current sector, its class and lanes; the selected sector's name, class, distance in lane units and whether it has been visited.
-function galaxyTelemetry(me, pad) {
-  const g = galaxy(), cur = g.sectors[viewedIndex], lines = [`${pad("SECTOR")}: ${cur.name}`, `${pad("CLASS")}: ${cur.cls}`, `${pad("LANES")}: ${lanesFrom(g, viewedIndex).length}`, `${pad("REGION")}: ${cur.region.toUpperCase()}`];
-  if (galaxySelected !== null && galaxySelected !== viewedIndex) {
-    const s = g.sectors[galaxySelected], lane = laneBetween(g, viewedIndex, galaxySelected);
-    lines.push("", `${pad("NAME")}: ${s.name}`, `${pad("CLASS")}: ${s.cls}`, `${pad("DIST")}: ${lane ? lane[2].toFixed(2) + " LANE" : Math.hypot(s.x - cur.x, s.y - cur.y).toFixed(2) + " (NO LANE)"}`, `${pad("VISITED")}: ${state.galaxy.visited.includes(s.index) ? "YES" : "NO"}`);
-  }
-  return lines;
+// Top left and top right carry at most TELEMETRY_LINES lines each (phones first): the place and
+// the selection on the left, your ship on the right. Items fold into one line of symbols and counts.
+const TELEMETRY_LINES = 5;
+function itemsInline(items, max = 4) {
+  return Object.entries(items || {}).filter(([, n]) => n > 0).sort(([a], [b]) => (ITEM_ORDER.get(a) ?? 99) - (ITEM_ORDER.get(b) ?? 99))
+    .slice(0, max).map(([n, c]) => { const i = itemOf(n); return `${sym(i?.symbol ?? "?", i?.stage === "raw")}${c}`; }).join(" ");
 }
 function drawTelemetry(me) {
-  const { sector } = state, pad = (k) => k.padStart(7), hub = structure("hub");
-  const lines = atGalaxy() ? galaxyTelemetry(me, pad) : [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("RADIUS")}: ${sector.star.radius | 0}`, `${pad("MASS")}: ${sector.star.mass.toExponential(2)}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`, `${pad("HUB")}: ${hub ? `${totalOf(hub.items)}/${structureCapacity(hub)}` : 0}`];
-  lines.push(`${pad("VIEW")}: ${viewName()}`);
-  if (gamepad.pad.connected) lines.push(`${pad("CONTROLLER")}: ${gamepad.pad.id}${gamepad.pad.active ? "" : "  IDLE"}`);
+  const { sector } = state, pad = (k) => k.padStart(6);
+  let lines;
   const fs = editTarget();
-  if (fs) {
-    const frames = fs.pieces.filter((q) => !q.welded).length;
-    // A structure's pool by kind under its capacity; at the ship level the cargo is in the ship block and the docked pool is one line.
-    lines.push("", `${pad(fs.kind === "ship" ? "SHIP" : "STRUCT")}: ${fs.name}`);
-    if (fs.kind === "ship") { if (fs.structure) lines.push(`${pad("POOL")}: ${totalOf(fs.structure.items)}/${structureCapacity(fs.structure)} ${fs.structure.name}`); }
-    else lines.push(`${pad("CAP")}: ${totalOf(fs.items)}/${fs.cap}`, ...itemLines(fs.items));
-    lines.push(...powerLines(fs.power, pad), ...machineLines(fs.pieces), `${pad("FRAMES")}: ${frames}`, `${pad("WELDED")}: ${fs.pieces.length - frames}`);
-    if (editing) lines.push(`${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`, `${pad("PIECE")}: ${blockOf(pick.block).name}${pick.kind === "cube" || FLAT(pick.kind) ? "" : " " + pick.kind + " " + pick.profile + " " + pick.dir}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()}`, `${pad("LAYER")}: ${pick.layer + 1}${roofOff ? "  ROOF OFF" : ""}`);
+  if (atGalaxy()) {
+    const g = galaxy(), cur = g.sectors[viewedIndex];
+    lines = [`${pad("SECTOR")}: ${cur.name}`, `${pad("CLASS")}: ${cur.cls}`];
+    if (galaxySelected !== null && galaxySelected !== viewedIndex) {
+      const t = g.sectors[galaxySelected], lane = laneBetween(g, viewedIndex, galaxySelected);
+      lines.push(`${pad("TO")}: ${t.name} ${t.cls}`, `${pad("DIST")}: ${lane ? lane[2].toFixed(2) + " LANE" : "NO LANE"}`, `${pad("SEEN")}: ${state.galaxy.visited.includes(t.index) ? "YES" : "NO"}`);
+    } else lines.push(`${pad("LANES")}: ${lanesFrom(g, viewedIndex).length}`, `${pad("REGION")}: ${cur.region.toUpperCase()}`);
+  } else if (fs) {
+    const cap = fs.kind === "ship" ? (fs.structure ? `${totalOf(fs.structure.items)}/${structureCapacity(fs.structure)}` : null) : `${totalOf(fs.items)}/${fs.cap}`;
+    lines = [`${pad(fs.kind === "ship" ? "SHIP" : "BASE")}: ${fs.name}`];
+    if (editing) lines.push(`${pad("PIECE")}: ${blockOf(pick.block).name}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()} L${pick.layer + 1}${roofOff ? " ROOF OFF" : ""}`, ...(figure.note ? [`${pad("FIGURE")}: ${figure.note}`] : []));
+    if (cap) lines.push(`${pad("POOL")}: ${cap} ${itemsInline(fs.kind === "ship" ? fs.structure.items : fs.items, 3)}`);
+    if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}`);
+    const ms = fs.pieces.filter((q) => q.welded && machineOf(q.block));
+    if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${sym(machineOf(q.block).symbol, false)}${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
+  } else {
+    const chosen = selectedPlanet(me);
+    const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
+    if (chosen) {
+      const p = chosen, { pos } = planetAt(p, state.t), d = from ? Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius) : null;
+      lines = [`${pad("BODY")}: ${p.name}`];
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${sym(itemOf(o)?.symbol ?? "", true)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
+    } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
+    if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   }
-  // The bodies: one block, for the selected body (the focused planet) or else the nearest to the
-  // ship, in full with its distance; never a list.
-  const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
-  const dist = (p) => { if (!from) return null; const { pos } = planetAt(p, state.t); return Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius); };
-  const chosen = atGalaxy() ? null : selectedPlanet(me);
-  if (chosen) {
-    const p = chosen, d = dist(p);
-    lines.push("", `${pad("BODY")}: ${p.name}`);
-    if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ATMO")}: ${p.atmo}`, `${pad("FAUNA")}: ${p.fauna}`, `${pad("FLORA")}: ${p.flora}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? "  EXTRACTOR" : ""}`, `${pad("SURF")}: ${l.type} ${l.side} CELLS`, `${pad("ORES")}: ${l.ores[0]}, ${l.ores[1]}`, `${pad("FIELDS")}: ${l.fields.length}`); }
-    lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
-  }
-  if (window.__bench) lines.push("", `${pad("BENCH")}: ${window.__bench.n} BLOCKS`, `${pad("FPS")}: ${window.__bench.fps}`, `${pad("DRAW")}: ${window.__bench.drawMs} MS`);
-  ui.catalog.innerHTML = consoleHtml(lines);
+  ui.catalog.innerHTML = consoleHtml(lines.slice(0, TELEMETRY_LINES));
   picker.refreshBlocks();
-  // The catalog stays in the top half of the screen and above the ship block.
-  ui.catalog.style.maxHeight = `${Math.max(160, Math.min(innerHeight / 2, innerHeight - (parseFloat(ui.ship.style.bottom) || 0) - ui.ship.offsetHeight - 8))}px`;
   if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null); return; }
-  const s = [];
-  if (me.warp) { const g = galaxy(); s.push("---- IN THE LANE ----", `${pad("TO")}: ${g.sectors[me.warp.to].name}`, `${pad("LEFT")}: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`, ""); }
-  else if (me.order) { const eta = orderEta(me, me.order); s.push("---- AUTOPILOT ENGAGED ----", `${pad("TGT")}: ${targetName(me.order)}`, `${pad("EXE")}: ${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}`, `${pad("ETA")}: ${eta === null ? "-" : Math.ceil(eta) + " S"}`, ""); }
-  if (me.pilot) { s.push("---- PILOT ----"); if (me.pilot.scoop && me.surface) s.push(`${pad("EXE")}: MINING ${miningBar(me)}`); s.push(""); }
-  const nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
-  if (me.landed === "hub") s.push(`${pad("DOCK")}: HUB`);
-  if (me.pad) s.push(`${pad("PAD")}: ${structure(me.pad.structure)?.name ?? me.pad.structure}`);
-  else if (me.surface) { const p = planet(me.surface), i = fieldAt(layoutOf(p), me.x, me.y), left = i >= 0 && state.surfaces[p.id] ? state.surfaces[p.id].fields[i] : i >= 0 ? layoutOf(p).fields[i].ore : null; s.push(`${pad("SURF")}: ${p.name}`, `${pad("MODE")}: ${me.mode === "fly" ? "FLIGHT" : "DRIVING"}`); if (i >= 0) s.push(`${pad("FIELD")}: ${layoutOf(p).fields[i].ore} ${left}${me.pilot && me.pilot.scoop ? "  MINING" : ""}`); if (me.figure) s.push(`${pad("FIGURE")}: ${me.figure.phase.toUpperCase()} ${me.figure.ore} ${me.figure.load}`); }
-  else if (me.holding) s.push(`${pad("HOLD")}: ${planetName(me.holding)}`);
-  else if (nearest && nearest.alt < 10000) s.push(`${pad("ALT")}: ${nearest.alt | 0} (${nearest.name})`);
-  if (near) s.push(`${pad("NEAR")}: ${near.name}`);
-  if (selection) s.push(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
-  // Docked, the flight lines say nothing, so the cargo's lines take their room.
-  if (!me.landed && !me.pad) s.push(`${pad("THR")}: ${(me.thrust * 100) | 0}%`, `${pad("HDG")}: ${(((me.heading * 180) / Math.PI + 360) % 360) | 0}`, `${pad("POS")}: ${me.x.toFixed(0).padStart(7)}, ${me.y.toFixed(0).padStart(7)}`, `${pad("VEL")}: ${Math.hypot(me.vx, me.vy) | 0}`);
-  s.push(`${pad("DAMP")}: ${damping(me) ? "ON" : "OFF"}`, `${pad("SHIP")}: ${me.name}`, `${pad("CAP")}: ${cargoOf(me)}/${shipCap(me)}`, ...itemLines(me.items));
+  // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
+  const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
+  const where = me.warp ? "IN THE LANE" : me.landed === "hub" ? "DOCKED HUB" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
+  s.push(`${me.name}: ${where}`);
+  if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
+  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta ? ` ${Math.ceil(eta)} S` : ""}`); }
+  else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
+  if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
+  s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
+  if (!me.landed && !me.pad && !me.warp) s.push(`THR ${(me.thrust * 100) | 0}% VEL ${Math.hypot(me.vx, me.vy) | 0}`);
+  if (near) s.push(`NEAR: ${near.name}`);
+  s.splice(TELEMETRY_LINES);
   ui.ship.innerHTML = consoleHtml(s);
   setDampingRow(damping(me));
   setStrip(me);
@@ -1422,7 +1411,7 @@ function drawTelemetry(me) {
 }
 // The action bar (plan 44): the eleven actions in a fixed order at every level, each available or
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
-const barButtons = new Map([...ui.strip.querySelectorAll("[data-act]")].map((b) => [b.dataset.act, b]));
+const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
 function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn }; }
 function setStrip(me) {
@@ -1437,7 +1426,7 @@ function setStrip(me) {
     const b = barButtons.get(a.id);
     b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
     b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
-    b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = a.label;
+    b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = shortLabel(a.id, a.label);
   }
   if (editing && barState.get("edit")?.reason) setEditing(false);
 }
@@ -1462,12 +1451,60 @@ function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = 
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
   const a = me && state ? primaryAction(state, me, barView()) : null;
+  setActions();
   const label = a ? a.label : "", icon = a ? a.icon : "", disabled = !!(a && a.reason);
   const key = `${label}|${disabled}`;
   if (key === enterKey) return;
-  enterKey = key; enterLabel = label; ui.enter.hidden = !label; ui.enter.disabled = disabled;
-  if (label) { ui.enter.querySelector(".t").textContent = label; ui.enter.querySelector(".ms").textContent = icon; ui.enter.setAttribute("aria-label", label); }
-  placePanels();
+  enterKey = key; enterLabel = label; ui.enter.disabled = disabled;
+  if (label) { ui.enter.querySelector(".t").textContent = shortLabel(a.id, label); ui.enter.querySelector(".ms").textContent = icon; ui.enter.setAttribute("aria-label", label); ui.enter.title = label; }
+  setActions();
+}
+// The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
+// when it can run; the second the most relevant other action that can run here. Disabled actions
+// are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship" };
+function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
+const RELEVANCE = ["go", "scoop", "descend", "dock", "enter", "haul", "found", "extractor", "mode", "pilot"];
+let actionsKey = "";
+function actionPair() {
+  const me = myShip();
+  if (editing) return [ui.del, ui.undo];
+  if (!me || !state) return [];
+  const prim = primaryAction(state, me, barView()), out = [];
+  if (prim && !prim.reason) out.push(barButtons.has(prim.id) && prim.id !== "edit" && barState.get(prim.id) && !barState.get(prim.id).reason ? barButtons.get(prim.id) : ui.enter);
+  const order = pilotOn && me.surface ? ["scoop", ...RELEVANCE] : RELEVANCE;
+  for (const id of order) {
+    if (out.length >= 2) break;
+    const a = barState.get(id), b = barButtons.get(id);
+    if (a && !a.reason && b && !out.includes(b) && !(out[0] === ui.enter && prim && prim.id === id)) out.push(b);
+  }
+  return out;
+}
+function setActions() {
+  const pair = actionPair(), key = pair.map((b) => b.id).join("|");
+  for (const b of ui.strip.querySelectorAll(".ib.act")) {
+    if (b === ui.more) continue;
+    const i = pair.indexOf(b); b.hidden = i < 0; b.style.order = String(i); b.classList.toggle("prim", i === 0 && !editing);
+  }
+  ui.more.style.order = "9";
+  if (key !== actionsKey) { actionsKey = key; placePanels(); }
+  const mk = `${barKey}|${enterKey}|${editing}|${roofOff}`;
+  if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
+  moreKey = mk;
+}
+let moreKey = "";
+// The overflow: every action that can run now, then the uncommon rows.
+function buildMoreMenu() {
+  const me = myShip(); ui.menuActs.innerHTML = "";
+  const row = (icon, label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.innerHTML = `<span class="ms">${icon}</span><span class="t"></span>`; b.querySelector(".t").textContent = label; b.addEventListener("click", fn); ui.menuActs.append(b); };
+  if (me && state) {
+    const prim = primaryAction(state, me, barView());
+    if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
+    for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit") row(a.icon, a.label, () => runAction(a.id));
+  }
+  if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
+  row("navigation", "Destinations", () => setTimeout(() => setMenu("go")));
+  if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
 }
 function setDampingRow(on) {
   ui.damping.classList.toggle("on", on);
@@ -1657,7 +1694,7 @@ function buildGoMenu() {
 const LEVEL_ICONS = { galaxy: "scatter_plot", system: "public", planet: "explore", orbitBase: "home_work", surface: "landscape", surfaceBase: "home_work", ship: "rocket_launch" };
 function buildViewMenu() {
   const cur = levelOf();
-  ui.viewMenu.innerHTML = "";
+  ui.viewLevels.innerHTML = "";
   for (const [level, label] of LEVELS) {
     const t = levelTarget(level), b = document.createElement("button");
     b.type = "button"; b.className = "row" + (SUB_LEVELS.has(level) ? " sub" : "") + (t.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.level = level;
@@ -1666,7 +1703,7 @@ function buildViewMenu() {
     b.querySelector(".t").textContent = label;
     b.classList.toggle("on", level === cur);
     b.addEventListener("click", () => goToLevel(level));
-    ui.viewMenu.append(b);
+    ui.viewLevels.append(b);
   }
 }
 // The zoom pair beside the camera control (plan 44): greyed at the ends of the stack with the reason; the View button names the level.
@@ -1678,7 +1715,8 @@ function setZoomButtons() {
   if (key === zoomKey) return;
   zoomKey = key;
   for (const [b, reason, label] of [[ui.zoomIn, inReason, "Zoom in (= or ])"], [ui.zoomOut, outReason, "Zoom out (- or [)"]]) { b.classList.toggle("grey", !!reason); b.setAttribute("aria-disabled", String(!!reason)); b.title = reason ? `${label}: ${reason}` : label; }
-  ui.view.querySelector(".t").textContent = name; ui.view.title = `View: ${name}`;
+  ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
+  if (menuOpen === "view") buildViewMenu();
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the cockpit stays.
@@ -1804,7 +1842,7 @@ ui.undo.addEventListener("click", undo);
 // The three menus bottom left (plan 20): View (the levels), Go (recent destinations and home) and
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
 // outside, or Escape; one open at a time.
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, null] };
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu] };
 let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
@@ -2026,19 +2064,15 @@ function pollGamepad() {
 // The panels stack above the bar and the camera control: the picker row, the large button, then
 // the telemetry and the toast; the menus sit above the bar.
 function placePanels() {
-  const camPx = innerWidth < 600 ? CAM_PX_PHONE : CAM_PX;
-  ui.zoom.style.bottom = `${camPx + 12}px`;
-  const h = ui.bar.offsetHeight, base = Math.max(h, camPx + 16 + ui.zoom.offsetHeight + 4);
+  const h = ui.bar.offsetHeight, camPx = innerWidth < 600 ? CAM_PX_PHONE : CAM_PX;
+  const base = Math.max(h, camPx + 12);
   ui.pickctl.style.bottom = `${base}px`;
   const ch = ui.pickctl.hidden ? 0 : ui.pickctl.offsetHeight;
   ui.picker.style.bottom = `${base + ch}px`;
   const ph = (ui.picker.hidden ? 0 : ui.picker.offsetHeight) + ch;
   ui.drawer.style.bottom = `${base + ph + 4}px`;
-  ui.enter.style.bottom = `${base + ph + 8}px`;
-  const eh = ui.enter.hidden ? 0 : ui.enter.offsetHeight + 8;
-  ui.ship.style.bottom = `${base + ph + eh}px`; ui.toast.style.bottom = `${base + ph + eh}px`;
+  ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
   for (const [, panel] of Object.values(MENUS)) panel.style.bottom = `${h + 4}px`;
-  ui.viewMenu.style.bottom = `${camPx + 12 + ui.zoom.offsetHeight + 4}px`;
 }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
@@ -2071,7 +2105,7 @@ window.__dbg = (what, arg) => {
   if (what === "shots") return shots.map((sh) => ({ id: sh.id, p: (performance.now() - sh.depart) / (sh.arrive - sh.depart) }));
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
-  if (what === "enterLabel") return ui.enter.hidden ? null : enterLabel;
+  if (what === "enterLabel") return enterLabel || null;
   if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
   if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
