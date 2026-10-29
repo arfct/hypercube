@@ -22,6 +22,8 @@ What this buys Bolo: the tank never stops being the player, building has a trave
 
 ## Settled
 
+- The build queue. The figure skips frames it cannot build yet (short of materials) and builds the rest, nearest first. It carries up to 4 units of material a trip and builds as many frames as that load covers in one trip; a frame dearer than a load goes alone. It loads at the nearest storage: the base's (its nearest Storage block, else its nearest block) when the base's pool covers the trip, else the ship. Building draws on the base's pool first, then the ship's cargo.
+
 - Every player owns a ship, flown by the Autopilot or by hand (page section 03; plan 22).
 - The interior is where systems sit and damage lands; nobody walks it (plan 22, proposal 3, now by this plan).
 - A ship is a small factory: with ore in its cargo it lays frames and welds Tier 1 structures (section 03).

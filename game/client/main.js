@@ -17,7 +17,7 @@ import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_
 import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -1134,17 +1134,22 @@ function blockState(id) {
   if (!state || !t || !me) return { reason: null, locked: false };
   const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR AT THE HUB" : null);
   if (locked) return { reason: locked, locked: true };
-  return { reason: costShortfall(reachOf(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
+  return { reason: costShortfall(buildReach(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
 }
 const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
 const ghost = view.station(); let ghostKey = "";
-// The figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN. It starts at the ship,
-// takes one load from the ship's cargo or the structure's pool, welds a frame within range and
-// returns; the weld is committed to the server when the work is done. Positions in grid cells.
-const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, t: 0, carrying: 0, note: "", facing: 0, leg: null };
+// The figure, Bolo's builder with a jetpack (plan 14): IDLE at the ship, then a trip. A trip
+// plans a batch: the frames it can build now (unlocked, affordable from what is in reach after the
+// batch's earlier frames), nearest first, as many as one load carries (FIGURE_CARRY units of
+// material; a single frame dearer than a load still goes alone). Frames it cannot build yet are
+// skipped, not waited on. It loads at the nearest storage, the base's when the base's pool covers
+// the batch (a Storage block, else the base's own blocks), else at the ship; welds each frame in
+// turn, committing each weld to the server as it is done; and returns. Positions in grid cells.
+const FIGURE_CARRY = 4;
+const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, queue: [], source: null, t: 0, carrying: 0, note: "", facing: 0, leg: null };
 const pendingWelds = new Set();
 const smooth = (t) => t * t * (3 - 2 * t);
 function shipCell(me, f) { const w = shipWorld(me); return { x: (w.x - f.ox) / f.step - 0.5, y: (w.y - f.oy) / f.step - 0.5 }; }
@@ -1167,26 +1172,61 @@ function figureHome(t, f) { return t.kind === "ship" ? { x: -1.5, y: SN / 2 - 0.
 // A leg starts where the figure stands; its position is the smoothstep of the time over the leg's
 // straight-walk time, so it eases in and out without changing how long the leg takes.
 function startLeg(mode) { figure.mode = mode; figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 }; }
+const costUnits = (cost) => Object.values(cost || {}).reduce((n, v) => n + v, 0);
+// The trip's batch and where it loads: see the comment on the figure.
+function planTrip(s, home, me) {
+  const base = s.kind === "structure" ? s.structure : null, reach = buildReach(me, s.structure).map((it) => ({ ...it }));
+  const open = s.pieces.filter((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
+  if (!open.length) return { batch: [], note: s.pieces.some((q) => !q.welded && !pendingWelds.has(q.id)) ? "OUT OF RANGE" : "" };
+  const buildable = open.filter((q) => !costShortfall(reach, blockOf(q.block).cost));
+  if (!buildable.length) return { batch: [], note: `${open.length} WAITING: ${costShortfall(reach, blockOf(open[0].block).cost)}` };
+  // The nearest buildable frame to the ship starts the batch; the rest follow nearest-next while the load allows.
+  const batch = [], left = buildable.slice(), total = {};
+  let at = home, load = 0;
+  while (left.length && load < FIGURE_CARRY) {
+    left.sort((p, q) => Math.hypot(p.x - at.x, p.y - at.y, p.z) - Math.hypot(q.x - at.x, q.y - at.y, q.z));
+    const i = left.findIndex((q) => { const c = blockOf(q.block).cost; return !costShortfall(reach, c) && (batch.length === 0 || load + costUnits(c) <= FIGURE_CARRY); });
+    if (i < 0) break;
+    const q = left.splice(i, 1)[0], c = blockOf(q.block).cost;
+    spendCost(reach, c); for (const [k, n] of Object.entries(c)) total[k] = (total[k] || 0) + n;
+    batch.push(q.id); load += costUnits(c); at = q;
+  }
+  const fromBase = !!base && !costShortfall([base.items], total);
+  // Loading: the base's nearest Storage block (else its nearest welded block) when the base pays, else the ship.
+  let source = home;
+  if (fromBase && batch.length) {
+    const first = s.pieces.find((q) => q.id === batch[0]), solid = s.pieces.filter((q) => q.welded && q.block !== "pad");
+    const stores = solid.filter((q) => q.block === "storage"), pool = stores.length ? stores : solid;
+    if (pool.length) { const st = pool.reduce((m, q) => (Math.hypot(q.x - first.x, q.y - first.y) < Math.hypot(m.x - first.x, m.y - first.y) ? q : m)); source = { x: st.x, y: st.y, z: st.z + 1 }; }
+  }
+  return { batch, source, load, note: "" };
+}
 function stepFigure(s, f, dt) {
-  const me = myShip(); if (!me || !editing || !s.near) { figure.mode = "IDLE"; figure.carrying = 0; return; }
+  const me = myShip(); if (!me || !editing || !s.near) { figure.mode = "IDLE"; figure.carrying = 0; figure.queue = []; return; }
   const home = figureHome(s, f);
   if (figure.mode === "IDLE") {
     figure.x = home.x; figure.y = home.y; figure.z = 0;
-    const frame = s.pieces.find((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
-    if (!frame) { figure.note = s.pieces.some((q) => !q.welded && !pendingWelds.has(q.id)) ? "OUT OF RANGE" : ""; return; }
-    const short = costShortfall(reachOf(me, s.structure), blockOf(frame.block).cost);
-    if (short) { figure.note = short; return; }
-    figure.carrying = 1; figure.target = frame.id; figure.note = ""; startLeg("GOING");
+    const plan = planTrip(s, home, me);
+    figure.note = plan.note;
+    if (!plan.batch.length) return;
+    figure.queue = plan.batch.slice(); figure.source = plan.source; figure.carrying = 0; figure.load = plan.load;
+    startLeg(plan.source === home ? "GOING" : "LOADING");
+    if (plan.source === home) { figure.carrying = plan.load; figure.target = figure.queue.shift(); }
     return;
   }
-  const target = s.pieces.find((q) => q.id === figure.target);
-  if (figure.mode !== "RETURN" && (!target || target.welded)) { figure.carrying = 0; startLeg("RETURN"); }
-  const dest = figure.mode === "RETURN" || !target ? { x: home.x, y: home.y, z: 0 } : { x: target.x, y: target.y, z: target.z + 1 };
   if (figure.mode === "WORKING") {
     figure.t -= dt;
-    if (figure.t <= 0) { pendingWelds.add(target.id); net.send({ type: "weld", structure: s.id, id: target.id }); figure.carrying = 0; startLeg("RETURN"); }
+    if (figure.t <= 0) {
+      const target = s.pieces.find((q) => q.id === figure.target);
+      if (target && !target.welded) { pendingWelds.add(target.id); net.send({ type: "weld", structure: s.id, id: target.id }); figure.carrying = Math.max(0, figure.carrying - costUnits(blockOf(target.block).cost)); }
+      nextFrame(s);
+    }
     return;
   }
+  // A frame welded by someone else, or gone, is dropped from the trip.
+  if (figure.mode === "GOING") { const t = s.pieces.find((q) => q.id === figure.target); if (!t || t.welded) { nextFrame(s); return; } }
+  const target = s.pieces.find((q) => q.id === figure.target);
+  const dest = figure.mode === "RETURN" ? { x: home.x, y: home.y, z: 0 } : figure.mode === "LOADING" ? figure.source : { x: target.x, y: target.y, z: target.z + 1 };
   const leg = figure.leg || (figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 });
   leg.t += dt;
   const dx = dest.x - leg.x, dy = dest.y - leg.y, dz = dest.z - leg.z, d = Math.hypot(dx, dy, dz), T = d / FIGURE_SPEED;
@@ -1194,8 +1234,15 @@ function stepFigure(s, f, dt) {
   figure.x = leg.x + dx * e; figure.y = leg.y + dy * e; figure.z = leg.z + dz * e; if (d > 1e-6) figure.facing = Math.atan2(dy, dx);
   if (p >= 1) {
     figure.leg = null;
-    if (figure.mode === "GOING") { figure.mode = "WORKING"; figure.t = WELD_TIME; } else figure.mode = "IDLE";
+    if (figure.mode === "LOADING") { figure.carrying = figure.load; figure.target = figure.queue.shift(); startLeg("GOING"); }
+    else if (figure.mode === "GOING") { figure.mode = "WORKING"; figure.t = WELD_TIME; }
+    else figure.mode = "IDLE";
   }
+}
+// The next frame of the trip, or the way home.
+function nextFrame(s) {
+  while (figure.queue.length) { const id = figure.queue.shift(), q = s.pieces.find((p) => p.id === id); if (q && !q.welded && !pendingWelds.has(q.id)) { figure.target = id; startLeg("GOING"); return; } }
+  figure.target = null; figure.carrying = 0; startLeg("RETURN");
 }
 function setEditing(on) {
   editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
@@ -2148,6 +2195,7 @@ window.__dbg = (what, arg) => {
   if (what === "shots") return shots.map((sh) => ({ id: sh.id, p: (performance.now() - sh.depart) / (sh.arrive - sh.depart) }));
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
+  if (what === "trip") { const t = editTarget(), me = myShip(); if (!t || !me) return null; const f = t.frame, home = figureHome(t, f), extra = arg || []; const plan = planTrip({ ...t, pieces: [...t.pieces, ...extra] }, home, me); return { ...plan, home, mode: figure.mode, queue: figure.queue.slice(), carrying: figure.carrying }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
   if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
