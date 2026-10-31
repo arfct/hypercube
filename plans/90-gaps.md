@@ -6,7 +6,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Blocks | Shape of the plan |
 |---|---|---|
-| **Tech tree (plans 36, 46 to 48).** R0 to R3 are catalogued in plan 47; the numbers are proposals until the first playthrough. | 36's exit test, which needs a playthrough on two home types | The playthrough log against the staging table; the exotics named; thrust against mass (plan 47). Hazards are plan 40's. |
+| **Tech tree (plans 36, 46 to 48).** R0 to R3 are catalogued in plan 47; the numbers are proposals until the first playthrough. | 36's exit test, which needs a playthrough on two home types | The playthrough log ([../docs/playtest-template.md](../docs/playtest-template.md)) against the staging table; the exotics named; thrust against mass (plan 47). Hazards are plan 40's. |
 | **HUD and map UI.** Plan 20 covers the world view and the chrome, plan 38 the input per level; nothing covers the order palette, the pile readout, the log panel beyond what is built. | S6; every "in the S2 world" exit test that needs a person to give an order | Plan 24: Landroid's `Telemetry` extended; one layout per layer. |
 | **State schema.** Plan 03 names the parts (event log, snapshot, components by hash); spike S5 writes it. No plan lists the entities. | S5; 03's exit test | A reference document, not a plan: `docs/state.md` generated from the schema. |
 
@@ -22,7 +22,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 | **Components sharing.** 21 proposes content-hash URLs. Nothing says where they are listed, whether across worlds, or how a crew imports one. | When two crews exist | Part of 21. |
 | **Threat kinds beyond one.** 40 settles one creature in v1 and names a swarm, a storm and a nest as later kinds, each with its answer. | v1 and after | 40's own follow-up, one kind at a time. |
 | **Standing and factions as a system.** Standing is per crew per NPC base, 0 to 10 (plans 34 and 49); a faction is a name in a base's catalog entry. Nothing makes bases of one faction share standing. | Story strings after v1 | Part of 11, when a string needs a faction. |
-| **Playtest process.** Who plays, how long, what is recorded, how a tuned constant gets back into a plan. Several exit tests say "tuned in play" with no method. | Every tuning claim | A short document in `docs/`, not a plan. |
+| **Playtest process.** Who plays and how often. What is recorded per session and how a tuned number gets back into the catalogs is [../docs/playtest-template.md](../docs/playtest-template.md). | Every tuning claim | A schedule, once there is a build worth playing for an evening. |
 | **Accessibility.** Reduced motion is honoured on the page; nothing for the game: colour-only signals (chartreuse selection), one-handed phone play. Input (touch, keyboard and mouse, controller) is plan 38. | Store listings; S6 | Part of plan 24. |
 | **Privacy and moderation.** A world link is the only gate (03). Names are free text. Nothing on blocking, reporting, or what the server logs about people. | Before any world has strangers | Part of plan 03; the Primer's rules apply. |
 | **Localization.** The Namer's bags are English. | Not planned | Note only. |
