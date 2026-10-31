@@ -331,7 +331,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyO") document.getElementById("btnRoof").click();
   if (c === "KeyR") picker.rotate(1);
   if (c === "KeyF") picker.flip();
-  if (c === "BracketLeft" || c === "BracketRight") picker.stepProfile(c === "BracketRight" ? 1 : -1);
+  if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
   if (c === "KeyZ") undo();
   if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
   // Q and E turn the pick here, as in the game's editor; the camera control turns the view.

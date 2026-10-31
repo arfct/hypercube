@@ -130,7 +130,7 @@ await A.dbg("drawer", false); await sleep(200);
 await A.shot("4-structure-edit");
 // Pick a slope, step the profile twice ([ ] keys) and rotate once (R): the placed piece stores that profile and the turned side.
 await A.dbg("pick", { kind: "slope", profile: "straight", dir: "E", color: "#B7B7FF", layer: 0 });
-await A.key("BracketRight", "]"); await A.key("BracketRight", "]"); await A.key("KeyR", "r"); await sleep(200);
+await A.key("Period", "."); await A.key("Period", "."); await A.key("KeyR", "r"); await sleep(200);
 pk = await A.dbg("picker");
 check(`two profile steps and a rotation read concave, low side S (${pk.profile} ${pk.dir}); the concave profile button is lit`, pk.profile === "concave" && pk.dir === "S" && pk.controls.find((c) => c.id === "Profile concave")?.on);
 const taken = await A.dbg("structurePieces"), pcell = [[2, 3, 0], [3, 8, 0], [8, 3, 0]].find(([x, y]) => !taken.some((q) => q.x === x && q.y === y)), pat = await A.dbg("cellAt", pcell);

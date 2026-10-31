@@ -139,7 +139,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     colourButton.querySelector("img").src = thumbOf("cube", "straight", "E", pick.color, "armor");
     colourButton.title = `Colour: ${COLORS.find(([c]) => c === pick.color)?.[1] ?? pick.color}`; colourButton.setAttribute("aria-label", colourButton.title);
     miterButton.querySelector("img").src = thumbOf("slope", pick.profile, sides ? pick.dir : "E", pick.color, "armor");
-    miterButton.disabled = !sides; miterButton.title = `Miter: ${pick.profile} ([ and ] step)`; miterButton.setAttribute("aria-label", miterButton.title);
+    miterButton.disabled = !sides; miterButton.title = `Miter: ${pick.profile} (, and . step)`; miterButton.setAttribute("aria-label", miterButton.title);
     rotateButton.disabled = !sides; dirTag.textContent = sides ? pick.dir : "";
     rotateButton.title = sides ? `Rotate (R or E; E over a placed piece turns it): low side ${pick.dir}` : "Rotate (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
