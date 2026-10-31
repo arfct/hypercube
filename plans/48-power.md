@@ -54,7 +54,7 @@ Away time (plan 03) runs the same rule in steps of a few seconds, so a base left
 ## What shows
 
 - In structure view and at the ship level, the telemetry carries `POWER: 3/5 U/s` (supplied over demanded) and `STORED: 40/60 U`.
-- A dark machine is drawn with its lines dimmed; its telemetry row reads `DARK`.
+- A dark machine is drawn with its lines dimmed; its telemetry row reads `DARK`. A paused machine (plan 46's pause switch) draws nothing and is drawn the same way, its row reading `PAUSED`.
 - The away log names a machine that went dark and when.
 
 ## Open

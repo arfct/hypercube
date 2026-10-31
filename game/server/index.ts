@@ -10,7 +10,7 @@ import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HE
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
 type Inbound = { type: "hello"; name: string } | { type: "ping" } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
-const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn"]);
+const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;

@@ -18,6 +18,25 @@ function world(blocks, items = {}) {
 }
 const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
+// Plan 46, the pause switch: a paused machine starts no batch and draws no Power; the message is
+// validated (a machine, welded, on a grid the ship may edit) and Resume runs it again.
+{
+  const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 20 });
+  const ship = spawnShip(state, "PAUSER"), furnace = machine(base, "furnace"), solar = machine(base, "solar");
+  ship.landed = null; ship.x = base.x + 6 * 210; ship.y = base.y + 6 * 210;
+  check("pausing armor is refused", act(state, ship, { type: "pause", structure: "tb", id: solar.id, on: true }) === "NOT A MACHINE");
+  const far = spawnShip(state, "FAR"); far.landed = null; far.x += 50000;
+  check("pausing a machine out of reach is refused", act(state, far, { type: "pause", structure: "tb", id: furnace.id, on: true }) === "NOT NEAR THAT STRUCTURE");
+  check("pausing the Furnace is accepted", act(state, ship, { type: "pause", structure: "tb", id: furnace.id, on: true }) === null && furnace.paused === true);
+  run(state, 10);
+  check("a paused Furnace starts no batch and draws no Power", !base.items["Aluminum ingot"] && !furnace.batch && base.power.demand === 0 && !furnace.dark, JSON.stringify(base.power));
+  check("resuming it is accepted", act(state, ship, { type: "pause", structure: "tb", id: furnace.id, on: false }) === null && !furnace.paused);
+  run(state, 10.1);
+  check("a resumed Furnace refines again", base.items["Aluminum ingot"] === 2 && base.power.demand === 1, JSON.stringify(base.items));
+  const kit = ship.pieces.find((q) => q.block === "cockpit");
+  check("the Kit on the ship's own grid can be paused", act(state, ship, { type: "pause", structure: ship.id, id: kit.id, on: true }) === null && kit.paused === true);
+}
+
 // Plan 46: yields and times.
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 20 });

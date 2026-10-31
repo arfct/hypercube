@@ -654,6 +654,27 @@ export function weldPiece(state, ship, id, pieceId) {
     noteWeld(state, piece);
     return null;
 }
+// The pause switch (plan 46): a welded machine on a grid the ship may edit (its own, or a base in
+// reach) is paused or resumed. A paused machine starts no batch, finishes none and draws no Power.
+export function pauseMachine(state, ship, id, pieceId, on) {
+    const t = editable(state, ship, id);
+    if (typeof t === "string")
+        return t;
+    const piece = t.pieces.find((q) => q.id === pieceId);
+    if (!piece)
+        return "NO SUCH PIECE";
+    if (!machineOf(piece.block))
+        return "NOT A MACHINE";
+    if (!piece.welded)
+        return "NOT WELDED YET";
+    if (on) {
+        piece.paused = true;
+        piece.dark = false;
+    }
+    else
+        delete piece.paused;
+    return null;
+}
 export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false) {
     if (!on) {
         if (!ship.warp) {
@@ -1321,6 +1342,7 @@ export function act(state, ship, msg) {
         case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
         case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
         case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
+        case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
     }
     return null;

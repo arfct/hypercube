@@ -447,11 +447,11 @@ function structureObjects(s) {
 // A list of pieces as the station renderer's models: frames dashed chartreuse until welded, the
 // roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
 // Frames (pieces laid but not welded) draw only while editing; outside it a base or ship shows what is built (plan 21).
-function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark ? "d" : "") + q.dir).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : ""); }
+function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : ""); }
 // A piece's models: its block's simple model (render/blockmodels.js) in its cell.
 function pieceParts(q, z = q.z, frame = !q.welded) { return blockParts(q.block, pieceModel(q, z, frame)); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
-  const color = frame ? C.FLAG : q.dark ? C.DIM : q.block === "extractor" ? C.CYAN : q.color;
+  const color = frame ? C.FLAG : q.dark || q.paused ? C.DIM : q.block === "extractor" ? C.CYAN : q.color;
   return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted) {
@@ -1414,7 +1414,7 @@ function drawTelemetry(me) {
     if (cap) lines.push(`${pad("POOL")}: ${cap} ${itemsInline(fs.kind === "ship" ? fs.structure.items : fs.items, 3)}`);
     if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}`);
     const ms = fs.pieces.filter((q) => q.welded && machineOf(q.block));
-    if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
+    if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.paused ? "PAUSED" : q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
     const chosen = selectedPlanet(me);
     const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
@@ -1528,7 +1528,7 @@ function setActions() {
   }
   ui.more.style.order = "9";
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
-  const mk = `${barKey}|${enterKey}|${editing}|${roofOff}`;
+  const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
   moreKey = mk;
 }
@@ -1543,6 +1543,16 @@ function buildMoreMenu() {
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
   }
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
+  // The pause switch (plan 46): while editing, a Pause or Resume row per machine on the edited grid,
+  // numbered when a kind repeats, since a menu row works the same on touch, mouse and pad.
+  const t = editing ? editTarget() : null;
+  if (t) {
+    const ms = t.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
+    for (const q of ms) {
+      const name = machineOf(q.block).name, n = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
+      row(q.paused ? "play_arrow" : "pause", `${q.paused ? "Resume" : "Pause"} ${name}${n}`, () => net.send({ type: "pause", structure: t.id, id: q.id, on: !q.paused }));
+    }
+  }
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
 }
 function setDampingRow() {
