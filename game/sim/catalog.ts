@@ -64,11 +64,13 @@ export function machineOf(block: string): Machine | undefined { return MACHINES.
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for
 // the blocks that hold Power; holds for the blocks that add capacity; fuel for the burners.
-export type BlockId = "armor" | "pad" | "cockpit" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "reactor" | "largeBattery";
+export type BlockId = "armor" | "pad" | "cockpit" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2";
 export type Shape = "any" | "flat" | "cube" | "slope";
 export type Block = {
   id: BlockId; name: string; symbol: string; grid: "both" | "S" | "B" | "B, at a planet"; shape: Shape; cost: Record<string, number>;
   makes?: number; solar?: boolean; draws?: number; store?: number; rate?: number; holds?: number; fuel?: { item: string; seconds: number };
+  // A thruster's thrust (plan 47, Thrust and mass) and, for a fuel thruster, what it burns per seconds of full thrust.
+  thrust?: number; burns?: { item: string; seconds: number };
   does: string; needs: BlockId | null; rung: string;
 };
 export const BLOCKS: Block[] = [
@@ -77,7 +79,7 @@ export const BLOCKS: Block[] = [
   { id: "cockpit", name: "Cockpit", symbol: "🝦", grid: "S", shape: "cube", cost: { "Aluminum ingot": 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", needs: null, rung: "R0" },
   { id: "cargo", name: "Cargo", symbol: "🝝", grid: "S", shape: "cube", cost: { "Aluminum ingot": 2 }, holds: 10, does: "holds 10", needs: null, rung: "R0" },
   { id: "storage", name: "Storage", symbol: "🝜", grid: "B", shape: "cube", cost: { "Aluminum ingot": 4, Ceramic: 1 }, holds: 50, does: "holds 50", needs: null, rung: "R0" },
-  { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, Ceramic: 1 }, does: "lets the ship fly", needs: null, rung: "R0" },
+  { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns 1 Carbon per 60 s of full thrust", needs: null, rung: "R0" },
   { id: "solar", name: "Solar panel", symbol: "🜚", grid: "both", shape: "flat", cost: { "Aluminum ingot": 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", needs: null, rung: "R0" },
   { id: "furnace", name: "Furnace", symbol: "🝥", grid: "both", shape: "cube", cost: { "Aluminum ingot": 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, rung: "R0" },
   { id: "battery", name: "Battery", symbol: "🝓", grid: "both", shape: "cube", cost: { "Aluminum ingot": 1, "Zinc ingot": 1, "Copper ingot": 1 }, store: 50, rate: 5, does: "stores 50 U", needs: "furnace", rung: "R1" },
@@ -87,8 +89,10 @@ export const BLOCKS: Block[] = [
   { id: "heavy", name: "Heavy armor", symbol: "", grid: "both", shape: "any", cost: { Steel: 1 }, does: "hull, three times the mass", needs: "lab", rung: "R2" },
   { id: "drill", name: "Drill", symbol: "🝋", grid: "S", shape: "cube", cost: { "Aluminum ingot": 1, Carbide: 1 }, draws: 1, does: "hand mining half again as fast per Drill, two at most", needs: "lab", rung: "R2" },
   { id: "refinery", name: "Refinery", symbol: "🝣", grid: "B", shape: "cube", cost: { Steel: 4, Glass: 2, "Copper ingot": 1 }, draws: 4, does: "refines every raw, 3 to 2", needs: "lab", rung: "R2" },
+  { id: "ion", name: "Ion thruster", symbol: "🜁", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, "Copper ingot": 1, Glass: 1 }, draws: 2, thrust: 0.5, does: "thrust 0.5 on Power, no fuel", needs: "battery", rung: "R2" },
   { id: "reactor", name: "Reactor", symbol: "🜏", grid: "B", shape: "cube", cost: { "Titanium ingot": 4, Carbide: 2, "Lithium ingot": 2 }, makes: 20, fuel: { item: "Lithium ingot", seconds: 600 }, does: "burns 1 Lithium ingot per 600 s at full draw", needs: "refinery", rung: "R3" },
   { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
+  { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
 ];
 const BLOCK_BY_ID = new Map(BLOCKS.map((b) => [b.id, b]));
 export function blockOf(id: string | undefined): Block { return BLOCK_BY_ID.get((id ?? "armor") as BlockId) ?? BLOCK_BY_ID.get("armor")!; }
@@ -106,3 +110,11 @@ export const LIGHT_MIN = 0.25;
 export const LIGHT_MAX = 2;
 export const DRILL_BONUS = 0.5;
 export const DRILLS_MAX = 2;
+
+// Plan 47, Thrust and mass: acceleration against the starter's, clamped; Heavy armor's mass; the
+// fuel item and the reserve a ship keeps when it unloads (and is given new and on migration).
+export const ACCEL_MIN = 0.5;
+export const ACCEL_MAX = 1.5;
+export const HEAVY_MASS = 3;
+export const FUEL_ITEM = "Carbon";
+export const FUEL_RESERVE = 6;
