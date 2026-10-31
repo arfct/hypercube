@@ -142,7 +142,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   upgradeState(v4);
   const s = v4.ships[0], before = { x: s.x, y: s.y };
   check("the state is current with nothing unlocked by the hub", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
-  check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && totalOf(s.items) === 6);
+  check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays, and the starter fuel added", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && s.items.Carbon === 6 && totalOf(s.items) === 12);
   check("the hub's pool is Regolith; a base's too", v4.structures[0].items.Regolith === 30 && v4.structures.at(-1).items.Regolith === 4);
   check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);
   check("pads and extractors keep working as blocks", v4.structures[0].pieces.filter((q) => q.block === "pad" && q.kind === "flat").length === 2 && v4.structures.at(-1).pieces[0].block === "extractor");

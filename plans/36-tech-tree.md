@@ -54,14 +54,14 @@ Two crews on different home types climb the same tree in different orders, and a
 
 | Block | Grid | Cost | Power | Does | Needs | Rung |
 |---|---|---|---|---|---|---|
-| Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | −2 | system speed (plan 12's T5) | Refinery | R3 |
+| Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | system speed (plan 12's T5): thrust 2, burns Carbon | Refinery | R3 |
 | Foundry | B | 8 Steel, 4 Ceramic, 1 Isotope | −8 | quality 2 and 3 metals | Reactor | R4 |
 | Warp drive | S | 4 Titanium ingot, 2 Alloy, 1 Isotope | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
 | Drone core | drone | 2 Alloy, 1 Glass, 1 Culture | −1 | a drone that runs a standing order ([17-drones-and-standing-orders.md](17-drones-and-standing-orders.md)) | Refinery | R4 |
 | Dock | B | 8 Steel, 4 Titanium ingot, a blueprint | | trade by table with other crews | Foundry | R5 |
 | Beacon | B | 4 Copper ingot, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
 
-Thruster Mk2 is the one R3 block not built in v1; it waits on plan 47's thrust and mass (Open 1 there).
+Fuel for flight (formerly Open 3) is settled by plan 47's Thrust and mass: Carbon for the Thruster and Thruster Mk2, Power for the Ion thruster. Thruster Mk2 is built with plan 47's thrust and mass (the catalog row there is the rule): a fuel thruster, not a Power draw, so Power on a ship stays the Ion thruster's choice (R2, after the Battery). The rest of this table is not built.
 
 ## The thruster spine
 
@@ -101,17 +101,15 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 
 1. The exotics: how many, their names, which rung each gates. Placeholders: the Isotope (Foundry, Warp drive), the Lattice (Beacon).
 2. Hazards as blocks (proposed) or ratings.
-3. Fuel for flight (plan 13): whether ships burn Carbon, a Resin fuel, or Power.
-4. R5 quest chains: how many steps; whether blueprints trade.
-5. The first-hour pacing numbers.
+3. R5 quest chains: how many steps; whether blueprints trade.
+4. The first-hour pacing numbers.
 
 ## Proposed
 
 1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one. Sources, rows and gates are in [49-npc-bases.md](49-npc-bases.md): the Isotope from rim Depots, the Lattice from middle Works.
 2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn. Specified in [40-threat.md](40-threat.md), with costs and the damage each answers.
-3. Power, from Thruster Mk2 on (plan 48, Open 2); the starter Thruster needs nothing.
-4. Three steps; blueprints are per crew and not tradable. The Dock and Beacon chains are in plan 34.
-5. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
+3. Three steps; blueprints are per crew and not tradable. The Dock and Beacon chains are in plan 34.
+4. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
 
 ## Depends on
 

@@ -123,6 +123,8 @@ function runMachine(m, q, mem, dt) {
 function wantsPower(q, mem) {
     if (q.block === "drill")
         return mem.mining;
+    if (q.block === "ion")
+        return !!mem.thrusting;
     const m = machineOf(q.block);
     if (!m)
         return false;
