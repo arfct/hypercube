@@ -113,6 +113,9 @@
   .ib.act.on .ms { font-variation-settings:'FILL' 1; }
   #tip { position:fixed; z-index:6; transform:translateX(-50%); max-width:min(320px, calc(100vw - 20px)); padding:6px 10px; background:var(--bg); border:1px solid var(--lav); color:var(--lav); font:11px/1.4 "IBM Plex Mono", monospace; letter-spacing:.06em; text-transform:uppercase; text-align:center; pointer-events:none; white-space:normal; }
   #tip[hidden] { display:none; }
+  /* The controller's focus ring (plan 38): the D-pad walks the bottom row and the open menu's rows. */
+  .padfocus { outline:1px solid var(--flag); outline-offset:2px; }
+  .menu .row.padfocus, #settings .row.padfocus { outline-offset:-2px; background:var(--fill2); }
   .ib.act.prim { color:var(--flag); }
   .menu.right { left:auto; right:calc(10px + var(--sar)); }
   .menu .sep { border-top:1px solid var(--fill2); margin:4px 0; }
