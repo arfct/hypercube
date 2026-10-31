@@ -10,6 +10,8 @@
 - A ship cut in half stops on the far side; thrust only in directions you have Thrusters (section 07).
 - One interior deck: every system is a room; a hit through the roof breaches a room and its system goes dark until welded (section 07).
 
+Damage, breaches, the wreck and the loaner are specified in [40-threat.md](40-threat.md), which supersedes proposal 1's detail; the Gun is a planned block there.
+
 ## Open
 
 1. Page question 07: wreck plus loaner and salvage run, or respawn in the bay minus cargo.

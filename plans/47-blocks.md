@@ -73,7 +73,7 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 2. In plan 22's own follow-up, after plan 40 settles damage.
 3. As plan 36's thruster spine, one block per tier with the materials that table names; v1 has the one Thruster and every level open, as now.
 4. No. A block's shape is how it is recognised at a glance.
-5. 10 per cell, Heavy armor 40, in plan 40.
+5. 10 per block, Heavy armor 40, as [40-threat.md](40-threat.md) now settles, with Titanium armor, the Heat Shield, the Gun and the Turret as planned blocks.
 
 ## Depends on
 
