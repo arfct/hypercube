@@ -28,7 +28,8 @@ blockquote{border-left:2px solid var(--line);margin:14px 0;padding:2px 16px;colo
 
 const files = readdirSync(SRC).filter((f) => f.endsWith(".md")).sort();
 for (const f of files) {
-  const md = readFileSync(join(SRC, f), "utf8").replace(/\]\(([^)]+?)\.md(#[^)]*)?\)/g, (m, p, h) => `](${p}.html${h ?? ""})`).replace(/\]\(\.\.\/(docs|demos|sources)\//g, "](https://github.com/arfct/exo-space/blob/main/$1/");
+  // Links out of plans/ go to GitHub first, keeping their .md; only links between plans become .html.
+  const md = readFileSync(join(SRC, f), "utf8").replace(/\]\(\.\.\/(docs|demos|sources)\//g, "](https://github.com/arfct/exo-space/blob/main/$1/").replace(/\]\((?!https?:)([^)]+?)\.md(#[^)]*)?\)/g, (m, p, h) => `](${p}.html${h ?? ""})`);
   const title = (md.match(/^# (.+)$/m) ?? [, f])[1];
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · exo*space plans</title>
