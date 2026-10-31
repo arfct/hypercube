@@ -104,8 +104,9 @@ const net = connect(worldId, {
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false }); }
-      const switched = !first && idx !== viewedIndex;
+      const switched = !first && idx !== viewedIndex, from = viewedIndex;
       if (switched) switchSector(idx);
+      if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
       afterState({ animate: !switched });
     } else if (msg.type === "you") { myShipId = msg.ship; }
     else if (msg.type === "error") { toast(msg.text); }
@@ -281,6 +282,20 @@ function switchSector(idx) {
   galaxyObjs.laneKey = -1;
   // A focus left in the old sector is repaired by afterState's reconcile (plan 43); the pose jumps to the new sector here.
   if (!following()) view.rig.set(levelPose(), { animate: false });
+}
+// Arrival from a warp (plan 41) is one fast transition of about WARP_ARRIVAL_MS: the galaxy view,
+// framed where the ship left (the old sector, now off the origin), runs along the lane to the new
+// sector, then the standard morph steps in to its system level. Reduced motion cuts straight there
+// (the rig cuts every tween then).
+const WARP_ARRIVAL_MS = 1200, WARP_LANE_MS = WARP_ARRIVAL_MS - MORPH_MS;
+let warpArrival = 0;
+function arriveFromWarp(from) {
+  clearTimeout(warpArrival);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { applyView({ ...VS.initialView() }, { animate: false }); return; }
+  applyView({ ...VS.initialView(), kind: "galaxy" }, { animate: false });
+  pan = galaxyPos(from); view.rig.set(levelPose(), { animate: false });
+  pan = { x: 0, y: 0 }; view.rig.set(levelPose(), { ms: WARP_LANE_MS });
+  warpArrival = setTimeout(() => { if (focus.kind === "galaxy") setFocus({ kind: "system", id: null }); }, WARP_LANE_MS);
 }
 // The galaxy's objects (plan 41): a dot per sector in its class colour (a small body once visited, an
 // outline until then), the lanes faded with the current sector's at full, the current sector's ring,
@@ -2238,6 +2253,7 @@ window.__dbg = (what, arg) => {
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
   if (what === "morphing") return view.rig.animating;
+  if (what === "arrive") { arriveFromWarp(arg); return true; }
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y], pinned: s.pinned }; }
   if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
