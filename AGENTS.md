@@ -30,7 +30,7 @@ The earlier Claude artifact ((private link)) is frozen at version 12. Don't publ
 
 The script at the end of `index.html` draws FIG. 01 (the hero station), FIG. 03 (the open ship), FIG. 04 (the bodies) and FIG. 05 (the top pieces). It is one `Iso()` function per canvas.
 
-FIG. 06 to 08 in section 10 are inline SVG copied from `plans/img/` (`layers.svg`, `planet.svg`, `thrusters.svg`), which `plans/img/build.mjs` generates with the same projection and palette. Change the script, rerun it, and paste the SVG back into the page without its baked caption; the page's own `.cap` carries the caption.
+FIG. 06 and FIG. 07 in section 10 are inline SVG copied from `plans/img/` (`layers.svg`, `thrusters.svg`), which `plans/img/build.mjs` generates with the same projection and palette. Change the script, rerun it, and paste the SVG back into the page without its baked caption; the page's own `.cap` carries the caption.
 
 - Projection is 2:1 dimetric: screen position is `(x − y, (x + y) / 2 − z)` scaled by tile width and height.
 - Occlusion is painter's order. Every block is queued with a sort key of `x + y + z` and drawn back to front. Within a block, back faces are culled and the rest are drawn far to near, each filled with a background shade picked by its normal and then stroked, so nearer faces hide farther lines.
@@ -38,10 +38,10 @@ FIG. 06 to 08 in section 10 are inline SVG copied from `plans/img/` (`layers.svg
 - Edges are stroked where faces crease by more than 25° or where a front face meets a back face. Curves are sampled at equal angles in 8 steps and get faint contour hairlines every second step.
 - `cube`, `box`, `slope`, `corner` and `inner` take an optional frame flag that draws dashed outlines with no fill, for frames and lifted roofs. `slope`, `corner` and `inner` take the profile last. `roof()` caps a footprint with edge slopes and corner pieces of one profile.
 - `ship(x, y, z, scale, open)` builds the three-layer ship: foundation, interior rooms with back walls, roof. `open` lifts the roof by 2.4 cells and draws it as frames. Scale 0.5 is small grid against the station.
-- `body(x, y, z, side, color, ring, phi)` draws a planet, moon or star as one cube standing on its point: the body diagonal vertical, bottom vertex on the ground plane at (x, y), side in cells, faces culled and sorted against `VIEW` and projected with the same `P()` as the blocks. `phi` (default 45°) turns it about the axis; at 45° two upper faces and one lower face show and the bottom vertex sits centred. The optional ring is a horizontal square at the body's centre height. Bodies are never built from cells, and never share a figure with a grid at one scale: FIG. 01 and FIG. 03 have no bodies; FIG. 04 has only bodies. Orbits are squares drawn with `path()`.
+- `body(x, y, z, side, color, ring, phi)` draws a planet, moon or star as one cube standing on its point: the body diagonal vertical, bottom vertex on the ground plane at (x, y), side in cells, faces culled and sorted against `VIEW` and projected with the same `P()` as the blocks. `phi` (default 45°) turns it about the axis; at 45° two upper faces and one lower face show and the bottom vertex sits centred. The cube is the simplest of the seed's solids (decision 15) and the one the page draws. The optional ring is the midline cross-section scaled out, a hexagon round the cube, at the body's centre height, its back edges drawn behind the body. Bodies are never built from cells, and never share a figure with a grid at one scale: FIG. 01 and FIG. 03 have no bodies; FIG. 04 has only bodies. Orbits are faded circles (`C.ORBIT`, cyan at half alpha) sampled through `path()`.
 - The hero's block count in the caption is computed by the script, not typed.
 
-The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; planets and moons are single corner-standing cubes and stars are cubes; orbits and rings are squares.
+The design rules the renderer must keep: every piece occupies a whole cube cell; ships and bases are three layers of full cells; bodies are single solids standing on a vertex, drawn here as the cube; orbits are circles and a ring follows its body's midline.
 
 ## Checking a change
 
