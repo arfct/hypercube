@@ -1,0 +1,99 @@
+// Thrust and mass (plan 47): acceleration is usable thrust over mass against the starter's, clamped
+// to half and one and a half times it; fuel thrusters burn Carbon, Ion thrusters draw Power; a ship
+// with no usable thrust is refused with the reason; the autopilot brakes at the same acceleration,
+// so its arrivals still work. Usage: node scripts/thrust-path.mjs [seed]
+import { createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX, HUB_RADIUS } from "../client/sim/index.js";
+
+const seed = process.argv[2] ?? "thrust";
+let failures = 0;
+const check = (label, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` (${detail})` : ""}`); if (!ok) failures++; };
+const world = () => { const state = createWorld(seed, 0); state.sector = state.sectors[state.galaxy.home]; return { state, ship: spawnShip(state, "THRUSTER") }; };
+// Pieces on the ship's grid: free cells on layer 0 to 2 past the hull, welded.
+let seq = 0;
+const add = (ship, block, n, kind = block === "heavy" || block === "armor" ? "cube" : "slope") => { for (let i = 0; i < n; i++) ship.pieces.push({ id: `x${seq++}`, x: 9 + (seq % 5), y: seq % 7, z: 0, kind, dir: "W", profile: "straight", color: "#B7B7FF", welded: true, by: "T", block }); };
+const strip = (ship, block) => { ship.pieces = ship.pieces.filter((q) => q.block !== block); };
+// Flies out into space off the hub, at full thrust along the heading, for `seconds`.
+function thrustFor(state, ship, seconds) {
+  ship.landed = null; ship.holding = null; ship.launchedAt = -1e9;
+  const hub = state.sector.hub; ship.x = hub.x + HUB_RADIUS * 8; ship.y = hub.y; ship.vx = ship.vy = 0;
+  for (let t = 0; t < seconds; t += DT) { act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }); step(state, DT); }
+}
+function arrive(state, ship, label, limit = 400) {
+  const p = state.sector.planets[0];
+  const why = giveOrder(state, ship, { kind: "go", target: p.id });
+  if (why) { check(label, false, why); return; }
+  let t = 0;
+  for (; t < limit && !(ship.order === null && ship.holding === p.id); t += DT) step(state, DT);
+  const at = planetAt(p, state.t).pos, d = Math.hypot(ship.x - at.x, ship.y - at.y);
+  check(label, ship.holding === p.id && d < spaceRadius(p), `${t.toFixed(1)} s, accel ${shipAccel(state, ship).toFixed(0)}, ${state.log.at(-1)}`);
+}
+
+// 1. Mass changes acceleration, within the clamp.
+{
+  const { state, ship } = world(), a0 = shipAccel(state, ship);
+  check("the starter accelerates at the main engine's rate", Math.abs(a0 - MAIN_ENGINE_ACCEL) < 1e-6, `${a0}, mass ${shipMass(ship.pieces)}`);
+  add(ship, "heavy", 4); const a1 = shipAccel(state, ship);
+  check("Heavy armor lowers it by its mass", a1 < a0 && Math.abs(a1 / a0 - 39 / 51) < 1e-6, `${a1.toFixed(1)}`);
+  add(ship, "heavy", 40); const a2 = shipAccel(state, ship);
+  check("a very heavy ship is clamped at half", Math.abs(a2 - MAIN_ENGINE_ACCEL * ACCEL_MIN) < 1e-6, `${a2}`);
+  const light = world(); add(light.ship, "thruster", 6); const a3 = shipAccel(light.state, light.ship);
+  check("more Thrusters raise it, clamped at one and a half", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX) < 1e-6, `${a3}`);
+  const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk2", 1); const a4 = shipAccel(mk2.state, mk2.ship);
+  check("one Thruster Mk2 gives the starter's two Thrusters' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
+  const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
+  check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
+}
+
+// 2. Fuel thrust stops without fuel, with the reason.
+{
+  const { state, ship } = world();
+  const carbon0 = ship.items.Carbon;
+  thrustFor(state, ship, 10);
+  check("the starter carries fuel and burns it under thrust", carbon0 === 6 && ship.items.Carbon === 5 && ship.burn > 0, `Carbon ${carbon0} -> ${ship.items.Carbon}, burn ${ship.burn.toFixed(2)}`);
+  ship.items.Carbon = 0; ship.burn = 0.01;
+  thrustFor(state, ship, 2);
+  const v = Math.hypot(ship.vx, ship.vy);
+  check("out of fuel, the thrust stops and the reason is NO FUEL", thrustOf(state, ship).thrust === 0 && ship.thrust === 0 && thrustOf(state, ship).reason === "NO FUEL", `v ${v.toFixed(0)}`);
+  check("Go and the stick are refused with NO FUEL", canGo(state, ship, { kind: "planet", id: state.sector.planets[0].id }) === "NO FUEL" && canPilot(state, ship) === "NO FUEL");
+  const none = world(); strip(none.ship, "thruster");
+  check("no thruster at all reads NO THRUSTER", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO THRUSTER");
+}
+
+// 3. Ion thrust stops without Power.
+{
+  const { state, ship } = world();
+  strip(ship, "thruster"); add(ship, "ion", 2); delete ship.items.Carbon;
+  check("Ion thrusters with only the Cockpit's store cannot fly: NO POWER", thrustOf(state, ship).reason === "NO POWER" && canPilot(state, ship) === "NO POWER");
+  add(ship, "battery", 1, "cube"); ship.pieces.at(-1).charge = 20;
+  const ready = thrustOf(state, ship);
+  check("a charged Battery powers both", ready.ion === 1 && ready.fuel === 0 && shipAccel(state, ship) === MAIN_ENGINE_ACCEL * ACCEL_MIN, `ion ${ready.ion}`);
+  thrustFor(state, ship, 2);
+  const v2 = Math.hypot(ship.vx, ship.vy);
+  check("thrusting on Power moves the ship and draws the Battery down", v2 > 0 && ship.pieces.at(-1).charge < 20, `v ${v2.toFixed(0)}, charge ${ship.pieces.at(-1).charge.toFixed(1)}`);
+  thrustFor(state, ship, 12);
+  const r = thrustOf(state, ship);
+  check("with the Battery flat the Ion thrust stops: NO POWER", r.thrust === 0 && ship.thrust === 0 && r.reason === "NO POWER", `charge ${ship.pieces.at(-1).charge.toFixed(2)}`);
+}
+
+// 4. The autopilot still arrives, braking at the ship's own acceleration.
+{
+  const a = world(); a.ship.landed = null; arrive(a.state, a.ship, "the starter flies from the hub to a planet and holds there");
+  const h = world(); add(h.ship, "heavy", 40); h.ship.landed = null; arrive(h.state, h.ship, "a heavy ship (half acceleration) still arrives");
+  const i = world(); strip(i.ship, "thruster"); add(i.ship, "ion", 2); add(i.ship, "solar", 4, "flat"); add(i.ship, "battery", 2, "cube"); for (const q of i.ship.pieces) if (q.block === "battery") q.charge = 50;
+  i.ship.landed = null; arrive(i.state, i.ship, "an Ion ship on solar and batteries arrives");
+  const dry = world(); dry.ship.landed = null; giveOrder(dry.state, dry.ship, { kind: "go", target: dry.state.sector.planets[0].id }); dry.ship.items.Carbon = 0; dry.ship.burn = 0;
+  for (let t = 0; t < 60 && dry.ship.order; t += DT) step(dry.state, DT);
+  check("an order that runs dry ends with the reason in the log", dry.ship.order === null && dry.state.log.at(-1).includes("NO FUEL"), dry.state.log.at(-1));
+}
+
+// 5. Old worlds: ships get the starter fuel, so none is stranded.
+{
+  const { state, ship } = world();
+  const old = structuredClone(state); old.v = 7; const s = old.ships[0]; delete s.items.Carbon; delete s.burn;
+  upgradeState(old);
+  check("a v7 ship loads with 6 Carbon and flies", old.ships[0].items.Carbon === 6 && old.ships[0].burn === 0 && thrustOf(old, old.ships[0]).reason === null, JSON.stringify(old.ships[0].items));
+  void ship;
+}
+
+console.log(failures ? `${failures} failure(s)` : "thrust and mass hold");
+process.exitCode = failures ? 1 : 0;

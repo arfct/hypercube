@@ -9,11 +9,12 @@ import { generateSector, planetAt, gravityAt } from "./universe.js";
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX } from "./catalog.js";
+import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid } from "./economy.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
-const BRAKE_ACCEL = K.MAIN_ENGINE_ACCEL * K.AUTOPILOT_BRAKE_FRACTION;
+// The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
+const brakeOf = (accel) => accel * K.AUTOPILOT_BRAKE_FRACTION;
 export const PIECE_COLORS = ["#B7B7FF", "#6FE3E0", "#FFC79A", "#FFB7D5"];
 const PIECE_KINDS = ["cube", "slope", "corner", "inner", "flat"], PROFILES = ["straight", "convex", "concave"];
 const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
@@ -21,7 +22,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 7, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 8, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
 }
@@ -198,18 +199,26 @@ export function shipCap(ship) { return shipCapacity(ship.pieces); }
 export function cargoRoom(ship) { return roomIn(ship.items, shipCap(ship)); }
 export function addToHold(ship, ore, n = 1) { addItem(ship.items, ore, n); }
 // Moves a ship's cargo into a structure's pool by kind, up to its capacity; returns the count moved.
+// A fuel ship keeps its reserve of fuel and tops it up from the pool (plan 47, Thrust and mass).
 export function unload(ship, s) {
     let moved = 0;
+    const keep = fuelReserve(ship);
     for (const k of Object.keys(ship.items)) {
-        const n = Math.min(ship.items[k], roomIn(s.items, structureCapacity(s)));
+        const n = Math.min(ship.items[k] - (k === FUEL_ITEM ? Math.min(ship.items[k], keep) : 0), roomIn(s.items, structureCapacity(s)));
         if (n <= 0)
-            break;
+            continue;
         takeItem(ship.items, k, n);
         addItem(s.items, k, n);
         moved += n;
     }
+    const short = keep - (ship.items[FUEL_ITEM] || 0);
+    if (short > 0)
+        addItem(ship.items, FUEL_ITEM, takeItem(s.items, FUEL_ITEM, short));
     return moved;
 }
+// The cargo a Haul or a dock would unload: everything but the fuel reserve.
+export function cargoToUnload(ship) { return cargoOf(ship) - Math.min(ship.items[FUEL_ITEM] || 0, fuelReserve(ship)); }
+export function fuelReserve(ship) { return ship.pieces.some((q) => q.welded && blockOf(q.block).burns) ? FUEL_RESERVE : 0; }
 // What blocks a ship on a surface: structures' pieces always; rock when driving (plan 16).
 export function blockedAt(state, planet, mode) {
     const layout = layoutOf(state, planet), cells = new Set();
@@ -240,9 +249,10 @@ export function spawnShip(state, name) {
     const hub = homeSector(state).hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [],
+        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0,
     };
     ship.pieces = defaultHull(ship.id);
+    ship.items[FUEL_ITEM] = FUEL_RESERVE;
     state.ships.push(ship);
     log(state, `${name} docked a new ship at the hub`);
     return ship;
@@ -725,6 +735,8 @@ export function upgradeState(state) {
         }
         if (!Array.isArray(s.pieces) || !s.pieces.length)
             s.pieces = defaultHull(s.id);
+        if (typeof s.burn !== "number")
+            s.burn = 0;
     }
     for (const s of state.structures) {
         if (typeof s.lastPad !== "object" || s.lastPad === null)
@@ -740,7 +752,12 @@ export function upgradeState(state) {
         migrateNames(state);
     if (state.v < 7)
         migrateBaseNames(state);
-    state.v = 7;
+    // v7 to v8 (plan 47, Thrust and mass): fuel thrusters burn Carbon, so every ship gets the starter's reserve.
+    if (state.v < 8)
+        for (const s of state.ships)
+            if ((s.items[FUEL_ITEM] || 0) < fuelReserve(s))
+                s.items[FUEL_ITEM] = fuelReserve(s);
+    state.v = 8;
     const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
     const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -993,13 +1010,85 @@ export function extractorCell(state, s) {
         }
     return best;
 }
-// A ship with no welded Thruster cannot leave a pad, the hub or a surface (plan 47).
-export function hasThruster(ship) { return ship.pieces.some((q) => q.block === "thruster" && q.welded); }
+export function thrustOf(state, ship) {
+    let fuelThrust = 0, ions = [], anyFuel = false;
+    for (const q of ship.pieces) {
+        if (!q.welded)
+            continue;
+        const b = blockOf(q.block);
+        if (!b.thrust)
+            continue;
+        if (b.burns) {
+            anyFuel = true;
+            fuelThrust += b.thrust;
+        }
+        else
+            ions.push(q);
+    }
+    const fueled = ship.burn > 1e-9 || (ship.items[FUEL_ITEM] || 0) >= 1;
+    const fuel = fueled ? fuelThrust : 0, ionThrust = blockOf("ion").thrust, ionDraw = blockOf("ion").draws;
+    const lit = ship.thrust > 0 ? ions.filter((q) => !q.dark).length : Math.min(ions.length, Math.floor(powerAvailable(state, ship) / ionDraw + 1e-9));
+    const ion = lit * ionThrust, thrust = fuel + ion;
+    const reason = thrust > 0 ? null : !anyFuel && !ions.length ? "NO THRUSTER" : anyFuel && ions.length ? "NO FUEL OR POWER" : anyFuel ? "NO FUEL" : "NO POWER";
+    return { thrust, fuel, ion, reason };
+}
+// The Power a ship's own grid could give now (plan 48): its solar, its stores at their rates while charged, its burners while fuelled.
+function powerAvailable(state, ship) {
+    const light = shipLight(state, ship);
+    let p = 0;
+    for (const q of ship.pieces) {
+        if (!q.welded || q.dark)
+            continue;
+        const b = blockOf(q.block);
+        if (b.solar)
+            p += b.makes * light;
+        else if (b.store && (q.charge ?? 0) > 1e-9)
+            p += b.rate;
+        else if (b.fuel && ((q.fuelLeft ?? 0) > 1e-9 || (ship.items[b.fuel.item] || 0) >= 1))
+            p += b.makes;
+    }
+    return p;
+}
+// Mass: each welded piece 1, Heavy armor HEAVY_MASS; frames weigh nothing.
+export function shipMass(pieces) { return pieces.reduce((m, q) => m + (q.welded ? (q.block === "heavy" ? HEAVY_MASS : 1) : 0), 0); }
+let starterRatio = 0;
+// The starter ship's thrust over mass, the reference every ship's acceleration is measured against.
+function starterThrustPerMass() {
+    if (!starterRatio) {
+        const p = defaultHull("starter");
+        starterRatio = p.reduce((t, q) => t + (blockOf(q.block).thrust ?? 0), 0) / shipMass(p);
+    }
+    return starterRatio;
+}
+// Acceleration in space: MAIN_ENGINE_ACCEL times thrust over mass against the starter's, clamped; 0 with no usable thrust.
+export function shipAccel(state, ship, report = thrustOf(state, ship)) {
+    if (report.thrust <= 0)
+        return 0;
+    const ratio = report.thrust / Math.max(1, shipMass(ship.pieces)) / starterThrustPerMass();
+    return K.MAIN_ENGINE_ACCEL * clamp(ratio, ACCEL_MIN, ACCEL_MAX);
+}
+// Burns the fuel thrusters' share of dt at the thrust asked, from the cargo.
+function burnFuel(ship, dt) {
+    let need = 0;
+    for (const q of ship.pieces) {
+        const b = blockOf(q.block);
+        if (q.welded && b.burns)
+            need += (ship.thrust * dt) / b.burns.seconds;
+    }
+    while (ship.burn < need - 1e-12 && takeItem(ship.items, FUEL_ITEM, 1) === 1)
+        ship.burn += 1;
+    ship.burn = Math.max(0, ship.burn - need);
+}
+export function thrustReason(state, ship) { return thrustOf(state, ship).reason; }
+export function hasThruster(ship) { return ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust); }
 export function canGo(state, ship, target) {
     if (ship.warp)
         return "IN THE LANE";
-    if (!hasThruster(ship))
-        return "NO THRUSTER";
+    {
+        const why = thrustReason(state, ship);
+        if (why)
+            return why;
+    }
     if (!target || target.kind === "ship")
         return "SELECT A PLANET, BASE OR FIELD";
     if (target.kind === "sector") {
@@ -1054,7 +1143,7 @@ export function canDescend(state, ship) {
 export function canLaunch(state, ship) {
     if (!planetById(state, ship.surface))
         return "ONLY FROM A SURFACE";
-    return hasThruster(ship) ? null : "NO THRUSTER";
+    return thrustReason(state, ship);
 }
 export function canDock(state, ship) {
     if (ship.warp)
@@ -1103,8 +1192,11 @@ export function canBuildExtractor(state, ship) {
 export function canScoop(state, ship, target = null) {
     if (ship.warp)
         return "IN THE LANE";
-    if (!hasThruster(ship))
-        return "NO THRUSTER";
+    {
+        const why = thrustReason(state, ship);
+        if (why)
+            return why;
+    }
     if (cargoRoom(ship) <= 0)
         return "CARGO FULL";
     const p = target === null ? scoopTarget(state, ship) : planetById(state, target);
@@ -1119,9 +1211,12 @@ export function canScoop(state, ship, target = null) {
 export function canHaul(state, ship) {
     if (ship.warp)
         return "IN THE LANE";
-    if (!hasThruster(ship))
-        return "NO THRUSTER";
-    if (cargoOf(ship) <= 0)
+    {
+        const why = thrustReason(state, ship);
+        if (why)
+            return why;
+    }
+    if (cargoToUnload(ship) <= 0)
         return "CARGO EMPTY";
     if (ship.sectorIndex !== state.galaxy.home)
         return `THE HUB IS IN ${up(homeSector(state).name)}`;
@@ -1132,7 +1227,7 @@ export function canMode(ship, mode) {
         return "NO SUCH MODE";
     return ship.surface ? null : "ONLY ON A SURFACE";
 }
-export function canPilot(_state, ship) { return ship.warp ? "IN THE LANE" : hasThruster(ship) ? null : "NO THRUSTER"; }
+export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : thrustReason(state, ship); }
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
 // Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23); at the hub the ship is docked there too.
@@ -1231,10 +1326,12 @@ export function act(state, ship, msg) {
     return null;
 }
 // The time the autopilot's profile takes over a straight distance from a closing speed: accelerate
-// at the main engine to the limit, cruise, brake at the braking rate (plan 13, proposal 6). Gravity
-// and the detour round the star are ignored, so this is a floor.
-export function flightEta(dist, closingSpeed) {
-    const a = K.MAIN_ENGINE_ACCEL, b = BRAKE_ACCEL, vmax = K.CRAFT_SPEED_LIMIT;
+// at the ship's acceleration to the limit, cruise, brake at the braking rate (plan 13, proposal 6;
+// plan 47). Gravity and the detour round the star are ignored, so this is a floor.
+export function flightEta(dist, closingSpeed, accel = K.MAIN_ENGINE_ACCEL) {
+    if (accel <= 0)
+        return Infinity;
+    const a = accel, b = brakeOf(accel), vmax = K.CRAFT_SPEED_LIMIT;
     const v = clamp(closingSpeed, 0, vmax);
     const accelDist = (vmax * vmax - v * v) / (2 * a), brakeDist = (vmax * vmax) / (2 * b);
     if (accelDist + brakeDist >= dist) {
@@ -1286,7 +1383,8 @@ export function shipLight(state, ship) {
 // The grids (plan 48): every base with the ships docked at it, and every ship on its own.
 function shipMember(ship, s) {
     const cargo = { items: ship.items, cap: shipCap(ship) };
-    return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name };
+    const thrusting = ship.thrust > 0 && !ship.surface && !ship.landed && !ship.holding && !ship.warp;
+    return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting };
 }
 export function gridsOf(state) {
     const docked = new Map(), out = [];
@@ -1349,6 +1447,8 @@ function controlShip(state, ship, dt) {
         }
         ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
         ship.thrust = Math.max(0, ship.pilot.thrust);
+        if (ship.thrust > 0 && thrustOf(state, ship).thrust <= 0)
+            ship.thrust = 0;
         if ((ship.landed || ship.holding) && ship.thrust > 0)
             launch(state, ship);
         return;
@@ -1516,7 +1616,7 @@ function autopilot(state, ship, order, dt) {
         return;
     }
     if (ship.landed === "hub") {
-        if (order.kind === "haul" && cargoOf(ship) > 0)
+        if (order.kind === "haul" && cargoToUnload(ship) > 0)
             return finish(`${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`);
         return finish(`${ship.name} docked at the hub`);
     }
@@ -1558,6 +1658,14 @@ function steer(state, ship, order, target, targetVel, arrive, dt, scooping = fal
         liftOff(state, ship);
         return;
     }
+    // With no usable thrust (out of fuel, out of Power) the order ends and the ship drifts (plan 47).
+    const report = thrustOf(state, ship), accel = shipAccel(state, ship, report);
+    if (accel <= 0) {
+        ship.order = null;
+        ship.thrust = 0;
+        log(state, `${ship.name} stopped: ${report.reason}`);
+        return;
+    }
     if (ship.landed || ship.holding)
         launch(state, ship, target);
     if (state.t < ship.launchedAt + LAUNCH_THRUST_TIME) {
@@ -1565,8 +1673,8 @@ function steer(state, ship, order, target, targetVel, arrive, dt, scooping = fal
         order.exe = "LAUNCHING";
         return;
     }
-    const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
-    const vmax = Math.min(K.CRAFT_SPEED_LIMIT, Math.sqrt(2 * BRAKE_ACCEL * Math.max(dist - arrive, 0)));
+    const dist = Math.hypot(target.x - ship.x, target.y - ship.y), brake = brakeOf(accel);
+    const vmax = Math.min(K.CRAFT_SPEED_LIMIT, Math.sqrt(2 * brake * Math.max(dist - arrive, 0)));
     const way = avoidStar(state, ship, target);
     const wx = way.x - ship.x, wy = way.y - ship.y, wd = Math.hypot(wx, wy);
     const ux = wd > 0 ? wx / wd : 0, uy = wd > 0 ? wy / wd : 0;
@@ -1575,9 +1683,9 @@ function steer(state, ship, order, target, targetVel, arrive, dt, scooping = fal
     const cx = dvx / K.AUTOPILOT_RESPONSE - g.x, cy = dvy / K.AUTOPILOT_RESPONSE - g.y;
     const mag = Math.hypot(cx, cy);
     ship.heading = mag > 1 ? Math.atan2(cy, cx) : ship.heading;
-    ship.thrust = clamp(mag / K.MAIN_ENGINE_ACCEL, 0, 1);
+    ship.thrust = clamp(mag / accel, 0, 1);
     const relSpeed = Math.hypot(ship.vx - targetVel.x, ship.vy - targetVel.y);
-    const braking = (relSpeed * relSpeed) / (2 * BRAKE_ACCEL);
+    const braking = (relSpeed * relSpeed) / (2 * brake);
     order.exe = scooping ? "SCOOPING" : dist - arrive > braking ? "CHASING" : "APPROACHING";
 }
 function moveShip(state, ship, dt) {
@@ -1613,9 +1721,16 @@ function moveShip(state, ship, dt) {
         ship.vy += g.y * dt;
     }
     if (ship.thrust > 0) {
-        const a = K.MAIN_ENGINE_ACCEL * ship.thrust * dt;
-        ship.vx += Math.cos(ship.heading) * a;
-        ship.vy += Math.sin(ship.heading) * a;
+        const report = thrustOf(state, ship), accel = shipAccel(state, ship, report);
+        if (accel <= 0)
+            ship.thrust = 0;
+        else {
+            const a = accel * ship.thrust * dt;
+            ship.vx += Math.cos(ship.heading) * a;
+            ship.vy += Math.sin(ship.heading) * a;
+            if (report.fuel > 0)
+                burnFuel(ship, dt);
+        }
     }
     if (ship.damping && ship.thrust === 0) {
         const drag = Math.max(0, 1 - K.DAMPING_DRAG * dt);
@@ -1856,7 +1971,18 @@ function finishWarp(state, ship, t1) {
 }
 function completeOrder(state, ship, order, elapsed, t1) {
     const hub = homeSector(state).hub, planet = planetById(state, order.target);
-    const flightTime = (to) => 2 * Math.sqrt(Math.hypot(to.x - ship.x, to.y - ship.y) / BRAKE_ACCEL) * 1.3 + LAUNCH_THRUST_TIME + 5;
+    // Away, a flight takes its profile's time at the ship's acceleration and burns its fuel thrusters
+    // for the accelerating and braking legs; a ship that cannot fly ends the order.
+    const report = thrustOf(state, ship), accel = shipAccel(state, ship, report);
+    if (accel <= 0) {
+        ship.order = null;
+        return [`${ship.name} stopped: ${report.reason}`];
+    }
+    const flightTime = (to) => { const d = Math.hypot(to.x - ship.x, to.y - ship.y); if (report.fuel > 0) {
+        ship.thrust = 1;
+        burnFuel(ship, 2 * Math.sqrt(d / accel));
+        ship.thrust = 0;
+    } return 2 * Math.sqrt(d / brakeOf(accel)) * 1.3 + LAUNCH_THRUST_TIME + 5; };
     const settle = (at, landed, holding, vel) => {
         ship.x = at.x;
         ship.y = at.y;
@@ -1944,7 +2070,7 @@ function completeOrder(state, ship, order, elapsed, t1) {
     if (elapsed < eta)
         return [...lifted, `${ship.name} still under way to the hub`];
     settle({ x: hub.x + K.HUB_RADIUS * 1.6, y: hub.y }, "hub", null, { x: 0, y: 0 });
-    if (order.kind === "haul" && cargoOf(ship) > 0)
+    if (order.kind === "haul" && cargoToUnload(ship) > 0)
         return [...lifted, `${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`];
     return [...lifted, `${ship.name} docked at the hub`];
 }

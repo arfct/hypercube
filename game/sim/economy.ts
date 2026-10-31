@@ -44,7 +44,7 @@ export function roomIn(items: Items, cap: number): number { return Math.max(0, c
 // One part of a grid: a base's pieces with its pool, or a docked ship's with its cargo then the pool.
 // reach is what its machines take from, in order; outs where their output goes, in order.
 export type Dest = { items: Items; cap: number };
-export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string };
+export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean };
 export type Grid = { light: number; members: GridMember[]; fuel: Items[] };
 
 // What a machine would start now from its reach: a refiner the raw whose material is lowest in
@@ -104,6 +104,7 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
 // Whether a consumer draws Power this tick: a machine with a batch to finish or one it can start, a Drill while its ship mines.
 function wantsPower(q: Piece, mem: GridMember): boolean {
   if (q.block === "drill") return mem.mining;
+  if (q.block === "ion") return !!mem.thrusting;
   const m = machineOf(q.block);
   if (!m) return false;
   if (q.batch) return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch!.n <= o.cap);

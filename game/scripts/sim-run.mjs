@@ -1,6 +1,6 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, shipCap } from "../client/sim/index.js";
+import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -63,11 +63,13 @@ check("place on the hub refused from the surface", placePiece(state, ship, "hub"
 // Mine: the scoop order flies to a field and takes one ore per 2 s.
 const left0 = fieldsLeft(state, planet).slice();
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
-runUntil("fly to a field and mine 4", () => cargoOf(ship) >= 4, 300);
-check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - cargoOf(ship));
+// The fuel reserve (plan 47) rides in the cargo; what was mined is the rest.
+const mined0 = () => cargoOf(ship) - (ship.items.Carbon || 0);
+runUntil("fly to a field and mine 4", () => mined0() >= 4, 300);
+check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - mined0());
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
-const mined = Object.keys(ship.items);
+const mined = Object.keys(ship.items).filter((k) => k !== "Carbon");
 check(`the hold names the ore (${mined.join(", ")}), one of the type's table (${TYPE_ORES[layout.type].join(", ")}) or a universal deposit`, mined.length === 1 && layout.fields.some((f) => f.ore === mined[0]));
 
 // The figure: a tap on a deposit in range sends it out and back with a load of four.
@@ -172,13 +174,13 @@ check("Undock returns to holding", undock(state, ship) === null && ship.pad === 
 { const other = state.sector.planets[1]; other.extractor = { by: "OLDTIMER", builtAt: 0, acc: 0.5 }; upgradeState(state); const ex = extractorAt(state, other.id); check("a stored flag extractor migrates to a piece on a founded base", !("extractor" in other) && ex && ex.structure.by === "OLDTIMER" && ex.piece.acc === 0.5); }
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
 check(`spilled chunks are the planet's primary ore (${TYPE_ORES[layout.type][0]})`, state.ore.every((o) => o.kind === TYPE_ORES[layout.type][0]));
-ship.items = {};
+ship.items = { Carbon: 6 }; // the fuel reserve (plan 47) stays aboard
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && cargoOf(ship) >= 3, 300);
 check("the scooped chunks keep their kind", (ship.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3);
 giveOrder(state, ship, { kind: "haul" });
-runUntil("haul", () => ship.order === null && ship.landed === "hub" && cargoOf(ship) === 0);
-check("docked at the hub, off the pads, with the cargo unloaded by kind", ship.pad === null && cargoOf(ship) === 0 && (hub.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
+runUntil("haul", () => ship.order === null && ship.landed === "hub" && cargoToUnload(ship) === 0);
+check("docked at the hub, off the pads, with the cargo unloaded by kind and the fuel reserve kept", ship.pad === null && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hub.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];
@@ -193,8 +195,8 @@ console.log(`${rides ? "ok " : "FAIL"} ship holds in its planet's space after fa
 if (!rides) process.exitCode = 1;
 
 // A surface scoop order left running through an absence mines in closed form.
-setLanded(state, ship, true); ship.items = {};
+setLanded(state, ship, true); ship.items = { Carbon: 6 }; // the fuel reserve (plan 47) stays aboard
 giveOrder(state, ship, { kind: "scoop", target: far.id });
 const away = fastForward(state, 600);
-check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, cargoOf(ship) > 0 && cargoOf(ship) <= shipCap(ship));
+check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, cargoToUnload(ship) > 0 && cargoOf(ship) <= shipCap(ship));
 console.log("log:", state.log.slice(-6).join(" | "));

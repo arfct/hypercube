@@ -131,7 +131,7 @@ The page's sample maps onto these: the scratch is a Turret line, the missing kil
 4. Whether a threat can be killed, and what it drops.
 5. What a Gun on a ship is for if threat is the only target.
 6. Whether a base can be lost.
-7. Hit points and how a shot is resolved (plan 47, Open 5).
+7. Hit points and how a shot is resolved (plan 47, Open 3).
 8. Hazards as blocks or ratings (plan 36, Open 2), and whether they act on bases.
 9. Whether damage needs quality (plan 35) in v1.
 

@@ -18,7 +18,7 @@ import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
-import { planetAt, spinAt, orePos, flightEta, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
 
 const PILOT_HALF_HEIGHT = 4;
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -1438,7 +1438,10 @@ function drawTelemetry(me) {
   else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
   s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
-  if (!me.landed && !me.pad && !me.warp) s.push(`THR ${(me.thrust * 100) | 0}% VEL ${Math.hypot(me.vx, me.vy) | 0}`);
+  // THR names its source only when it is not plain fuel, and the reason when nothing can thrust (plan 47).
+  const thr = me.warp ? null : thrustOf(state, me), src = !thr ? "" : thr.reason ? ` ${thr.reason}` : thr.ion > 0 ? (thr.fuel > 0 ? " FUEL+ION" : " ION") : "";
+  if (!me.landed && !me.pad && !me.warp) s.push(`THR ${thr.reason ? "" : `${(me.thrust * 100) | 0}%`}${src} VEL ${Math.hypot(me.vx, me.vy) | 0}`.replace("THR  ", "THR "));
+  else if (thr && thr.reason) s.push(`THR${src}`);
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ui.ship.innerHTML = consoleHtml(s);
@@ -1567,7 +1570,7 @@ function orderEta(me, order) {
   const to = orderTarget(me, order); if (!to) return null;
   const dx = to.x - me.x, dy = to.y - me.y, dist = Math.hypot(dx, dy);
   if (dist < 1) return 0;
-  return flightEta(dist, (me.vx * dx + me.vy * dy) / dist);
+  return flightEta(dist, (me.vx * dx + me.vy * dy) / dist, shipAccel(state, me));
 }
 // The one planet the label, the telemetry, the zoom menu's rows and leaving the cockpit all mean (view-state.js).
 function selectedPlanet() { return state ? VS.selectedPlanet(viewCtx()) : null; }
