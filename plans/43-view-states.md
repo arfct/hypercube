@@ -112,11 +112,23 @@ A failure prints the seed, the step and the last ten events, so it can be replay
 
 Each step is one PR, with the walk's failure count before and after in its body.
 
+## Settled
+
+Landed (the PR "View record with automatic repair, and the view walk (plan 43)"):
+
+- The view record and its rules live in `game/client/view-state.js`, pure, so the client and a Node script run the same code: `situationOf`, `selectedPlanet`, `levelOf`, `levelTarget`, `nextIn`, `nextOut`, `violations` (the legality list), `step(ctx, event)`, `reconcile(ctx, previousSituation)` and `repair(ctx)`.
+- The record is `{ kind, id, from, cockpit, editing, zoom }`: the focus kinds as they were (galaxy, system, planet, surface, structure, ship), the cockpit as a level over the focus it returns to (so it cannot sit over the galaxy or a building level, a violation the repair removes), the editor, and the surface zoom.
+- One entry point: `go(event)` in `main.js` runs `step`, then `repair`, then `applyView`, which writes the variables and moves the camera once with the standard morph. `setFocus`, `setCockpit`, zoom in and out, the zoom menu, Escape and Edit all go through it. Every state message ends in `reconcile` with the situation before it (the table above), then the repair.
+- Legality as settled: a structure view is legal when the structure exists in the shown sector (a selected base elsewhere in the sector can be viewed); editing it needs the ship in reach; the ship level and the cockpit need a ship not in a lane; a planet or surface level needs the planet in the shown sector; the editor only at structure and ship; the surface zoom only on the surface.
+- The repair drops the least it can, in order: the editor, the cockpit, then the level (a gone or foreign structure returns to the first map level on its way back, else the system; the ship level in a lane goes to the galaxy).
+- Entering a building level that is already on the way back is a step back to it, so the way back never loops (the walk found ship, base, ship chains). A hub selected in another sector no longer opens the home hub's structure view from there (the walk found it).
+- Open 1: a launch from structure view goes to the planet level, by any path (the table's first row). Open 2: a warp started from the ship level goes to the galaxy and arrives at the system level. Open 3: bases are named `<SHIP> BASE`, numbered from the second (`GEIST BASE 2`); stored bases named `<ship> <planet>` or `<ship> <planet> ORBIT` are renamed on load (state v7).
+- `scripts/view-walk.mjs` runs in `npm test` and CI: three seeds of 2,000 steps through the view events and the server's (arrival, descent, launch, dock and undock, docking at the hub, a base founded and removed, a warp and its arrival, the ship lost and respawned), with the reconcile after every step as the client runs it. Its five invariants, as built: (1) the view is legal; (2) the large button's action does what its label says when run (LEAVE moves out, EDIT SHIP reaches the ship level, ENTER reaches that base, a server action is accepted) and on a surface never names the planet; (3) the editor only at structure and ship; (4) the way back is sound (map levels carry none, a building level's chain is short and never returns into itself or the cockpit); (5) the zoom pair is greyed exactly when zooming that way changes nothing. A failure prints the seed, the step and the last ten events; `node scripts/view-walk.mjs <seed> --steps N` replays one.
+- Not covered by the walk: on-screen sizes (invariant 4 as first written) need the renderer; `scripts/viewfix-path.mjs` keeps checking them in a browser. The transforms audit (order of work, step 5) is not done.
+
 ## Open
 
-1. Whether a launch from structure view goes to the planet level (proposed) or back to wherever structure view was entered from.
-2. Whether a warp started from the ship level returns there on arrival.
-3. The base naming rule (proposed above) or a name the player gives at Found.
+None of the three first questions remain; see Settled.
 
 ## Depends on
 
