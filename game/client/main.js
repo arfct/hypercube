@@ -1900,18 +1900,17 @@ addEventListener("keydown", (e) => {
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
   if (c === "KeyM") toggleMode();
+  // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
+  // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
     if (c === "KeyO") ui.roof.click();
     if (c === "KeyR") picker.rotate(1);
-    if (c === "BracketLeft" || c === "BracketRight") picker.stepProfile(c === "BracketRight" ? 1 : -1);
-  } else if (c === "BracketLeft" || c === "BracketRight") {
-    // [ and ] step the level stack (by position, so the Dvorak layout's keys there work too); while editing they step the profile.
-    if (c === "BracketRight") zoomIn(view.width / 2, view.height / 2); else zoomOut();
+    if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
     if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
   }
-  if (c === "Equal" || c === "NumpadAdd") zoomIn(view.width / 2, view.height / 2);
-  if (c === "Minus" || c === "NumpadSubtract") zoomOut();
+  if (c === "Equal" || c === "NumpadAdd" || c === "BracketRight") zoomIn(view.width / 2, view.height / 2);
+  if (c === "Minus" || c === "NumpadSubtract" || c === "BracketLeft") zoomOut();
 });
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
