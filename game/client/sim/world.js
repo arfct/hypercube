@@ -21,7 +21,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 6, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 7, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
 }
@@ -451,7 +451,7 @@ export function found(state, ship) {
         const p = planetById(state, ship.surface), layout = layoutOf(state, p);
         const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
         const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
-        state.structures.push({ id, name: `${ship.name} ${p.name}`, planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], items: {}, foundedAt: state.t, lastPad: {} });
+        state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], items: {}, foundedAt: state.t, lastPad: {} });
         log(state, `${ship.name} founded a structure on ${p.name}`);
         return null;
     }
@@ -462,9 +462,19 @@ export function found(state, ship) {
     log(state, `${ship.name} founded a structure in ${p.name}'s space`);
     return null;
 }
+// A base is named for its ship, never its planet (plan 43): <SHIP> BASE, then <SHIP> BASE 2, so
+// ENTER <base> on a surface never reads as entering the planet.
+export function baseName(state, by) {
+    const taken = new Set(state.structures.map((s) => s.name));
+    for (let n = 1;; n++) {
+        const name = n === 1 ? `${by} BASE` : `${by} BASE ${n}`;
+        if (!taken.has(name))
+            return name;
+    }
+}
 // A base in a planet's space centred at an offset from the planet.
 function orbitBase(state, id, by, p, dx, dy) {
-    return { id, name: `${by} ${p.name} ORBIT`, planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {} };
+    return { id, name: baseName(state, by), planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {} };
 }
 function editable(state, ship, id) {
     if (id === ship.id)
@@ -728,7 +738,9 @@ export function upgradeState(state) {
     state.unlocked ??= [];
     if (state.v < 6)
         migrateNames(state);
-    state.v = 6;
+    if (state.v < 7)
+        migrateBaseNames(state);
+    state.v = 7;
     const sector = home;
     const shaped = sector.planets.every((p) => typeof p.shape === "string");
     const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -806,6 +818,16 @@ function migrateNames(state) {
     for (const o of state.ore)
         if (o.kind)
             o.kind = renamed(o.kind);
+}
+// v6 to v7 (plan 43): bases named <ship> <planet> or <ship> <planet> ORBIT take <ship> BASE names.
+function migrateBaseNames(state) {
+    for (const s of state.structures) {
+        const p = planetById(state, s.planet);
+        if (s.id === "hub" || !p || (s.name !== `${s.by} ${p.name}` && s.name !== `${s.by} ${p.name} ORBIT`))
+            continue;
+        s.name = "";
+        s.name = baseName(state, s.by);
+    }
 }
 function migrateBlocks(state) {
     const renamed = (k) => OLD_NAMES[k] ?? k;
