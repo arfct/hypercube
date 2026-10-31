@@ -37,4 +37,4 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 ## Gaps in the page that the plans create
 
-The plans now disagree with the page in the places the index lists under "Decisions the plans leave to the group". Once those are decided, the page needs one rewrite that takes all of them at once, under AGENTS.md's word-budget rule, rather than a card at a time.
+None while the page states every row of the index's "Decisions the plans leave to the group" as a proposal (decision 17). A plan that changes what the page says adds a row there; a group decision against a row edits its card.

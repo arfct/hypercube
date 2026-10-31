@@ -128,7 +128,9 @@ const files = {};
 
 // ---- layers (plan 20) ----
 {
-  const W = 960, H = 300, panels = ["SURFACE", "ORBIT", "SYSTEM", "SECTOR MAP"];
+  const W = 960, H = 300, panels = ["SURFACE", "ORBIT", "SYSTEM", "GALAXY"];
+  // A circle on the plane at height z, sampled in 48 steps; faded when it is an orbit.
+  const circle = (iso, cx, cy, z, r, c, dash, faded) => iso.path3(Array.from({ length: 49 }, (_, k) => [cx + r * Math.cos(k * Math.PI / 24), cy + r * Math.sin(k * Math.PI / 24), z]), c, dash).replace("/>", faded ? ` stroke-opacity="0.5"/>` : "/>");
   let body = "";
   panels.forEach((name, i) => {
     const ox = 20 + i * 232;
@@ -140,29 +142,29 @@ const files = {};
       iso.cube(0, 0, 1, C.LAV); iso.flag(0.5, 0.5, 2);
       iso.cube(2.5, -2, 0, C.PEACH, true); iso.ship(-4, 1, 0, 0.5, C.CYAN);
       iso.box(-0.5, 2.5, 0.2, 0.3, 0.3, 0.3, C.FLAG);
-      iso.raw(text(ox + 10, 246, "ONE FACE · LEVELS 0 1 4", C.MUTED, 10));
+      iso.raw(text(ox + 10, 246, "THE PLANE · LEVELS 0 1 4", C.MUTED, 10));
     } else if (i === 1) {
       iso.body(0, 0, 0, 2.6, C.LAV);
-      iso.raw(iso.rect3(-3, -3, 4.8, 6, 6, C.CYAN, "3 3"));
+      iso.raw(circle(iso, 0, 0, 4.8, 3.6, C.CYAN, "3 3"));
       iso.ship(-3.3, 2.6, 4.8, 0.5, C.CYAN);
-      iso.raw(text(ox + 10, 246, "ABOVE ONE FACE · DOCK OR BURN", C.MUTED, 10));
+      iso.raw(text(ox + 10, 246, "SPACE · DOCK OR DESCEND", C.MUTED, 10));
     } else if (i === 2) {
       iso.body(0, 0, 0, 0.7, C.FLAG);
-      iso.raw(iso.rect3(-3, -3, 0, 6, 6, C.CYAN)); iso.raw(iso.rect3(-5.5, -5.5, 0, 11, 11, C.CYAN));
-      iso.body(3, -3, 0, 0.8, C.LAV); iso.body(-5.5, 5.5, 0, 1.1, C.LAV, true);
-      iso.raw(iso.rect3(-2.2, -0.2, 0, 4.4, 4.4, C.PEACH, "2 3"));
+      iso.raw(circle(iso, 0, 0, 0, 2 * Math.SQRT2, C.CYAN, null, true)); iso.raw(circle(iso, 0, 0, 0, 3.4 * Math.SQRT2, C.CYAN, null, true));
+      iso.body(2, -2, 0, 0.8, C.LAV); iso.body(-3.4, 3.4, 0, 1.1, C.LAV);
+      iso.raw(circle(iso, 0, 2, 0, 2.2, C.PEACH, "2 3"));
       iso.ship(-1.3, 1.5, 0, 0.35, C.CYAN);
-      iso.raw(text(ox + 10, 246, "RANGE ON FUEL · SQUARE ORBITS", C.MUTED, 10));
+      iso.raw(text(ox + 10, 246, "RANGE · FADED CIRCULAR ORBITS", C.MUTED, 10));
     } else {
       const nodes = [[60, 80], [140, 60], [110, 140], [180, 150], [50, 190]];
       const edges = [[0, 1], [0, 2], [1, 3], [2, 3], [2, 4]];
       edges.forEach(([a, b]) => body += line([ox + nodes[a][0], nodes[a][1] + 20], [ox + nodes[b][0], nodes[b][1] + 20], C.LINE, a === 2 && b === 3 ? "3 3" : null));
       nodes.forEach(([x, y], k) => body += rect(ox + x - 6, y + 14, 12, 12, k === 0 ? C.FLAG : C.LAV, k === 3 ? "none" : C.TOP));
-      body += text(ox + 10, 246, "DISCOVERED SECTORS · T6 JUMPS", C.MUTED, 10);
+      body += text(ox + 10, 246, "LANES · ZOOM IN TO WARP", C.MUTED, 10);
     }
     body += iso.flush();
   });
-  files["layers.svg"] = svg(W, H, body, "Fig. L1 · Four layers a grid can be in and the view of each; empire sits outside and reads the map");
+  files["layers.svg"] = svg(W, H, body, "Fig. L1 · Four levels a grid can be in and the view of each; the ship level sits inside every one");
 }
 
 // ---- four compass views + roof off (plan 20) ----
