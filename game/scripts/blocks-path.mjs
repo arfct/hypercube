@@ -2,6 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
+const CURRENT_V = createWorld("v", 0).v;
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -140,7 +141,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   v4.ore.push({ id: "o1", planet: p.id, angle: 0, r0: p.radius * 1.5, born: v4.t });
   upgradeState(v4);
   const s = v4.ships[0], before = { x: s.x, y: s.y };
-  check("the state is v6 with nothing unlocked by the hub", v4.v === 6 && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
+  check("the state is current with nothing unlocked by the hub", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
   check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && totalOf(s.items) === 6);
   check("the hub's pool is Regolith; a base's too", v4.structures[0].items.Regolith === 30 && v4.structures.at(-1).items.Regolith === 4);
   check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);
@@ -168,7 +169,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   v5.structures[0].items = { Hematite: 5, Steel: 1 };
   upgradeState(v5);
   const it = v5.ships[0].items, hub = v5.structures[0].items;
-  check("v6 renames the metals by kind", v5.v === 6 && it["Aluminum ore"] === 2 && it["Iron ingot"] === 3 && it["Lithium ore"] === 1 && it["Lithium ingot"] === 4 && it.Clay === 1 && !it.Laterite && hub["Iron ore"] === 5 && hub.Steel === 1, JSON.stringify([it, hub]));
+  check("v6 renames the metals by kind", v5.v === CURRENT_V && it["Aluminum ore"] === 2 && it["Iron ingot"] === 3 && it["Lithium ore"] === 1 && it["Lithium ingot"] === 4 && it.Clay === 1 && !it.Laterite && hub["Iron ore"] === 5 && hub.Steel === 1, JSON.stringify([it, hub]));
 }
 
 console.log(failures ? `${failures} failure(s)` : "every materials, blocks and power test passes");
