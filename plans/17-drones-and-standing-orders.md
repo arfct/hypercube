@@ -1,0 +1,148 @@
+# Drones and standing orders
+
+What a drone is, the orders it runs on the day clock, standing haul orders as data, how they show at the map, how a drone is lost, what the away log says, and the messages the server would need. Plan only; nothing here is built. Mining rates are [31-mining.md](31-mining.md), damage [40-threat.md](40-threat.md), trade and jobs [33-trading.md](33-trading.md) and [34-quests.md](34-quests.md).
+
+## Summary
+
+A drone is a small grid with a Drone core where a ship has its Cockpit: no pilot, no Kit, no stick. It runs one standing order at a time on the day clock: haul from a source grid to a destination grid whenever the source holds enough, mine a field and deliver, run a trade, or carry a job. A standing order is data on the drone (source, destination, items, threshold, what to keep), so it survives every session and the fast-forward runs it in closed form. At the map a drone is a ship-like mark in lavender, and its route shows only when it or one end is selected. A drone is a grid like any other, so a grazer can bite it; a lost drone leaves a wreck with its cargo and its order waits, logged. Drones open at R4 because the core needs a Culture, which only quests pay: other people's help buys the end of hauling by hand.
+
+## Settled
+
+- A drone is a small grid with a drone core instead of a cockpit; it runs orders (mine, haul, trade) on the day clock at rates set by its blocks; it needs no one online, cannot be piloted and cannot fight (plan 31, model point 4).
+- Anything with a person at it runs at session speed; anything without runs at the day clock; hand mining is about 20 times a drone (plan 31, point 5).
+- Hauling between bases is an order (plan 23); standing orders in v1, one trip in v0.5 (plan 32, proposal 2).
+- An order can outlast a session (page section 04; plan 15).
+- Docking at a Pad joins a grid's cargo to the base's pool (plans 23 and 32).
+- The ship's one-off order as built: `{ kind: go | scoop | haul | return | warp, target, field, issuedAt, exe }` (`game/sim/world.ts`), sent as `{ type: "order", kind, target, field }` and refused with a validator's reason (plan 44).
+- The Culture is a quest reward only and gates the drone core (plans 36 and 49).
+
+## The drone
+
+| Attribute | Proposed |
+|---|---|
+| Grid | small, 4 by 4 by 3 at most |
+| Core | one Drone core, cube: 2 Alloy, 1 Glass, 1 Culture; −1 U/s while running; needs a Refinery welded; R4 |
+| Must carry | the core and at least one Thruster |
+| Holds | 10 per Cargo; the core holds nothing |
+| Moves | at a quarter of a ship's Autopilot speed limit, by the same flight profile (plan 13), within one sector |
+| Mines | 1 ore per 40 s per Drill (a ship by hand: 1 per 2 s), so a drone with one Drill does in a day what a person does in about an hour |
+| Power | its own Solar panels and Batteries; docked, the base's (plan 48). A dark core stops the order where it is |
+| Built | at a base with a free Pad: Found drone lays a core frame on the Pad as a new grid, edited at the Ship level of the zoom path pointed at the drone, welded from the base's pool |
+| Belongs to | the crew of the base it was founded at; any member can order it |
+| Count | at most 4 per crew in v1, which bounds the fast-forward |
+
+## Orders as data
+
+A ship holds one order; a drone holds one standing order and repeats it. Both are one record, so the Autopilot runs both with the same legs.
+
+```
+Order {
+  kind: "go" | "scoop" | "haul" | "return" | "warp" | "mine" | "trade" | "job"
+  target, field                  // as built, for one-off orders
+  standing?: {
+    from: GridRef | FieldRef     // a base, the hub, a field on a surface
+    to: GridRef                  // a base or the hub, with a Pad
+    items: string[] | null       // null is every kind in the source
+    threshold: number            // start a trip when the source holds this many of items
+    keep: number                 // leave this many of each item at the source
+    row?: number                 // trade: the NPC table's row (plan 33)
+    job?: string                 // job: the job's id (plan 34)
+  }
+  state: "waiting" | "loading" | "flying" | "unloading" | "blocked"
+  reason?: string                // the refusal string while blocked
+  trips: number, moved: Record<string, number>, since: number
+}
+```
+
+| Kind | From | To | One cycle |
+|---|---|---|---|
+| Haul | a base or the hub | another, with a free Pad | wait for the threshold, fly to the source's Pad, load up to capacity less `keep`, fly, unload into the destination's pool |
+| Mine | a field on a surface, or Regolith loose in a sector | a base or the hub | mine until full at the drone's rate, fly, unload |
+| Trade | a crew's base | an NPC base | load the row's takes, fly, take the row as often as the load allows (plan 33), fly back, unload |
+| Job | an NPC base | the job's destination | a non-rush Carry job (plan 34) as one cycle; the order ends with the job |
+
+- **Threshold.** The default is the drone's capacity, so a drone never flies half empty; a crew lowers it to keep a base fed (a Generator's Carbon).
+- **Chaining.** A standing order is its own chain of legs; there is no list of orders. A crew that wants two routes builds two drones.
+- **What ends one.** A Cancel from any crew member, a new standing order (which replaces it), the job finishing, or the drone being ground. Nothing else ends it; a blocked order waits.
+- **Blocked.** The order waits with a reason and resumes by itself when the reason clears: `SOURCE SHORT 12/20`, `DEST FULL`, `NO FREE PAD AT <BASE>`, `DARK`, `NO THRUSTER`, `DRONE LOST`.
+- **Ships.** A ship can be given a standing Haul too, run by its Autopilot while the owner is away. It ends when the owner takes the stick or gives any other order.
+- **One sector.** Both ends of a standing order are in the drone's sector in v1. Routes across lanes wait on fuel (plan 13) and a per-sector hub (plan 41's Open 4).
+
+## The day clock
+
+- A drone's legs are computed in closed form: the flight time of the Autopilot's profile at the drone's speed, a fixed 10 s to load or unload, and the mining time at its rate. Nobody needs to be online.
+- On wake, the fast-forward runs drones on the same 5 s economy steps as the machines (plan 48), so a drone hauling a base's Furnace output sees the output the Furnace made, and a destination that fills mid-absence blocks the drone at that hour.
+- At most 4 drones a crew keeps the step count within plan 48's 2000.
+
+## At the map
+
+| Thing | Drawn as |
+|---|---|
+| A drone | its own pieces as a mark, like a ship's (plan 22), in lavender rather than the crew's chartreuse, at every level where ships show |
+| Its route | a faded dashed lavender line from source to destination, only while the drone or one of its ends is selected; a blocked route dashed in peach |
+| A drone in a lane | not in v1 (one sector) |
+| Telemetry, drone selected | `DRONE:`, `ORDER: HAUL PLANET BASE -> HUB`, `WAIT: 12/20 ALUMINUM INGOT` or the reason, `TRIPS: 14`, `CAP:` and the cargo by kind |
+
+Giving an order: select the drone, then its Orders row (More, and the second action while a drone is selected, a row plan 44 would add), tap the source and the destination, adjust the threshold on a stepper that starts at the capacity, and confirm. Cancel is the same menu's last row. Nothing about drones is on screen uninvited.
+
+## Loss
+
+- A drone is a grid: shots and bites strike it by plan 40's ray. A loaded drone counts as loose ore for a grazer's seeking, so a busy route draws threat; the Turrets at its two ends cover the ends, not the middle.
+- A drone whose core falls to a frame is a wreck where it is, with its cargo, its order `blocked` with `DRONE LOST`. The core frame drops half its cost (1 Alloy; the Culture rounds to nothing), so welding the core back costs a Culture again. That is the price of an undefended route.
+- A crew recovers the cargo by grinding the wreck into a ship (plan 40's wreck rules, no loaner) or rebuilds the core, after which the order resumes.
+
+## The away log
+
+| Event | Line |
+|---|---|
+| Trips while away | `DRONE KITE: 6 TRIPS, PLANET BASE -> HUB, 120 ALUMINUM INGOT.` (one line per drone per wake) |
+| Blocked | `DRONE KITE WAITING: HUB FULL SINCE 3H 10M.` |
+| Lost | `DRONE KITE LOST AT HD 4471 II. WRECK HOLDS 18 REGOLITH.` |
+| Trade | `TRADE: KESSLER DEPOT TOOK 12 STEEL, GAVE 2 ISOTOPE.` (plan 33) |
+| Job | `JOB DONE: OLM WORKS. +1 STANDING AT KESSLER DEPOT.` (plan 34) |
+| Order changed | `DRONE KITE: NEW ORDER, MINE FIELD 3 -> HUB.` |
+
+## Messages
+
+New messages from a client, each checked by a validator in `sim/world.ts` whose refusal string the bar greys with (plan 44):
+
+| Message | Does | Refusals |
+|---|---|---|
+| `{ type: "drone", op: "found", structure, pad }` | lays a Drone core frame on a free Pad of a base the sender belongs to, as a new grid | `NO FREE PAD`, `NOT YOUR BASE`, `4 DRONES ALREADY`, `WELD A REFINERY FIRST` |
+| `place`, `remove`, `weld`, `turn` with `drone` in place of `structure` | edits the drone's pieces, as ship editing takes the ship's id | `NOT ON A DRONE` for a base block |
+| `{ type: "standing", drone, order }` | sets or replaces the standing order | `NOT YOUR CREW'S DRONE`, `NO PAD AT <BASE>`, `NOT IN THIS SECTOR`, `NO DRILL` (mine), `STANDING 2 OF 3` (trade row) |
+| `{ type: "standing", drone, cancel: true }` | ends it | `NO ORDER` |
+| `{ type: "standing", ship, order }` | a standing Haul for the sender's own ship | `NOT YOUR SHIP` |
+| `{ type: "name", drone, name }` | names it, under the ship-name rule (plan 45) | `NAME TAKEN` |
+
+The server needs nothing new outbound: the state broadcast carries `drones` (pieces, items, position, order and state) beside `ships`, and log lines go in `log`.
+
+## Open
+
+1. How a drone is drawn and controlled at the map (plan 31, Open 1).
+2. Which rung drones open at (plan 31, Open 2, proposed Tier 2 there).
+3. Whether a drone can be lost to threat (plan 31, Open 3).
+4. Whether standing orders cross lanes.
+5. Whether a base can prioritise which drone docks first.
+
+## Proposed
+
+1. A ship-like mark in lavender with its route on selection; ordered through its own menu, never piloted.
+2. R4, by the Culture in its core, replacing plan 31's Tier 2: a drone is what other people's help buys, and it removes the chore of hauling (plan 36's rule for a rung).
+3. Yes, as Loss above.
+4. Not in v1.
+5. No: Pads are taken first come; a drone that finds none waits with `NO FREE PAD AT <BASE>`.
+
+## Depends on
+
+- Plan 31 for drone rates and the day clock; plan 48 for the economy step and Power; plan 03 for fast-forward.
+- Plan 22 for marks drawn from pieces; plan 21 and 47 for editing and blocks; plan 23 for Pads.
+- Plan 40 for damage and wrecks; plans 33, 34 and 49 for trade, jobs and the Culture.
+- Plan 44 for the Orders row; plan 15 for the log.
+
+## Exit test
+
+- `scripts/drone-path.mjs` (headless, beside `blocks-path.mjs`): a drone founded at a planet base and welded with its core, a Thruster and two Cargo; a standing Haul to the hub with threshold 20 Aluminum ingot; 24 hours of away time move every whole load the base's Furnace made, to within one load; the hub filled to capacity blocks the drone with `DEST FULL` at the hour the log names.
+- The same drone bitten by a grazer to a wreck: the order reads `DRONE LOST`, the wreck holds its cargo, and welding a new core resumes the route.
+- Each message in the table refused with its string by the validator and accepted when the reason clears.
+- A crew sees `DRONE KITE: 6 TRIPS` on drop-in after a night away.

@@ -11,6 +11,8 @@
 - The screensaver becomes the spectator view: the base at night, whoever is on flying around it (section 06). Spectator view is v1 (section 08).
 - No progress notifications: a nag in a drop-in game (section 06).
 
+Standing orders, the kind that outlast every session, are [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md), with their log lines.
+
 ## Open
 
 1. Which events make a log line, and which are noise. The sample has eight kinds: welded, laid frames, claimed, extractor online, ore drifting, landed with a JOB, ship order and result, turret logged.

@@ -57,6 +57,7 @@ Two crews on different home types climb the same tree in different orders, and a
 | Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | −2 | system speed (plan 12's T5) | Refinery | R3 |
 | Foundry | B | 8 Steel, 4 Ceramic, 1 Isotope | −8 | quality 2 and 3 metals | Reactor | R4 |
 | Warp drive | S | 4 Titanium ingot, 2 Alloy, 1 Isotope | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
+| Drone core | drone | 2 Alloy, 1 Glass, 1 Culture | −1 | a drone that runs a standing order ([17-drones-and-standing-orders.md](17-drones-and-standing-orders.md)) | Refinery | R4 |
 | Dock | B | 8 Steel, 4 Titanium ingot, a blueprint | | trade by table with other crews | Foundry | R5 |
 | Beacon | B | 4 Copper ingot, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
 

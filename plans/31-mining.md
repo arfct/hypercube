@@ -30,6 +30,8 @@ Carried forward from plan 30, still open:
 5. **Two clocks, one rule.** Anything with a person at it runs at session speed; anything without runs at the day clock. The day clock is slow enough that a crew that mines by hand for an hour out-produces a drone's day, and fast enough that a crew offline for a week comes back to something. The ratio is a constant to be tuned (proposed: hand mining 20× a Tier 1 drone).
 6. **Upgrades.** Miners and drones get faster by the parts put into them (plan 35), not by levels. A player gets faster by a better beam on the ship, the same way.
 
+Drones, their standing orders, their rung (R4, replacing proposal 2's Tier 2) and their loss are specified in [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md).
+
 ## Open
 
 1. How a drone is drawn and controlled at the map: as a ship with its own orders, or as a line on the Miner it serves.
