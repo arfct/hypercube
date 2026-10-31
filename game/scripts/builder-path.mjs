@@ -94,7 +94,7 @@ check(`the drawer lists the layers, colours, kinds and every block (${await run(
 // The profile and the orientation are controls under the row: [ ] step the profile, R turns the low side; the ghost follows.
 const kb = async (code, key) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); };
 await run(`window.__pick({ kind: "slope", profile: "straight", dir: "E" })`);
-await kb("BracketRight", "]"); await kb("KeyR", "r"); await kb("KeyR", "r"); await sleep(100);
+await kb("Period", "."); await kb("KeyR", "r"); await kb("KeyR", "r"); await sleep(100);
 const pc = await run(`window.__picker("none")`);
 check(`] and R twice read convex, low side W (${pc.profile} ${pc.dir}) with the convex button lit`, pc.profile === "convex" && pc.dir === "W" && pc.controls.find((c) => c.id === "Profile convex")?.on);
 await shot("5b-controls");
