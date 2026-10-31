@@ -31,7 +31,7 @@
 ## Proposed
 
 1. Drawn in [41-galaxy.md](41-galaxy.md): sectors on a disc from the world seed, lanes by the relative neighbourhood graph, the warp as a zoom in on a neighbour. The earlier proposal: the sector graph is generated from the world seed: each sector has a fixed set of neighbours, and a jump is a warp, ordered at the sector map, available only to a ship with T6 thrusters (plan 12) and from the sector's edge. Explored sectors are the subgraph anyone has entered. Nothing is stored for an unvisited neighbour but its seed.
-2. One in three planets holds one feature, chosen by the sector's seed from the Namer's tables. v0 has none; v1 adds the three the page names.
+2. One in three planets holds one feature, chosen by the sector's seed from the Namer's tables. v0 has none; v1 adds the three the page names. NPC bases are not features: they are generated grids, one sector in three ([49-npc-bases.md](49-npc-bases.md)); a ruin or signal is a place a job sends a crew (plan 34).
 3. Asteroids are a belt per sector, generated like planets but with no landing; the Extractor beam breaks ore off them.
 4. Yes, as a read-only outer zoom; see plan 03.
 

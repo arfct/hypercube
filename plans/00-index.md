@@ -38,8 +38,8 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 30 | [Resources](30-resources.md) | Four classes: mined, fabricated, earned, traded. No cash. Fuel returns. |
 | 31 | [Mining](31-mining.md) | The ore chain and the Attractor; ore kinds; Miners and drones on the day clock, hand mining at session speed. |
 | 32 | [Storage and logistics](32-storage-and-logistics.md) | Bases and ships are grids; items pool by kind within a grid; capacity from Cargo and Storage; docking joins pools and Power. |
-| 33 | [Trading](33-trading.md) | Goods for goods at fixed NPC rates; exotics only from trade and quests; drones run routes. |
-| 34 | [Quests](34-quests.md) | Generated carry jobs, hand-culled strings from a model-generated library, standing per crew. |
+| 33 | [Trading](33-trading.md) | Goods for goods at fixed NPC rates, taken row by row while docked; standing opens rows, never rates; exotics only from trade and quests; drones run routes. |
+| 34 | [Quests](34-quests.md) | Generated carry, fetch and rush jobs paid in goods; standing 0 to 10 per crew per base; two R5 blueprint chains of three steps; a hand-culled library later. |
 | 35 | [Tech progression](35-tech-progression.md) | Four layers (raw, material, composite, block) from Astroneer and Space Engineers; machines refine on their own; a block unlocks when its prerequisite is welded; the catalogs are the source of truth, mirrored in `game/sim/catalog.ts`. |
 | 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities (time, the home planet, a second body, the system, other people, distance), the hands each home type deals, planned R3 to R5 blocks, the thruster spine and the staging. |
 | 37 | [Alchemy](37-alchemy.md) | Modern names with one alchemical symbol each (Noto Sans Symbols): the rules for choosing, the full set with code points, raw in lavender and material in the text colour. |
@@ -59,6 +59,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 46 | [Materials](46-materials.md) | Raw ores, materials and composites with their symbols; the Kit, Furnace, Refinery and Chemistry Lab with yields, times and Power; the rule a machine uses to pick its next batch. |
 | 47 | [Blocks](47-blocks.md) | The block catalog for ships and bases: cost, grid, shape, Power, what each does and what unlocks it; capacity; the starter ship; moving old worlds. |
 | 48 | [Power](48-power.md) | U and U/s; solar by distance from the star, batteries, generators and reactors burning fuel by draw; dispatch order; newest-first darkness. |
+| 49 | [NPC bases](49-npc-bases.md) | A generated, undamageable grid in one sector in three, always one a lane from home; Depots, Works and Archives by region; the catalog entry; trade tables from five shapes with standing gates; the Isotope, Lattice and Culture. |
 
 ## 9x Meta
 

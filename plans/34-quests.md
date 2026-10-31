@@ -1,5 +1,7 @@
 # Quests
 
+Revised 2026-10-31: offerers are the NPC bases of [49-npc-bases.md](49-npc-bases.md); generated jobs, standing and the two R5 blueprint chains of three steps are given numbers below.
+
 ## Summary
 
 A quest is a job offered by someone in the world (an NPC base, a signal on a planet, a crewmate's standing order) that pays in goods, parts, blueprints or standing, never in cash. The model is Escape Velocity's mission layer, cut to what a drop-in co-op server needs: generated jobs that are always available, a few hand-written strings gated by what a crew has done, and a record per crew of who they have helped. Many quests are trading quests: carry this there, bring that back.
@@ -19,12 +21,35 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 ## The model
 
-1. **Offerers.** NPC bases in a sector (ruins, signals, nests from plan 10's planet features become inhabited places that want things), plus the crew's own home base, which can post standing jobs for its members ("bring 40 ore to the station").
+1. **Offerers.** NPC bases (plan 49), with planet features (plan 10's ruins and signals) as the places jobs send a crew, plus the crew's own home base, which can post standing jobs for its members ("bring 40 ore to the station").
 2. **Generated jobs.** Always available at any NPC base: carry goods to another base in a known sector; fetch goods from a body; rush variants with a deadline in sim time. Pay is goods or parts from the offerer's stock, sized by distance and load. These are the trading quests, and a drone can run the non-rush ones (plan 31).
 3. **Strings.** A small number of hand-written chains per world, gated by flags set when a quest completes, in EV's manner. Pay includes blueprints (plan 35) and exotics (plan 33). v1 ships with two strings.
-4. **Standing.** Each NPC base keeps a count per crew, up when a job completes, down when one is dropped or a deadline missed. Standing gates strings and the exotics a base will trade. Standing is per crew, shared by the crew, because the base is shared.
+4. **Standing.** Each NPC base keeps a count per crew from 0 to 10, up 1 when a job completes (2 for a rush job), down 1 when one is dropped or a deadline missed; trading never moves it. Standing gates strings and the exotics a base will trade. Standing is per crew, shared by the crew, because the base is shared.
 5. **No cash.** A quest's reward is a thing that goes into the crew's pool (plan 32) or a flag. This is what replaces "Cash or trade" on the cut list.
 6. **Where quests appear.** At the map, as marks on known bases; in the away log, as offers and results; never as a list screen. A quest is accepted by giving a ship or drone the order.
+
+## Generated jobs
+
+Every NPC base offers three at a time; a taken job is replaced a day of world time later.
+
+| Kind | Ask | Pay | Standing |
+|---|---|---|---|
+| Carry | take 10 to 40 Crates to a named NPC base one to three lanes away | ceil(lanes × Crates / 10) times the offerer's Staple row's give | 0 |
+| Fetch | bring 20 to 40 of a named raw from a named body in a known sector | the same, counting the raw as Crates | 0 |
+| Rush | a Carry with a deadline of twice the Autopilot's ETA in sim time | double; 1 Culture instead at standing 5 | 2 |
+
+A Crate is one item kind, the job's goods: it counts toward capacity, cannot be refined, welded or traded, and leaves the cargo on delivery at the named base or when the job is dropped (it is returned to the offerer, not kept). Accepting is the order (Take job, while docked); a ship holds one job at a time, a drone one non-rush job (plan 17). Log: `JOB: CARRY 20 CRATES TO OLM WORKS. TAKEN.` and `JOB DONE: OLM WORKS. +1 STANDING AT KESSLER DEPOT. PAID 6 COPPER INGOT.`
+
+## Blueprint chains
+
+R5 opens with a blueprint (plan 36), and each is a chain of three steps offered by a Works in the middle region to a crew with standing 3 there. Each step's flag opens the next, in EV's manner; the steps are generated from a template per chain, so every world's chain names its own places.
+
+| Chain | Step 1 | Step 2 | Step 3 | Reward |
+|---|---|---|---|---|
+| Dock | carry 20 Crates to a second Works two or more lanes away | the figure fetches a signal core from a ruin on a named planet (plan 10's feature) | bring the core and 2 Lattice back | the Dock blueprint, +2 standing |
+| Beacon | fetch 30 Quartz from a named exotic world | a rush carry of 10 Crates to a Depot | bring 1 Lattice and 4 Alloy | the Beacon blueprint, 1 Culture, +2 standing |
+
+A blueprint is a flag on the crew, not an item: it is not tradable and cannot be lost. The log names each step: `CHAIN: DOCK, 2 OF 3.`
 
 ## Open
 
@@ -35,14 +60,15 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 
 ## Proposed
 
-1. A library of quests generated with a model and culled by hand. A style guide (the catalog voice; what a good quest is: one ask, one place, one payment, one twist at most) and a schema (offerer, requirement, steps, reward, flags set and checked) go in `quests/`; a model generates candidates in bulk against both; a person keeps the good ones. Generated carry jobs fill their text from the same library's templates through the Namer. A world draws its strings from the library by seed. v1 target: 40 library quests, 4 strings of 3 to 5 each.
+1. Generated jobs and the two blueprint chains first, from templates through the Namer; then a library of quests generated with a model and culled by hand. A style guide (the catalog voice; what a good quest is: one ask, one place, one payment, one twist at most) and a schema (offerer, requirement, steps, reward, flags set and checked) go in `quests/`; a model generates candidates in bulk against both; a person keeps the good ones. Generated carry jobs fill their text from the same library's templates through the Namer. A world draws its strings from the library by seed. v1 target: the two blueprint chains above; the library (40 quests, two story strings of 3 to 5) after them.
 2. Per crew for standing and flags; per ship for the job in hand.
-3. No. The cargo stays with the ship; the offerer's standing drops.
-4. Per sector from the seed, one NPC base in one sector out of three, so a world has them without authoring.
+3. Crates go back to the offerer; a fetched raw stays with the ship; the offerer's standing drops by 1.
+4. Per sector from the seed, one NPC base in one sector out of three, so a world has them without authoring; placement and kinds are plan 49's.
 
 ## Depends on
 
-- Plan 10 for planet features and NPC bases.
+- Plan 49 for NPC bases; plan 10 for planet features.
+- Plan 17 for drones running jobs as standing orders.
 - Plan 33 for exotics as rewards.
 - Plan 35 for blueprints as rewards.
 - Plan 31 for drones running jobs.
@@ -50,6 +76,6 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 ## Exit test
 
 - In the S2 world: a generated carry job at an NPC base, taken by giving a ship the order, completed, paid in parts into the station's pool, standing up by one; the same job missed on deadline, standing down.
-- A two-quest string whose second quest appears only after the first's flag is set.
+- The Dock chain run in three steps, each step offered only after the last one's flag, ending with a Dock welded at the home base.
 - `quests/style.md`, `quests/schema.json` and a first culled library of 40 committed, each entry with the model run and the cull noted.
 - A drone completing a non-rush carry job on the day clock while nobody is online, in the away log.

@@ -43,7 +43,7 @@ This plan does not cover how resources move (plan 32) or what they build (plan 2
 ## Proposed
 
 1. Parts, until the group names it.
-2. v1: three ore kinds, three metals, four parts, two exotics. Written as a table in plan 35 once the tree is drawn.
+2. v1: three ore kinds, three metals, four parts, two exotics. Written as a table in plan 35 once the tree is drawn. Superseded by the catalogs (plans 46 and 47) and by three exotics in [49-npc-bases.md](49-npc-bases.md).
 3. Quality on mined and fabricated, as a small integer; exotics have none.
 4. The log reports what changed, by name, not totals per class.
 
