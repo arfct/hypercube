@@ -122,6 +122,8 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 
 ## Exit test
 
+Each playthrough below is recorded with [../docs/playtest-template.md](../docs/playtest-template.md), whose worked example is proposal 5's Furnace.
+
 - A crew starting at the hub on a terran world welds a Furnace in under ten minutes from the home surface alone, and a Battery after that without leaving the planet.
 - The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it.
 - A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
