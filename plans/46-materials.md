@@ -11,6 +11,7 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 - The ores are Astroneer's, by planet type as plan 16 lays them out (`TYPE_ORES` and `UNIVERSAL_ORES` in `game/sim/surface.ts`). Regolith is the loose ore in space and Scrap the leftovers of grinding from before blocks had costs.
 - Refining yields are integer batches, so the inventories stay whole numbers.
 - Machines work their grid's inventory without orders (plan 35).
+- The pause switch (formerly Open 1, built with the PR "A pause switch on machines"): each machine piece (the Kit, a Furnace, a Refinery, a Chemistry Lab) carries a paused flag, set and cleared by a `pause` message that the sim validates: the grid is one the ship may edit (its own, or a base in reach), and the piece is a welded machine (`NOT A MACHINE`, `NOT WELDED YET`, `NOT NEAR THAT STRUCTURE`). A paused machine starts no batch and finishes none (a batch in hand waits) and draws no Power, so it never goes dark; it is drawn dimmed as a dark one is, and its telemetry row reads `PAUSED`. The control is the simplest that works on touch: while editing, the overflow (More) lists a `Pause <machine>` or `Resume <machine>` row for each machine on the edited grid, numbered when a kind repeats (`Pause Furnace 2`). Tapping a machine in the editor, as first proposed, would have needed a new tool or a long press on a grid where a tap already places a piece.
 - v1 as built: the raw Lithium ingot is named `Lithium ore` in `TYPE_ORES` too, so it never shares a name with the material. An inventory already over capacity may still refine, since refining never grows it; it only refuses a batch whose output would raise it past its capacity.
 
 ## Raw
@@ -85,14 +86,14 @@ In reach means the grid's inventory: a base's pool, or a ship's cargo plus the p
 
 ## Open
 
-1. Whether the crew can steer a machine (pause it, or set a material it should not touch), for when Carbon is wanted as fuel and the Lab keeps turning it into Steel.
+1. Whether the crew can set a material a machine should not touch (the pause switch is settled above), for when Carbon is wanted as fuel and the Lab keeps turning it into Steel.
 2. Gases and the Air class: Astroneer's Atmospheric Condenser and its composites (Silicone, Steel with Argon, Titanium ingot Alloy).
 3. Quality (plan 35's later layer).
 4. Whether Regolith should refine to more than Aluminum ingot (Space Engineers' Stone gives traces of iron, nickel and silicon).
 
 ## Proposed
 
-1. A per-machine hold toggle in v1.1: tapping a machine in the editor turns it off, shown dark; nothing finer until play asks for it. Carbon is protected meanwhile by the Lab's reserve of 10 being per composite, so the Lab stops once it has 10 of each.
+1. Nothing finer than the pause switch until play asks for it. Carbon is protected meanwhile by the Lab's reserve of 10 being per composite, so the Lab stops once it has 10 of each, and by a ship's fuel reserve of 6 (plan 47), which unloading leaves aboard.
 2. With plan 10's atmospheres, as a later rung.
 3. As plan 35 says, at R4.
 4. No; Regolith stays the poor universal ore that keeps a crew in Aluminum ingot.

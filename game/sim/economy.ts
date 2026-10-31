@@ -103,6 +103,7 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
 }
 // Whether a consumer draws Power this tick: a machine with a batch to finish or one it can start, a Drill while its ship mines.
 function wantsPower(q: Piece, mem: GridMember): boolean {
+  if (q.paused) return false;
   if (q.block === "drill") return mem.mining;
   if (q.block === "ion") return !!mem.thrusting;
   const m = machineOf(q.block);
@@ -153,7 +154,7 @@ export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMembe
   }
   for (const { q, mem } of all) {
     const m = machineOf(q.block);
-    if (m && (m.power === 0 || lit.has(q))) runMachine(m, q, mem, dt);
+    if (m && !q.paused && (m.power === 0 || lit.has(q))) runMachine(m, q, mem, dt);
   }
   const stored = stores.reduce((a, e) => a + (e.q.charge ?? 0), 0), cap = stores.reduce((a, e) => a + blockOf(e.q.block).store!, 0);
   return { supply: served, demand, stored, cap };
