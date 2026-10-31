@@ -52,7 +52,7 @@ export type PieceKind = "cube" | "slope" | "corner" | "inner" | "flat";
 export type Profile = "straight" | "convex" | "concave";
 // removeAt: the sim time a delete shot lands, when one is in flight for the piece; removeBy the ship that fired it.
 export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKind; dir: string; profile: Profile; color: string; welded: boolean; by: string; block: BlockId; removeAt?: number | null; removeBy?: string; acc?: number;
-  weldedAt?: number; batch?: Batch | null; dark?: boolean; charge?: number; fuelLeft?: number };
+  weldedAt?: number; batch?: Batch | null; dark?: boolean; charge?: number; fuelLeft?: number; paused?: boolean };
 // A structure (plan 16): a 12 x 12 x 3 grid anchored to coordinates. In space, (x, y) is the grid
 // origin as an offset from its planet (absolute for the star's space, where the hub is); on a
 // surface it is the origin cell. items is the pool by kind, where hauled cargo unloads and what welding draws on.
@@ -582,6 +582,19 @@ export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   return null;
 }
 
+// The pause switch (plan 46): a welded machine on a grid the ship may edit (its own, or a base in
+// reach) is paused or resumed. A paused machine starts no batch, finishes none and draws no Power.
+export function pauseMachine(state: WorldState, ship: Ship, id: string, pieceId: string, on: boolean): string | null {
+  const t = editable(state, ship, id);
+  if (typeof t === "string") return t;
+  const piece = t.pieces.find((q) => q.id === pieceId);
+  if (!piece) return "NO SUCH PIECE";
+  if (!machineOf(piece.block)) return "NOT A MACHINE";
+  if (!piece.welded) return "NOT WELDED YET";
+  if (on) { piece.paused = true; piece.dark = false; } else delete piece.paused;
+  return null;
+}
+
 export function setPilot(state: WorldState, ship: Ship, on: boolean, turn: number, thrust: number, aim: number | null = null, scoop = false): string | null {
   if (!on) { if (!ship.warp) { ship.pilot = null; ship.thrust = 0; } return null; }
   const why = canPilot(state, ship);
@@ -1011,6 +1024,7 @@ export type ShipMessage =
   | { type: "place"; structure: string; piece: ClientPiece }
   | { type: "remove"; structure: string; id: string; delay?: number }
   | { type: "weld"; structure: string; id: string }
+  | { type: "pause"; structure: string; id: string; on: boolean }
   | { type: "turn"; structure: string; id: string; quarters: number };
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
@@ -1032,6 +1046,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
     case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
     case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
+    case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
   }
   return null;
