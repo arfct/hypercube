@@ -2022,17 +2022,79 @@ ui.dlgSignOut.addEventListener("click", async () => {
 let padStick = null, lastPad = "";
 const gamepad = createGamepad({
   onConnect(on, id) { toast(on ? `CONTROLLER: ${id}` : "CONTROLLER DISCONNECTED"); if (!on && padStick) { padStick = null; sendStick(); } if (settingsOpen) refreshSettings(); },
-  onPress(i) {
+  onPress(i, pad) {
     if (!state) return;
-    if (i === BTN.A) { if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) escapeAct();
+    if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
+    if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn(view.width / 2, view.height / 2);
     else if (i === BTN.LB) zoomOut();
-    else if (i === BTN.Y) setMenu("view");
-    else if (i === BTN.SELECT) setMenu("go");
-    else if (i === BTN.START) setMenu("more");
+    else if (i === BTN.Y) padMenu("view");
+    else if (i === BTN.SELECT) padMenu("go");
+    else if (i === BTN.START) padMenu("more");
   },
 });
+// The controller's focus ring (plan 38, plan 44's Controller): with the sticks idle, the D-pad's
+// left and right move a lit ring through the bottom row (the left buttons, then the right ones in
+// their drawn order), up on a menu button opens its menu, and A presses the lit button. In an open
+// menu or the Settings dialog the D-pad moves through its rows and B closes it, the ring returning
+// to the button that opened it. A greyed button or row is not pressed: its tip shows the reason.
+// There is no editor cursor yet, so the D-pad walks the row in edit too; a stick, a touch or the
+// mouse clears the ring.
+const DPAD = { [BTN.UP]: [0, -1], [BTN.DOWN]: [0, 1], [BTN.LEFT]: [-1, 0], [BTN.RIGHT]: [1, 0] };
+let padFocus = null, padIndex = 0;
+const shown = (b) => !b.hidden && !b.closest("[hidden]") && b.getClientRects().length > 0;
+const greyed = (b) => b.disabled || b.classList.contains("grey") || b.getAttribute("aria-disabled") === "true";
+function barRow() {
+  const order = (b) => Number(b.style.order) || 0;
+  return [...ui.bar.querySelectorAll("#menus .ib"), ...[...ui.strip.querySelectorAll(".ib")].sort((a, b) => order(a) - order(b))].filter(shown);
+}
+function padPanel() { return settingsOpen ? ui.dialog : menuOpen ? MENUS[menuOpen][1] : null; }
+function setPadFocus(b) {
+  if (padFocus) padFocus.classList.remove("padfocus");
+  padFocus = b || null;
+  if (!padFocus) { hideTip(); return; }
+  padFocus.classList.add("padfocus");
+  padFocus.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  // The bar's buttons have no captions, so the tip names them; a row names itself, and tips only its reason when greyed.
+  if (padFocus.closest("#bar") || greyed(padFocus)) showTip(padFocus); else hideTip();
+}
+function padNavigate(i) {
+  const [dx, dy] = DPAD[i], panel = padPanel();
+  if (panel) {
+    const items = [...panel.querySelectorAll("button")].filter(shown);
+    if (!items.length) return;
+    let k = padFocus && padFocus.isConnected ? items.indexOf(padFocus) : Math.min(padIndex, items.length - 1);
+    k = k < 0 ? 0 : Math.max(0, Math.min(items.length - 1, k + (dy || dx)));
+    padIndex = k; setPadFocus(items[k]);
+    return;
+  }
+  if (dy < 0 && padFocus && padFocus.getAttribute("aria-haspopup")) { padPress(padFocus); return; }
+  if (!dx) return;
+  const row = barRow(); if (!row.length) return;
+  let k = padFocus ? row.indexOf(padFocus) : -1;
+  k = k < 0 ? (dx > 0 ? 0 : row.length - 1) : Math.max(0, Math.min(row.length - 1, k + dx));
+  setPadFocus(row[k]);
+}
+function padPress(b) {
+  if (greyed(b)) { showTip(b); hideTip(1500); return; }
+  const menu = Object.keys(MENUS).find((k) => MENUS[k][0] === b);
+  if (menu) { padMenu(menu); return; }
+  const opener = menuOpen ? MENUS[menuOpen][0] : null;
+  b.click();
+  if (settingsOpen) { padFirst(); return; }
+  setPadFocus(opener && !menuOpen ? opener : b.isConnected && shown(b) ? b : null);
+}
+// Opens a menu from the pad with its first row lit; pressed again, closes it.
+function padMenu(which) {
+  setMenu(which);
+  padIndex = 0;
+  if (menuOpen) padFirst(); else setPadFocus(MENUS[which][0]);
+}
+function padFirst() { padIndex = 0; const panel = padPanel(); setPadFocus(panel ? [...panel.querySelectorAll("button")].filter(shown)[0] ?? null : null);
+}
+addEventListener("pointerdown", () => { if (padFocus) setPadFocus(null); }, { capture: true });
+
 // The right stick turns and tilts the camera like a drag on the camera control: azimuth and
 // elevation follow the deflection while it is held, and the release snaps as the control's drag does.
 const STICK_DEG_PER_S = 120;
@@ -2050,7 +2112,7 @@ function stickCamera(pad, now) {
 function pollGamepad() {
   const pad = gamepad.poll();
   if (!pad.connected || !state) return;
-  if (pad.active && (pad.turn || pad.thrust || pad.rx || pad.ry)) noteInput();
+  if (pad.active && (pad.turn || pad.thrust || pad.rx || pad.ry)) { noteInput(); if (padFocus && !padPanel()) setPadFocus(null); }
   stickCamera(pad, performance.now());
   const stick = pad.turn !== 0 || pad.thrust !== 0 ? { turn: pad.turn, thrust: pad.thrust, x: pad.x, y: pad.y } : null;
   const key = stick ? `${stick.turn.toFixed(2)}|${stick.thrust.toFixed(2)}` : "";
@@ -2165,6 +2227,7 @@ window.__dbg = (what, arg) => {
   if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, drawer: ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
   if (what === "leave") { net.leave(); return true; }
   if (what === "socket") return net.socketState();
+  if (what === "padFocus") { const b = padFocus; return b ? { id: b.id || b.dataset.level || b.querySelector(".t")?.textContent, grey: greyed(b), tip: tip.hidden ? null : tip.textContent, menu: menuOpen } : null; }
   if (what === "gamepad") return { connected: gamepad.pad.connected, id: gamepad.pad.id, active: gamepad.pad.active, turn: gamepad.pad.turn, thrust: gamepad.pad.thrust, line: [...ui.catalog.textContent.split("\n")].find((l) => l.includes("CONTROLLER")) || null };
   if (what === "cellAt") { const t = editTarget(); if (!t) return null; const f = t.frame; return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
   if (what === "surfaceZoom") { if (arg) setSurfaceZoom(arg); return surfaceZoom; }

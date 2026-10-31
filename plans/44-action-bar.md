@@ -25,7 +25,7 @@ Landed (the PR "One action bar (plan 44)"):
 - Arrival holds, at a planet and at the hub (a spawned ship is docked at the hub off the pads); Dock and Undock are messages and actions. Docked at the hub (`landed: hub`) stays as it was; Undock there returns to the hub's docking ring. Haul still unloads into the hub's pool on arrival; at the hub, Haul is greyed and Dock unloads.
 - Build extractor is a message that lays an extractor piece on your base at the planet; the planet flag is gone, stored ones migrate on load, and the spill reads the piece. The hub takes no extractor (Proposed 4).
 - A tap selects with a chartreuse ring at every level, the cockpit included; a second tap runs Go, or Enter for a base in reach, else steps in (Proposed 1). Go on a field sends the figure when the field is in its range on foot, else drives there. Found in orbit is one base per ship per planet; on a surface, anywhere no structure is.
-- Not done: the controller paragraph (the D-pad walking the bar). Warp is the large button and Go at the galaxy, not a twelfth bar action.
+- The controller paragraph landed with the PR "Controller: the D-pad walks the bottom row and its menus" (below, Controller). Warp is the large button and Go at the galaxy, not a twelfth bar action.
 
 Amended for phones: the bar shows two actions, not eleven. The bottom right holds the most relevant two that can run (the first is the large act) beside an overflow that lists every available action; disabled actions are hidden rather than greyed, and their reasons appear when the action is tried by key or from a selection. Edit and the zoom menu sit bottom left. The fixed order below is the order of relevance and of the overflow. `game/README.md` has the layout.
 
@@ -88,6 +88,8 @@ A follow-up settled with the bar: the levels are one stack, outermost first, and
 ## Controller
 
 The bar is reachable with the D-pad (plan 38's cursor walks the bar when the stick is idle and the cursor is not in the scene), A runs the focused action, and a greyed action shows its reason in the toast when A is pressed on it.
+
+Built: the D-pad walks a chartreuse focus ring through the bottom row when both sticks are idle (left and right: the left buttons, then the right ones in their drawn order; up on a menu button opens its menu), A presses the lit button, and a greyed button shows its name and reason as its tip instead of running; in an open menu or the Settings dialog the D-pad moves through the rows, A chooses, B closes and the ring returns to the button that opened it; B with only the ring up clears it, and a stick, a touch or the mouse clears it too; a held direction repeats every 150 ms after 400 ms. The reason shows in the tip above the button rather than the toast, since the tip is where touch and mouse read it.
 
 ## Open
 
