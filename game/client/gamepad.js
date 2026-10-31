@@ -4,12 +4,15 @@
 // a deflection makes the controller the active input; a touch on the view hands it back (the
 // caller clears `active`). No remapping yet.
 const DEADZONE = 0.15, TRIGGER_ON = 0.1;
+// A held D-pad direction repeats: a step every REPEAT_MS after REPEAT_DELAY_MS (plan 38).
+const REPEAT_DELAY_MS = 400, REPEAT_MS = 150;
 // Standard-mapping button indices.
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, SELECT: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const dead = (v) => (Math.abs(v) < DEADZONE ? 0 : Math.sign(v) * ((Math.abs(v) - DEADZONE) / (1 - DEADZONE)));
 
 export function createGamepad({ onPress, onConnect } = {}) {
   const pad = { connected: false, id: "", active: false, turn: 0, thrust: 0, x: 0, y: 0, rx: 0, ry: 0, pressed: new Set() };
+  const heldAt = new Map();
   addEventListener("gamepadconnected", (e) => { pad.connected = true; pad.id = shortId(e.gamepad.id); onConnect?.(true, pad.id); });
   addEventListener("gamepaddisconnected", () => { if (!first()) { pad.connected = false; pad.active = false; onConnect?.(false, pad.id); } });
   function first() { const list = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of list) if (g && g.connected) return g; return null; }
@@ -29,7 +32,8 @@ export function createGamepad({ onPress, onConnect } = {}) {
     let moved = lx !== 0 || ly !== 0 || pad.rx !== 0 || pad.ry !== 0 || rt > TRIGGER_ON || lt > TRIGGER_ON;
     for (let i = 0; i < g.buttons.length; i++) {
       const down = g.buttons[i].pressed || g.buttons[i].value > 0.5;
-      if (down && !pad.pressed.has(i)) { pad.pressed.add(i); moved = true; onPress?.(i, pad); }
+      if (down && !pad.pressed.has(i)) { pad.pressed.add(i); moved = true; heldAt.set(i, performance.now() + REPEAT_DELAY_MS); onPress?.(i, pad, false); }
+      else if (down && i >= BTN.UP && heldAt.get(i) <= performance.now()) { heldAt.set(i, performance.now() + REPEAT_MS); onPress?.(i, pad, true); }
       else if (!down && pad.pressed.has(i)) pad.pressed.delete(i);
     }
     if (moved) pad.active = true;
