@@ -20,7 +20,7 @@ Amended 2026-10-26: model points 8 to 10 add the damping setting, the pointer an
 ## The model
 
 1. **The plane.** Position is (x, y) on a surface: one of a planet's six faces, or the sector plane in space. Height is a level, not a coordinate: 0 (ground), 1 (hover), 4 (flying), or space. A grid is at one level at a time; changing level is a transition with a duration, not a flight path. Space itself has two layers, orbit above a face and the system plane (plan 20); a launch arrives in orbit, and a burn leaves orbit for the system plane.
-2. **Turning and moving.** A grid has a heading and a speed. Turn rate and acceleration come from its Thrusters (or wheels) divided by its mass. Movement is Landroid's integrator on the plane; on a planet the gravity well is replaced by ground friction at level 0 and by nothing at level 1 and 4.
+2. **Turning and moving.** A grid has a heading and a speed. Turn rate and acceleration come from its Thrusters (or wheels) divided by its mass. Built for acceleration in space with plan 47's Thrust and mass: thrust over mass against the starter's, clamped to half and one and a half times it; the turn rate is still the sim's constant. Movement is Landroid's integrator on the plane; on a planet the gravity well is replaced by ground friction at level 0 and by nothing at level 1 and 4.
 3. **Thruster tiers.** Thrusters come in six tiers, and the highest tier on a grid sets how far it can go:
 
    | Tier | Reaches | Note |

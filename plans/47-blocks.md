@@ -25,7 +25,7 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Cockpit | 🝦 | S | cube | 4 Aluminum ingot, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
 | Cargo | 🝝 | S | cube | 2 Aluminum ingot | | holds 10 | | R0 |
 | Storage | 🝜 | B | cube | 4 Aluminum ingot, 1 Ceramic | | holds 50 | | R0 |
-| Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | lets the ship fly | | R0 |
+| Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | thrust 1; burns 1 Carbon per 60 s of full thrust | | R0 |
 | Solar panel | 🜚 | both | flat | 1 Aluminum ingot, 2 Glass | +1 × light | Power from the star | | R0 |
 | Furnace | 🝥 | both | cube | 3 Aluminum ingot, 2 Ceramic | −1 | refines every raw, 2 to 1 | | R0 |
 | Battery | 🝓 | both | cube | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | ±5 | stores 50 U | Furnace | R1 |
@@ -35,10 +35,23 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Heavy armor | | both | any | 1 Steel | | hull, three times the mass | Chemistry Lab | R2 |
 | Drill | 🝋 | S | cube | 1 Aluminum ingot, 1 Carbide | −1 | hand mining half again as fast per Drill, two at most | Chemistry Lab | R2 |
 | Refinery | 🝣 | B | cube | 4 Steel, 2 Glass, 1 Copper ingot | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
+| Ion thruster | 🜁 | S | slope | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | −2 | thrust 0.5 on Power, no fuel | Battery | R2 |
 | Reactor | 🜏 | B | cube | 4 Titanium ingot, 2 Carbide, 2 Lithium ingot | +20 | burns 1 Lithium ingot per 600 s at full draw | Refinery | R3 |
 | Large battery | 🝓 | B | cube | 2 Alloy, 1 Plastic, 2 Lithium ingot | ±25 | stores 500 U | Refinery | R3 |
+| Thruster Mk2 | 🝞 | S | slope | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | thrust 2; burns 1 Carbon per 40 s of full thrust | Refinery | R3 |
 
 The Chemistry Lab's cost is Astroneer's own recipe for it (Ceramic, Tungsten ingot, Glass), doubled where the block grid needs more. Every R0 block is made from the four universal ores, so a crew can climb to its first Furnace on any home planet with the Kit alone.
+
+## Thrust and mass
+
+Settled (formerly Open 1 and 3, built with the PR "Thrust against mass; fuel and ion thrusters; Thruster Mk2"):
+
+- A ship's acceleration is its usable thrust over its mass, against the starter ship's: `MAIN_ENGINE_ACCEL × clamp((thrust / mass) / (starter thrust / starter mass), 0.5, 1.5)`. Mass counts each welded piece 1 and Heavy armor 3; frames weigh nothing. The starter (plan 22's FIG. 03 hull) is 39 pieces with two Thrusters, so thrust 2 over mass 39 is the reference and the starter flies as before.
+- Two families. A fuel thruster (Thruster, Thruster Mk2) burns Carbon from the ship's cargo for each second of thrust in space, in proportion to the thrust asked; no Power. An Ion thruster draws 2 U/s from the ship's grid while it thrusts (a consumer like a machine, dark newest weld first when the grid is short, plan 48) and burns nothing; it gives less thrust, and it works only while the ship's solar panels, batteries or burners supply it. The Cockpit's own 10 U store charges and discharges at 1 U/s, too slow for one Ion thruster.
+- Usable thrust is the fuel thrusters' while the ship holds fuel, plus the lit Ion thrusters'. A ship with none cannot fly: Go, Launch, Warp, Scoop, Haul and the stick are refused with the reason, `NO THRUSTER`, `NO FUEL`, `NO POWER` or `NO FUEL OR POWER`, and an autopilot order in flight ends with that reason in the log.
+- The autopilot brakes at 55 percent of the same computed acceleration (plan 13, proposal 6), and the ETA uses it, so a heavy or ion-driven ship still arrives, later.
+- Fuel is Carbon, which the Kit refines from Graphite on every surface. Surface and orbit moves burn none (plan 13): only thrust in space does. A ship keeps a reserve of 6 Carbon when it unloads (Haul, docking at the hub or a pad) and tops it up from the pool there. A new ship carries the 6; an old world's ships are given them on load (state v8).
+- Thruster tiers (formerly Open 3) start here: the R0 Thruster, the R2 Ion thruster and the R3 Thruster Mk2 are blocks with thrust 1, 0.5 and 2. Tiers as reach (plan 12's T1 to T6) are still not gates; every level stays open.
 
 ## Capacity
 
@@ -61,19 +74,15 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 
 ## Open
 
-1. Mass and thrust: whether a ship's acceleration follows its Thrusters against its mass, as in Space Engineers.
-2. The ship blocks plan 22 names that this catalog does not have yet: Gun, Scanner, the Extractor beam (the Drill stands in for it).
-3. Thruster tiers: plan 12's T1 to T6 as blocks (Wheels, Hover, Thruster, Thruster Mk2 and on).
-4. Whether a functional block can take any shape, as armor does.
-5. Hit points, for plan 40.
+1. The ship blocks plan 22 names that this catalog does not have yet: Gun, Scanner, the Extractor beam (the Drill stands in for it).
+2. Whether a functional block can take any shape, as armor does.
+3. Hit points, for plan 40.
 
 ## Proposed
 
-1. Yes, once flight is retuned: acceleration times Thrusters over mass, clamped to half and one and a half times the starter's, mass counting a cell 1 and Heavy armor 3. Not in v1, so a refit cannot strand a ship in flight that the autopilot's braking assumes.
-2. In plan 22's own follow-up, after plan 40 settles damage.
-3. As plan 36's thruster spine, one block per tier with the materials that table names; v1 has the one Thruster and every level open, as now.
-4. No. A block's shape is how it is recognised at a glance.
-5. 10 per block, Heavy armor 40, as [40-threat.md](40-threat.md) now settles, with Titanium armor, the Heat Shield, the Gun and the Turret as planned blocks.
+1. In plan 22's own follow-up, after plan 40 settles damage.
+2. No. A block's shape is how it is recognised at a glance.
+3. 10 per block, Heavy armor 40, as [40-threat.md](40-threat.md) now settles, with Titanium armor, the Heat Shield, the Gun and the Turret as planned blocks.
 
 ## Depends on
 
@@ -85,4 +94,5 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 - `scripts/check-catalog.mjs` matches this catalog against `game/sim/catalog.ts`.
 - On a base: a Storage raises capacity by 50; a Furnace with a Solar panel and a Battery refines Aluminum ore from the pool; grinding the Furnace returns its cost.
 - On a ship: a Cockpit and a Cargo hold 20; a ship whose Thrusters are all ground is refused Go with `NO THRUSTER`.
+- Thrust and mass (`scripts/thrust-path.mjs`): Heavy armor lowers the acceleration and more Thrusters raise it, within half and one and a half times the starter's; an Ion-only ship stops thrusting when its battery runs dry (`NO POWER`); a fuel ship stops when its Carbon runs out (`NO FUEL`); the starter, a heavy ship and an Ion ship with solar each reach a planet by autopilot.
 - An old world loads with its ships flying, their cargo intact, the hub's pool as Regolith, and its Extractors spilling.

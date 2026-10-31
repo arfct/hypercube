@@ -13,7 +13,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 - Dispatch order, as in Space Engineers: solar, then batteries, then generators and reactors in the order they were welded.
 - Fuel burns in proportion to the share of a fuelled producer's output that is drawn, so an idle Generator burns nothing.
 - Short Power darkens consumers newest weld first; a dark consumer pauses its batch and resumes when Power returns (plan 46).
-- Thrusters, the Kit, Pads, Storage, Cargo and armor draw nothing.
+- Fuel thrusters (Thruster, Thruster Mk2), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
 - v1 as built: a docked ship's Cockpit battery joins its base's grid like any store; a base grid's burners take fuel from the base's pool first, then the docked ships' cargo. `POWER` is the demand served over the demand asked, so a grid with something dark reads less on the left. Away time steps the grids every 5 s, longer for long absences so there are never more than 2000 steps (`FAST_FORWARD_ECONOMY_DT`, `FAST_FORWARD_ECONOMY_STEPS`); the log line reads `🝥 FURNACE ON <GRID> WENT DARK AFTER 4M 0S`, once per machine per wake. A Drill's bonus counts the Drills lit on the tick before.
 
 ## Producers and stores
@@ -37,6 +37,7 @@ Light is the inverse square of the grid's distance from its sector's star, again
 | Chemistry Lab | 2 U/s |
 | Refinery | 4 U/s |
 | Drill | 1 U/s, while the ship mines |
+| Ion thruster | 2 U/s, while the ship thrusts in space |
 
 ## The tick
 
@@ -59,16 +60,14 @@ Away time (plan 03) runs the same rule in steps of a few seconds, so a base left
 ## Open
 
 1. Day and night on surfaces (Astroneer's solar panels follow the sun).
-2. Whether Thrusters draw Power (Space Engineers' ion thrusters do).
-3. Priorities a crew can set, beyond newest-first.
-4. Wind (Astroneer's turbines) on planets with weather.
+2. Priorities a crew can set, beyond newest-first.
+3. Wind (Astroneer's turbines) on planets with weather.
 
 ## Proposed
 
 1. With plan 16's rotation of surfaces, not before.
-2. From Thruster Mk2 on, so the first ship never depends on Power to fly.
-3. Not in v1. Newest-first is predictable and the log names what went dark.
-4. Not in v1.
+2. Not in v1. Newest-first is predictable and the log names what went dark.
+3. Not in v1.
 
 ## Depends on
 
