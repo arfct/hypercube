@@ -70,7 +70,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 
 ## Decisions the plans leave to the group
 
-Each plan is written as if the proposal is taken; these are the ones that change the page or an earlier decision.
+Each plan is written as if the proposal is taken; these are the ones that change the page or an earlier decision. The page states all of them as proposals since its rewrite (decision 17 in [docs/decisions.md](../docs/decisions.md)); a rejected row edits its card.
 
 | Decision | Where | What changes if taken |
 |---|---|---|
