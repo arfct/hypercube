@@ -50,7 +50,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 
 | # | Plan | What it settles |
 |---|---|---|
-| 40 | [Threat](40-threat.md) | Environmental threat, Turrets, where damage lands, what the away log reports. |
+| 40 | [Threat, damage and hazards](40-threat.md) | Hit points per block; a shot as a ray striking the top piece of the first column it meets; breach, repair by welding, the wreck and the loaner; hazards per planet type answered by carried blocks; one threat in v1; Turrets and the Gun; the log lines. |
 | 41 | [The galaxy](41-galaxy.md) | The outermost zoom level: sectors laid out from the world seed on a disc, joined by warp lanes (the relative neighbourhood graph); the view, the warp as a zoom in on a neighbour, what the server stores. |
 | 42 | [Rotation in the editor](42-rotation.md) | A full orientation per piece (24 quarter-turn rotations); W/S pitch, A/D yaw, Q/E roll in the camera's frame snapped to the grid, on the hovered piece or the pick; a touch preview tile turned by swipes; the controller mapping. |
 | 43 | [View states](43-view-states.md) | The client's view as one record with a legality rule, reconciled against the ship's situation on every state message; one function for the main act and its label; a random walk through the states that checks the invariants. |

@@ -70,7 +70,7 @@ Plan 12's six tiers collapse in v1: the R0 Thruster covers T1 to T4 (driving, ho
 
 - **The home surface and the hub** at R0.
 - **The nearest other body** for R2's Tungsten ingot, by the starter Thruster.
-- **Other planets in the system** for R3's Iron ingot, Titanium ingot and Lithium ingot. Hazards cost something to withstand once plan 40 has damage: arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
+- **Other planets in the system** for R3's Iron ingot, Titanium ingot and Lithium ingot. Hazards cost something to withstand (plan 40): arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
 - **Neighbouring sectors** with the Warp drive at R4.
 - **Regions** two or more jumps out at R5, with NPC bases holding blueprints and exotics the near sectors do not.
 
@@ -107,7 +107,7 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 ## Proposed
 
 1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one.
-2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn.
+2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn. Specified in [40-threat.md](40-threat.md), with costs and the damage each answers.
 3. Power, from Thruster Mk2 on (plan 48, Open 2); the starter Thruster needs nothing.
 4. Three steps; blueprints are per crew and not tradable.
 5. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
