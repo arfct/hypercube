@@ -1,5 +1,7 @@
 # Trading
 
+Revised 2026-10-31: NPC bases, their tables and the exotics are [49-npc-bases.md](49-npc-bases.md); how a trade is made and the standing gate are settled below.
+
 ## Summary
 
 Trading is how a crew gets exotics, the resources it cannot mine or fabricate, and how it turns a surplus into what it lacks. There is no cash: every trade is goods for goods at a rate the other side sets. NPC bases trade from a fixed stock at fixed rates, in Escape Velocity's manner where a world's prices never move; other crews trade whatever they agree. Drones can run a trade the same way they run a haul, on the day clock.
@@ -15,11 +17,13 @@ What this buys EV: a map that is also a price list, routes a player can learn an
 ## The model
 
 1. **No cash.** A trade is an exchange of goods at a rate: N of this for M of that. The rate is the seller's.
-2. **NPC bases.** Each has a stock of a few goods and a rate table, fixed by the sector's seed: what it wants (and at what rate it pays in what it has) and what it sells. Exotics are only ever in NPC stock. Stock does not move with trade, as in EV, so a route stays good; standing (plan 34) gates which rows of the table a crew can use.
-3. **Crews.** Two crews trade by one leaving goods at the other's Landing Pad or Bay with a note, and the other leaving goods back, or by a drone carrying both legs. No escrow, no contract. A co-op server among friends does not need one.
-4. **Exotics.** A short list (two in v1, plan 30) of resources with a use on the tech tree (plan 35) and no source but NPC stock and quest rewards. They are what makes a far sector worth the jump.
-5. **Routes and drones.** A trade order is "carry X to base B, take back Y". A drone runs it on the day clock with the restrictions in plan 31; a ship runs it at session speed. The away log reports what came back.
-6. **The map as price list.** A known NPC base shows its table at the map once a crew has docked there; a Telescope (Tier 3) reads it from afar. Nothing is hidden that a visit would show.
+2. **NPC bases.** Each has a trade table of four to six rows fixed by the sector's seed from five shapes (Staple, Swap, Composite, Exotic, Buy-back), and the rates never move, as in EV, so a route stays good. What one is, where it sits and its table's shapes are [49-npc-bases.md](49-npc-bases.md).
+3. **Standing opens rows.** A row carries a standing from 0 to 10; a crew sees every row and can take those its standing at that base reaches. Standing is earned by jobs (plan 34), never by trading, so a crew cannot buy its way to an exotic.
+4. **Making a trade.** Docked at an NPC base's Pad, the Trade row (in More, and the second action while docked there, plan 44) shows the table. Taking a row once takes its goods from the ship's cargo and puts what it gives into the cargo; the NPC base's pool never joins the ship's (plan 49). A shortfall or a full cargo refuses it the way a weld is refused: `NEED 6 STEEL, HAVE 2`, `CARGO FULL`. A row is taken as many times as the cargo allows; the Exotic row at most 2 times a crew per day of world time.
+5. **Crews.** Two crews trade by one leaving goods at the other's Landing Pad or Bay with a note, and the other leaving goods back, or by a drone carrying both legs. No escrow, no contract. A co-op server among friends does not need one.
+6. **Exotics.** Three in v1: the Isotope (rim Depots), the Lattice (middle Works) and the Culture (quest rewards only), with their uses in plan 49's table. They are what makes a far sector worth the jump.
+7. **Routes and drones.** A trade order is "carry X to base B, take row N back". A drone runs it as a standing order on the day clock (plan 17); a ship runs it at session speed. The away log reports what came back: `TRADE: KESSLER DEPOT TOOK 12 STEEL, GAVE 2 ISOTOPE.`
+8. **The map as price list.** A known NPC base shows its table in the telemetry once a crew has docked there; a Beacon (R5, plan 36) reads a region's tables from afar. Nothing is hidden that a visit would show.
 
 ## Open
 
@@ -30,20 +34,22 @@ What this buys EV: a map that is also a price list, routes a player can learn an
 
 ## Proposed
 
-1. Per world seed, from a small table of rate shapes, so routes differ between worlds.
+1. Per world seed, from plan 49's five shapes, so routes differ between worlds.
 2. Unlocks rows only. Rates that move with standing are an economy; rows are a gate.
 3. Not in v1. A note at a Pad is enough among friends.
-4. Distance on the day clock, drone capacity, and threat on the route (plan 40). A drone loop is slow income, not free income.
+4. Distance on the day clock, drone capacity, threat on the route (plan 40), and the Exotic row's daily cap. A drone loop is slow income, not free income.
 
 ## Depends on
 
-- Plan 34 for standing and NPC bases.
-- Plan 31 for drones.
+- Plan 49 for NPC bases, their tables and the exotics.
+- Plan 34 for standing and jobs.
+- Plan 17 for drones and standing orders; plan 31 for drone rates.
 - Plan 32 for Pads, Bays and pools.
-- Plan 35 for what exotics do.
+- Plan 35 and 36 for what exotics do.
 
 ## Exit test
 
-- In the S2 world: a ship docks at an NPC base, the rate table appears at the map, a trade of ore for an exotic lands in the station's pool.
+- In a running world: a ship docks at an NPC base, the rate table appears in the telemetry, a trade of Steel for an Isotope lands in its cargo and is welded into a Foundry at the home base.
+- The same crew refused the Exotic row at standing 2 with the reason named, and allowed at 3 after a job.
 - A drone running a two-leg trade route on the day clock while nobody is on, the return leg in the away log.
 - Two crews on one world exchanging goods through a Landing Pad and notes.

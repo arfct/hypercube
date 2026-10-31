@@ -106,17 +106,17 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 
 ## Proposed
 
-1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one.
+1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one. Sources, rows and gates are in [49-npc-bases.md](49-npc-bases.md): the Isotope from rim Depots, the Lattice from middle Works.
 2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn. Specified in [40-threat.md](40-threat.md), with costs and the damage each answers.
 3. Power, from Thruster Mk2 on (plan 48, Open 2); the starter Thruster needs nothing.
-4. Three steps; blueprints are per crew and not tradable.
+4. Three steps; blueprints are per crew and not tradable. The Dock and Beacon chains are in plan 34.
 5. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
 
 ## Depends on
 
 - Plans 35, 46, 47 and 48 for the shape and catalogs; plan 37 for the symbols.
 - Plan 16 for ores by planet type; plan 12 for thruster tiers; plan 13 for fuel.
-- Plan 10 and 41 for the sector graph; plans 33 and 34 for exotics and blueprints.
+- Plan 10 and 41 for the sector graph; plan 49 for NPC bases and exotics; plans 33 and 34 for trade and blueprints.
 - Plan 40 for hazards and damage.
 
 ## Exit test
