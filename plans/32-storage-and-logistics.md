@@ -45,7 +45,7 @@ The page's rule is complexity good, complication bad. A belt or pipe layer is a 
 ## Proposed
 
 1. One Storage block, both resources, a shared capacity. Typing is complication.
-2. Standing orders in v1, one trip in v0.5. A standing haul is what the Autopilot was for.
+2. Standing orders in v1, one trip in v0.5. A standing haul is what the Autopilot was for. The standing haul as data (source, destination, items, threshold, keep) is [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md).
 3. A vehicle is a grid that moves on a face without a gravity-well landing, carrying more than a ship (plan 12), for hauling on a face between a Miner and the Pad.
 4. Only toward the shared pool. Capacity is the blocks that stay when the ship leaves.
 5. First come, first served per tick, with the away log naming what starved. Priorities are a v1 question.
