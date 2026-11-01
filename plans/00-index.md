@@ -22,6 +22,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 15 | [Session and the away log](15-session-and-away-log.md) | Drop in and out, orders that outlast a session, the generated log, the spectator view. |
 | 16 | [The planet surface](16-planet-surface.md) | A second flight plane under the same rules, laid out from the seed and the planet type; structures at fixed coordinates; descent and liftoff as commands; mining in fields. |
 | 17 | [Drones and standing orders](17-drones-and-standing-orders.md) | A drone is a small grid with a Drone core (R4, a Culture); one standing order (haul, mine, trade, job) as data with source, destination, items, threshold and keep, run on the day clock in closed form; drawn in lavender with its route on selection; lost to threat as a wreck; the log lines and the messages. |
+| 18 | [Moons](18-moons.md) | Zero to two moons per planet from the seed by its size, inside the planet's space, on orbits of one to two days; a moon is a body with a smaller surface (128 a side, the moon ores of plan 16, no exotic) you land on and found bases on; from a planet's space the landing destinations are the planet, its moons and its orbital bases' pads, and nothing from elsewhere. |
 
 ## 2x Building and the look
 
