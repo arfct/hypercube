@@ -4,6 +4,8 @@ The galaxy is the zoom path's outermost level: a map of sectors, each a star sys
 
 This plan covers the layout, the lanes, the view, the warp, what the server stores and what the map shows. It does not cover what a sector holds (plan 10), fuel (plan 13) or the lore of the regions (plan 11).
 
+> Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): the galaxy's continuous pinch becomes three stops (wide, mid, close) like every tier; only your ship's own system is viewable below the galaxy, so zooming in on another sector orders the warp and never shows that system from afar.
+
 ## Settled
 
 - The zoom path has a sixth, outermost level, galaxy, above system: galaxy, system, planet, surface, structure, ship. The View menu lists it; + and − step to it; a pinch out at the system level reaches it. Projection overhead (elevation 90, north up), perspective like every level ([20-style-and-rendering.md](20-style-and-rendering.md)).
