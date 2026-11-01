@@ -1,24 +1,30 @@
-// The view record and its rules (plan 43): what the client looks at, which views are legal for the
-// ship's situation, the one step per view event, and the repair that moves an illegal view to the
-// nearest legal one. Pure: every function takes a context { state, me, view, selection } and
+// The view record and its rules (plans 43 and 51): what the client looks at, which views are legal
+// for the ship's situation, the one step per view event, and the repair that moves an illegal view
+// to the nearest legal one. Pure: every function takes a context { state, me, view, selection } and
 // returns a value, so main.js and scripts/view-walk.mjs run the same logic.
 //
-// view: { kind, id, from, cockpit, editing, zoom }
+// view: { kind, id, cockpit, editing, stop }
 //   kind: galaxy | system | planet | surface | structure | ship (the focus of the zoom path)
-//   from: the view to return to from a structure or the ship level
 //   cockpit: the cockpit level, over `kind` as the level leaving it returns to
-//   editing: the Edit tool, only at structure and ship
-//   zoom: the surface level's framing, 1, 2 or 4
-import { planetAt, nearStructure, sectorIndexOfStructure } from "./sim/index.js";
+//   editing: the Edit tool, only at a base's mid and close stops and the ship's close stop
+//   stop: the framing within the tier, WIDE, MID or CLOSE (the cockpit's own while it is on)
+//
+// The path (plan 51) is derived from the ship's situation only: the galaxy, the system, the planet
+// whose space the ship is in, its surface when on it, the base the ship is at, the ship. Nothing off
+// the path can be viewed (NOT HERE).
+import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius } from "./sim/index.js";
 
-export const SURFACE_ZOOMS = [1, 2, 4];
-// The level stack (plan 44), outermost first; the bases are sub-levels of orbit and surface.
-export const LEVELS = [["galaxy", "Galaxy"], ["system", "Solar system"], ["planet", "Planetary orbit"], ["orbitBase", "Orbit base"], ["surface", "Planetary surface"], ["surfaceBase", "Surface base"], ["ship", "Ship"]];
-const MAP_KINDS = new Set(["galaxy", "system", "planet", "surface"]);
+export const WIDE = 0, MID = 1, CLOSE = 2;
+export const STOP_NAMES = ["wide", "mid", "close"];
+// The zoom menu's rows, outermost first; each jumps to its tier's mid stop.
+export const LEVELS = [["galaxy", "Galaxy"], ["system", "Solar system"], ["planet", "Planetary orbit"], ["surface", "Planetary surface"], ["base", "Base"], ["ship", "Ship"]];
+const RANK = { galaxy: 0, system: 1, planet: 2, surface: 3, structure: 4, ship: 5 };
 const BUILDING = new Set(["structure", "ship"]);
 
-export const initialView = () => ({ kind: "system", id: null, from: null, cockpit: false, editing: false, zoom: 1 });
+export const initialView = () => ({ kind: "system", id: null, cockpit: false, editing: false, stop: MID });
 export const building = (v) => BUILDING.has(v.kind);
+// The stops that frame what is built: a base at mid and close, the ship at close.
+export const editStop = (v) => !v.cockpit && ((v.kind === "structure" && v.stop >= MID) || (v.kind === "ship" && v.stop === CLOSE));
 const structureOf = (ctx, id) => ctx.state.structures.find((s) => s.id === id) ?? null;
 const planetOf = (ctx, id) => ctx.state.sector.planets.find((p) => p.id === id) ?? null;
 export function following(ctx) { return !!ctx.view.cockpit && !!ctx.me; }
@@ -35,11 +41,45 @@ export function situationOf(state, me) {
   return { place, at, sector: me.sectorIndex };
 }
 
-// ---- which planet, which base, which level ----
+// ---- where the ship is: its planet, its base, the path ----
 
-// The one planet the label, the telemetry, the zoom menu's rows and leaving the cockpit all mean:
-// the selection's planet, the focused planet (not while following the ship, where the focus is
-// stale), the focused base's planet, the planet held at or stood on, the order's target, else the nearest.
+// The planet whose space the ship is in or whose surface it is on, else null.
+export function shipPlanet(ctx) {
+  const { me, state } = ctx;
+  if (!me || me.warp || me.landed === "hub") return null;
+  const id = me.surface || me.holding || (me.pad ? structureOf(ctx, me.pad.structure)?.planet : null);
+  if (id) return planetOf(ctx, id);
+  for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); if (Math.hypot(pos.x - me.x, pos.y - me.y) <= spaceRadius(p)) return p; }
+  return null;
+}
+// The base the ship is at: the one whose pad it is on, the hub it is docked at, else one in reach.
+export function shipBase(ctx) {
+  const { me, state } = ctx;
+  if (!me || me.warp) return null;
+  const at = me.pad ? structureOf(ctx, me.pad.structure) : me.landed === "hub" ? structureOf(ctx, "hub") : null;
+  if (at && inShown(ctx, at)) return at;
+  return state.structures.find((s) => inShown(ctx, s) && nearStructure(state, me, s)) ?? null;
+}
+// The tiers the view may show, outermost first, each with its first stop: the ship tier starts at
+// mid after a base, whose close stop is already tighter than the ship's wide one.
+export function pathOf(ctx) {
+  const out = [{ kind: "galaxy", id: null, lo: WIDE }, { kind: "system", id: null, lo: WIDE }], { me } = ctx;
+  if (!me || me.warp) return out;
+  const p = shipPlanet(ctx), b = shipBase(ctx);
+  if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
+  if (p && me.surface === p.id) out.push({ kind: "surface", id: p.id, lo: WIDE });
+  if (b) out.push({ kind: "structure", id: b.id, lo: WIDE });
+  out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
+  return out;
+}
+const indexOn = (path, v) => path.findIndex((t) => t.kind === v.kind && t.id === (v.id ?? null));
+export function onPath(ctx, focus) { return indexOn(pathOf(ctx), focus) >= 0; }
+
+// ---- which planet, which level ----
+
+// The one planet the label, the telemetry and leaving the cockpit mean: the selection's planet, the
+// focused planet (not while following the ship, where the focus is stale), the focused base's planet,
+// the planet held at or stood on, the order's target, else the nearest.
 export function selectedPlanet(ctx) {
   const { state, me, view, selection } = ctx;
   if (!state) return null;
@@ -57,157 +97,124 @@ export function selectedPlanet(ctx) {
   for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); const d = Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius; if (d < bd) { bd = d; best = p; } }
   return best;
 }
-// The base a base level means, on that plane at the selected planet (the hub counts in orbit): the
-// focused one, the selected one, else one in reach.
-export function levelBase(ctx, plane) {
-  const { me, view, selection, state } = ctx, p = selectedPlanet(ctx);
-  const hubChosen = (view.kind === "structure" && view.id === "hub") || (selection && selection.kind === "hub");
-  const fits = (s) => !!s && inShown(ctx, s) && (plane === "surface" ? s.plane === "surface" && !!p && s.planet === p.id : s.plane === "space" && (s.planet === null ? hubChosen : !!p && s.planet === p.id));
-  if (view.kind === "structure" && fits(structureOf(ctx, view.id))) return structureOf(ctx, view.id);
-  const sel = selection && (selection.kind === "structure" || selection.kind === "hub") ? structureOf(ctx, selection.id) : null;
-  if (fits(sel)) return sel;
-  return me ? state.structures.find((s) => fits(s) && nearStructure(state, me, s)) ?? null : null;
-}
-// The level drawn: a stack level, or cockpit.
+// The level drawn: a menu row's level, or cockpit.
 export function levelOf(ctx) {
-  const { view } = ctx;
   if (following(ctx)) return "cockpit";
-  if (view.kind === "structure") return structureOf(ctx, view.id)?.plane === "surface" ? "surfaceBase" : "orbitBase";
-  return view.kind;
+  return ctx.view.kind === "structure" ? "base" : ctx.view.kind;
 }
-// A level's focus, or the reason it is not available now.
+// A menu row's focus at its mid stop, or the reason it is not on the path.
 export function levelTarget(ctx, level) {
-  const { me, selection } = ctx, p = selectedPlanet(ctx), P = p ? p.name.toUpperCase() : "";
-  const selBase = selection && selection.kind === "structure" ? structureOf(ctx, selection.id) : null;
-  const surfaceOk = !!p && ((me && me.surface === p.id) || (!!selBase && selBase.plane === "surface" && selBase.planet === p.id));
-  if (level === "galaxy" || level === "system") return { focus: { kind: level, id: null } };
-  if (level === "planet") return p ? { focus: { kind: "planet", id: p.id } } : { reason: "NO PLANET HERE" };
-  if (level === "orbitBase") { const s = levelBase(ctx, "space"); return s ? { focus: { kind: "structure", id: s.id } } : { reason: p ? `SELECT OR REACH A BASE IN ${P}'S ORBIT` : "SELECT OR REACH A BASE" }; }
-  if (level === "surface") return surfaceOk ? { focus: { kind: "surface", id: p.id } } : { reason: p ? `LAND ON ${P} OR SELECT A BASE ON IT` : "NO PLANET HERE" };
-  if (level === "surfaceBase") { const s = surfaceOk ? levelBase(ctx, "surface") : null; return s ? { focus: { kind: "structure", id: s.id } } : { reason: surfaceOk ? `SELECT OR REACH A BASE ON ${P}` : `LAND ON ${P} OR SELECT A BASE ON IT` }; }
-  if (level === "ship") return !me ? { reason: "NO SHIP YET" } : me.warp ? { reason: "IN THE LANE" } : { focus: { kind: "ship", id: me.id } };
-  return { reason: "NO SUCH LEVEL" };
+  const { me } = ctx, path = pathOf(ctx);
+  const kind = level === "base" ? "structure" : level, t = path.find((x) => x.kind === kind);
+  if (t) return { focus: { kind, id: t.id }, stop: Math.max(MID, t.lo) };
+  if (level === "ship") return !me ? { reason: "NO SHIP YET" } : { reason: "IN THE LANE" };
+  return { reason: { planet: "NOT AT A PLANET", surface: "NOT ON A SURFACE", base: "NOT AT A BASE" }[level] ?? "NO SUCH LEVEL" };
 }
-// The next level in: one step along the stack; where the next step is not available, your ship.
+// The next framing in: the next stop, else the next tier's first stop.
 export function nextIn(ctx) {
-  const cur = levelOf(ctx), { selection } = ctx;
-  if (cur === "cockpit") return { reason: "IN THE COCKPIT (Z LEAVES IT)" };
-  if (cur === "ship") return { reason: "ALREADY AT YOUR SHIP" };
-  if (cur === "surface" && ctx.view.zoom > 1) return { zoom: ctx.view.zoom / 2 };
-  if (cur === "galaxy") return levelTarget(ctx, "system");
-  if (cur === "system" && selection && selection.kind === "hub" && inShown(ctx, structureOf(ctx, "hub"))) return { focus: { kind: "structure", id: "hub" } };
-  const steps = { system: ["planet"], planet: ["surface", "orbitBase"], orbitBase: ["surface"], surface: ["surfaceBase"] }[cur] || [];
-  for (const l of steps) { const t = levelTarget(ctx, l); if (t.focus) return t; }
-  const ship = levelTarget(ctx, "ship");
-  return ship.focus ? ship : { reason: steps.length ? levelTarget(ctx, steps[0]).reason : ship.reason };
+  const { view: v, me } = ctx;
+  if (following(ctx)) return v.stop < CLOSE ? { stop: v.stop + 1 } : { reason: "CLOSEST (Z LEAVES THE COCKPIT)" };
+  const path = pathOf(ctx), i = indexOn(path, v);
+  if (i < 0) return { reason: "NOT HERE" };
+  if (v.stop < CLOSE) return { stop: v.stop + 1 };
+  const t = path[i + 1];
+  if (t) return { focus: { kind: t.kind, id: t.id }, stop: t.lo };
+  return { reason: v.kind === "ship" ? "ALREADY AT YOUR SHIP" : !me ? "NO SHIP YET" : "IN THE LANE" };
 }
-// The next level out: a base returns to its parent, the ship to where it was entered from.
+// The next framing out: the previous stop, else the previous tier's close stop; out of the
+// cockpit's wide stop, the level beneath.
 export function nextOut(ctx) {
-  const cur = levelOf(ctx), { view } = ctx;
-  if (cur === "cockpit") return { cockpit: false };
-  if (cur === "surface" && view.zoom < SURFACE_ZOOMS[SURFACE_ZOOMS.length - 1]) return { zoom: view.zoom * 2 };
-  if (cur === "galaxy") return { reason: "ALREADY AT THE GALAXY" };
-  if (cur === "system") return { focus: { kind: "galaxy", id: null } };
-  if (cur === "planet") return { focus: { kind: "system", id: null } };
-  if (cur === "surface") return { focus: { kind: "planet", id: view.id } };
-  if (cur === "orbitBase" || cur === "surfaceBase") { const s = structureOf(ctx, view.id); return { back: true, focus: !s || s.planet === null ? { kind: "system", id: null } : { kind: s.plane === "surface" ? "surface" : "planet", id: s.planet } }; }
-  return { back: true, focus: view.from || { kind: "system", id: null } };
+  const { view: v } = ctx;
+  if (following(ctx)) return v.stop > WIDE ? { stop: v.stop - 1 } : { cockpit: false };
+  const path = pathOf(ctx), i = indexOn(path, v);
+  if (i < 0) return { reason: "NOT HERE" };
+  if (v.stop > path[i].lo) return { stop: v.stop - 1 };
+  const t = path[i - 1];
+  return t ? { focus: { kind: t.kind, id: t.id }, stop: CLOSE } : { reason: "ALREADY AT THE GALAXY" };
+}
+// One tier out (Escape, LEAVE): the previous tier on the path at its close stop.
+export function tierOut(ctx) {
+  const path = pathOf(ctx), i = indexOn(path, ctx.view);
+  if (i <= 0) return { reason: "ALREADY AT THE GALAXY" };
+  return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, stop: CLOSE };
 }
 
 // ---- legality ----
 
 // What makes a view illegal for the situation, as reasons; empty when legal.
 export function violations(ctx) {
-  const { view: v, me, state } = ctx, out = [], shown = shownSector(ctx);
-  if (v.editing && !building(v)) out.push("EDITING OUTSIDE STRUCTURE AND SHIP");
-  if (v.kind === "structure") {
-    const s = structureOf(ctx, v.id);
-    if (!s) out.push("STRUCTURE GONE");
-    else if (sectorIndexOfStructure(state, s) !== shown) out.push("STRUCTURE IN ANOTHER SECTOR");
-    else if (v.editing && !(me && nearStructure(state, me, s))) out.push("EDITING A BASE OUT OF REACH");
-  }
-  if (v.kind === "ship" && (!me || me.warp)) out.push(me ? "SHIP LEVEL IN A LANE" : "SHIP LEVEL WITHOUT A SHIP");
-  if ((v.kind === "planet" || v.kind === "surface") && !planetOf(ctx, v.id)) out.push("PLANET NOT IN THE SHOWN SECTOR");
+  const { view: v, me, state } = ctx, out = [], path = pathOf(ctx), i = indexOn(path, v);
+  if (v.editing && !editStop(v)) out.push("EDITING AWAY FROM A BASE OR THE SHIP'S GRID");
+  if (v.editing && v.kind === "structure" && !(me && structureOf(ctx, v.id) && nearStructure(state, me, structureOf(ctx, v.id)))) out.push("EDITING A BASE OUT OF REACH");
+  if (i < 0) out.push("NOT HERE");
+  const lo = v.cockpit || i < 0 ? WIDE : path[i].lo;
+  if (!Number.isInteger(v.stop) || v.stop < lo || v.stop > CLOSE) out.push("STOP OUT OF RANGE");
   if (v.cockpit && (!me || me.warp)) out.push(me ? "COCKPIT IN A LANE" : "COCKPIT WITHOUT A SHIP");
   if (v.cockpit && (v.kind === "galaxy" || building(v))) out.push("COCKPIT OVER THE GALAXY OR A BUILDING LEVEL");
-  if (!SURFACE_ZOOMS.includes(v.zoom) || (v.kind !== "surface" && v.zoom !== 1)) out.push("SURFACE ZOOM OFF THE SURFACE");
   return out;
 }
 
 // ---- steps ----
 
-// Moving the focus: stepping in records where you came from; stepping back restores that level with
-// its own from, so LEAVE from the ship level and then from structure view walks out, never back in.
-export function withFocus(v, next, back = false) {
-  const f = { kind: next.kind, id: next.id ?? null, from: next.from ?? null };
-  if (!back && BUILDING.has(f.kind) && f.kind !== v.kind) {
-    // Entering a level already on the way back is a step back to it, so the chain never loops.
-    let c = v.from;
-    while (c && !(c.kind === f.kind && c.id === f.id)) c = c.from;
-    f.from = c ? c.from : { kind: v.kind, id: v.id, from: v.from };
-  }
-  if (back && !BUILDING.has(f.kind)) f.from = null;
-  const editing = v.editing && f.kind === v.kind && f.id === v.id;
-  return { ...v, kind: f.kind, id: f.id, from: f.from, editing, zoom: f.kind === "surface" && v.kind === "surface" ? v.zoom : 1 };
+function withFocus(v, f, stop) {
+  const editing = v.editing && f.kind === v.kind && (f.id ?? null) === v.id;
+  return { ...v, kind: f.kind, id: f.id ?? null, stop, editing };
 }
-// The level a building level returns to: the first map level along its from chain.
-function mapLevelFrom(v) {
-  let f = v.from;
-  while (f && !MAP_KINDS.has(f.kind)) f = f.from;
-  return f && f.kind !== "galaxy" ? { kind: f.kind, id: f.id } : { kind: "system", id: null };
-}
-// The cockpit sits below the map levels and never over the galaxy or a building level: entering it
-// from the galaxy steps to the system; from structure or ship view, to the level they were entered
-// from; in a lane there is no cockpit. Leaving it returns a planet level to the planet the label names now.
+// The deepest map tier on the path (system, planet, surface): where the cockpit sits.
+function deepestMap(path) { return [...path].reverse().find((t) => RANK[t.kind] <= RANK.surface && t.kind !== "galaxy"); }
+// The cockpit sits over a map level and never over the galaxy or a building level: entering it from
+// those steps to the deepest map tier on the path; in a lane there is no cockpit. It opens at the
+// wide stop; leaving it returns to the level beneath at that level's close stop.
 function setCockpit(ctx, on) {
-  const { me } = ctx; let v = ctx.view;
+  const { me } = ctx, v = ctx.view;
   if (on) {
     if (!me) return { view: v, reason: "NO SHIP YET" };
     if (me.warp) return { view: v, reason: "IN THE LANE" };
-    if (v.kind === "galaxy") v = withFocus(v, { kind: "system", id: null });
-    if (building(v)) v = withFocus({ ...v, editing: false }, mapLevelFrom(v), true);
-    return { view: { ...v, cockpit: true, editing: false } };
+    if (v.cockpit) return { view: v };
+    const under = v.kind === "galaxy" || building(v) ? deepestMap(pathOf(ctx)) : v;
+    return { view: { ...v, kind: under.kind, id: under.id ?? null, cockpit: true, editing: false, stop: WIDE } };
   }
   if (!v.cockpit) return { view: v };
-  if ((v.kind === "planet" || v.kind === "surface") && me) {
-    const p = selectedPlanet(ctx);
-    if (p && p.id !== v.id) v = withFocus(v, { kind: v.kind === "surface" && me.surface !== p.id ? "planet" : v.kind, id: p.id });
-  }
-  return { view: { ...v, cockpit: false } };
+  return { view: { ...v, cockpit: false, stop: CLOSE } };
 }
+const moveTo = (v, t) => (t.focus ? withFocus(v, t.focus, t.stop) : { ...v, stop: t.stop });
 // One view event to the next view, before repair: { view, reason } where reason says why nothing changed.
-// Events: zoomIn, zoomOut, pick {level}, focus {focus}, cockpit {on}, edit {on}, escape.
+// Events: zoomIn, zoomOut, leave, pick {level}, focus {focus, stop?}, cockpit {on}, edit {on}, escape.
 export function step(ctx, ev) {
   const v = ctx.view;
-  if (ev.type === "zoomIn") {
-    const t = nextIn(ctx);
-    if (t.reason) return { view: v, reason: t.reason };
-    if (t.zoom) return { view: { ...v, zoom: t.zoom } };
-    return { view: withFocus(v, t.focus) };
-  }
-  if (ev.type === "zoomOut") {
-    const t = nextOut(ctx);
+  if (ev.type === "zoomIn" || ev.type === "zoomOut") {
+    const t = ev.type === "zoomIn" ? nextIn(ctx) : nextOut(ctx);
     if (t.reason) return { view: v, reason: t.reason };
     if (t.cockpit === false) return setCockpit(ctx, false);
-    if (t.zoom) return { view: { ...v, zoom: t.zoom } };
-    return { view: withFocus(v, t.focus, !!t.back) };
+    return { view: moveTo(v, t) };
+  }
+  if (ev.type === "leave") {
+    if (v.cockpit) return setCockpit(ctx, false);
+    const t = tierOut(ctx);
+    return t.reason ? { view: v, reason: t.reason } : { view: moveTo(v, t) };
   }
   if (ev.type === "pick") {
     const t = levelTarget(ctx, ev.level);
     if (t.reason) return { view: v, reason: t.reason };
-    return { view: withFocus(setCockpit(ctx, false).view, t.focus) };
+    return { view: moveTo(setCockpit(ctx, false).view, t) };
   }
-  if (ev.type === "focus") return { view: withFocus(BUILDING.has(ev.focus.kind) ? setCockpit(ctx, false).view : v, ev.focus, !!ev.back) };
+  if (ev.type === "focus") {
+    const path = pathOf(ctx), i = indexOn(path, ev.focus);
+    if (i < 0) return { view: v, reason: "NOT HERE" };
+    if (ev.focus.kind === v.kind && (ev.focus.id ?? null) === v.id && !v.cockpit) return { view: v };
+    const base = BUILDING.has(ev.focus.kind) ? setCockpit(ctx, false).view : v;
+    return { view: withFocus(base, ev.focus, Math.max(path[i].lo, ev.stop ?? MID)) };
+  }
   if (ev.type === "cockpit") return setCockpit(ctx, !!ev.on);
   if (ev.type === "edit") {
     if (!ev.on) return { view: { ...v, editing: false } };
-    if (!building(v)) return { view: v, reason: "ENTER A BASE OR YOUR SHIP TO EDIT" };
-    return { view: { ...v, editing: true } };
+    if (v.cockpit || !building(v)) return { view: v, reason: "ENTER A BASE OR YOUR SHIP TO EDIT" };
+    return { view: { ...v, editing: true, stop: v.kind === "ship" ? CLOSE : Math.max(MID, v.stop) } };
   }
   if (ev.type === "escape") {
     if (v.editing) return { view: { ...v, editing: false } };
     if (v.cockpit) return setCockpit(ctx, false);
-    if (v.kind !== "system") return step(ctx, { type: "zoomOut" });
+    if (RANK[v.kind] > RANK.system) return step(ctx, { type: "leave" });
     return { view: v };
   }
   return { view: v, reason: "NO SUCH EVENT" };
@@ -215,40 +222,43 @@ export function step(ctx, ev) {
 
 // ---- repair ----
 
-// How a change of the ship's situation moves the view (plan 43's table), then the repair of any
-// illegal view to the nearest legal one. prev is the situation before the change, or null.
+// A landing: onto a pad, or down to a surface (plan 51); the camera's two phases follow it in main.js.
+export function landed(prev, sit) {
+  return !!prev && ((sit.place === "pad" && (prev.place !== "pad" || prev.at !== sit.at)) || (sit.place === "surface" && prev.place !== "surface" && prev.place !== "pad"));
+}
+// How a change of the ship's situation moves the view (plan 43's table, plan 51's landing row), then
+// the repair of any illegal view to the nearest legal one. prev is the situation before the change, or null.
 export function reconcile(ctx, prev) {
   const sit = situationOf(ctx.state, ctx.me);
   let v = ctx.view;
-  const isPlanetView = (p) => (v.kind === "surface" && v.id === p) || (v.kind === "structure" && structureOf(ctx, v.id)?.plane === "surface" && structureOf(ctx, v.id)?.planet === p);
   if (prev && (prev.place !== sit.place || prev.at !== sit.at)) {
-    if (prev.place === "surface" && (sit.place === "holding" || sit.place === "space") && isPlanetView(prev.at)) v = withFocus({ ...v, editing: false }, { kind: "planet", id: prev.at }, true);
-    else if (prev.place === "holding" && sit.place === "surface" && sit.at === prev.at && v.kind === "planet" && v.id === prev.at) v = withFocus(v, { kind: "surface", id: sit.at });
-    else if (sit.place === "warp" && prev.place !== "warp") v = v.kind === "galaxy" ? { ...v, cockpit: false, editing: false } : withFocus({ ...v, cockpit: false, editing: false }, { kind: "galaxy", id: null }, true);
-    else if (prev.place === "warp" && sit.place !== "warp" && v.kind === "galaxy") v = withFocus(v, { kind: "system", id: null });
-    else if ((prev.place === "docked" || prev.place === "pad") && (sit.place === "space" || sit.place === "holding") && (v.kind === "ship" || (v.kind === "structure" && v.id === prev.at))) v = withFocus({ ...v, editing: false }, { kind: "system", id: null }, true);
+    const near = !v.cockpit && !v.editing && RANK[v.kind] >= RANK.planet;
+    if (sit.place === "warp" && prev.place !== "warp") v = { ...v, kind: "galaxy", id: null, cockpit: false, editing: false, stop: MID };
+    else if (prev.place === "warp" && sit.place !== "warp" && v.kind === "galaxy") v = { ...v, kind: "system", id: null, stop: MID };
+    else if (landed(prev, sit) && near) v = withFocus(v, sit.place === "pad" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }, MID);
   }
   return repair({ ...ctx, view: v });
 }
-// The nearest legal view: each rule drops the least it can (the editor, then the cockpit, then the level).
+// The nearest legal view: each rule drops the least it can (the editor, then the cockpit, then the
+// tier, which falls back to the deepest tier on the path above it, at its close stop).
 export function repair(ctx) {
   let v = ctx.view;
-  const { me, state } = ctx, shown = shownSector(ctx);
-  for (let i = 0; i < 6; i++) {
-    const bad = violations({ ...ctx, view: v });
-    if (!bad.length) return v;
-    if (v.cockpit && (!me || me.warp)) v = { ...v, cockpit: false };
-    if (v.kind === "structure") {
-      const s = structureOf(ctx, v.id);
-      if (!s || sectorIndexOfStructure(state, s) !== shown) v = withFocus({ ...v, editing: false }, mapLevelFrom(v), true);
+  const { me, state } = ctx;
+  for (let n = 0; n < 6; n++) {
+    if (!violations({ ...ctx, view: v }).length) return v;
+    const path = pathOf(ctx);
+    if (v.cockpit && (!me || me.warp)) v = { ...v, cockpit: false, stop: CLOSE };
+    if (v.cockpit && (v.kind === "galaxy" || building(v))) { const t = deepestMap(path); v = { ...v, kind: t.kind, id: t.id }; }
+    if (indexOn(path, v) < 0) {
+      const top = v.cockpit ? RANK.surface : RANK[v.kind] ?? 0;
+      const t = [...path].reverse().find((x) => RANK[x.kind] <= top && !(v.cockpit && x.kind === "galaxy")) ?? path[1];
+      v = withFocus(v, t, v.cockpit || t.kind === v.kind ? v.stop : CLOSE);
     }
-    if (v.kind === "ship" && (!me || me.warp)) v = withFocus({ ...v, editing: false }, me && me.warp ? { kind: "galaxy", id: null } : mapLevelFrom(v), true);
-    if ((v.kind === "planet" || v.kind === "surface") && !planetOf(ctx, v.id)) v = withFocus(v, { kind: "system", id: null });
-    if (v.editing && !building(v)) v = { ...v, editing: false };
-    if (v.editing && v.kind === "structure" && !(me && nearStructure(state, me, structureOf(ctx, v.id)))) v = { ...v, editing: false };
-    if (v.cockpit && v.kind === "galaxy") v = withFocus(v, { kind: "system", id: null });
-    if (v.cockpit && building(v)) v = withFocus(v, mapLevelFrom(v), true);
-    if (!SURFACE_ZOOMS.includes(v.zoom) || (v.kind !== "surface" && v.zoom !== 1)) v = { ...v, zoom: 1 };
+    const i = indexOn(path, v), lo = v.cockpit || i < 0 ? WIDE : path[i].lo;
+    if (!Number.isInteger(v.stop) || v.stop < lo || v.stop > CLOSE) v = { ...v, stop: Math.min(CLOSE, Math.max(lo, Number.isInteger(v.stop) ? v.stop : MID)) };
+    if (v.editing && !editStop(v)) v = { ...v, editing: false };
+    const s = v.kind === "structure" ? structureOf(ctx, v.id) : null;
+    if (v.editing && v.kind === "structure" && !(me && s && nearStructure(state, me, s))) v = { ...v, editing: false };
   }
   return v;
 }
