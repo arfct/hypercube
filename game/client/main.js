@@ -57,7 +57,7 @@ const ui = {
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
-  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
+  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
   gate: $("gate"), away: $("away"),
 };
@@ -238,14 +238,13 @@ function shownSurface() {
 
 const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const shapeOf = (b) => b.shape || "cube";
-let ground = null, sub = null, star = null, hubFlag = null, shipPieces = null, stars = null, surface = null;
+let ground = null, sub = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
 let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null;
 
 function buildSector() {
   buildSectorStatic();
   sub = view.subcell();
-  hubFlag = view.flag(); view.overlay(hubFlag, true);
   shipPieces = shipModel();
   figureBody = view.station(); figureLoad = view.station();
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
@@ -817,7 +816,6 @@ function draw(now) {
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
   // Structures: the hub and every founded one, at their anchors; a space structure keeps a pixel floor as a mark.
   const live = new Set(), drawnBases = new Map();
-  hubFlag.group.visible = false;
   for (const s of state.structures) {
     if (sectorIndexOfStructure(state, s) !== viewedIndex) continue; // in another sector: drawn at the galaxy level as a mark
     live.add(s.id);
@@ -831,8 +829,7 @@ function draw(now) {
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`${s.id === "hub" ? "hub" : "structure"}:${s.id}`, { x: cx, y: cy, z: 0, r: (s.id === "hub" ? 3 : N * 0.6) * step });
-    if (s.id === "hub") { hubFlag.group.visible = !systemOff; hubFlag.place(cx, cy, step * LAYERS, minPx(18, cx, cy)); }
-    o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS + (s.id === "hub" ? minPx(22, cx, cy) : 0), s.name.toUpperCase());
+    o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
   // The world and surface lattices show only in a building mode (structure or ship level); the
@@ -1285,6 +1282,8 @@ function editPointerDown(e, del = pick.tool === "delete") {
   const s = editedStructure(); if (!s) return false;
   const f = s.frame, info = targetInfo(s, f, e.clientX, e.clientY, del), c = info.cell;
   hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
+  const tapped = !del && info.hit && at(s, ...info.hit);
+  if (tapped && tapped.block === "computer" && tapped.welded && structure(s.id)) { openComputer(s.id); return true; }
   if (!c) return true;
   const entry = { placed: [], removed: [] };
   const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
@@ -1530,6 +1529,7 @@ function setActions() {
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
   const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
+  if (menuOpen === "computer" && computerSheetKey() !== computerKey) buildComputerMenu();
   moreKey = mk;
 }
 let moreKey = "";
@@ -1542,6 +1542,7 @@ function buildMoreMenu() {
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
   }
+  if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
   // The pause switch (plan 46): while editing, a Pause or Resume row per machine on the edited grid,
   // numbered when a kind repeats, since a menu row works the same on touch, mouse and pad.
@@ -1554,6 +1555,29 @@ function buildMoreMenu() {
     }
   }
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
+}
+// The Computer's panel (plan 50, v1): the base's name, its owner and its machines with their pause
+// switches; a switch row keeps the sheet open. Opened from the overflow at a base or by tapping
+// the Computer while editing, deferred so the tap that opens it does not also close it.
+let computerFor = null, computerKey = "";
+function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
+function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""; }
+function buildComputerMenu() {
+  const panel = ui.computerMenu, s = structure(computerFor); panel.innerHTML = ""; computerKey = computerSheetKey();
+  if (!s) return;
+  const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
+  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "HUB");
+  const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
+  const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
+  if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
+  for (const q of ms) {
+    const name = machineOf(q.block).name, n = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
+    const b = document.createElement("button"); b.type = "button"; b.className = "row keep"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(!q.paused));
+    b.innerHTML = `<span class="ms">${q.paused ? "play_arrow" : "pause"}</span><span class="t"></span><span class="v"></span>`;
+    b.querySelector(".t").textContent = name + n; b.querySelector(".v").textContent = q.paused ? "PAUSED" : q.dark ? "DARK" : "RUNNING";
+    b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
+    panel.append(b);
+  }
 }
 function setDampingRow() {
   if (settingsOpen) refreshSettings();
@@ -1871,19 +1895,20 @@ ui.undo.addEventListener("click", undo);
 // The three menus bottom left (plan 20): View (the levels), Go (recent destinations and home) and
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
 // outside, or Escape; one open at a time.
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu] };
+// The Computer's sheet shares the overflow's button as its anchor and has no button of its own.
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu] };
 let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
   for (const [key, [btn, panel, build]] of Object.entries(MENUS)) {
-    const on = menuOpen === key;
+    const on = menuOpen === key, lit = !!menuOpen && MENUS[menuOpen][0] === btn;
     if (on && build) build();
-    panel.hidden = !on; btn.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on));
+    panel.hidden = !on; btn.classList.toggle("on", lit); btn.setAttribute("aria-expanded", String(lit));
   }
 }
 for (const [key, [btn, panel]] of Object.entries(MENUS)) {
-  btn.addEventListener("click", () => setMenu(key));
-  panel.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(null); });
+  if (key !== "computer") btn.addEventListener("click", () => setMenu(menuOpen === "computer" ? null : key));
+  panel.addEventListener("click", (e) => { if (e.target.closest(".row") && !e.target.closest(".keep")) setMenu(null); });
 }
 addEventListener("pointerdown", (e) => {
   if (menuOpen && !MENUS[menuOpen][1].contains(e.target) && !MENUS[menuOpen][0].contains(e.target)) setMenu(null);
