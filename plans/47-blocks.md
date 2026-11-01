@@ -23,6 +23,7 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Light armor | | both | any | 1 Aluminum ingot | | hull | | R0 |
 | Pad | | B | flat | 2 Aluminum ingot | | a ship sets down on it (plan 44) | | R0 |
 | Cockpit | 🝦 | S | cube | 4 Aluminum ingot, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
+| Computer | | B | cube | 2 Aluminum ingot, 1 Glass | | the base core (plan 50) | | R0 |
 | Cargo | 🝝 | S | cube | 2 Aluminum ingot | | holds 10 | | R0 |
 | Storage | 🝜 | B | cube | 4 Aluminum ingot, 1 Ceramic | | holds 50 | | R0 |
 | Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | thrust 1; burns 1 Carbon per 60 s of full thrust | | R0 |

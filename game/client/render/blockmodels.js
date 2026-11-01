@@ -10,6 +10,8 @@ const box = (x, y, z, w, d, h) => ({ kind: "box", dir: "", profile: "straight", 
 const PARTS = {
   // A cab with a raised canopy toward the front.
   cockpit: [box(0, 0, 0, 1, 1, 0.5), box(0.2, 0.15, 0.5, 0.6, 0.55, 0.35)],
+  // A console: a desk and a raised screen at its back.
+  computer: [box(0, 0, 0, 1, 1, 0.45), box(0.1, 0.62, 0.45, 0.8, 0.14, 0.45)],
   // Two stacked crates.
   cargo: [box(0.05, 0.05, 0, 0.9, 0.9, 0.42), box(0.1, 0.1, 0.44, 0.8, 0.8, 0.4)],
   // Four bins on a plinth.
