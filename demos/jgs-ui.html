@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>jgs UI: web renderer demo</title>
+<style>
+  @font-face { font-family: jgs5; src: url(fonts/jgs/jgs5.woff2) format("woff2"); }
+  @font-face { font-family: jgs7; src: url(fonts/jgs/jgs7.woff2) format("woff2"); }
+  @font-face { font-family: jgs9; src: url(fonts/jgs/jgs9.woff2) format("woff2"); }
+  :root { color-scheme: dark; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #17181f; color: #9aa; font: 12px ui-monospace, monospace; display: flex; flex-direction: column; }
+  header { display: flex; gap: 12px; padding: 10px; flex-wrap: wrap; align-items: center; flex: none; }
+  /* The demo scrolls inside its own box: touch pans natively, a mouse drags (see dragScroll). */
+  #scroller { flex: 1; min-height: 0; overflow: auto; cursor: grab; overscroll-behavior: contain; }
+  #scroller.dragging { cursor: grabbing; user-select: none; }
+  #stage { position: relative; margin: 10px; }
+  #stage canvas { position: absolute; left: 0; top: 0; display: block; }
+  #targets { position: absolute; inset: 0; pointer-events: none; }
+  #targets button {
+    position: absolute; pointer-events: auto; margin: 0; padding: 0; border: 0;
+    background: transparent; color: transparent; font-size: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; outline: none;
+  }
+  #targets button:disabled { cursor: not-allowed; }
+  #stage.show-hits #targets button { outline: 1px dashed #ff4fd8; outline-offset: -1px; }
+</style>
+<header>
+  <label>Font <select id="font"><option>jgs5</option><option selected>jgs7</option><option>jgs9</option></select></label>
+  <label>Scale <select id="scale"><option>1</option><option selected>2</option><option>3</option></select></label>
+  <label>─ fix <select id="fix"><option value="on" selected>On</option><option value="off">Off</option></select></label>
+  <label>Panel fill <select id="fill"><option value="1" selected>Opaque</option><option value="0.82">Translucent</option><option value="0">None</option></select></label>
+  <label>Title <select id="title"><option value="halo" selected>Halo</option><option value="chip">Chip</option><option value="plain">Plain</option></select></label>
+  <label>Halo on world text <select id="halo"><option value="on" selected>On</option><option value="off">Off</option></select></label>
+  <label><input type="checkbox" id="hits"> Hit areas</label>
+  <span id="info"></span>
+</header>
+<div id="scroller"><div id="stage"><canvas id="world"></canvas><canvas id="hud"></canvas><div id="targets"></div></div></div>
+<script>
+// Cell metrics read from the TTFs: advance = upm / 2, line = ascent + descent = upm.
+// fixes: substitutions for glyphs that do not meet their neighbours (jgs7's ─ sits 1 px below
+// the corners' stroke; its hyphen sits on it).
+// synth: jgs9 has no box drawing, so frame glyphs are built from one-pixel strokes at the
+// position of its own "-" (row 8) and "|" (column 4).
+const FONTS = {
+  jgs5: { size: 10, cw: 5, ch: 10, base: 9, segment: "█▉", fixes: {} },
+  jgs7: { size: 14, cw: 7, ch: 14, base: 11, segment: "█▌", fixes: { "─": "-" } },
+  jgs9: { size: 18, cw: 9, ch: 18, base: 14, segment: "█▌", fixes: {}, synth: { x: 4, y: 8 } },
+};
+const ARMS = { "─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ru", "┘": "lu", "├": "udr", "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "lrud" };
+
+function synthMask(m, ch) {
+  const { x: sx, y: sy } = m.synth, bits = new Uint8Array(m.cw * m.ch);
+  const set = (x, y) => { bits[y * m.cw + x] = 1; };
+  if (ch === "▏") { for (let y = 0; y < m.ch; y++) set(0, y); }
+  else if (ch === "▕") { for (let y = 0; y < m.ch; y++) set(m.cw - 1, y); }
+  else {
+    const arms = ARMS[ch];
+    set(sx, sy);
+    if (arms.includes("l")) for (let x = 0; x <= sx; x++) set(x, sy);
+    if (arms.includes("r")) for (let x = sx; x < m.cw; x++) set(x, sy);
+    if (arms.includes("u")) for (let y = 0; y <= sy; y++) set(sx, y);
+    if (arms.includes("d")) for (let y = sy; y < m.ch; y++) set(sx, y);
+  }
+  return { w: m.cw, h: m.ch, bits };
+}
+
+const T = {
+  world: "#17181f", panel: "#06090b", ink: "#06090b", halo: "#17181f",
+  cyan: "#2ef5d2", cyanOff: "#0f2c27",
+  amber: "#ffb000", amberOff: "#2b2412",
+  redOff: "#2e1717", ghost: "#1f2a28", ghostText: "#3a4a47",
+};
+
+const ui = { pressed: null, focused: null, last: "NONE", toggles: { AUTO: true } };
+
+class Grid {
+  constructor(cols, rows) {
+    this.cols = cols; this.rows = rows;
+    this.cells = Array.from({ length: cols * rows }, () => ({ ch: " ", fg: T.cyan, bg: null, halo: false }));
+    this.surfaces = []; // panels: filled behind cells, snapped to the frame's stroke
+    this.targets = [];  // buttons: cells plus a hit rect
+  }
+  put(x, y, ch, fg, bg, halo = false) {
+    if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
+    const cell = this.cells[y * this.cols + x];
+    cell.ch = ch; cell.halo = halo;
+    if (fg !== undefined) cell.fg = fg;
+    if (bg !== undefined) cell.bg = bg;
+  }
+  text(x, y, s, fg, bg, halo) { [...s].forEach((ch, i) => this.put(x + i, y, ch, fg, bg, halo)); }
+  textRight(right, y, s, fg, bg, halo) { this.text(right - [...s].length + 1, y, s, fg, bg, halo); }
+  fill(x, y, w, h, ch, fg, bg) {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, ch, fg, bg);
+  }
+}
+
+// The title replaces the top stroke under its cells. With "halo" its glyphs carry a 1 px
+// outline in the world colour, so a world line passing behind the upper half cannot touch them.
+function panel(g, x, y, w, h, { title, color }, opts) {
+  g.surfaces.push({ x, y, w, h });
+  g.fill(x + 1, y, w - 2, 1, "─", color);
+  g.fill(x + 1, y + h - 1, w - 2, 1, "─", color);
+  g.fill(x, y + 1, 1, h - 2, "│", color);
+  g.fill(x + w - 1, y + 1, 1, h - 2, "│", color);
+  g.put(x, y, "┌", color); g.put(x + w - 1, y, "┐", color);
+  g.put(x, y + h - 1, "└", color); g.put(x + w - 1, y + h - 1, "┘", color);
+  if (title) {
+    const label = ` ${title} `;
+    if (opts.title === "chip") g.text(x + 2, y, label, color, T.panel);
+    else g.text(x + 2, y, label, color, undefined, opts.title === "halo");
+  }
+  return { left: x + 2, right: x + w - 3, top: y + 1 };
+}
+const badge = (g, x, y, s, color) => g.text(x, y, ` ${s} `, T.ink, color);
+const badgeRight = (g, right, y, s, color) => g.textRight(right, y, ` ${s} `, T.ink, color);
+const rule = (g, x, y, w, color) => g.fill(x, y, w, 1, "─", color);
+
+function meter(g, x, y, { segments, on, color, off, warnFrom = Infinity, warnOff, glyphs }) {
+  for (let i = 0; i < segments; i++) {
+    const fg = i < on ? color : i >= warnFrom ? warnOff : off;
+    g.text(x + i * glyphs.length, y, glyphs, fg);
+  }
+}
+
+// A button is a one-row chip. States: rest (accent on accentOff), pressed or on (inverted),
+// disabled (ghost), focused (rest plus an outline drawn by the renderer).
+function button(g, x, y, id, label, { color, off, disabled = false, toggle = false }) {
+  const text = ` ${label} `;
+  const on = toggle && ui.toggles[id];
+  const pressed = ui.pressed === id;
+  if (disabled) g.text(x, y, text, T.ghostText, T.ghost);
+  else if (pressed || on) g.text(x, y, text, T.ink, color);
+  else g.text(x, y, text, color, off);
+  g.targets.push({ id, label, x, y, w: [...text].length, h: 1, disabled, toggle, color });
+}
+const buttonRight = (g, right, y, id, label, o) => button(g, right - [...label].length - 1, y, id, label, o);
+
+function hud(font, opts) {
+  const seg = FONTS[font].segment;
+  const W = 46, g = new Grid(W, 35);
+
+  let p = panel(g, 0, 1, 36, 10, { title: "SYSTEM // DEV-60930", color: T.cyan }, opts);
+  g.text(p.left, p.top, "ABNORMA-B", T.cyan);
+  badgeRight(g, p.right, p.top, "CLASS K", T.cyan);
+  g.text(p.left, p.top + 1, "RAD: 6710", T.cyan);
+  g.textRight(p.right, p.top + 1, "MASS: 4.75e+11", T.cyan);
+  g.text(p.left, p.top + 2, "BODIES", T.cyan);
+  meter(g, p.left + 7, p.top + 2, { segments: 4, on: 1, color: T.cyan, off: T.cyanOff, glyphs: seg + seg });
+  g.textRight(p.right, p.top + 2, "1/4", T.cyan);
+  rule(g, p.left, p.top + 3, 32, T.cyan);
+  badge(g, p.left, p.top + 4, "ABNORMA-B  1", T.amber);
+  g.textRight(p.right, p.top + 4, "MID ASTEROID", T.amber);
+  g.text(p.left, p.top + 5, "ATMO: VIBRANT", T.amber);
+  g.text(p.left, p.top + 6, "FAUN: ECLECTIC // FLOR: CATS", T.amber);
+
+  // Text on the world with no panel: a map label, protected by its halo only.
+  g.text(4, 13, "o ABNORMA-B 3", T.cyan, undefined, opts.halo);
+
+  p = panel(g, 0, 16, W, 6, { title: "AUTOPILOT ENGAGED", color: T.amber }, opts);
+  g.text(p.left, p.top, "TGT: ABNORMA-B  3", T.amber);
+  badgeRight(g, p.right, p.top, "APPROACHING", T.amber);
+  g.text(p.left, p.top + 2, "DV=3091 D=15964 T+5.2", T.amber);
+  g.textRight(p.right, p.top + 2, `LAST: ${ui.last}`, T.amber);
+
+  p = panel(g, 0, 23, W, 12, { title: "FLIGHT TELEMETRY", color: T.cyan }, opts);
+  g.text(p.left, p.top, "▕ALT▏ 8888", T.ghostText);
+  buttonRight(g, p.right, p.top, "AUTO", "AUTO", { color: T.amber, off: T.amberOff, toggle: true });
+  rule(g, p.left, p.top + 1, W - 4, T.cyan);
+  g.text(p.left, p.top + 2, "THR", T.cyan);
+  meter(g, p.left + 4, p.top + 2, { segments: 16, on: 9, color: T.cyan, off: T.cyanOff, warnFrom: 12, warnOff: T.redOff, glyphs: seg });
+  g.textRight(p.right, p.top + 2, "54%", T.cyan);
+  g.text(p.left, p.top + 4, "VEL", T.cyan);
+  meter(g, p.left + 4, p.top + 4, { segments: 16, on: 10, color: T.cyan, off: T.cyanOff, warnFrom: 12, warnOff: T.amberOff, glyphs: seg });
+  g.textRight(p.right, p.top + 4, "3229", T.cyan);
+  g.text(p.left, p.top + 6, "POS", T.cyan);
+  g.textRight(p.right, p.top + 6, "X:+10452  Y:+138379", T.cyan);
+  // Buttons sit with a blank row above and below: the gutter is part of their touch target.
+  const btn = { color: T.cyan, off: T.cyanOff };
+  button(g, p.left, p.top + 8, "DOCK", "DOCK", btn);
+  button(g, p.left + 8, p.top + 8, "SCAN", "SCAN", btn);
+  button(g, p.left + 16, p.top + 8, "LAND", "LAND", btn);
+  buttonRight(g, p.right, p.top + 8, "WARP", "WARP", { ...btn, disabled: true });
+  return g;
+}
+
+// 1-bit glyph masks, rasterized once at native size.
+const maskCache = new Map();
+function mask(font, ch) {
+  const key = `${font}|${ch}`;
+  if (maskCache.has(key)) return maskCache.get(key);
+  const m = FONTS[font];
+  if (m.synth && (ARMS[ch] || ch === "▏" || ch === "▕")) {
+    const out = synthMask(m, ch);
+    maskCache.set(key, out);
+    return out;
+  }
+  const c = new OffscreenCanvas(m.cw, m.ch), ctx = c.getContext("2d");
+  ctx.font = `${m.size}px ${font}`;
+  ctx.fillText(ch, 0, m.base);
+  const d = ctx.getImageData(0, 0, m.cw, m.ch).data;
+  const bits = new Uint8Array(m.cw * m.ch);
+  for (let i = 0; i < bits.length; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+  const out = { w: m.cw, h: m.ch, bits };
+  maskCache.set(key, out);
+  return out;
+}
+const lit = (mk, x, y) => x >= 0 && y >= 0 && x < mk.w && y < mk.h && mk.bits[y * mk.w + x] === 1;
+
+const tintCache = new Map();
+function tinted(font, ch, color, halo = false) {
+  const key = `${font}|${ch}|${color}|${halo}`;
+  if (tintCache.has(key)) return tintCache.get(key);
+  const mk = mask(font, ch), pad = halo ? 1 : 0;
+  const w = mk.w + pad * 2, h = mk.h + pad * 2;
+  const c = new OffscreenCanvas(w, h), ctx = c.getContext("2d");
+  const img = ctx.createImageData(w, h), d = img.data;
+  const [r, gg, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let on = false;
+    // A halo is the glyph dilated by one font pixel in all eight directions.
+    if (halo) { for (let dy = -1; dy <= 1 && !on; dy++) for (let dx = -1; dx <= 1; dx++) if (lit(mk, x - pad + dx, y - pad + dy)) { on = true; break; } }
+    else on = lit(mk, x, y);
+    const i = (y * w + x) * 4;
+    d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = on ? 255 : 0;
+  }
+  ctx.putImageData(img, 0, 0);
+  tintCache.set(key, c);
+  return c;
+}
+
+// Where the frame's stroke sits inside a cell, read from ┌: the panel fill starts on that line.
+function strokeOf(font) {
+  const mk = mask(font, "┌");
+  let x0 = mk.w, y0 = mk.h;
+  for (let y = 0; y < mk.h; y++) for (let x = 0; x < mk.w; x++) if (lit(mk, x, y)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); }
+  return { x: x0, y: y0 };
+}
+
+function renderHud(canvas, g, font, scale, opts) {
+  const m = FONTS[font], dpr = devicePixelRatio || 1;
+  const k = Math.max(1, Math.round(scale * dpr));
+  canvas.width = g.cols * m.cw * k; canvas.height = g.rows * m.ch * k;
+  canvas.style.width = `${canvas.width / dpr}px`; canvas.style.height = `${canvas.height / dpr}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const s = strokeOf(font);
+  if (opts.fill > 0) {
+    ctx.globalAlpha = opts.fill;
+    ctx.fillStyle = T.panel;
+    for (const p of g.surfaces) {
+      const x0 = p.x * m.cw + s.x, y0 = p.y * m.ch + s.y;
+      const x1 = (p.x + p.w - 1) * m.cw + s.x + 1, y1 = (p.y + p.h - 1) * m.ch + s.y + 1;
+      ctx.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const at = (i) => [(i % g.cols) * m.cw * k, Math.floor(i / g.cols) * m.ch * k];
+  const glyphOf = (ch) => (opts.fix ? m.fixes[ch] : undefined) ?? ch;
+  g.cells.forEach((c, i) => {
+    if (!c.bg) return;
+    const [x, y] = at(i);
+    ctx.fillStyle = c.bg; ctx.fillRect(x, y, m.cw * k, m.ch * k);
+  });
+  g.cells.forEach((c, i) => {
+    if (!c.halo || c.ch === " ") return;
+    const [x, y] = at(i);
+    ctx.drawImage(tinted(font, glyphOf(c.ch), T.halo, true), x - k, y - k, (m.cw + 2) * k, (m.ch + 2) * k);
+  });
+  g.cells.forEach((c, i) => {
+    if (c.ch === " ") return;
+    const [x, y] = at(i);
+    ctx.drawImage(tinted(font, glyphOf(c.ch), c.fg), x, y, m.cw * k, m.ch * k);
+  });
+  // Keyboard focus: a one-font-pixel outline around the chip, outside its cells.
+  const f = g.targets.find((t) => t.id === ui.focused);
+  if (f) {
+    ctx.strokeStyle = f.color; ctx.lineWidth = k;
+    ctx.strokeRect((f.x * m.cw - 1.5) * k, (f.y * m.ch - 1.5) * k, (f.w * m.cw + 3) * k, (f.h * m.ch + 3) * k);
+  }
+  return { cellW: (m.cw * k) / dpr, cellH: (m.ch * k) / dpr };
+}
+
+function renderWorld(canvas, w, h) {
+  const dpr = devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = T.world; ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#262733";
+  for (let x = w * 0.22; x < w; x += w * 0.27) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = h * 0.03; y < h; y += h * 0.12) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.strokeStyle = "#34364a";
+  for (const r of [1.1, 1.5, 1.9]) { ctx.beginPath(); ctx.arc(w * 0.2, h * (0.3 + r), h * r, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.strokeStyle = "#2f3a86";
+  ctx.beginPath();
+  [[0, .3], [.08, .28], [.26, .36], [.4, .48], [.5, .6], [.5, .75], [.43, .86], [.3, .92], [.13, .97], [0, .96]]
+    .forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)));
+  ctx.stroke();
+  ctx.strokeStyle = "#2fbf6a"; ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.55); ctx.quadraticCurveTo(w * 0.85, h * 0.3, w * 0.75, -h * 0.05); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "#c8b8ff";
+  ctx.beginPath(); ctx.arc(w * 0.06, h * 0.385, 9, 0, Math.PI * 2); ctx.stroke();
+}
+
+// Input: one transparent native <button> per target over its hit rect. The browser supplies
+// pointer capture, focus, keyboard activation and the accessibility tree; the canvas draws.
+function minTarget() { return matchMedia("(pointer: coarse)").matches ? 44 : 24; }
+function layoutTargets(g, cell) {
+  const layer = document.getElementById("targets");
+  layer.replaceChildren();
+  const min = minTarget();
+  for (const t of g.targets) {
+    const w = t.w * cell.cellW, h = t.h * cell.cellH;
+    const growX = Math.max(0, (min - w) / 2), growY = Math.max(0, (min - h) / 2);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = t.label;
+    b.setAttribute("aria-label", t.label);
+    if (t.toggle) b.setAttribute("aria-pressed", String(!!ui.toggles[t.id]));
+    b.disabled = t.disabled;
+    Object.assign(b.style, {
+      left: `${t.x * cell.cellW - growX}px`, top: `${t.y * cell.cellH - growY}px`,
+      width: `${w + growX * 2}px`, height: `${h + growY * 2}px`,
+    });
+    // A press that moves past the slop becomes a scroll: the button releases without acting.
+    // Touch scrolling is the browser's (it sends pointercancel); a mouse drag is dragScroll's.
+    let start = null;
+    b.onpointerdown = (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      start = { x: e.clientX, y: e.clientY };
+      ui.pressed = t.id; drawHud();
+    };
+    b.onpointermove = (e) => {
+      if (!start || ui.pressed !== t.id) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_SLOP) { ui.pressed = null; start = null; drawHud(); }
+    };
+    b.onpointerup = (e) => {
+      const r = b.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const wasPressed = ui.pressed === t.id;
+      ui.pressed = null; start = null;
+      if (inside && wasPressed) activate(t);
+      draw();
+    };
+    b.onpointercancel = () => { ui.pressed = null; start = null; drawHud(); };
+    b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(t); draw(); } };
+    b.onfocus = () => { if (b.matches(":focus-visible")) { ui.focused = t.id; drawHud(); } };
+    b.onblur = () => { if (ui.focused === t.id) { ui.focused = null; drawHud(); } };
+    b.dataset.id = t.id;
+    layer.append(b);
+  }
+}
+const DRAG_SLOP = 8;
+
+// Mouse drag-to-scroll anywhere in the demo, buttons included once the drag passes the slop.
+function dragScroll(scroller) {
+  let drag = null;
+  scroller.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moving: false, id: e.pointerId };
+  });
+  addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moving && Math.hypot(dx, dy) <= DRAG_SLOP) return;
+    if (!drag.moving && ui.pressed) { ui.pressed = null; drawHud(); }
+    drag.moving = true;
+    scroller.classList.add("dragging");
+    scroller.scrollLeft = drag.left - dx; scroller.scrollTop = drag.top - dy;
+  });
+  const end = () => { drag = null; scroller.classList.remove("dragging"); };
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
+}
+
+function activate(t) {
+  if (t.toggle) ui.toggles[t.id] = !ui.toggles[t.id];
+  ui.last = t.toggle ? `${t.id} ${ui.toggles[t.id] ? "ON" : "OFF"}` : t.id;
+}
+
+const val = (id) => document.getElementById(id).value;
+function options() {
+  return { fix: val("fix") === "on", fill: Number(val("fill")), title: val("title"), halo: val("halo") === "on" };
+}
+let current = null;
+function drawHud() {
+  const { font, scale, opts } = current;
+  const g = hud(font, opts);
+  const cell = renderHud(document.getElementById("hud"), g, font, scale, opts);
+  return { g, cell };
+}
+async function draw() {
+  const font = val("font"), scale = Number(val("scale"));
+  await document.fonts.load(`${FONTS[font].size}px ${font}`);
+  current = { font, scale, opts: options() };
+  const focusedId = document.activeElement?.dataset?.id;
+  const { g, cell } = drawHud();
+  const w = g.cols * cell.cellW, h = g.rows * cell.cellH;
+  const stage = document.getElementById("stage");
+  stage.style.width = `${w}px`; stage.style.height = `${h}px`;
+  stage.classList.toggle("show-hits", document.getElementById("hits").checked);
+  renderWorld(document.getElementById("world"), w, h);
+  // Rebuilding the buttons mid-press would drop pointer capture, so keep them while one is held.
+  if (!ui.pressed) {
+    layoutTargets(g, cell);
+    if (focusedId) document.querySelector(`#targets [data-id="${focusedId}"]`)?.focus();
+  }
+  document.getElementById("info").textContent =
+    `${g.cols}×${g.rows} cells, ${FONTS[font].cw}×${FONTS[font].ch} px, dpr ${devicePixelRatio}, min target ${minTarget()} px`;
+}
+for (const id of ["font", "scale", "fix", "fill", "title", "halo", "hits"]) document.getElementById(id).onchange = draw;
+addEventListener("resize", draw);
+dragScroll(document.getElementById("scroller"));
+draw();
+</script>
+</html>

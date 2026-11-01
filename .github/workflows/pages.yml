@@ -26,7 +26,7 @@ jobs:
         run: |
           node -e "const s=require('fs').readFileSync('index.html','utf8');require('fs').writeFileSync('page.js',s.slice(s.lastIndexOf('<script>')+8,s.lastIndexOf('</script>')))"
           node --check page.js
-      - run: mkdir -p _site/demos && cp index.html _site/ && cp demos/*.html _site/demos/
+      - run: mkdir -p _site/demos && cp index.html _site/ && cp demos/*.html _site/demos/ && cp -R demos/fonts _site/demos/
       - name: Render the plans
         run: npm install --no-save marked@^15 && node scripts/build-plans.mjs _site/plans
       - uses: actions/upload-pages-artifact@v3
