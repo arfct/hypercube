@@ -8,7 +8,7 @@ import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HE
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
 // verified (userId, handle) before routing here. A socket without one is refused at hello.
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
-type Inbound = { type: "hello"; name: string } | { type: "ping" } | ShipMessage;
+type Inbound = { type: "hello"; name: string } | { type: "ping"; c?: number } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
 const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause"]);
 
@@ -58,7 +58,9 @@ export class World extends Server<Env> {
     let msg: Inbound;
     try { msg = JSON.parse(raw); } catch { return; }
     this.ensureTicking();
-    if (msg.type !== "ping") conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
+    // The pong echoes the client's send time, from which it measures its round trip (docs/netcode.md).
+    if (msg.type === "ping") { if (typeof msg.c === "number") conn.send(JSON.stringify({ type: "pong", c: msg.c })); return; }
+    conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     if (msg.type === "hello") {
       const error = (text: string) => conn.send(JSON.stringify({ type: "error", text }));
       const { userId, handle } = conn.state ?? {};
@@ -81,7 +83,6 @@ export class World extends Server<Env> {
     }
     const ship = this.shipOf(conn);
     if (!ship) return;
-    if (msg.type === "ping") return;
     // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).
     const refusal = act(this.state, ship, msg);
     if (refusal) conn.send(JSON.stringify({ type: "error", text: refusal }));
