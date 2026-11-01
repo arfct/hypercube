@@ -44,3 +44,10 @@ export function settingsPatch(body: unknown): { patch: Partial<Settings> } | { e
   }
   return { patch: patch as Partial<Settings> };
 }
+
+// Who sees which ship (plan 03, "Who sees which ship"): your own ship always; another only while
+// its player is signed in (an account owns it) and online. The server sends a viewer only the
+// ships this allows. Plan 50's access (a crew, a base's members) extends this one rule.
+export function canSee(viewerShipId: string | null | undefined, ship: { id: string; online: boolean }, signedIn: boolean): boolean {
+  return ship.id === viewerShipId || (signedIn && ship.online);
+}

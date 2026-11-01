@@ -3,6 +3,7 @@
 // On start (first connect, or a wake after eviction) the gap since the last save is fast-forwarded.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
 import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, act, upgradeState, step, log, DT, type WorldState, type Ship, type ShipMessage } from "../sim/index.js";
+import { canSee } from "../sim/account.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
 
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
@@ -50,7 +51,7 @@ export class World extends Server<Env> {
     this.ensureTicking();
     const userId = ctx.request.headers.get(USER_HEADER) ?? undefined, handle = ctx.request.headers.get(HANDLE_HEADER) ?? undefined;
     conn.setState({ ...(conn.state ?? {}), userId, handle, lastInput: Date.now() });
-    conn.send(JSON.stringify({ type: "sync", state: this.state, log: this.state.log }));
+    conn.send(JSON.stringify({ type: "sync", state: this.stateFor(conn), log: this.state.log }));
   }
 
   async onMessage(conn: Connection<ConnState>, raw: WSMessage) {
@@ -164,8 +165,22 @@ export class World extends Server<Env> {
     }
   }
 
+  // The state as one viewer may see it: the world with only the ships canSee allows. The sim keeps
+  // every ship, so docking, pads and orders treat hidden ships as before.
+  stateFor(conn: Connection<ConnState>, owned = new Set(Object.values(this.owners))): WorldState {
+    const ships = this.state.ships.filter((s) => canSee(conn.state?.shipId, s, owned.has(s.id)));
+    return ships.length === this.state.ships.length ? this.state : { ...this.state, ships };
+  }
+
+  // One payload per distinct set of visible ships (today everyone connected sees the same set, so one).
   broadcastState() {
-    this.broadcast(JSON.stringify({ type: "tick", state: this.state }));
+    const owned = new Set(Object.values(this.owners)), payloads = new Map<string, string>();
+    for (const conn of this.getConnections<ConnState>()) {
+      const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",");
+      let payload = payloads.get(key);
+      if (!payload) { payload = JSON.stringify({ type: "tick", state }); payloads.set(key, payload); }
+      conn.send(payload);
+    }
   }
 
   async save() {
