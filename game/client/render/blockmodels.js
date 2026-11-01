@@ -5,13 +5,25 @@
 // the corner, w, d, h the size. Shared by the world, the ghost and the picker's thumbnails.
 
 const box = (x, y, z, w, d, h) => ({ kind: "box", dir: "", profile: "straight", x, y, z, w, d, h });
+// A sphere of radius r centred at (cx, cy, cz) in eight convex corner pieces (a convex corner is a
+// sphere octant, pieces.js). The upper four stand on the equator; the lower four are the same
+// pieces mirrored in z and x, a double mirror that keeps the faces' winding so none is culled.
+const corner = (dir, x, y, z, w, d, h) => ({ kind: "corner", dir, profile: "convex", x, y, z, w, d, h });
+function sphere(cx, cy, cz, r) {
+  return [
+    corner("SE", cx, cy, cz, r, r, r), corner("SW", cx - r, cy, cz, r, r, r), corner("NE", cx, cy - r, cz, r, r, r), corner("NW", cx - r, cy - r, cz, r, r, r),
+    corner("SE", cx, cy, cz, -r, r, -r), corner("SW", cx + r, cy, cz, -r, r, -r), corner("NE", cx, cy - r, cz, -r, r, -r), corner("NW", cx + r, cy - r, cz, -r, r, -r),
+  ];
+}
+const SCREEN = "#6FE3E0";
 
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
   // A cab with a raised canopy toward the front.
   cockpit: [box(0, 0, 0, 1, 1, 0.5), box(0.2, 0.15, 0.5, 0.6, 0.55, 0.35)],
   // A console: a desk and a raised screen at its back.
-  computer: [box(0, 0, 0, 1, 1, 0.45), box(0.1, 0.62, 0.45, 0.8, 0.14, 0.45)],
+  // The base Core (plan 50): a sphere between two plates, a screen on the top plate.
+  computer: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.24, 0.3, 0.94, 0.52, 0.4, 0.04), color: SCREEN }],
   // Two stacked crates.
   cargo: [box(0.05, 0.05, 0, 0.9, 0.9, 0.42), box(0.1, 0.1, 0.44, 0.8, 0.8, 0.4)],
   // Four bins on a plinth.
@@ -43,5 +55,5 @@ const PARTS = {
 export function blockParts(block, base) {
   const parts = PARTS[block];
   if (!parts) return [base];
-  return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: base.color, frame: base.frame }));
+  return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: p.color ?? base.color, frame: base.frame }));
 }
