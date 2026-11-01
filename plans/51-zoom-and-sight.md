@@ -65,12 +65,12 @@ Every tween also gets plan 39's pointing rule: the centre advances by the share 
 
 1. Keep them until a phone playthrough; they are constants in `main.js` beside the tier table.
 2. Only the tier; the View menu marks the current tier, and the stop shows in its tip (`Planet orbit, close`).
-3. One tier: Escape leaves the tier for the parent's close stop, so two presses from the ship reach the system.
+3. One step of the path: Escape (and LEAVE) goes to the previous tier's close stop.
 
 ## Order of work
 
 1. This plan (its own PR).
-2. The tiers, the stops, the path and sight in `view-state.js`, the walk's new invariants, `main.js`'s framings, wheel, pinch, buttons and zoom menu, the README's zoom paragraph and plan 43's Settled.
+2. Built (the PR "Zoom tiers and stops, sight from the ship's path"): the tiers, the stops, the path and sight in `view-state.js`, the walk's new invariants, `main.js`'s framings, wheel, pinch, buttons and zoom menu, the README's zoom paragraph and plan 43's Settled.
 3. The landing move and the tween's pointing rule in `camera.js`.
 
 ## Depends on
