@@ -1,15 +1,18 @@
-// The view walk (plan 43): seeded random walks of 2,000 steps through the view events (zoom, the
-// zoom menu's levels, the cockpit and the stick, Edit, Escape, Enter, taps) and the server's (an
+// The view walk (plans 43 and 51): seeded random walks of 2,000 steps through the view events (zoom,
+// the zoom menu's levels, the cockpit and the stick, Edit, Escape, Enter, taps) and the server's (an
 // arrival, a descent, a launch, docking, a base founded and removed, a warp and its arrival, the
 // ship lost and respawned), run against the client's own view logic (client/view-state.js) and the
-// sim. After every step it checks five invariants:
-//   1. the view is legal for the ship's situation (view-state.js violations());
+// sim. After every step it checks seven invariants:
+//   1. the view is legal for the ship's situation (view-state.js violations()), which includes the
+//      focus being on the ship's path (no remote view);
 //   2. the large button's action (primaryAction) does what its label says when run, and on a surface
 //      never names the planet the ship stands on;
-//   3. the editor is open only at the structure and ship levels;
-//   4. the way back is sound: map levels carry no from, a building level's from chain is short and
-//      never returns into the level itself or the cockpit;
-//   5. the zoom pair agrees with the step: greyed exactly when zooming that way changes nothing.
+//   3. the editor is open only at a base's mid and close stops and the ship's close stop;
+//   4. the zoom is reversible: a zoom in that moved is undone by one zoom out, and zooming in from the
+//      galaxy's wide stop reaches the ship's close stop when there is a ship out of a lane;
+//   5. the zoom pair agrees with the step: greyed exactly when zooming that way changes nothing;
+//   6. a focus off the path (a tap on a remote planet or base) is refused with NOT HERE and changes nothing;
+//   7. after a landing seen from the planet, base or ship tier, the view is at the landing's target.
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { createWorld, spawnShip, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
@@ -58,10 +61,14 @@ function walk(seed) {
       const m = me(); if (m && m.surface) layoutOf(state, planets().find((p) => p.id === m.surface)).fields.forEach((_, i) => opts.push({ kind: "field", id: m.surface, field: i }));
       selection = pick(opts); return selection && `${selection.kind}:${selection.id}`;
     },
-    tap: () => {
+    tap: (i) => {
       ctx();
       const opts = [...planets().map((p) => ({ kind: "planet", id: p.id })), ...planets().map((p) => ({ kind: "surface", id: p.id })), ...state.structures.map((s) => ({ kind: "structure", id: s.id }))];
-      const f = pick(opts); if (!view.cockpit) client({ type: "focus", focus: f }); return `${f.kind}:${f.id}`;
+      const f = pick(opts); if (view.cockpit) return `${f.kind}:${f.id}`;
+      const c = ctx(), r = VS.step(c, { type: "focus", focus: f });
+      // 6. No remote view.
+      if (!VS.onPath(c, f) && (r.reason !== "NOT HERE" || JSON.stringify(r.view) !== JSON.stringify(view))) fail(i, `remote focus ${f.kind}:${f.id} not refused`);
+      client({ type: "focus", focus: f }); return `${f.kind}:${f.id}${VS.onPath(c, f) ? "" : " NOT HERE"}`;
     },
     primary: (i) => {
       const m = me(); if (!m) return "no ship";
@@ -69,7 +76,7 @@ function walk(seed) {
       const a = primaryAction(state, m, barView());
       if (!a || a.reason) return a ? `grey ${a.label}` : "none";
       const before = JSON.stringify(view);
-      if (a.id === "leave") { client({ type: "zoomOut" }); if (JSON.stringify(view) === before) fail(i, `LEAVE changed nothing`); }
+      if (a.id === "leave") { client({ type: "leave" }); if (JSON.stringify(view) === before) fail(i, `LEAVE changed nothing`); }
       else if (a.id === "editShip") { client({ type: "pick", level: "ship" }); if (view.kind !== "ship") fail(i, `EDIT SHIP left the view at ${view.kind}`); }
       else if (a.id === "enter") { const s = enterBase(state, m, null); client({ type: "focus", focus: { kind: "structure", id: s.id } }); if (view.kind !== "structure" || view.id !== s.id) fail(i, `${a.label} left the view at ${view.kind}`); }
       else if (a.msg) { const why = act(state, m, structuredClone(a.msg)); if (why) fail(i, `${a.label} refused by the server: ${why}`); }
@@ -95,7 +102,7 @@ function walk(seed) {
   const hits = {};
 
   for (let i = 0; i < STEPS; i++) {
-    const name = pick(bag), out = events[name](i);
+    const name = pick(bag), before = view, out = events[name](i), sitBefore = prev;
     recent.push(out === undefined ? name : `${name}(${out})`); if (recent.length > 10) recent.shift();
     // Every state message and local action ends in reconcile, as afterState does in main.js.
     view = VS.reconcile(ctx(), prev); prev = VS.situationOf(state, me());
@@ -108,11 +115,26 @@ function walk(seed) {
     const a = m ? primaryAction(state, m, barView()) : null, here = m && m.surface ? planets().find((p) => p.id === m.surface) : null;
     if (a && here && a.id === "enter" && a.label.toUpperCase().includes(here.name.toUpperCase())) fail(i, `the large button names the planet: ${a.label}`);
     // 3. The editor only in building levels.
-    if (view.editing && !VS.building(view)) fail(i, "editing outside structure and ship");
-    // 4. The way back.
-    if (!VS.building(view) && view.from) fail(i, "a map level carries a from");
-    let f = view.from, depth = 0;
-    while (f) { if (++depth > 4 || f.cockpit || (f.kind === view.kind && f.id === view.id)) fail(i, `from chain ${JSON.stringify(view.from)}`); f = f.from; }
+    if (view.editing && !VS.editStop(view)) fail(i, "editing away from a base or the ship's grid");
+    // 4. The zoom is reversible, and the path from the galaxy reaches the ship.
+    if (!view.cockpit) {
+      const inV = VS.repair({ ...c, view: VS.step(c, { type: "zoomIn" }).view });
+      if (JSON.stringify(inV) !== JSON.stringify(view)) {
+        const c2 = { ...c, view: inV }, back = VS.repair({ ...c2, view: VS.step(c2, { type: "zoomOut" }).view });
+        if (JSON.stringify({ ...back, editing: false }) !== JSON.stringify({ ...view, editing: false })) fail(i, `zoom in then out lands at ${JSON.stringify(back)}`);
+      }
+    }
+    if (i % 25 === 0 && m && !m.warp) {
+      let v = { ...VS.initialView(), kind: "galaxy", stop: VS.WIDE }, n = 0;
+      while (n++ < 30) { const cv = { ...c, view: v }, t = VS.nextIn(cv); if (t.reason) break; v = VS.repair({ ...cv, view: VS.step(cv, { type: "zoomIn" }).view }); }
+      if (v.kind !== "ship" || v.stop !== VS.CLOSE) fail(i, `zooming in from the galaxy stops at ${v.kind} ${v.stop}`);
+    }
+    // 7. A landing seen from close by ends at its target.
+    const sitNow = VS.situationOf(state, m);
+    if (VS.landed(sitBefore, sitNow) && !before.cockpit && !before.editing && ["planet", "surface", "structure", "ship"].includes(before.kind) && !view.cockpit) {
+      const want = sitNow.place === "pad" ? { kind: "structure", id: sitNow.at } : { kind: "surface", id: sitNow.at };
+      if (view.kind !== want.kind || view.id !== want.id) fail(i, `landing left the view at ${view.kind}:${view.id}, not ${want.kind}:${want.id}`);
+    }
     // 5. The zoom pair: greyed exactly when the step changes nothing.
     for (const [dir, next] of [["zoomIn", VS.nextIn(c)], ["zoomOut", VS.nextOut(c)]]) {
       const moved = JSON.stringify(VS.repair({ ...c, view: VS.step(c, { type: dir }).view })) !== JSON.stringify(view);
