@@ -4,7 +4,7 @@ Linked from [plan 03](../plans/03-server-and-state.md). The server is authoritat
 
 ## The link today
 
-- The server (one Durable Object per world) steps the sim every 50 ms (`DT`) and broadcasts the whole world state every second step, 10 times a second, plus at once after a land, dock, undock, found, extractor, turn or pause message. Every connection gets the same state.
+- The server (one Durable Object per world) steps the sim every 50 ms (`DT`) and broadcasts the whole world state every second step, 10 times a second, plus at once after a land, dock, undock, found, extractor, turn or pause message. Each connection gets the state with only the ships it may see (`canSee`: your own, and others while signed in and online; plan 03); the sim keeps them all.
 - The client sends input only: stick messages (`pilot`) on every change and every 500 ms while piloting, orders, edits. A `ping` carries its send time every 2 s; the server echoes it as a `pong`, which gives the client its round trip.
 - The server's sim clock is not the wall clock: its tick timer drifts under load (0.82 to 0.89 of real time measured on a local worker). Nothing on the client may assume `state.t` advances at one second a second.
 
@@ -19,7 +19,7 @@ Linked from [plan 03](../plans/03-server-and-state.md). The server is authoritat
 | Your ship in space | Server: `controlShip` and `moveShip` in `step`, from your last stick message | Predicted: the last server state of your ship replayed with `stepShip` (the same sim step) on a scratch copy of the world, applying each stick message you sent after that state at the clock time it was sent, then stepped every frame; each new state is eased in by a critically damped spring (0.15 s), so a correction moves neither the position nor its speed at once | As now |
 | Your ship on a surface | Server: Bolo's ticks (`surfaceTicks`) inside the same step | Predicted the same way: `stepShip` runs the surface ticks | As now; `scripts/predict-path.mjs` (in `npm test`) checks the prediction lands where the server's step does, in space and on a surface; the lag probe flies only in space |
 | Your ship docked, holding, in a lane | Server | Docked: fixed (pad landing is client animation, plan 12). Holding: rides its planet at the clock time. Lane: progress by the clock between the warp's `t0` and `t1` | As now |
-| Other ships | Server | Carried along their last velocity to the clock time (at most 0.5 s), riding their planet when holding, eased by the same spring at each state | Interpolated between the last two states, drawn a little in the past, if extrapolation shows wrong turns at high latency |
+| Other ships | Server; only the ships `canSee` allows are sent (plan 03) | Carried along their last velocity to the clock time (at most 0.5 s), riding their planet when holding, eased by the same spring at each state | Interpolated between the last two states, drawn a little in the past, if extrapolation shows wrong turns at high latency |
 | Planets' orbits and spins, the star's spin | Pure functions of time and seed: `planetAt(p, t)`, `spinAt(body, t)`; the server uses them for gravity and holding | Drawn at the client clock, every frame | As now |
 | Bases in a planet's space, surfaces | Positions follow `planetAt` | Drawn at the client clock | As now |
 | Loose ore | Server spawns (extractors) and removes (scooping, drift out of range); the position is `orePos(state, ore, t)`, a function of time | Drawn at the client clock from the last state's list | As now; a chunk scooped shows until the next state (100 ms) |
