@@ -47,6 +47,8 @@ Each is a later plan's; this plan names the Core as its home, so no other block 
 
 The Core's panel is one sheet, opened by tapping the Core while editing or from the overflow at a base. In v1 it shows the base's name, its owner and its machines with their pause switches.
 
+Mk.3 and higher Computers will add cameras and remote control: the one exception to plan 51's rule that you see only your ship's place and its parents, opening a remote base's tier from anywhere. Not built.
+
 ## Built in v1
 
 Mk.1 only: the Computer block, uniqueness and moving, the last-Core rule, a Computer on every base, `NO COMPUTER`, no flag, and the panel. Tiers Mk.2 to Mk.4 and the tier gate on welding are planned, not built.
