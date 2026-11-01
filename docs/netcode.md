@@ -24,7 +24,7 @@ Linked from [plan 03](../plans/03-server-and-state.md). The server is authoritat
 | Bases in a planet's space, surfaces | Positions follow `planetAt` | Drawn at the client clock | As now |
 | Loose ore | Server spawns (extractors) and removes (scooping, drift out of range); the position is `orePos(state, ore, t)`, a function of time | Drawn at the client clock from the last state's list | As now; a chunk scooped shows until the next state (100 ms) |
 | The builder figure (welding trips) | Client only: `stepFigure` in `main.js`, welds committed one message each | Stepped every frame; a trip under way finishes even if a state reads the ship out of reach for a moment (the weld is then skipped, the frame waits for the next trip) | As now |
-| The mining figure (a field trip) | Server: `tickFigure`, 50 ticks a second inside the step | Drawn at each state's position, 10 times a second | Eased between states like the ships |
+| The mining figure (a field trip) | Server: `tickFigure`, 50 ticks a second inside the step | Follows each state's position with a 0.1 s ease, facing the way it moves | As now |
 | Delete shots | Server: `removeAt` in sim time, the piece goes when the shot lands | Drawn from the client's own shots list | As now |
 | Warps | Server: `beginWarp` sets `t0` and `t1`; `arriveWarp` at `t1` | Galaxy mark and the countdown by the client clock | As now |
 | Machines and Power | Server: `tickEconomy` every step (batches, charge, darkness) | The last state's Power report and machine states in the telemetry and the Computer menu | As now: nothing on screen moves with them |

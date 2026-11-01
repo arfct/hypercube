@@ -355,10 +355,13 @@ function drawGalaxy(on, minPx) {
   galaxyObjs.label.place(l.x, l.y, minPx(14, l.x, l.y), `${g.sectors[sel].name.toUpperCase()}  ${g.sectors[sel].cls}`);
 }
 
-// The figure (plan 14, point 7): Bolo's builder in blocks each a third of a small cube, so a
-// ninth of a cell: a head over a bar of three, a body, two feet with a gap between. The page's
+// The figure (plan 14, point 7): Bolo's builder in blocks each a sixth of a small cube, so an
+// eighteenth of a cell: a head over a bar of three, a body, two feet with a gap between. The page's
 // palette has no red, so the head takes pink; the rest is chartreuse. Facing +x, centred on the origin.
-const B = 1 / 9;
+const B = 1 / 18;
+// The figure turns to face where it walks, easing over about 0.15 s (three time constants).
+const FIGURE_TURN_TAU = 0.05;
+function turnToward(angle, goal, dt) { return angle + Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle)) * (1 - Math.exp(-dt / FIGURE_TURN_TAU)); }
 function figureModel() {
   const block = (i, k, color) => ({ kind: "box", x: -B / 2, y: (i - 1.5) * B, z: k * B, w: B, d: B, h: B, color });
   return [block(0, 0, C.FLAG), block(2, 0, C.FLAG), block(1, 1, C.FLAG), block(0, 2, C.FLAG), block(1, 2, C.FLAG), block(2, 2, C.FLAG), block(1, 3, C.PINK)];
@@ -917,7 +920,7 @@ function draw(now) {
     o.marker.show(false);
     if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
-    drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface);
+    drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
   const subject = following() ? shipWorld(me) : null;
@@ -980,16 +983,25 @@ function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
   }
   return anchors.get(`${selection.kind}:${selection.id}`) ?? null;
 }
-// The figure out mining (sim-stepped): drawn at its surface point, the load on its back on the way home.
-function drawShipFigure(ship, on) {
+// The figure out mining (sim-stepped): drawn at its surface point, the load on its back on the way
+// home. The sim moves it 10 times a second, so the drawn point follows the state's with a short
+// ease (FIGURE_FOLLOW_TAU) and the figure faces the way the drawn point moves.
+const FIGURE_FOLLOW_TAU = 0.1;
+function drawShipFigure(ship, on, dt) {
   const o = shipFigureObjects(ship.id);
   o.body.group.visible = on; o.load.group.visible = on && ship.figure.phase === "return" && ship.figure.load > 0;
-  if (!on) return;
-  const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(ship.figure.x) * f.k, y = f.oy + cell(ship.figure.y) * f.k;
-  const dest = ship.figure.phase === "return" ? shipWorld(ship) : { x: f.ox + cell(fieldCentre(f.layout.fields[ship.figure.field]).x) * f.k, y: f.oy + cell(fieldCentre(f.layout.fields[ship.figure.field]).y) * f.k };
+  if (!on) { o.at = null; return; }
+  const fig = ship.figure, k = 1 - Math.exp(-dt / FIGURE_FOLLOW_TAU);
+  if (!o.at) o.at = { x: fig.x, y: fig.y, facing: null, shown: 0 };
+  const dx = (fig.x - o.at.x) * k, dy = (fig.y - o.at.y) * k;
+  o.at.x += dx; o.at.y += dy;
+  if (Math.hypot(dx, dy) > 0.5) o.at.facing = Math.atan2(dy, dx);
+  if (o.at.facing === null) { const c = fieldCentre(layoutOf(planet(ship.surface)).fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
+  o.at.shown = turnToward(o.at.shown, o.at.facing, dt);
+  const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(o.at.x) * f.k, y = f.oy + cell(o.at.y) * f.k;
   // Three times its size at the surface framing, where a cell is a dozen pixels; true size in structure view.
-  o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(f.k * 3); o.body.group.rotation.z = Math.atan2(dest.y - y, dest.x - x);
-  o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(f.k * 3); o.load.group.rotation.z = o.body.group.rotation.z;
+  o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(f.k * 3); o.body.group.rotation.z = o.at.shown;
+  o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(f.k * 3); o.load.group.rotation.z = o.at.shown;
 }
 function drawSurface(o, p) {
   const f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
@@ -1019,9 +1031,11 @@ function drawEditView(t, dt) {
   drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
   drawShots(f);
   stepFigure(t, f, dt);
+  // A figure that just came out faces its way at once; after that it turns toward each new leg.
+  figure.shown = figureBody.group.visible ? turnToward(figure.shown, figure.facing, dt) : figure.facing;
   figureBody.group.visible = figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
-  figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = figure.facing;
-  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = figure.facing;
+  figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = figure.shown;
+  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = figure.shown;
 }
 
 
@@ -1154,7 +1168,7 @@ const ghost = view.station(); let ghostKey = "";
 // the batch (a Storage block, else the base's own blocks), else at the ship; welds each frame in
 // turn, committing each weld to the server as it is done; and returns. Positions in grid cells.
 const FIGURE_CARRY = 4;
-const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, queue: [], source: null, t: 0, carrying: 0, note: "", facing: 0, leg: null };
+const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, queue: [], source: null, t: 0, carrying: 0, note: "", facing: 0, shown: 0, leg: null };
 const pendingWelds = new Set();
 const smooth = (t) => t * t * (3 - 2 * t);
 function shipCell(me, f) { const w = shipWorld(me); return { x: (w.x - f.ox) / f.step - 0.5, y: (w.y - f.oy) / f.step - 0.5 }; }
