@@ -5,7 +5,7 @@
 // Two flight planes (plan 16): space, where positions are sector units, and a planet's surface,
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
-import { generateSector, planetAt, gravityAt, type Sector, type Planet, type Vec } from "./universe.js";
+import { generateSector, planetAt, gravityAt, timeOrbits, type Sector, type Planet, type Vec } from "./universe.js";
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, type Layout } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
@@ -64,7 +64,7 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
-export type WorldState = { v: 9; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 10; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -81,7 +81,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 9, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 10, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   return state;
 }
@@ -677,7 +677,8 @@ export function upgradeState(state: WorldState): void {
   if (state.v < 8) for (const s of state.ships) if ((s.items[FUEL_ITEM] || 0) < fuelReserve(s)) s.items[FUEL_ITEM] = fuelReserve(s);
   // v8 to v9 (plan 50): every base without a welded Computer gets one.
   if (state.v < 9) migrateCores(state);
-  state.v = 9;
+  if (state.v < 10) slowOrbits(state);
+  state.v = 10;
   const sector = home;
   const shaped = sector.planets.every((p) => typeof p.shape === "string");
   const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -699,6 +700,22 @@ export function upgradeState(state: WorldState): void {
     if (!p) continue;
     const { pos, vel } = planetAt(p, state.t);
     s.x = pos.x + Math.cos(s.heading) * p.radius * K.HOLD_RADII; s.y = pos.y + Math.sin(s.heading) * p.radius * K.HOLD_RADII; s.vx = vel.x; s.vy = vel.y;
+  }
+}
+
+// v9 to v10 (plan 13): orbits take days. A planet's new angle differs from its old one at the
+// switch, so ships holding in its space (stored in sector units) move by the planet's jump;
+// bases, loose ore and surfaces are stored relative to the planet and follow it unchanged.
+function slowOrbits(state: WorldState): void {
+  for (const sector of Object.values(state.sectors)) {
+    const before = new Map(sector.planets.map((p) => [p.id, planetAt(p, state.t).pos]));
+    timeOrbits(sector.planets);
+    for (const s of state.ships) {
+      const p = sector.planets.find((q) => q.id === s.holding);
+      if (!p) continue;
+      const was = before.get(p.id)!, { pos, vel } = planetAt(p, state.t);
+      s.x += pos.x - was.x; s.y += pos.y - was.y; s.vx = vel.x; s.vy = vel.y;
+    }
   }
 }
 

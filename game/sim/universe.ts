@@ -72,7 +72,7 @@ export function generateSector(seed: string, idPrefix = ""): Sector {
   for (let i = 0; i < count; i++) {
     const radius = rng.range(...K.PLANET_RADIUS_RANGE);
     const orbit = orbits[i];
-    const period = Math.sqrt(orbit ** 3 / star.mass) * K.KEPLER_CONSTANT;
+    const period = orbitPeriod(orbit, orbits[0]);
     planets.push({
       id: "", name: "", radius, mass: (4 / 3) * Math.PI * radius ** 3 * K.PLANETARY_DENSITY, orbit, period,
       speed: (2 * Math.PI * orbit) / period, phase: rng.next(),
@@ -86,6 +86,13 @@ export function generateSector(seed: string, idPrefix = ""): Sector {
   const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
   const hub: Hub = { x: -outer, y: outer * 0.12 };
   return { seed, name, star, planets, hub };
+}
+
+export function orbitPeriod(orbit: number, innermost: number): number { return K.INNER_ORBIT_PERIOD * (orbit / innermost) ** 1.5; }
+
+// Sets each planet's period and speed from its orbit (the list sorted innermost first).
+export function timeOrbits(planets: Planet[]): void {
+  for (const p of planets) { p.period = orbitPeriod(p.orbit, planets[0].orbit); p.speed = (2 * Math.PI * p.orbit) / p.period; }
 }
 
 // A circular orbit at Landroid's speed (decision 15): the angle is the phase plus the arc run

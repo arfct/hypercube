@@ -20,7 +20,7 @@ Linked from [plan 03](../plans/03-server-and-state.md). The server is authoritat
 | Your ship on a surface | Server: Bolo's ticks (`surfaceTicks`) inside the same step | Predicted the same way: `stepShip` runs the surface ticks | As now; `scripts/predict-path.mjs` (in `npm test`) checks the prediction lands where the server's step does, in space and on a surface; the lag probe flies only in space |
 | Your ship docked, holding, in a lane | Server | Docked: fixed (pad landing is client animation, plan 12). Holding: rides its planet at the clock time. Lane: progress by the clock between the warp's `t0` and `t1` | As now |
 | Other ships | Server; only the ships `canSee` allows are sent (plan 03) | Carried along their last velocity to the clock time (at most 0.5 s), riding their planet when holding, eased by the same spring at each state | Interpolated between the last two states, drawn a little in the past, if extrapolation shows wrong turns at high latency |
-| Planets' orbits and spins, the star's spin | Pure functions of time and seed: `planetAt(p, t)`, `spinAt(body, t)`; the server uses them for gravity and holding | Drawn at the client clock, every frame | As now |
+| Planets' orbits and spins, the star's spin | Pure functions of time and seed: `planetAt(p, t)`, `spinAt(body, t)`; the server uses them for gravity and holding. Orbits take days (the innermost 2, the rest by Kepler's ratio; plan 13); spins one turn a minute | Drawn at the client clock, every frame | As now |
 | Bases in a planet's space, surfaces | Positions follow `planetAt` | Drawn at the client clock | As now |
 | Loose ore | Server spawns (extractors) and removes (scooping, drift out of range); the position is `orePos(state, ore, t)`, a function of time | Drawn at the client clock from the last state's list | As now; a chunk scooped shows until the next state (100 ms) |
 | The builder figure (welding trips) | Client only: `stepFigure` in `main.js`, welds committed one message each | Stepped every frame; a trip under way finishes even if a state reads the ship out of reach for a moment (the weld is then skipped, the frame waits for the next trip) | As now |
@@ -30,6 +30,8 @@ Linked from [plan 03](../plans/03-server-and-state.md). The server is authoritat
 | Machines and Power | Server: `tickEconomy` every step (batches, charge, darkness) | The last state's Power report and machine states in the telemetry and the Computer menu | As now: nothing on screen moves with them |
 | Mining progress | Server: the ship's `mining` accumulator | The telemetry bar from the last state | As now |
 | The away log | Server | New lines flash for 3 s | As now |
+
+Why orbits take days: a planet is drawn from the client clock, not from the server's states, so any error in the clock shows as an offset between a planet and what rides it. With the 12 to 30 minute periods of Landroid's constants the innermost planet moved about 100 to 450 units a second, so the clock's slew after a correction, or a tab's jump forward, visibly slid planets and their holding ships; at a 2 day period it moves 0.6 to 2.5 units a second, so the clock's errors (tens of milliseconds) no longer show, and a body does not cross the map within a session.
 
 ## Testing on a slow link
 
