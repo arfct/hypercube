@@ -16,6 +16,7 @@ import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
+import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
@@ -71,6 +72,7 @@ let name = localStorage.getItem("exo.name") || "";
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
 let who = null, account = null;
 let state = null, receivedAt = 0, myShipId = null, cockpit = false;
+const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
 let selection = null;
 let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
@@ -95,12 +97,16 @@ const trails = new Map();
 
 const net = connect(worldId, {
   onOpen() { if (who) net.send({ type: "hello", name: "" }); if (pilotOn) setPilot(false); },
+  onPong(ms) { clock.onPong(ms); },
   onMessage(msg) {
     if (msg.type === "sync" || msg.type === "tick") {
       const grew = !state || state.log.length !== msg.state.log.length || state.log[state.log.length - 1] !== msg.state.log[msg.state.log.length - 1];
-      const first = !state;
+      // Old and new poses are compared at one instant, no earlier than the new state.
+      const first = !state, at = state ? Math.max(drawTime(), msg.state.t) : 0, before = drawnPoses(at);
+      clock.onState(msg.state.t, performance.now());
       state = msg.state; receivedAt = performance.now();
       if (demo) demo(state);
+      rebasePoses(before, at);
       // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
       const idx = sectorIndexShown();
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
@@ -110,12 +116,16 @@ const net = connect(worldId, {
       if (switched) switchSector(idx);
       if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
       afterState({ animate: !switched });
-    } else if (msg.type === "you") { myShipId = msg.ship; }
+    } else if (msg.type === "you") { myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); }
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
 });
+// Your stick, stamped with the client clock, which is the server time it will be applied at, so
+// the prediction replays it there.
+const sendNow = net.send;
+net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); };
 
 // Idle: with no input for CLIENT_IDLE_MS, or the tab hidden for HIDDEN_MS, the client leaves the
 // world (the server would cut it at its own limit anyway) and shows a rejoin; any input rejoins.
@@ -181,7 +191,10 @@ loadAccount().then((acct) => {
 function myShip() { return state && state.ships.find((s) => s.id === myShipId); }
 function cell(v) { return v / CELL_UNITS; }
 function extent() { return cell(Math.abs(state.sector.hub.x)) * 1.04; }
-function simNow() { return state.t + Math.min((performance.now() - receivedAt) / 1000, 0.25); }
+// The client clock (predict.js, docs/netcode.md): the server time your input lands at, advancing
+// every frame and eased toward the server's, never backward. Planets, spins, ore and warps are
+// functions of it; your ship is predicted to it; other ships are carried to it along their velocity.
+function simNow() { return clock.now(performance.now()) ?? state.t; }
 // The sim time the last frame was drawn at: picking between frames uses it, so a tap lands where
 // the camera showed the moving surface, not where the surface has slid to since.
 let drawnAt = 0;
@@ -471,10 +484,22 @@ function shipGridObjects(me) {
 
 // ---- the focus and the camera ----
 
-function predicted(ship) {
-  if (!state || ship.landed === "hub" || ship.holding) return ship;
-  const dt = Math.min((performance.now() - receivedAt) / 1000, 0.25);
-  return { x: ship.x + ship.vx * dt, y: ship.y + ship.vy * dt };
+// Where a ship is drawn now, in its plane's units, with its heading and thrust: your own ship from
+// the prediction, the others carried along their velocity from the last state; both eased from
+// where they were drawn when a new state arrives (predict.js).
+const OTHERS_EXTRAPOLATE_S = 0.5;
+function modelPose(ship, t) {
+  if (ship.id === myShipId) { const p = own.pose(t); if (p) return p; }
+  return { ...motion(state, ship, t - state.t, OTHERS_EXTRAPOLATE_S), heading: ship.heading, thrust: ship.thrust };
+}
+const poseFrame = (ship) => `${ship.sectorIndex}|${ship.surface ?? ""}|${ship.warp ? "warp" : ""}`;
+// Poses are taken at the frame's clock (drawTime), so everything in a frame is drawn at one instant.
+function predicted(ship, t = drawTime()) { return smoother.apply(ship.id, poseFrame(ship), modelPose(ship, t), performance.now()); }
+function drawnPoses(t) { return state ? new Map(state.ships.map((s) => [s.id, predicted(s, t)])) : new Map(); }
+function rebasePoses(before, t) {
+  const now = performance.now(), me = myShip();
+  if (me) own.rebase(state, me, t); else own.clear();
+  for (const ship of state.ships) smoother.rebase(ship.id, poseFrame(ship), before.get(ship.id), modelPose(ship, t), now);
 }
 function focusCentre() {
   if (focus.kind === "structure") { const s = structure(focus.id); if (!s) return { x: 0, y: 0 }; const f = structureFrame(s); return { x: f.ox + (N / 2) * f.step, y: f.oy + (N / 2) * f.step }; }
@@ -763,14 +788,14 @@ function stepLanding(now) {
 
 // ---- drawing ----
 
-let last = performance.now();
+let last = performance.now(), track = null;
 function draw(now) {
   requestAnimationFrame(draw);
   pollGamepad();
   trackDirect(now);
   if (!state || !ground) return;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  const { sector } = state, me = myShip(), sim = simNow();
+  const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
   drawnAt = sim;
   if (following()) { const pp = pilotPose(me); view.rig.follow(pp.centre, undefined, pp.halfH); }
   else if (!(landing && stepLanding(now))) view.rig.follow(levelPose().centre);
@@ -882,13 +907,13 @@ function draw(now) {
     // On a surface the trail is off: it is kept in world cells and the planet moves under it.
     if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
     // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
-    const facing = ship.heading;
+    const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
     const fly = ship.surface || galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now);
     cx = fly.x; cy = fly.y; const z = fly.z;
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.heading.set([[cx, cy, z + s * 1.5], [cx + hx, cy + hy, z + s * 1.5]]);
-    o.thrust.show(ship.thrust > 0); if (ship.thrust > 0) o.thrust.set([[cx, cy, z + s * 1.5], [cx - hx * ship.thrust * 0.8, cy - hy * ship.thrust * 0.8, z + s * 1.5]]);
+    o.thrust.show(thrust > 0); if (thrust > 0) o.thrust.set([[cx, cy, z + s * 1.5], [cx - hx * thrust * 0.8, cy - hy * thrust * 0.8, z + s * 1.5]]);
     o.marker.show(false);
     if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
@@ -900,6 +925,7 @@ function draw(now) {
   sub.show(!!me && cockpit); if (me && cockpit) { const w = shipWorld(me), k = w.k || 1; sub.place(Math.floor(w.x / k) * k, Math.floor(w.y / k) * k, 0, k); }
   const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
   selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
+  if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   bench.frame(now, drawMs);
@@ -993,7 +1019,7 @@ function drawEditView(t, dt) {
   drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
   drawShots(f);
   stepFigure(t, f, dt);
-  figureBody.group.visible = t.near && figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
+  figureBody.group.visible = figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
   figureBody.group.position.set(f.ox + (figure.x + 0.5) * f.step, f.oy + (figure.y + 0.5) * f.step, figure.z * f.step); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = figure.facing;
   figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = figure.facing;
 }
@@ -1181,8 +1207,11 @@ function planTrip(s, home, me) {
   return { batch, source, load, note: "" };
 }
 function stepFigure(s, f, dt) {
-  const me = myShip(); if (!me || !editing || !s.near) { figure.mode = "IDLE"; figure.carrying = 0; figure.queue = []; return; }
+  const me = myShip(); if (!me || !editing) { figure.mode = "IDLE"; figure.carrying = 0; figure.queue = []; return; }
   const home = figureHome(s, f);
+  // Out of reach the figure starts no trip, but one under way finishes: a server state that reads
+  // the ship as out of reach for a moment must not snap it home mid-trip (docs/netcode.md).
+  if (figure.mode === "IDLE" && !s.near) return;
   if (figure.mode === "IDLE") {
     figure.x = home.x; figure.y = home.y; figure.z = 0;
     const plan = planTrip(s, home, me);
@@ -1197,7 +1226,7 @@ function stepFigure(s, f, dt) {
     figure.t -= dt;
     if (figure.t <= 0) {
       const target = s.pieces.find((q) => q.id === figure.target);
-      if (target && !target.welded) { pendingWelds.add(target.id); net.send({ type: "weld", structure: s.id, id: target.id }); figure.carrying = Math.max(0, figure.carrying - costUnits(blockOf(target.block).cost)); }
+      if (target && !target.welded && s.near) { pendingWelds.add(target.id); net.send({ type: "weld", structure: s.id, id: target.id }); figure.carrying = Math.max(0, figure.carrying - costUnits(blockOf(target.block).cost)); }
       nextFrame(s);
     }
     return;
@@ -1664,7 +1693,7 @@ function nearestBody(me) {
 
 function pick3(px, py) {
   if (!state) return null;
-  const now = state.t, hits = [], sid = shownSurface();
+  const now = drawTime(), hits = [], sid = shownSurface();
   const screen = (x, y, z) => view.project(x, y, z), wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
   if (atGalaxy()) {
     // At the galaxy level: the sectors and the ships' marks.
@@ -2019,7 +2048,7 @@ function directMessage() {
   const me = myShip(), want = directWant();
   if (padStick && !want && padStick.thrust < 0) return { turn: 0, thrust: -1 };
   if (!want || !me) return { turn: 0, thrust: padStick && !want ? Math.max(0, padStick.thrust) : 0 };
-  return directStick(me.heading, want.heading, want.strength, turnRateOf(me));
+  return directStick(predicted(me).heading, want.heading, want.strength, turnRateOf(me));
 }
 function trackDirect(now) {
   if (!pilotOn || steering !== "direct" || !state || !directWant() || now - lastStickSend < STICK_SEND_MS) return;
@@ -2250,6 +2279,9 @@ function demoScene(st) {
   if (g) for (let k = 0; k < 4; k++) hub.power = tickGrid(g.grid, 0.5);
 }
 window.__dbg = (what, arg) => {
+  // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
+  if (what === "clock") return { t: simNow(), server: state && state.t, rtt: clock.rtt(), rate: clock.rate(), lead: clock.lead(performance.now()) };
+  if (what === "track") { const out = track; track = arg ? [] : null; return out; }
   if (what === "demo") { demo = arg ? demoScene : null; return !!demo; }
   if (what === "rotate") { rotate(arg); return compass; }
   if (what === "tilt") { setElevation(arg ? TILT_ELEVATION : COMPASS_ELEVATION); return elev; }
@@ -2358,5 +2390,5 @@ window.__dbg = (what, arg) => {
   if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
   if (what === "hub") return view.project(cell(state.sector.hub.x), cell(state.sector.hub.y), 0.3);
   const p = planet(what); if (!p) return null;
-  const { pos } = planetAt(p, state.t); return view.project(cell(pos.x), cell(pos.y), shownSurface() === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
+  const { pos } = planetAt(p, drawTime()); return view.project(cell(pos.x), cell(pos.y), shownSurface() === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
 };

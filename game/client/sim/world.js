@@ -1451,6 +1451,14 @@ export function step(state, dt) {
     tickEconomy(state, dt);
     state.t = t + dt;
 }
+// One ship's control and motion over one step, the part of step() a client runs to predict its
+// own ship between server states (docs/netcode.md). Run it on a scratch copy of the world: the
+// controls can log, launch, hold and mine as the server's step does.
+export function stepShip(state, ship, dt) {
+    controlShip(state, ship, dt);
+    moveShip(state, ship, dt);
+    state.t += dt;
+}
 // ---- machines and Power (plans 46, 48) ----
 // Light at a point of a sector: (hub distance / distance)², clamped; the star is at the origin.
 export function lightAt(state, sectorIndex, at) {
