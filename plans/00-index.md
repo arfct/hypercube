@@ -32,6 +32,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 21 | [Blocks and building](21-blocks-and-building.md) | Pieces and profiles, the 3 × 3 × 3 subgrid and thirds, the two grids, three layers, frame and weld, the editor, components. |
 | 22 | [Ships](22-ships.md) | The six ship blocks, cargo, one ship per player, death and the wreck, vehicles. |
 | 23 | [Bases and membership](23-bases-and-membership.md) | Station and planet bases, Bays, Power budget, many-to-many membership with one home. |
+| 24 | [A cell-grid UI in the jgs font](24-jgs-ui.md) | The HUD as a grid of cells in jgs7: tokens, seven components, a Canvas 2D renderer over a 1-bit glyph atlas at an integer device scale with a per-face glyph substitution table (jgs7's `─` is a pixel low); panel fills snapped to the frame stroke and one-pixel halos for titles and text on the world; buttons through transparent native buttons with 44 px touch targets; a proposal beside the Plex Mono HUD. |
 
 ## 3x Economy
 
