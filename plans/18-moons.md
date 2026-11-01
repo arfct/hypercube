@@ -76,7 +76,7 @@ The world state's sectors gain `moons`: each a planet record with `parent` (its 
 ## Order of work
 
 1. This plan (its own PR).
-2. Moons in the generator and the state (the migration and its test), the moon surface, `canLand` and `land` in the sim with the server refusing with their reasons, the Land slot and large button, drawing and selection at the system and planet tiers, the zoom path on a moon's surface, the README; `npm test` covering the exit test's sim lines.
+2. Built (the PR "Moons"; the zoom menu's Surface row still reads "Planetary surface" rather than the moon's name): moons in the generator and the state (the migration and its test), the moon surface, `canLand` and `land` in the sim with the server refusing with their reasons, the Land slot and large button, drawing and selection at the system and planet tiers, the zoom path on a moon's surface, the README; `npm test` covering the exit test's sim lines.
 
 ## Depends on
 

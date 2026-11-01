@@ -3,7 +3,7 @@
 // the world state, your ship and the view, and returns what main.js draws and what it would send.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { canGo, canDescend, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -16,15 +16,26 @@ export function goMessage(state, ship, sel) {
   if (!sel || !ship) return null;
   if (sel.kind === "sector") return { type: "order", kind: "warp", target: String(sel.id) };
   if (sel.kind === "hub" || (sel.kind === "structure" && sel.id === "hub")) return { type: "order", kind: "return" };
-  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); return s ? { type: "order", kind: "go", target: s.planet } : null; }
+  // A base in reach sends nothing: Go is greyed with canGo's ALREADY AT, which the planet's order would word differently.
+  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); return s && !nearStructure(state, ship, s) ? { type: "order", kind: "go", target: s.planet } : null; }
   if (sel.kind === "planet") return { type: "order", kind: "go", target: sel.id };
   if (sel.kind === "ore") return { type: "order", kind: "scoop", target: sel.id };
   if (sel.kind === "field") {
-    const p = state.sector.planets.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p).fields[sel.field] : null;
+    const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p).fields[sel.field] : null;
     if (f && !ship.figure) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
     return { type: "order", kind: "scoop", target: sel.id, field: sel.field };
   }
   return null;
+}
+// What Land acts on (plan 18): the selection when it is a body or a base, else the planet held at.
+export function landTarget(state, ship, sel) {
+  if (sel && (sel.kind === "planet" || sel.kind === "structure")) return sel.id;
+  return ship.holding ?? null;
+}
+function bodyName(state, id) { return state.sector.planets.find((p) => p.id === id)?.name ?? state.sector.moons?.find((p) => p.id === id)?.name ?? state.structures.find((s) => s.id === id)?.name ?? ""; }
+function landAction(state, ship, sel) {
+  const target = landTarget(state, ship, sel);
+  return { id: "descend", label: target ? `Land on ${bodyName(state, target)}` : "Land", icon: "south", reason: canLand(state, ship, target), msg: { type: "land", on: true, ...(target ? { target } : {}) } };
 }
 // The base Enter means: the selected one, else one in reach.
 export function enterBase(state, ship, sel) {
@@ -51,7 +62,7 @@ export function barActions(state, ship, view) {
   return [
     { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
     surface ? { id: "descend", label: "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false } }
-      : { id: "descend", label: "Descend", icon: "south", reason: canDescend(state, ship), msg: { type: "land", on: true } },
+      : landAction(state, ship, sel),
     pad ? { id: "dock", label: "Undock", icon: "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
       : { id: "dock", label: "Dock", icon: "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
@@ -70,8 +81,7 @@ export function selName(state, sel) {
   if (sel.kind === "hub") return "HUB";
   if (sel.kind === "structure") return state.structures.find((s) => s.id === sel.id)?.name ?? "";
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
-  const p = state.sector.planets.find((q) => q.id === sel.id);
-  const n = p ? p.name : "";
+  const n = bodyName(state, sel.id);
   return sel.kind === "field" ? `${n} FIELD ${sel.field + 1}` : sel.kind === "ore" ? `ORE AT ${n}` : n;
 }
 
@@ -91,8 +101,11 @@ export function primaryAction(state, ship, view) {
   if (view.level === "structure" || view.level === "ship") return { id: "leave", label: "LEAVE", icon: "logout", reason: null };
   if (ship.warp) return null;
   const near = enterBase(state, ship, null);
+  // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
+  const land = ship.holding ? landAction(state, ship, sel) : null;
+  if (land && !land.reason && land.msg.target !== ship.holding) return { ...land, label: up(land.label) };
   if (ship.holding && !ship.pad && !canDock(state, ship)) return { id: "dock", label: "DOCK", icon: "flight_land", reason: null, msg: { type: "dock" } };
-  if (ship.holding) return { id: "descend", label: `DESCEND TO ${up(state.sector.planets.find((p) => p.id === ship.holding)?.name ?? "")}`, icon: "south", reason: null, msg: { type: "land", on: true } };
+  if (ship.holding) { const here = landAction(state, ship, null); return { ...here, label: up(here.label) }; }
   if (ship.landed === "hub" && !ship.pad && !canDock(state, ship)) return { id: "dock", label: "DOCK AT THE HUB", icon: "flight_land", reason: null, msg: { type: "dock" } };
   if (ship.pad || ship.landed === "hub") return { id: "editShip", label: "EDIT SHIP", icon: "build", reason: null };
   if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };

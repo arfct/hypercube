@@ -17,6 +17,8 @@ export const TYPE_ORES = {
 export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
 export function surfaceType(p) {
+    if (p.ground)
+        return p.ground;
     if (/moon/.test(p.type))
         return hashSeed(p.name) % 2 ? "moon terran" : "moon exotic";
     for (const [re, t] of TYPE_WORDS)
@@ -30,7 +32,9 @@ export function surfaceLayout(seed, p) {
     const cached = layouts.get(key);
     if (cached)
         return cached;
-    const type = surfaceType(p), side = TYPE_SIDES[type], rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
+    // A moon's surface (plan 18) is smaller with half the field sets; a planet's layout is unchanged.
+    const moon = !!p.parent, sets = moon ? FIELD_SETS / 2 : FIELD_SETS;
+    const type = surfaceType(p), side = moon ? K.MOON_SURFACE_SIDE : TYPE_SIDES[type], rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
     const fields = [];
     // Fields never overlap: a candidate that would is dropped and drawn again, a few tries each.
     const lay = (ore, kind, r, amount) => {
@@ -43,7 +47,7 @@ export function surfaceLayout(seed, p) {
         }
     };
     const universal = UNIVERSAL_ORES.filter((o) => !(type.startsWith("moon") && o === "Resin"));
-    for (let set = 0; set < FIELD_SETS; set++) {
+    for (let set = 0; set < sets; set++) {
         lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
         if (type !== "arid")
             lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));

@@ -15,7 +15,7 @@
 //   7. after a landing seen from the planet, base or ship tier, the view is at the landing's target.
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
-import { createWorld, spawnShip, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
+import { createWorld, spawnShip, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
 import { primaryAction, enterBase } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
@@ -57,13 +57,13 @@ function walk(seed) {
     escape: () => client({ type: "escape" }),
     select: () => {
       ctx();
-      const opts = [null, { kind: "hub", id: "hub" }, ...planets().map((p) => ({ kind: "planet", id: p.id })), ...state.structures.filter((s) => s.id !== "hub").map((s) => ({ kind: "structure", id: s.id })), ...neighboursOf(g, me() ? me().sectorIndex : state.galaxy.home).map((i) => ({ kind: "sector", id: i }))];
-      const m = me(); if (m && m.surface) layoutOf(state, planets().find((p) => p.id === m.surface)).fields.forEach((_, i) => opts.push({ kind: "field", id: m.surface, field: i }));
+      const opts = [null, { kind: "hub", id: "hub" }, ...[...planets(), ...(state.sector.moons ?? [])].map((p) => ({ kind: "planet", id: p.id })), ...state.structures.filter((s) => s.id !== "hub").map((s) => ({ kind: "structure", id: s.id })), ...neighboursOf(g, me() ? me().sectorIndex : state.galaxy.home).map((i) => ({ kind: "sector", id: i }))];
+      const m = me(); if (m && m.surface) layoutOf(state, planetById(state, m.surface)).fields.forEach((_, i) => opts.push({ kind: "field", id: m.surface, field: i }));
       selection = pick(opts); return selection && `${selection.kind}:${selection.id}`;
     },
     tap: (i) => {
       ctx();
-      const opts = [...planets().map((p) => ({ kind: "planet", id: p.id })), ...planets().map((p) => ({ kind: "surface", id: p.id })), ...state.structures.map((s) => ({ kind: "structure", id: s.id }))];
+      const opts = [...[...planets(), ...(state.sector.moons ?? [])].map((p) => ({ kind: "planet", id: p.id })), ...planets().map((p) => ({ kind: "surface", id: p.id })), ...state.structures.map((s) => ({ kind: "structure", id: s.id }))];
       const f = pick(opts); if (view.cockpit) return `${f.kind}:${f.id}`;
       const c = ctx(), r = VS.step(c, { type: "focus", focus: f });
       // 6. No remote view.
@@ -85,6 +85,7 @@ function walk(seed) {
     // The server's events.
     hold: () => { const m = me(); if (!m || m.warp) return "-"; ctx(); const p = pick(planets()); holdAt(m, p); return p.id; },
     descend: () => { const m = me(); return m ? act(state, m, { type: "land", on: true }) ?? "ok" : "-"; },
+    landMoon: () => { const m = me(), moons = state.sector.moons ?? []; if (!m || !moons.length) return "-"; const moon = pick(moons); return act(state, m, { type: "land", on: true, target: moon.id }) ?? "ok"; },
     launch: () => { const m = me(); return m ? act(state, m, { type: "land", on: false }) ?? "ok" : "-"; },
     leaveForSpace: () => { const m = me(); if (!m || m.warp) return "-"; ctx(); Object.assign(m, { landed: null, holding: null, surface: null, pad: null, x: state.sector.hub.x * 0.5, y: state.sector.hub.y * 0.5 + 9000, vx: 0, vy: 0 }); },
     dockHub: () => { const m = me(); if (!m || m.warp || m.sectorIndex !== state.galaxy.home) return "-"; Object.assign(m, { landed: "hub", holding: null, surface: null, pad: null, x: state.sectors[m.sectorIndex].hub.x, y: state.sectors[m.sectorIndex].hub.y, vx: 0, vy: 0 }); },
@@ -97,7 +98,7 @@ function walk(seed) {
     loseShip: () => { if (!me() || rand() < 0.7) return "-"; state.ships = state.ships.filter((s) => s.id !== shipId); },
     respawn: () => { if (me()) return "-"; shipId = spawnShip(state, "WALKER").id; },
   };
-  const weights = { zoomIn: 8, zoomOut: 8, level: 6, cockpit: 4, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, launch: 3, leaveForSpace: 2, dockHub: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
+  const weights = { zoomIn: 8, zoomOut: 8, level: 6, cockpit: 4, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, landMoon: 2, launch: 3, leaveForSpace: 2, dockHub: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
   const bag = Object.entries(weights).flatMap(([k, w]) => Array(Math.round(w * 2)).fill(k));
   const hits = {};
 
@@ -147,7 +148,7 @@ function walk(seed) {
 let failures = 0;
 for (const seed of seeds) {
   try { const hits = walk(seed); console.log(`ok   ${seed}: ${STEPS} steps, levels ${Object.entries(hits).map(([k, n]) => `${k} ${n}`).join(", ")}`); }
-  catch (e) { failures++; console.log(`FAIL ${e.message}`); }
+  catch (e) { failures++; console.log(`FAIL ${e.message}`, process.env.WALK_STACK ? e.stack : ""); }
 }
 console.log(failures ? `${failures} walk(s) failed` : `${seeds.length} walk(s), no invariant failed`);
 process.exitCode = failures ? 1 : 0;

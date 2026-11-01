@@ -1,0 +1,94 @@
+// Moons (plan 18, exit test): deterministic per seed, inside their planet's space, a stored world
+// gains them without anything moving, and the landing rule: from a planet's space the planet, its
+// moons and its orbital bases' pads are destinations; from anywhere else none of them is.
+// Usage: node scripts/moons-path.mjs
+import { createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, canGo, TYPE_ORES, HOLD_RADII, MOON_SURFACE_SIDE, DT } from "../client/sim/index.js";
+import { pathOf } from "../client/view-state.js";
+
+let failures = 0;
+const check = (label, ok) => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}`); };
+const home = (s) => s.sectors[s.galaxy.home];
+
+// Determinism, placement, the moon surface.
+{
+  const a = createWorld("moons", 0), b = createWorld("moons", 0), c = createWorld("other moons", 0);
+  const ma = home(a).moons, mb = home(b).moons, mc = home(c).moons;
+  check(`the same seed gives the same ${ma.length} moons`, ma.length > 0 && JSON.stringify(ma) === JSON.stringify(mb));
+  check("another seed gives other moons", JSON.stringify(ma.map((m) => [m.id, m.radius])) !== JSON.stringify(mc.map((m) => [m.id, m.radius])));
+  let inside = true, counts = true, terran = true;
+  for (const seed of ["moons", "other moons", "alpha", "beta", "gamma", "delta"]) {
+    const s = createWorld(seed, 0), sec = home(s);
+    for (const p of sec.planets) {
+      const own = sec.moons.filter((m) => m.parent === p.id);
+      if (own.length > 2 || (p === sec.planets.at(-1) && !own.length)) counts = false;
+      if (own.length && layoutOf(s, p).type === "terran" && own[0].ground !== "moon terran") terran = false;
+      for (const m of own) for (let t = 0; t < 6e5; t += 3001) { const pp = planetAt(p, t).pos, mp = planetAt(m, t).pos; if (Math.hypot(pp.x - mp.x, pp.y - mp.y) + m.radius > spaceRadius(p)) inside = false; }
+    }
+  }
+  check("zero to two moons a planet, at least one at the planet nearest the hub", counts);
+  check("every moon stays inside its planet's space", inside);
+  check("a terran planet's first moon is a terran moon", terran);
+  const m = ma[0], L = layoutOf(a, m), ores = new Set(L.fields.map((f) => f.ore));
+  check(`a moon's surface is ${MOON_SURFACE_SIDE} a side with its moon ores and no Resin (${[...ores].join(", ")})`, L.side === MOON_SURFACE_SIDE && TYPE_ORES[m.ground].every((o) => ores.has(o)) && !ores.has("Resin"));
+}
+
+// A stored world from before moons: nothing moves, the moons arrive.
+{
+  const s = createWorld("stored", 0), ship = spawnShip(s, "OLD"), p = home(s).planets[0];
+  s.t = 12345; ship.landed = null; ship.holding = p.id; const { pos } = planetAt(p, s.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
+  found(s, ship);
+  const fresh = home(s).moons;
+  const old = structuredClone(s); delete home(old).moons; old.v = 10;
+  upgradeState(old);
+  const same = (k) => JSON.stringify(home(old)[k]) === JSON.stringify(home(s)[k]);
+  check("an old world keeps its planets, hub, ships and bases", same("planets") && same("hub") && JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(old.structures) === JSON.stringify(s.structures));
+  check(`and gains the moons a new world has (${home(old).moons.length}), at v${old.v}`, JSON.stringify(home(old).moons) === JSON.stringify(fresh) && old.v === 11);
+}
+
+// Landing within a planet's space.
+function holding(seed) {
+  const s = createWorld(seed, 0), sec = home(s), m = sec.moons[0], p = sec.planets.find((q) => q.id === m.parent), ship = spawnShip(s, "ALPHA");
+  const { pos, vel } = planetAt(p, s.t);
+  Object.assign(ship, { landed: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y });
+  return { s, sec, m, p, ship };
+}
+{
+  const { s, m, p, ship } = holding("moons");
+  check(`in ${p.name}'s space the destinations are the planet and its moons (${landTargets(s, ship).join(", ")})`, landTargets(s, ship)[0] === p.id && landTargets(s, ship).includes(m.id));
+  check(`Go to ${m.name} there says to land`, canGo(s, ship, { kind: "planet", id: m.id }) === `ALREADY IN ${p.name.toUpperCase()}'S SPACE: LAND`);
+  const r = act(s, ship, { type: "land", on: true, target: m.id });
+  check(`Land on ${m.name} puts the ship on its surface (${r ?? "accepted"})`, r === null && ship.surface === m.id && ship.holding === null && ship.x < MOON_SURFACE_SIDE * 256);
+  check("the path on a moon's surface is galaxy, system, the planet's orbit, the moon's surface, the ship", pathOf({ state: { ...s, sector: home(s) }, me: ship, view: {} }).map((t) => `${t.kind}:${t.id ?? ""}`).join(" ") === `galaxy: system: planet:${p.id} surface:${m.id} ship:${ship.id}`);
+  check("Found on the moon makes a surface base on the moon", act(s, ship, { type: "found" }) === null && s.structures.at(-1).planet === m.id && s.structures.at(-1).plane === "surface");
+  const field = layoutOf(s, m).fields.findIndex((f) => f.kind === "primary");
+  check("a scoop order on a moon field is accepted", giveOrder(s, ship, { kind: "scoop", target: m.id, field }) === null);
+  const ore = layoutOf(s, m).fields[field].ore;
+  for (let i = 0; i < 6000 && !ship.items[ore]; i++) step(s, DT);
+  check(`scooping there fills the hold with the moon's ore (${JSON.stringify(ship.items)})`, (ship.items[ore] ?? 0) >= 1);
+  ship.order = null;
+  check("Launch from the moon holds in its planet's space", act(s, ship, { type: "land", on: false }) === null && ship.surface === null && ship.holding === p.id);
+}
+{
+  const { s, sec, m, p, ship } = holding("moons");
+  const other = sec.planets.find((q) => q.id !== p.id), { pos } = planetAt(other, s.t);
+  Object.assign(ship, { holding: other.id, x: pos.x + other.radius * HOLD_RADII, y: pos.y });
+  const why = `FLY INTO ${p.name.toUpperCase()}'S SPACE TO LAND ON ${m.name.toUpperCase()}`;
+  check(`from ${other.name}'s space Land on ${m.name} is refused: ${canLand(s, ship, m.id)}`, act(s, ship, { type: "land", on: true, target: m.id }) === why && ship.surface === null);
+  Object.assign(ship, { holding: null, x: 0, y: sec.hub.y });
+  check("from open space too", act(s, ship, { type: "land", on: true, target: m.id }) === why && !landTargets(s, ship).length);
+  const docked = spawnShip(s, "BETA");
+  check("and from the hub", act(s, docked, { type: "land", on: true, target: m.id }) === why && docked.landed === "hub");
+  const go = giveOrder(s, ship, { kind: "go", target: m.id });
+  check("Go to a moon from elsewhere flies to its planet's space", go === null && ship.order.target === p.id);
+}
+{
+  const { s, p, ship } = holding("moons");
+  found(s, ship);
+  const base = s.structures.at(-1);
+  base.pieces.push({ id: "pad1", x: 2, y: 2, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA" });
+  check(`an orbital base's pad is a destination in ${p.name}'s space`, landTargets(s, ship).includes(base.id));
+  check("Land on the base sets down on its pad", act(s, ship, { type: "land", on: true, target: base.id }) === null && ship.pad && ship.pad.structure === base.id && ship.holding === p.id);
+  check("from the pad, Land on the planet descends", act(s, ship, { type: "land", on: true, target: p.id }) === null && ship.surface === p.id && ship.pad === null);
+}
+console.log(failures ? `${failures} failure(s)` : "moons hold");
+process.exitCode = failures ? 1 : 0;
