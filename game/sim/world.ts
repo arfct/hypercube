@@ -5,7 +5,7 @@
 // Two flight planes (plan 16): space, where positions are sector units, and a planet's surface,
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
-import { generateSector, planetAt, gravityAt, timeOrbits, type Sector, type Planet, type Vec } from "./universe.js";
+import { generateSector, generateMoons, hostMoons, planetAt, gravityAt, timeOrbits, type Sector, type Planet, type Vec } from "./universe.js";
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, type Layout } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
@@ -64,7 +64,7 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
-export type WorldState = { v: 10; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 11; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -81,7 +81,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 10, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 11, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   return state;
 }
@@ -91,10 +91,12 @@ export function createWorld(seed: string, now: number): WorldState {
 export function galaxy(state: WorldState): Galaxy { return galaxyOf(state.seed, state.galaxy.count); }
 export function homeSector(state: WorldState): Sector { return state.sectors[state.galaxy.home]; }
 export function sectorOf(state: WorldState, ship: Ship): Sector { return state.sectors[ship.sectorIndex] ?? homeSector(state); }
-export function allPlanets(state: WorldState): Planet[] { return Object.values(state.sectors).flatMap((s) => s.planets); }
-// The index of the sector a planet is in (ids are unique across the world's sectors).
+// Every body with a surface: the planets, then the moons (plan 18).
+export function bodiesOf(sector: Sector): Planet[] { return sector.moons?.length ? [...sector.planets, ...sector.moons] : sector.planets; }
+export function allPlanets(state: WorldState): Planet[] { return Object.values(state.sectors).flatMap(bodiesOf); }
+// The index of the sector a planet or moon is in (ids are unique across the world's sectors).
 export function sectorIndexOfPlanet(state: WorldState, id: string | null): number {
-  for (const [i, s] of Object.entries(state.sectors)) if (s.planets.some((p) => p.id === id)) return Number(i);
+  for (const [i, s] of Object.entries(state.sectors)) if (bodiesOf(s).some((p) => p.id === id)) return Number(i);
   return state.galaxy.home;
 }
 export function sectorOfPlanet(state: WorldState, id: string | null): Sector { return state.sectors[sectorIndexOfPlanet(state, id)]; }
@@ -257,9 +259,11 @@ export function log(state: WorldState, line: string): void {
 }
 
 export function planetById(state: WorldState, id: string | null): Planet | undefined {
-  for (const s of Object.values(state.sectors)) { const p = s.planets.find((p) => p.id === id); if (p) return p; }
+  for (const s of Object.values(state.sectors)) { const p = s.planets.find((p) => p.id === id) ?? s.moons?.find((p) => p.id === id); if (p) return p; }
   return undefined;
 }
+// The planet whose space a body is in: a moon's planet, else the planet itself (plan 18).
+export function spaceOf(state: WorldState, body: Planet): Planet { return (body.parent && planetById(state, body.parent)) || body; }
 
 export function findShip(state: WorldState, name: string): Ship | undefined {
   return state.ships.find((s) => s.name === name);
@@ -281,7 +285,9 @@ export function spawnShip(state: WorldState, name: string): Ship {
 export function giveOrder(state: WorldState, ship: Ship, o: ClientOrder): string | null {
   const why = orderRefusal(state, ship, o);
   if (why) return why;
-  const planet = o.kind === "go" || o.kind === "scoop" ? planetById(state, o.target ?? null) : undefined;
+  const body = o.kind === "go" || o.kind === "scoop" ? planetById(state, o.target ?? null) : undefined;
+  // Go to a moon flies to its planet's space (plan 18): the moon has no space of its own.
+  const planet = body && o.kind === "go" ? spaceOf(state, body) : body;
   const field = o.kind === "scoop" && Number.isInteger(o.field) && (o.field as number) >= 0 ? (o.field as number) : null;
   ship.pilot = null;
   ship.order = { kind: o.kind, target: o.kind === "warp" ? String(Number(o.target)) : planet?.id ?? null, field, issuedAt: state.t, exe: "SELECTING" };
@@ -302,25 +308,29 @@ function orderRefusal(state: WorldState, ship: Ship, o: ClientOrder): string | n
 // The map between a ship's place in a planet's space and a surface point is fixed per planet: the
 // angle round the planet gives the x of the surface, the depth into the space the y, so the same
 // approach comes down at the same place. A descent into rock comes down on the nearest clear cell.
+// A moon's band is narrower than a planet's space (plan 18), so a liftoff stays in its planet's.
+function liftRadius(body: Planet): number { return body.parent ? body.radius * K.MOON_LIFT_RADII : spaceRadius(body); }
 function surfacePointFor(planet: Planet, layout: Layout, pos: Vec, ship: Vec): Vec {
   const dx = ship.x - pos.x, dy = ship.y - pos.y, d = Math.hypot(dx, dy);
-  const lon = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1, depth = clamp((d - planet.radius) / (spaceRadius(planet) - planet.radius), 0.05, 0.95);
+  const lon = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1, depth = clamp((d - planet.radius) / (liftRadius(planet) - planet.radius), 0.05, 0.95);
   const [cx, cy] = layout.clearCell(Math.floor(lon * layout.side), Math.floor(depth * layout.side));
   return { x: (cx + 0.5) * K.CELL_UNITS, y: (cy + 0.5) * K.CELL_UNITS };
 }
 function spacePointFor(planet: Planet, layout: Layout, pos: Vec, at: Vec): Vec {
-  const span = surfaceSpan(layout), a = (at.x / span) * 2 * Math.PI, d = planet.radius + (at.y / span) * (spaceRadius(planet) - planet.radius);
+  const span = surfaceSpan(layout), a = (at.x / span) * 2 * Math.PI, d = planet.radius + (at.y / span) * (liftRadius(planet) - planet.radius);
   return { x: pos.x + Math.cos(a) * d, y: pos.y + Math.sin(a) * d };
 }
 
-export function descend(state: WorldState, ship: Ship): string | null {
-  const why = canDescend(state, ship);
+// Descend to the planet held at, or (plan 18) to any body in its space: the planet or one of its moons.
+export function descend(state: WorldState, ship: Ship, bodyId: string | null = null): string | null {
+  const why = bodyId ? canLand(state, ship, bodyId) : canDescend(state, ship);
   if (why) return why;
-  const p = planetById(state, ship.holding)!;
+  const p = planetById(state, bodyId ?? ship.holding)!;
   const at = surfacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship);
   ship.x = at.x; ship.y = at.y; ship.vx = ship.vy = 0; ship.thrust = 0; ship.order = null; ship.pilot = null;
   ship.speed = 0; ship.brad = bradOf(ship.heading); ship.turnTicks = 0; ship.drive = { turn: 0, accel: 0 };
   ship.holding = null; ship.landed = null; ship.surface = p.id; ship.mode = "drive"; ship.launchedAt = -1e9; leavePad(ship);
+  if (!p.explored) { p.explored = true; log(state, `${ship.name} discovered ${p.name}`); }
   log(state, `${ship.name} descended to ${p.name}`);
   return null;
 }
@@ -328,17 +338,37 @@ export function descend(state: WorldState, ship: Ship): string | null {
 export function liftOff(state: WorldState, ship: Ship): string | null {
   const why = canLaunch(state, ship);
   if (why) return why;
-  const p = planetById(state, ship.surface)!;
-  const { pos, vel } = planetAt(p, state.t), at = spacePointFor(p, layoutOf(state, p), pos, ship);
+  const p = planetById(state, ship.surface)!, space = spaceOf(state, p);
+  const at = spacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship), { vel } = planetAt(space, state.t);
   ship.x = at.x; ship.y = at.y; ship.vx = vel.x; ship.vy = vel.y; ship.thrust = 0; ship.mining = 0; ship.figure = null;
   ship.heading = headingOf(ship.brad); ship.speed = 0;
-  ship.surface = null; ship.holding = p.id; ship.launchedAt = -1e9;
+  ship.surface = null; ship.holding = space.id; ship.launchedAt = -1e9;
   log(state, `${ship.name} lifted off ${p.name}`);
   return null;
 }
 
-export function setLanded(state: WorldState, ship: Ship, on: boolean): string | null {
-  return on ? descend(state, ship) : liftOff(state, ship);
+export function setLanded(state: WorldState, ship: Ship, on: boolean, target: string | null = null): string | null {
+  return on ? land(state, ship, target) : liftOff(state, ship);
+}
+// Land (plan 18): on a body in the space the ship holds in, or on the pad of an orbital base there;
+// with no target, on the planet held at (Descend).
+export function land(state: WorldState, ship: Ship, target: string | null = null): string | null {
+  const why = canLand(state, ship, target);
+  if (why) return why;
+  const s = target ? structureById(state, target) : undefined;
+  if (!s || s.plane === "surface") return descend(state, ship, s ? s.planet : target);
+  if (s.planet === null) return dock(state, ship);
+  ship.order = null; ship.pilot = null; ship.thrust = 0; leavePad(ship);
+  setDown(state, ship, s, choosePad(state, ship, s)!);
+  return null;
+}
+// Where a ship can land from where it is: the planet whose space it holds in, that planet's moons,
+// and the orbital bases there with a Computer and a free pad; nothing from anywhere else.
+export function landTargets(state: WorldState, ship: Ship): string[] {
+  const here = planetById(state, ship.holding);
+  if (!here || ship.surface || ship.warp) return [];
+  const moons = sectorOfPlanet(state, here.id).moons?.filter((m) => m.parent === here.id) ?? [];
+  return [here.id, ...moons.map((m) => m.id), ...state.structures.filter((s) => s.plane === "space" && s.planet === here.id && !canLand(state, ship, s.id)).map((s) => s.id)];
 }
 
 // Driving or flight on the surface (plan 16): one stick, two modes.
@@ -678,8 +708,18 @@ export function upgradeState(state: WorldState): void {
   // v8 to v9 (plan 50): every base without a welded Computer gets one.
   if (state.v < 9) migrateCores(state);
   if (state.v < 10) slowOrbits(state);
-  state.v = 10;
-  const sector = home;
+  reshapeHome(state, home);
+  // v10 to v11 (plan 18): every stored sector gets its moons from its seed; nothing that exists moves.
+  // Every load copies each planet's orbit into its moons, after anything above re-timed the planets.
+  for (const sector of Object.values(state.sectors)) {
+    if (!Array.isArray(sector.moons)) sector.moons = generateMoons(sector.seed, sector.planets);
+    hostMoons(sector);
+  }
+  state.v = 11;
+}
+// A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
+// fresh generation of its seed.
+function reshapeHome(state: WorldState, sector: Sector): void {
   const shaped = sector.planets.every((p) => typeof p.shape === "string");
   const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
   if (shaped && spaced) return;
@@ -959,12 +999,35 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
     if (fieldsLeft(state, p)[f] <= 0) return "THE DEPOSIT IS EMPTY";
     return cargoRoom(ship) <= 0 ? "CARGO FULL" : null;
   }
-  return ship.holding === p.id || ship.surface === p.id ? `ALREADY AT ${up(p.name)}` : null;
+  if (ship.surface === p.id) return `ALREADY AT ${up(p.name)}`;
+  if (p.parent) { const space = spaceOf(state, p); return ship.holding === space.id ? `ALREADY IN ${up(space.name)}'S SPACE: LAND` : null; }
+  return ship.holding === p.id ? `ALREADY AT ${up(p.name)}` : null;
 }
 export function canDescend(state: WorldState, ship: Ship): string | null {
   if (ship.warp) return "IN THE LANE";
   if (ship.surface) return "ALREADY ON THE SURFACE";
   return planetById(state, ship.holding) ? null : "FLY INTO A PLANET'S SPACE TO DESCEND";
+}
+// Land's reason (plan 18): a body or orbital base outside the space the ship holds in is refused,
+// naming the space to fly into; a surface base lands on its body.
+export function canLand(state: WorldState, ship: Ship, target: string | null = null): string | null {
+  if (!target) return canDescend(state, ship);
+  if (ship.warp) return "IN THE LANE";
+  if (ship.surface) return "ALREADY ON THE SURFACE";
+  const here = planetById(state, ship.holding), s = structureById(state, target);
+  if (s) {
+    if (s.plane === "surface") return canLand(state, ship, s.planet);
+    const at = planetById(state, s.planet);
+    if (!at) return atHub(state, ship) ? canDock(state, ship) : "FLY TO THE HUB TO DOCK";
+    if (here?.id !== at.id) return `FLY INTO ${up(at.name)}'S SPACE TO LAND ON ${up(s.name)}`;
+    if (ship.pad?.structure === s.id) return "ALREADY ON A PAD";
+    if (!hasComputer(s)) return "NO COMPUTER";
+    return choosePad(state, ship, s) ? null : `NO FREE PAD ON ${up(s.name)}`;
+  }
+  const body = planetById(state, target);
+  if (!body) return "NO SUCH BODY";
+  const space = spaceOf(state, body);
+  return here?.id === space.id ? null : `FLY INTO ${up(space.name)}'S SPACE TO LAND ON ${up(body.name)}`;
 }
 export function canLaunch(state: WorldState, ship: Ship): string | null {
   if (!planetById(state, ship.surface)) return "ONLY FROM A SURFACE";
@@ -1083,7 +1146,7 @@ function migrateExtractors(state: WorldState): void {
 export type ShipMessage =
   | { type: "order"; kind: OrderKind; target?: string; field?: number }
   | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean }
-  | { type: "land"; on: boolean }
+  | { type: "land"; on: boolean; target?: string }
   | { type: "dock" } | { type: "undock" } | { type: "found" } | { type: "extractor" }
   | { type: "mode"; mode: string }
   | { type: "figure"; field: number }
@@ -1102,7 +1165,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
       const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop);
       return was ? null : why;
     }
-    case "land": return setLanded(state, ship, !!msg.on);
+    case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null);
     case "dock": return dock(state, ship);
     case "undock": return undock(state, ship);
     case "found": return found(state, ship);
@@ -1664,7 +1727,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
     state.ore = state.ore.filter((o) => !taken.has(o.id));
     for (const o of chunks.slice(0, take)) addToHold(ship, o.kind ?? "Regolith");
     const { pos, vel } = planetAt(planet, t1);
-    settle({ x: pos.x + planet.radius * 1.5 + K.ORE_SPAWN_GAP, y: pos.y }, null, planet.id, vel);
+    settle({ x: pos.x + planet.radius * 1.5 + K.ORE_SPAWN_GAP, y: pos.y }, null, spaceOf(state, planet).id, planetAt(spaceOf(state, planet), t1).vel);
     return [...lifted, `${ship.name} scooped ${take} ore at ${planet.name}`];
   }
   const eta = flightTime(hub);

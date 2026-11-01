@@ -19,7 +19,7 @@ import { connect } from "./net.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
-import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -199,7 +199,8 @@ function simNow() { return clock.now(performance.now()) ?? state.t; }
 // the camera showed the moving surface, not where the surface has slid to since.
 let drawnAt = 0;
 function drawTime() { return drawnAt || simNow(); }
-function planet(id) { return state.sector.planets.find((p) => p.id === id); }
+function planet(id) { return state.sector.planets.find((p) => p.id === id) ?? state.sector.moons?.find((p) => p.id === id); }
+function moonsOf(sector) { return sector.moons ?? []; }
 function sectorIndexShown() { const me = state && state.ships.find((s) => s.id === myShipId); return me ? me.sectorIndex : state.galaxy.home; }
 function galaxy() { return galaxyOf(state.seed, state.galaxy.count); }
 function curSector() { return galaxy().sectors[viewedIndex]; }
@@ -251,7 +252,7 @@ function shownSurface() {
   return null;
 }
 
-const sceneObjects = { orbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
+const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, sub = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
@@ -276,6 +277,7 @@ function buildSector() {
 function buildSectorStatic() {
   const { sector } = state, E = extent();
   for (const p of sector.planets) { const ring = view.trail(C.LAV, 0.4); ring.place(0, 0, 0, cell(p.orbit)); sceneObjects.orbits.push(ring); }
+  for (const m of moonsOf(sector)) sceneObjects.moonOrbits.push(view.trail(C.LAV, 0.4));
   // Landroid's world grid: Eigengrau2 lines per cell, every tenth heavier, under the flashlight fade.
   ground = view.lattice({ cx: 0, cy: 0, n: Math.ceil(E), step: 1, color: C.EIGENGRAU2, opacity: 1, major: 10 });
   ground.line.userData.radius = E * 4;
@@ -288,6 +290,7 @@ function buildSectorStatic() {
 function switchSector(idx) {
   viewedIndex = idx; state.sector = state.sectors[idx];
   for (const r of sceneObjects.orbits) r.remove(); sceneObjects.orbits = [];
+  for (const r of sceneObjects.moonOrbits) r.remove(); sceneObjects.moonOrbits = [];
   for (const o of sceneObjects.planets.values()) { o.body.remove(); o.label.remove(); o.marker.remove(); } sceneObjects.planets.clear();
   for (const o of sceneObjects.ore.values()) o.remove(); sceneObjects.ore.clear();
   if (surface) { surface.remove(); surface = null; }
@@ -734,6 +737,8 @@ function enter() {
   if (a.id === "warp") { warpTo(selection && selection.kind === "sector" ? selection.id : null); return; }
   if (a.id === "editShip") { goToShipLevel(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
+  // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
+  if (a.id === "descend" && a.msg) { net.send(a.msg); return; }
   runAction(a.id);
 }
 function goToStructure(s) { setFocus({ kind: "structure", id: s.id }); }
@@ -833,9 +838,10 @@ function draw(now) {
   // One label per kind on the map (plan 20): the selected structure and your own ship.
   const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
   const anchors = new Map();
-  for (const p of sector.planets) {
-    const o = planetObjects(p), { pos } = planetAt(p, sim), cx = cell(pos.x), cy = cell(pos.y), R = bodyRadius(p.radius, wppAt(cx, cy, 0), caps.planets.get(p.id)), side = R * 1.15;
-    drawn.planets.set(p.id, R);
+  drawn.at.clear();
+  for (const p of [...sector.planets, ...moonsOf(sector)]) {
+    const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
+    drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
     if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: R, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
     o.body.group.visible = !asSurface && hiddenBody !== p.id && !systemOff;
@@ -844,6 +850,13 @@ function draw(now) {
     o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
+  // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
+  moonsOf(sector).forEach((m, i) => {
+    const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
+    r.show(!systemOff && !!host && !shownSurface()); if (!host) return;
+    const a = planetAt(m, sim).pos, b = planetAt(planet(m.parent), sim).pos;
+    r.place(host.cx, host.cy, 0, cell(m.orbit) * scale); r.aim(Math.atan2(a.y - b.y, a.x - b.x), Math.sign(m.speed || 1));
+  });
   // The zone shows within ZONE_NEAR of the planet's space, dimly, and lights while holding there.
   {
     const me2 = myShip(), at = me2 && !me2.surface && !me2.warp && inShownSector(me2) && !galaxyOn ? (me2.holding ? planet(me2.holding) : nearestPlanetTo(me2)) : null;
@@ -1009,7 +1022,7 @@ function drawSurface(o, p) {
   o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k);
   o.edge.place(f.cx, f.cy, 0, f.half);
   o.layout.fields.forEach((fd, i) => {
-    const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.ore;
+    const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
     o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0);
     o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`);
   });
@@ -1096,7 +1109,19 @@ function drawShots(f) {
 // The pixel scale is taken at the far edge of the system, where the lens makes a cell smallest.
 const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6, HUB_FLOOR_PX = 22, HUB_MIN_PX = 12;
 const GAP_SHARE = 0.4, STAR_SHARE = 0.5, HUB_SHARE = 0.55, MIN_FORESHORTENING = 0.2;
-const drawn = { star: 0, hub: 0, planets: new Map() };
+const drawn = { star: 0, hub: 0, planets: new Map(), at: new Map() };
+// Where a body is drawn: a planet at its place, raised to its pixel floor and held under its cap; a
+// moon (plan 18) offset from its drawn planet by its true offset times the planet's scale, so it
+// stays outside a planet drawn larger than life at the system tier, and at least MOON_MIN_PX.
+const MOON_MIN_PX = 3;
+function moonScale(m) { const p = planet(m.parent), R = p && drawn.planets.get(p.id); return R ? R / cell(p.radius) : 1; }
+function bodyPlace(p, t, wppAt, caps) {
+  const { pos } = planetAt(p, t);
+  if (!p.parent) { const cx = cell(pos.x), cy = cell(pos.y); return { cx, cy, R: bodyRadius(p.radius, wppAt(cx, cy, 0), caps ? caps.planets.get(p.id) : Infinity) }; }
+  const host = planet(p.parent), at = drawn.at.get(p.parent), hp = planetAt(host, t).pos, k = moonScale(p);
+  const hx = at ? at.cx : cell(hp.x), hy = at ? at.cy : cell(hp.y), cx = hx + cell(pos.x - hp.x) * k, cy = hy + cell(pos.y - hp.y) * k;
+  return { cx, cy, R: Math.max(cell(p.radius) * k, MOON_MIN_PX * wppAt(cx, cy, 0)) };
+}
 function screenCaps(sector, azimuthDeg, elevationDeg) {
   // In world cells, not pixels: no two bodies may meet at any orbit phase, which is a fact about the
   // orbits; the elevation shortens the gaps on screen. Taken from the camera's depth, as before,
@@ -1113,8 +1138,9 @@ function screenCaps(sector, azimuthDeg, elevationDeg) {
 const LABEL_LIFT_PX = 6;
 function hideLabelsOverBodies(sector, wppAt) {
   const discs = [{ id: null, q: view.project(0, 0, drawn.star), r: drawn.star / wppAt(0, 0, drawn.star) }];
-  for (const p of sector.planets) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) { const g = o.body.group.position; discs.push({ id: p.id, q: view.project(g.x, g.y, g.z), r: drawn.planets.get(p.id) / wppAt(g.x, g.y, g.z) }); } }
-  for (const p of sector.planets) {
+  const bodies = [...sector.planets, ...moonsOf(sector)];
+  for (const p of bodies) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) { const g = o.body.group.position; discs.push({ id: p.id, q: view.project(g.x, g.y, g.z), r: drawn.planets.get(p.id) / wppAt(g.x, g.y, g.z) }); } }
+  for (const p of bodies) {
     const l = sceneObjects.planets.get(p.id)?.label; if (!l || !l.on) continue;
     const w = l.el.offsetWidth, h = l.el.offsetHeight, x0 = l.px - w / 2, y1 = l.py - LABEL_LIFT_PX, y0 = y1 - h;
     for (const d of discs) {
@@ -1486,7 +1512,7 @@ function drawTelemetry(me) {
     if (chosen) {
       const p = chosen, { pos } = planetAt(p, state.t), d = from ? Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius) : null;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${sym(itemOf(o)?.symbol ?? "", true)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${sym(itemOf(o)?.symbol ?? "", true)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
       lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
@@ -1718,7 +1744,7 @@ function pick3(px, py) {
   }
   for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && ship.surface !== sid)) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { if (sid === o.planet || !planet(o.planet)) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
-  for (const p of state.sector.planets) { if (sid === p.id) continue; const { pos } = planetAt(p, now), cx = cell(pos.x), cy = cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
+  for (const p of [...state.sector.planets, ...moonsOf(state.sector)]) { if (sid === p.id) continue; const at = drawn.at.get(p.id), { pos } = planetAt(p, now), cx = at ? at.cx : cell(pos.x), cy = at ? at.cy : cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
   if (sid) {
     const p = planet(sid), f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
     f.layout.fields.forEach((fd, i) => { if (left && left[i] <= 0) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
@@ -1750,6 +1776,7 @@ function tap(px, py) {
   if (following()) { toast(go); return; }
   if (sel.kind === "sector") { if (sel.id === viewedIndex) setFocus({ kind: "system", id: null }); else toast(go); return; }
   if (sel.kind === "ship") { if (sel.id === myShipId) zoomToShip(); return; }
+  if (sel.kind === "planet" && planet(sel.id)?.parent) { const why = me ? canLand(state, me, sel.id) : "NO SHIP YET"; if (why) toast(why); else runAction("descend"); return; }
   if (sel.kind === "planet") setFocus(focus.kind === "planet" && focus.id === sel.id ? { kind: "surface", id: sel.id } : { kind: "planet", id: sel.id });
   else if (sel.kind === "hub" || sel.kind === "structure") setFocus({ kind: "structure", id: sel.id });
   else if (sel.kind === "ore") setFocus({ kind: "planet", id: sel.id });

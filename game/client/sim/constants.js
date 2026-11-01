@@ -14,6 +14,17 @@ export const GRAVITATION = 1e-2;
 // (period as orbit^1.5), so no body visibly moves in a session and every client draws the same
 // sky from the clock alone (docs/netcode.md, plan 13).
 export const INNER_ORBIT_PERIOD = 2 * 86_400;
+// Moons (plan 18): inside their planet's space, a fraction of its radius, one to two days round it.
+// Orbit bands are in planet radii, one band per moon count; the period runs from one day at the
+// inner band's floor to two at the outer's ceiling.
+export const MOON_ORBIT_BANDS = [[], [[1.5, 2.0]], [[1.45, 1.65], [1.85, 2.05]]];
+export const MOON_RADIUS_RANGE = [0.15, 0.3];
+export const MOON_MIN_RADIUS = 60;
+export const MOON_PERIOD_RANGE = [86_400, 2 * 86_400];
+// A moon's surface is a quarter of a planet's, with half its field sets; a liftoff from a moon sets
+// the ship this many moon radii from it, inside the planet's space.
+export const MOON_SURFACE_SIDE = 128;
+export const MOON_LIFT_RADII = 1.5;
 export const PLANETARY_DENSITY = 2.5;
 export const STELLAR_DENSITY = 0.5;
 export const SPACECRAFT_MASS = 10;
