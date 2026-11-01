@@ -61,6 +61,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 47 | [Blocks](47-blocks.md) | The block catalog for ships and bases: cost, grid, shape, Power, what each does and what unlocks it; capacity; the starter ship; moving old worlds. |
 | 48 | [Power](48-power.md) | U and U/s; solar by distance from the star, batteries, generators and reactors burning fuel by draw; dispatch order; newest-first darkness. |
 | 49 | [NPC bases](49-npc-bases.md) | A generated, undamageable grid in one sector in three, always one a lane from home; Depots, Works and Archives by region; the catalog entry; trade tables from five shapes with standing gates; the Isotope, Lattice and Culture. |
+| 50 | [The base computer](50-base-computer.md) | One core per grid (a base's Computer, a ship's Cockpit), unique, moved by rebuilding; the home of automation, settings, access and the MCP surface; replaces the hub's flag. |
 
 ## 9x Meta
 

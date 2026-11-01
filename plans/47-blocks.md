@@ -86,6 +86,8 @@ Capacity counts every item alike, raw, material and composite (plan 32, proposal
 
 ## Depends on
 
+- Plan 50 for the base Computer: one core per grid, which holds access and the grid's settings.
+
 - Plan 21 for shapes, frames and welding; plan 22 for the ship; plan 23 for bases; plan 44 for Pads and the Extractor.
 - Plans 46 and 48 for costs and Power; plan 32 for where costs are drawn from.
 
