@@ -64,7 +64,7 @@ export function machineOf(block: string): Machine | undefined { return MACHINES.
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for
 // the blocks that hold Power; holds for the blocks that add capacity; fuel for the burners.
-export type BlockId = "armor" | "pad" | "cockpit" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2";
+export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2";
 export type Shape = "any" | "flat" | "cube" | "slope";
 export type Block = {
   id: BlockId; name: string; symbol: string; grid: "both" | "S" | "B" | "B, at a planet"; shape: Shape; cost: Record<string, number>;
@@ -77,6 +77,7 @@ export const BLOCKS: Block[] = [
   { id: "armor", name: "Light armor", symbol: "", grid: "both", shape: "any", cost: { "Aluminum ingot": 1 }, does: "hull", needs: null, rung: "R0" },
   { id: "pad", name: "Pad", symbol: "", grid: "B", shape: "flat", cost: { "Aluminum ingot": 2 }, does: "a ship sets down on it (plan 44)", needs: null, rung: "R0" },
   { id: "cockpit", name: "Cockpit", symbol: "🝦", grid: "S", shape: "cube", cost: { "Aluminum ingot": 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", needs: null, rung: "R0" },
+  { id: "computer", name: "Computer", symbol: "", grid: "B", shape: "cube", cost: { "Aluminum ingot": 2, Glass: 1 }, does: "the base core (plan 50)", needs: null, rung: "R0" },
   { id: "cargo", name: "Cargo", symbol: "🝝", grid: "S", shape: "cube", cost: { "Aluminum ingot": 2 }, holds: 10, does: "holds 10", needs: null, rung: "R0" },
   { id: "storage", name: "Storage", symbol: "🝜", grid: "B", shape: "cube", cost: { "Aluminum ingot": 4, Ceramic: 1 }, holds: 50, does: "holds 50", needs: null, rung: "R0" },
   { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns 1 Carbon per 60 s of full thrust", needs: null, rung: "R0" },
@@ -94,6 +95,8 @@ export const BLOCKS: Block[] = [
   { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
   { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
 ];
+// Plan 50: every grid has one core, a ship's Cockpit and a base's Computer.
+export function coreOf(onShip: boolean): BlockId { return onShip ? "cockpit" : "computer"; }
 const BLOCK_BY_ID = new Map(BLOCKS.map((b) => [b.id, b]));
 export function blockOf(id: string | undefined): Block { return BLOCK_BY_ID.get((id ?? "armor") as BlockId) ?? BLOCK_BY_ID.get("armor")!; }
 export function isBlockId(id: unknown): id is BlockId { return typeof id === "string" && BLOCK_BY_ID.has(id as BlockId); }

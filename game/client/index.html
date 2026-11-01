@@ -118,6 +118,9 @@
   .menu .row.padfocus, #settings .row.padfocus { outline-offset:-2px; background:var(--fill2); }
   .ib.act.prim { color:var(--flag); }
   .menu.right { left:auto; right:calc(10px + var(--sar)); }
+  .menu .kv { display:flex; gap:12px; padding:8px 12px; white-space:nowrap; }
+  .menu .kv .t { flex:1; color:var(--dim); }
+  .menu .row .v { color:var(--flag); letter-spacing:.06em; }
   .menu .sep { border-top:1px solid var(--fill2); margin:4px 0; }
   .menu .zrow { display:flex; gap:8px; padding:8px 12px 6px; border-top:1px solid var(--fill2); }
   .menu .zrow .zb { flex:1; width:auto; }
@@ -208,6 +211,7 @@
   <div class="zrow"><button id="btnZoomOut" class="ib zb" aria-label="Zoom out" title="Zoom out (- or [)"><span class="ms">zoom_out</span><span class="t">Zoom out</span></button><button id="btnZoomIn" class="ib zb" aria-label="Zoom in" title="Zoom in (= or ])"><span class="ms">zoom_in</span><span class="t">Zoom in</span></button></div>
 </div>
 <div id="goMenu" class="menu" role="menu" hidden></div>
+<div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>

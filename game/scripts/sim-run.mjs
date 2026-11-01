@@ -83,7 +83,7 @@ check("figure refused out of range", sendFigure(state, ship, layout.fields.map((
 // Found a structure here, lay a frame beside it, weld from the cargo, grind it back, place off the grid refused.
 check("found", found(state, ship) === null && state.structures.length === 2);
 const mine = state.structures[1];
-check("the structure holds the ship's cell with a frame", mine.plane === "surface" && mine.pieces.length === 1 && !mine.pieces[0].welded && nearStructure(state, ship, mine));
+check("the structure holds the ship's cell with its welded Computer", mine.plane === "surface" && mine.pieces.length === 1 && mine.pieces[0].welded && mine.pieces[0].block === "computer" && nearStructure(state, ship, mine));
 check("found refused on the same spot", found(state, ship) === "A STRUCTURE IS HERE");
 check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 12, 0)) === "OFF THE GRID");
 const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));

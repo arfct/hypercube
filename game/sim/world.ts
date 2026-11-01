@@ -9,7 +9,7 @@ import { generateSector, planetAt, gravityAt, type Sector, type Planet, type Vec
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, type Layout } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
+import { BLOCKS, blockOf, isBlockId, machineOf, coreOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
@@ -64,7 +64,7 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
-export type WorldState = { v: 8; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 9; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -81,7 +81,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 8, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 9, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   return state;
 }
@@ -137,13 +137,16 @@ function arriveWarp(state: WorldState, ship: Ship): void {
 }
 
 // The hub is the crew's structure in the star's space, founded at world creation (plan 16,
-// proposal 5): a welded 4 x 4 x 3 lavender block in the middle of its grid.
+// proposal 5): a welded 4 x 4 x 3 lavender block in the middle of its grid, its Computer (plan 50)
+// on the foundation against the block's middle on +y, since the block fills every layer.
+const HUB_CORE: [number, number, number] = [HALF, HALF + 2, 0];
+const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 function makeHub(sector: Sector): Structure {
   const pieces: Piece[] = [];
   for (let z = 0; z < K.STRUCTURE_LAYERS; z++) for (let y = HALF - 2; y < HALF + 2; y++) for (let x = HALF - 2; x < HALF + 2; x++) {
     pieces.push({ id: `hub-${x}-${y}-${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "armor" });
   }
-  pieces.push(...hubPads());
+  pieces.push(...hubPads(), computerPiece("hub-computer", ...HUB_CORE, ""));
   return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: { Regolith: K.HUB_POOL_START }, foundedAt: 0, lastPad: {} };
 }
 // The default hull (plan 22, proposal 5): the page's FIG. 03 ship as pieces on the ship's grid, nose
@@ -199,11 +202,13 @@ function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void 
 }
 // A ship docking at the hub or holding in a planet's space takes a free pad at a base there if one has it.
 function settleOnPad(state: WorldState, ship: Ship, bases: Structure[]): boolean {
-  const ordered = [...bases].sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
+  const ordered = bases.filter(hasComputer).sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
   for (const s of ordered) { const pad = choosePad(state, ship, s); if (pad) { setDown(state, ship, s, pad); return true; } }
   return false;
 }
 function leavePad(ship: Ship): void { ship.pad = null; }
+// Plan 50: a base without a welded Computer runs no machines and takes no dock.
+export function hasComputer(s: Structure): boolean { return weldedCount(s.pieces, "computer") > 0; }
 
 export function hubStructure(state: WorldState): Structure { return state.structures.find((s) => s.id === "hub")!; }
 export function structureById(state: WorldState, id: string | null): Structure | undefined { return state.structures.find((s) => s.id === id); }
@@ -416,10 +421,9 @@ export function structureOrigin(state: WorldState, s: Structure, t = state.t): V
 }
 export function structureCell(s: Structure): number { return s.plane === "surface" ? K.CELL_UNITS : K.SPACE_CELL_UNITS; }
 
-const frame = (x: number, y: number, by: string, id: string): Piece => ({ id, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: false, by, block: "armor" });
-
-// Found (plan 16): on the surface, a structure whose grid holds the ship's cell with a one-cell
-// frame there; in a planet's space, one structure per ship name, anchored at the ship's offset.
+// Found (plan 16): on the surface, a structure whose grid holds the ship's cell; in a planet's
+// space, one structure per ship name, anchored at the ship's offset. Either way the founding cell
+// takes the base's Computer, welded and free (plan 50), where the free founding frame stood.
 export function found(state: WorldState, ship: Ship): string | null {
   const why = canFound(state, ship);
   if (why) return why;
@@ -428,16 +432,22 @@ export function found(state: WorldState, ship: Ship): string | null {
     const p = planetById(state, ship.surface)!, layout = layoutOf(state, p);
     const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
     const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
-    state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [frame(cx - ox, cy - oy, ship.name, `${id}-0`)], items: {}, foundedAt: state.t, lastPad: {} });
+    state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [], items: {}, foundedAt: state.t, lastPad: {} });
+    layCore(state, state.structures.at(-1)!, cx - ox, cy - oy, ship.name);
     log(state, `${ship.name} founded a structure on ${p.name}`);
     return null;
   }
   const p = planetById(state, ship.holding)!, { pos } = planetAt(p, state.t);
   const base = orbitBase(state, id, ship.name, p, ship.x - pos.x, ship.y - pos.y);
-  base.pieces.push(frame(HALF, HALF, ship.name, `${id}-0`));
   state.structures.push(base);
+  layCore(state, base, HALF, HALF, ship.name);
   log(state, `${ship.name} founded a structure in ${p.name}'s space`);
   return null;
+}
+function layCore(state: WorldState, s: Structure, x: number, y: number, by: string): void {
+  const piece = computerPiece(`${s.id}-0`, x, y, 0, by);
+  s.pieces.push(piece);
+  noteWeld(state, piece);
 }
 // A base is named for its ship, never its planet (plan 43): <SHIP> BASE, then <SHIP> BASE 2, so
 // ENTER <base> on a surface never reads as entering the planet.
@@ -520,13 +530,13 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
 // Removing is a shot from the figure (plan 21): the client says when it lands, at most
 // SHOT_MAX_DELAY out, and the piece goes when the sim reaches that time (at once for no delay).
 // Removing a frame takes it back; grinding a welded piece returns its whole cost to the ship's
-// cargo, then the structure's pool (plan 47). A ship's last Cockpit stays.
+// cargo, then the structure's pool (plan 47). A grid's last welded core stays (plan 50).
 export function removePiece(state: WorldState, ship: Ship, id: string, pieceId: string, delay = 0): string | null {
   const t = editable(state, ship, id);
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece) return null;
-  if (t.ship && piece.block === "cockpit" && piece.welded && weldedCount(t.pieces, "cockpit") <= 1) return "THE COCKPIT STAYS";
+  if (piece.block === coreOf(!!t.ship) && piece.welded && weldedCount(t.pieces, piece.block) <= 1) return t.ship ? "THE COCKPIT STAYS" : "THE COMPUTER STAYS";
   const wait = Number.isFinite(delay) ? clamp(delay, 0, K.SHOT_MAX_DELAY) : 0;
   if (wait > 0) { piece.removeAt = state.t + wait; piece.removeBy = ship.name; return null; }
   takePiece(state, t.pieces, t.structure, piece, ship);
@@ -571,15 +581,25 @@ export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: st
 
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
 // pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
+// Welding a second core moves the core (plan 50): the old one goes and its cost pays for the new.
 export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: string): string | null {
   const t = editable(state, ship, id);
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece || piece.welded) return null;
-  if (!spend(ship, t.structure, piece.block)) return shortfall(ship, t.structure, piece.block);
+  const old = piece.block === coreOf(!!t.ship) ? t.pieces.find((q) => q.welded && q.block === piece.block) : undefined;
+  if (old) moveCore(old, piece, t.pieces);
+  else if (!spend(ship, t.structure, piece.block)) return shortfall(ship, t.structure, piece.block);
   piece.welded = true;
   noteWeld(state, piece);
   return null;
+}
+// The new core takes the old one's state (the Kit's batch, the Cockpit's charge, a pause) as it takes its place.
+function moveCore(old: Piece, to: Piece, pieces: Piece[]): void {
+  pieces.splice(pieces.indexOf(old), 1);
+  if (old.batch) to.batch = old.batch;
+  if (old.charge !== undefined) to.charge = old.charge;
+  if (old.paused) to.paused = true;
 }
 
 // The pause switch (plan 46): a welded machine on a grid the ship may edit (its own, or a base in
@@ -655,7 +675,9 @@ export function upgradeState(state: WorldState): void {
   if (state.v < 7) migrateBaseNames(state);
   // v7 to v8 (plan 47, Thrust and mass): fuel thrusters burn Carbon, so every ship gets the starter's reserve.
   if (state.v < 8) for (const s of state.ships) if ((s.items[FUEL_ITEM] || 0) < fuelReserve(s)) s.items[FUEL_ITEM] = fuelReserve(s);
-  state.v = 8;
+  // v8 to v9 (plan 50): every base without a welded Computer gets one.
+  if (state.v < 9) migrateCores(state);
+  state.v = 9;
   const sector = home;
   const shaped = sector.planets.every((p) => typeof p.shape === "string");
   const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
@@ -741,6 +763,31 @@ function migratePiece(q: Piece): void {
   const kind = q.kind as string;
   if (kind === "pad" || kind === "extractor") { q.block = kind; q.kind = "flat"; q.dir = ""; }
   else if (!isBlockId(q.block)) q.block = "armor";
+}
+// A welded Computer for each structure lacking one: the hub's at its new-world cell; else on the
+// lowest free layer of the first welded piece's column, else the first piece's, else the grid
+// centre's (a column holding a Pad or an Extractor is skipped), else the free cell nearest the centre.
+function migrateCores(state: WorldState): void {
+  for (const s of state.structures) {
+    if (hasComputer(s)) continue;
+    const taken = (x: number, y: number, z: number) => s.pieces.some((q) => q.x === x && q.y === y && q.z === z);
+    const column = (x: number, y: number): number[] | null => {
+      if (s.pieces.some((q) => q.x === x && q.y === y && q.kind === "flat")) return null;
+      for (let z = 0; z < K.STRUCTURE_LAYERS; z++) if (!taken(x, y, z)) return [x, y, z];
+      return null;
+    };
+    const first = s.pieces.find((q) => q.welded), any = s.pieces[0];
+    let at = s.id === "hub" && !taken(...HUB_CORE) ? [...HUB_CORE] : null;
+    at ??= (first && column(first.x, first.y)) || (any && column(any.x, any.y)) || column(HALF, HALF);
+    if (!at) {
+      let bd = Infinity;
+      for (let z = 0; z < K.STRUCTURE_LAYERS; z++) for (let y = 0; y < K.STRUCTURE_CELLS; y++) for (let x = 0; x < K.STRUCTURE_CELLS; x++) {
+        const d = Math.hypot(x - HALF, y - HALF, z * 2);
+        if (!taken(x, y, z) && d < bd) { bd = d; at = [x, y, z]; }
+      }
+    }
+    if (at) s.pieces.push(computerPiece(`${s.id}-computer`, at[0], at[1], at[2], s.by));
+  }
 }
 // A block a ship lacks goes on the free cell nearest the asked one, welded.
 function addMissing(ship: Ship, block: BlockId, kind: PieceKind, dir: string, [cx, cy, cz]: number[]): void {
@@ -911,7 +958,9 @@ export function canDock(state: WorldState, ship: Ship): string | null {
   if (ship.pad) return "ALREADY ON A PAD";
   if (ship.surface) return "LAUNCH TO DOCK";
   if (!ship.holding && !atHub(state, ship)) return "FLY INTO A PLANET'S SPACE OR TO THE HUB TO DOCK";
-  return dockBases(state, ship).some((s) => choosePad(state, ship, s)) ? null : "NO BASE WITH A FREE PAD HERE";
+  const padded = dockBases(state, ship).filter((s) => choosePad(state, ship, s));
+  if (!padded.length) return "NO BASE WITH A FREE PAD HERE";
+  return padded.some(hasComputer) ? null : "NO COMPUTER";
 }
 export function canUndock(_state: WorldState, ship: Ship): string | null { return ship.pad ? null : "NOT ON A PAD"; }
 export function canEnter(state: WorldState, ship: Ship): string | null { return nearbyStructures(state, ship).length ? null : "NO BASE IN REACH"; }
@@ -1121,7 +1170,7 @@ export function gridsOf(state: WorldState): { grid: Grid; structure: Structure |
   }
   for (const s of state.structures) {
     const ships = docked.get(s.id) ?? [];
-    const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name }, ...ships.map((sh) => shipMember(sh, s))];
+    const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s) }, ...ships.map((sh) => shipMember(sh, s))];
     out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)] }, structure: s, ships });
   }
   return out;

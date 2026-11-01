@@ -121,7 +121,7 @@ function runMachine(m, q, mem, dt) {
 }
 // Whether a consumer draws Power this tick: a machine with a batch to finish or one it can start, a Drill while its ship mines.
 function wantsPower(q, mem) {
-    if (q.paused)
+    if (q.paused || mem.halted)
         return false;
     if (q.block === "drill")
         return mem.mining;
@@ -195,7 +195,7 @@ export function tickGrid(g, dt, onDark) {
     }
     for (const { q, mem } of all) {
         const m = machineOf(q.block);
-        if (m && !q.paused && (m.power === 0 || lit.has(q)))
+        if (m && !q.paused && !mem.halted && (m.power === 0 || lit.has(q)))
             runMachine(m, q, mem, dt);
     }
     const stored = stores.reduce((a, e) => a + (e.q.charge ?? 0), 0), cap = stores.reduce((a, e) => a + blockOf(e.q.block).store, 0);
