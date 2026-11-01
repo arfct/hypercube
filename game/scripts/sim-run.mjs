@@ -200,3 +200,19 @@ giveOrder(state, ship, { kind: "scoop", target: far.id });
 const away = fastForward(state, 600);
 check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, cargoToUnload(ship) > 0 && cargoOf(ship) <= shipCap(ship));
 console.log("log:", state.log.slice(-6).join(" | "));
+
+// Orbits take days (plan 13): the innermost planet turns once in two days, and a v9 world stored
+// with fast orbits keeps a ship holding in a planet's space at the same offset from it.
+{
+  const w = createWorld(seed, Date.now()), home = w.sectors[w.galaxy.home], inner = home.planets[0], outer = home.planets.at(-1);
+  check(`the innermost planet's period is two days (${(inner.period / 86400).toFixed(2)} d), the outermost ${(outer.period / 86400).toFixed(1)} d`, Math.abs(inner.period - 2 * 86400) < 1 && outer.period > inner.period);
+  const a0 = planetAt(inner, 0).pos, a1 = planetAt(inner, 3600).pos, turned = Math.abs(Math.atan2(a0.x * a1.y - a0.y * a1.x, a0.x * a1.x + a0.y * a1.y)) * 180 / Math.PI;
+  check(`in an hour it turns ${turned.toFixed(1)} degrees`, turned > 7 && turned < 8);
+  const old = structuredClone(w); old.v = 9; old.t = 5000;
+  for (const p of old.sectors[old.galaxy.home].planets) { p.period /= 200; p.speed *= 200; }
+  const s = spawnShip(old, "HOLDER"), p = old.sectors[old.galaxy.home].planets[1], before = planetAt(p, old.t).pos;
+  s.landed = null; s.holding = p.id; s.x = before.x + 300; s.y = before.y - 400;
+  upgradeState(old);
+  const after = planetAt(p, old.t).pos;
+  check(`a v9 ship holding in a planet's space keeps its offset across the slowdown (planet moved ${Math.hypot(after.x - before.x, after.y - before.y) | 0} units)`, old.v === w.v && Math.abs(s.x - after.x - 300) < 1e-6 && Math.abs(s.y - after.y + 400) < 1e-6 && s.holding === p.id && Math.abs(p.period - home.planets[1].period) < 1e-6);
+}

@@ -14,7 +14,7 @@
   | 48 to 120 | disdyakis dodecahedron, pentakis dodecahedron, triakis icosahedron, deltoidal hexecontahedron, rhombicosidodecahedron, truncated icosidodecahedron, disdyakis triacontahedron |
 
 - A body is one solid, not cells, drawn by its own routine: it stands on a vertex, spins about its vertical axis at a per-body rate from the seed, and is projected like every block. Bodies and grids are never drawn in one figure at one scale. The surface layer shows a face as a grid; the body itself is never subdivided. Rings, where a planet has them, follow the body's midline cross-section scaled out, so a ring has as many sides as the body has there (a cube on its point six, an octahedron four). Moons take their planet's family and orientation, with their own faces and orbit.
-- Orbits are circles at the radius `Universe.kt` gives, run at its speed, drawn as faded lines (decision 15; plan 20).
+- Orbits are circles at the radius `Universe.kt` gives, drawn as faded lines (decision 15; plan 20); they run in days, not at its speed (plan 13).
 - Richness and Habitability, 0 to 15 each, from exo*planets (page section 05).
 - The discovered-sector map is the union of everyone's flights, one per base (page section 03).
 - Sectors connect by the galaxy of [41-galaxy.md](41-galaxy.md), built: a disc of sectors from the world seed, lanes by the relative neighbourhood graph, a warp as a zoom in on a neighbour, a sector generated from the world seed with its index on the first arrival (its planet ids carry the sector, `s<index>p1`).
