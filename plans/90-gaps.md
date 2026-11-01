@@ -14,7 +14,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Why it matters | Shape |
 |---|---|---|
-| **First session.** What a new player sees: a world link, a name, a figure at a Bay with no ship (14). Nothing says what they are told or what the first ten minutes are. | Playtests in v0.5 | Plan 18: the first session as a script, no tutorial screens; the away log as the teacher. |
+| **First session.** What a new player sees: a world link, a name, a figure at a Bay with no ship (14). Nothing says what they are told or what the first ten minutes are. | Playtests in v0.5 | A 1x plan: the first session as a script, no tutorial screens; the away log as the teacher. |
 | **Worlds and admin.** Creating a world, its seed, its link, retiring it, backups (03 proposes R2 daily), who can reset. | Running a second world | Part of plan 03. |
 | **exo*planets integration.** Page question 08; plan 03 proposes read-only. The empire layer in 20 reads the sector map. Nothing says what it reads or how turns map to the day clock. | Only if the daily game is built | Plan 19, with the other game's author. |
 | **Sound.** Landroid has none; the demo beeps. The page says nothing. | Feel, not function | Plan 25: a short palette in the Landroid register, or silence by choice. |

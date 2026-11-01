@@ -125,7 +125,7 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 Each playthrough below is recorded with [../docs/playtest-template.md](../docs/playtest-template.md), whose worked example is proposal 5's Furnace.
 
 - A crew starting at the hub on a terran world welds a Furnace in under ten minutes from the home surface alone, and a Battery after that without leaving the planet.
-- The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it.
+- The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it. Which planets have moons, and the terran planet's terran first moon, are [18-moons.md](18-moons.md).
 - A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
 - Every greyed block in the picker names its prerequisite or its shortfall at every rung.
 - A base left for 24 hours of away time with a Generator burns the Carbon plan 48 says and the log reports the hour it went dark.
