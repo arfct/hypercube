@@ -112,6 +112,8 @@ A failure prints the seed, the step and the last ten events, so it can be replay
 
 Each step is one PR, with the walk's failure count before and after in its body.
 
+> Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): the record's surface zoom becomes a stop (wide, mid, close) at every tier, `from` gives way to the path derived from the ship's situation, legality requires the focus to be on that path (`NOT HERE`), a base tier replaces the two base levels, landing is a reconcile row with a two-phase camera move, and the walk checks seven invariants.
+
 ## Settled
 
 Landed (the PR "View record with automatic repair, and the view walk (plan 43)"):

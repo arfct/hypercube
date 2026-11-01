@@ -10,6 +10,8 @@ Two rules here differ from the page: section 07's Bodies card has planets as cub
 
 ![Fig. L1. The four layers](img/layers.svg)
 
+> Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): the zoom path is five tiers (galaxy, system, planet, base, ship) of three stops each, stepped one stop per wheel notch, pinch or button; the station branch is the base tier; the planet tier opens only where your ship is; no view of a remote place.
+
 ## Settled
 
 - 2:1 dimetric projection over a flat sim: screen position is (x − y, (x + y)/2 − z) (page section 07; AGENTS.md).

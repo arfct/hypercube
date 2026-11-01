@@ -2,6 +2,8 @@
 
 One control scheme for three kinds of input: touch (a phone or a tablet), keyboard and mouse, and a game controller (the Gamepad API: Xbox, PlayStation, and the Backbone and Razer Kishi style controllers that clip on a phone, in a mobile browser too). The game has one inventory of actions, listed in the README's controls table, and every action has a mapping in each scheme or an explicit none with the fallback named. The tables below are by level of the zoom path (plan 20): system, planet, surface flight, surface driving, structure edit, ship edit. The README's table stays the icon and shortcut record; this plan is the record of what each input does where.
 
+> Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): the wheel notch, the pinch and the zoom keys and buttons step one stop of a tier, not one level; the keys themselves are unchanged.
+
 ## Settled
 
 - Keys are physical positions, `KeyboardEvent.code`, never `e.key`, so WASD, Q and E sit in the same place on Dvorak and AZERTY as on QWERTY; the shortcut tags read the layout's own letter through `navigator.keyboard.getLayoutMap()` where the browser has it (README, Keys). Every key in this plan is a code.

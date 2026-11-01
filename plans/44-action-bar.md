@@ -67,6 +67,8 @@ Your own ship is selected like anything else; selecting it no longer arms the ne
 
 ## Levels and zoom
 
+> Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): Orbit base and Surface base are one Base tier; every tier has three stops the zoom buttons step through, and the zoom menu's rows jump to a tier's mid stop; a row not on your ship's path is greyed with `NOT HERE`'s family of reasons.
+
 A follow-up settled with the bar: the levels are one stack, outermost first, and zoom steps along it.
 
 | Level | Focus kind | Edit mode | Reached by zoom in from |
