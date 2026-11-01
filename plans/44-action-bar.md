@@ -36,7 +36,7 @@ In this order, left to right, after the View, Go and More menus:
 | Action | Available when | Greyed reason, for example |
 |---|---|---|
 | Go | something is selected that the ship can travel to, and the ship is not there | `SELECT A PLANET, BASE OR FIELD`, `ALREADY AT LIBRA`, `IN THE LANE` |
-| Descend / Launch (one slot) | holding at a planet (Descend) or on a surface (Launch) | `FLY INTO A PLANET'S SPACE TO DESCEND` |
+| Descend / Launch (one slot) | holding at a planet (Descend) or on a surface (Launch); Descend becomes Land, onto the selected planet, moon or orbital base's pad in that space ([18-moons.md](18-moons.md)) | `FLY INTO A PLANET'S SPACE TO DESCEND`, `FLY INTO LIBRA 3'S SPACE TO LAND ON LIBRA 3A` |
 | Dock / Undock (one slot) | in a planet's space or at the hub with a free pad on a base there (Dock), or on a pad (Undock) | `NO BASE WITH A FREE PAD HERE` |
 | Enter | a base in reach | `NO BASE IN REACH` |
 | Found base | holding or on a surface, with no base of yours in that place | `YOU ALREADY HAVE A BASE IN LIBRA'S ORBIT`, `A STRUCTURE IS HERE` |

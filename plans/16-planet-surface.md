@@ -42,7 +42,7 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 | Clay, Quartz | Ceramic, Glass | Refiner lining, Solar |
 | Compound, Resin, Graphite | (as is) | welding stock, fuel later |
 
-The six types map onto Landroid's planet descriptions by a table in the sim (plan 10 names the vocabulary); moons take the moon types. A metal is in the mined class until the smelter makes it, then fabricated (plan 30).
+The six types map onto Landroid's planet descriptions by a table in the sim (plan 10 names the vocabulary); moons take the moon types, on a surface 128 cells a side with two sets of fields ([18-moons.md](18-moons.md)). A metal is in the mined class until the smelter makes it, then fabricated (plan 30).
 
 ## Open
 
