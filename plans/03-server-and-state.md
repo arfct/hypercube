@@ -8,6 +8,7 @@
 - One JSON state format shared with exo*planets (section 02). v0's state is one JSON file (section 08).
 - Cloudflare Durable Objects through PartyServer (plan 01).
 - A world is alive only while someone is connected. On wake it fast-forwards through the time nobody was there. The away log reports what the fast-forward produced.
+- Client versus server, thing by thing (your ship predicted from your stick and the shared sim step, bodies drawn at a client clock, everything else from the last state): [docs/netcode.md](../docs/netcode.md).
 
 ![Fig. S1. A world is awake while someone is connected and fast-forwards on wake](img/server.svg)
 
