@@ -13,6 +13,7 @@ Every grid has one Core: a base's Computer, a ship's Cockpit. The Core is the gr
 - **The flag goes.** The hub is marked by its Computer and its label.
 - **The ship's Cockpit is its Core in every respect**, with the same panel and the same settings for the ship (drone behaviour while the owner is away, who may use the ship).
 - **A coreless base can be claimed.** Once access exists (plan 23), the first to weld a Core on a base that has none owns it.
+- **The model.** The Computer is drawn as a sphere between two plates, with a screen on the top plate in the cyan line colour.
 - **Mk.1 powers itself.** The Mk.1 Computer and Cockpit draw nothing and never go dark, so a dark base can always be reached and repaired. The Mk.1 Computer is cheap: 2 Aluminum ingot, 1 Glass. The Mk.1 Cockpit keeps its cost in plan 47, because it also carries the Kit, the cargo and a battery.
 - **v1 as built.** The hub's Computer stands on the foundation against the middle of the hub block's +y face (cell 6, 8, layer 1), since the block fills every layer; found lays the welded Computer in place of the old free founding frame; old worlds (state v9) get one on the lowest free layer of the first welded piece's column, else the first piece's, else the grid centre's, skipping a column with a Pad or Extractor, and the hub at its new-world cell; a moved Core carries the Kit's batch, the charge and a pause; a coreless base keeps its Power running and only its machines stop; docking at the hub by drifting into it is not gated, only Dock and pad settling.
 
