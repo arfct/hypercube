@@ -717,8 +717,48 @@ let lastSituation = null;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   if (selection && (selection.kind === "structure" || selection.kind === "hub") && !structure(selection.id)) setSelection(null);
-  applyView(VS.reconcile(viewCtx(), lastSituation), { animate });
-  lastSituation = VS.situationOf(state, me);
+  const next = VS.reconcile(viewCtx(), lastSituation), sit = VS.situationOf(state, me);
+  const landingSeen = animate && VS.landed(lastSituation, sit) && !next.cockpit && next.id === sit.at && next.kind === (sit.place === "pad" ? "structure" : "surface");
+  applyView(next, { animate });
+  if (landingSeen) startLanding(sit);
+  lastSituation = sit;
+}
+// Landing as a camera move (plan 51): first frame the ship as drawn and its target (the pad, or the
+// landing point on the surface) together and follow them while the ship moves over the pad, then
+// ease in to the target's stop as it sets down. The tween's pointing rule (camera.js) keeps the
+// target on screen through the ease.
+const LAND_SURFACE_FRAME_MS = 600, LAND_SURFACE_EASE_MS = 700;
+let landing = null, lastShipDrawn = null;
+function startLanding(sit) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const pad = sit.place === "pad";
+  landing = { pad, at: sit.at, from: lastShipDrawn, t0: performance.now(), frameMs: pad ? PAD_MOVE_MS : LAND_SURFACE_FRAME_MS, easeMs: pad ? PAD_DROP_MS : LAND_SURFACE_EASE_MS, easing: false };
+  view.rig.set(landingPose(), { ms: landing.frameMs });
+}
+// Where the ship sets down: the pad's cell on the drawn base, or its point on the surface.
+function landingTarget(me) {
+  if (landing.pad && me.pad) {
+    const s = structure(landing.at), q = s && s.pieces.find((p) => p.id === me.pad.piece);
+    if (s && q) { const f = structureFrame(s); return { x: f.ox + (q.x + 0.5) * f.step, y: f.oy + (q.y + 0.5) * f.step }; }
+  }
+  const w = shipWorld(me); return { x: w.x, y: w.y };
+}
+// The box round the ship and its target, never tighter than the target's own wide framing.
+function landingPose() {
+  const me = myShip(), b = landingTarget(me), fl = flights.get(myShipId);
+  const a = landing.pad && fl && fl.last ? fl.last : landing.from || b;
+  const aspect = view.width / view.height, dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+  const halfH = Math.max(levelHalfH(focus.kind, focus.id, VS.WIDE) * 0.6, 0.75 * Math.max(dy, dx / aspect) + levelHalfH(focus.kind, focus.id, VS.MID) * 0.25);
+  return { ...levelPose(), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 }, halfH };
+}
+// Each frame of a landing: follow the framing, then hand over to the target's stop.
+function stepLanding(now) {
+  const me = myShip();
+  if (!me || following() || landing.at !== VS.situationOf(state, me).at) { landing = null; return false; }
+  if (now - landing.t0 < landing.frameMs) { const p = landingPose(); view.rig.follow(p.centre, undefined, p.halfH); return true; }
+  if (!landing.easing) { landing.easing = true; view.rig.set(levelPose(), { ms: landing.easeMs }); }
+  if (now - landing.t0 >= landing.frameMs + landing.easeMs) landing = null;
+  return false;
 }
 
 // ---- drawing ----
@@ -733,7 +773,14 @@ function draw(now) {
   const { sector } = state, me = myShip(), sim = simNow();
   drawnAt = sim;
   if (following()) { const pp = pilotPose(me); view.rig.follow(pp.centre, undefined, pp.halfH); }
-  else view.rig.follow(levelPose().centre);
+  else if (!(landing && stepLanding(now))) view.rig.follow(levelPose().centre);
+  if (me && !atGalaxy()) {
+    // At the ship tier your ship is drawn as its grid, not through flightPose; keep its flight's last
+    // pose there so a pad landing starts from where the ship was seen, not from an old mark.
+    const w = shipWorld(me);
+    if (focus.kind === "ship" && !following() && !me.surface) { const fl = flights.get(myShipId) || { pad: me.pad ? `${me.pad.structure}:${me.pad.piece}` : null, last: null, anim: null }; fl.last = { x: w.x, y: w.y, z: 0 }; flights.set(myShipId, fl); }
+    const fl = flights.get(myShipId); lastShipDrawn = fl && fl.last && !me.surface ? { x: fl.last.x, y: fl.last.y } : { x: w.x, y: w.y };
+  }
   // Pixel sizes are taken at the point's own depth: under the lens a near thing gets fewer world units a pixel than a far one.
   const wpp = view.worldPerPixel, wppAt = (x, y, z = 0) => view.worldPerPixelAt(x, y, z), minPx = (px, x, y, z = 0) => px * wppAt(x, y, z), shown = view.rig.shown;
   // The sky's pinned camera (plan 39) sits SKY_DOLLY system radii out, as the world camera does; the extent is the system's radius.
@@ -2253,6 +2300,7 @@ window.__dbg = (what, arg) => {
   if (what === "padFocus") { const b = padFocus; return b ? { id: b.id || b.dataset.level || b.querySelector(".t")?.textContent, grey: greyed(b), tip: tip.hidden ? null : tip.textContent, menu: menuOpen } : null; }
   if (what === "gamepad") return { connected: gamepad.pad.connected, id: gamepad.pad.id, active: gamepad.pad.active, turn: gamepad.pad.turn, thrust: gamepad.pad.thrust, line: [...ui.catalog.textContent.split("\n")].find((l) => l.includes("CONTROLLER")) || null };
   if (what === "cellAt") { const t = editTarget(); if (!t) return null; const f = t.frame; return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
+  if (what === "landing") { const me = myShip(), fl = flights.get(myShipId), w = me && shipWorld(me), at = fl && fl.last && me && !me.surface ? fl.last : w; const px = at ? view.project(at.x, at.y, at.z || 0) : null; return { active: !!landing, easing: !!(landing && landing.easing), t: landing ? performance.now() - landing.t0 : null, ship: px && [Math.round(px[0]), Math.round(px[1])], inFrame: !!px && px[0] >= 0 && px[0] <= view.width && px[1] >= 0 && px[1] <= view.height, halfH: view.rig.shown.halfH, view: viewRecord() }; }
   if (what === "stop") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), stop: arg } })); return viewStop; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: galaxyZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
