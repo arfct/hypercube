@@ -71,7 +71,7 @@ Every tween also gets plan 39's pointing rule: the centre advances by the share 
 
 1. This plan (its own PR).
 2. Built (the PR "Zoom tiers and stops, sight from the ship's path"): the tiers, the stops, the path and sight in `view-state.js`, the walk's new invariants, `main.js`'s framings, wheel, pinch, buttons and zoom menu, the README's zoom paragraph and plan 43's Settled.
-3. The landing move and the tween's pointing rule in `camera.js`.
+3. Built (the PR "Landing keeps the ship in frame"): the landing move in `main.js` (`startLanding`, `landingPose`, `stepLanding`; phase 1 for the pad's 700 ms move or 600 ms on a surface, phase 2 over the pad's 600 ms drop or 700 ms on a surface) and the tween's pointing rule in `camera.js`.
 
 ## Depends on
 

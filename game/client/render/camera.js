@@ -8,7 +8,7 @@
 // follows the half-height) or a distance (the lens follows). A step of the zoom path, a quarter
 // turn, a tilt or the move into the cockpit is one tween of the pose: centre, azimuth and
 // elevation linear (through the ground to the view from below in a straight line), half-height
-// and distance geometric, so the lens runs monotonic through a ten-times zoom and the frame rate
+// and distance geometric, the centre by the share of the half-height change done, so the lens runs monotonic through a ten-times zoom and the frame rate
 // of change is even; the next move interrupts from the pose on screen. The orthographic camera this replaced is recorded in plan 02.
 import * as THREE from "three";
 
@@ -113,7 +113,12 @@ export function createRig(aspect) {
     if (tween) {
       const t = Math.min(1, (now - tween.start) / tween.ms), e = easeInOutCubic(t), f = tween.from;
       tweenEase = e;
-      const p = { centre: f.centre.clone().lerp(pose.centre, e), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH: f.halfH * (pose.halfH / f.halfH) ** e, dist: f.dist * (pose.dist / f.dist) ** e, pinned: pose.pinned };
+      // The centre advances by the share of the half-height change done (plan 39's rule, plan 51),
+      // not by time: with the half-height geometric, a time-linear centre outruns the zoom and the
+      // point zoomed to leaves the screen mid-tween.
+      const halfH = f.halfH * (pose.halfH / f.halfH) ** e, zoomed = Math.abs(Math.log(pose.halfH / f.halfH)) > 0.01;
+      const share = zoomed ? (halfH - f.halfH) / (pose.halfH - f.halfH) : e;
+      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, pinned: pose.pinned };
       apply(p);
       if (t >= 1) { tween = null; apply(pose); }
     }
