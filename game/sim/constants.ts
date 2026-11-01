@@ -10,7 +10,10 @@ export const NUM_PLANETS_RANGE: [number, number] = [3, 6];
 export const ORBIT_MIN_GAP = 20_000;
 export const INNER_ORBIT_STAR_RADII = 4;
 export const GRAVITATION = 1e-2;
-export const KEPLER_CONSTANT = 50;
+// The innermost planet goes round in two days of sim time and the others by Kepler's ratio
+// (period as orbit^1.5), so no body visibly moves in a session and every client draws the same
+// sky from the clock alone (docs/netcode.md, plan 13).
+export const INNER_ORBIT_PERIOD = 2 * 86_400;
 export const PLANETARY_DENSITY = 2.5;
 export const STELLAR_DENSITY = 0.5;
 export const SPACECRAFT_MASS = 10;
