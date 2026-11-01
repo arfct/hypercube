@@ -26,7 +26,9 @@ export const building = (v) => BUILDING.has(v.kind);
 // The stops that frame what is built: a base at mid and close, the ship at close.
 export const editStop = (v) => !v.cockpit && ((v.kind === "structure" && v.stop >= MID) || (v.kind === "ship" && v.stop === CLOSE));
 const structureOf = (ctx, id) => ctx.state.structures.find((s) => s.id === id) ?? null;
-const planetOf = (ctx, id) => ctx.state.sector.planets.find((p) => p.id === id) ?? null;
+const planetOf = (ctx, id) => ctx.state.sector.planets.find((p) => p.id === id) ?? ctx.state.sector.moons?.find((p) => p.id === id) ?? null;
+// The planet whose space a body is in: a moon's planet (plan 18), else the body.
+const spaceOfBody = (ctx, b) => (b && b.parent ? planetOf(ctx, b.parent) : b);
 export function following(ctx) { return !!ctx.view.cockpit && !!ctx.me; }
 // The sector the view shows: your ship's, else home (plan 41).
 export function shownSector(ctx) { return ctx.me ? ctx.me.sectorIndex : ctx.state.galaxy.home; }
@@ -48,7 +50,7 @@ export function shipPlanet(ctx) {
   const { me, state } = ctx;
   if (!me || me.warp || me.landed === "hub") return null;
   const id = me.surface || me.holding || (me.pad ? structureOf(ctx, me.pad.structure)?.planet : null);
-  if (id) return planetOf(ctx, id);
+  if (id) return spaceOfBody(ctx, planetOf(ctx, id));
   for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); if (Math.hypot(pos.x - me.x, pos.y - me.y) <= spaceRadius(p)) return p; }
   return null;
 }
@@ -67,7 +69,8 @@ export function pathOf(ctx) {
   if (!me || me.warp) return out;
   const p = shipPlanet(ctx), b = shipBase(ctx);
   if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
-  if (p && me.surface === p.id) out.push({ kind: "surface", id: p.id, lo: WIDE });
+  // A moon has no tier of its own (plan 18): its surface sits under its planet's orbit.
+  if (p && me.surface && spaceOfBody(ctx, planetOf(ctx, me.surface))?.id === p.id) out.push({ kind: "surface", id: me.surface, lo: WIDE });
   if (b) out.push({ kind: "structure", id: b.id, lo: WIDE });
   out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
   return out;

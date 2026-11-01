@@ -16,6 +16,11 @@ function world() {
   const ship = spawnShip(state, "ALPHA");
   return { state, ship, p: state.sector.planets[0] };
 }
+// A world whose home sector has a moon, with its planet (plan 18).
+function moonWorld() {
+  const w = world(), moon = w.state.sector.moons[0];
+  return { ...w, moon, host: w.state.sector.planets.find((q) => q.id === moon.parent) };
+}
 function holdAt(state, ship, p) {
   const { pos, vel } = planetAt(p, state.t);
   ship.landed = null; ship.holding = p.id; ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y; ship.vx = vel.x; ship.vy = vel.y; p.explored = true;
@@ -40,6 +45,10 @@ const situations = [
   ["holding, own base with the extractor's cost, Furnace welded", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.unlocked.push("furnace"); w.ship.items = { "Aluminum ingot": 4, Ceramic: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
   ["holding with no Thruster, a planet selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); noThrusters(w.ship); return { ...w, view: { level: "planet", focusId: w.p.id, selection: { kind: "planet", id: w.state.sector.planets[1].id } } }; }],
   ["on a surface with no Thruster", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); noThrusters(w.ship); w.ship.items = { Regolith: 3 }; return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
+  ["holding, a moon of this planet selected", () => { const w = moonWorld(); holdAt(w.state, w.ship, w.host); return { ...w, view: { level: "planet", focusId: w.host.id, selection: { kind: "planet", id: w.moon.id } } }; }],
+  ["holding elsewhere, a moon selected", () => { const w = moonWorld(); holdAt(w.state, w.ship, w.state.sector.planets.find((q) => q.id !== w.host.id)); return { ...w, view: { level: "planet", focusId: w.ship.holding, selection: { kind: "planet", id: w.moon.id } } }; }],
+  ["holding, own orbital base with a pad selected", () => { const w = moonWorld(); holdAt(w.state, w.ship, w.host); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); return { ...w, view: { level: "planet", focusId: w.host.id, selection: { kind: "structure", id: w.state.structures.at(-1).id } } }; }],
+  ["on a moon's surface", () => { const w = moonWorld(); holdAt(w.state, w.ship, w.host); act(w.state, w.ship, { type: "land", on: true, target: w.moon.id }); return { ...w, view: { level: "surface", focusId: w.moon.id } }; }],
   ["in a lane", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; w.ship.landed = null; w.ship.warp = { from: w.ship.sectorIndex, to, t0: 0, t1: 999 }; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
   ["at the galaxy, a neighbour selected", () => { const w = world(); const to = neighboursOf(galaxyOf(w.state.seed, w.state.galaxy.count), w.ship.sectorIndex)[0]; return { ...w, view: { level: "galaxy", selection: { kind: "sector", id: to } } }; }],
 ];

@@ -4,6 +4,7 @@
 import * as K from "./constants.js";
 import { hashSeed, makeRng } from "./rng.js";
 import { Namer } from "./namer.js";
+import { surfaceType } from "./surface.js";
 export const STAR_COLORS = { O: "#6666FF", B: "#CCCCFF", A: "#EEEEFF", F: "#FFFFFF", G: "#FFFF66", K: "#FFCC33", M: "#FF8800" };
 // The polyhedra a body can be (plan 10): the five Platonic solids, ten Archimedean solids and
 // their Catalan duals, with their face counts. The weights make most bodies land under 24 faces.
@@ -18,15 +19,15 @@ export const SHAPES = [
     { name: "deltoidal hexecontahedron", faces: 60, weight: 1 }, { name: "rhombicosidodecahedron", faces: 62, weight: 1 }, { name: "truncated icosidodecahedron", faces: 62, weight: 1 },
     { name: "disdyakis triacontahedron", faces: 120, weight: 1 },
 ];
-function pickShape(rng) {
-    const total = SHAPES.reduce((n, s) => n + s.weight, 0);
+function pickShape(rng, maxFaces = Infinity) {
+    const shapes = SHAPES.filter((s) => s.faces <= maxFaces), total = shapes.reduce((n, s) => n + s.weight, 0);
     let r = rng.next() * total;
-    for (const s of SHAPES) {
+    for (const s of shapes) {
         r -= s.weight;
         if (r < 0)
             return s.name;
     }
-    return SHAPES[0].name;
+    return shapes[0].name;
 }
 // Spin in radians per second of sim time: a turn in two to eight minutes, either way.
 function pickSpin(rng) { return ((2 * Math.PI) / (120 + rng.next() * 360)) * (rng.next() < 0.5 ? 1 : -1); }
@@ -73,7 +74,46 @@ export function generateSector(seed, idPrefix = "") {
     planets.forEach((p, i) => { p.id = `${idPrefix}p${i + 1}`; p.name = `${name} ${i + 1}`; });
     const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
     const hub = { x: -outer, y: outer * 0.12 };
-    return { seed, name, star, planets, hub };
+    return { seed, name, star, planets, moons: generateMoons(seed, planets), hub };
+}
+// Moons (plan 18) come from their own generator per planet, seeded by the sector's seed and the
+// planet's id, so the planets' draws are untouched and a world made before moons gets the same ones.
+// The outermost planet, the one nearest the hub, has at least one.
+export function generateMoons(seed, planets) {
+    return planets.flatMap((p, i) => moonsOf(seed, p, i === planets.length - 1));
+}
+export function moonCount(radius, u) {
+    if (radius < 600)
+        return u < 0.7 ? 0 : 1;
+    if (radius < 1300)
+        return u < 0.4 ? 0 : u < 0.8 ? 1 : 2;
+    return u < 0.5 ? 1 : 2;
+}
+function moonsOf(seed, p, atLeastOne) {
+    const rng = makeRng(hashSeed(`${seed}:${p.id}:moons`));
+    const n = Math.max(atLeastOne ? 1 : 0, moonCount(p.radius, rng.next())), bands = K.MOON_ORBIT_BANDS[n];
+    const [inner, outer] = [bands[0]?.[0] ?? 0, bands[n - 1]?.[1] ?? 1], [day0, day1] = K.MOON_PERIOD_RANGE;
+    return bands.map(([lo, hi], i) => {
+        const radii = rng.range(lo, hi), orbit = p.radius * radii, radius = Math.max(K.MOON_MIN_RADIUS, p.radius * rng.range(...K.MOON_RADIUS_RANGE));
+        const period = (day0 + ((radii - inner) / (outer - inner)) * (day1 - day0)) * rng.range(0.9, 1.1);
+        // A terran planet's first moon is a terran moon (plan 36: Tungsten ore within reach of a terran home).
+        const ground = (i === 0 && surfaceType(p) === "terran") || rng.next() < 0.5 ? "moon terran" : "moon exotic";
+        return {
+            id: `${p.id}m${i + 1}`, name: `${p.name}${String.fromCharCode(97 + i)}`, radius, mass: (4 / 3) * Math.PI * radius ** 3 * K.PLANETARY_DENSITY,
+            orbit, period, speed: (2 * Math.PI * orbit) / period, phase: rng.next(), richness: rng.int(1, 15),
+            type: ground === "moon terran" ? "terran moon" : "exotic moon", atmo: "none", fauna: "none", flora: "none", ring: false,
+            shape: pickShape(rng, 20), spin: Math.abs(pickSpin(rng)) * Math.sign(p.spin || 1), explored: false,
+            parent: p.id, host: { orbit: p.orbit, speed: p.speed, phase: p.phase }, ground,
+        };
+    });
+}
+// Copies each moon's planet's orbit into it, after anything that re-times the planets.
+export function hostMoons(sector) {
+    for (const m of sector.moons) {
+        const p = sector.planets.find((q) => q.id === m.parent);
+        if (p)
+            m.host = { orbit: p.orbit, speed: p.speed, phase: p.phase };
+    }
 }
 export function orbitPeriod(orbit, innermost) { return K.INNER_ORBIT_PERIOD * (orbit / innermost) ** 1.5; }
 // Sets each planet's period and speed from its orbit (the list sorted innermost first).
@@ -85,9 +125,17 @@ export function timeOrbits(planets) {
 }
 // A circular orbit at Landroid's speed (decision 15): the angle is the phase plus the arc run
 // at the orbital speed over the radius, so the position is a function of time.
+// A moon's is its circle round its planet added to its planet's round the star.
 export function planetAt(p, t) {
-    const R = p.orbit, a = p.phase * 2 * Math.PI + (p.speed / R) * t;
-    return { pos: { x: R * Math.cos(a), y: R * Math.sin(a) }, vel: { x: -p.speed * Math.sin(a), y: p.speed * Math.cos(a) } };
+    const own = circleAt(p, t);
+    if (!p.host)
+        return own;
+    const h = circleAt(p.host, t);
+    return { pos: { x: h.pos.x + own.pos.x, y: h.pos.y + own.pos.y }, vel: { x: h.vel.x + own.vel.x, y: h.vel.y + own.vel.y } };
+}
+function circleAt(c, t) {
+    const R = c.orbit, a = c.phase * 2 * Math.PI + (c.speed / R) * t;
+    return { pos: { x: R * Math.cos(a), y: R * Math.sin(a) }, vel: { x: -c.speed * Math.sin(a), y: c.speed * Math.cos(a) } };
 }
 // A body's turn about its own axis at time t, in radians: every body, star, planet or moon,
 // turns once a minute of sim time, the sign from the seed; the per-body magnitude is not used.
