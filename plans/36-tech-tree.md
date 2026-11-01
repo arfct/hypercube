@@ -113,6 +113,8 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 
 ## Depends on
 
+- Plan 50 for Core tiers: a block's rung sets the Core tier its grid needs.
+
 - Plans 35, 46, 47 and 48 for the shape and catalogs; plan 37 for the symbols.
 - Plan 16 for ores by planet type; plan 12 for thruster tiers; plan 13 for fuel.
 - Plan 10 and 41 for the sector graph; plan 49 for NPC bases and exotics; plans 33 and 34 for trade and blueprints.

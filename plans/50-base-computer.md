@@ -1,50 +1,73 @@
-# The base computer
+# Cores
 
-Every grid has one core: a ship's Cockpit, a base's Computer. The core is the grid's AI. It runs the grid's automation, holds the grid's settings (trade prices, drone behaviour, later scripts), decides who may use and edit the grid, and is the one place an agent connecting over MCP talks to. This plan adds the Computer block, makes the core unique on every grid, and replaces the hub's flag with it.
+Every grid has one Core: a base's Computer, a ship's Cockpit. The Core is the grid's AI. It runs the grid's automation, holds the grid's settings (trade prices, drone behaviour, later scripts), decides who may use and edit the grid, and is the one place an agent connecting over MCP talks to. Cores come in tiers: the Mk.1 Core is cheap and powers itself, and each higher tier draws Power (and may take other resources) and allows the next band of technology on its grid. This plan adds the Computer block, makes the Core unique on every grid, sets the tiers, and replaces the hub's flag.
+
+"Core" is the generic name; Computer and Cockpit are the base and ship Cores.
 
 ## Settled
 
-- **One core per grid.** A base has exactly one Computer and a ship exactly one Cockpit. Placing a second core on a grid moves the first: the old one is removed when the new one is welded, and its cost goes to the new one, so a move costs nothing. A frame for the new one does not touch the old.
-- **The core stays.** The last welded core on a grid cannot be ground (`THE COMPUTER STAYS`, `THE COCKPIT STAYS`).
-- **Every base has one.** Founding a base lays a welded Computer at the founding cell, paid as the founding is now (plan 16). The hub starts with one at its centre. Old worlds get one on load at each base's first welded cell, or its first cell, welded.
-- **No core, no automation.** A base whose Computer is gone (only possible in an old world before load, or after damage under plan 40) runs no machines and takes no dock: `NO COMPUTER`. Machines are the core's automation, so the rule reads from the core.
-- **The flag goes.** The hub is marked by its Computer and its label; the chartreuse flag over it is removed.
-- **The block.** Computer: base grid, cube, 4 Aluminum ingot, 2 Glass, 1 Copper ingot is the proposed cost, but the starting one is free; no Power draw in v1; drawn as a console (a desk with a raised screen) in the block-model style.
+- **One Core per grid.** A base has exactly one Computer and a ship exactly one Cockpit. Placing a second Core on a grid moves the first: the old one is removed when the new one is welded. A move at the same tier costs nothing (the old Core's cost goes to the new one). A frame for the new one does not touch the old.
+- **The Core stays.** The last welded Core on a grid cannot be ground (`THE COMPUTER STAYS`, `THE COCKPIT STAYS`).
+- **Every base has one.** Founding a base lays a welded Mk.1 Computer at the founding cell, paid as the founding is now (plan 16). The hub starts with one. Old worlds get one on load.
+- **No Core, no automation.** A base whose Computer is gone (an old world before load, or after damage under plan 40) runs no machines and takes no dock: `NO COMPUTER`.
+- **The flag goes.** The hub is marked by its Computer and its label.
+- **The ship's Cockpit is its Core in every respect**, with the same panel and the same settings for the ship (drone behaviour while the owner is away, who may use the ship).
+- **A coreless base can be claimed.** Once access exists (plan 23), the first to weld a Core on a base that has none owns it.
+- **Mk.1 powers itself.** The Mk.1 Computer and Cockpit draw nothing and never go dark, so a dark base can always be reached and repaired. The Mk.1 Computer is cheap: 2 Aluminum ingot, 1 Glass. The Mk.1 Cockpit keeps its cost in plan 47, because it also carries the Kit, the cargo and a battery.
 
-## What the core will hold
+## Tiers
 
-Each is a later plan's; this plan only names the core as its home, so no other block or menu takes the role.
+A block's rung (plan 36) sets the Core tier its grid needs before the block can be welded. A frame can be placed at any tier; the weld is refused with `NEEDS A CORE MK.2`. Higher tiers draw Power and go dark like any consumer under plan 48's dispatch; a dark Core works at Mk.1, so the blocks above Mk.1 on its grid go dark with it and nothing else does. Every number below is a proposal until a playthrough.
 
-| Setting | Plan | Shown where |
+| Tier | Base Core | Ship Core | Cost (base, proposed) | Draws | Allows on its grid |
+|---|---|---|---|---|---|
+| Mk.1 | Computer | Cockpit | 2 Aluminum ingot, 1 Glass | nothing | R0 and R1 blocks: armor, Pads, Storage, Solar, Furnace, Battery, Generator, Extractor, Chemistry Lab |
+| Mk.2 | Computer Mk.2 | Cockpit Mk.2 | 4 Aluminum ingot, 2 Copper ingot, 2 Glass | 2 U/s | R2 blocks: Heavy armor, Drill, Refinery, Ion thruster |
+| Mk.3 | Computer Mk.3 | Cockpit Mk.3 | 4 Steel, 2 Titanium ingot, 2 Carbide | 5 U/s | R3 blocks: Reactor, Large battery, Thruster Mk2 |
+| Mk.4 | Computer Mk.4 | Cockpit Mk.4 | 4 Steel, 2 Alloy, 1 Isotope | 10 U/s, and 1 Lithium ingot a day | R4 and R5 blocks: Foundry, Warp drive, Dock, Beacon (plans 36, 49) |
+
+Upgrading is rebuilding: weld a higher-tier Core and it replaces the old one, paying the new cost and returning the old one's cost to the pool. Downgrading works the same way, and blocks above the new tier go dark, not away. The ship Cores' costs follow the base column plus the Cockpit's own cost, and are set when they are built.
+
+Tiers also bound what the Core's settings can do, so the climb is felt in automation as well as blocks: Mk.1 pauses machines; Mk.2 runs standing haul orders and one drone (plan 17); Mk.3 sets trade prices and runs several drones (plans 33, 49); Mk.4 runs scripts. The MCP surface reads any tier and acts only within the Core's tier.
+
+## What the Core will hold
+
+Each is a later plan's; this plan names the Core as its home, so no other block or menu takes the role.
+
+| Setting | Plan | From tier |
 |---|---|---|
-| Machine pause and priorities | 46 | the Computer's panel |
-| Trade prices and what the base sells | 33, 49 | the Computer's panel |
-| Drone and standing-order behaviour | 17 | the Computer's panel |
-| Access: owner, crew, who may dock, edit, take from the pool | 23 | the Computer's panel |
-| Scripts | later | the Computer's panel |
-| The MCP surface: an agent acts on the grids whose cores grant it | later | none (server) |
+| Machine pause and priorities | 46 | Mk.1 |
+| Access: owner, crew, who may dock, edit, take from the pool | 23 | Mk.1 |
+| Drone and standing-order behaviour | 17 | Mk.2 |
+| Trade prices and what the base sells | 33, 49 | Mk.3 |
+| Scripts | later | Mk.4 |
+| The MCP surface: an agent acts on the grids whose Cores grant it | later | any, within the tier |
 
-The Computer's panel is one sheet opened by tapping the Computer while editing, or from the overflow at a base; in v1 it shows the base's name, owner and the machines with their pause switches.
+The Core's panel is one sheet, opened by tapping the Core while editing or from the overflow at a base. In v1 it shows the base's name, its owner and its machines with their pause switches.
+
+## Built in v1
+
+Mk.1 only: the Computer block, uniqueness and moving, the last-Core rule, a Computer on every base, `NO COMPUTER`, no flag, and the panel. Tiers Mk.2 to Mk.4 and the tier gate on welding are planned, not built.
 
 ## Open
 
-1. Whether a ship's Cockpit holds the same settings for the ship (drone behaviour when the owner is away, access to the ship).
-2. Whether a base that loses its Computer to damage becomes claimable by whoever welds a new one.
-3. Whether the Computer draws Power and goes dark with the rest.
+1. Whether a higher tier takes resources beyond Power (Mk.4's Lithium is the one proposed).
+2. Whether the tier gate counts the block's rung or a per-block tier column in plan 47.
+3. Whether the hub's Computer can be upgraded, and by whom, before access exists.
 
 ## Proposed
 
-1. Yes: the Cockpit is the ship's core in every respect, with the same panel.
-2. Yes, once access exists: the first to weld a core on a coreless base owns it.
-3. Not in v1, so a dark base can still be reached and repaired.
+1. Only Mk.4, so the upkeep arrives with the reactor economy that can pay it.
+2. The rung, so plan 47 needs no new column.
+3. Anyone may, as anyone may weld on the hub now.
 
 ## Depends on
 
-- Plan 47 for blocks and costs; plan 23 for bases and access; plans 17, 33, 46 and 49 for the settings the core holds; plan 40 for damage.
+- Plan 47 for blocks and costs; plan 48 for Power; plan 36 for rungs; plan 23 for bases and access; plans 17, 33, 46 and 49 for the settings the Core holds; plan 40 for damage.
 
 ## Exit test
 
 - A new world's hub has one Computer and no flag; a founded base has one.
-- Placing and welding a second Computer on a base removes the first, at no cost; grinding the last one is refused with `THE COMPUTER STAYS`.
-- The same for a ship's Cockpit.
+- Placing and welding a second Computer on a base removes the first at no cost; grinding the last one is refused with `THE COMPUTER STAYS`. The same for a ship's Cockpit.
 - An old world loads with a Computer on every base.
+- With tiers built: a Refinery frame on a Mk.1 base is refused its weld with `NEEDS A CORE MK.2`; after a Computer Mk.2 is welded and powered it welds; cutting the base's Power darkens the Refinery and not the Computer's Mk.1 functions.
