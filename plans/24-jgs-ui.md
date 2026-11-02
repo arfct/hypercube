@@ -1,12 +1,21 @@
 # A cell-grid UI in the jgs font
 
-The HUD panels in the mock (SYSTEM, AUTOPILOT ENGAGED, FLIGHT TELEMETRY) drawn as text art in Adel Faure's jgs font: a design system whose unit is the character cell, meant for every platform the game ships on, with the web renderer planned first. The game's HUD today is IBM Plex Mono in HTML (AGENTS.md); this plan does not change that until the group adopts it. The demo is [`demos/jgs-ui.html`](../demos/jgs-ui.html).
+The HUD panels in the mock (SYSTEM, AUTOPILOT ENGAGED, FLIGHT TELEMETRY) drawn as text art in Adel Faure's jgs font: a design system whose unit is the character cell, meant for every platform the game ships on, with the web renderer planned first. The system now lives in its own repo, [arfct/system-ascii](https://github.com/arfct/system-ascii), and the game's text regions are drawn through it (below, Settled: what moved into the game); menus, sheets and toolbars stay HTML. The demo is [`demos/jgs-ui.html`](../demos/jgs-ui.html).
 
 Revised in the same PR: jgs7's `─` does not meet its corners, so each face carries a substitution table; buttons and touch input were added; background protection (panel fills, halos) and the title's place on the frame were added; the DOM text renderer was dropped from the demo because protection needs drawing below cell resolution.
 
 ## Summary
 
 The UI is a grid of cells, each holding one glyph, a foreground and a background colour. Components (panel, badge, meter, rule, readout, button) are functions that write cells into a grid, and a renderer turns the grid into pixels. On the web the renderer is a Canvas 2D blitter over a 1-bit glyph atlas built from the jgs TTFs, drawn at an integer number of device pixels per font pixel. Panels are protected from the world behind them by a fill snapped to the frame's stroke, and text that sits on the world (titles, map labels) by a one-pixel halo. Touch and keyboard input go through transparent native buttons laid over each control's hit rect. The atlas, the grid and the components are platform-neutral, so iOS and Android get the same pixels from the same atlas, through the Capacitor shell of [02-rendering-layer.md](02-rendering-layer.md) or a native blitter later.
+
+## Settled: what moved into the game
+
+- **Delivery.** `game/package.json` depends on `@arfct/system-ascii` from git, pinned to a commit (`github:arfct/system-ascii#<sha>`); the repo is public, so `npm ci` in CI and `npm run deploy` install it without a token (npm fetches GitHub's tarball over https). esbuild bundles it into `client/dist/main.js`; `scripts/build-client.mjs` copies the package's jgs woff2 files, `fonts.css` and the OFL to `client/dist/system-ascii/`, which `index.html` links. A system change reaches the game by moving the pin.
+- **Regions drawn through it** (`client/ascii.js`): the two top-corner consoles (catalog and ship), the away log, the toast and the tips. jgs7 at scale 1 (a 7 × 14 CSS px cell, whole device pixels per font pixel), the system's `landroid` theme: lavender text, a material's item symbol in the text colour, old log lines dim, the toast chartreuse, the tip a lavender panel. Text on the world carries the system's one-pixel eigengrau halo. The item symbols of plan 37 are not in jgs and are drawn through the renderer's `fallback` (Noto Sans Symbols), the only cells that are not pixel-exact.
+- **Rules kept.** Five lines per corner; each line clipped with `…` to its corner's half of the width, now counted in cells; the log wraps to 60 percent of the width (40 on phones), the tip to 320 px.
+- **Flicker.** The system's `flicker` motion is the old `.console.loaded` keyframes. The corners and the log flicker on the first sync, as before; a new log line and a new toast flicker in on their own; reduced motion draws at rest. The CSS keyframes are gone.
+- **Accessibility.** Each region keeps its text in a visually hidden span (`.sr`) beside an `aria-hidden` canvas, so screen readers and scripts read the same text the HTML had.
+- **Not moved:** the Go, View, More and Computer menus, the Settings dialog, the gate, the picker and drawer and the map labels stay HTML in Plex Mono; every toolbar button and menu row keeps its Material Symbols icon. The menus are interactive rows with icons and keyboard and controller focus, and the system's button layer would duplicate what the native rows already do.
 
 ## Settled (measured from the font files)
 

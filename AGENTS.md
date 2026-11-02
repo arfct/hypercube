@@ -23,7 +23,7 @@ The earlier Claude artifact ((private link)) is frozen at version 12. Don't publ
 ## Visual system
 
 - Single dark theme by choice, in Landroid's palette: eigengrau `#16161D`, two fill shades `#1C1C26` and `#232330`, line colors lavender `#B7B7FF`, cyan `#6FE3E0`, peach `#FFC79A`, pink `#FFB7D5`, and chartreuse `#C6FF00` for flags and stars. All colors are tokens in `:root`.
-- Type is IBM Plex Mono for headings, labels and telemetry, IBM Plex Sans for body.
+- Type is IBM Plex Mono for headings, labels and menus, IBM Plex Sans for body; the telemetry, away log, toast and tips are jgs7 cells drawn through arfct/system-ascii (plan 24).
 - The away log and other console blocks follow Landroid's catalog format: uppercase `KEY:` lines, lavender on eigengrau, flicker on load, disabled under reduced motion.
 
 ## The renderer draws every block figure
