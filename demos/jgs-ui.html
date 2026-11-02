@@ -7,6 +7,7 @@
   @font-face { font-family: jgs5; src: url(fonts/jgs/jgs5.woff2) format("woff2"); }
   @font-face { font-family: jgs7; src: url(fonts/jgs/jgs7.woff2) format("woff2"); }
   @font-face { font-family: jgs9; src: url(fonts/jgs/jgs9.woff2) format("woff2"); }
+  @font-face { font-family: jgs-vector; src: url(fonts/jgs/jgs-vector.woff2) format("woff2"); }
   :root { color-scheme: dark; }
   html, body { height: 100%; }
   body { margin: 0; background: #17181f; color: #9aa; font: 12px ui-monospace, monospace; display: flex; flex-direction: column; }
@@ -26,8 +27,8 @@
   #stage.show-hits #targets button { outline: 1px dashed #ff4fd8; outline-offset: -1px; }
 </style>
 <header>
-  <label>Font <select id="font"><option>jgs5</option><option selected>jgs7</option><option>jgs9</option></select></label>
-  <label>Scale <select id="scale"><option>1</option><option selected>2</option><option>3</option></select></label>
+  <label>Font <select id="font"><option>jgs5</option><option selected>jgs7</option><option>jgs9</option><option value="jgs-vector">jgs (vector)</option></select></label>
+  <label>Scale <select id="scale"><option>1</option><option>1.5</option><option selected>2</option><option>2.5</option><option>3</option></select></label>
   <label>─ fix <select id="fix"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label>Panel fill <select id="fill"><option value="1" selected>Opaque</option><option value="0.82">Translucent</option><option value="0">None</option></select></label>
   <label>Title <select id="title"><option value="halo" selected>Halo</option><option value="chip">Chip</option><option value="plain">Plain</option></select></label>
@@ -46,6 +47,10 @@ const FONTS = {
   jgs5: { size: 10, cw: 5, ch: 10, base: 9, segment: "█▉", fixes: {} },
   jgs7: { size: 14, cw: 7, ch: 14, base: 11, segment: "█▌", fixes: { "─": "-" } },
   jgs9: { size: 18, cw: 9, ch: 18, base: 14, segment: "█▌", fixes: {}, synth: { x: 4, y: 8 } },
+  // jgs_Font.ttf, outlines on a 40-unit pixel grid (upm 560 = 14 pixels): a 7 × 15 cell, the
+  // frame stroke at pixel (3, 7), and every pixel's edge pushed out half a pixel so neighbours
+  // overlap and join. Drawn antialiased at any scale; ─ meets the corners, so no fixes.
+  "jgs-vector": { size: 14, cw: 7, ch: 15, base: 12, segment: "█▌", fixes: {}, vector: true, stroke: { x: 3, y: 7 } },
 };
 const ARMS = { "─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ru", "┘": "lu", "├": "udr", "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "lrud" };
 
@@ -239,41 +244,63 @@ function strokeOf(font) {
 
 function renderHud(canvas, g, font, scale, opts) {
   const m = FONTS[font], dpr = devicePixelRatio || 1;
-  const k = Math.max(1, Math.round(scale * dpr));
-  canvas.width = g.cols * m.cw * k; canvas.height = g.rows * m.ch * k;
+  // k: device pixels per font pixel. Whole for the bitmap faces; any value for the vector face.
+  const k = m.vector ? scale * dpr : Math.max(1, Math.round(scale * dpr));
+  const R = Math.round;
+  canvas.width = R(g.cols * m.cw * k); canvas.height = R(g.rows * m.ch * k);
   canvas.style.width = `${canvas.width / dpr}px`; canvas.style.height = `${canvas.height / dpr}px`;
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Fills snap to whole device pixels so neighbouring cells never leave a seam.
+  const rect = (x0, y0, x1, y1) => ctx.fillRect(R(x0 * k), R(y0 * k), R(x1 * k) - R(x0 * k), R(y1 * k) - R(y0 * k));
 
-  const s = strokeOf(font);
+  const s = m.vector ? m.stroke : strokeOf(font);
   if (opts.fill > 0) {
     ctx.globalAlpha = opts.fill;
     ctx.fillStyle = T.panel;
     for (const p of g.surfaces) {
       const x0 = p.x * m.cw + s.x, y0 = p.y * m.ch + s.y;
       const x1 = (p.x + p.w - 1) * m.cw + s.x + 1, y1 = (p.y + p.h - 1) * m.ch + s.y + 1;
-      ctx.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+      rect(x0, y0, x1, y1);
     }
     ctx.globalAlpha = 1;
   }
-  const at = (i) => [(i % g.cols) * m.cw * k, Math.floor(i / g.cols) * m.ch * k];
+  const cellAt = (i) => [(i % g.cols) * m.cw, Math.floor(i / g.cols) * m.ch];
+  const at = (i) => cellAt(i).map((v) => v * k);
   const glyphOf = (ch) => (opts.fix ? m.fixes[ch] : undefined) ?? ch;
   g.cells.forEach((c, i) => {
     if (!c.bg) return;
-    const [x, y] = at(i);
-    ctx.fillStyle = c.bg; ctx.fillRect(x, y, m.cw * k, m.ch * k);
+    const [x, y] = cellAt(i);
+    ctx.fillStyle = c.bg; rect(x, y, x + m.cw, y + m.ch);
   });
-  g.cells.forEach((c, i) => {
-    if (!c.halo || c.ch === " ") return;
-    const [x, y] = at(i);
-    ctx.drawImage(tinted(font, glyphOf(c.ch), T.halo, true), x - k, y - k, (m.cw + 2) * k, (m.ch + 2) * k);
-  });
-  g.cells.forEach((c, i) => {
-    if (c.ch === " ") return;
-    const [x, y] = at(i);
-    ctx.drawImage(tinted(font, glyphOf(c.ch), c.fg), x, y, m.cw * k, m.ch * k);
-  });
+  if (m.vector) {
+    // The vector face is drawn as text, not from an atlas; a halo is the outline stroked one
+    // font pixel wide on each side under the fill.
+    ctx.font = `${m.size * k}px ${font}`;
+    ctx.lineJoin = "round"; ctx.lineWidth = 2 * k; ctx.strokeStyle = T.halo;
+    g.cells.forEach((c, i) => {
+      if (!c.halo || c.ch === " ") return;
+      const [x, y] = at(i);
+      ctx.strokeText(glyphOf(c.ch), x, y + m.base * k);
+    });
+    g.cells.forEach((c, i) => {
+      if (c.ch === " ") return;
+      const [x, y] = at(i);
+      ctx.fillStyle = c.fg; ctx.fillText(glyphOf(c.ch), x, y + m.base * k);
+    });
+  } else {
+    g.cells.forEach((c, i) => {
+      if (!c.halo || c.ch === " ") return;
+      const [x, y] = at(i);
+      ctx.drawImage(tinted(font, glyphOf(c.ch), T.halo, true), x - k, y - k, (m.cw + 2) * k, (m.ch + 2) * k);
+    });
+    g.cells.forEach((c, i) => {
+      if (c.ch === " ") return;
+      const [x, y] = at(i);
+      ctx.drawImage(tinted(font, glyphOf(c.ch), c.fg), x, y, m.cw * k, m.ch * k);
+    });
+  }
   // Keyboard focus: a one-font-pixel outline around the chip, outside its cells.
   const f = g.targets.find((t) => t.id === ui.focused);
   if (f) {
