@@ -12,7 +12,7 @@
 // The path (plan 51) is derived from the ship's situation only: the galaxy, the system, the planet
 // whose space the ship is in, its surface when on it, the base the ship is at, the ship. Nothing off
 // the path can be viewed (NOT HERE).
-import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius } from "./sim/index.js";
+import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer } from "./sim/index.js";
 
 export const WIDE = 0, MID = 1, CLOSE = 2;
 export const STOP_NAMES = ["wide", "mid", "close"];
@@ -225,20 +225,71 @@ export function step(ctx, ev) {
 
 // ---- repair ----
 
-// A landing: onto a pad, or down to a surface (plan 51); the camera's two phases follow it in main.js.
+// A landing: onto a pad, docking at the hub, or down to a surface (plan 51); the camera's two phases
+// follow it in main.js.
 export function landed(prev, sit) {
-  return !!prev && ((sit.place === "pad" && (prev.place !== "pad" || prev.at !== sit.at)) || (sit.place === "surface" && prev.place !== "surface" && prev.place !== "pad"));
+  if (!prev) return false;
+  if (sit.place === "pad") return prev.place !== "pad" || prev.at !== sit.at;
+  if (sit.place === "docked") return prev.place !== "docked" && prev.place !== "pad";
+  return sit.place === "surface" && prev.place !== "surface" && prev.place !== "pad";
 }
+// The tier a landing ends at: the base for a pad or the hub, the surface for a descent.
+export function landingFocus(sit) { return sit.place === "pad" || sit.place === "docked" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }; }
+
+// ---- the approach: a dock or landing from the moment it is committed (plan 51) ----
+
+// Where a committed dock or landing ends, as { kind: "base" | "body", id }, or null: from a message
+// the client sends (dock, land, a haul or return order), or with no message from the ship's own
+// order (one given elsewhere). Dock takes the base settleOnPad would: the one with the pad last
+// used, else the first with a Computer and a free pad; at the hub it is the hub.
+export function destinationOf(state, me, msg = null) {
+  if (!me || me.warp) return null;
+  const m = msg ?? (me.order ? { type: "order", kind: me.order.kind } : null);
+  if (!m) return null;
+  if (m.type === "order") return (m.kind === "haul" || m.kind === "return") && me.sectorIndex === state.galaxy.home && me.landed !== "hub" ? { kind: "base", id: "hub" } : null;
+  if (m.type === "dock") {
+    if (me.pad || me.surface) return null;
+    const bases = dockBases(state, me).filter((s) => hasComputer(s) && choosePad(state, me, s));
+    const s = bases.find((b) => b.lastPad[me.name]) ?? bases[0];
+    return s ? { kind: "base", id: s.id } : null;
+  }
+  if (m.type === "land" && m.on) {
+    if (me.surface) return null;
+    if (!m.target) return me.holding ? { kind: "body", id: me.holding } : null;
+    const s = structureOf({ state }, m.target);
+    if (s) return s.plane === "surface" ? { kind: "body", id: s.planet } : { kind: "base", id: s.id };
+    return planetOf({ state }, m.target) ? { kind: "body", id: m.target } : null;
+  }
+  return null;
+}
+// The view record while the ship approaches dest: the deepest tier on the path that holds both the
+// ship and the destination (the base itself when in reach, else the planet whose space it is in,
+// else the system), at its mid stop, out of the cockpit and the editor. Legal by construction: every
+// tier it names is on the path, and the repair runs over it anyway.
+export function approachView(ctx, dest) {
+  const path = pathOf(ctx), has = (kind, id) => path.find((t) => t.kind === kind && t.id === id);
+  let t = null;
+  if (dest.kind === "base") {
+    const s = structureOf(ctx, dest.id);
+    t = has("structure", dest.id) ?? (s && s.planet ? has("planet", spaceOfBody(ctx, planetOf(ctx, s.planet))?.id ?? null) : null);
+  } else t = has("planet", spaceOfBody(ctx, planetOf(ctx, dest.id))?.id ?? null);
+  t = t ?? path.find((x) => x.kind === "system");
+  const v = { ...ctx.view, kind: t.kind, id: t.id ?? null, cockpit: false, editing: false, stop: Math.max(MID, t.lo) };
+  return repair({ ...ctx, view: v });
+}
+
 // How a change of the ship's situation moves the view (plan 43's table, plan 51's landing row), then
-// the repair of any illegal view to the nearest legal one. prev is the situation before the change, or null.
-export function reconcile(ctx, prev) {
+// the repair of any illegal view to the nearest legal one. prev is the situation before the change,
+// or null. follow: the client is framing an approach to this landing, so the landing row applies
+// from any tier (the system and the galaxy too), not only from the planet tier inward.
+export function reconcile(ctx, prev, { follow = false } = {}) {
   const sit = situationOf(ctx.state, ctx.me);
   let v = ctx.view;
   if (prev && (prev.place !== sit.place || prev.at !== sit.at)) {
-    const near = !v.cockpit && !v.editing && RANK[v.kind] >= RANK.planet;
+    const near = !v.cockpit && !v.editing && (follow || RANK[v.kind] >= RANK.planet);
     if (sit.place === "warp" && prev.place !== "warp") v = { ...v, kind: "galaxy", id: null, cockpit: false, editing: false, stop: MID };
     else if (prev.place === "warp" && sit.place !== "warp" && v.kind === "galaxy") v = { ...v, kind: "system", id: null, stop: MID };
-    else if (landed(prev, sit) && near) v = withFocus(v, sit.place === "pad" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }, MID);
+    else if (landed(prev, sit) && near) v = withFocus(v, landingFocus(sit), MID);
   }
   return repair({ ...ctx, view: v });
 }

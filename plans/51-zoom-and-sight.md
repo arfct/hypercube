@@ -39,12 +39,13 @@ The base tier is one tier for every base: an orbit base, a surface base, the hub
 
 ### Landing as a camera move
 
-Landing on a pad (Dock, or an order that ends on a pad) and descending to a surface (Descend, or an order that lands) is one camera move in two phases, when the view is at the planet tier, the base tier or the ship tier (from the system or the galaxy the view stays):
+Landing on a pad (Dock, Land on an orbital base, or an order that ends docked: Haul and Return end at the hub) and descending to a surface (Descend, Land on the planet or a moon) is one camera move that starts when the act is committed, not at touchdown, from whatever tier the view is on, the system and the galaxy included:
 
-1. Frame the ship and its target together: the camera eases to the box round the ship as drawn and the pad (or the landing point), and follows it while the ship moves to hover over the pad (700 ms, plan 12's pad animation).
-2. Ease in as it sets down: over the descent (600 ms) the camera moves to the target's mid stop, the base for a pad, the surface for a descent.
+0. Approach: as soon as the client sends the act, or the ship's state shows a haul or return order given elsewhere, the view record steps to the deepest tier on the path that holds the ship and its destination (the base when it is in reach, else the planet whose space the destination is in, else the system; `approachView` in `view-state.js`, legal by construction and repaired anyway), and the camera eases over the morph's time (`MORPH_MS`) to the box round the ship as drawn and the destination (the base as drawn, or the body's drawn disc) and follows it while the ship closes, keeping both in frame.
+1. Frame the ship and its target together at touchdown: the camera eases to the box round the ship as drawn and the pad (or the landing point), and follows it while the ship moves to hover over the pad (700 ms, plan 12's pad animation).
+2. Ease in as it sets down: over the descent (600 ms) the camera moves to the target's mid stop, the base for a pad or the hub, the surface for a descent.
 
-The view record moves to the target in `reconcile` (a landing row in plan 43's table); the two phases are the camera's. Launching from a surface returns the view to the planet's close stop; undocking leaves the view where it is when the base is still in reach.
+Dock and Land are instant in the sim, so their approach lasts until the next state shows the touchdown; a haul or return approaches for the whole flight. The approach ends, with the camera eased back to the view record's own pose, when the order is cancelled or replaced, when an instant act is refused (the server's error, or no touchdown within 2.5 s), when the player takes the stick, and on any view event of the player's (a zoom, a level, the cockpit, Edit, Escape). The view record moves to the target in `reconcile` (a landing row in plan 43's table, which also counts docking at the hub off the pads): from the planet, base or ship tier always, and from any tier while an approach is framing it. Reduced motion cuts: the record steps at commit and the view cuts to the target's stop at touchdown, with no camera move between. Launching from a surface returns the view to the planet's close stop; undocking leaves the view where it is when the base is still in reach.
 
 Every tween also gets plan 39's pointing rule: the centre advances by the share of the half-height change done, not by time, so the point zoomed to never leaves the screen mid-tween. This is what keeps the ship in frame in phase 2 and in every other zoom.
 
@@ -53,7 +54,7 @@ Every tween also gets plan 39's pointing rule: the centre advances by the share 
 - The view record becomes `{ kind, id, cockpit, editing, stop }`: `stop` (0 wide, 1 mid, 2 close) replaces the surface zoom, and `from` goes, since the way out is the path.
 - `pathOf(ctx)` gives the tiers on the path with their first stop; `nextIn` and `nextOut` walk it.
 - Legality adds: the focus is on the path (else `NOT HERE`); the stop is within its tier's stops; the editor only at its stops. The repair moves an off-path focus to the deepest tier on the path above it, at that tier's close stop.
-- The walk's invariants, extended: (1) the view is legal, which now includes being on the path; (2) the large button does what it says; (3) the editor only at its stops; (4) the zoom is reversible: a zoom in that moved is undone by one zoom out, and zooming in from the galaxy reaches the ship's close stop; (5) the zoom pair is greyed exactly when the step changes nothing; (6) a focus off the path is refused with `NOT HERE` and changes nothing; (7) after a landing from the planet, base or ship tier the view is at the landing's target.
+- The walk's invariants, extended: (1) the view is legal, which now includes being on the path; (2) the large button does what it says; (3) the editor only at its stops; (4) the zoom is reversible: a zoom in that moved is undone by one zoom out, and zooming in from the galaxy reaches the ship's close stop; (5) the zoom pair is greyed exactly when the step changes nothing; (6) a focus off the path is refused with `NOT HERE` and changes nothing; (7) after a landing from the planet, base or ship tier, or from any tier during an approach, the view is at the landing's target; (8) the approach's view for every destination the ship could dock or land at is legal.
 
 ## Open
 
@@ -72,6 +73,7 @@ Every tween also gets plan 39's pointing rule: the centre advances by the share 
 1. This plan (its own PR).
 2. Built (the PR "Zoom tiers and stops, sight from the ship's path"): the tiers, the stops, the path and sight in `view-state.js`, the walk's new invariants, `main.js`'s framings, wheel, pinch, buttons and zoom menu, the README's zoom paragraph and plan 43's Settled.
 3. Built (the PR "Landing keeps the ship in frame"): the landing move in `main.js` (`startLanding`, `landingPose`, `stepLanding`; phase 1 for the pad's 700 ms move or 600 ms on a surface, phase 2 over the pad's 600 ms drop or 700 ms on a surface) and the tween's pointing rule in `camera.js`.
+4. Built (the PR "Docking and landing zoom to show the destination"): the approach (`destinationOf`, `approachView`, `reconcile`'s follow in `view-state.js`; `startApproach`, `approachPose`, `stepApproach`, `watchApproach` in `main.js`), the hub's off-pad dock as a landing, and the walk's invariant 8.
 
 ## Depends on
 
@@ -79,5 +81,5 @@ Every tween also gets plan 39's pointing rule: the centre advances by the share 
 
 ## Exit test
 
-- `node scripts/view-walk.mjs` on three seeds of 2,000 steps reports no invariant failure, with the seven invariants above.
-- Screenshots: the ship tier's wide stop in open space shows the ship with room round it; the base tier at the hub; a tap on a distant planet toasts `NOT HERE` with the view unchanged; a pad landing mid-way shows the ship and the pad in one frame.
+- `node scripts/view-walk.mjs` on three seeds of 2,000 steps reports no invariant failure, with the eight invariants above.
+- Screenshots: the ship tier's wide stop in open space shows the ship with room round it; the base tier at the hub; a tap on a distant planet toasts `NOT HERE` with the view unchanged; a pad landing mid-way shows the ship and the pad in one frame; a return to the hub ordered at the system tier shows the ship and the hub in one frame mid-flight.
