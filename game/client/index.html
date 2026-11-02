@@ -188,18 +188,19 @@
     <button id="btnEdit" data-act="edit" class="ib act" aria-label="Edit" title="Edit tool: lay and weld pieces (V)"><span class="ms">architecture</span><span class="t">Edit</span></button>
     <button id="btnView" class="ib act" aria-label="Zoom" title="Zoom: the level stack and zoom in and out" aria-haspopup="menu" aria-expanded="false"><span class="ms">zoom_in</span><span class="t">System</span></button>
   </div>
+  <!-- The actions start hidden: setActions() shows the ones the context allows, so nothing unfiltered flashes at load. -->
   <div id="strip">
     <button id="btnEnter" class="ib act prim" hidden><span class="ms">south</span><span class="t">Descend</span></button>
-    <button id="btnGoTo" data-act="go" class="ib act" aria-label="Go" title="Go: fly to the selection"><span class="ms">near_me</span><span class="t">Go</span></button>
-    <button id="btnDescend" data-act="descend" class="ib act" aria-label="Descend" title="Descend to the surface, or launch from it"><span class="ms">south</span><span class="t">Descend</span></button>
-    <button id="btnDock" data-act="dock" class="ib act" aria-label="Dock" title="Dock on a free pad here, or undock"><span class="ms">flight_land</span><span class="t">Dock</span></button>
-    <button id="btnEnterBase" data-act="enter" class="ib act" aria-label="Enter" title="Enter the base in reach"><span class="ms">login</span><span class="t">Enter</span></button>
-    <button id="btnFound" data-act="found" class="ib act" aria-label="Found base" title="Found a base here"><span class="ms">foundation</span><span class="t">Found base</span></button>
-    <button id="btnBuild" data-act="extractor" class="ib act" aria-label="Build extractor" title="Build an extractor on your base here"><span class="ms">precision_manufacturing</span><span class="t">Build extractor</span></button>
-    <button id="btnScoop" data-act="scoop" class="ib act" aria-label="Scoop" title="Scoop the ore here; on a surface while piloting, hold over a field (C)"><span class="ms">front_loader</span><span class="t">Scoop</span></button>
-    <button id="btnHaul" data-act="haul" class="ib act" aria-label="Haul" title="Haul the cargo to the hub"><span class="ms">local_shipping</span><span class="t">Haul</span></button>
-    <button id="btnMode" data-act="mode" class="ib act" aria-label="Fly" title="Drive or fly on a surface (M)"><span class="ms">flight</span><span class="t">Fly</span></button>
-    <button id="btnPilot" data-act="pilot" class="ib act" aria-label="Pilot" title="Pilot: take the stick"><span class="ms">rocket_launch</span><span class="t">Pilot</span></button>
+    <button id="btnGoTo" data-act="go" class="ib act" hidden aria-label="Go" title="Go: fly to the selection"><span class="ms">near_me</span><span class="t">Go</span></button>
+    <button id="btnDescend" data-act="descend" class="ib act" hidden aria-label="Descend" title="Descend to the surface, or launch from it"><span class="ms">south</span><span class="t">Descend</span></button>
+    <button id="btnDock" data-act="dock" class="ib act" hidden aria-label="Dock" title="Dock on a free pad here, or undock"><span class="ms">flight_land</span><span class="t">Dock</span></button>
+    <button id="btnEnterBase" data-act="enter" class="ib act" hidden aria-label="Enter" title="Enter the base in reach"><span class="ms">login</span><span class="t">Enter</span></button>
+    <button id="btnFound" data-act="found" class="ib act" hidden aria-label="Found base" title="Found a base here"><span class="ms">foundation</span><span class="t">Found base</span></button>
+    <button id="btnBuild" data-act="extractor" class="ib act" hidden aria-label="Build extractor" title="Build an extractor on your base here"><span class="ms">precision_manufacturing</span><span class="t">Build extractor</span></button>
+    <button id="btnScoop" data-act="scoop" class="ib act" hidden aria-label="Scoop" title="Scoop the ore here; on a surface while piloting, hold over a field (C)"><span class="ms">front_loader</span><span class="t">Scoop</span></button>
+    <button id="btnHaul" data-act="haul" class="ib act" hidden aria-label="Haul" title="Haul the cargo to the hub"><span class="ms">local_shipping</span><span class="t">Haul</span></button>
+    <button id="btnMode" data-act="mode" class="ib act" hidden aria-label="Fly" title="Drive or fly on a surface (M)"><span class="ms">flight</span><span class="t">Fly</span></button>
+    <button id="btnPilot" data-act="pilot" class="ib act" hidden aria-label="Pilot" title="Pilot: take the stick"><span class="ms">rocket_launch</span><span class="t">Pilot</span></button>
     <button id="btnRoof" class="ib act" aria-label="Roof off" title="Roof off (O)" hidden><span class="ms">roofing</span><span class="t">Roof off</span></button>
     <button id="btnDelete" class="ib act" aria-label="Delete" title="Delete tool (X): tap a piece to remove it, drag for a line; right-click deletes with any tool" hidden><span class="ms">delete</span><span class="t">Delete</span></button>
     <button id="btnUndo" class="ib act" aria-label="Undo" title="Undo (Z)" hidden disabled><span class="ms">undo</span><span class="t">Undo</span></button>
