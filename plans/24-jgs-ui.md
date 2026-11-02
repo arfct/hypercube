@@ -38,7 +38,7 @@ Measured with fontTools on `fonts/*.ttf` from the jgs repository (gitlab.com/vel
 
    | Component | Drawn as |
    |---|---|
-   | Panel | `┌─┐│└┘` in the accent, a surface behind it, title inset at column 2 as ` TITLE ` replacing the stroke under it |
+   | Panel | `┌─┐│└┘` in the accent, a surface behind it, title inset at column 2 as ` TITLE ` replacing the stroke under it; optionally `TITLE ` with no space before, so the line runs into the first letter |
    | Badge | ` LABEL ` in `ink` on the accent; display only |
    | Label and value | left text, right-aligned value to the panel's inner edge |
    | Rule | `─` across the inner width |
