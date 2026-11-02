@@ -12,7 +12,9 @@
 //      galaxy's wide stop reaches the ship's close stop when there is a ship out of a lane;
 //   5. the zoom pair agrees with the step: greyed exactly when zooming that way changes nothing;
 //   6. a focus off the path (a tap on a remote planet or base) is refused with NOT HERE and changes nothing;
-//   7. after a landing seen from the planet, base or ship tier, the view is at the landing's target.
+//   7. after a landing seen from the planet, base or ship tier, or from any tier while the client
+//      frames its approach (plan 51), the view is at the landing's target;
+//   8. the approach's view for any destination the ship could be docking or landing at is legal.
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { createWorld, spawnShip, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
@@ -103,10 +105,10 @@ function walk(seed) {
   const hits = {};
 
   for (let i = 0; i < STEPS; i++) {
-    const name = pick(bag), before = view, out = events[name](i), sitBefore = prev;
+    const name = pick(bag), before = view, out = events[name](i), sitBefore = prev, follow = rand() < 0.5;
     recent.push(out === undefined ? name : `${name}(${out})`); if (recent.length > 10) recent.shift();
     // Every state message and local action ends in reconcile, as afterState does in main.js.
-    view = VS.reconcile(ctx(), prev); prev = VS.situationOf(state, me());
+    view = VS.reconcile(ctx(), prev, { follow }); prev = VS.situationOf(state, me());
     if (!view.cockpit) pilotOn = false;
     const c = ctx(), m = c.me, level = VS.levelOf(c);
     hits[level] = (hits[level] || 0) + 1;
@@ -132,9 +134,14 @@ function walk(seed) {
     }
     // 7. A landing seen from close by ends at its target.
     const sitNow = VS.situationOf(state, m);
-    if (VS.landed(sitBefore, sitNow) && !before.cockpit && !before.editing && ["planet", "surface", "structure", "ship"].includes(before.kind) && !view.cockpit) {
-      const want = sitNow.place === "pad" ? { kind: "structure", id: sitNow.at } : { kind: "surface", id: sitNow.at };
+    if (VS.landed(sitBefore, sitNow) && !before.cockpit && !before.editing && (follow || ["planet", "surface", "structure", "ship"].includes(before.kind)) && !view.cockpit) {
+      const want = VS.landingFocus(sitNow);
       if (view.kind !== want.kind || view.id !== want.id) fail(i, `landing left the view at ${view.kind}:${view.id}, not ${want.kind}:${want.id}`);
+    }
+    // 8. The approach's view is legal for every destination it could be framing.
+    if (m && !m.warp) {
+      const dests = [VS.destinationOf(state, m, { type: "dock" }), VS.destinationOf(state, m, { type: "land", on: true }), VS.destinationOf(state, m, { type: "order", kind: "return" }), ...(state.sector.moons ?? []).map((b) => ({ kind: "body", id: b.id })), ...state.structures.map((s) => ({ kind: "base", id: s.id }))].filter(Boolean);
+      for (const d of dests) { const av = VS.approachView(c, d), why = VS.violations({ ...c, view: av }); if (why.length || av.cockpit || av.editing) fail(i, `approach to ${d.kind}:${d.id} gives an illegal view ${JSON.stringify(av)}: ${why.join(", ")}`); }
     }
     // 5. The zoom pair: greyed exactly when the step changes nothing.
     for (const [dir, next] of [["zoomIn", VS.nextIn(c)], ["zoomOut", VS.nextOut(c)]]) {
