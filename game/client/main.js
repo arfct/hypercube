@@ -16,6 +16,7 @@ import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
+import { textRegion, colsFor } from "./ascii.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
@@ -65,6 +66,18 @@ const ui = {
   gate: $("gate"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
+// The text regions (plan 24): drawn as jgs7 cells through system-ascii (client/ascii.js), the text
+// kept in the DOM, visually hidden, for screen readers. Each line is capped to its region's width
+// with an ellipsis; the corners at half the width, five lines each.
+const cssPx = (el, prop) => Number.parseFloat(getComputedStyle(el)[prop]) || 0;
+const innerWidthOf = (el) => el.clientWidth - cssPx(el, "paddingLeft") - cssPx(el, "paddingRight");
+const ascii = {
+  catalog: textRegion(ui.catalog, { align: "left", cols: () => colsFor(innerWidthOf(ui.catalog)) }),
+  ship: textRegion(ui.ship, { align: "right", cols: () => colsFor(innerWidthOf(ui.ship)) }),
+  awaylog: textRegion(ui.awaylog, { align: "left", wrap: true, fg: "dim", cols: () => colsFor(cssPx(ui.awaylog, "maxWidth") - 24) }),
+  toast: textRegion(ui.toast, { align: "right", fg: "flag", cols: () => colsFor(innerWidth / 2 - 24) }),
+  tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
+};
 
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
@@ -149,16 +162,17 @@ function showLog(lines, loaded) {
   awayLines = lines.slice(-18);
   const fresh = loaded ? lines.slice(-4) : lines.length > prevLog.length ? lines.slice(prevLog.length) : lines.slice(-1);
   prevLog = lines.slice();
-  renderLog(fresh);
+  // On load the consoles and the log flicker together; after that each new log line flickers in.
+  renderLog(fresh, loaded ? "all" : "new");
   clearTimeout(logTimer); logTimer = setTimeout(() => renderLog([]), LOG_SHOW_MS);
-  if (loaded) [ui.catalog, ui.ship, ui.awaylog].forEach((el) => el.classList.add("loaded"));
+  if (loaded) { ascii.catalog.flicker(); ascii.ship.flicker(); }
 }
-function renderLog(fresh) {
-  const shown = logOpen ? awayLines : fresh;
-  ui.awaylog.innerHTML = shown.map((l, i) => `<span class="${i >= shown.length - fresh.length ? "new" : ""}">${escape(l)}</span>`).join("\n");
+function renderLog(fresh, flicker = null) {
+  const shown = logOpen ? awayLines : fresh, from = shown.length - fresh.length;
+  const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]);
+  ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
 }
-function escape(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
-function toast(text) { ui.toast.textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => (ui.toast.textContent = ""), 3000); }
+function toast(text) { ascii.toast.set(text ? [String(text).toUpperCase()] : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 
 // ---- identity ----
 
@@ -170,7 +184,7 @@ function playAs(kind, acct, fresh) {
   const before = who;
   who = kind; account = kind === "account" ? acct : null; myShipId = null;
   if (account) applySettings(account.settings);
-  ui.ship.textContent = "SHIP: DOCKING...";
+  ascii.ship.set(["SHIP: DOCKING..."]);
   if (fresh || (before && before !== kind)) net.reconnect();
   else net.send({ type: "hello", name: "" });
   if (settingsOpen) refreshSettings();
@@ -1455,7 +1469,7 @@ function buildBench() {
   bench.station = view.station(); bench.station.set(pieces);
   const span = extent() * 0.3, s = span / side, hubSide = cell(HUB_RADIUS) * 1.4;
   bench.station.group.position.set(cell(state.sector.hub.x) + hubSide + span / 2, cell(state.sector.hub.y) + hubSide + span / 2, 0); bench.station.group.scale.setScalar(s);
-  ui.toast.textContent = `BENCH: ${bench.n} BLOCKS, MEASURING`;
+  ascii.toast.set([`BENCH: ${bench.n} BLOCKS, MEASURING`]);
 }
 
 // ---- telemetry, Landroid's catalog format ----
@@ -1465,9 +1479,21 @@ function buildBench() {
 // becomes a span when the console is written.
 const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph}\u0002` : "");
-const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Each line is its own block so a long one ends in an ellipsis instead of running into the other corner.
-function consoleHtml(lines) { return lines.map((l) => `<span class="ln">${esc(l).replace(/\u0001([rt])(.*?)\u0002/gu, (_, k, g) => `<span class="${k === "r" ? "sraw" : "smat"}">${g}</span>`) || " "}</span>`).join("\n"); }
+// A line as runs for the system's grid: text in lavender, a raw's symbol in lavender, a material's
+// in the text colour. The region clips each line with an ellipsis instead of running into the other corner.
+function consoleLines(lines) {
+  return lines.map((l) => {
+    const runs = [], re = /\u0001([rt])(.*?)\u0002/gu;
+    let at = 0;
+    for (const m of l.matchAll(re)) {
+      if (m.index > at) runs.push([l.slice(at, m.index).toUpperCase(), "accent"]);
+      runs.push([m[2], m[1] === "r" ? "accent" : "text"]);
+      at = m.index + m[0].length;
+    }
+    if (at < l.length) runs.push([l.slice(at).toUpperCase(), "accent"]);
+    return runs.length ? runs : " ";
+  });
+}
 const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
 
 function viewName() {
@@ -1517,9 +1543,9 @@ function drawTelemetry(me) {
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   }
-  ui.catalog.innerHTML = consoleHtml(lines.slice(0, TELEMETRY_LINES));
+  ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   picker.refreshBlocks();
-  if (!me) { ui.ship.textContent = name ? "SHIP: DOCKING..." : "SHIP: NONE"; setStrip(null); setEnterButton(null); return; }
+  if (!me) { ascii.ship.set([name ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.landed === "hub" ? "DOCKED HUB" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
@@ -1535,7 +1561,7 @@ function drawTelemetry(me) {
   else if (thr && thr.reason) s.push(`THR${src}`);
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
-  ui.ship.innerHTML = consoleHtml(s);
+  ascii.ship.set(consoleLines(s));
   setDampingRow(damping(me));
   setStrip(me);
   setEnterButton(me);
@@ -2286,7 +2312,7 @@ let tipFor = null, tipTimer = 0;
 function tipText(b) { if (b.title) { b.dataset.tip = b.title; b.removeAttribute("title"); } return b.dataset.tip || b.getAttribute("aria-label") || ""; }
 function showTip(b) {
   const text = tipText(b); if (!text || b.hidden) return hideTip();
-  clearTimeout(tipTimer); tipFor = b; tip.textContent = text; tip.hidden = false;
+  clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([text.toUpperCase()]);
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
   tip.style.left = `${x}px`; tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
 }
@@ -2401,6 +2427,8 @@ window.__dbg = (what, arg) => {
   if (what === "primary") { const me = myShip(); return me && state ? primaryAction(state, me, barView()) : null; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
+  // Replays the load flicker on the named text regions (all when none), as on the first sync.
+  if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
