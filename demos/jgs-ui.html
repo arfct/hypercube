@@ -32,7 +32,7 @@
   <label>─ fix <select id="fix"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label>Panel fill <select id="fill"><option value="1" selected>Opaque</option><option value="0.82">Translucent</option><option value="0">None</option></select></label>
   <label>Title <select id="title"><option value="halo" selected>Halo</option><option value="chip">Chip</option><option value="plain">Plain</option></select></label>
-  <label>Space before title <select id="titlePad"><option value="on" selected>On</option><option value="off">Off</option></select></label>
+  <label>Title spaces <select id="titlePad"><option value="off" selected>None</option><option value="on">Both sides</option></select></label>
   <label>Halo on world text <select id="halo"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label><input type="checkbox" id="hits"> Hit areas</label>
   <span id="info"></span>
@@ -112,7 +112,7 @@ function panel(g, x, y, w, h, { title, color }, opts) {
   g.put(x, y, "┌", color); g.put(x + w - 1, y, "┐", color);
   g.put(x, y + h - 1, "└", color); g.put(x + w - 1, y + h - 1, "┘", color);
   if (title) {
-    const label = `${opts.titlePad ? " " : ""}${title} `;
+    const label = opts.titlePad ? ` ${title} ` : title;
     if (opts.title === "chip") g.text(x + 2, y, label, color, T.panel);
     else g.text(x + 2, y, label, color, undefined, opts.title === "halo");
   }
