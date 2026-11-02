@@ -553,7 +553,12 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
     if (!p) return "NO EXTRACTOR AT THE HUB";
     if (extractorAt(state, p.id)) return `${up(p.name)} HAS AN EXTRACTOR`;
   }
-  t.pieces.push({ id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind as PieceKind, dir: piece.dir, profile: piece.profile as Profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) });
+  const placed: Piece = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind as PieceKind, dir: piece.dir, profile: piece.profile as Profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
+  // Placing a second core moves the core at once (plan 50): the old one is deleted and its
+  // resources become the new one, welded where it was placed, so the grid is never without one.
+  const core = block.id === coreOf(!!t.ship) ? t.pieces.find((q) => q.welded && q.block === block.id) : undefined;
+  t.pieces.push(placed);
+  if (core) { moveCore(core, placed, t.pieces); placed.welded = true; noteWeld(state, placed); }
   return null;
 }
 
@@ -611,7 +616,7 @@ export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: st
 
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
 // pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
-// Welding a second core moves the core (plan 50): the old one goes and its cost pays for the new.
+// A core frame left from before the move rule (plan 50) still moves the core when welded, at no cost.
 export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: string): string | null {
   const t = editable(state, ship, id);
   if (typeof t === "string") return t;

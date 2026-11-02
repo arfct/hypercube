@@ -6,7 +6,7 @@ Every grid has one Core: a base's Computer, a ship's Cockpit. The Core is the gr
 
 ## Settled
 
-- **One Core per grid.** A base has exactly one Computer and a ship exactly one Cockpit. Placing a second Core on a grid moves the first: the old one is removed when the new one is welded. A move at the same tier costs nothing (the old Core's cost goes to the new one). A frame for the new one does not touch the old.
+- **One Core per grid.** A base has exactly one Computer and a ship exactly one Cockpit. Placing a second Core on a grid moves the first at once: the old one is deleted and its resources become the new one, which stands welded where it was placed, so the grid is never without a Core. A move at the same tier costs nothing.
 - **The Core stays.** The last welded Core on a grid cannot be ground (`THE COMPUTER STAYS`, `THE COCKPIT STAYS`).
 - **Every base has one.** Founding a base lays a welded Mk.1 Computer at the founding cell, paid as the founding is now (plan 16). The hub starts with one. Old worlds get one on load.
 - **No Core, no automation.** A base whose Computer is gone (an old world before load, or after damage under plan 40) runs no machines and takes no dock: `NO COMPUTER`.
