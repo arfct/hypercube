@@ -130,7 +130,7 @@ const net = connect(worldId, {
       if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
       afterState({ animate: !switched });
     } else if (msg.type === "you") { myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
-    else if (msg.type === "error") { toast(msg.text); }
+    else if (msg.type === "error") { toast(msg.text); if (approach && approach.instant) endApproach(); }
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
@@ -138,7 +138,7 @@ const net = connect(worldId, {
 // Your stick, stamped with the client clock, which is the server time it will be applied at, so
 // the prediction replays it there.
 const sendNow = net.send;
-net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); };
+net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
 
 // Idle: with no input for CLIENT_IDLE_MS, or the tab hidden for HIDDEN_MS, the client leaves the
 // world (the server would cut it at its own limit anyway) and shows a rejoin; any input rejoins.
@@ -596,6 +596,8 @@ function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, cockpit
 function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection }; }
 function go(ev, opts) {
   if (!state) return false;
+  // A view event of the player's (a zoom, a level, the cockpit, the editor, Escape) ends an approach.
+  if (approach) endApproach();
   const r = VS.step(viewCtx(), ev);
   if (r.reason) { toast(r.reason); return false; }
   applyView(VS.repair({ ...viewCtx(), view: r.view }), opts);
@@ -764,11 +766,86 @@ let lastSituation = null;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   if (selection && (selection.kind === "structure" || selection.kind === "hub") && !structure(selection.id)) setSelection(null);
-  const next = VS.reconcile(viewCtx(), lastSituation), sit = VS.situationOf(state, me);
-  const landingSeen = animate && VS.landed(lastSituation, sit) && !next.cockpit && next.id === sit.at && next.kind === (sit.place === "pad" ? "structure" : "surface");
+  const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
+  const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && !next.cockpit && next.id === want.id && next.kind === want.kind;
   applyView(next, { animate });
-  if (landingSeen) startLanding(sit);
+  if (touched) { approach = null; if (animate) startLanding(sit); }
+  else watchApproach(me, sit);
   lastSituation = sit;
+}
+// The approach (plan 51): from the moment a dock or landing is committed (Dock, Land, Descend, or a
+// haul or return order, which ends docked at the hub), the view steps to the deepest tier on the
+// path that holds the ship and its destination, the camera eases (MORPH_MS) to the box round the
+// ship as drawn and the destination (the base, or the body's drawn disc) and follows it as the ship
+// closes; touchdown hands over to the landing move above. A refused or cancelled order, the stick or
+// a zoom ends it, and the camera returns to the view record's own pose, which is legal throughout.
+// Reduced motion cuts: the view record steps, and the landing's own cut follows at touchdown.
+const APPROACH_WAIT_MS = 2500;
+let approach = null, approachOrder = null;
+function approachSent(msg) {
+  if (msg.type !== "dock" && !(msg.type === "land" && msg.on) && !(msg.type === "order" && (msg.kind === "haul" || msg.kind === "return"))) return;
+  const me = myShip(), dest = VS.destinationOf(state, me, msg);
+  if (dest) startApproach(dest, { instant: msg.type !== "order" });
+}
+function startApproach(dest, { instant = false } = {}) {
+  if (!state || !myShip() || cockpit || editing || landing) return;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  approach = { dest, instant, still, t0: performance.now(), seen: false };
+  const v = VS.approachView(viewCtx(), dest);
+  applyView(v); pan = { x: 0, y: 0 };
+  if (!still) view.rig.set(approachPose(), { ms: MORPH_MS });
+}
+function endApproach() {
+  if (!approach) return;
+  approach = null;
+  if (state && !following() && !landing) view.rig.set(levelPose(), { ms: MORPH_MS });
+}
+// Each state message: start an approach for an order given elsewhere, and end one whose order is gone.
+function watchApproach(me, sit) {
+  const ord = me && me.order && (me.order.kind === "haul" || me.order.kind === "return") ? me.order.issuedAt : null;
+  if (ord !== null && ord !== approachOrder) {
+    approachOrder = ord;
+    if (!approach) { const dest = VS.destinationOf(state, me); if (dest) startApproach(dest); }
+  }
+  if (!approach) return;
+  if (!me || sit.place === "warp" || following()) { endApproach(); return; }
+  if (approach.instant) return; // its end is touchdown, a refusal or the wait (stepApproach)
+  if (ord !== null) approach.seen = true;
+  else if (approach.seen || performance.now() - approach.t0 > APPROACH_WAIT_MS) endApproach();
+}
+// The destination as drawn: a base's drawn centre and half-size, or a body's drawn disc.
+function approachTarget(dest) {
+  if (dest.kind === "base") {
+    const s = structure(dest.id); if (!s) return null;
+    const b = drawn.bases && drawn.bases.get(s.id), f = structureFrame(s), step = b ? b.step : f.step;
+    return { x: b ? b.cx : f.ox + (N / 2) * f.step, y: b ? b.cy : f.oy + (N / 2) * f.step, r: (N / 2) * step };
+  }
+  const p = planet(dest.id); if (!p) return null;
+  const at = drawn.at.get(p.id), R = drawn.planets.get(p.id);
+  if (at && R) return { x: at.cx, y: at.cy, r: R };
+  const { pos } = planetAt(p, drawTime()); return { x: cell(pos.x), y: cell(pos.y), r: cell(p.radius) };
+}
+// The frame round the ship as drawn and the destination: centred between them, half-height holding
+// both with a margin on the narrower side of the screen, never tighter than the destination's own.
+function approachPose() {
+  const me = myShip(), b = approachTarget(approach.dest), fl = flights.get(myShipId), w = shipWorld(me);
+  const a = fl && fl.last && !me.surface ? fl.last : w;
+  if (!b) return levelPose();
+  // The pair's extent on screen, in world units at the centre's depth: through the camera as it is
+  // (at the map levels the lens is narrow enough to read as parallel), else the distance either way.
+  const aspect = view.width / view.height, cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, pa = view.project(a.x, a.y, 0), pb = view.project(b.x, b.y, 0), wpp = view.worldPerPixelAt(cx, cy, 0);
+  const L = Math.hypot(a.x - b.x, a.y - b.y), ok = pa && pb && Number.isFinite(wpp) && wpp > 0;
+  const ex = ok ? Math.abs(pa[0] - pb[0]) * wpp : L, ey = ok ? Math.abs(pa[1] - pb[1]) * wpp : L;
+  const halfH = Math.max(b.r * 2.2, 1.3 * Math.max(ey / 2 + b.r, (ex / 2 + b.r) / aspect));
+  return { ...levelPose(), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 }, halfH };
+}
+// Each frame of an approach: follow the framing; an instant act not landed by the wait was refused.
+function stepApproach(now) {
+  const me = myShip();
+  if (!me || following() || (approach.instant && now - approach.t0 > APPROACH_WAIT_MS)) { endApproach(); return false; }
+  if (approach.still) return false;
+  const p = approachPose(); view.rig.follow(p.centre, undefined, p.halfH);
+  return true;
 }
 // Landing as a camera move (plan 51): first frame the ship as drawn and its target (the pad, or the
 // landing point on the surface) together and follow them while the ship moves over the pad, then
@@ -820,7 +897,7 @@ function draw(now) {
   const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
   drawnAt = sim;
   if (following()) { const pp = pilotPose(me); view.rig.follow(pp.centre, undefined, pp.halfH); }
-  else if (!(landing && stepLanding(now))) view.rig.follow(levelPose().centre);
+  else if (!(landing && stepLanding(now)) && !(approach && stepApproach(now))) view.rig.follow(levelPose().centre);
   if (me && !atGalaxy()) {
     // At the ship tier your ship is drawn as its grid, not through flightPose; keep its flight's last
     // pose there so a pad landing starts from where the ship was seen, not from an old mark.
@@ -905,6 +982,7 @@ function draw(now) {
     if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), Math.max(caps.hub, minPx(HUB_MIN_PX, cx, cy))) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
     if (s.id === "hub") drawn.hub = step * 4;
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
+    drawn.bases = drawnBases;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`${s.id === "hub" ? "hub" : "structure"}:${s.id}`, { x: cx, y: cy, z: 0, r: (s.id === "hub" ? 3 : N * 0.6) * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
@@ -2399,7 +2477,7 @@ window.__dbg = (what, arg) => {
   if (what === "padFocus") { const b = padFocus; return b ? { id: b.id || b.dataset.level || b.querySelector(".t")?.textContent, grey: greyed(b), tip: tip.hidden ? null : tip.textContent, menu: menuOpen } : null; }
   if (what === "gamepad") return { connected: gamepad.pad.connected, id: gamepad.pad.id, active: gamepad.pad.active, turn: gamepad.pad.turn, thrust: gamepad.pad.thrust, line: [...ui.catalog.textContent.split("\n")].find((l) => l.includes("CONTROLLER")) || null };
   if (what === "cellAt") { const t = editTarget(); if (!t) return null; const f = t.frame; return view.project(f.ox + (arg[0] + 0.5) * f.step, f.oy + (arg[1] + 0.5) * f.step, (arg[2] || 0) * f.step); }
-  if (what === "landing") { const me = myShip(), fl = flights.get(myShipId), w = me && shipWorld(me), at = fl && fl.last && me && !me.surface ? fl.last : w; const px = at ? view.project(at.x, at.y, at.z || 0) : null; return { active: !!landing, easing: !!(landing && landing.easing), t: landing ? performance.now() - landing.t0 : null, ship: px && [Math.round(px[0]), Math.round(px[1])], inFrame: !!px && px[0] >= 0 && px[0] <= view.width && px[1] >= 0 && px[1] <= view.height, halfH: view.rig.shown.halfH, view: viewRecord() }; }
+  if (what === "landing") { const me = myShip(), fl = flights.get(myShipId), w = me && shipWorld(me), at = fl && fl.last && me && !me.surface ? fl.last : w; const px = at ? view.project(at.x, at.y, at.z || 0) : null; return { sit: VS.situationOf(state, me), order: me && me.order ? me.order.kind : null, approach: approach && { dest: approach.dest, instant: approach.instant, t: performance.now() - approach.t0 }, active: !!landing, easing: !!(landing && landing.easing), t: landing ? performance.now() - landing.t0 : null, ship: px && [Math.round(px[0]), Math.round(px[1])], inFrame: !!px && px[0] >= 0 && px[0] <= view.width && px[1] >= 0 && px[1] <= view.height, halfH: view.rig.shown.halfH, view: viewRecord() }; }
   if (what === "stop") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), stop: arg } })); return viewStop; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: galaxyZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
