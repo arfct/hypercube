@@ -32,6 +32,7 @@
   <label>─ fix <select id="fix"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label>Panel fill <select id="fill"><option value="1" selected>Opaque</option><option value="0.82">Translucent</option><option value="0">None</option></select></label>
   <label>Title <select id="title"><option value="halo" selected>Halo</option><option value="chip">Chip</option><option value="plain">Plain</option></select></label>
+  <label>Space before title <select id="titlePad"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label>Halo on world text <select id="halo"><option value="on" selected>On</option><option value="off">Off</option></select></label>
   <label><input type="checkbox" id="hits"> Hit areas</label>
   <span id="info"></span>
@@ -111,7 +112,7 @@ function panel(g, x, y, w, h, { title, color }, opts) {
   g.put(x, y, "┌", color); g.put(x + w - 1, y, "┐", color);
   g.put(x, y + h - 1, "└", color); g.put(x + w - 1, y + h - 1, "┘", color);
   if (title) {
-    const label = ` ${title} `;
+    const label = `${opts.titlePad ? " " : ""}${title} `;
     if (opts.title === "chip") g.text(x + 2, y, label, color, T.panel);
     else g.text(x + 2, y, label, color, undefined, opts.title === "halo");
   }
@@ -413,7 +414,7 @@ function activate(t) {
 
 const val = (id) => document.getElementById(id).value;
 function options() {
-  return { fix: val("fix") === "on", fill: Number(val("fill")), title: val("title"), halo: val("halo") === "on" };
+  return { fix: val("fix") === "on", fill: Number(val("fill")), title: val("title"), titlePad: val("titlePad") === "on", halo: val("halo") === "on" };
 }
 let current = null;
 function drawHud() {
@@ -441,7 +442,7 @@ async function draw() {
   document.getElementById("info").textContent =
     `${g.cols}×${g.rows} cells, ${FONTS[font].cw}×${FONTS[font].ch} px, dpr ${devicePixelRatio}, min target ${minTarget()} px`;
 }
-for (const id of ["font", "scale", "fix", "fill", "title", "halo", "hits"]) document.getElementById(id).onchange = draw;
+for (const id of ["font", "scale", "fix", "fill", "title", "titlePad", "halo", "hits"]) document.getElementById(id).onchange = draw;
 addEventListener("resize", draw);
 dragScroll(document.getElementById("scroller"));
 draw();
