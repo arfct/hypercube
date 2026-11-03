@@ -123,6 +123,18 @@ Later kinds, each paying for itself with a new answer: a swarm (many small, one 
 
 The page's sample maps onto these: the scratch is a Turret line, the missing kill its `NO KILL`.
 
+## Built
+
+The smallest playable part of this plan, in `game/sim/hazard.ts` and `game/client/hazard.js`; `game/scripts/hazard-path.mjs` (in `npm test`) runs it headless.
+
+- Hit points as the table above. Damage is `damage` on a welded piece; the editor dims a damaged piece's lines toward the grid colour and the edit telemetry reads `DAMAGE: 12 PIECES 40%`.
+- Hazards as the Hazards table: heat on arid surfaces (the roof layer, 1 a minute, answered by a welded Heat Shield aboard), cold on tundra (the ship's stores drain at 0.25 U/s, then the Cockpit takes 1 a minute; answered by a charged Battery), burn on exotic surfaces (the foundation, 1 every 30 s, except Titanium armor). Terran surfaces and moons have none. Heat Shield and Titanium armor are in the catalog (plan 47).
+- A hazard acts only while the ship's owner is online, so nobody returns to a ship broken while away. Its first tick on a surface logs the warning (`HEAT ON <PLANET>: <SHIP>'S ROOF TAKES DAMAGE WITHOUT A HEAT SHIELD`), it logs once when a struck piece reaches 80%, and once per period when pieces fall.
+- The planet's block in the telemetry names the hazard before landing (`HAZARD: HEAT, NEEDS HEAT SHIELD`); on the surface the ship's block reads `HEAT 40% NO HEAT SHIELD` (the worst struck piece's damage), `SHIELDED`, or for cold the stored Power left.
+- A piece at its hit points falls back to a frame; half its cost, rounded down, goes to the ship's cargo where it fits (surfaces have no loose items yet), and the frame welds back at its whole cost.
+- Repair as above: with the Edit tool on, the figure takes damaged pieces after frames, worst first, and the server's `repair` message charges the share of the cost.
+- Not built yet: wrecks and the loaner (until they are, a ship's last Cockpit holds at one hit point), breaches and dark rooms, shots, the threat, Turrets and the Gun. Nothing lets one player damage another.
+
 ## Open
 
 1. What a threat is: a body, a creature, a weather.

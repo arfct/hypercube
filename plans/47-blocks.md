@@ -44,6 +44,8 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Thruster Mk2 | 🝞 | S | slope | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | thrust 2; burns 1 Carbon per 40 s of full thrust | Refinery | R3 |
 | Computer Mk.4 | | B | cube | 4 Steel, 2 Alloy, 1 Isotope | −10 | the base core at Mk.4: R4 and R5 blocks (plan 50) | Computer Mk.3 | R3 |
 | Foundry | 🝧 | B | cube | 8 Steel, 4 Ceramic, 1 Isotope | −8 | refines every raw, 1 to 1 | Reactor | R4 |
+| Heat Shield | 🜄 | S | cube | 2 Ceramic, 1 Aluminum ingot | | the ship ignores heat (plan 40) | Furnace | R1 |
+| Titanium armor | | both | any | 1 Titanium ingot | | hull, 20 hit points; ignores burn | Furnace | R1 |
 
 A block's rung sets the Core tier its grid needs before it is welded (plan 50): R0 and R1 a Computer of any tier, R2 a Computer Mk.2, R3 a Computer Mk.3, R4 and R5 a Computer Mk.4. A ship's own blocks take the tier of the base it is docked at, since v1 has no Cockpit tiers. The Computer Mk.4's Isotope is plan 49's exotic, bought from an NPC Depot's Exotic row (plan 33), so R4 is reached by trade.
 

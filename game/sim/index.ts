@@ -12,3 +12,4 @@ export * from "./inventory.js";
 export * from "./access.js";
 export * from "./npc.js";
 export * from "./trade.js";
+export * from "./hazard.js";
