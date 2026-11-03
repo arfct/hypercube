@@ -51,7 +51,15 @@ Mk.3 and higher Computers will add cameras and remote control: the one exception
 
 ## Built in v1
 
-Mk.1 only: the Computer block, uniqueness and moving, the last-Core rule, a Computer on every base, `NO COMPUTER`, no flag, and the panel. Tiers Mk.2 to Mk.4 and the tier gate on welding are planned, not built.
+The Computer block, uniqueness and moving, the last-Core rule, a Computer on every base, `NO COMPUTER`, no flag, and the panel; and the base tiers (`game/sim/cores.ts`):
+
+- **The blocks.** Computer Mk.2, Mk.3 and Mk.4 are catalog rows in plan 47 at the costs and draws of the table above. Each is unlocked by welding the block below it in the climb: Mk.2 by a Chemistry Lab, Mk.3 by a Refinery, Mk.4 by a Computer Mk.3. Their own rungs are R1, R2 and R3, so each is welded on a grid one tier below it.
+- **The gate.** A weld is refused with `NEEDS A CORE MK.2` (or MK.3, MK.4) when the grid works below the block's rung; the frame may still be laid, and the figure leaves it waiting (`FIGURE: 1 WAITING: NEEDS A CORE MK.2`). The picker shows the same reason.
+- **Upgrading and downgrading** is placing a Computer of another tier: it is welded at once where it was placed (the move rule of PR #107), its cost drawn from the pool then the cargo, the old Core's cost returned to the pool first, and the log reads `<SHIP> SET <BASE>'S CORE TO COMPUTER MK.2`. A Core of the same tier still moves for nothing.
+- **Power.** A higher Core draws its U/s while it stands (plan 48's consumers table) and is served before every other consumer, so it is the last to go dark. While it is dark the base works at Mk.1: its consumers above Mk.1 (a Refinery, a Drill on a docked ship) go dark with it, producers and stores never, so a base can always power its Core back up. The Computer's panel reads `CORE: MK.2`, or `MK.2 DARK, WORKS AT MK.1`.
+- **Ships.** There are no Cockpit tiers in v1. A ship's own blocks take the tier of the base it is docked at, which works as a shipyard: a Drill or an Ion thruster (R2) is welded on a ship docked at a Computer Mk.2, a Thruster Mk2 at a Mk.3. Once welded they keep working away from it.
+- **The hub** works at Mk.1 and anyone may upgrade it (Proposed 3).
+- **Not built:** Mk.4's Lithium a day (Proposed 1); the automation bounds per tier (drones read `coreTier(structure)` from `cores.ts`); the Isotope that Mk.4 costs, which plan 49 stocks, so Mk.4 cannot be welded until it exists.
 
 ## Open
 

@@ -2,6 +2,7 @@
 // runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
 // the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
 import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT } from "./catalog.js";
+import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 export function totalOf(items) { let n = 0; for (const k in items ?? {})
     n += items[k]; return n; }
 export function addItem(items, name, n = 1) { if (n > 0)
@@ -123,6 +124,9 @@ function runMachine(m, q, mem, dt) {
 function wantsPower(q, mem) {
     if (q.paused || mem.halted)
         return false;
+    // A base Core above Mk.1 draws while it stands (plan 50).
+    if (isBaseCore(q.block))
+        return true;
     if (q.block === "drill")
         return mem.mining;
     if (q.block === "ion")
@@ -146,7 +150,8 @@ export function tickGrid(g, dt, onDark) {
             if (q.welded && q.block !== "armor")
                 all.push({ q, mem, i: i++ });
     all.sort(byWeld);
-    const consumers = all.filter((e) => blockOf(e.q.block).draws && wantsPower(e.q, e.mem));
+    // The Core is served first, so it is the last consumer to go dark (plan 50): the blocks above Mk.1 depend on it.
+    const consumers = all.filter((e) => blockOf(e.q.block).draws && wantsPower(e.q, e.mem)).sort((a, b) => Number(isBaseCore(b.q.block)) - Number(isBaseCore(a.q.block)));
     const stores = all.filter((e) => blockOf(e.q.block).store);
     const burners = [...all.filter((e) => e.q.block === "generator"), ...all.filter((e) => e.q.block === "reactor")];
     const solar = all.reduce((a, e) => a + (blockOf(e.q.block).solar ? blockOf(e.q.block).makes * g.light : 0), 0);
@@ -158,6 +163,15 @@ export function tickGrid(g, dt, onDark) {
     for (let k = consumers.length - 1; k >= 0 && served > solar + storeAvail + burnAvail + 1e-9; k--) {
         lit.delete(consumers[k].q);
         served -= blockOf(consumers[k].q.block).draws;
+    }
+    // A base works at its Core's tier, Mk.1 while the Core is dark (plan 50): its consumers above that tier go dark.
+    for (const core of all.filter((e) => isBaseCore(e.q.block))) {
+        const tier = consumers.some((e) => e.q === core.q) && !lit.has(core.q) ? 1 : tierOfCore(core.q.block);
+        for (const e of consumers)
+            if (e.mem === core.mem && e.q !== core.q && lit.has(e.q) && tierNeeded(e.q.block) > tier) {
+                lit.delete(e.q);
+                served -= blockOf(e.q.block).draws;
+            }
     }
     // Commit: solar first, its surplus charging the stores in weld order; then the stores; then the burners.
     let need = served - Math.min(served, solar), surplus = Math.max(0, solar - served) * dt;

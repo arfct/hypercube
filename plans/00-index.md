@@ -63,7 +63,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 47 | [Blocks](47-blocks.md) | The block catalog for ships and bases: cost, grid, shape, Power, what each does and what unlocks it; capacity; the starter ship; moving old worlds. |
 | 48 | [Power](48-power.md) | U and U/s; solar by distance from the star, batteries, generators and reactors burning fuel by draw; dispatch order; newest-first darkness. |
 | 49 | [NPC bases](49-npc-bases.md) | A generated, undamageable grid in one sector in three, always one a lane from home; Depots, Works and Archives by region; the catalog entry; trade tables from five shapes with standing gates; the Isotope, Lattice and Culture. |
-| 50 | [Cores](50-base-computer.md) | One Core per grid (a base's Computer, a ship's Cockpit), unique, moved by rebuilding; Mk.1 cheap and self-powered, higher tiers draw Power and allow the next band of blocks and automation; the home of settings, access and the MCP surface; replaces the hub's flag. |
+| 50 | [Cores](50-base-computer.md) | One Core per grid (a base's Computer, a ship's Cockpit), unique, moved by rebuilding; Mk.1 cheap and self-powered, Mk.2 to Mk.4 drawing Power and gating the welds of the next rung (`NEEDS A CORE MK.2`), upgraded by placing the higher Computer; the home of settings, access and the MCP surface; replaces the hub's flag. |
 | 51 | [Zoom and sight](51-zoom-and-sight.md) | Five zoom tiers (galaxy, system, planet, base, ship) of three stops each that the wheel, pinch and buttons step through; the path from the ship's situation only, so you see your ship's place and its parents and nothing remote (`NOT HERE`); one base tier for every base; landing as a camera move that keeps the ship in frame. |
 
 ## 9x Meta

@@ -9,9 +9,10 @@ import { generateSector, generateMoons, hostMoons, planetAt, gravityAt, timeOrbi
 import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, type Layout } from "./surface.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, blockOf, isBlockId, machineOf, coreOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
+import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 import { actInventory, type InventoryMessage } from "./inventory.js";
+import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp";
@@ -211,7 +212,7 @@ function settleOnPad(state: WorldState, ship: Ship, bases: Structure[]): boolean
 }
 function leavePad(ship: Ship): void { ship.pad = null; }
 // Plan 50: a base without a welded Computer runs no machines and takes no dock.
-export function hasComputer(s: Structure): boolean { return weldedCount(s.pieces, "computer") > 0; }
+export function hasComputer(s: Structure): boolean { return s.pieces.some((q) => q.welded && isBaseCore(q.block)); }
 
 export function hubStructure(state: WorldState): Structure { return state.structures.find((s) => s.id === "hub")!; }
 export function structureById(state: WorldState, id: string | null): Structure | undefined { return state.structures.find((s) => s.id === id); }
@@ -549,6 +550,9 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   if (t.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z)) return "CELL TAKEN";
   const locked = lockReason(state, block.id);
   if (locked) return locked;
+  const onShip = !!t.ship, core = isCoreFor(block.id, onShip) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, onShip)) : undefined;
+  // A Core placed where one stands is welded at once (below), so its tier is checked here, not at the weld.
+  if (core) { const why = tierReason(block.id, editTier(t)) ?? coreSwapShortfall(ship, t, core, block.id); if (why) return why; }
   if (block.id === "extractor") {
     const p = planetById(state, t.structure!.planet);
     if (!p) return "NO EXTRACTOR AT THE HUB";
@@ -557,10 +561,33 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   const placed: Piece = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind as PieceKind, dir: piece.dir, profile: piece.profile as Profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
   // Placing a second core moves the core at once (plan 50): the old one is deleted and its
   // resources become the new one, welded where it was placed, so the grid is never without one.
-  const core = block.id === coreOf(!!t.ship) ? t.pieces.find((q) => q.welded && q.block === block.id) : undefined;
+  // A Core of another tier is an upgrade or a downgrade: the new one's cost is paid and the old one's returned.
   t.pieces.push(placed);
-  if (core) { moveCore(core, placed, t.pieces); placed.welded = true; noteWeld(state, placed); }
+  if (core) { swapCore(state, ship, t, core, placed); placed.welded = true; noteWeld(state, placed); }
   return null;
+}
+// The tier an edit works at (plan 50): a base's Core's; for a ship's own grid, the docked base's, so
+// a ship's R2 and R3 blocks are welded at a base with the Core for them (a shipyard; v1 has no ship Core tiers).
+function editTier(t: EditTarget): number { return t.structure ? coreTier(t.structure) : 1; }
+// Why the blocked weld of `block` on the grid an edit targets is refused for its tier, or null.
+export function weldTierReason(state: WorldState, ship: Ship, id: string, block: string): string | null {
+  const t = editable(state, ship, id);
+  return typeof t === "string" ? null : tierReason(block, editTier(t));
+}
+// What a Core of another tier is short of, against the reach the old one's cost is returned to.
+function coreSwapShortfall(ship: Ship, t: EditTarget, old: Piece, block: string): string | null {
+  if (tierOfCore(old.block) === tierOfCore(block)) return null;
+  const back = { ...(t.structure?.items ?? {}) };
+  for (const [k, n] of Object.entries(blockOf(old.block).cost)) back[k] = (back[k] || 0) + n;
+  return costShortfall(t.structure ? [back, ship.items] : [ship.items], blockOf(block).cost);
+}
+function swapCore(state: WorldState, ship: Ship, t: EditTarget, old: Piece, to: Piece): void {
+  if (tierOfCore(old.block) !== tierOfCore(to.block)) {
+    refund(blockOf(old.block).cost, t.structure ? undefined : ship, t.structure);
+    spend(ship, t.structure, to.block);
+    if (t.structure) log(state, `${ship.name} set ${t.structure.name}'s core to ${blockOf(to.block).name}`);
+  }
+  moveCore(old, to, t.pieces);
 }
 
 // Removing is a shot from the figure (plan 21): the client says when it lands, at most
@@ -572,7 +599,7 @@ export function removePiece(state: WorldState, ship: Ship, id: string, pieceId: 
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece) return null;
-  if (piece.block === coreOf(!!t.ship) && piece.welded && weldedCount(t.pieces, piece.block) <= 1) return t.ship ? "THE COCKPIT STAYS" : "THE COMPUTER STAYS";
+  if (isCoreFor(piece.block, !!t.ship) && piece.welded && t.pieces.filter((q) => q.welded && isCoreFor(q.block, !!t.ship)).length <= 1) return t.ship ? "THE COCKPIT STAYS" : "THE COMPUTER STAYS";
   const wait = Number.isFinite(delay) ? clamp(delay, 0, K.SHOT_MAX_DELAY) : 0;
   if (wait > 0) { piece.removeAt = state.t + wait; piece.removeBy = ship.name; return null; }
   takePiece(state, t.pieces, t.structure, piece, ship);
@@ -623,8 +650,10 @@ export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece || piece.welded) return null;
-  const old = piece.block === coreOf(!!t.ship) ? t.pieces.find((q) => q.welded && q.block === piece.block) : undefined;
-  if (old) moveCore(old, piece, t.pieces);
+  const tierWhy = tierReason(piece.block, editTier(t));
+  if (tierWhy) return tierWhy;
+  const old = isCoreFor(piece.block, !!t.ship) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, !!t.ship)) : undefined;
+  if (old) { const why = coreSwapShortfall(ship, t, old, piece.block); if (why) return why; swapCore(state, ship, t, old, piece); }
   else if (!spend(ship, t.structure, piece.block)) return shortfall(ship, t.structure, piece.block);
   piece.welded = true;
   noteWeld(state, piece);

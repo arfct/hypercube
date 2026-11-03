@@ -51,7 +51,7 @@ jobs:
       - name: Check the catalog against plans 46 to 48
         run: node scripts/check-catalog.mjs
       - name: Syntax-check the client, bundle it, run the sim headless, the materials, blocks and power tests, and check the action bar against the server and the view walk
-        run: node scripts/check-client.mjs && npm run build:client && node scripts/sim-run.mjs ci && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/view-walk.mjs && node scripts/thrust-path.mjs && node scripts/moons-path.mjs
+        run: node scripts/check-client.mjs && npm run build:client && node scripts/sim-run.mjs ci && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/view-walk.mjs && node scripts/thrust-path.mjs && node scripts/moons-path.mjs && node scripts/cores-path.mjs
 
   deploy:
     if: github.event_name != 'pull_request'
