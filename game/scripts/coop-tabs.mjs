@@ -1,0 +1,88 @@
+// Two signed-in players in one headless Chrome, each in its own browser context (its own cookies),
+// for the collaboration views (plan 23, Access and crew). Signs both in through the email-code gate,
+// reading each code from a code server over the dev log (scripts/otp-code-server.py in the shared
+// skill, or any server that answers GET with the last code), then runs a scenario and screenshots.
+// Usage: node scripts/coop-tabs.mjs <origin> <world> <outDir> <codeUrl> [scenario] [chromePort]
+// scenario: access (Alice founds a base, adds Bob, closes it; both Core panels shot)
+import { spawn } from "node:child_process";
+import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const [, , origin = "http://localhost:8787", world = "coop", outDir = "coop-shots", codeUrl = "http://127.0.0.1:8899/", scenario = "access", portArg = "9415"] = process.argv;
+const PORT = Number(portArg), W = 1200, H = 800;
+mkdirSync(outDir, { recursive: true });
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
+  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "coop-tabs-"))}`, "--no-first-run", "--hide-scrollbars", `--window-size=${W},${H}`,
+], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let browser;
+for (let i = 0; i < 50 && !browser; i++) { try { browser = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(200); } }
+
+function cdp(url) {
+  const ws = new WebSocket(url); let id = 0; const pending = new Map(), logs = [];
+  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); } else if (m.method === "Runtime.exceptionThrown") logs.push("EXC " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)); });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  return { open: new Promise((r) => ws.addEventListener("open", r)), send, logs };
+}
+const top = cdp(browser); await top.open;
+
+async function player(email, handle) {
+  const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
+  const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
+  const page = cdp(`ws://127.0.0.1:${PORT}/devtools/page/${target}`); await page.open;
+  await page.send("Runtime.enable");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await page.send("Page.navigate", { url: `${origin}/w/${world}` });
+  const run = async (expr) => { const r = await page.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) console.log(handle, "eval error", JSON.stringify(r.result.exceptionDetails).slice(0, 300)); return r.result?.result?.value; };
+  const shot = async (name) => { await page.send("Page.bringToFront"); await sleep(500); const s = await page.send("Page.captureScreenshot", { format: "png" }); const f = join(outDir, name); writeFileSync(f, Buffer.from(s.result.data, "base64")); console.log("saved", f); };
+  await sleep(2500);
+  const signed = await run(`(async () => {
+    const sl = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
+    for (let i = 0; i < 40 && $("gate").classList.contains("hidden"); i++) await sl(250);
+    if ($("gate").classList.contains("hidden")) return "no gate";
+    $("emailInput").value = ${JSON.stringify(email)}; $("gateEmail").requestSubmit(); await sl(2500);
+    const code = await (await fetch(${JSON.stringify(codeUrl)})).text();
+    $("codeInput").value = code; $("gateCode").requestSubmit(); await sl(2500);
+    if (!$("gateHandle").hidden) { $("handleInput").value = ${JSON.stringify(handle)}; $("gateHandle").requestSubmit(); await sl(2500); }
+    return "code " + code;
+  })()`);
+  console.log(handle, "signed in:", signed);
+  for (let i = 0; i < 40 && !(await run(`window.__dbg && window.__dbg("coop")?.me?.id`)); i++) await sleep(250);
+  const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}, ${JSON.stringify(arg ?? null)})`);
+  return { run, shot, dbg, page };
+}
+// Waits until a test on the player's coop record holds, up to ms.
+async function until(p, test, ms = 90000) { const t0 = Date.now(); for (;;) { const c = await p.dbg("coop"); if (c && test(c)) return c; if (Date.now() - t0 > ms) return null; await sleep(500); } }
+const clickRow = (p, text) => p.run(`(() => { const b = [...document.querySelectorAll("#computerMenu .row")].find((r) => r.querySelector(".t").textContent === ${JSON.stringify(text)}); if (b) b.click(); return !!b; })()`);
+
+const alice = await player("alice@example.com", "ALICE"), bob = await player("bob@example.com", "BOB");
+if (scenario === "access") {
+  const c = await alice.dbg("coop"), target = c.planets.at(-1).id;
+  for (const p of [alice, bob]) await p.dbg("send", { type: "order", kind: "go", target });
+  const ha = await until(alice, (x) => x.me.holding === target), hb = await until(bob, (x) => x.me.holding === target);
+  console.log("holding:", !!ha, !!hb);
+  await alice.dbg("send", { type: "found" });
+  const withBase = await until(alice, (x) => x.structures.some((s) => s.access && s.access.owner && s.access.owner.name === "ALICE"));
+  const base = withBase.structures.find((s) => s.access && s.access.owner && s.access.owner.name === "ALICE");
+  console.log("base:", base.id, base.name);
+  await alice.dbg("focus", { kind: "structure", id: base.id }); await sleep(2500);
+  await alice.dbg("menu", "more"); await sleep(300);
+  await alice.run(`[...document.querySelectorAll("#menu .row")].find((r) => r.textContent.includes("Computer"))?.click()`); await sleep(800);
+  await alice.shot("access-1-owner-open.png");
+  console.log("add bob:", await clickRow(alice, "BOB")); await sleep(800);
+  console.log("bob to visitor:", await clickRow(alice, "BOB")); await sleep(800);
+  console.log("close:", await clickRow(alice, "Open to all")); await sleep(1200);
+  await alice.shot("access-2-owner-closed.png");
+  const r = await bob.dbg("send", { type: "dock" }); await sleep(1500);
+  console.log("bob docked:", JSON.stringify((await bob.dbg("coop")).me.pad));
+  await bob.dbg("focus", { kind: "structure", id: base.id }); await sleep(2500);
+  await bob.dbg("menu", "more"); await sleep(300);
+  await bob.run(`[...document.querySelectorAll("#menu .row")].find((r) => r.textContent.includes("Computer"))?.click()`); await sleep(800);
+  await bob.shot("access-3-visitor.png");
+  console.log("log:", (await alice.dbg("coop")).log.join(" | "));
+}
+for (const p of [alice, bob]) if (p.page.logs.length) console.log("page errors:", p.page.logs.slice(0, 5));
+chrome.kill();
+process.exit(0);

@@ -4,6 +4,7 @@
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
 import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, act, upgradeState, step, log, DT, type WorldState, type Ship, type ShipMessage } from "../sim/index.js";
 import { canSee } from "../sim/account.js";
+import { crewmatesOf, refreshNames } from "../sim/access.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
 
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
@@ -11,7 +12,7 @@ import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HE
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
 type Inbound = { type: "hello"; name: string } | { type: "ping"; c?: number } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
-const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor"]);
+const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;
@@ -134,6 +135,7 @@ export class World extends Server<Env> {
       const theirs = await handleOf(this.env, owner).catch(() => null);
       if (theirs && theirs !== handle) { log(this.state, `RENAMED: ${other.name} -> ${theirs}`); other.name = theirs; }
     }
+    refreshNames(this.state);
     return ship;
   }
 
@@ -168,7 +170,8 @@ export class World extends Server<Env> {
   // The state as one viewer may see it: the world with only the ships canSee allows. The sim keeps
   // every ship, so docking, pads and orders treat hidden ships as before.
   stateFor(conn: Connection<ConnState>, owned = new Set(Object.values(this.owners))): WorldState {
-    const ships = this.state.ships.filter((s) => canSee(conn.state?.shipId, s, owned.has(s.id)));
+    const viewer = conn.state?.shipId, mates = viewer ? crewmatesOf(this.state, viewer) : new Set<string>();
+    const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
     return ships.length === this.state.ships.length ? this.state : { ...this.state, ships };
   }
 
