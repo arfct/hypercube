@@ -14,6 +14,9 @@ import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, not
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 import { actInventory, type InventoryMessage } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
+// NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
+import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
+import { trade, emptyTrade, type TradeState } from "./trade.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp";
@@ -69,7 +72,8 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
-export type WorldState = { v: 12; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+// trade: standing and the Exotic row's daily count at NPC bases (plan 33, trade.ts).
+export type WorldState = { v: 13; trade: TradeState; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -86,8 +90,9 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 12, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 13, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
+  addNpcBase(state, g.home);
   return state;
 }
 
@@ -114,8 +119,14 @@ export function visitSector(state: WorldState, index: number): Sector {
     state.sectors[index] = generateSector(gs.seed, `s${index}`);
     if (!state.galaxy.visited.includes(index)) state.galaxy.visited.push(index);
     log(state, `SECTOR ${gs.name} GENERATED`);
+    addNpcBase(state, index);
   }
   return state.sectors[index];
+}
+// The sector's NPC base, when the seed put one there, as a structure (plan 49); never moved once stored.
+export function addNpcBase(state: WorldState, index: number): void {
+  const sector = state.sectors[index], base = sector && npcBaseOf(galaxy(state), index, sector);
+  if (base && !state.structures.some((s) => s.id === base.id)) state.structures.push(npcStructure(base, sector));
 }
 // The radius of a sector's edge, where a warp is taken from and arrives at.
 export function sectorEdge(sector: Sector): number { return Math.hypot(sector.hub.x, sector.hub.y) * K.SECTOR_EDGE_HUB_RADII; }
@@ -203,8 +214,9 @@ function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void 
   const o = structureOrigin(state, s), cell = structureCell(s);
   ship.x = o.x + (pad.x + 0.5) * cell; ship.y = o.y + (pad.y + 0.5) * cell;
   ship.pad = { structure: s.id, piece: pad.id }; s.lastPad[ship.name] = pad.id;
-  // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23).
-  const n = mayTake(s, ship) ? unload(ship, s) : 0;
+  // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
+  // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
+  const n = !isNpcBase(s) && mayTake(s, ship) ? unload(ship, s) : 0;
   if (n > 0) log(state, `${ship.name} unloaded ${n} at ${s.name}`);
   log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
@@ -501,9 +513,10 @@ function orbitBase(state: WorldState, id: string, by: string, p: Planet, dx: num
 type EditTarget = { pieces: Piece[]; cells: number; ship: Ship | null; structure: Structure | null };
 function editable(state: WorldState, ship: Ship, id: string): EditTarget | string {
   // The docked base's pool joins a ship edit only for its crew (plan 23).
-  if (id === ship.id) { const d = dockedStructure(state, ship); return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && mayTake(d, ship) ? d : null }; }
+  if (id === ship.id) { const d = dockedStructure(state, ship); return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && !isNpcBase(d) && mayTake(d, ship) ? d : null }; }
   const s = structureById(state, id);
   if (!s) return "NO SUCH STRUCTURE";
+  if (isNpcBase(s)) return "NOT YOUR BASE";
   if (!nearStructure(state, ship, s)) return "NOT NEAR THAT STRUCTURE";
   { const why = editRefusal(s, ship); if (why) return why; }
   return { pieces: s.pieces, cells: K.STRUCTURE_CELLS, ship: null, structure: s };
@@ -760,7 +773,12 @@ export function upgradeState(state: WorldState): void {
   // v11 to v12 (plan 23): every base gets access, its founder the owner, open to all; names follow renames.
   migrateAccess(state);
   refreshNames(state);
-  state.v = 12;
+  // v12 to v13 (plans 33, 49): trade state, and every stored sector the seed gives an NPC base gets
+  // it; nothing that exists moves. Idempotent: the field and each base are checked, not the version.
+  if (!state.trade || typeof state.trade !== "object") state.trade = emptyTrade();
+  state.trade.standing ??= {}; state.trade.exotic ??= {};
+  for (const i of Object.keys(state.sectors)) addNpcBase(state, Number(i));
+  state.v = 13;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1206,7 +1224,8 @@ export type ShipMessage =
   | InventoryMessage
   // Access at the Core (plan 23): the owner opens or closes the base, and sets a member's role (null removes).
   | { type: "access"; structure: string; member: string; role: MemberRole | null }
-  | { type: "open"; structure: string; on: boolean };
+  | { type: "open"; structure: string; on: boolean }
+  | { type: "trade"; row: number };
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
   switch (msg.type) {
@@ -1238,6 +1257,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     }
     case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
     case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
+    case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
   }
   return null;
 }
@@ -1315,10 +1335,12 @@ export function gridsOf(state: WorldState): { grid: Grid; structure: Structure |
   const docked = new Map<string, Ship[]>(), out: { grid: Grid; structure: Structure | null; ships: Ship[] }[] = [];
   for (const ship of state.ships) {
     const s = dockedStructure(state, ship);
-    if (s) docked.set(s.id, [...(docked.get(s.id) ?? []), ship]);
+    // A ship docked at an NPC base is its own grid; the base runs nothing (plan 49).
+    if (s && !isNpcBase(s)) docked.set(s.id, [...(docked.get(s.id) ?? []), ship]);
     else out.push({ grid: { light: shipLight(state, ship), members: [shipMember(ship, null)], fuel: [ship.items] }, structure: null, ships: [ship] });
   }
   for (const s of state.structures) {
+    if (isNpcBase(s)) continue;
     const ships = docked.get(s.id) ?? [];
     const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s) }, ...ships.map((sh) => shipMember(sh, s))];
     out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)] }, structure: s, ships });

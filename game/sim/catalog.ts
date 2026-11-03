@@ -2,7 +2,7 @@
 // items, machines, recipes, blocks, capacity and power from. Every table here mirrors a table in
 // those plans; scripts/check-catalog.mjs fails when they differ, so change both together.
 
-export type Stage = "raw" | "material" | "composite";
+export type Stage = "raw" | "material" | "composite" | "exotic";
 // refinesTo: the material a raw becomes, or null for a raw used as it is (Compound, Resin).
 export type Item = { name: string; symbol: string; stage: Stage; refinesTo: string | null; where?: string };
 
@@ -36,10 +36,16 @@ export const COMPOSITES: { name: string; symbol: string; inputs: [string, string
   { name: "Plastic", symbol: "🝊", inputs: ["Compound", "Carbon"] },
 ];
 
+// Plan 46, Exotics (plans 36 and 49): no ore, no refining; only NPC stock (and later, jobs) has them.
+export const EXOTICS: { name: string; symbol: string }[] = [
+  { name: "Isotope", symbol: "🜀" }, { name: "Lattice", symbol: "🜎" }, { name: "Culture", symbol: "🝇" },
+];
+
 export const ITEMS: Item[] = [
   ...RAW.map(([name, symbol, where, refinesTo]) => ({ name, symbol, stage: "raw" as Stage, refinesTo, where })),
   ...MATERIALS.map(([name, symbol]) => ({ name, symbol, stage: "material" as Stage, refinesTo: null })),
   ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, stage: "composite" as Stage, refinesTo: null })),
+  ...EXOTICS.map(({ name, symbol }) => ({ name, symbol, stage: "exotic" as Stage, refinesTo: null })),
 ];
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name: string): Item | undefined { return ITEM_BY_NAME.get(name); }
@@ -57,6 +63,7 @@ export const MACHINES: Machine[] = [
   { id: "kit", block: "cockpit", name: "Kit", symbol: "🝦", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Graphite", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, rung: "R0" },
   { id: "furnace", block: "furnace", name: "Furnace", symbol: "🝥", grid: "ship or base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 5, power: 1, rung: "R0" },
   { id: "refinery", block: "refinery", name: "Refinery", symbol: "🝣", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 3, power: 4, rung: "R2" },
+  { id: "foundry", block: "foundry", name: "Foundry", symbol: "🝧", grid: "base", kind: "refiner", takes: null, batchIn: 1, batchOut: 1, seconds: 2, power: 8, rung: "R4" },
   { id: "lab", block: "lab", name: "Chemistry Lab", symbol: "🝭", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 10, power: 2, rung: "R1" },
 ];
 export function machineOf(block: string): Machine | undefined { return MACHINES.find((m) => m.block === block); }
@@ -64,7 +71,7 @@ export function machineOf(block: string): Machine | undefined { return MACHINES.
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for
 // the blocks that hold Power; holds for the blocks that add capacity; fuel for the burners.
-export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2";
+export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2" | "foundry";
 export type Shape = "any" | "flat" | "cube" | "slope";
 export type Block = {
   id: BlockId; name: string; symbol: string; grid: "both" | "S" | "B" | "B, at a planet"; shape: Shape; cost: Record<string, number>;
@@ -97,6 +104,7 @@ export const BLOCKS: Block[] = [
   { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
   { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
   { id: "computer4", name: "Computer Mk.4", symbol: "", grid: "B", shape: "cube", cost: { Steel: 4, Alloy: 2, Isotope: 1 }, draws: 10, does: "the base core at Mk.4: R4 and R5 blocks (plan 50)", needs: "computer3", rung: "R3" },
+  { id: "foundry", name: "Foundry", symbol: "🝧", grid: "B", shape: "cube", cost: { Steel: 8, Ceramic: 4, Isotope: 1 }, draws: 8, does: "refines every raw, 1 to 1", needs: "reactor", rung: "R4" },
 ];
 // Plan 50: every grid has one core, a ship's Cockpit and a base's Computer (Mk.1 here; the tiers are sim/cores.ts).
 export function coreOf(onShip: boolean): BlockId { return onShip ? "cockpit" : "computer"; }

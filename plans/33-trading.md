@@ -2,6 +2,8 @@
 
 Revised 2026-10-31: NPC bases, their tables and the exotics are [49-npc-bases.md](49-npc-bases.md); how a trade is made and the standing gate are settled below.
 
+Amended with the first build (v1, `game/sim/trade.ts`): until jobs exist (plan 34), standing is earned by trading. Every trade at a base raises the trader's standing there by one, to 10, and standing both opens rows and lowers what a row takes by 5% a point, rounded up, never under 1. This reverses proposal 2 below (rows only): the group asked for standing that improves rates, and with no jobs, trading is the only way to earn it. Standing is per player (the ship's name) per base. Player-set prices at a base's Core Mk.3 (plan 50) are not built and need their own plan.
+
 ## Summary
 
 Trading is how a crew gets exotics, the resources it cannot mine or fabricate, and how it turns a surplus into what it lacks. There is no cash: every trade is goods for goods at a rate the other side sets. NPC bases trade from a fixed stock at fixed rates, in Escape Velocity's manner where a world's prices never move; other crews trade whatever they agree. Drones can run a trade the same way they run a haul, on the day clock.
@@ -35,7 +37,7 @@ What this buys EV: a map that is also a price list, routes a player can learn an
 ## Proposed
 
 1. Per world seed, from plan 49's five shapes, so routes differ between worlds.
-2. Unlocks rows only. Rates that move with standing are an economy; rows are a gate.
+2. Superseded by the amendment above: both. Standing opens rows and lowers what they take, 5% a point; a row's rate otherwise never moves.
 3. Not in v1. A note at a Pad is enough among friends.
 4. Distance on the day clock, drone capacity, threat on the route (plan 40), and the Exotic row's daily cap. A drone loop is slow income, not free income.
 

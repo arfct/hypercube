@@ -1,0 +1,119 @@
+// NPC bases (plan 49): a small welded station the seed places in the space of one planet, one in
+// the home sector and about one sector in three elsewhere. Nothing here is stored but the
+// structure itself; which sectors hold one, the base's name, kind and trade table are derived
+// from the world seed, so the client and the server agree and a table never moves (plan 33).
+import * as K from "./constants.js";
+import { hashSeed, makeRng, Bag } from "./rng.js";
+import { TYPE_ORES, surfaceType } from "./surface.js";
+import { neighboursOf, laneBetween } from "./galaxy.js";
+export const NPC_PREFIX = "npc-";
+export const NPC_CHANCE = 3; // one sector in three (plan 49)
+export const KIND_OF = { rim: "Depot", middle: "Works", core: "Archive" };
+// What each kind sells and wants (plan 49's table; the Archive's Culture is a v1 stand-in for jobs).
+export const EXOTIC_OF = {
+    Depot: { sells: "Isotope", wants: "Lattice", composite: "Steel" },
+    Works: { sells: "Lattice", wants: "Isotope", composite: "Alloy" },
+    Archive: { sells: "Culture", wants: "Lattice", composite: "Carbide" },
+};
+// The table's numbers, proposals sized to the starter ship's hold of 20 (plan 49, The trade table).
+export const ROW_RATES = {
+    Staple: { takeN: 5, giveN: 2, standing: 0 },
+    Swap: { takeN: 4, giveN: 3, standing: 0 },
+    Composite: { takeN: 6, giveN: 2, standing: 1 },
+    Exotic: { takeN: 4, giveN: 1, standing: 3 },
+    "Buy-back": { takeN: 1, giveN: 3, standing: 0 },
+};
+const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];
+const METALS = ["Zinc ingot", "Copper ingot", "Tungsten ingot", "Iron ingot", "Titanium ingot", "Lithium ingot"];
+const NAMES = ["Kessler", "Olm", "Vanta", "Meridian", "Pell", "Ostrander", "Quill", "Harrow", "Lumen", "Tarsk", "Brine", "Calder", "Ebb", "Fennick", "Grist", "Ixley"];
+const FACTIONS = ["The Quiet Ledger", "The Long Count", "The Salt Accord", "The Open Hand", "The Ninth Shelf", "The Low Orbit Guild"];
+export const isNpcId = (id) => typeof id === "string" && id.startsWith(NPC_PREFIX);
+export const isNpcBase = (s) => !!s && isNpcId(s.id);
+export const npcIdOf = (sectorIndex) => `${NPC_PREFIX}${sectorIndex}`;
+export const npcSectorOfId = (id) => Number(id.slice(NPC_PREFIX.length));
+// The sectors that hold an NPC base: home always (so trade is met in the first hour), each other
+// sector one chance in three from its seed, and the nearest neighbour of home when none rolled one
+// (plan 49, so the R4 exotic is never more than a lane away).
+const sectorsCache = new Map();
+export function npcSectors(g) {
+    const key = `${g.count}\n${g.seed}`;
+    const hit = sectorsCache.get(key);
+    if (hit)
+        return hit;
+    const out = new Set([g.home]);
+    for (const s of g.sectors)
+        if (s.index !== g.home && hashSeed(`${s.seed}:npc`) % NPC_CHANCE === 0)
+            out.add(s.index);
+    const near = neighboursOf(g, g.home);
+    if (near.length && !near.some((i) => out.has(i)))
+        out.add(near.reduce((a, b) => (laneBetween(g, g.home, a)[2] <= laneBetween(g, g.home, b)[2] ? a : b)));
+    sectorsCache.set(key, out);
+    return out;
+}
+// The metal ingots the sector's bodies hold the ores of.
+function metalsIn(sector) {
+    const out = new Set();
+    for (const p of [...sector.planets, ...(sector.moons ?? [])])
+        for (const ore of TYPE_ORES[surfaceType(p)])
+            out.add(ore.replace(" ore", " ingot"));
+    return out;
+}
+// The planet an NPC base holds at: the outermost, the one nearest the hub and the lane edges.
+export function npcPlanet(sector) { return sector.planets[sector.planets.length - 1]; }
+// The base in a sector, or null when the seed put none there.
+const baseCache = new Map();
+export function npcBaseOf(g, sectorIndex, sector) {
+    const key = `${g.count}\n${g.seed}\n${sectorIndex}`;
+    if (baseCache.has(key))
+        return baseCache.get(key);
+    let base = null;
+    if (npcSectors(g).has(sectorIndex)) {
+        const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
+        const name = `${new Bag(NAMES).pull(rng)} ${kind}`.toUpperCase(), faction = rng.pick(FACTIONS).toUpperCase();
+        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: tableOf(rng, sector, kind) };
+    }
+    baseCache.set(key, base);
+    return base;
+}
+// Five rows, one of each shape (plan 49): the Staple gives a metal ingot the sector lacks, the Swap
+// trades a metal it has for another it lacks, the Composite row gives the composite the Exotic row
+// takes, so a crew can reach the exotic from the universal materials alone.
+function tableOf(rng, sector, kind) {
+    const ex = EXOTIC_OF[kind], have = metalsIn(sector);
+    const lacks = METALS.filter((m) => !have.has(m)), held = METALS.filter((m) => have.has(m));
+    const missing = rng.pick(lacks.length ? lacks : METALS);
+    const swapFrom = rng.pick(held.length ? held : METALS.filter((m) => m !== missing));
+    const swapTo = rng.pick((lacks.length > 1 ? lacks : METALS).filter((m) => m !== swapFrom && m !== missing)) ?? missing;
+    const row = (shape, take, give) => ({ shape, take, give, ...ROW_RATES[shape] });
+    return [
+        row("Staple", rng.pick(UNIVERSAL), missing),
+        row("Swap", swapFrom, swapTo),
+        row("Composite", rng.pick(UNIVERSAL), ex.composite),
+        row("Exotic", ex.composite, ex.sells),
+        row("Buy-back", ex.wants, ex.composite),
+    ];
+}
+// The station (plan 49): a welded 4 by 4 block two layers high with its Computer and a Storage on
+// the roof, slopes round the roof's edge and two Pads either side, along x or y by the seed. It is
+// never edited, so its ids only need to be unique. Open to all, with no owner (plan 23), like the hub.
+const HALF = K.STRUCTURE_CELLS / 2;
+export function npcStructure(base, sector) {
+    const rng = makeRng(hashSeed(`${sector.seed}:npc:layout`)), alongX = rng.next() < 0.5, accent = ["#6FE3E0", "#FFC79A", "#FFB7D5"][rng.int(0, 2)];
+    const pieces = [];
+    const put = (x, y, z, kind, dir, color, block, profile = "straight") => pieces.push({ id: `${base.id}-${x}-${y}-${z}`, x, y, z, kind, dir, profile, color, welded: true, by: "", block });
+    for (let z = 0; z < 2; z++)
+        for (let y = HALF - 2; y < HALF + 2; y++)
+            for (let x = HALF - 2; x < HALF + 2; x++)
+                put(x, y, z, "cube", "", "#B7B7FF", "armor");
+    put(HALF - 1, HALF - 1, 2, "cube", "", accent, "computer");
+    put(HALF, HALF, 2, "cube", "", accent, "storage");
+    for (let i = HALF - 2; i < HALF + 2; i++) {
+        put(i, HALF - 2, 2, "slope", "N", "#B7B7FF", "armor", "convex");
+        put(i, HALF + 1, 2, "slope", "S", "#B7B7FF", "armor", "convex");
+    }
+    const pads = alongX ? [[HALF - 4, HALF], [HALF + 3, HALF - 1]] : [[HALF, HALF - 4], [HALF - 1, HALF + 3]];
+    for (const [x, y] of pads)
+        pieces.push({ id: `${base.id}-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: accent, welded: true, by: "", block: "pad" });
+    const p = npcPlanet(sector), a = rng.next() * 2 * Math.PI, r = p.radius * K.HOLD_RADII;
+    return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { owner: null, members: {}, open: true } };
+}

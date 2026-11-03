@@ -26,7 +26,7 @@ The tree has six rungs, R0 to R5. A rung opens when a crew welds the block that 
 | R4 | Foundry | a Foundry | an exotic, traded or earned (plan 33) | quality 2 and 3; Warp drive | the neighbouring sectors |
 | R5 | Region | a Dock or Beacon | a blueprint from a far NPC base (plan 34) | region recipes | the region beyond the neighbours |
 
-R0 to R3 are in the game (plan 47). R4 and R5 are planned blocks, listed below, built once exotics and blueprints exist. A rung is not a switch: a crew on R2 keeps everything below, and the away log reports a rung when its unlocking block is first welded.
+R0 to R3 are in the game (plan 47), and the Foundry of R4: its Isotope comes only from an NPC base's Exotic row (plan 49), so trade is the climb's fourth verb. In v1 the Foundry refines every raw 1 to 1 in 2 s for 8 U/s, standing in for quality, which is not in the sim. The rest of R4 and R5 are planned blocks, listed below, built once exotics and blueprints exist. A rung is not a switch: a crew on R2 keeps everything below, and the away log reports a rung when its unlocking block is first welded.
 
 ## Why these scarcities
 

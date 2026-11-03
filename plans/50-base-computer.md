@@ -59,7 +59,7 @@ The Computer block, uniqueness and moving, the last-Core rule, a Computer on eve
 - **Power.** A higher Core draws its U/s while it stands (plan 48's consumers table) and is served before every other consumer, so it is the last to go dark. While it is dark the base works at Mk.1: its consumers above Mk.1 (a Refinery, a Drill on a docked ship) go dark with it, producers and stores never, so a base can always power its Core back up. The Computer's panel reads `CORE: MK.2`, or `MK.2 DARK, WORKS AT MK.1`.
 - **Ships.** There are no Cockpit tiers in v1. A ship's own blocks take the tier of the base it is docked at, which works as a shipyard: a Drill or an Ion thruster (R2) is welded on a ship docked at a Computer Mk.2, a Thruster Mk2 at a Mk.3. Once welded they keep working away from it.
 - **The hub** works at Mk.1 and anyone may upgrade it (Proposed 3).
-- **Not built:** Mk.4's Lithium a day (Proposed 1); the automation bounds per tier (drones read `coreTier(structure)` from `cores.ts`); the Isotope that Mk.4 costs, which plan 49 stocks, so Mk.4 cannot be welded until it exists.
+- **Not built:** Mk.4's Lithium a day (Proposed 1); the automation bounds per tier (drones read `coreTier(structure)` from `cores.ts`). The Isotope that Mk.4 costs comes from an NPC Depot's Exotic row (plans 33 and 49, built).
 
 ## Open
 
