@@ -5,13 +5,16 @@
 // track starts with that track's steps, so nothing a crew has done is asked again.
 // Types only from world.ts, so this module has no runtime cycle with it.
 import type { WorldState, Ship, Structure, Piece } from "./world.js";
-import { itemOf, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { itemOf, blockOf, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
 import { builtTier } from "./cores.js";
+import { isNpcId } from "./npc.js";
 
 // tracks: per base id, each step's id with the sim time it was done; of: per ship name, its track.
 export type GoalsState = { tracks: Record<string, Record<string, number>>; of: Record<string, string> };
 export type GoalCtx = { state: WorldState; ship: Ship; base: Structure | null };
-export type Goal = { id: string; title: string; how: string; done: (c: GoalCtx) => boolean };
+// after: a step that only counts once that one is done on the track (smelting needs the ore first;
+// a new ship's starting cargo is not a smelt).
+export type Goal = { id: string; title: string; how: string; done: (c: GoalCtx) => boolean; after?: string };
 
 const HUB = "hub";
 const welded = (s: Structure | null, block: string) => !!s && s.pieces.some((q: Piece) => q.welded && q.block === block);
@@ -23,22 +26,27 @@ function bodyOf(state: WorldState, id: string | null): { id: string; parent?: st
   return undefined;
 }
 
+// A block's cost as the panel says it, read from the catalog so a retuned cost reads right.
+const costText = (id: BlockId) => Object.entries(blockOf(id).cost).map(([k, n]) => `${n} ${k}`).join(", ");
+
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS: Goal[] = [
   { id: "mine", title: "Mine ore", how: "Go to a planet, Descend, Scoop over a field", done: ({ ship }) => holdsStage(ship.items, "raw") },
-  { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", done: ({ ship }) => holdsStage(ship.items, "material", FUEL_ITEM) || (ship.items[FUEL_ITEM] || 0) > FUEL_RESERVE },
+  { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", done: ({ ship }) => holdsStage(ship.items, "material", FUEL_ITEM) || (ship.items[FUEL_ITEM] || 0) > FUEL_RESERVE },
   { id: "found", title: "Found a base", how: "Land on a surface or hold in orbit: Found base", done: ({ base }) => own(base) },
   { id: "furnace", title: "Weld a Furnace", how: "Enter the base, Edit, pick Furnace, tap a cell", done: ({ base }) => own(base) && welded(base, "furnace") },
-  { id: "power", title: "Power it", how: "Weld a Solar panel: 1 Aluminum ingot, 2 Glass", done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
+  { id: "power", title: "Power it", how: `Weld a Solar panel: ${costText("solar")}`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
   { id: "refine", title: "Refine at the base", how: "Dock or haul ore there; the Furnace runs itself", done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery") && !!q.batch && !q.dark) },
-  { id: "leave", title: "Leave the home planet", how: "Tungsten ore is on moons and arid worlds: Go", done: ({ state, ship, base }) => {
+  { id: "drone", title: "Build a drone", how: "More, Computer at the base: Build drone (3 Al ingot, Ceramic, Glass)", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base!.id) },
+  { id: "leave", title: "Leave the home planet", how: "Tungsten is on moons and arid worlds; arid heat needs a Heat Shield", done: ({ state, ship, base }) => {
     if (!own(base) || !base!.planet) return false;
     const home = bodyOf(state, base!.planet), space = home?.parent ?? home?.id;
     return (!!ship.surface && ship.surface !== base!.planet) || (!!ship.holding && ship.holding !== space);
   } },
-  { id: "lab", title: "Weld a Chemistry Lab", how: "2 Ceramic, 1 Tungsten ingot, 2 Glass", done: ({ base }) => own(base) && welded(base, "lab") },
-  { id: "mk2", title: "Computer Mk.2", how: "Place it on the base: 4 Al ingot, 2 Cu ingot, 2 Glass", done: ({ base }) => own(base) && builtTier(base!) >= 2 },
-  { id: "refinery", title: "Reach the Refinery", how: "4 Steel (Lab: Iron ingot + Carbon), 2 Glass, 1 Cu", done: ({ base }) => own(base) && welded(base, "refinery") },
+  { id: "trade", title: "Trade at the depot", how: "Dock at the NPC base by the outermost planet: Trade", done: ({ state, ship }) => Object.values(state.trade?.standing ?? {}).some((by) => (by[ship.name] ?? 0) > 0) },
+  { id: "lab", title: "Weld a Chemistry Lab", how: costText("lab"), done: ({ base }) => own(base) && welded(base, "lab") },
+  { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base!) >= 2 },
+  { id: "refinery", title: "Reach the Refinery", how: `${costText("refinery")}; Steel: Lab, Iron ingot + Carbon`, done: ({ base }) => own(base) && welded(base, "refinery") },
   { id: "warp", title: "Warp", how: "Zoom out to the galaxy, tap a lane, Warp", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 
@@ -55,7 +63,7 @@ function join(g: GoalsState, ship: Ship, from: string, to: string): void {
 // A ship joins the track of the base it sets down at, or of the newest base it founded while on the hub's.
 function follow(state: WorldState, g: GoalsState, ship: Ship): string {
   const at = trackOf(state, ship);
-  if (ship.pad && ship.pad.structure !== HUB && ship.pad.structure !== at && state.structures.some((s) => s.id === ship.pad!.structure)) { join(g, ship, at, ship.pad.structure); return ship.pad.structure; }
+  if (ship.pad && ship.pad.structure !== HUB && ship.pad.structure !== at && !isNpcId(ship.pad.structure) && state.structures.some((s) => s.id === ship.pad!.structure)) { join(g, ship, at, ship.pad.structure); return ship.pad.structure; }
   if (at === HUB) {
     const mine = state.structures.filter((s) => s.id !== HUB && s.by === ship.name).sort((a, b) => b.foundedAt - a.foundedAt)[0];
     if (mine) { join(g, ship, at, mine.id); return mine.id; }
@@ -70,7 +78,7 @@ export function tickGoals(state: WorldState): string[] {
   for (const ship of state.ships) {
     const id = follow(state, g, ship), done = (g.tracks[id] ??= {}), base = state.structures.find((s) => s.id === id) ?? null;
     for (const goal of GOALS) {
-      if (done[goal.id] !== undefined || !goal.done({ state, ship, base })) continue;
+      if (done[goal.id] !== undefined || (goal.after && done[goal.after] === undefined) || !goal.done({ state, ship, base })) continue;
       done[goal.id] = state.t;
       lines.push(`GOAL ${Object.keys(done).length}/${GOALS.length}: ${goal.title.toUpperCase()} (${ship.name})`);
     }
