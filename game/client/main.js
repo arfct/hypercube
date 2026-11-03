@@ -18,6 +18,7 @@ import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
 import { textRegion, colsFor } from "./ascii.js";
 import { createInventory } from "./inventory.js";
+import { createGoals, createHowTo } from "./goals.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
@@ -85,6 +86,10 @@ const ascii = {
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
 const crew = coop.createCrew($("crew"), ui.catalog, textRegion, colsFor), pings = coop.createPings(view);
 
+// The goals panel and the How to play sheet (plan 52, client/goals.js).
+const goals = createGoals($("goals"), $("goalsText"), $("goalsClose")), howto = createHowTo($("howto"));
+// Under the top-left telemetry, and under the top-right one too where the two meet on a phone.
+function updateGoals() { goals.update(state, myShip()); const r = $("goals").getBoundingClientRect(), right = ui.ship.getBoundingClientRect(); $("goals").style.top = `${Math.round(Math.max(ui.catalog.getBoundingClientRect().bottom, r.right > right.left + 8 ? right.bottom : 0))}px`; }
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
@@ -1655,6 +1660,7 @@ function drawTelemetry(me) {
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
+  updateGoals();
   picker.refreshBlocks();
   if (!me) { ascii.ship.set([name ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
@@ -2119,6 +2125,8 @@ for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id
 const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
 const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
 ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
+$("btnGoals").addEventListener("click", () => goals.show(true));
+$("btnHowTo").addEventListener("click", () => howto.open());
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn(view.width / 2, view.height / 2));
@@ -2185,6 +2193,8 @@ addEventListener("keydown", (e) => {
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
+  if (c === "KeyJ") goals.toggle();
+  if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
@@ -2207,7 +2217,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop }); return; }
@@ -2558,6 +2568,8 @@ window.__dbg = (what, arg) => {
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
+  if (what === "goals") { if (arg === "full") goals.show(true); else if (arg !== undefined) goals.toggle(); return { mode: goals.mode, text: $("goalsText").textContent, hidden: $("goals").hidden }; }
+  if (what === "howto") { if (arg) howto.open(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }

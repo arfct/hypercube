@@ -1,0 +1,35 @@
+# First session: the goals track and How to play
+
+A new group opens a world link and needs to know what to do next without a tutorial screen. This plan settles the two things that tell them: a goals track, a short ladder of steps from the first ore to the first warp shown in a compact panel, and a How to play sheet of seven lines. It fills the "First session" gap of [90-gaps.md](90-gaps.md). The climb's numbers and the time it takes are [36-tech-tree.md](36-tech-tree.md)'s; the generated jobs at the hub are [34-quests.md](34-quests.md)'s.
+
+## Settled
+
+- **No tutorial screens.** The game teaches through the goals panel, the greyed reasons on the bar and the picker (plans 44, 47), and the away log (plan 15).
+- **The ladder is the tech tree's spine** (plan 36), one step a verb: mine ore, smelt at the Kit, found a base, weld a Furnace, power it, refine at the base, leave the home planet, weld a Chemistry Lab, Computer Mk.2, reach the Refinery, warp. Each step has one line of how, read from the sim's own rules (costs, where the ore is).
+- **Steps complete from the sim's state**, checked once a second of sim time (`game/sim/goals.ts`, `tickGoals`), never from what the client claims. A step done out of order (a crewmate's Furnace first) counts. The log reads `GOAL 3/11: FOUND A BASE (SHOT)`.
+- **Progress is shared by a crew, per base.** Every new ship starts on the hub's track, which all new players share. A ship moves to the track of the newest base it founds, or of the base it last set down on a pad at, and a track a ship moves to is started from the one it left, so nothing a crew has done is asked again. A crewmate who sets down at your base sees your progress, and their steps count for it.
+- **The panel** sits under the top-left telemetry as jgs7 text (plan 24): `GOALS 3/11 <BASE>`, the next step and its how; a tap shows every step (`[x]` done, `[>]` next); the close button or J hides it; the overflow's Goals row or J shows it again. The choice persists per browser (`exo.goals`).
+- **How to play** is a framed jgs7 sheet of seven lines (goal, move, zoom, mine, build, power, crew), keys and touch side by side, opened from the overflow's How to play row or H, closed by a tap or Escape. It does not open by itself, so headless drivers and returning players are not interrupted; the panel's first view carries `H: HOW TO PLAY`.
+- **State.** `state.goals` (state v16): per base id, each done step with its sim time, and per ship name, its track. A world stored at v15 gets an empty record, and the first ticks credit what each crew already has.
+
+## Open
+
+1. Whether the ladder should continue past the first warp (Mk.3, the Warp drive, R4) once plan 36's upper rungs are built.
+2. Whether a step should name its place (the moon with Tungsten ore) from the seed rather than the ore's planet types.
+3. Whether a crew is a base (as built) or a membership list (plan 23).
+
+## Proposed
+
+1. Yes, one step per rung, added with the rung.
+2. Yes, once the map marks ores by body; until then the how line names the planet types.
+3. A base, until plan 23's membership exists; then a ship's track follows its home base.
+
+## Depends on
+
+- Plan 36 for the rungs; plan 50 for the Computer tiers; plan 47 for costs; plan 24 for the text; plan 38 for the keys (J, H); plan 23 for crews.
+
+## Exit test
+
+- `game/scripts/goals-path.mjs` (in `npm test`): every step completing from the state, the log line, two ships sharing the hub's track, founding copying it, setting down on a crewmate's pad joining theirs, a step done out of order, the v15 to v16 migration run twice.
+- Screenshots at 1200 x 800 and 390 x 844: the compact panel, the full list, the How to play sheet, the overflow's Goals and How to play rows.
+- A playtest ([../docs/playtest-template.md](../docs/playtest-template.md)) where a first-timer reaches the Furnace without being told anything outside the game.
