@@ -42,15 +42,15 @@ What a group needs to play one world together: who may use a base, who is on and
 - **Messages** (new types only): `access {structure, member, role}` with role `crew`, `visitor` or null, and `open {structure, on}`; refused with `ONLY <OWNER> SETS ACCESS`, `THE HUB IS OPEN TO ALL`. Refusals for others: `<BASE> IS CLOSED` (dock, land), `NOT CREW AT <BASE>`, `VISITORS DO NOT BUILD AT <BASE>`.
 - **Visibility.** `canSee` (plan 03) gains one case: a crewmate (a ship that shares a base with the viewer as owner or member, not through "open") stays visible while offline, parked where it was left.
 - **Contribution.** A weld at a base the welder does not own (the hub included) makes a log line, `<NAME> WELDED <N> <BLOCK> AT <BASE>`; a run of one block by one ship at one base folds into one line with the count.
+- **The crew panel** (P, or the overflow's Crew row; shown by default once another player is in view, the choice kept per browser) is a text region under the top-left console: `CREW: <N> ONLINE`, then one line a ship you can see, yours first: name, where (the base or hub it is docked at, the body it is on or holding at, the lane, with another sector's name leading) and what it is doing, the first that holds of AWAY, WARPING, BUILDING (a place or weld in the last 20 s of sim time, `ship.builtAt`), MINING, FLYING or HAULING on an order, FLYING or DRIVING on the stick, DOCKED, HOLDING, LANDED.
+- **Pings.** G (or the overflow's Ping row) pings the selection (a body, the hub, a base, ore or a ship; a field pings its planet), or your own ship when nothing is selected. The server relays it to everyone online (`mark {kind, id}`, at most one a second a player) and keeps nothing; each client draws a pulsing ring and `PING <NAME>` at the thing for 30 s in the sender's colour (one of the five line colours by ship id, `playerColor`). A player's next ping replaces their last.
 - **State.** v12 adds `access` to every structure but the hub; an older world's bases get their founder's ship as owner and open to all on load, so nothing changes for a world in play.
 
 ### Proposed
 
 7. A new base starts open to all, so a group plays as before until an owner closes it.
-8. The crew panel lists every player you can see (online, and offline crewmates): name, where (sector, planet or base) and what they are doing (flying, mining, building, docked, holding, warping), one line each.
-9. A ping marks the selection (a body, base, field or ship) or the point under the pointer, for 30 s, in the sender's colour, for everyone online; G or the overflow's Ping row sends it.
-10. World chat: one line of up to 120 characters, at most 5 lines in 10 s a player; the server keeps the last 50 and relays them; shown in a collapsible text region.
-11. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
+8. World chat: one line of up to 120 characters, at most 5 lines in 10 s a player; the server keeps the last 50 and relays them; shown in a collapsible text region.
+9. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
 
 ### Open
 

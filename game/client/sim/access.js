@@ -1,4 +1,8 @@
 import * as K from "./constants.js";
+import { hashSeed } from "./rng.js";
+// A player's colour for pings and chat, the same on every client: a line colour by the ship id.
+export const PLAYER_COLORS = ["#6FE3E0", "#FFC79A", "#FFB7D5", "#B7B7FF", "#C6FF00"];
+export function playerColor(shipId) { return PLAYER_COLORS[hashSeed(String(shipId)) % PLAYER_COLORS.length]; }
 export const MEMBER_ROLES = ["crew", "visitor"];
 const RANK = { visitor: 1, crew: 2, owner: 3 };
 const up = (s) => s.toUpperCase();
