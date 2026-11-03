@@ -3,9 +3,9 @@
 // at a base the welder does not own are logged by name; an old world gains access on load; a
 // crewmate's ship stays visible offline (canSee).
 // Usage: node scripts/coop-path.mjs
-import { createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
+import { joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
-import { crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN } from "../client/coop.js";
+import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN } from "../client/coop.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
@@ -83,6 +83,19 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
   const rows = chatRows([line], 30);
   check(`a long line wraps under its name (${rows.map(text).join(" | ")})`, rows.length > 1 && text(rows[0]).startsWith("ALICE: MEET") && rows.every((r) => text(r).length <= 30) && text(rows[1]).startsWith("       ") && rows[0][0][1] === "#6FE3E0");
   check(`only the newest ${CHAT_SHOWN} lines show`, chatRows(Array.from({ length: 9 }, (_, i) => ({ ...line, text: `line ${i}` })), 40).map(text).at(0) === "ALICE: LINE 3");
+}
+
+// An invite (the server checks the code, then joinAsCrew): crew at the base, logged; a second join changes nothing.
+{
+  act(s, alice, { type: "open", structure: base.id, on: false });
+  const erin = spawnShip(s, "ERIN"); holdAt(s, erin, p);
+  check("before the invite Erin is refused the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(9) }) === `NOT CREW AT ${name}`);
+  check(`joining by invite makes her crew (${s.log.at(-1)})`, joinAsCrew(s, erin, base) === null && base.access.members[erin.id].role === "crew" && s.log.at(-1) === `ERIN JOINED ${name} AS CREW`);
+  const n = s.log.length;
+  check("a second join changes nothing", joinAsCrew(s, erin, base) === null && s.log.length === n);
+  check("the owner joining her own base is refused", joinAsCrew(s, alice, base) === "YOU OWN IT");
+  check("as crew she builds on the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(10) }) === null);
+  check("the invite link is the world's page with ?join=", inviteUrl("https://exospace.fyi", "home", "abc123def456") === "https://exospace.fyi/w/home?join=abc123def456");
 }
 
 // The hub stays open whatever anyone sets.

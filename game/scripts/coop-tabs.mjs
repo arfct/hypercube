@@ -5,6 +5,7 @@
 // Usage: node scripts/coop-tabs.mjs <origin> <world> <outDir> <codeUrl> [scenario] [chromePort]
 // scenario: access (Alice founds a base, adds Bob, closes it; both Core panels shot)
 //           chat (Alice types a line with /, Bob answers and then floods; a reload reads the kept lines)
+//           invite (Alice founds and closes a base and copies its invite; Bob opens the link and joins)
 //           crew (Bob flies to a planet; Alice pings it with G; both views shot with the crew panel)
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
@@ -112,6 +113,30 @@ if (scenario === "chat") {
   console.log("after flood, bob toast:", await bob.run(`document.getElementById("toast").textContent`), "| lines:", (await alice.dbg("coop")).chat.length);
   await alice.page.send("Page.reload"); await sleep(6000);
   console.log("after reload alice chat:", JSON.stringify((await alice.dbg("coop"))?.chat));
+}
+if (scenario === "invite") {
+  const c = await alice.dbg("coop"), target = c.planets.at(-1).id;
+  await alice.dbg("send", { type: "order", kind: "go", target });
+  await until(alice, (x) => x.me.holding === target);
+  await alice.dbg("send", { type: "found" });
+  const withBase = await until(alice, (x) => x.structures.some((s) => s.access && s.access.owner && s.access.owner.name === "ALICE"));
+  const base = withBase.structures.find((s) => s.access && s.access.owner && s.access.owner.name === "ALICE");
+  await alice.dbg("send", { type: "open", structure: base.id, on: false }); await sleep(500);
+  await alice.dbg("focus", { kind: "structure", id: base.id }); await sleep(2500);
+  await alice.dbg("computer", base.id); await sleep(800);
+  console.log("invite row:", await clickRow(alice, "Invite link")); await sleep(1200);
+  await alice.shot("invite-1-owner.png");
+  const link = (await alice.dbg("coop")).invite;
+  console.log("link:", link, "| toast:", await alice.run(`document.getElementById("toast").textContent`));
+  await bob.page.send("Page.navigate", { url: link }); await sleep(6000);
+  const b = await bob.dbg("coop");
+  console.log("bob sheet open:", b && b.inviteOpen, "| sheet:", await bob.run(`document.querySelector(".invite")?.textContent`));
+  await bob.shot("invite-2-offer.png");
+  await bob.run(`[...document.querySelectorAll(".invite button")].find((x) => x.textContent === "Join as crew")?.click()`); await sleep(1500);
+  console.log("bob toast:", await bob.run(`document.getElementById("toast").textContent`), "| url:", await bob.run("location.href"));
+  const a = await alice.dbg("coop"), mine = a.structures.find((s) => s.id === base.id);
+  console.log("members:", JSON.stringify(mine.access.members), "| log:", a.log.slice(-2).join(" | "));
+  await bob.shot("invite-3-joined.png");
 }
 for (const p of [alice, bob]) if (p.page.logs.length) console.log("page errors:", p.page.logs.slice(0, 5));
 chrome.kill();
