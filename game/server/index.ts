@@ -203,6 +203,11 @@ export class World extends Server<Env> {
     this.coop.say({ state: { shipId }, send: (p: string) => { refusal = JSON.parse(p).text ?? null; } } as unknown as Connection<ConnState>, { type: "say", text });
     return refusal;
   }
+  agentPing(shipId: string, kind: string, id: string): string | null {
+    let refusal: string | null = null;
+    this.coop.handle({ state: { shipId }, send: (p: string) => { refusal = JSON.parse(p).text ?? null; } } as unknown as Connection<ConnState>, { type: "mark", kind, id });
+    return refusal;
+  }
 
   // One payload per distinct set of visible ships (today everyone connected sees the same set, so one).
   broadcastState() {
