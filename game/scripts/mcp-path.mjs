@@ -7,7 +7,7 @@
 //     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): signs
 //     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
 //     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
-import { createWorld, spawnShip, step, DT, canDescend, hubStructure, cargoOf, STRUCTURE_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { createWorld, spawnShip, step, DT, canDescend, hubStructure, cargoOf, blockOf, STRUCTURE_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
 import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
@@ -90,6 +90,38 @@ function inProcess() {
   l = call("look").data;
   check("look lists the base in reach with its pool and the role", l.bases.some((b) => b.id === base.id && b.role === "owner" && b.pool[ore] === had), JSON.stringify(l.bases[0]));
   check("look carries the crew's goals track", l.track && l.track.of > 0 && typeof l.track.done === "number", JSON.stringify(l.track));
+
+  // Hazards and wrecks (plan 40): a damaged piece listed and repaired, pings, abandon and salvage.
+  const hurt = ship.pieces.find((q) => q.welded && q.block !== "cockpit");
+  hurt.damage = 1;
+  l = call("look").data;
+  check("look lists a damaged piece and repair is open", l.damaged.some((x) => x.structure === "ship" && x.piece === hurt.id) && l.actions.repair === null, JSON.stringify(l.damaged));
+  check("each body carries its hazard, or null", l.bodies.every((p) => p.hazard === null || /TAKES DAMAGE WITHOUT A/.test(p.hazard)), l.bodies.map((p) => p.hazard).filter(Boolean)[0] ?? "none hazardous");
+  for (const [k, v] of Object.entries(blockOf(hurt.block).cost)) ship.items[k] = (ship.items[k] || 0) + v;
+  const rp = call("repair", { structure: "ship" });
+  check("repair mends it, paid from the cargo", rp.ok && !hurt.damage, rp.text);
+  check("with nothing damaged repair is refused", call("repair").text === "NOTHING TO REPAIR");
+  let pinged = null;
+  const pg = runTool(state, ship, "ping", { target: target.name }, { ping: (kind, id) => { pinged = [kind, id]; return null; } });
+  check("ping marks a planet by name through the relay", pg.ok && pinged[0] === "planet" && pinged[1] === target.id, pg.text);
+  runTool(state, ship, "ping", {}, { ping: (kind, id) => { pinged = [kind, id]; return null; } });
+  check("ping with no target marks the agent's own ship", pinged[0] === "ship" && pinged[1] === ship.id);
+  check("ping returns the relay's refusal", runTool(state, ship, "ping", {}, { ping: () => "ONE PING A SECOND" }).text === "ONE PING A SECOND");
+  check("abandon without confirm is refused", call("abandon").text === "ABANDON NEEDS confirm: true");
+  check("salvage with no wreck in reach is refused", call("salvage").text === "NO WRECK IN REACH");
+  const other = spawnShip(state, agentShipName("BEE"));
+  Object.assign(other, { landed: null, pad: null, holding: null, surface: ship.surface, sectorIndex: ship.sectorIndex, x: ship.x, y: ship.y });
+  other.items = { Glass: 2 };
+  const ab = runTool(state, other, "abandon", { confirm: true });
+  const wreck = state.wrecks?.at(-1);
+  check("abandon leaves a wreck there and flies a loaner from the hub", ab.ok && wreck?.owner === other.name && other.loaner && other.landed === "hub", ab.text);
+  l = call("look").data;
+  check("look lists the wreck in reach", l.wrecks.some((x) => x.id === wreck.id && x.inReach && x.owner === other.name), JSON.stringify(l.wrecks));
+  check("recover of another's wreck is refused", call("recover").text === `THAT WRECK IS ${other.name}'S`);
+  check("salvage of another's wreck waits a day", /^BEE-AI'S FOR \d+ H MORE$/.test(call("salvage").text), call("salvage").text);
+  wreck.at -= 25 * 3600;
+  const had2 = cargoOf(ship), sv = call("salvage");
+  check("after a day it salvages: the wreck's cargo comes aboard", sv.ok && cargoOf(ship) > had2, `${sv.text} ${had2} -> ${cargoOf(ship)}`);
 
   // Drones (plan 17): build one at the new base from its pool and give it an order to the hub.
   check("build_drone short of goods is refused with the validator's string", /^NEED /.test(call("build_drone").text), call("build_drone").text);
@@ -186,7 +218,7 @@ async function live(origin, codes, world) {
   check("a notification is accepted with 202", note.status === 202);
   const tools = await rpc("tools/list", {});
   const names = tools.data?.result?.tools?.map((t) => t.name) ?? [];
-  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say"].every((n) => names.includes(n)), names.join(", "));
+  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say", "ping", "repair", "recover", "salvage", "abandon"].every((n) => names.includes(n)), names.join(", "));
 
   let l = (await tool("look")).structuredContent;
   check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
@@ -211,6 +243,10 @@ async function live(origin, codes, world) {
   check("the cargo rises", l.ship.carried > before, `${before} -> ${l.ship.carried} ${JSON.stringify(l.ship.cargo)} in ${((Date.now() - t1) / 1000).toFixed(0)} s, ${l.ship.order?.exe ?? "no order"}, ${l.ship.where}`);
   const said = await tool("say", { text: "mcp-path: mining" });
   check("say reaches the world chat", !said.isError, said.content[0].text);
+  const pinged = await tool("ping", {});
+  check("ping marks the agent ship through the world's relay", !pinged.isError, pinged.content[0].text);
+  const nothing = await tool("repair", {});
+  check("repair with nothing damaged is refused with the reason", nothing.isError && nothing.content[0].text === "NOTHING TO REPAIR", nothing.content[0].text);
   const bad = await tool("dock");
   check("a refused action comes back as a tool error with the reason", bad.isError && /^[A-Z' ]+/.test(bad.content[0].text), bad.content[0].text);
 

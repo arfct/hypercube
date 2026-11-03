@@ -44,9 +44,14 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `set_order {drone, from, to, item?, threshold, standing?, cancel?}` | A drone's haul order (standing needs a Core Mk.2) |
 | `jobs {id?}` | The hub's carry jobs with each one's reason, or deliver one while docked at the hub |
 | `say {text}` | One line in the world chat |
+| `ping {target?}` | Mark a planet or moon, `hub`, a base or a ship on every player's screen for 30 s; default the agent's own ship |
+| `repair {structure?, piece?}` | Repair damaged pieces on the ship (`ship`) or a base in reach, paid like a weld; default every damaged one |
+| `recover {wreck?}` | Beside its own wreck: weld the Cockpit frame from the cargo and fly it again; the loaner goes home |
+| `salvage {wreck?}` | Beside a wreck: take its cargo, then grind its pieces for their cost (another player's wreck is theirs for a day) |
+| `abandon {confirm}` | Stranded on a surface: leave the ship as a wreck and fly a loaner from the hub (`confirm: true`) |
 | `away_log {lines?}` | The world's log, newest last |
 
-`look` also carries the crew's goals track (plan 52): steps done, and the next step with its how.
+`look` also carries the crew's goals track (plan 52): steps done, and the next step with its how. It also carries the hazard where the ship stands (`hazard`), each body's hazard before landing, the damaged pieces in reach (`damaged`) and the wrecks in reach or its own (`wrecks`), with `repair`, `recover`, `salvage` and `abandon` in `actions`.
 
 ## Access
 

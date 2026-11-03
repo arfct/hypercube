@@ -14,6 +14,8 @@ import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./dron
 import { goalsFor } from "./goals.js";
 import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
+import { needsRepair, hazardReport, hazardOfPlanet, hazardNote } from "./hazard.js";
+import { wrecksOf, wreckById, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
 import {
   act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
   log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
@@ -22,7 +24,7 @@ import {
 export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean };
 // What the world gives the tools beyond the state: what the ship may see, and the chat relay
 // (server/coop.ts lives outside the sim), which returns its refusal or null.
-export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) => string | null };
+export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) => string | null; ping?: (kind: string, id: string) => string | null };
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
 export type ToolDef = { name: string; title: string; description: string; inputSchema: Schema; readOnly: boolean };
 
@@ -54,6 +56,11 @@ export const AGENT_TOOLS: ToolDef[] = [
   { name: "set_order", title: "Set a drone's order", readOnly: false, description: "Give a drone (id from drones) a haul order: from a source to a destination (ids or names from drones), item (default any), a threshold 1 to 10 the source must hold to start a trip, standing true to repeat (needs a Core Mk.2). cancel true cancels its order.", inputSchema: { type: "object", properties: props({ drone: { type: "string" }, from: { type: "string" }, to: { type: "string" }, item: { type: "string" }, threshold: { type: "integer", minimum: 1, maximum: 10 }, standing: { type: "boolean" }, cancel: { type: "boolean" } }), required: ["drone"] } },
   { name: "jobs", title: "Jobs", readOnly: false, description: "The hub's carry jobs: with no id, list the open jobs (bring N of an item, paid in goods) and why each cannot be delivered now; with id, deliver it, from your cargo then the hub's pool, while docked at the hub. Pay goes to your cargo, the rest to the hub's pool.", inputSchema: { type: "object", properties: props({ id: { type: "string" } }) } },
   { name: "say", title: "Say", readOnly: false, description: "Say one line (at most 120 characters) in the world chat, which every player online reads. Use it to tell the crew what you are doing or to answer them.", inputSchema: { type: "object", properties: props({ text: { type: "string" } }), required: ["text"] } },
+  { name: "repair", title: "Repair", readOnly: false, description: "Repair damaged pieces (look's damaged lists them): on your ship (structure: ship) or a base in reach (id or name); piece: one piece id, default every damaged one. Paid like a weld, from the base's pool then your cargo; each costs its block's cost times its share of damage.", inputSchema: { type: "object", properties: props({ structure: { type: "string" }, piece: { type: "string" } }) } },
+  { name: "recover", title: "Recover a wreck", readOnly: false, description: "Beside your own wreck on a surface (look's wrecks): weld its Cockpit frame from your cargo (a Cockpit's cost) and fly it again, with its cargo; the loaner you were given goes home.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
+  { name: "salvage", title: "Salvage a wreck", readOnly: false, description: "Beside a wreck on a surface: take its cargo, then grind its welded pieces for their cost, as far as your cargo has room. Another player's wreck is theirs for a day first.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
+  { name: "abandon", title: "Abandon ship", readOnly: false, description: "Stranded on a surface: your Cockpit is ground to nothing, the ship is left as a wreck where it stands and you fly a loaner from the hub. Costs a Cockpit to recover. Needs confirm: true.", inputSchema: { type: "object", properties: props({ confirm: { type: "boolean" } }), required: ["confirm"] } },
+  { name: "ping", title: "Ping", readOnly: false, description: "Mark a thing on every player's screen for 30 s in your colour: a planet or moon, 'hub', a base, or a ship (id or name); default your own ship. One a second.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
   { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
@@ -94,6 +101,10 @@ function actionsOf(state: WorldState, ship: Ship): Record<string, string | null>
     found_base: canFound(state, ship),
     build_extractor: canBuildExtractor(state, ship),
     build: nearbyStructures(state, ship).length ? null : "NO BASE IN REACH (BUILD ON YOUR SHIP WITH structure: ship)",
+    repair: damagedOf(state, ship).length ? null : "NOTHING TO REPAIR",
+    recover: canRecover(state, ship, wreckInReach(state, ship)),
+    salvage: canSalvage(state, ship, wreckInReach(state, ship)),
+    abandon: canAbandon(state, ship),
   };
 }
 
@@ -121,7 +132,8 @@ function bodiesNear(state: WorldState, ship: Ship) {
   const at = here ? posOf(state, here) : { x: ship.x, y: ship.y };
   return bodiesOf(sector).map((p) => {
     const pos = posOf(state, p);
-    return { id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, explored: p.explored, distance: round(Math.hypot(pos.x - at.x, pos.y - at.y)) };
+    const h = hazardOfPlanet(state, p.id);
+    return { id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, explored: p.explored, distance: round(Math.hypot(pos.x - at.x, pos.y - at.y)), hazard: h ? hazardNote(h) : null };
   }).sort((a, b) => a.distance - b.distance);
 }
 
@@ -135,6 +147,62 @@ function fieldsNear(state: WorldState, ship: Ship) {
 
 function baseInfo(s: Structure, ship: Ship) {
   return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, role: roleOf(s, ship), computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items) };
+}
+
+// ---- hazards, repair and wrecks (plan 40) ----
+
+function hazardInfo(state: WorldState, ship: Ship) {
+  const r = hazardReport(state, ship);
+  return r ? { note: hazardNote(r.hazard), answered: r.shielded, worst: Math.round(r.level * 100) / 100, exposed: r.exposed } : null;
+}
+// The damaged pieces on the ship and the bases in reach, as [structure, piece id, block, share of hit points lost].
+function damagedOf(state: WorldState, ship: Ship) {
+  const out: { structure: string; piece: string; block: string }[] = [];
+  for (const q of ship.pieces) if (needsRepair(q)) out.push({ structure: "ship", piece: q.id, block: blockOf(q.block).name });
+  for (const s of basesInReach(state, ship)) for (const q of s.pieces) if (needsRepair(q)) out.push({ structure: s.id, piece: q.id, block: blockOf(q.block).name });
+  return out;
+}
+function wrecksInfo(state: WorldState, ship: Ship) {
+  const near = wreckInReach(state, ship);
+  const list = [...new Set([...(near ? [near] : []), ...ownWrecks(state, ship)])];
+  return list.map((w) => ({ id: w.id, owner: w.owner, surface: w.surface, inReach: w === near, cargo: itemsList(w.items) }));
+}
+function repairTool(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
+  const raw = typeof args.structure === "string" ? args.structure.trim() : "", one = typeof args.piece === "string" ? args.piece.trim() : "";
+  let list = damagedOf(state, ship);
+  if (raw) {
+    const id = same(raw, "ship") || raw === ship.id ? "ship" : (() => { const b = baseArg(state, ship, raw); return typeof b === "string" ? b : b.id; })();
+    if (id !== "ship" && !structureById(state, id)) return { ok: false, text: id };
+    list = list.filter((d) => d.structure === id);
+  }
+  if (one) list = list.filter((d) => d.piece === one);
+  if (!list.length) return { ok: false, text: "NOTHING TO REPAIR" };
+  let n = 0, why: string | null = null;
+  for (const d of list) {
+    const r = act(state, ship, { type: "repair", structure: d.structure === "ship" ? ship.id : d.structure, id: d.piece });
+    if (r) { why ??= r; } else n++;
+  }
+  return n ? { ok: true, text: `Repaired ${n} of ${list.length}${why ? `; the rest: ${why}` : ""}`, broadcast: true } : { ok: false, text: why ?? "NOTHING TO REPAIR" };
+}
+function wreckArg(state: WorldState, ship: Ship, raw: unknown): string {
+  const t = typeof raw === "string" ? raw.trim() : "";
+  return t ? (wrecksOf(state).find((w) => same(w.id, t))?.id ?? t) : (wreckInReach(state, ship)?.id ?? "");
+}
+// A ping's target as the socket's mark message: a body, the hub, a base or a ship; default your own ship.
+function pingTool(state: WorldState, ship: Ship, args: Record<string, unknown>, env: ToolEnv): ToolResult {
+  if (!env.ping) return { ok: false, text: "NO PINGS HERE" };
+  const raw = typeof args.target === "string" ? args.target.trim() : "";
+  let kind = "ship", id = ship.id, label = ship.name;
+  if (raw) {
+    const other = state.ships.find((o) => same(o.name, raw) || o.id === raw), t = other ? null : resolve(state, ship, raw);
+    if (other) { id = other.id; label = other.name; }
+    else if (t?.kind === "hub") { kind = "hub"; id = "hub"; label = "the hub"; }
+    else if (t?.kind === "base") { kind = "structure"; id = t.s.id; label = t.s.name; }
+    else if (t?.kind === "body") { kind = "planet"; id = t.id; label = planetById(state, t.id)?.name ?? t.id; }
+    else return { ok: false, text: "NOTHING TO PING: USE AN ID OR NAME FROM look OR map" };
+  }
+  const why = env.ping(kind, id);
+  return why ? { ok: false, text: why } : { ok: true, text: `Pinged ${label}` };
 }
 
 function look(state: WorldState, ship: Ship, sees: (other: Ship) => boolean = (o) => o.online): ToolResult {
@@ -151,6 +219,10 @@ function look(state: WorldState, ship: Ship, sees: (other: Ship) => boolean = (o
     bodies: bodiesNear(state, ship).slice(0, 8),
     fields: fieldsNear(state, ship),
     ships: state.ships.filter((o) => o.id !== ship.id && o.sectorIndex === ship.sectorIndex && sees(o)).map((o) => ({ name: o.name, where: whereOf(state, o), order: o.order?.kind ?? null })),
+    // Plan 40: the hazard where the ship stands, the damaged pieces in reach and the wrecks.
+    hazard: hazardInfo(state, ship),
+    damaged: damagedOf(state, ship),
+    wrecks: wrecksInfo(state, ship),
     actions,
     goal: goalOf(state, ship, actions),
     track: trackSummary(state, ship),
@@ -186,7 +258,7 @@ function resolve(state: WorldState, ship: Ship, raw: unknown): Target | null {
   return sector ? { kind: "sector", index: sector.index } : null;
 }
 
-const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job"]);
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon"]);
 function send(state: WorldState, ship: Ship, msg: ShipMessage, done: string): ToolResult {
   const why = act(state, ship, msg);
   const after = { where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null, cargo: itemsList(ship.items) };
@@ -358,6 +430,11 @@ export function runTool(state: WorldState, ship: Ship, tool: string, args: Recor
       const data = { done: state.jobs?.done ?? 0, open: (state.jobs?.open ?? []).map((j) => ({ id: j.id, bring: `${j.n} ${j.item}`, pays: paysText(j.pays), why: canDeliver(state, ship, j.id) })) };
       return { ok: true, text: JSON.stringify(data), data };
     }
+    case "repair": return repairTool(state, ship, args);
+    case "recover": return send(state, ship, { type: "recover", id: wreckArg(state, ship, args.wreck) }, "Recovered: your ship again");
+    case "salvage": return send(state, ship, { type: "salvage", id: wreckArg(state, ship, args.wreck) }, "Salvaged");
+    case "abandon": return args.confirm === true ? send(state, ship, { type: "abandon" }, "Abandoned: a loaner waits at the hub") : { ok: false, text: "ABANDON NEEDS confirm: true" };
+    case "ping": return pingTool(state, ship, args, env);
     case "build_drone": { const b = baseArg(state, ship, args.base); return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "drone", op: "found", structure: b.id }, `Drone built at ${b.name}`); }
     case "set_order": return setOrder(state, ship, args);
     case "say": {
