@@ -12,6 +12,8 @@ import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
 import { galaxyOf } from "../client/sim/galaxy.js";
+// A welded Warp drive (plan 36's last rung) in the ship's first free cell, as a crew that built one has.
+const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); return; } };
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 let failed = 0;
@@ -155,6 +157,9 @@ function inProcess() {
   const lane = call("map").data.lanes.find((x) => npc.includes(x.index));
   check("a lane from home leads to a sector with an NPC base", !!lane, lane?.name);
   call("launch");
+  const nod = call("fly_to", { target: lane.name });
+  check("fly_to another sector without a Warp drive is refused", !nod.ok && /NO WARP DRIVE/.test(nod.text), nod.text);
+  giveDrive(ship);
   const w = call("fly_to", { target: lane.name });
   check("fly_to a sector by name orders the warp", w.ok && ship.order?.kind === "warp", w.text);
   runUntil(() => ship.sectorIndex === lane.index && !ship.warp && !ship.order, 1200);

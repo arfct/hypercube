@@ -22,7 +22,14 @@ export const ROW_RATES = {
     Composite: { takeN: 6, giveN: 2, standing: 1 },
     Exotic: { takeN: 4, giveN: 1, standing: 3 },
     "Buy-back": { takeN: 1, giveN: 3, standing: 0 },
+    Supply: { takeN: 4, giveN: 3, standing: 0 },
 };
+// What the home base supplies besides its five rows (plan 49, The home base): Carbon and Aluminum
+// ingot always (the fuel, the Steel and Carbide every climb burns through, and the starter metal a
+// sector can run short of), and each later metal the home sector has no ore of, so a crew is never
+// stuck below the Warp drive for something it cannot mine.
+export const HOME_SUPPLY = ["Carbon", "Aluminum ingot", "Titanium ingot", "Iron ingot"];
+const HOME_ALWAYS = new Set(["Carbon", "Aluminum ingot"]);
 const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];
 const METALS = ["Zinc ingot", "Copper ingot", "Tungsten ingot", "Iron ingot", "Titanium ingot", "Lithium ingot"];
 const NAMES = ["Kessler", "Olm", "Vanta", "Meridian", "Pell", "Ostrander", "Quill", "Harrow", "Lumen", "Tarsk", "Brine", "Calder", "Ebb", "Fennick", "Grist", "Ixley"];
@@ -58,6 +65,15 @@ function metalsIn(sector) {
             out.add(ore.replace(" ore", " ingot"));
     return out;
 }
+// The sector's commonest metal: the one most bodies hold as their primary ore (ties by the METALS order).
+function commonestMetal(sector) {
+    const n = {};
+    for (const p of [...sector.planets, ...(sector.moons ?? [])]) {
+        const m = TYPE_ORES[surfaceType(p)][0].replace(" ore", " ingot");
+        n[m] = (n[m] || 0) + 1;
+    }
+    return METALS.reduce((a, b) => ((n[b] || 0) > (n[a] || 0) ? b : a));
+}
 // The planet an NPC base holds at: the outermost, the one nearest the hub and the lane edges.
 export function npcPlanet(sector) { return sector.planets[sector.planets.length - 1]; }
 // The base in a sector, or null when the seed put none there.
@@ -70,7 +86,7 @@ export function npcBaseOf(g, sectorIndex, sector) {
     if (npcSectors(g).has(sectorIndex)) {
         const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
         const name = `${new Bag(NAMES).pull(rng)} ${kind}`.toUpperCase(), faction = rng.pick(FACTIONS).toUpperCase();
-        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: tableOf(rng, sector, kind) };
+        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? supplyRows(sector) : [])] };
     }
     baseCache.set(key, base);
     return base;
@@ -92,6 +108,12 @@ function tableOf(rng, sector, kind) {
         row("Exotic", ex.composite, ex.sells),
         row("Buy-back", ex.wants, ex.composite),
     ];
+}
+// The home base's Supply rows, after the five so no row's index moves: the sector's commonest metal
+// for Carbon and Aluminum ingot, and for each other HOME_SUPPLY metal the sector holds no ore of.
+function supplyRows(sector) {
+    const have = metalsIn(sector), take = commonestMetal(sector);
+    return HOME_SUPPLY.filter((give) => give !== take && (HOME_ALWAYS.has(give) || !have.has(give))).map((give) => ({ shape: "Supply", take, give, ...ROW_RATES.Supply }));
 }
 // The station (plan 49): a welded 4 by 4 block two layers high with its Computer and a Storage on
 // the roof, slopes round the roof's edge and two Pads either side, along x or y by the seed. It is
