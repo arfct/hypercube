@@ -19,7 +19,7 @@ The tree has six rungs, R0 to R5. A rung opens when a crew welds the block that 
 
 | Rung | Name | Opened by welding | Which needs | What it lets a crew make | What it lets a crew reach |
 |---|---|---|---|---|---|
-| R0 | Landfall | nothing | | the Kit's refining; Light armor, Pad, Cockpit, Cargo, Storage, Thruster, Solar panel, Furnace | the hub, the home planet, the system (open in v1) |
+| R0 | Landfall | nothing | | the Kit's refining; Light armor, Wheels, Pad, Cockpit, Cargo, Storage, Thruster, Solar panel, Furnace | the home planet's surface by rover; orbit, the depot and the system once a Thruster and Carbon are aboard |
 | R1 | Furnace | a Furnace | Aluminum ingot and Ceramic, from the universal ores | every ore refined; Battery, Generator, Extractor, Chemistry Lab | Power stored; passive mining |
 | R2 | Chemistry | a Chemistry Lab | Tungsten ingot | composites; Heavy armor, Drill, Refinery | faster mining; the better yield |
 | R3 | Reactor | a Refinery | Steel, so Iron ingot | Reactor, Large battery, Thruster Mk2 | the system at speed |
@@ -65,11 +65,12 @@ Fuel for flight (formerly Open 3) is settled by plan 47's Thrust and mass: Carbo
 
 ## The thruster spine
 
-Plan 12's six tiers collapse in v1: the R0 Thruster covers T1 to T4 (driving, hover, flight, orbit), and every level is open, as now. Thruster Mk2 is T5 and the Warp drive T6. The lower tiers come back as Wheels (Rubber, plan 46) and Hover if surface travel needs its own climb. The hinge moves from T4 to T5: the first thruster a crew builds beyond the starter's needs Titanium ingot and Carbide, which no home type has both of.
+Plan 12's six tiers collapse in v1: Wheels are T1 (driving only, the starter rover's), the R0 Thruster covers T2 to T4 (hover, flight, orbit), Thruster Mk2 is T5 and the Warp drive T6. Hover (and Rubber for wheels, plan 46) come back if surface travel needs more of its own climb. The hinge moves from T4 to T5: the first thruster a crew builds beyond the starter's needs Titanium ingot and Carbide, which no home type has both of.
 
 ## Access: planets, the system, regions
 
-- **The home surface and the hub** at R0.
+- **The home surface** at R0, by rover: every player starts on the home planet with no way off it (plan 22, The ground start).
+- **Orbit, the depot and the home system** at R0 too, but earned: the first Thruster (2 Aluminum ingot, 1 Ceramic) welded onto the rover and Carbon for it. Those are the climb's first rungs: mine, smelt in the Kit, found a base, a Furnace, then a Thruster, orbit and the depot.
 - **The nearest other body** for R2's Tungsten ingot, by the starter Thruster.
 - **Other planets in the system** for R3's Iron ingot, Titanium ingot and Lithium ingot. Hazards cost something to withstand (plan 40): arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
 - **Neighbouring sectors** with the Warp drive at R4.
@@ -113,7 +114,7 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 
 ## The scripted climb
 
-`game/scripts/progression-path.mjs` plays a new world headless: a crew of three starts at the hub, founds a base in the orbit of a home planet with the four universal ores (no hazard if one has them), mines by hand, lets the machines refine, trades at the home NPC base, and welds plan 47's blocks in order up to a Warp drive, then warps. Every action is a ship message through the sim's validator (`act`) and time passes only through `step()`; nothing is put in a pool by hand. Two simplifications: welding costs 8 s per figure load of the welding ship's time instead of the figure's walk, and a ship that must wait simply waits. `npm test` runs seeds ci and climb and fails outside 2 to 3 hours; `npm run climb` runs all six.
+`game/scripts/progression-path.mjs` plays a new world headless: a crew of three starts as rovers at the home planet's landing site, mines the universal ores by driving, smelts in the Kits, welds a Thruster and takes on Carbon on the ground, lifts off and founds a base in the home planet's orbit (the driver's haul loop runs on pads; a surface base is the goals track's way and is not what the driver plays), mines by hand, lets the machines refine, trades at the home NPC base, and welds plan 47's blocks in order up to a Warp drive, then warps. Every action is a ship message through the sim's validator (`act`) and time passes only through `step()`; nothing is put in a pool by hand. Two simplifications: welding costs 8 s per figure load of the welding ship's time instead of the figure's walk, and a ship that must wait simply waits. `npm test` runs seeds ci and climb and fails outside 2 to 3 hours; `npm run climb` runs all six.
 
 Sim time each rung was first welded, at the commit that added the Warp drive:
 
@@ -145,7 +146,7 @@ What the first runs found, and the rules changed so a human crew is not stuck ei
 
 Each playthrough below is recorded with [../docs/playtest-template.md](../docs/playtest-template.md), whose worked example is proposal 5's Furnace.
 
-- A crew starting at the hub on a terran world welds a Furnace in under ten minutes from the home surface alone, and a Battery after that without leaving the planet.
+- A crew starting as rovers on the terran home planet welds a Furnace in under ten minutes from the home surface alone, a Thruster on each rover after that, and a Battery without leaving the planet.
 - The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it. Which planets have moons, and the terran planet's terran first moon, are [18-moons.md](18-moons.md).
 - A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
 - Every greyed block in the picker names its prerequisite or its shortfall at every rung.

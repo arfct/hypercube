@@ -73,7 +73,10 @@ Settled (formerly Open 1 and 3, built with the PR "Thrust against mass; fuel and
 
 Capacity counts every item alike, raw, material and composite (plan 32, proposal 1). Past capacity, intake stops: mining refuses with `CARGO FULL`, an Extractor's spill stays loose, a machine whose output has no room waits. An inventory already over capacity, as an old world's can be, keeps what it holds.
 
-## The starter ship and the hub
+## The starter ship
+
+Amended 2026-11-03 (plan 22, The ground start): the starter is a rover, a Cockpit, one Cargo and two Wheels, so it holds 20 and cannot fly; the FIG. 03 hull below stays the reference ship for thrust over mass. There is no hub; the lines about it are history. The Wheels row and the capacity table change with the build that adds the block.
+
 
 - Every new ship is plan 22's FIG. 03 hull with its cyan cube as the Cockpit, its peach slopes as Thrusters, one Cargo and Light armor for the rest, so it holds 20, as ships do now.
 - The hub is a welded block with two Pads and capacity 500. It has no machines; a ship docked there refines the hub's Regolith with its Kit (plan 46's reach rule).

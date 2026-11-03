@@ -1,5 +1,7 @@
 # The galaxy
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 The galaxy is the zoom path's outermost level: a map of sectors, each a star system, laid out from the world seed on a plane and joined by warp lanes. Zooming out of the system view shows the current sector as one star among its neighbours; zooming in on a sector enters it, and that is how a ship warps. The galaxy answers the open question in [10-sectors-and-bodies.md](10-sectors-and-bodies.md) (how sectors connect) with one structure, and gives the tech tree's R4 and R5 ([36-tech-tree.md](36-tech-tree.md)) their map.
 
 This plan covers the layout, the lanes, the view, the warp, what the server stores and what the map shows. It does not cover what a sector holds (plan 10), fuel (plan 13) or the lore of the regions (plan 11).

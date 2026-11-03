@@ -1,5 +1,7 @@
 # Bases and membership
 
+Amended 2026-11-03: there is no hub. Every base is player-made, founded from a rover on the home planet or later from a ship; the world builds nothing ([22-ships.md](22-ships.md), The ground start). Mentions of the hub below are history: it is no longer a base, a pad or an exception to access.
+
 ## Settled
 
 - Bases are shared; anyone online can add to one. No vote, no queue (page section 03).
@@ -23,7 +25,7 @@
 
 ## Proposed
 
-1. The world starts with a bare hub at the home sector: one large-grid cube with a flag, two landing pads and nothing else. The first session is welding Bays onto it. The flag marks home.
+1. Superseded: the world starts with no base. The first base is the one a player founds on the home planet's surface (or later in orbit); home is the home planet and its landing site.
 2. A base is a connected large grid. Pile, Power and membership are properties of the grid. Cutting a grid in two makes two bases, each with the Storage and Bays on its side. How resources move within and between grids is plan 32.
 3. Two bases, two piles. Hauling between them is an order (haul). That is what the Landing Pad and the haul order are for.
 4. You join a base by welding onto it; the first weld adds you to its crew and log. Leaving is deleting your Bay. Home is a setting with a default of the first base you welded.

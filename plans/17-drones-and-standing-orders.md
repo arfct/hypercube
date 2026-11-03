@@ -1,5 +1,7 @@
 # Drones and standing orders
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 What a drone is, the orders it runs on the day clock, standing haul orders as data, how they show at the map, how a drone is lost, what the away log says, and the messages the server would need. A first version is built: see Built in v1, which is the current approximation; the rest of this plan stays the rule. Mining rates are [31-mining.md](31-mining.md), damage [40-threat.md](40-threat.md), trade and jobs [33-trading.md](33-trading.md) and [34-quests.md](34-quests.md).
 
 ## Summary

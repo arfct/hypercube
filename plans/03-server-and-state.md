@@ -2,6 +2,8 @@
 
 ## Settled
 
+- A new world builds no structure for its players: each new ship spawns as a rover at the home planet's landing site (plan 22, The ground start). Raising `RESET_EPOCH` starts every world fresh under new rules, keeping accounts.
+
 - One persistent 2D universe on a server the group runs (page section 01).
 - A sector is a seed plus a list of changes; the server stores seeds and changes, never terrain (section 04).
 - Physics is authoritative on the server, predicted on clients (section 06).

@@ -4,6 +4,8 @@ A player signs in with an emailed code and chooses a handle, which is their ship
 
 ## Settled
 
+- An account's first ship in a world is the starter rover, set down at the home planet's landing site beside the others (plan 22, The ground start); its agent ship (plan 53) sets down beside it.
+
 - Sign-in is a six-digit code by email, valid 10 minutes; no passwords. Better Auth's email OTP plugin on D1, mailed through Cloudflare Email Sending, the stack Artifact's other Workers already use.
 - A handle is a valid ship name (1 to 16 letters, digits, space, - or _, stored trimmed and uppercase) and unique regardless of case. `sim/account.ts` is the one copy of the rule.
 - A signed-in socket's identity comes from the session cookie, verified by the Worker before the request reaches the world's Durable Object; the name a signed-in client sends is ignored.

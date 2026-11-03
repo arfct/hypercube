@@ -1,5 +1,7 @@
 # Agents over MCP
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 A player can let an AI agent play beside them. The agent connects to the game's MCP endpoint with a key the player made, and flies a second ship the player owns, named `<HANDLE>-AI`, so the human and the agent play side by side and the crew sees both. Every move the agent makes is a message the sim validates exactly as it validates a human's. This fills the MCP row plan 50 leaves for later.
 
 ## Settled

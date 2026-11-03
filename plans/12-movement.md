@@ -1,5 +1,7 @@
 # Movement
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 ## Summary
 
 Everything moves on a 2D plane. A vehicle turns and moves on the plane; a flying vehicle also lifts to a fixed height set by its thrusters: 1 cell for a hovercraft, 4 for a flyer, and space for a launch. Grounded vehicles carry far more, because mass sets mobility: turn rate and acceleration fall as cargo rises. Vehicles collide with fixed structures and pass through each other, so no client ever has to agree with another about a collision between two moving things. This plan sets the rules the sim and the renderer share; the two clocks and piloting are [13-flight-and-clocks.md](13-flight-and-clocks.md).

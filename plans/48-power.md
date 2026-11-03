@@ -1,5 +1,7 @@
 # Power
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 How Power is made, stored and drawn on a grid, from Astroneer's units and Space Engineers' dispatch. This revises plan 32's "Power is never stored": batteries store it, as they do in both games. The blocks are in [47-blocks.md](47-blocks.md); every number here is mirrored in `game/sim/catalog.ts`.
 
 ## Summary
