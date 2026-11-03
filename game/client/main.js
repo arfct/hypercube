@@ -88,13 +88,17 @@ const ascii = {
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
-const crew = coop.createCrew($("crew"), ui.catalog, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t) }), pings = coop.createPings(view);
+// Under the top-left console, and under the goals panel while it shows.
+const crewTop = () => Math.max(ui.catalog.getBoundingClientRect().bottom, $("goals").hidden ? 0 : $("goals").getBoundingClientRect().bottom);
+const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t) }), pings = coop.createPings(view);
 
 // The goals panel and the How to play sheet (plan 52, client/goals.js).
 const goals = createGoals($("goals"), $("goalsText"), $("goalsClose")), howto = createHowTo($("howto"));
 // Under the top-left telemetry, and under the top-right one too where the two meet on a phone.
 function updateGoals() { goals.update(state, myShip()); const r = $("goals").getBoundingClientRect(), right = ui.ship.getBoundingClientRect(); $("goals").style.top = `${Math.round(Math.max(ui.catalog.getBoundingClientRect().bottom, r.right > right.left + 8 ? right.bottom : 0))}px`; }
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
+// Invite links (?join=<code>) and the owner's link replies: client/coop.js.
+const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
 let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
@@ -148,7 +152,8 @@ const net = connect(worldId, {
     } else if (msg.type === "mark") pings.add(msg);
     else if (msg.type === "chat") crew.addChat(msg.line);
     else if (msg.type === "chatlog") crew.setChat(msg.lines);
-    else if (msg.type === "you") { myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
+    else if (invites.onMessage(msg)) { /* an invite reply (client/coop.js) */ }
+    else if (msg.type === "you") { invites.afterHello(); myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); if (approach && approach.instant) endApproach(); }
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
@@ -2604,7 +2609,8 @@ window.__dbg = (what, arg) => {
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
-  if (what === "coop") return { ...coop.debug(state, myShip(), arg), pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
+  if (what === "computer") { openComputer(arg); return true; }
+  if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const f = shipFrame(me), [x, y, z] = arg; return view.project(f.ox + (x + 0.5) * f.step, f.oy + (y + 0.5) * f.step, (z + 0.5) * f.step); }
   if (what === "azimuth") return Math.round(view.rig.shown.az);

@@ -36,8 +36,8 @@ export class World extends Server<Env> {
   tickCount = 0;
   lastSave = 0;
   owners: Record<string, string> = {};
-  // Pings (and later the chat and invites) for the crew: server/coop.ts.
-  coop = new CoopRelay({ state: () => this.state, storage: this.ctx.storage, connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
+  // Pings, the chat and invites for the crew: server/coop.ts.
+  coop = new CoopRelay({ state: () => this.state, storage: this.ctx.storage, changed: () => this.broadcastState(), connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
   // Plan 53: which account's agent flies which ship here (server/agent-world.ts), stored beside owners.
   agents: Record<string, string> = {};
 

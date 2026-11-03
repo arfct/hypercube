@@ -1,15 +1,17 @@
 // Multiplayer collaboration on the client (plan 23, Access and crew): the access rows of a base's
 // Core panel, the crew panel (who is on, where, doing what) and pings. main.js calls in from small
 // hooks; the rules are the sim's (sim/access.ts), so a row only offers what the server would take.
-// The world chat shows in the crew panel. The pure parts (crewLines, chatRows, playerColor, markOf)
+// The world chat shows in the crew panel; invite links open a join sheet. The pure parts (crewLines, chatRows, playerColor, markOf)
 // take no DOM, so scripts/coop-path.mjs runs them.
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
+// The owner's last invite link, shown in its base's panel so it can be copied by hand where the clipboard is refused.
+let lastInvite = null;
 
 // A key that changes whenever the access rows would draw differently, for the panel's rebuild check.
 export function accessKey(s, state) {
-  return s ? JSON.stringify(s.access || null) + (state ? state.ships.map((q) => q.id + q.name).join() : "") : "";
+  return s ? JSON.stringify(s.access || null) + (state ? state.ships.map((q) => q.id + q.name).join() : "") + (lastInvite && lastInvite.structure === s.id ? lastInvite.link : "") : "";
 }
 
 // The access rows under the Core panel's name and owner: the open switch, the members with their
@@ -38,6 +40,15 @@ export function accessRows(panel, s, me, state, send) {
     else kv(name, m.role.toUpperCase());
   }
   if (!owner) return;
+  // The invite link (plan 23): copied for the owner to send; a new link ends the old one.
+  row("link", "Invite link", "COPY", () => send({ type: "invite", structure: s.id }));
+  row("link", "New invite link", "RENEW", () => send({ type: "invite", structure: s.id, renew: true }));
+  if (lastInvite && lastInvite.structure === s.id) {
+    const f = document.createElement("input"); f.type = "text"; f.readOnly = true; f.value = lastInvite.link; f.className = "invitelink"; f.setAttribute("aria-label", "Invite link");
+    f.style.cssText = "margin:4px 12px 8px; width:calc(100% - 24px); box-sizing:border-box; font:11px 'IBM Plex Mono', monospace; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:6px 8px; user-select:text; -webkit-user-select:text;";
+    f.addEventListener("focus", () => f.select()); f.addEventListener("click", (e) => e.stopPropagation());
+    panel.append(f);
+  }
   // Players in view (online, or crewmates) who are not members yet: a tap makes them crew.
   for (const q of state.ships) if (q.id !== me.id && !a.members[q.id]) row("person_add", q.name, "ADD", () => send({ type: "access", structure: s.id, member: q.id, role: "crew" }));
 }
@@ -139,7 +150,7 @@ export function createCrew(host, below, textRegion, colsFor, { input, send, toas
       if (!last || !last.state) return;
       const { state, meId, viewSector } = last;
       api.others = state.ships.filter((q) => q.id !== meId).length;
-      host.style.top = `${Math.round(below.getBoundingClientRect().bottom)}px`;
+      host.style.top = `${Math.round(typeof below === "function" ? below() : below.getBoundingClientRect().bottom)}px`;
       const lines = api.open ? [...crewLines(state, meId, viewSector), ...(chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1)] : [[["CHAT: / TO TALK", "dim"]]])] : [], k = JSON.stringify(lines);
       if (k !== key) { key = k; region.set(lines, { flicker: false }); }
     },
@@ -190,5 +201,50 @@ export function createPings(view) {
       }
     },
     list() { return live.map((p) => ({ kind: p.kind, id: p.id, name: p.name, color: p.color })); },
+  };
+}
+
+// ---- invites ----
+
+// The link an invite code makes: the world's page with ?join=<code>.
+export function inviteUrl(origin, worldId, code) { return `${origin}/w/${worldId}?join=${encodeURIComponent(code)}`; }
+// A link opened with ?join=<code>: after hello the client asks what it joins, then offers to join
+// as crew in a small sheet; the code leaves the address bar once answered. For the owner, an
+// invite reply copies the link (and shows it in a toast where the clipboard is refused).
+export function createInvites({ send, toast, worldId }) {
+  const q = new URLSearchParams(location.search), pending = (q.get("join") || "").toLowerCase() || null;
+  let asked = false, sheet = null, lastLink = null;
+  const clearUrl = () => { const u = new URL(location.href); u.searchParams.delete("join"); history.replaceState(null, "", u.pathname + u.search + u.hash); };
+  function offer(msg) {
+    sheet?.remove();
+    sheet = document.createElement("div");
+    sheet.className = "pop invite"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Invite");
+    sheet.style.cssText = "left:50%; top:40%; transform:translate(-50%,-50%); flex-direction:column; gap:10px; padding:14px 16px; z-index:9; max-width:calc(100vw - 40px);";
+    const t = document.createElement("div"); t.style.cssText = "font-size:12px; letter-spacing:.08em; text-transform:uppercase;";
+    t.textContent = msg.member ? `YOU ARE CREW AT ${msg.name}` : `${msg.owner || "A PLAYER"} INVITES YOU TO ${msg.name} AS CREW`;
+    const row = document.createElement("div"); row.style.cssText = "display:flex; gap:8px; justify-content:flex-end;";
+    const btn = (label, fn, prim) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (prim) b.className = "on"; b.addEventListener("click", fn); row.append(b); return b; };
+    const close = () => { sheet?.remove(); sheet = null; clearUrl(); };
+    if (msg.member) btn("OK", close, true);
+    else { btn("Not now", close); btn("Join as crew", () => { send({ type: "join", code: msg.code }); close(); }, true); }
+    sheet.append(t, row); document.body.append(sheet);
+  }
+  return {
+    get link() { return lastLink; },
+    get open() { return !!sheet; },
+    // Called on the server's "you": signed in and playing, so the invite can be read.
+    afterHello() { if (pending && !asked) { asked = true; send({ type: "invitecheck", code: pending }); } },
+    onMessage(msg) {
+      if (msg.type === "invited") { offer(msg); return true; }
+      if (msg.type === "joined") { toast(`JOINED ${msg.name} AS CREW`); return true; }
+      if (msg.type === "invite") {
+        lastLink = inviteUrl(location.origin, worldId, msg.code); lastInvite = { structure: msg.structure, link: lastLink };
+        const done = () => toast("INVITE LINK COPIED"), fail = () => toast("COPY THE LINK FROM THE PANEL");
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lastLink).then(done, fail); else fail();
+        return true;
+      }
+      if (msg.type === "error" && msg.text === "THAT INVITE HAS EXPIRED") clearUrl();
+      return false;
+    },
   };
 }

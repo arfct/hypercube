@@ -32,7 +32,7 @@
 
 ## Access and crew
 
-What a group needs to play one world together: who may use a base, who is on and where, a way to point, a way to talk, a record of who built what, and a link that brings a friend in. Access lives at the base's Core (plan 50). This section replaces Proposed 4 for v1: joining is the owner's choice or an invite, not a weld.
+What a group needs to play one world together: who may use a base, who is on and where, a way to point, a way to talk, a record of who built what, and a link that brings a friend in. Access lives at the base's Core (plan 50). This section replaces Proposed 4 for v1: joining is the owner's choice or an invite link, not a weld.
 
 ### Settled (v1 as built)
 
@@ -45,12 +45,13 @@ What a group needs to play one world together: who may use a base, who is on and
 - **The crew panel** (P, or the overflow's Crew row; shown by default once another player is in view, the choice kept per browser) is a text region under the top-left console: `CREW: <N> ONLINE`, then one line a ship you can see, yours first: name, where (the base or hub it is docked at, the body it is on or holding at, the lane, with another sector's name leading) and what it is doing, the first that holds of AWAY, WARPING, BUILDING (a place or weld in the last 20 s of sim time, `ship.builtAt`), MINING, FLYING or HAULING on an order, FLYING or DRIVING on the stick, DOCKED, HOLDING, LANDED.
 - **Pings.** G (or the overflow's Ping row) pings the selection (a body, the hub, a base, ore or a ship; a field pings its planet), or your own ship when nothing is selected. The server relays it to everyone online (`mark {kind, id}`, at most one a second a player) and keeps nothing; each client draws a pulsing ring and `PING <NAME>` at the thing for 30 s in the sender's colour (one of the five line colours by ship id, `playerColor`). A player's next ping replaces their last.
 - **World chat.** / (or the overflow's Chat row) opens a line at the bottom left; Enter sends (`say {text}`), Escape closes. The server cleans the line (printable, single spaces, at most 120 characters), allows 5 lines in 10 s a player (`SLOW DOWN: FIVE LINES IN TEN SECONDS`), keeps the last 50 in the Durable Object's storage beside the world (not in the state) and relays each to everyone online (`chat {line}`); a connection gets the kept lines after hello (`chatlog`). The crew panel shows the newest 6 under the crew, the name in the sender's colour, wrapped; P collapses both, and a line arriving while the panel is closed shows as a toast.
+- **Invite links.** The owner's Core panel has Invite link (copied, and shown in the panel to copy by hand where the clipboard is refused) and New invite link (a fresh code; the old one stops working). A link is `/w/<world>?join=<code>`; opened, the gate signs in as usual, then the client asks the server what the code joins (`invitecheck`) and offers `<OWNER> INVITES YOU TO <BASE> AS CREW` with Not now and Join as crew; joining (`join`) makes the player crew at that base, logs `<NAME> JOINED <BASE> AS CREW` and takes the code out of the address bar. Codes are 12 characters, one a base, kept by the server beside the world and never in the state; an unknown one reads `THAT INVITE HAS EXPIRED`.
+- **Layout.** The crew panel sits under the top-left console and under the goals panel while that shows.
 - **State.** v12 adds `access` to every structure but the hub; an older world's bases get their founder's ship as owner and open to all on load, so nothing changes for a world in play.
 
 ### Proposed
 
 7. A new base starts open to all, so a group plays as before until an owner closes it.
-8. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
 
 ### Open
 
