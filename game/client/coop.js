@@ -1,7 +1,8 @@
 // Multiplayer collaboration on the client (plan 23, Access and crew): the access rows of a base's
 // Core panel, the crew panel (who is on, where, doing what) and pings. main.js calls in from small
 // hooks; the rules are the sim's (sim/access.ts), so a row only offers what the server would take.
-// The pure parts (crewLines, playerColor, markOf) take no DOM, so scripts/coop-path.mjs runs them.
+// The world chat shows in the crew panel. The pure parts (crewLines, chatRows, playerColor, markOf)
+// take no DOM, so scripts/coop-path.mjs runs them.
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
@@ -96,24 +97,65 @@ export function crewLines(state, meId, viewSector) {
   return [[[`CREW: ${online} ONLINE`, "accent"]], ...ships.map((q) => [[`${q.name.padEnd(8)} `, q.online ? "accent" : "dim"], [`${placeOf(state, q, viewSector)} `, "dim"], [doingOf(state, q), q.online ? "flag" : "dim"]])];
 }
 
+// Chat lines as panel rows: the sender's name in their colour, the text wrapped to the columns
+// with the continuation rows indented. The newest CHAT_SHOWN lines show.
+export const CHAT_SHOWN = 6;
+export function chatRows(lines, cols) {
+  const rows = [];
+  for (const l of lines.slice(-CHAT_SHOWN)) {
+    const head = `${l.name}: `, room = Math.max(8, cols - head.length);
+    const words = String(l.text).toUpperCase().split(" "), chunks = [];
+    let cur = "";
+    for (const w of words) {
+      for (let piece = w; piece.length;) {
+        const space = cur ? 1 : 0, fit = room - cur.length - space;
+        if (piece.length <= fit) { cur += (space ? " " : "") + piece; piece = ""; }
+        else if (!cur) { cur = piece.slice(0, room); piece = piece.slice(room); chunks.push(cur); cur = ""; }
+        else { chunks.push(cur); cur = ""; }
+      }
+    }
+    if (cur) chunks.push(cur);
+    chunks.forEach((c, i) => rows.push(i ? [[" ".repeat(head.length) + c, "accent"]] : [[head, l.color], [c, "accent"]]));
+  }
+  return rows;
+}
+
 // The panel itself: a text region under the top-left console, shown by default once someone else is
-// in view, toggled by P and the overflow's Crew row; the choice is kept per browser.
+// in view, toggled by P and the overflow's Crew row; the choice is kept per browser. Below the crew,
+// the world chat's newest lines; / opens the line to type in (Enter sends, Escape closes).
 const CREW_KEY = "exo.crew";
-export function createCrew(host, below, textRegion, colsFor) {
-  const region = textRegion(host, { align: "left", cols: () => colsFor(Math.min(420, innerWidth * 0.5)) });
-  let shown = localStorage.getItem(CREW_KEY), key = "";
+export function createCrew(host, below, textRegion, colsFor, { input, send, toast } = {}) {
+  const width = () => Math.min(420, innerWidth * 0.5);
+  const region = textRegion(host, { align: "left", cols: () => colsFor(width()) });
+  let shown = localStorage.getItem(CREW_KEY), key = "", last = null;
+  const chat = [];
   const api = {
-    get open() { return shown === "1" || (shown === null && api.others > 0); },
+    get open() { return shown === "1" || (shown === null && (api.others > 0 || chat.length > 0)); },
     others: 0,
-    toggle() { shown = api.open ? "0" : "1"; localStorage.setItem(CREW_KEY, shown); key = ""; },
-    update(state, meId, viewSector) {
-      if (!state) return;
+    chat,
+    toggle() { shown = api.open ? "0" : "1"; localStorage.setItem(CREW_KEY, shown); key = ""; api.redraw(); },
+    update(state, meId, viewSector) { last = { state, meId, viewSector }; api.redraw(); },
+    redraw() {
+      if (!last || !last.state) return;
+      const { state, meId, viewSector } = last;
       api.others = state.ships.filter((q) => q.id !== meId).length;
       host.style.top = `${Math.round(below.getBoundingClientRect().bottom)}px`;
-      const lines = api.open ? crewLines(state, meId, viewSector) : [], k = JSON.stringify(lines);
+      const lines = api.open ? [...crewLines(state, meId, viewSector), ...(chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1)] : [[["CHAT: / TO TALK", "dim"]]])] : [], k = JSON.stringify(lines);
       if (k !== key) { key = k; region.set(lines, { flicker: false }); }
     },
+    // The server's kept lines on connect, then each new one; a new line toasts while the panel is closed.
+    setChat(lines) { chat.splice(0, chat.length, ...(lines || [])); api.redraw(); },
+    addChat(line) { chat.push(line); if (chat.length > 50) chat.shift(); if (!api.open && toast) toast(`${line.name}: ${line.text}`); api.redraw(); },
+    get typing() { return !!input && !input.hidden; },
+    openChat() { if (!input) return; input.hidden = false; input.value = ""; input.focus(); },
+    closeChat() { if (!input) return; input.hidden = true; input.blur(); },
   };
+  if (input) input.addEventListener("blur", () => { if (!input.value.trim()) api.closeChat(); });
+  if (input) input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.code === "Enter" || e.code === "NumpadEnter") { const t = input.value.trim(); if (t) send({ type: "say", text: t }); api.closeChat(); e.preventDefault(); }
+    else if (e.code === "Escape") { api.closeChat(); e.preventDefault(); }
+  });
   return api;
 }
 
