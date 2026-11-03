@@ -360,3 +360,7 @@ Deleting: a right-click, or a two-finger tap on touch, deletes the piece under t
 Orientation is relative to the camera. The picker's N, E, S, W are screen sides in the N view (E is down-right, S down-left, W up-left, N up-right) and a quarter turn right of the view moves the stored side one step round N, E, S, W, so a slope picked E lands with its low side down-right from any azimuth; corners take the turned point and the next clockwise. The thumbnails are rendered from the current view with the turned side, so what you see is what you get; `scripts/check-compass.mjs` prints the table.
 
 The figure walks 16 units a tick, 3.125 cells a second (Bolo's man), each leg of a trip eased in and out: on the client a smoothstep of the leg's time over its straight-walk time; in the sim the pace along the leg is the smoothstep's derivative, 6 p (1 - p) with a floor of 0.3, whose mean is 1, so a leg takes the time a straight walk would.
+
+## Resetting the worlds
+
+Raising `RESET_EPOCH` in `game/server/index.ts` and deploying wipes every world on its next start: the world state, ship owners, agent ships, chat and invites. Accounts and agent keys are kept in D1.
