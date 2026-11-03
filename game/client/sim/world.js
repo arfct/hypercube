@@ -11,6 +11,7 @@ import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, coreOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid } from "./economy.js";
+import { actInventory } from "./inventory.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -1527,6 +1528,11 @@ export function act(state, ship, msg) {
         case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+        // Inventory management (plan 32): sim/inventory.ts.
+        case "transfer":
+        case "jettison":
+        case "unloadall":
+        case "loadfor": return actInventory(state, ship, msg);
     }
     return null;
 }

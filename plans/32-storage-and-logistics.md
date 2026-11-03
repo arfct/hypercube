@@ -19,6 +19,9 @@ This plan does not cover what resources exist (plan 30) or the figure's movement
 - Machines work the inventory in their reach with no transport: a base's machines its pool; a ship's machines its cargo, then the pool of the base it is docked at (plan 46).
 - A system works only while a passageway connects its room to the cockpit (decisions.md, proposed); Power over demand darkens the newest module (section 05).
 - Hauling between bases is an order (plan 23, proposal 3).
+- Moving items by hand, v1 as built (`sim/inventory.ts`): a ship moves items between its cargo and the pool of a base in reach (the one it is docked at, or any `nearStructure` reaches: the hub beside it, an orbit base in the planet's space it holds in, a surface base within its margin). `transfer` moves N of one item either way (a whole number, or `all`), clipped to what the source holds and the destination's room; `unloadall` is the dock's unload; `loadfor` takes from the pool what the cargo lacks of N of one block's cost, all or nothing, so a ship carries a build's materials to a frame away from any pool. A move off the ship never takes the fuel reserve (plan 47). Each refusal is a string the sheet greys its button with (`NO CERAMIC AT HUB`, `CARGO FULL`, `NEED 1 CERAMIC, HUB HAS 0`).
+- Jettison, v1 as built: holding in a planet's space (not docked, not on a surface), `jettison` lets N of an item go as loose ore of that kind, just outside the scoop radius on the far side from the planet, drifting out like an Extractor's spill and scooped like it; the planet's 24-chunk cap applies. Deep space and surfaces have no loose ore, so jettison is refused there.
+- What a machine waits on, v1 as built: `machineStatus` names a machine's state from its reach (a base's pool; a ship's cargo, then the pool it is docked at): running with the batch and the seconds left, paused, no Computer, no Power, output full, waiting (a refiner on any raw it takes, with each raw's batch; a lab on the missing input of the composite nearest to starting), or stocked at the lab's reserve.
 
 ## The model
 
@@ -62,4 +65,5 @@ The page's rule is complexity good, complication bad. A belt or pipe layer is a 
 - In the S2 world: ore in a planet base's Storage refined by a Refiner on the far side of the same grid with no haul; the same Refiner stopping when a passageway between the two is ground away and two grids appear.
 - A ship docking at a Bay, its Cargo refined by the station's Refiner, undocking with what its Cargo held.
 - A haul order moving ore from the planet base to the station, and the station's intake stopping at capacity with the surplus left loose on the planet.
+- `scripts/inventory-path.mjs`: every transfer, jettison, unload and load path through `act()` with its refusals, and the machine statuses.
 - The grid rules written into the page's section 05 in one card, paid for by cutting words elsewhere.

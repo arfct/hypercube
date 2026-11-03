@@ -8,7 +8,7 @@
     "build:client": "node scripts/build-client.mjs",
     "build": "npm run build:sim && npm run build:client",
     "check": "tsc --noEmit -p . && npm run build:sim && node scripts/check-client.mjs && node scripts/check-catalog.mjs && npm run build:client",
-    "test": "node scripts/sim-run.mjs ci && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/view-walk.mjs && node scripts/thrust-path.mjs && node scripts/predict-path.mjs && node scripts/moons-path.mjs",
+    "test": "node scripts/sim-run.mjs ci && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/view-walk.mjs && node scripts/thrust-path.mjs && node scripts/predict-path.mjs && node scripts/moons-path.mjs && node scripts/inventory-path.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
   },
