@@ -8,7 +8,10 @@
 //     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
 //     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
 import { createWorld, spawnShip, step, DT, canDescend, hubStructure, cargoOf, STRUCTURE_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
-import { runTool, agentShipName, AGENT_TOOLS } from "../client/sim/agent.js";
+import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
+import { canTrade } from "../client/sim/trade.js";
+import { npcSectors } from "../client/sim/npc.js";
+import { galaxyOf } from "../client/sim/galaxy.js";
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 let failed = 0;
@@ -59,12 +62,77 @@ function inProcess() {
   check("land descends to the surface", d.ok && ship.surface === target.id, d.text);
   l = call("look").data;
   check("look: fields in range with ore", l.fields?.length > 0, JSON.stringify(l.fields?.[0]));
-  const base = cargoOf(ship), mi = call("mine");
+  const base0 = cargoOf(ship), mi = call("mine");
   check("mine gives a scoop order on a field", mi.ok && ship.order?.kind === "scoop" && Number.isInteger(ship.order.field), mi.text);
-  const mining = runUntil(() => cargoOf(ship) >= base + 3, 600);
-  check("the cargo rises", cargoOf(ship) >= base + 3, `${base} -> ${cargoOf(ship)} after ${mining.toFixed(1)} s, ${JSON.stringify(ship.items)}`);
+  const mining = runUntil(() => cargoOf(ship) >= base0 + 3, 600);
+  check("the cargo rises", cargoOf(ship) >= base0 + 3, `${base0} -> ${cargoOf(ship)} after ${mining.toFixed(1)} s, ${JSON.stringify(ship.items)}`);
   l = call("look").data;
   check("look reports the cargo", l.ship.carried === cargoOf(ship), JSON.stringify(l.ship.cargo));
+  // Inventory (plan 32): no base in reach on the bare surface; found one and move cargo into its pool.
+  check("transfer with no base in reach is refused", call("transfer", { item: "Resin", to: "base" }).text === "NO BASE IN REACH");
+  const fb = call("found_base");
+  const base = state.structures.at(-1);
+  check("found_base founds a base the agent owns", fb.ok && base.access?.owner?.id === ship.id, fb.text);
+  const ore = Object.keys(ship.items).find((k) => k !== "Carbon"), had = ship.items[ore];
+  const tr = call("transfer", { item: ore.toLowerCase(), n: 1, to: "base" });
+  check("transfer moves one into the base's pool", tr.ok && base.items[ore] === 1 && ship.items[ore] === had - 1, tr.text);
+  const ua = call("transfer", { item: "all", to: "base" });
+  check("transfer all unloads all but the fuel reserve", ua.ok && !ship.items[ore], `${ua.text} ${JSON.stringify(ship.items)}`);
+  l = call("look").data;
+  check("look lists the base in reach with its pool and the role", l.bases.some((b) => b.id === base.id && b.role === "owner" && b.pool[ore] === had), JSON.stringify(l.bases[0]));
+  check("look carries the crew's goals track", l.track && l.track.of > 0 && typeof l.track.done === "number", JSON.stringify(l.track));
+
+  // Drones (plan 17): build one at the new base from its pool and give it an order to the hub.
+  check("build_drone short of goods is refused with the validator's string", /^NEED /.test(call("build_drone").text), call("build_drone").text);
+  Object.assign(base.items, { "Aluminum ingot": 3, Ceramic: 1, Glass: 1 });
+  const bd = call("build_drone");
+  const drone = state.drones.at(-1);
+  check("build_drone builds a drone at the base", bd.ok && drone?.base === base.id, bd.text);
+  const dl = call("drones").data.bases.find((b) => b.base === base.id);
+  check("drones lists it with the places an order can name", dl.drones[0].id === drone.id && dl.to.some((p) => p.id === "hub"), JSON.stringify(dl.to));
+  const so = call("set_order", { drone: drone.name, from: base.name, to: "hub", item: ore, threshold: 3 });
+  check("set_order gives it a one-trip order by names", so.ok && drone.order?.from === base.id && drone.order.to === "hub" && drone.order.item === ore, so.text);
+  check("a standing order on a Mk.1 Core is refused", call("set_order", { drone: drone.id, from: base.id, to: "hub", threshold: 3, standing: true }).text === "NEEDS A CORE MK.2");
+
+  // Chat goes through the world's relay, with its refusals.
+  let said = null;
+  const sayOk = runTool(state, ship, "say", { text: "mining here" }, { say: (x) => { said = x; return null; } });
+  check("say hands the line to the world's chat", sayOk.ok && said === "mining here");
+  check("say returns the relay's refusal", runTool(state, ship, "say", { text: "x" }, { say: () => "SLOW DOWN: FIVE LINES IN TEN SECONDS" }).text.startsWith("SLOW DOWN"));
+
+  // Access (plan 23): the agent mirrors its player's role at each base.
+  const human = spawnShip(state, "ACE");
+  base.access.owner = { id: human.id, name: human.name };
+  mirrorAccess(state, human.id, ship);
+  check("the agent is crew at its player's base", base.access.members[ship.id]?.role === "crew");
+  base.access.owner = { id: "nobody", name: "NOBODY" };
+  mirrorAccess(state, human.id, ship);
+  check("and leaves it when its player is no longer a member", !base.access.members[ship.id]);
+
+  // Trade (plan 33): warp to the NPC base a lane from home, land on its pad, read the rows, take one or be refused.
+  const g = galaxyOf(state.seed, state.galaxy.count), npc = [...npcSectors(g)];
+  const lane = call("map").data.lanes.find((x) => npc.includes(x.index));
+  check("a lane from home leads to a sector with an NPC base", !!lane, lane?.name);
+  call("launch");
+  const w = call("fly_to", { target: lane.name });
+  check("fly_to a sector by name orders the warp", w.ok && ship.order?.kind === "warp", w.text);
+  runUntil(() => ship.sectorIndex === lane.index && !ship.warp && !ship.order, 1200);
+  check(`the warp ends in ${lane.name}`, ship.sectorIndex === lane.index && !ship.warp, call("look").data.ship.where);
+  const nb = call("map").data.bases.find((b) => b.trades);
+  check("map marks the NPC base as trading", !!nb, nb?.name);
+  check("trade before docking is refused", call("trade").text.startsWith("DOCK AT A TRADING BASE"));
+  const go = call("fly_to", { target: nb.name });
+  runUntil(() => !ship.order, 1200);
+  const ln = call("land", { target: nb.id });
+  check(`land on ${nb.name}'s pad`, ln.ok && ship.pad?.structure === nb.id, ln.text + " / " + go.text);
+  ship.items.Ceramic = 5; // the goods a Depot's first row takes, carried in for the test
+  const rows = call("trade").data;
+  check("trade lists the rows with each one's reason", rows.rows.length > 0 && rows.rows.every((r, i) => r.why === canTrade(state, ship, i)), `${rows.base}: ${rows.rows.map((r) => `${r.takes} ${r.take} -> ${r.gives} ${r.give} (${r.why ?? "ok"})`).join("; ")}`);
+  const open = rows.rows.find((r) => r.why === null), shut = rows.rows.find((r) => r.why !== null);
+  check("with the goods aboard a row is open", !!open);
+  if (open) { const tk = call("trade", { row: open.row }); check("a row taken once: the goods change hands", tk.ok && (ship.items[open.give] || 0) >= open.gives, `${tk.text} ${JSON.stringify(ship.items)}`); }
+  if (shut) check("a row that cannot be taken is refused with canTrade's string", call("trade", { row: shut.row }).text === shut.why, shut.why);
+
   const log = call("away_log", { lines: 5 });
   check("away_log returns the newest lines", log.ok && log.data.lines.length > 0 && log.data.lines.length <= 5, log.data.lines.at(-1));
 }
@@ -109,7 +177,7 @@ async function live(origin, codes, world) {
   check("a notification is accepted with 202", note.status === 202);
   const tools = await rpc("tools/list", {});
   const names = tools.data?.result?.tools?.map((t) => t.name) ?? [];
-  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build"].every((n) => names.includes(n)), names.join(", "));
+  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "say"].every((n) => names.includes(n)), names.join(", "));
 
   let l = (await tool("look")).structuredContent;
   check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
@@ -132,6 +200,8 @@ async function live(origin, codes, world) {
   // A field behind rock can take a few minutes of driving on some seeds.
   while (Date.now() - t1 < 300_000) { await sleep(2000); l = (await tool("look")).structuredContent; if (l.ship.carried > before) break; }
   check("the cargo rises", l.ship.carried > before, `${before} -> ${l.ship.carried} ${JSON.stringify(l.ship.cargo)} in ${((Date.now() - t1) / 1000).toFixed(0)} s, ${l.ship.order?.exe ?? "no order"}, ${l.ship.where}`);
+  const said = await tool("say", { text: "mcp-path: mining" });
+  check("say reaches the world chat", !said.isError, said.content[0].text);
   const bad = await tool("dock");
   check("a refused action comes back as a tool error with the reason", bad.isError && /^[A-Z' ]+/.test(bad.content[0].text), bad.content[0].text);
 

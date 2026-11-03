@@ -3,8 +3,9 @@
 // ship, keeps it online and the world ticking for a lease after the call, applies the rate, and
 // runs the tool in sim/agent.ts, which acts through the same act() a socket's messages go through.
 import { spawnShip, log, setPilot, type WorldState, type Ship } from "../sim/index.js";
-import { runTool, agentShipName, type ToolResult } from "../sim/agent.js";
+import { runTool, agentShipName, mirrorAccess, type ToolResult } from "../sim/agent.js";
 import { canSee } from "../sim/account.js";
+import { crewmatesOf } from "../sim/access.js";
 
 export type AgentCall = { userId: string; handle: string; tool: string; args: Record<string, unknown> };
 
@@ -12,6 +13,9 @@ export type AgentCall = { userId: string; handle: string; tool: string; args: Re
 export interface AgentHost {
   state: WorldState;
   agents: Record<string, string>;
+  owners: Record<string, string>;
+  // The world chat (server/coop.ts) for a ship with no socket: the refusal, or null.
+  agentSay(shipId: string, text: string): string | null;
   readonly worldStorage: DurableObjectStorage;
   ensureTicking(): void;
   broadcastState(): void;
@@ -70,8 +74,10 @@ export async function agentCall(w: AgentHost, call: AgentCall): Promise<ToolResu
   ship.online = true; ship.lastSeen = w.state.t;
   leaseOf(w).set(call.userId, now + AGENT_LEASE_MS);
   w.ensureTicking();
+  if (w.owners[call.userId]) mirrorAccess(w.state, w.owners[call.userId], ship);
   const owned = w.ownedIds();
-  const result = runTool(w.state, ship, call.tool, call.args ?? {}, (o) => canSee(ship.id, o, owned.has(o.id)));
+  const mates = crewmatesOf(w.state, ship.id);
+  const result = runTool(w.state, ship, call.tool, call.args ?? {}, { sees: (o) => canSee(ship.id, o, owned.has(o.id), mates.has(o.id)), say: (text) => w.agentSay(ship.id, text) });
   if (result.broadcast || !was) w.broadcastState();
   return result;
 }

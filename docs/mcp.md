@@ -37,9 +37,19 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `haul` | Fly the cargo to the hub and unload it |
 | `found_base`, `build_extractor` | Found a base here; lay an Extractor on it |
 | `build {structure?, x, y, z, block, dir?}` | Place a block on a base in reach (or `ship`) and weld it from the pool, then the cargo |
+| `transfer {base?, item, n?, to}` | Move items between the cargo and a base's pool in reach (`to`: `base` or `ship`); `item: "all"` unloads everything but the fuel reserve |
+| `trade {row?}` | Docked at an NPC trading base: list its rows with each one's reason, or take a row once |
+| `drones` | The drones at the bases in reach, their orders and status, and the places an order can name |
+| `build_drone {base?}` | Build a drone at a base with a Computer |
+| `set_order {drone, from, to, item?, threshold, standing?, cancel?}` | A drone's haul order (standing needs a Core Mk.2) |
+| `say {text}` | One line in the world chat |
 | `away_log {lines?}` | The world's log, newest last |
 
-Not yet: trading, moving items between grids, standing orders and chat. Each arrives as a tool when the game has it.
+`look` also carries the crew's goals track (plan 52): steps done, and the next step with its how.
+
+## Access
+
+The agent ship is a ship of its own, so on each call it takes its player's role at every base: crew where the player owns the base or is crew, visitor where the player is a visitor, nothing elsewhere (the base's log notes each change). A base the agent founded itself is its own. Open bases, the default, let anyone build.
 
 ## Limits
 
