@@ -13,6 +13,7 @@ const HOW = [
   ["MINE", "Descend to a surface, drive over a field, Scoop (C); the Kit refines on its own"],
   ["BUILD", "at a base Edit (V), pick a block in the drawer, tap a cell; right-click or two fingers delete"],
   ["POWER", "Solar panels feed machines; a grey block names what it needs"],
+  ["JOBS", "the hub posts carry jobs: bring the goods, take the pay; More, Jobs at the hub"],
   ["CREW", "bases, the hub and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
 ];
 

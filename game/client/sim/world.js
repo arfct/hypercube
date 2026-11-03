@@ -21,6 +21,7 @@ import { trade, emptyTrade } from "./trade.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill } from "./drones.js";
 import { emptyGoals, tickGoals } from "./goals.js";
+import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -32,7 +33,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 16, trade: emptyTrade(), drones: [], goals: emptyGoals(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 17, trade: emptyTrade(), drones: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     addNpcBase(state, g.home);
     return state;
@@ -958,7 +959,9 @@ export function upgradeState(state) {
     migrateDrones(state);
     // v15 to v16 (plan 52): the goals track, empty; the first ticks fill in what every crew has already done.
     state.goals ??= emptyGoals();
-    state.v = 16;
+    // v16 to v17 (plan 34): the hub's job board, empty; the first tick posts its jobs.
+    state.jobs ??= emptyJobs();
+    state.v = 17;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1646,6 +1649,7 @@ export function act(state, ship, msg) {
         case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
         case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
         case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
+        case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
         case "drone":
         case "standing": return droneAct(state, ship, msg); // drones
     }
@@ -1691,6 +1695,10 @@ export function step(state, dt) {
     // The goals track is checked once a second of sim time (plan 52).
     if (Math.floor(t) !== Math.floor(t + dt))
         for (const line of tickGoals(state))
+            log(state, line);
+    // The hub's job board is filled once a second too (plan 34, jobs.ts).
+    if (Math.floor(t) !== Math.floor(t + dt))
+        for (const line of tickJobs(state))
             log(state, line);
     state.t = t + dt;
     runDrones(state, state.t); // drones

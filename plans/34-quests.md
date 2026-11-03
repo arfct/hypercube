@@ -28,6 +28,17 @@ What this buys EV: an endless supply of small work with no authoring, a few auth
 5. **No cash.** A quest's reward is a thing that goes into the crew's pool (plan 32) or a flag. This is what replaces "Cash or trade" on the cut list.
 6. **Where quests appear.** At the map, as marks on known bases; in the away log, as offers and results; never as a list screen. A quest is accepted by giving a ship or drone the order.
 
+## Built in v1: carry jobs at the hub
+
+The simplest form, before NPC bases post their own (`game/sim/jobs.ts`):
+
+- **The board.** The hub posts carry jobs for the whole world, three open at once; a job delivered is replaced 120 s of sim time later. The log reads `JOB AT THE HUB: BRING 8 ALUMINUM INGOT. PAYS 2 COPPER INGOT` and `JOB DONE: 8 ALUMINUM INGOT BY SHOT. PAID 2 COPPER INGOT`.
+- **The ask** is "bring N of an item": its item, count and pay are drawn from the world seed and the job's number, from three templates that follow the climb (plan 36). Before a Furnace: 8 Aluminum ingot, 6 Ceramic, 6 Glass or 8 Carbon, paying 2 Copper ingot, 2 Zinc ingot, 1 Tungsten ingot or 2 Iron ingot. After a Furnace: 4 Copper ingot, 4 Zinc ingot, 12 Aluminum ingot or 10 Ceramic, paying 2 Tungsten ingot, 3 Iron ingot, 2 Titanium ingot or 2 Lithium ingot. After a Chemistry Lab: 3 Steel, 3 Alloy, 2 Carbide or 3 Plastic, paying 1 Isotope, 3 Titanium ingot, 2 Carbide or 4 Iron ingot. Two jobs on the board never ask for the same item; two in three come from the highest template open.
+- **Delivering** is the `job` message while docked at the hub (on its pad or in its dock): the items come from the cargo, less a fuel ship's Carbon reserve, then the hub's pool; the pay goes into the cargo as far as it has room, the rest into the hub's pool. Refused with `DOCK AT THE HUB TO DELIVER` or `NEED 8 ALUMINUM INGOT, HAVE 3`.
+- **The sheet.** The overflow's Jobs at the hub row opens a sheet listing each job's ask and pay; a row delivers it, greyed with the reason when it cannot.
+- What a job pays is a metal from another planet type or an exotic, so the board is a second way past a missing hand (plan 36) and a source of the Isotope besides an NPC base (plan 49).
+- **Not built:** standing, Crates, fetch and rush jobs, deadlines, jobs at NPC bases, drones running jobs, the blueprint chains. Every number above is a proposal until a playtest.
+
 ## Generated jobs
 
 Every NPC base offers three at a time; a taken job is replaced a day of world time later.
