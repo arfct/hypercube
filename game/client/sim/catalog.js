@@ -80,6 +80,9 @@ export const BLOCKS = [
     { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
     { id: "computer4", name: "Computer Mk.4", symbol: "", grid: "B", shape: "cube", cost: { Steel: 4, Alloy: 2, Isotope: 1 }, draws: 10, does: "the base core at Mk.4: R4 and R5 blocks (plan 50)", needs: "computer3", rung: "R3" },
     { id: "foundry", name: "Foundry", symbol: "🝧", grid: "B", shape: "cube", cost: { Steel: 8, Ceramic: 4, Isotope: 1 }, draws: 8, does: "refines every raw, 1 to 1", needs: "reactor", rung: "R4" },
+    // Plan 40, Hazards: the answers to heat and burn (cold's is the Battery).
+    { id: "heatShield", name: "Heat Shield", symbol: "🜄", grid: "S", shape: "cube", cost: { Ceramic: 2, "Aluminum ingot": 1 }, does: "the ship ignores heat (plan 40)", needs: "furnace", rung: "R1" },
+    { id: "titanium", name: "Titanium armor", symbol: "", grid: "both", shape: "any", cost: { "Titanium ingot": 1 }, does: "hull, 20 hit points; ignores burn", needs: "furnace", rung: "R1" },
 ];
 // Plan 50: every grid has one core, a ship's Cockpit and a base's Computer (Mk.1 here; the tiers are sim/cores.ts).
 export function coreOf(onShip) { return onShip ? "cockpit" : "computer"; }

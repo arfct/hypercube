@@ -1,0 +1,124 @@
+// Plan 40's hazards and repair, headless on the sim: hit points, a hazard per planet type and the
+// block that answers it, the warning, offline ships left alone, repair at a share of the cost, a
+// destroyed piece rewelded at its whole cost, and the state's migration. Usage: node scripts/hazard-path.mjs
+import { createWorld, spawnShip, step, act, upgradeState, homeSector, surfaceType, planetAt, descend, hazardOfPlanet, hazardReport, hazardNote, hitPoints, repairCost, damagePiece, HOLD_RADII, DT, PIECE_COLORS } from "../client/sim/index.js";
+
+let failures = 0;
+const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
+const run = (state, seconds) => { for (let n = Math.round(seconds / DT); n > 0; n--) step(state, DT); };
+// The seed "hazard" has an arid, a tundra and an exotic planet in its home sector.
+function landed(type, name = "TESTER") {
+  const state = createWorld("hazard", 0), p = homeSector(state).planets.find((q) => surfaceType(q) === type);
+  const ship = spawnShip(state, name);
+  ship.landed = null; ship.holding = p.id; const { pos } = planetAt(p, state.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
+  const why = descend(state, ship, p.id);
+  if (why) throw new Error(why);
+  return { state, ship, p };
+}
+const roof = (ship) => ship.pieces.filter((q) => q.z === 2);
+const foundation = (ship) => ship.pieces.filter((q) => q.z === 0);
+const cockpit = (ship) => ship.pieces.find((q) => q.block === "cockpit");
+const add = (ship, block, x, y, z, extra = {}) => { const q = { id: `${ship.id}-t${block}${x}${y}${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block, ...extra }; ship.pieces.push(q); return q; };
+
+// Hit points (plan 40's table).
+check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Titanium armor 20", hitPoints("armor") === 10 && hitPoints("cockpit") === 10 && hitPoints("heavy") === 40 && hitPoints("titanium") === 20);
+
+// Heat on an arid surface: the roof takes 1 a minute; the warning is logged on landing.
+{
+  const { state, ship, p } = landed("arid");
+  check("an arid planet's hazard is heat, named before landing", hazardOfPlanet(state, p.id)?.kind === "heat" && /^HEAT: ROOF TAKES DAMAGE WITHOUT A HEAT SHIELD$/.test(hazardNote(hazardOfPlanet(state, p.id))));
+  run(state, 1);
+  check("landing logs the warning", state.log.some((l) => l.startsWith(`HEAT ON ${p.name.toUpperCase()}`) && l.includes("HEAT SHIELD")), state.log.at(-1));
+  run(state, 240);
+  const r = hazardReport(state, ship);
+  check("after 4 minutes every roof piece has 4 damage and the telemetry reads HEAT 40%", roof(ship).every((q) => q.damage === 4) && Math.round(r.level * 100) === 40 && !r.shielded, JSON.stringify(r && { level: r.level, exposed: r.exposed }));
+  check("the foundation takes no heat", foundation(ship).every((q) => !q.damage));
+  run(state, 360);
+  const fell = roof(ship).filter((q) => !q.welded);
+  check("at 10 minutes the roof falls to frames, but the last Cockpit holds at 1 hit point", fell.length === roof(ship).length - 1 && cockpit(ship).welded && cockpit(ship).damage === 9, `${fell.length} fell`);
+  check("the fall is logged once", state.log.filter((l) => l.startsWith("HEAT: TESTER LOST")).length === 1, state.log.at(-1));
+  check("half of each fallen piece's cost (rounded down) comes back to the cargo", (ship.items["Aluminum ingot"] ?? 0) === 0, JSON.stringify(ship.items));
+}
+{
+  const { state, ship } = landed("arid");
+  add(ship, "heatShield", 3, 2, 0);
+  run(state, 700);
+  check("a Heat Shield aboard: no roof piece takes heat in 700 s", roof(ship).every((q) => q.welded && !q.damage) && hazardReport(state, ship).shielded);
+  check("the warning says the ship carries the answer", state.log.some((l) => l.includes("CARRIES A HEAT SHIELD")));
+}
+
+// Offline: a hazard never acts while the owner is away.
+{
+  const { state, ship } = landed("arid");
+  ship.online = false;
+  run(state, 700);
+  check("an offline ship on an arid surface takes no damage", ship.pieces.every((q) => !q.damage && q.welded));
+}
+
+// Cold on tundra: stores drain, then the Cockpit takes 1 a minute; a charged Battery answers it.
+{
+  const { state, ship, p } = landed("tundra");
+  check("a tundra planet's hazard is cold", hazardOfPlanet(state, p.id)?.kind === "cold");
+  run(state, 121);
+  check("with no stored Power the Cockpit takes cold: 2 damage in 2 minutes", cockpit(ship).damage === 2 && roof(ship).filter((q) => q.block !== "cockpit").every((q) => !q.damage), String(cockpit(ship).damage));
+}
+{
+  const { state, ship } = landed("tundra");
+  const bat = add(ship, "battery", 3, 2, 0, { charge: 50 });
+  run(state, 120);
+  check("a charged Battery: the Cockpit takes no cold in 2 minutes and the Battery runs down at 0.25 U/s", !cockpit(ship).damage && Math.abs(bat.charge - 20) < 0.5 && hazardReport(state, ship).shielded, String(bat.charge));
+}
+
+// Burn on an exotic surface: the foundation takes 1 every 30 s, except Titanium armor.
+{
+  const { state, ship, p } = landed("exotic");
+  check("an exotic planet's hazard is burn", hazardOfPlanet(state, p.id)?.kind === "burn");
+  const ti = foundation(ship).find((q) => q.block === "armor"); ti.block = "titanium";
+  run(state, 151);
+  check("after 150 s the foundation has 5 damage, Titanium armor none, the roof none", foundation(ship).filter((q) => q !== ti).every((q) => q.damage === 5) && !ti.damage && roof(ship).every((q) => !q.damage));
+  run(state, 150);
+  check("at 300 s the Thrusters fall to frames and the ship cannot launch", ship.pieces.filter((q) => q.block === "thruster").every((q) => !q.welded) && act(state, ship, { type: "land", on: false }) === "NO THRUSTER");
+  // Rewelding a destroyed piece's frame costs its whole cost.
+  const thr = ship.pieces.find((q) => q.block === "thruster");
+  ship.items = { "Aluminum ingot": 2, Ceramic: 1 };
+  check("the Thruster's frame welds back for its whole cost", act(state, ship, { type: "weld", structure: ship.id, id: thr.id }) === null && thr.welded && !thr.damage && !ship.items["Aluminum ingot"] && !ship.items.Ceramic, JSON.stringify(ship.items));
+}
+
+// Repair: the figure's weld on a damaged piece costs its cost times damage over hit points, rounded up.
+{
+  const state = createWorld("hazard", 0), ship = spawnShip(state, "WELDER");
+  const armor = ship.pieces.find((q) => q.block === "armor"), cp = cockpit(ship);
+  armor.damage = 6; cp.damage = 5;
+  check("Light armor at 4/10 costs 1 Aluminum ingot; a Cockpit at 5/10 costs 2 Aluminum ingot and 1 Glass", JSON.stringify(repairCost(armor)) === JSON.stringify({ "Aluminum ingot": 1 }) && JSON.stringify(repairCost(cp)) === JSON.stringify({ "Aluminum ingot": 2, Glass: 1 }));
+  const heavy = { id: "h", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "heavy", damage: 20 };
+  check("Heavy armor at 20/40 costs 1 Steel", JSON.stringify(repairCost(heavy)) === JSON.stringify({ Steel: 1 }));
+  const hub = state.structures.find((s) => s.id === "hub"); hub.items = {}; ship.items = {};
+  check("a repair with nothing in reach is refused with the shortfall", /ALUMINUM INGOT/i.test(act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) ?? ""));
+  ship.items = { "Aluminum ingot": 3, Glass: 1 };
+  check("repairing the armor spends 1 and clears its damage", act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) === null && !armor.damage && ship.items["Aluminum ingot"] === 2);
+  check("repairing the Cockpit spends 2 and 1", act(state, ship, { type: "repair", structure: ship.id, id: cp.id }) === null && !cp.damage && !ship.items["Aluminum ingot"] && !ship.items.Glass);
+  check("repairing an undamaged piece costs nothing and refuses nothing", act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) === null);
+  const other = spawnShip(state, "OTHER");
+  check("no player can repair (or damage) another's ship through the messages", act(state, other, { type: "repair", structure: ship.id, id: armor.id }) === "NO SUCH STRUCTURE");
+  check("damagePiece on a frame does nothing", (() => { const f = { ...armor, welded: false }; return damagePiece(state, { ship }, f, 99) === false && f.damage === undefined; })());
+}
+
+// Leaving the surface ends the hazard; terran surfaces and space have none.
+{
+  const { state, ship } = landed("terran");
+  run(state, 700);
+  check("a terran surface has no hazard and does no damage", !hazardReport(state, ship) && ship.pieces.every((q) => !q.damage));
+}
+
+// Migration: a v13 world gains the fields, idempotently.
+{
+  const state = createWorld("hazard", 0); spawnShip(state, "OLD");
+  state.v = 13; delete state.ships[0].hazard;
+  upgradeState(state);
+  const once = JSON.stringify(state);
+  upgradeState(state);
+  check("a v13 world upgrades to v14 with ship.hazard null, and again changes nothing", state.v === 14 && state.ships[0].hazard === null && JSON.stringify(state) === once);
+}
+
+console.log(failures ? `${failures} FAILED` : "hazard path: all ok");
+process.exit(failures ? 1 : 0);

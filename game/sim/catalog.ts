@@ -71,7 +71,7 @@ export function machineOf(block: string): Machine | undefined { return MACHINES.
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for
 // the blocks that hold Power; holds for the blocks that add capacity; fuel for the burners.
-export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2" | "foundry";
+export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2" | "foundry" | "heatShield" | "titanium";
 export type Shape = "any" | "flat" | "cube" | "slope";
 export type Block = {
   id: BlockId; name: string; symbol: string; grid: "both" | "S" | "B" | "B, at a planet"; shape: Shape; cost: Record<string, number>;
@@ -105,6 +105,9 @@ export const BLOCKS: Block[] = [
   { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
   { id: "computer4", name: "Computer Mk.4", symbol: "", grid: "B", shape: "cube", cost: { Steel: 4, Alloy: 2, Isotope: 1 }, draws: 10, does: "the base core at Mk.4: R4 and R5 blocks (plan 50)", needs: "computer3", rung: "R3" },
   { id: "foundry", name: "Foundry", symbol: "🝧", grid: "B", shape: "cube", cost: { Steel: 8, Ceramic: 4, Isotope: 1 }, draws: 8, does: "refines every raw, 1 to 1", needs: "reactor", rung: "R4" },
+  // Plan 40, Hazards: the answers to heat and burn (cold's is the Battery).
+  { id: "heatShield", name: "Heat Shield", symbol: "🜄", grid: "S", shape: "cube", cost: { Ceramic: 2, "Aluminum ingot": 1 }, does: "the ship ignores heat (plan 40)", needs: "furnace", rung: "R1" },
+  { id: "titanium", name: "Titanium armor", symbol: "", grid: "both", shape: "any", cost: { "Titanium ingot": 1 }, does: "hull, 20 hit points; ignores burn", needs: "furnace", rung: "R1" },
 ];
 // Plan 50: every grid has one core, a ship's Cockpit and a base's Computer (Mk.1 here; the tiers are sim/cores.ts).
 export function coreOf(onShip: boolean): BlockId { return onShip ? "cockpit" : "computer"; }

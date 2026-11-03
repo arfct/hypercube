@@ -49,6 +49,8 @@ const PARTS = {
   refinery: [box(0, 0, 0, 1, 1, 0.55), box(0.12, 0.12, 0.55, 0.28, 0.28, 0.45), box(0.6, 0.6, 0.55, 0.28, 0.28, 0.3)],
   // A stepped core.
   reactor: [box(0, 0, 0, 1, 1, 0.3), box(0.15, 0.15, 0.3, 0.7, 0.7, 0.4), box(0.3, 0.3, 0.7, 0.4, 0.4, 0.3)],
+  // A Heat Shield (plan 40): a plinth under three stepped plates, like a heat sink's fins.
+  heatShield: [box(0, 0, 0, 1, 1, 0.25), box(0.08, 0.08, 0.25, 0.84, 0.84, 0.2), box(0.16, 0.16, 0.45, 0.68, 0.68, 0.2), box(0.24, 0.24, 0.65, 0.52, 0.52, 0.2)],
   // A pad with a rig over the planet's ground.
   extractor: [box(0, 0, 0, 1, 1, 0.06), box(0.38, 0.38, 0.06, 0.24, 0.24, 0.7), box(0.25, 0.25, 0.76, 0.5, 0.5, 0.08)],
 };
