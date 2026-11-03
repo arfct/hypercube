@@ -5,6 +5,7 @@
 import { blockOf } from "./catalog.js";
 import { addItem, costShortfall, spendCost } from "./economy.js";
 import { surfaceType, type SurfaceType } from "./surface.js";
+import { wreckShip } from "./wreck.js";
 import { log, planetById, editable, buildReach, cargoRoom, type WorldState, type Ship, type Piece, type Structure } from "./world.js";
 
 // ---- hit points (plan 40, Hit points) ----
@@ -28,16 +29,15 @@ export function repairCost(q: Piece): Record<string, number> {
 // Deals n damage to a welded piece of a ship or a structure. At its hit points the piece falls back
 // to a frame: half its cost, each material rounded down, goes to the ship's cargo where it fits (a
 // stand-in for the loose drop of plan 32, which surfaces do not have yet), the rest is lost, and a
-// weld restores it for its whole cost. A ship's last Cockpit holds at one hit point until wrecks are
-// built (plan 40, Wrecks), so a hazard cannot leave a ship without its core. Returns true if it fell.
+// weld restores it for its whole cost; a loaner's lent piece drops nothing. A ship whose last Cockpit
+// falls is wrecked by the caller (sim/wreck.ts). Returns true if it fell.
 export function damagePiece(state: WorldState, owner: { ship?: Ship; structure?: Structure }, q: Piece, n: number): boolean {
   if (!q.welded || n <= 0) return false;
   const hp = hitPoints(q.block), d = (q.damage ?? 0) + n;
   if (d < hp) { q.damage = d; return false; }
   const ship = owner.ship;
-  if (ship && q.block === "cockpit" && ship.pieces.filter((p) => p.welded && p.block === "cockpit").length <= 1) { q.damage = hp - 1; return false; }
   q.welded = false; delete q.damage; q.batch = null; delete q.charge; delete q.fuelLeft; delete q.dark;
-  if (ship) for (const [k, c] of Object.entries(blockOf(q.block).cost)) { const half = Math.floor(c / 2), fit = Math.min(half, cargoRoom(ship)); if (fit > 0) addItem(ship.items, k, fit); }
+  if (ship && !q.lent) for (const [k, c] of Object.entries(blockOf(q.block).cost)) { const half = Math.floor(c / 2), fit = Math.min(half, cargoRoom(ship)); if (fit > 0) addItem(ship.items, k, fit); }
   return true;
 }
 
@@ -70,7 +70,6 @@ export const HAZARDS: Record<HazardKind, Hazard> = {
 const BY_TYPE: Partial<Record<SurfaceType, HazardKind>> = { arid: "heat", tundra: "cold", exotic: "burn" };
 // Cold draws this much from the ship's stores (U/s); when they are empty the Cockpit takes the cold.
 export const COLD_DRAW = 0.25;
-const ROOF = 2, FOUNDATION = 0;
 // The share of hit points lost at which the log warns once that a struck piece is near falling.
 const WARN_AT = 0.8;
 
@@ -91,10 +90,21 @@ export function shielded(ship: Ship, h: Hazard): boolean {
   if (h.kind === "cold") return ship.pieces.some((q) => q.welded && q.block === "battery" && (q.charge ?? 0) > 1e-9);
   return false;
 }
+// The top (or bottom) welded piece of each column of the ship's grid: heat strikes what faces the
+// sky, burn what touches the ground, so a roof shelters what is under it until it falls (plan 40, roof first).
+function columnEnds(ship: Ship, top: boolean): Piece[] {
+  const ends = new Map<string, Piece>();
+  for (const q of ship.pieces) {
+    if (!q.welded) continue;
+    const k = `${q.x},${q.y}`, e = ends.get(k);
+    if (!e || (top ? q.z > e.z : q.z < e.z)) ends.set(k, q);
+  }
+  return [...ends.values()];
+}
 // The pieces the hazard strikes now.
 export function exposedPieces(ship: Ship, h: Hazard): Piece[] {
-  if (h.kind === "heat") return shielded(ship, h) ? [] : ship.pieces.filter((q) => q.welded && q.z === ROOF);
-  if (h.kind === "burn") return ship.pieces.filter((q) => q.welded && q.z === FOUNDATION && q.block !== "titanium");
+  if (h.kind === "heat") return shielded(ship, h) ? [] : columnEnds(ship, true);
+  if (h.kind === "burn") return columnEnds(ship, false).filter((q) => q.block !== "titanium");
   return storedU(ship) > 1e-9 ? [] : ship.pieces.filter((q) => q.welded && q.block === "cockpit");
 }
 // For the telemetry: the hazard where the ship is, whether it is answered, and how near the worst
@@ -104,7 +114,7 @@ export function hazardReport(state: WorldState, ship: Ship): HazardReport | null
   if (!ship.surface || ship.warp) return null;
   const h = hazardOfPlanet(state, ship.surface);
   if (!h) return null;
-  const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && q.block === "cockpit") : h.kind === "heat" ? ship.pieces.filter((q) => q.welded && q.z === ROOF) : exposedPieces(ship, h);
+  const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && q.block === "cockpit") : h.kind === "heat" ? columnEnds(ship, true) : exposedPieces(ship, h);
   const exposed = exposedPieces(ship, h);
   return { hazard: h, planet: ship.surface, shielded: exposed.length === 0, level: struck.reduce((m, q) => Math.max(m, damageShare(q)), 0), exposed: exposed.length, stored: storedU(ship) };
 }
@@ -132,6 +142,7 @@ export function tickHazards(state: WorldState, dt: number): void {
       const after = struck.reduce((m, q) => Math.max(m, damageShare(q)), 0);
       if (before < WARN_AT && after >= WARN_AT) log(state, `${h.label} ${Math.round(after * 100)}%: ${ship.name}'s ${h.strikes} is near falling; launch or weld`);
       if (fell) log(state, `${h.label}: ${ship.name} lost ${fell} ${h.strikes} piece${fell === 1 ? "" : "s"} on ${p.name}`);
+      if (!ship.pieces.some((q) => q.welded && q.block === "cockpit")) { wreckShip(state, ship, h.label.toLowerCase()); break; }
     }
   }
 }

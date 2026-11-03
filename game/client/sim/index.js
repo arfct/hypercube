@@ -16,3 +16,4 @@ export * from "./npc.js";
 export * from "./trade.js";
 export * from "./hazard.js";
 export * from "./drones.js";
+export * from "./wreck.js";
