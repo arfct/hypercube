@@ -197,6 +197,12 @@ export class World extends Server<Env> {
 
   // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent key (plan 53).
   async agent(call: AgentCall) { return agentCall(this, call); }
+  // The world chat for an agent ship, which has no socket: the relay's refusal comes back as the result.
+  agentSay(shipId: string, text: string): string | null {
+    let refusal: string | null = null;
+    this.coop.say({ state: { shipId }, send: (p: string) => { refusal = JSON.parse(p).text ?? null; } } as unknown as Connection<ConnState>, { type: "say", text });
+    return refusal;
+  }
 
   // One payload per distinct set of visible ships (today everyone connected sees the same set, so one).
   broadcastState() {
