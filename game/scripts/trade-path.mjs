@@ -6,6 +6,8 @@
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
 import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
+import { primaryAction } from "../client/actions.js";
+
 let failures = 0;
 const check = (label, ok) => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}`); };
 const home = (s) => s.sectors[s.galaxy.home];
@@ -49,6 +51,9 @@ function docked(seed = "trade") {
   check(`Dock sets the ship on its pad (${r ?? "accepted"})`, r === null && ship.pad?.structure === base.id);
   check("and the cargo stays aboard: the base's pool never joins it", JSON.stringify(ship.items) === before && Object.keys(npc.items).length === 0);
   check(`nothing can be left in its pool (${act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" })})`, /IS FULL$/.test(act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" })) && Object.keys(npc.items).length === 0);
+  const prim = primaryAction(s, ship, { level: "structure", focusId: npc.id, selection: null, editing: false, pilotOn: false });
+  check(`docked there, the large button reads ${prim && prim.label}`, prim && prim.id === "trade" && prim.label === `TRADE AT ${base.name}` && !prim.reason);
+  check("at the ship level it stays LEAVE", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false })?.id === "leave");
   check("the base refuses edits", act(s, ship, { type: "place", structure: npc.id, piece: { id: "x1", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", block: "armor" } }) === "NOT YOUR BASE");
 
   const staple = base.rows[0], exoticAt = base.rows.findIndex((r) => r.shape === "Exotic"), ex = base.rows[exoticAt];
