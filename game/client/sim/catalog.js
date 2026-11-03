@@ -63,15 +63,18 @@ export const BLOCKS = [
     { id: "generator", name: "Generator", symbol: "🜂", grid: "both", shape: "cube", cost: { "Aluminum ingot": 2, "Copper ingot": 1, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: "furnace", rung: "R1" },
     { id: "extractor", name: "Extractor", symbol: "🝤", grid: "B, at a planet", shape: "flat", cost: { "Aluminum ingot": 4, Ceramic: 2 }, does: "spills the planet's primary ore (plan 31)", needs: "furnace", rung: "R1" },
     { id: "lab", name: "Chemistry Lab", symbol: "🝭", grid: "B", shape: "cube", cost: { Ceramic: 2, "Tungsten ingot": 1, Glass: 2 }, draws: 2, does: "makes composites", needs: "furnace", rung: "R1" },
+    { id: "computer2", name: "Computer Mk.2", symbol: "", grid: "B", shape: "cube", cost: { "Aluminum ingot": 4, "Copper ingot": 2, Glass: 2 }, draws: 2, does: "the base core at Mk.2: R2 blocks (plan 50)", needs: "lab", rung: "R1" },
     { id: "heavy", name: "Heavy armor", symbol: "", grid: "both", shape: "any", cost: { Steel: 1 }, does: "hull, three times the mass", needs: "lab", rung: "R2" },
     { id: "drill", name: "Drill", symbol: "🝋", grid: "S", shape: "cube", cost: { "Aluminum ingot": 1, Carbide: 1 }, draws: 1, does: "hand mining half again as fast per Drill, two at most", needs: "lab", rung: "R2" },
     { id: "refinery", name: "Refinery", symbol: "🝣", grid: "B", shape: "cube", cost: { Steel: 4, Glass: 2, "Copper ingot": 1 }, draws: 4, does: "refines every raw, 3 to 2", needs: "lab", rung: "R2" },
     { id: "ion", name: "Ion thruster", symbol: "🜁", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, "Copper ingot": 1, Glass: 1 }, draws: 2, thrust: 0.5, does: "thrust 0.5 on Power, no fuel", needs: "battery", rung: "R2" },
+    { id: "computer3", name: "Computer Mk.3", symbol: "", grid: "B", shape: "cube", cost: { Steel: 4, "Titanium ingot": 2, Carbide: 2 }, draws: 5, does: "the base core at Mk.3: R3 blocks (plan 50)", needs: "refinery", rung: "R2" },
     { id: "reactor", name: "Reactor", symbol: "🜏", grid: "B", shape: "cube", cost: { "Titanium ingot": 4, Carbide: 2, "Lithium ingot": 2 }, makes: 20, fuel: { item: "Lithium ingot", seconds: 600 }, does: "burns 1 Lithium ingot per 600 s at full draw", needs: "refinery", rung: "R3" },
     { id: "largeBattery", name: "Large battery", symbol: "🝓", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "refinery", rung: "R3" },
     { id: "thrusterMk2", name: "Thruster Mk2", symbol: "🝞", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; burns 1 Carbon per 40 s of full thrust", needs: "refinery", rung: "R3" },
+    { id: "computer4", name: "Computer Mk.4", symbol: "", grid: "B", shape: "cube", cost: { Steel: 4, Alloy: 2, Isotope: 1 }, draws: 10, does: "the base core at Mk.4: R4 and R5 blocks (plan 50)", needs: "computer3", rung: "R3" },
 ];
-// Plan 50: every grid has one core, a ship's Cockpit and a base's Computer.
+// Plan 50: every grid has one core, a ship's Cockpit and a base's Computer (Mk.1 here; the tiers are sim/cores.ts).
 export function coreOf(onShip) { return onShip ? "cockpit" : "computer"; }
 const BLOCK_BY_ID = new Map(BLOCKS.map((b) => [b.id, b]));
 export function blockOf(id) { return BLOCK_BY_ID.get((id ?? "armor")) ?? BLOCK_BY_ID.get("armor"); }

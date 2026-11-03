@@ -38,6 +38,9 @@ Light is the inverse square of the grid's distance from its sector's star, again
 | Refinery | 4 U/s |
 | Drill | 1 U/s, while the ship mines |
 | Ion thruster | 2 U/s, while the ship thrusts in space |
+| Computer Mk.2 | 2 U/s, while it stands |
+| Computer Mk.3 | 5 U/s, while it stands |
+| Computer Mk.4 | 10 U/s, while it stands |
 
 ## The tick
 
@@ -47,7 +50,8 @@ For each grid, each tick of length dt:
 2. Solar supplies first. Surplus charges the stores, each up to its charge rate, in weld order.
 3. If demand is not met, the stores discharge, each up to its rate and its charge.
 4. If demand is still not met, Generators and then Reactors supply, each burning fuel from the grid's inventory for the share it gives; one with no fuel gives nothing.
-5. If demand is still not met, consumers are switched off newest weld first until the rest are met; the switched-off ones are dark this tick.
+5. If demand is still not met, consumers are switched off newest weld first until the rest are met; the switched-off ones are dark this tick. A base's Core is the last to go: it is served before every other consumer (plan 50).
+6. A base works at its Core's tier, or Mk.1 while its Core is dark: its consumers above that tier (a Refinery under a dark Computer Mk.2) are dark this tick too. Producers and stores never go dark this way, so a dark base can always power its Core back up.
 
 Away time (plan 03) runs the same rule in steps of a few seconds, so a base left with a Generator and a bin of Carbon burns through it and goes dark at the hour the log reports.
 

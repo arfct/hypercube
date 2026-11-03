@@ -20,7 +20,7 @@ import { textRegion, colsFor } from "./ascii.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
-import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1271,6 +1271,9 @@ function blockState(id) {
   if (!state || !t || !me) return { reason: null, locked: false };
   const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR AT THE HUB" : null);
   if (locked) return { reason: locked, locked: true };
+  // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
+  const tier = weldTierReason(state, me, t.id, id);
+  if (tier) return { reason: tier, locked: false };
   return { reason: costShortfall(buildReach(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
 }
 const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
@@ -1313,7 +1316,10 @@ const costUnits = (cost) => Object.values(cost || {}).reduce((n, v) => n + v, 0)
 // The trip's batch and where it loads: see the comment on the figure.
 function planTrip(s, home, me) {
   const base = s.kind === "structure" ? s.structure : null, reach = buildReach(me, s.structure).map((it) => ({ ...it }));
-  const open = s.pieces.filter((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
+  const near = s.pieces.filter((q) => !q.welded && !pendingWelds.has(q.id) && Math.hypot(q.x - home.x, q.y - home.y) <= FIGURE_RANGE);
+  // Frames above the grid's Core tier wait for the Core (plan 50) rather than being sent to the server.
+  const open = near.filter((q) => !weldTierReason(state, me, s.id, q.block));
+  if (!open.length && near.length) return { batch: [], note: `${near.length} WAITING: ${weldTierReason(state, me, s.id, near[0].block)}` };
   if (!open.length) return { batch: [], note: s.pieces.some((q) => !q.welded && !pendingWelds.has(q.id)) ? "OUT OF RANGE" : "" };
   const buildable = open.filter((q) => !costShortfall(reach, blockOf(q.block).cost));
   if (!buildable.length) return { batch: [], note: `${open.length} WAITING: ${costShortfall(reach, blockOf(open[0].block).cost)}` };
@@ -1467,7 +1473,7 @@ function editPointerDown(e, del = pick.tool === "delete") {
   const f = s.frame, info = targetInfo(s, f, e.clientX, e.clientY, del), c = info.cell;
   hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
   const tapped = !del && info.hit && at(s, ...info.hit);
-  if (tapped && tapped.block === "computer" && tapped.welded && structure(s.id)) { openComputer(s.id); return true; }
+  if (tapped && isBaseCore(tapped.block) && tapped.welded && structure(s.id)) { openComputer(s.id); return true; }
   if (!c) return true;
   const entry = { placed: [], removed: [] };
   const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
@@ -1756,12 +1762,14 @@ function buildMoreMenu() {
 // the Computer while editing, deferred so the tap that opens it does not also close it.
 let computerFor = null, computerKey = "";
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
-function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""; }
+function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""; }
+// The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
+function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
 function buildComputerMenu() {
   const panel = ui.computerMenu, s = structure(computerFor); panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
-  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "HUB");
+  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "HUB"); kv("Core", coreLine(s));
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
