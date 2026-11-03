@@ -12,6 +12,7 @@ import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.
 import { isNpcBase } from "./npc.js";
 import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
 import { goalsFor } from "./goals.js";
+import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
 import { act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, } from "./world.js";
 const WORLD = { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." };
@@ -39,6 +40,7 @@ export const AGENT_TOOLS = [
     { name: "drones", title: "Drones", readOnly: true, description: "The drones of the bases in reach: each one's order and status, and the places an order can name from its base (sources and destinations).", inputSchema: { type: "object", properties: props() } },
     { name: "build_drone", title: "Build a drone", readOnly: false, description: "Build a drone at a base in reach with a Computer (base: id or name, default the nearest), paid from its pool, then your cargo.", inputSchema: { type: "object", properties: props({ base: { type: "string" } }) } },
     { name: "set_order", title: "Set a drone's order", readOnly: false, description: "Give a drone (id from drones) a haul order: from a source to a destination (ids or names from drones), item (default any), a threshold 1 to 10 the source must hold to start a trip, standing true to repeat (needs a Core Mk.2). cancel true cancels its order.", inputSchema: { type: "object", properties: props({ drone: { type: "string" }, from: { type: "string" }, to: { type: "string" }, item: { type: "string" }, threshold: { type: "integer", minimum: 1, maximum: 10 }, standing: { type: "boolean" }, cancel: { type: "boolean" } }), required: ["drone"] } },
+    { name: "jobs", title: "Jobs", readOnly: false, description: "The hub's carry jobs: with no id, list the open jobs (bring N of an item, paid in goods) and why each cannot be delivered now; with id, deliver it, from your cargo then the hub's pool, while docked at the hub. Pay goes to your cargo, the rest to the hub's pool.", inputSchema: { type: "object", properties: props({ id: { type: "string" } }) } },
     { name: "say", title: "Say", readOnly: false, description: "Say one line (at most 120 characters) in the world chat, which every player online reads. Use it to tell the crew what you are doing or to answer them.", inputSchema: { type: "object", properties: props({ text: { type: "string" } }), required: ["text"] } },
     { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
@@ -180,7 +182,7 @@ function resolve(state, ship, raw) {
     const sector = m ? g.sectors[Number(m[1])] : g.sectors.find((x) => same(x.name, t));
     return sector ? { kind: "sector", index: sector.index } : null;
 }
-const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing"]);
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job"]);
 function send(state, ship, msg, done) {
     const why = act(state, ship, msg);
     const after = { where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null, cargo: itemsList(ship.items) };
@@ -377,6 +379,12 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
         case "transfer": return transfer(state, ship, args);
         case "trade": return tradeTool(state, ship, args);
         case "drones": return dronesTool(state, ship);
+        case "jobs": {
+            if (typeof args.id === "string" && args.id)
+                return send(state, ship, { type: "job", id: args.id }, "Job delivered");
+            const data = { done: state.jobs?.done ?? 0, open: (state.jobs?.open ?? []).map((j) => ({ id: j.id, bring: `${j.n} ${j.item}`, pays: paysText(j.pays), why: canDeliver(state, ship, j.id) })) };
+            return { ok: true, text: JSON.stringify(data), data };
+        }
         case "build_drone": {
             const b = baseArg(state, ship, args.base);
             return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "drone", op: "found", structure: b.id }, `Drone built at ${b.name}`);

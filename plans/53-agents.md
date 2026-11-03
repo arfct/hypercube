@@ -28,6 +28,7 @@ A player can let an AI agent play beside them. The agent connects to the game's 
 | `transfer {base?, item, n?, to}` | Between the cargo and a pool in reach; `all` unloads | `transfer`, `unloadall` (plan 32) |
 | `trade {row?}` | Docked at an NPC base: the rows with each one's reason, or take one | read, `trade` (plan 33) |
 | `drones`, `build_drone {base?}`, `set_order {drone, from, to, ...}` | The drones in reach and their places; build one; give or cancel its order | read, `drone`, `standing` (plan 17) |
+| `jobs {id?}` | The hub's carry jobs with each one's reason, or deliver one | read, `job` (plan 34) |
 | `say {text}` | One line in the world chat | the chat relay, with its rate |
 | `away_log {lines?}` | The world's log, newest last | read |
 

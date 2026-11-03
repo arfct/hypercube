@@ -42,6 +42,15 @@ function inProcess() {
   const hub = hubStructure(state), taken = new Set(hub.pieces.map((q) => `${q.x},${q.y},${q.z}`));
   let cell = null;
   for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < STRUCTURE_CELLS && !cell; x++) for (let y = 0; y < STRUCTURE_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`)) cell = { x, y, z };
+  // Jobs (plan 34): the hub posts three on its first tick; one is delivered from the hub's pool.
+  step(state, DT); step(state, 1);
+  const jl = call("jobs").data;
+  check("jobs lists the hub's open jobs with each one's reason", jl.open.length > 0 && jl.open.every((j) => typeof j.bring === "string" && (j.why === null || typeof j.why === "string")), JSON.stringify(jl.open[0]));
+  const job = state.jobs.open[0], jn = job.n;
+  hub.items[job.item] = (hub.items[job.item] || 0) + jn;
+  const jd = call("jobs", { id: job.id });
+  check("a job delivered at the hub pays", jd.ok && !state.jobs.open.includes(job) && state.jobs.done === 1, `${jd.text}: ${JSON.stringify(job.pays)}`);
+  check("an unknown job is refused", call("jobs", { id: "nope" }).text === "NO SUCH JOB");
   const before = hub.pieces.length, short = call("build", { structure: "hub", ...cell, block: "armor" });
   check("build: a weld the pool cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 ALUMINUM INGOT") && hub.pieces.length === before, short.text);
   hub.items["Aluminum ingot"] = 2;
@@ -177,7 +186,7 @@ async function live(origin, codes, world) {
   check("a notification is accepted with 202", note.status === 202);
   const tools = await rpc("tools/list", {});
   const names = tools.data?.result?.tools?.map((t) => t.name) ?? [];
-  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "say"].every((n) => names.includes(n)), names.join(", "));
+  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say"].every((n) => names.includes(n)), names.join(", "));
 
   let l = (await tool("look")).structuredContent;
   check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
