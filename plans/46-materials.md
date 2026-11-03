@@ -60,7 +60,7 @@ No ore, no refining, no quality: only NPC stock has them (plan 49), and later jo
 
 ## Composites
 
-Made in a Chemistry Lab (Astroneer's), one of each input to one output, 10 s a batch.
+Made in a Chemistry Lab (Astroneer's), one of each input to one output, 20 s a batch.
 
 | Composite | Symbol | Inputs | First uses |
 |---|---|---|---|
@@ -76,14 +76,14 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 | Machine | Symbol | Grid | Takes | Batch | Time | Power | Rung |
 |---|---|---|---|---|---|---|---|
 | Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | R0 |
-| Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 5 s | 1 U/s | R0 |
-| Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 3 s | 4 U/s | R2 |
+| Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 10 s | 1 U/s | R0 |
+| Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 6 s | 4 U/s | R2 |
 | Foundry | 🝧 | base | every raw that refines | 1 raw to 1 | 2 s | 8 U/s | R4 |
-| Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 10 s | 2 U/s | R1 |
+| Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 20 s | 2 U/s | R1 |
 
 Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield.
 
-The Kit is Space Engineers' Survival Kit: poor and slow, but on every ship from the start, so the first Furnace can be built from the home surface alone. The Furnace is the Basic Refinery and Astroneer's Smelting Furnace; the Refinery yields a third more (2 for 3 against 1 for 2), as Space Engineers' Refinery does over its Basic Refinery.
+The Kit is Space Engineers' Survival Kit: poor and slow, but on every ship from the start, so the first Furnace can be built from the home surface alone. Emergency fuel: while its ship holds under 2 Carbon and has a fuel-burning Thruster, the Kit makes Carbon first, from 3 Graphite, or with none from 3 of whatever raw the ship holds most of, so a ship that runs dry with ore aboard can still get home (machine times doubled and this rule added with the scripted climb, plan 36). The Furnace is the Basic Refinery and Astroneer's Smelting Furnace; the Refinery yields a third more (2 for 3 against 1 for 2), as Space Engineers' Refinery does over its Basic Refinery.
 
 ## The selection rule
 
@@ -116,6 +116,6 @@ In reach means the grid's inventory: a base's pool, or a ship's cargo plus the p
 ## Exit test
 
 - `scripts/check-catalog.mjs` matches every table here against `game/sim/catalog.ts`.
-- A sim run: a Furnace with Power and 20 Aluminum ore in its base's pool turns them into 10 Aluminum ingot in 50 s; a Refinery with 21 Aluminum ore makes 14 Aluminum ingot in 21 s; the Kit makes 1 Aluminum ingot from 3 Aluminum ore in 10 s with no Power.
+- A sim run: a Furnace with Power and 20 Aluminum ore in its base's pool turns them into 10 Aluminum ingot in 100 s; a Refinery with 21 Aluminum ore makes 14 Aluminum ingot in 42 s; the Kit makes 1 Aluminum ingot from 3 Aluminum ore in 10 s with no Power.
 - A Chemistry Lab with 12 Iron ingot and 12 Carbon and no Steel stops at 10 Steel.
 - A Furnace's grid losing Power mid-batch finishes the batch after Power returns, with no input lost.

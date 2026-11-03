@@ -47,7 +47,7 @@ export const GOALS: Goal[] = [
   { id: "lab", title: "Weld a Chemistry Lab", how: costText("lab"), done: ({ base }) => own(base) && welded(base, "lab") },
   { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base!) >= 2 },
   { id: "refinery", title: "Reach the Refinery", how: `${costText("refinery")}; Steel: Lab, Iron ingot + Carbon`, done: ({ base }) => own(base) && welded(base, "refinery") },
-  { id: "warp", title: "Warp", how: "Zoom out to the galaxy, tap a lane, Warp", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
+  { id: "warp", title: "Warp", how: "Weld a Warp drive (after the Foundry); zoom out to the galaxy, tap a lane, Warp", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 
 export function emptyGoals(): GoalsState { return { tracks: { [HUB]: {} }, of: {} }; }

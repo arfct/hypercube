@@ -25,25 +25,26 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Cockpit | 🝦 | S | cube | 4 Aluminum ingot, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
 | Computer | | B | cube | 2 Aluminum ingot, 1 Glass | | the base core (plan 50) | | R0 |
 | Cargo | 🝝 | S | cube | 2 Aluminum ingot | | holds 10 | | R0 |
-| Storage | 🝜 | B | cube | 4 Aluminum ingot, 1 Ceramic | | holds 50 | | R0 |
+| Storage | 🝜 | B | cube | 2 Aluminum ingot, 2 Ceramic | | holds 50 | | R0 |
 | Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | thrust 1; burns 1 Carbon per 60 s of full thrust | | R0 |
 | Solar panel | 🜚 | both | flat | 1 Aluminum ingot, 2 Glass | +1 × light | Power from the star | | R0 |
 | Furnace | 🝥 | both | cube | 3 Aluminum ingot, 2 Ceramic | −1 | refines every raw, 2 to 1 | | R0 |
 | Battery | 🝓 | both | cube | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | ±5 | stores 50 U | Furnace | R1 |
 | Generator | 🜂 | both | cube | 2 Aluminum ingot, 1 Copper ingot, 1 Ceramic | +4 | burns 1 Carbon per 30 s at full draw | Furnace | R1 |
 | Extractor | 🝤 | B, at a planet | flat | 4 Aluminum ingot, 2 Ceramic | | spills the planet's primary ore (plan 31) | Furnace | R1 |
-| Chemistry Lab | 🝭 | B | cube | 2 Ceramic, 1 Tungsten ingot, 2 Glass | −2 | makes composites | Furnace | R1 |
-| Computer Mk.2 | | B | cube | 4 Aluminum ingot, 2 Copper ingot, 2 Glass | −2 | the base core at Mk.2: R2 blocks (plan 50) | Chemistry Lab | R1 |
+| Chemistry Lab | 🝭 | B | cube | 6 Ceramic, 30 Tungsten ingot, 6 Glass, 30 Zinc ingot | −2 | makes composites | Furnace | R1 |
+| Computer Mk.2 | | B | cube | 6 Aluminum ingot, 40 Copper ingot, 40 Zinc ingot | −2 | the base core at Mk.2: R2 blocks (plan 50) | Chemistry Lab | R1 |
 | Heavy armor | | both | any | 1 Steel | | hull, three times the mass | Chemistry Lab | R2 |
 | Drill | 🝋 | S | cube | 1 Aluminum ingot, 1 Carbide | −1 | hand mining half again as fast per Drill, two at most | Chemistry Lab | R2 |
-| Refinery | 🝣 | B | cube | 4 Steel, 2 Glass, 1 Copper ingot | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
+| Refinery | 🝣 | B | cube | 12 Steel, 40 Copper ingot, 40 Tungsten ingot, 6 Glass | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
 | Ion thruster | 🜁 | S | slope | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | −2 | thrust 0.5 on Power, no fuel | Battery | R2 |
-| Computer Mk.3 | | B | cube | 4 Steel, 2 Titanium ingot, 2 Carbide | −5 | the base core at Mk.3: R3 blocks (plan 50) | Refinery | R2 |
-| Reactor | 🜏 | B | cube | 4 Titanium ingot, 2 Carbide, 2 Lithium ingot | +20 | burns 1 Lithium ingot per 600 s at full draw | Refinery | R3 |
+| Computer Mk.3 | | B | cube | 16 Steel, 30 Titanium ingot, 12 Carbide, 80 Iron ingot, 120 Copper ingot | −5 | the base core at Mk.3: R3 blocks (plan 50) | Refinery | R2 |
+| Reactor | 🜏 | B | cube | 30 Titanium ingot, 12 Carbide, 20 Lithium ingot, 160 Zinc ingot | +20 | burns 1 Lithium ingot per 600 s at full draw | Refinery | R3 |
 | Large battery | 🝓 | B | cube | 2 Alloy, 1 Plastic, 2 Lithium ingot | ±25 | stores 500 U | Refinery | R3 |
 | Thruster Mk2 | 🝞 | S | slope | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | thrust 2; burns 1 Carbon per 40 s of full thrust | Refinery | R3 |
-| Computer Mk.4 | | B | cube | 4 Steel, 2 Alloy, 1 Isotope | −10 | the base core at Mk.4: R4 and R5 blocks (plan 50) | Computer Mk.3 | R3 |
-| Foundry | 🝧 | B | cube | 8 Steel, 4 Ceramic, 1 Isotope | −8 | refines every raw, 1 to 1 | Reactor | R4 |
+| Computer Mk.4 | | B | cube | 20 Steel, 160 Zinc ingot, 160 Copper ingot, 1 Isotope | −10 | the base core at Mk.4: R4 and R5 blocks (plan 50) | Computer Mk.3 | R3 |
+| Foundry | 🝧 | B | cube | 20 Steel, 12 Ceramic, 160 Tungsten ingot, 1 Isotope | −8 | refines every raw, 1 to 1 | Reactor | R4 |
+| Warp drive | | S | cube | 40 Titanium ingot, 16 Alloy, 120 Copper ingot, 100 Iron ingot, 2 Isotope | | a jump to a neighbouring sector along a lane (plan 41) | Foundry | R4 |
 | Heat Shield | 🜄 | S | cube | 2 Ceramic, 1 Aluminum ingot | | the ship ignores heat (plan 40) | Furnace | R1 |
 | Titanium armor | | both | any | 1 Titanium ingot | | hull, 20 hit points; ignores burn | Furnace | R1 |
 
