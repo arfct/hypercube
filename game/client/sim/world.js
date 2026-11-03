@@ -18,6 +18,8 @@ import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade } from "./trade.js";
+// Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
+import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill } from "./drones.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -29,7 +31,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 14, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 15, trade: emptyTrade(), drones: [], unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     addNpcBase(state, g.home);
     return state;
@@ -951,7 +953,9 @@ export function upgradeState(state) {
     for (const s of state.ships)
         if (s.hazard === undefined)
             s.hazard = null;
-    state.v = 14;
+    // v14 to v15 (plan 17, drones): every world gets a drone list.
+    migrateDrones(state);
+    state.v = 15;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1639,6 +1643,8 @@ export function act(state, ship, msg) {
         case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
         case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
         case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
+        case "drone":
+        case "standing": return droneAct(state, ship, msg); // drones
     }
     return null;
 }
@@ -1680,6 +1686,7 @@ export function step(state, dt) {
     tickEconomy(state, dt);
     tickHazards(state, dt);
     state.t = t + dt;
+    runDrones(state, state.t); // drones
 }
 // One ship's control and motion over one step, the part of step() a client runs to predict its
 // own ship between server states (docs/netcode.md). Run it on a scratch copy of the world: the
@@ -2256,13 +2263,23 @@ export function fastForward(state, elapsed) {
         // Machines, Power and fuel run over the absence in steps of a few seconds, at most
         // FAST_FORWARD_ECONOMY_STEPS of them, before the orders complete in closed form.
         const steps = Math.min(K.FAST_FORWARD_ECONOMY_STEPS, Math.ceil(elapsed / K.FAST_FORWARD_ECONOMY_DT)), dt = elapsed / steps;
+        // drones: they run on the same steps, and an Extractor a drone serves spills step by step.
+        const spillEach = dronesNeedSpill(state);
+        beginDronesAway();
         for (let k = 0; k < steps; k++) {
             state.t = t0 + k * dt;
             tickEconomy(state, dt);
+            if (spillEach) {
+                spillOre(state, dt, false);
+                dropLostOre(state);
+            }
+            runDrones(state, t0 + (k + 1) * dt);
         }
         state.t = t0;
         const t1 = state.t + elapsed;
-        lines.push(...spillOre(state, elapsed, true));
+        lines.push(...endDronesAway(state, t1));
+        if (!spillEach)
+            lines.push(...spillOre(state, elapsed, true));
         for (const ship of state.ships) {
             const p = planetById(state, ship.holding);
             if (p) {

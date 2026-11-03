@@ -117,7 +117,7 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   upgradeState(state);
   const once = JSON.stringify(state);
   upgradeState(state);
-  check("a v13 world upgrades to v14 with ship.hazard null, and again changes nothing", state.v === 14 && state.ships[0].hazard === null && JSON.stringify(state) === once);
+  check("a v13 world upgrades to v14 with ship.hazard null, and again changes nothing", state.v >= 14 && state.ships[0].hazard === null && JSON.stringify(state) === once);
 }
 
 console.log(failures ? `${failures} FAILED` : "hazard path: all ok");
