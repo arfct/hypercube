@@ -12,6 +12,7 @@ import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
+import { wreckLanding, recoverWreck, salvageWreck, abandonShip } from "./wreck.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
@@ -33,7 +34,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 17, trade: emptyTrade(), drones: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 18, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     addNpcBase(state, g.home);
     return state;
@@ -335,7 +336,7 @@ export function descend(state, ship, bodyId = null) {
     if (why)
         return why;
     const p = planetById(state, bodyId ?? ship.holding);
-    const at = surfacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship);
+    const at = wreckLanding(state, ship, p.id) ?? surfacePointFor(p, layoutOf(state, p), planetAt(p, state.t).pos, ship);
     ship.x = at.x;
     ship.y = at.y;
     ship.vx = ship.vy = 0;
@@ -716,7 +717,7 @@ export function removePiece(state, ship, id, pieceId, delay = 0) {
 }
 function takePiece(state, pieces, s, piece, by) {
     pieces.splice(pieces.indexOf(piece), 1);
-    if (piece.welded)
+    if (piece.welded && !piece.lent)
         refund(blockOf(piece.block).cost, by, s);
     if (s)
         for (const sh of state.ships)
@@ -961,7 +962,10 @@ export function upgradeState(state) {
     state.goals ??= emptyGoals();
     // v16 to v17 (plan 34): the hub's job board, empty; the first tick posts its jobs.
     state.jobs ??= emptyJobs();
-    state.v = 17;
+    // v17 to v18 (plan 40, wrecks): every world gets a wreck list.
+    if (!Array.isArray(state.wrecks))
+        state.wrecks = [];
+    state.v = 18;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1630,6 +1634,9 @@ export function act(state, ship, msg) {
         case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
         case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
         case "repair": return repairPiece(state, ship, idOf(msg.structure), idOf(msg.id));
+        case "recover": return recoverWreck(state, ship, idOf(msg.id));
+        case "salvage": return salvageWreck(state, ship, idOf(msg.id));
+        case "abandon": return abandonShip(state, ship);
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
         // Inventory management (plan 32): sim/inventory.ts.
