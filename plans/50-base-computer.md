@@ -30,7 +30,7 @@ A block's rung (plan 36) sets the Core tier its grid needs before the block can 
 
 Upgrading is rebuilding: weld a higher-tier Core and it replaces the old one, paying the new cost and returning the old one's cost to the pool. Downgrading works the same way, and blocks above the new tier go dark, not away. The ship Cores' costs follow the base column plus the Cockpit's own cost, and are set when they are built.
 
-Tiers also bound what the Core's settings can do, so the climb is felt in automation as well as blocks: Mk.1 pauses machines; Mk.2 runs standing haul orders and one drone (plan 17); Mk.3 sets trade prices and runs several drones (plans 33, 49); Mk.4 runs scripts. The MCP surface reads any tier and acts only within the Core's tier.
+Tiers also bound what the Core's settings can do, so the climb is felt in automation as well as blocks: Mk.1 pauses machines; Mk.2 runs standing haul orders and one drone (plan 17); Mk.3 sets trade prices and runs several drones (plans 33, 49); Mk.4 runs scripts. The MCP surface reads any tier and acts only within the Core's tier. As built (plan 17's Built in v1), Mk.1 also runs one drone on one-trip orders, so a new base can try a drone before it climbs; the Computer panel's Drones section reads the tier through `coreTier()`.
 
 ## What the Core will hold
 

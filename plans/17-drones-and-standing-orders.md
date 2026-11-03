@@ -1,6 +1,6 @@
 # Drones and standing orders
 
-What a drone is, the orders it runs on the day clock, standing haul orders as data, how they show at the map, how a drone is lost, what the away log says, and the messages the server would need. Plan only; nothing here is built. Mining rates are [31-mining.md](31-mining.md), damage [40-threat.md](40-threat.md), trade and jobs [33-trading.md](33-trading.md) and [34-quests.md](34-quests.md).
+What a drone is, the orders it runs on the day clock, standing haul orders as data, how they show at the map, how a drone is lost, what the away log says, and the messages the server would need. A first version is built: see Built in v1, which is the current approximation; the rest of this plan stays the rule. Mining rates are [31-mining.md](31-mining.md), damage [40-threat.md](40-threat.md), trade and jobs [33-trading.md](33-trading.md) and [34-quests.md](34-quests.md).
 
 ## Summary
 
@@ -116,6 +116,22 @@ New messages from a client, each checked by a validator in `sim/world.ts` whose 
 | `{ type: "name", drone, name }` | names it, under the ship-name rule (plan 45) | `NAME TAKEN` |
 
 The server needs nothing new outbound: the state broadcast carries `drones` (pieces, items, position, order and state) beside `ships`, and log lines go in `log`.
+
+## Built in v1
+
+The smallest version a group can play, in `game/sim/drones.ts` and `game/client/drones.js`. Where it departs from the plan above, the plan stays the rule and this is the approximation.
+
+- **A drone is an entity, not a grid.** It belongs to the base it was built at; it has no pieces, cannot be edited or lost, and draws no Power. Built from the base Computer's panel (Build drone) for 3 Aluminum ingot, 1 Ceramic and 1 Glass from the ship's cargo and the base's pool, with the ship at the base. Names come from a short bag (KITE, WREN, TERN, ...).
+- **One order a drone:** source, destination, item (one kind or any) and threshold (1 to 10). The source is a base's pool (the hub included) or the loose ore an Extractor spills at its planet; the destination is a base or the hub. NPC bases are neither (trade is plan 33's). Both ends are in the base's sector. No `keep`, no mine, trade or job kinds.
+- **The cycle:** wait at the source until it holds the threshold (`THRESHOLD MET` in the log), load up to 10 in 10 s, fly a straight line between the two ends' moving positions at 400 units a second (a planet's base to the hub is about five minutes), unload in 10 s, fly back. A one-trip order ends after its unload and waits for Run again.
+- **The gate (plan 50):** a Core Mk.1 base builds one drone and gives it one-trip orders only (`NEEDS A CORE MK.2` on Set standing order); Mk.2 adds standing orders; Mk.3 allows four drones (`NEEDS A CORE MK.3` on a second drone below it). The tier is `coreTier()` from `sim/cores.ts` (Mk.1 while the Computer is dark); a standing order whose base drops below Mk.2 stalls with `NEEDS A CORE MK.2` at its next trip.
+- **Stalls** wait and resume by themselves, logged once when they start: `NO ROOM AT <BASE>` (the destination full, before loading or with a load aboard), `NO SOURCE AT <PLACE>` (the base gone, or the Extractor ground), `NO DESTINATION`.
+- **The away log:** while away, one line per drone with its trips, `DRONE KITE: 7 TRIPS, TEST BASE -> HUB, 70 ALUMINUM INGOT`, and one per stalled drone, `DRONE KITE WAITING: NO ROOM AT HUB SINCE 3H 0M`. Live, each trip, threshold and stall is a line.
+- **The day clock:** drones advance every tick and on each of the fast-forward's economy steps, so a drone hauling a Furnace's output sees what the Furnace made; when a drone serves an Extractor, the fast-forward spills its ore step by step too.
+- **At the map:** a lavender diamond at its position in space (peach while stalled) and a faint line from its leg's start to its end while it flies, at the system and planet levels; not on a surface or in a building mode, and no selection or telemetry block.
+- **Messages:** `{ type: "drone", op: "found", structure }`; `{ type: "standing", drone, order: { from, to, item, threshold, standing } }`, `{ type: "standing", drone, run: true }` and `{ type: "standing", drone, cancel: true }`, refused with the strings above plus `NO SUCH DRONE`, `NOT NEAR THAT STRUCTURE`, `NO COMPUTER`, `THRESHOLD 1 TO 10`, `ALREADY RUNNING` and `NO ORDER`. Building and ordering need the ship at the base and the edit right there (crew, plan 23's access). A cancel with a load aboard delivers it first.
+- **State:** `drones` in the world document (v15), an empty list on older worlds.
+- **Test:** `node scripts/drones-path.mjs` (in `npm test`).
 
 ## Open
 

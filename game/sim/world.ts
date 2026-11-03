@@ -18,6 +18,8 @@ import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
+// Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
+import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill, type Drone, type DroneMessage } from "./drones.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp";
@@ -78,7 +80,7 @@ export type SurfaceState = { fields: number[] };
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
 // trade: standing and the Exotic row's daily count at NPC bases (plan 33, trade.ts).
-export type WorldState = { v: 14; trade: TradeState; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 15; trade: TradeState; drones: Drone[]; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -95,7 +97,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 14, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 15, trade: emptyTrade(), drones: [], unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   addNpcBase(state, g.home);
   return state;
@@ -785,7 +787,9 @@ export function upgradeState(state: WorldState): void {
   for (const i of Object.keys(state.sectors)) addNpcBase(state, Number(i));
   // v13 to v14 (plan 40): pieces carry damage and ships the hazard where they are; both start absent.
   for (const s of state.ships) if (s.hazard === undefined) s.hazard = null;
-  state.v = 14;
+  // v14 to v15 (plan 17, drones): every world gets a drone list.
+  migrateDrones(state);
+  state.v = 15;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1233,7 +1237,8 @@ export type ShipMessage =
   // Access at the Core (plan 23): the owner opens or closes the base, and sets a member's role (null removes).
   | { type: "access"; structure: string; member: string; role: MemberRole | null }
   | { type: "open"; structure: string; on: boolean }
-  | { type: "trade"; row: number };
+  | { type: "trade"; row: number }
+  | DroneMessage;
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
   switch (msg.type) {
@@ -1267,6 +1272,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
     case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
     case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
+    case "drone": case "standing": return droneAct(state, ship, msg); // drones
   }
   return null;
 }
@@ -1307,6 +1313,7 @@ export function step(state: WorldState, dt: number): void {
   tickEconomy(state, dt);
   tickHazards(state, dt);
   state.t = t + dt;
+  runDrones(state, state.t); // drones
 }
 
 // One ship's control and motion over one step, the part of step() a client runs to predict its
@@ -1735,10 +1742,18 @@ export function fastForward(state: WorldState, elapsed: number): string[] {
     // Machines, Power and fuel run over the absence in steps of a few seconds, at most
     // FAST_FORWARD_ECONOMY_STEPS of them, before the orders complete in closed form.
     const steps = Math.min(K.FAST_FORWARD_ECONOMY_STEPS, Math.ceil(elapsed / K.FAST_FORWARD_ECONOMY_DT)), dt = elapsed / steps;
-    for (let k = 0; k < steps; k++) { state.t = t0 + k * dt; tickEconomy(state, dt); }
+    // drones: they run on the same steps, and an Extractor a drone serves spills step by step.
+    const spillEach = dronesNeedSpill(state);
+    beginDronesAway();
+    for (let k = 0; k < steps; k++) {
+      state.t = t0 + k * dt; tickEconomy(state, dt);
+      if (spillEach) { spillOre(state, dt, false); dropLostOre(state); }
+      runDrones(state, t0 + (k + 1) * dt);
+    }
     state.t = t0;
     const t1 = state.t + elapsed;
-    lines.push(...spillOre(state, elapsed, true));
+    lines.push(...endDronesAway(state, t1));
+    if (!spillEach) lines.push(...spillOre(state, elapsed, true));
     for (const ship of state.ships) {
       const p = planetById(state, ship.holding);
       if (p) {

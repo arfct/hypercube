@@ -23,6 +23,7 @@ import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./act
 import * as VS from "./view-state.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
+import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -270,6 +271,7 @@ function shownSurface() {
 }
 
 const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
+const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and routes, client/drones.js
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, sub = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
@@ -991,6 +993,9 @@ function draw(now) {
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
+  // drones (plan 17): in space at the map levels, and the Computer sheet's countdowns.
+  droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !onSurface && !buildingMode() });
+  if (menuOpen === "computer") tickDroneSheet(state, sim);
   // The world and surface lattices show only in a building mode (structure or ship level); the
   // map levels and the cockpit read the orbits, the bodies and the sky instead.
   ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode());
@@ -1780,7 +1785,7 @@ function buildMoreMenu() {
 // the Computer while editing, deferred so the tap that opens it does not also close it.
 let computerFor = null, computerKey = "";
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
-function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) : ""; }
+function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
 function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
 function buildComputerMenu() {
@@ -1800,6 +1805,8 @@ function buildComputerMenu() {
     panel.append(b);
   }
   coop.accessRows(panel, s, myShip(), state, net.send);
+  // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
+  appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
 }
 function setDampingRow() {
   if (settingsOpen) refreshSettings();
