@@ -3,7 +3,7 @@
 // the world state, your ship and the view, and returns what main.js draws and what it would send.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -98,6 +98,8 @@ export function primaryAction(state, ship, view) {
     const reason = canGo(state, ship, { kind: "sector", id: to });
     return { id: "warp", label: reason ? reason : `WARP TO ${name}`, icon: "rocket", reason, msg: { type: "order", kind: "warp", target: String(to) } };
   }
+  // Docked at an NPC base (plan 33), the large act is the trade sheet, outside the ship level.
+  { const npc = view.level !== "ship" && !ship.warp ? tradeBase(state, ship) : null; if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
   if (view.level === "structure" || view.level === "ship") return { id: "leave", label: "LEAVE", icon: "logout", reason: null };
   if (ship.warp) return null;
   const near = enterBase(state, ship, null);

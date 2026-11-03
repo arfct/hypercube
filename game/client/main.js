@@ -19,6 +19,8 @@ import { connect } from "./net.js";
 import { textRegion, colsFor } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
+// Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
+import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
@@ -188,6 +190,7 @@ function renderLog(fresh, flicker = null) {
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
 }
 function toast(text) { ascii.toast.set(text ? [String(text).toUpperCase()] : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
+const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
 // ---- identity ----
 
@@ -367,8 +370,11 @@ function drawGalaxy(on, minPx) {
   }
   galaxyObjs.lanes.forEach((l) => l.show(on));
   galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; l.show(on && !!h); if (h) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
-  const withBases = new Set(on ? state.structures.map((s) => sectorIndexOfStructure(state, s)) : []);
-  let bases = 0;
+  const withBases = new Set(on ? state.structures.filter((s) => !isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
+  // NPC bases, once their sector is known, as pink marks on the other side (plan 49).
+  const withNpc = new Set(on ? state.structures.filter((s) => isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
+  galaxyObjs.npc ??= [];
+  let bases = 0, npcs = 0;
   for (const s of g.sectors) {
     const d = galaxyObjs.dots[s.index], p = galaxyPos(s.index), visited = state.galaxy.visited.includes(s.index), r = on ? minPx(6, p.x, p.y) : 1;
     d.body.group.visible = on && visited; d.circle.show(on && !visited);
@@ -378,8 +384,13 @@ function drawGalaxy(on, minPx) {
       let b = galaxyObjs.bases[bases]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]); galaxyObjs.bases.push(b); }
       const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x + r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); bases++;
     }
+    if (withNpc.has(s.index)) {
+      let b = galaxyObjs.npc[npcs]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PINK }]); galaxyObjs.npc.push(b); }
+      const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x - r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); npcs++;
+    }
   }
   for (let i = bases; i < galaxyObjs.bases.length; i++) galaxyObjs.bases[i].group.visible = false;
+  for (let i = npcs; i < galaxyObjs.npc.length; i++) galaxyObjs.npc[i].group.visible = false;
   galaxyObjs.ring.show(on); galaxyObjs.flag.show(on); galaxyObjs.label.show(on);
   if (!on) return;
   const c = galaxyPos(cur), h = galaxyPos(g.home), l = galaxyPos(sel);
@@ -768,6 +779,7 @@ function enter() {
   if (a.id === "leave") { go({ type: "leave" }); return; }
   if (a.id === "warp") { warpTo(selection && selection.kind === "sector" ? selection.id : null); return; }
   if (a.id === "editShip") { goToShipLevel(); return; }
+  if (a.id === "trade") { tradeSheet.open(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
   // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
   if (a.id === "descend" && a.msg) { net.send(a.msg); return; }
@@ -1638,6 +1650,8 @@ function drawTelemetry(me) {
       const t = g.sectors[galaxySelected], lane = laneBetween(g, viewedIndex, galaxySelected);
       lines.push(`${pad("TO")}: ${t.name} ${t.cls}`, `${pad("DIST")}: ${lane ? lane[2].toFixed(2) + " LANE" : "NO LANE"}`, `${pad("SEEN")}: ${state.galaxy.visited.includes(t.index) ? "YES" : "NO"}`);
     } else lines.push(`${pad("LANES")}: ${lanesFrom(g, viewedIndex).length}`, `${pad("REGION")}: ${cur.region.toUpperCase()}`);
+  } else if (fs && fs.kind === "structure" && isNpcId(fs.id)) {
+    lines = npcEntry(state, fs.id, me ? me.name : "");
   } else if (fs) {
     const cap = fs.kind === "ship" ? (fs.structure ? `${totalOf(fs.structure.items)}/${structureCapacity(fs.structure)}` : null) : `${totalOf(fs.items)}/${fs.cap}`;
     lines = [`${pad(fs.kind === "ship" ? "SHIP" : "BASE")}: ${fs.name}`];
@@ -1682,6 +1696,7 @@ function drawTelemetry(me) {
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
+  tradeSheet.update(state, me);
   setDampingRow(damping(me));
   setStrip(me);
   setEnterButton(me);
@@ -1737,7 +1752,7 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship" };
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 const RELEVANCE = ["go", "scoop", "descend", "dock", "enter", "haul", "found", "extractor", "mode"];
@@ -2567,6 +2582,7 @@ window.__dbg = (what, arg) => {
   // The bar as drawn: each action's id, label, greyed reason (null when available) and title.
   if (what === "bar") return [...barButtons].map(([id, b]) => ({ id, label: b.querySelector(".t").textContent, grey: b.classList.contains("grey"), title: b.title, reason: barState.get(id)?.reason ?? null }));
   if (what === "act") { runAction(arg); return ui.toast.textContent; }
+  if (what === "trade") { if (arg === true) tradeSheet.open(); else if (arg === false) tradeSheet.close(); else if (typeof arg === "number") net.send({ type: "trade", row: arg }); return { open: tradeSheet.isOpen, head: tradeSheet.head(), rows: tradeSheet.rows() }; }
   if (what === "primary") { const me = myShip(); return me && state ? primaryAction(state, me, barView()) : null; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
