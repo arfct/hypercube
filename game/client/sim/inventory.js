@@ -6,6 +6,7 @@ import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOS
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf } from "./world.js";
 import { planetAt } from "./universe.js";
+import { takeRefusal, dockRefusal } from "./access.js";
 import * as K from "./constants.js";
 const up = (s) => s.toUpperCase();
 // The bases whose pool the sheet shows beside the cargo: the one docked at first, then any in reach.
@@ -45,6 +46,12 @@ export function transferCount(state, ship, structure, item, n, to) {
     if (typeof s === "string")
         return s;
     if (to === "base") {
+        // Giving to a pool is anyone's who may dock there; taking is crew's (plan 23, sim/access.ts).
+        {
+            const why = dockRefusal(s, ship);
+            if (why)
+                return why;
+        }
         const have = movableFromShip(ship, item);
         if (have <= 0)
             return ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
@@ -55,6 +62,11 @@ export function transferCount(state, ship, structure, item, n, to) {
     }
     if (to !== "ship")
         return "BAD DIRECTION";
+    {
+        const why = takeRefusal(s, ship);
+        if (why)
+            return why;
+    }
     const have = s.items[item] || 0;
     if (have <= 0)
         return `NO ${up(item)} AT ${up(s.name)}`;
@@ -119,6 +131,11 @@ export function canUnloadAll(state, ship, structure) {
     const s = baseInReach(state, ship, structure);
     if (typeof s === "string")
         return s;
+    {
+        const why = dockRefusal(s, ship);
+        if (why)
+            return why;
+    }
     if (cargoToUnload(ship) <= 0)
         return "CARGO EMPTY";
     return roomIn(s.items, structureCapacity(s)) <= 0 ? `${up(s.name)} IS FULL` : null;
@@ -142,6 +159,11 @@ export function loadNeeds(state, ship, structure, block, n = 1) {
     const s = baseInReach(state, ship, structure);
     if (typeof s === "string")
         return s;
+    {
+        const why = takeRefusal(s, ship);
+        if (why)
+            return why;
+    }
     const need = {};
     for (const [item, c] of Object.entries(blockOf(block).cost)) {
         const short = c * n - (ship.items[item] || 0);

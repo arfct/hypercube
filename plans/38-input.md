@@ -71,6 +71,7 @@ Columns: what the action is bound to in each scheme. "none" names the fallback. 
 | Damping | Settings, Damping | F | LS |
 | Return ship to hub | Autopilot, Home base | Autopilot, Home base | Start, D-pad, A |
 | Log | More, Show away log | L | Start, D-pad, A |
+| Inventory sheet (plan 32) | The `inventory_2` button bottom left; More, Inventory | I (KeyI) | The focus ring's `inventory_2` button, A; the sheet's own rows are not on the ring yet |
 | Name gate | The field and the button | Type, Enter | none; the gate needs the keyboard (a phone's on-screen one, a pad's is not offered) |
 
 ### Planet
