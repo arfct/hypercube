@@ -194,6 +194,8 @@ export class World extends Server<Env> {
   // The state as one viewer may see it: the world with only the ships canSee allows. The sim keeps
   // every ship, so docking, pads and orders treat hidden ships as before.
   stateFor(conn: Connection<ConnState>, owned = this.ownedIds()): WorldState {
+    // A socket with no verified account (the sign-in gate's backdrop) sees the world but no ships.
+    if (!conn.state?.userId) return { ...this.state, ships: [] };
     const viewer = conn.state?.shipId, mates = viewer ? crewmatesOf(this.state, viewer) : new Set<string>();
     const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
     return ships.length === this.state.ships.length ? this.state : { ...this.state, ships };
