@@ -1,7 +1,8 @@
 // The climb to the first warp, played headless by a scripted crew using only the game's rules: every
 // action is a ship message through the sim's own validator (act), time passes only through step(),
-// and nothing is placed in a pool by hand. A crew of three starts at the hub of a new world, founds a
-// base in a home planet's orbit, mines by hand, lets the machines refine, trades at the home sector's
+// and nothing is placed in a pool by hand. A crew of three starts as rovers on the home planet of a
+// new world (plan 22), mines there until each ship's Kit has smelted a Thruster's cost and Carbon to
+// burn, welds the Thruster and launches, founds a base in a home planet's orbit, mines by hand, lets the machines refine, trades at the home sector's
 // NPC base, welds the blocks of plans 36, 47 and 50 in order up to a Warp drive, and warps. The run
 // prints the sim time each milestone is reached at and fails past the limit (plan 36's staging; the
 // times are recorded in docs/playtest-template.md's worked example).
@@ -33,12 +34,12 @@ const dist = (a, b) => Math.hypot(pos(a).x - pos(b).x, pos(a).y - pos(b).y);
 const UNIVERSAL = ["Aluminum ore", "Clay", "Quartz", "Graphite"];
 const oresOn = (b) => new Set(S.layoutOf(state, b).fields.map((f) => f.ore));
 
-// The base planet: one with the four universal ores, not the NPC base's, nearest the hub.
-const hub = home.hub;
-// The base planet: one with the four universal ores, not the NPC base's, without a hazard if it can, nearest the hub.
+// The base planet: one with the four universal ores, not the NPC base's nor the home planet (where
+// every new player's rover mines) if another has them, without a hazard if it can, nearest home.
+const homeP = S.homePlanet(state);
 const hazardous = (b) => !!S.hazardOfPlanet(state, b.id);
 const basePlanet = home.planets.filter((p) => p.id !== npc.planet && UNIVERSAL.every((o) => oresOn(p).has(o)))
-  .sort((a, b) => Number(hazardous(a)) - Number(hazardous(b)) || Math.hypot(pos(a).x - hub.x, pos(a).y - hub.y) - Math.hypot(pos(b).x - hub.x, pos(b).y - hub.y))[0] ?? home.planets[0];
+  .sort((a, b) => Number(a.id === homeP.id) - Number(b.id === homeP.id) || Number(hazardous(a)) - Number(hazardous(b)) || dist(a, homeP) - dist(b, homeP))[0] ?? homeP;
 let base = null;
 const milestones = [];
 const mark = (what) => { if (!milestones.some((m) => m.what === what)) { milestones.push({ what, t: state.t }); console.log(`${hm(state.t).padEnd(10)} ${what}`); } };
@@ -137,6 +138,8 @@ function assign(ship) {
   // A trade first when one is due and this is the ship to make it; then the raw most short, a load at a time.
   for (const give of Object.keys(trade)) if (traderFor(give) === ship && ![...task.values()].some((t) => t?.kind === "trade") && tradeCount(ship, give, trade[give]) > 0) return { kind: "trade", give, phase: "load" };
   const room = Math.max(1, S.shipCap(ship) - S.FUEL_RESERVE);
+  // A hold full of what the leader gathers for a build (composites) cannot mine: another ship does.
+  if (S.cargoRoom(ship) < 4) return null;
   // Short of fuel with none in the pool: Graphite first, for the Kit to make Carbon.
   if ((ship.items.Carbon || 0) < 3 && (items().Carbon || 0) < S.FUEL_RESERVE && (ship.items.Graphite || 0) < 6 && bodyFor("Graphite")) return { kind: "mine", ore: "Graphite", body: bodyFor("Graphite"), want: 12, phase: "depart" };
   for (const [item, n] of Object.entries(mine).sort((a, b) => b[1] - a[1])) {
@@ -183,6 +186,7 @@ function unloadAt(ship) {
   }
 }
 function goBase(ship) {
+  if (!base) return false; // a ship back before the lead founds the base waits with its load
   if (atBase(ship)) { unloadAt(ship); return true; }
   if (ship.order || ship.warp) return false;
   if (ship.surface) { if (ship.surface === basePlanet.id) send(ship, { type: "land", on: false }); else send(ship, { type: "order", kind: "go", target: basePlanet.id }); return false; }
@@ -198,7 +202,6 @@ function goBase(ship) {
 function runMine(ship, t) {
   if (t.phase === "depart") {
     if (ship.pad) send(ship, { type: "undock" });
-    if (ship.landed === "hub") { send(ship, { type: "order", kind: "go", target: spaceOf(t.body).id }); t.phase = "travel"; return; }
     t.phase = "travel";
   }
   if (t.phase === "travel") {
@@ -365,15 +368,60 @@ function relieve(ship) {
 function oreLeft(ore, all = false) { let n = 0; for (const b of bodies) { if (!all && hazardous(b)) continue; const lay = S.layoutOf(state, b), left = S.fieldsLeft(state, b); lay.fields.forEach((f, i) => { if (f.ore === ore) n += left[i] || 0; }); } return n; }
 function alLeft() { return oreLeft("Aluminum ore", true); }
 
-// ---- the opening: mine at the base planet, found the base in its orbit ----
+// ---- the ground start (plan 22): each rover mines the home planet for its Kit until it can weld a
+// Thruster (2 Aluminum ingot, 1 Ceramic) and burn Carbon, welds it and launches ----
+const thrusterCost = S.blockOf("thruster").cost;
+// A ship is past the ground start once it has launched; after that it lands and lifts off at will.
+const launched = new Set();
+const flies = (ship) => launched.has(ship) || (S.hasThruster(ship) && !ship.surface && launched.add(ship) && true);
+const homeFields = S.layoutOf(state, homeP).fields;
+function fieldNear(ship, ore) {
+  const left = S.fieldsLeft(state, homeP); let best = -1, bd = Infinity;
+  homeFields.forEach((f, i) => { if (f.ore !== ore || left[i] <= 0) return; const d = Math.hypot(f.x * S.CELL_UNITS - ship.x, f.y * S.CELL_UNITS - ship.y); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+// What the ship still lacks, counting the ore its Kit will smelt (3 raw to 1).
+function groundNeed(ship) {
+  const have = (item, raw) => (ship.items[item] || 0) + Math.floor((ship.items[raw] || 0) / 3) + (ship.pieces.some((q) => q.block === "cockpit" && q.batch?.output === item) ? 1 : 0);
+  if (!S.hasThruster(ship)) {
+    if (have("Aluminum ingot", "Aluminum ore") < thrusterCost["Aluminum ingot"]) return "Aluminum ore";
+    if (have("Ceramic", "Clay") < thrusterCost.Ceramic) return "Clay";
+  }
+  // Fuel: the reserve, or what the Kit can make when the home planet's Graphite has run out (a shared planet's fields are mined by everyone).
+  const carbon = have("Carbon", "Graphite");
+  if (carbon < S.FUEL_RESERVE && (fieldNear(ship, "Graphite") >= 0 || carbon < 1)) return "Graphite";
+  return null;
+}
+const GROUND_KEEP = new Set(["Aluminum ore", "Aluminum ingot", "Clay", "Ceramic", "Graphite", "Carbon"]);
+function ground(ship) {
+  if (ship.order && ship.order.kind !== "scoop") return;
+  // A scoop takes whatever field it drives over: what the Thruster and the fuel do not need is jettisoned.
+  for (const [k, n] of Object.entries(ship.items)) if (n > 0 && !GROUND_KEEP.has(k) && S.cargoRoom(ship) < 4) send(ship, { type: "jettison", item: k, n });
+  const short = S.costShortfall([ship.items], thrusterCost);
+  if (!S.hasThruster(ship) && !short) {
+    const at = freeCell(ship.pieces, S.SHIP_CELLS, 1, false);
+    const piece = { id: `t${++cellSeq}`, x: at[0], y: at[1], z: 0, kind: "slope", dir: "W", profile: "straight", color: S.PIECE_COLORS[2], block: "thruster" };
+    if (!send(ship, { type: "place", structure: ship.id, piece }) && !send(ship, { type: "weld", structure: ship.id, id: piece.id })) { mark("FIRST THRUSTER"); say(`${ship.name} welded a Thruster`); }
+    return;
+  }
+  const ore = groundNeed(ship);
+  if (!ore) {
+    if ((ship.items.Carbon || 0) >= 1 && !ship.pieces.some((q) => q.block === "cockpit" && q.batch) && S.hasThruster(ship)) { ship.order = null; if (!send(ship, { type: "land", on: false })) { mark("FIRST LAUNCH"); say(`${ship.name} launched`); } }
+    return; // the Kit is still smelting
+  }
+  const wrong = ship.order?.kind === "scoop" && homeFields[ship.order.field]?.ore !== ore;
+  if (!ship.order || wrong) { const i = fieldNear(ship, ore); if (i >= 0) send(ship, { type: "order", kind: "scoop", target: homeP.id, field: i }); else ship.order = null; }
+}
+
+// ---- the opening: fly to the base planet, found the base in its orbit ----
 function opening() {
   const lead = ships[0];
-  if (base) return;
+  if (base || !flies(lead)) return;
   if (lead.holding === basePlanet.id && !lead.order) {
     if (!send(lead, { type: "found" })) { base = state.structures.filter((s) => s.by === lead.name).at(-1); mark("BASE FOUNDED"); say(`base ${base.name} at ${basePlanet.name}`); }
     return;
   }
-  if (lead.landed === "hub" && !lead.order) send(lead, { type: "order", kind: "go", target: basePlanet.id });
+  if (!lead.order) send(lead, { type: "order", kind: "go", target: basePlanet.id });
 }
 
 // ---- the loop ----
@@ -384,8 +432,10 @@ while (state.t < LIMIT && !warped) {
   for (let n = Math.round(DECIDE / S.DT); n > 0; n--) S.step(state, S.DT);
   opening();
   if (VERBOSE && base && Math.round(state.t) % 120 === 0) say(`next ${nextEntry()?.[0]} needs ${JSON.stringify(needs())} pool ${S.totalOf(items())}/${S.structureCapacity(base)} machines ${base.pieces.filter((q) => S.blockOf(q.block).draws).map((q) => `${q.block}${q.paused ? "-paused" : ""}${q.dark ? "-dark" : ""}${q.batch ? "-busy" : ""}`).join(",")}`);
-  if (!base) { for (const s of ships.slice(1)) if (!task.get(s)) task.set(s, { kind: "mine", ore: "Aluminum ore", body: basePlanet, phase: "depart" }); }
+  for (const s of ships) if (!flies(s)) ground(s);
+  if (!base) { for (const s of ships.slice(1)) if (flies(s) && !task.get(s)) task.set(s, { kind: "mine", ore: "Aluminum ore", body: bodyFor("Aluminum ore") ?? basePlanet, phase: "depart" }); }
   for (const ship of ships) {
+    if (!flies(ship) && !task.get(ship)) continue;
     if (ship === ships[0] && !base) continue;
     let t = task.get(ship);
     if (t?.phase === "done" || (t && state.t - (t.started ?? state.t) > 1800)) { task.delete(ship); t = null; }
@@ -422,10 +472,10 @@ console.log(`mined ${Object.values(mined).reduce((a, n) => a + n, 0)} ore: ${Obj
 console.log(`\n${warped ? "warped" : "did not warp"} after ${hm(state.t)} of sim time; the base's pool: ${JSON.stringify(items())}`);
 if (!warped || state.t > LIMIT) {
   for (const sh of ships) { const t = task.get(sh); console.log(`  ${sh.name}: ${sh.landed || sh.holding || sh.surface || "flying"} pad ${sh.pad?.structure ?? "-"} order ${sh.order?.kind ?? "-"} task ${t ? `${t.kind} ${t.ore ?? t.give} ${t.phase}` : "-"} cargo ${JSON.stringify(sh.items)} cap ${S.shipCap(sh)}`); }
-  const bc = {}; for (const st of [base, ...ships]) for (const q of st.pieces) if (q.welded) bc[q.block] = (bc[q.block] || 0) + 1;
+  const bc = {}; for (const st of [base, ...ships].filter(Boolean)) for (const q of st.pieces) if (q.welded) bc[q.block] = (bc[q.block] || 0) + 1;
   console.log(`  welded ${JSON.stringify(bc)}`);
-  const ne = nextEntry(); console.log(`  next ${ne?.[0]}: ${S.costShortfall([items(), ships[0].items], S.blockOf(ne[0]).cost)}; pool ${JSON.stringify(items())}; machines ${base.pieces.filter((q) => S.blockOf(q.block).draws).map((q) => `${q.block}${q.paused ? "-paused" : ""}${q.dark ? "-dark" : ""}${q.batch ? "-busy" : ""}`).join(",")}`);
-  console.log(`  base cap ${S.structureCapacity(base)} power ${JSON.stringify(base.power)} log: ${state.log.slice(-6).join(" | ")}`);
+  const ne = nextEntry(); console.log(`  next ${ne?.[0]}: ${S.costShortfall([items(), ships[0].items], S.blockOf(ne[0]).cost)}; pool ${JSON.stringify(items())}; machines ${(base?.pieces ?? []).filter((q) => S.blockOf(q.block).draws).map((q) => `${q.block}${q.paused ? "-paused" : ""}${q.dark ? "-dark" : ""}${q.batch ? "-busy" : ""}`).join(",")}`);
+  if (base) console.log(`  base cap ${S.structureCapacity(base)} power ${JSON.stringify(base.power)} log: ${state.log.slice(-6).join(" | ")}`);
   console.log(`FAIL the crew did not reach warp within ${LIMIT_H} h (at step ${step}: ${PLAN[step]?.[0]}; needs ${JSON.stringify(needs())})`); process.exitCode = 1; }
 else if (by("WARP").t < MIN_H * 3600) { console.log(`FAIL the crew reached warp in ${hm(by("WARP").t)}, under ${MIN_H} h: the climb is too short (plan 36)`); process.exitCode = 1; }
 else console.log(`ok   the crew reached warp in ${hm(by("WARP").t)}, within ${LIMIT_H} h`);

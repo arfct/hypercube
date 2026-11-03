@@ -9,7 +9,7 @@ import { playerColor, joinAsCrew, accessOf } from "../sim/access.js";
 export type CoopHost = { state(): WorldState; storage: DurableObjectStorage; changed?: () => void; connections(): Iterable<Connection<{ shipId?: string }>>; shipOf(conn: Connection<{ shipId?: string }>): Ship | undefined };
 type Msg = { type: string; [k: string]: unknown };
 
-const MARK_KINDS = new Set(["planet", "hub", "structure", "ore", "ship"]);
+const MARK_KINDS = new Set(["planet", "structure", "ore", "ship"]);
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 // At most one ping a second a player.
 const MARK_EVERY_MS = 1000;
@@ -81,7 +81,7 @@ export class CoopRelay {
     const reply = (m: object) => conn.send(JSON.stringify(m)), error = (text: string) => reply({ type: "error", text });
     if (msg.type === "invite") {
       const s = state.structures.find((q) => q.id === msg.structure);
-      if (!s || s.id === "hub") return error(s ? "THE HUB IS OPEN TO ALL" : "NO SUCH STRUCTURE");
+      if (!s) return error("NO SUCH STRUCTURE");
       if (accessOf(s).owner?.id !== ship.id) return error(`ONLY ${(accessOf(s).owner?.name ?? "ITS OWNER").toUpperCase()} INVITES`);
       let code = Object.keys(this.invites).find((c) => this.invites[c] === s.id);
       if (code && msg.renew === true) { delete this.invites[code]; code = undefined; }

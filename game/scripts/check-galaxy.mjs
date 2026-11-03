@@ -1,6 +1,7 @@
 // The galaxy of a seed is the same on every call and sane (plan 41): positions, lanes and classes
 // identical across two calls, every sector at least a lane unit from every other, every sector with
 // two to five lanes and the graph connected, the home sector on the rim. Three seeds.
+import { spawnFlyer, flyer } from "./flyer.mjs";
 import { galaxyOf, lanesFrom, neighboursOf, createWorld, spawnShip, giveOrder, step, fastForward, DT, warpEdge, sectorEdge } from "../client/sim/index.js";
 
 let fails = 0;
@@ -33,7 +34,7 @@ for (const seed of ["home", "ci", "a"]) {
 // closed-form fast-forward of a warp ordered on a second ship.
 {
   const state = createWorld("ci", Date.now()), g = galaxyOf("ci", 50), home = state.galaxy.home;
-  const ship = spawnShip(state, "ALPHA"), [to] = neighboursOf(g, home), far = g.sectors.findIndex((s) => s.index !== home && !neighboursOf(g, home).includes(s.index));
+  const ship = spawnFlyer(state, "ALPHA"), [to] = neighboursOf(g, home), far = g.sectors.findIndex((s) => s.index !== home && !neighboursOf(g, home).includes(s.index));
   check(`warp refused without a Warp drive (${giveOrder(state, ship, { kind: "warp", target: String(to) })})`, giveOrder(state, ship, { kind: "warp", target: String(to) }) === "NO WARP DRIVE");
   giveDrive(ship);
   check(`warp refused without a lane (${giveOrder(state, ship, { kind: "warp", target: String(far) })})`, /^NO LANE/.test(giveOrder(state, ship, { kind: "warp", target: String(far) }) ?? ""));
@@ -54,14 +55,14 @@ for (const seed of ["home", "ci", "a"]) {
   const line = state.log.find((l) => l.startsWith("WARP:"));
   check(`the log has the warp line (${line})`, line === `WARP: ${g.sectors[home].name} -> ${g.sectors[to].name}`.toUpperCase());
   ship.items.Clay = 1;
-  check("haul refused away from the hub's sector", /THE HUB IS IN/.test(giveOrder(state, ship, { kind: "haul" }) || ""));
+  check("return refused away from the home sector, haul with no base there", /HOME IS IN/.test(giveOrder(state, ship, { kind: "return" }) || "") && giveOrder(state, ship, { kind: "haul" }) === "FOUND A BASE TO HAUL TO");
   check("a go order to the home sector's planet is refused here", giveOrder(state, ship, { kind: "go", target: "p1" }) === "NOT IN THIS SECTOR");
   check("a go order to this sector's planet is accepted", giveOrder(state, ship, { kind: "go", target: `s${to}p1` }) === null);
-  const beta = spawnShip(state, "BETA"); giveDrive(beta);
+  const beta = spawnFlyer(state, "BETA"); giveDrive(beta);
   giveOrder(state, beta, { kind: "warp", target: String(to) });
   const lines = fastForward(state, 3 * 3600);
   check(`the closed-form fast-forward warps the second ship (${lines.join(" | ")})`, beta.sectorIndex === to && !beta.warp && lines.some((l) => l.startsWith("WARP:")));
-  const gamma = spawnShip(state, "GAMMA"), ge = warpEdge(state, gamma, to); giveDrive(gamma);
+  const gamma = spawnFlyer(state, "GAMMA"), ge = warpEdge(state, gamma, to); giveDrive(gamma);
   gamma.landed = null; gamma.pad = null; gamma.x = ge.x; gamma.y = ge.y;
   giveOrder(state, gamma, { kind: "warp", target: String(to) });
   const t0 = state.t, mid = fastForward(state, 20);

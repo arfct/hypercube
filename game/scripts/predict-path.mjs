@@ -2,6 +2,7 @@
 // piloted in space and one driven on a surface, the same stick from the same state, one second on.
 // The prediction runs the sim's own step on a scratch world, so the two must agree to the unit.
 // Usage: node scripts/predict-path.mjs [seed]
+import { spawnFlyer, flyer } from "./flyer.mjs";
 import { createWorld, spawnShip, step, act, planetAt, spaceRadius, descend, DT } from "../client/sim/index.js";
 import { createOwnShip } from "../client/predict.js";
 
@@ -22,16 +23,16 @@ function compare(label, state, ship, stick) {
   check(`${label}: the drawn state is untouched`, JSON.stringify(state) === before);
 }
 
-// 1. In space, off the hub, thrusting and turning.
+// 1. In space, off the rim point, thrusting and turning.
 {
-  const state = createWorld(seed, 0), ship = spawnShip(state, "PRED");
+  const state = createWorld(seed, 0), ship = spawnFlyer(state, "PRED");
   act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 });
   for (let i = 0; i < 80; i++) step(state, DT);
   compare("in space, thrust and turn", state, ship, { turn: 1, thrust: 1 });
 }
 // 2. On a surface, driving and turning (Bolo's ticks inside the step).
 {
-  const state = createWorld(seed, 0), ship = spawnShip(state, "DRIVER"), p = state.sectors[state.galaxy.home].planets[0];
+  const state = createWorld(seed, 0), ship = spawnFlyer(state, "DRIVER"), p = state.sectors[state.galaxy.home].planets[0];
   const { pos, vel } = planetAt(p, state.t);
   Object.assign(ship, { landed: null, pad: null, holding: p.id, x: pos.x + spaceRadius(p) * 0.5, y: pos.y, vx: vel.x, vy: vel.y });
   const why = descend(state, ship);

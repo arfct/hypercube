@@ -29,7 +29,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 | Battery | | 50 U | 5 U/s | |
 | Large battery | | 500 U | 25 U/s | |
 
-Light is the inverse square of the grid's distance from its sector's star, against the distance of the hub's: `(hub distance / distance)²`, clamped to 0.25 to 2. A base at a planet uses the planet's distance. A grid in a lane makes no solar Power.
+Light is the inverse square of the grid's distance from its sector's star, against the distance of the sector's rim point (where the hub stood): `(rim distance / distance)²`, clamped to 0.25 to 2. A base at a planet uses the planet's distance. A grid in a lane makes no solar Power.
 
 ## Consumers
 

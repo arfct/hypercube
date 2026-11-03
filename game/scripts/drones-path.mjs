@@ -3,7 +3,8 @@
 // standing orders), trips on the day clock, the away log's lines, the stalls (THRESHOLD MET, NO ROOM,
 // NO SOURCE), an Extractor's loose ore as a source, and an old world's migration.
 // Usage: node scripts/drones-path.mjs
-import { createWorld, spawnShip, step, act, upgradeState, fastForward, hubStructure, structureCapacity, totalOf, planetAt, DT, PIECE_COLORS, DRONE_CAP, DRONE_DOCK_SECONDS, dronePos, droneStatus, placePoint, coreTier } from "../client/sim/index.js";
+import { spawnFlyer } from "./flyer.mjs";
+import { createWorld, spawnShip, step, act, upgradeState, fastForward, structureCapacity, totalOf, planetAt, DT, PIECE_COLORS, DRONE_CAP, DRONE_DOCK_SECONDS, dronePos, droneStatus, placePoint, coreTier } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -16,10 +17,14 @@ function world(items = {}, extra = []) {
   const state = createWorld("drones", Date.now()), home = state.sectors[state.galaxy.home], p = home.planets[0];
   const base = { id: "tb", name: "TEST BASE", planet: p.id, plane: "space", x: 3000, y: 0, by: "TEST", pieces: [piece("tb-c", "computer", 6), ...extra], items: { ...items }, foundedAt: 0, lastPad: {} };
   state.structures.push(base);
-  const ship = spawnShip(state, "HAULER");
+  // The other end (plan 22: there is no hub): STORE, a crew's base at another planet with room for 470.
+  const q = home.planets.at(-2);
+  state.structures.push({ id: "hb", name: "STORE", planet: q.id, plane: "space", x: 3000, y: 0, by: "TEST", pieces: [piece("hb-c", "computer", 6), ...Array.from({ length: 9 }, (_, i) => ({ ...piece(`hb-s${i}`, "storage", i), y: 5 }))], items: {}, foundedAt: 0, lastPad: {} });
+  const ship = spawnFlyer(state, "HAULER");
   ship.landed = null; ship.pad = null; ship.holding = p.id;
   return { state, base, ship, planet: p };
 }
+const hubStructure = (state) => state.structures.find((s) => s.id === "hb");
 const found = (state, ship) => act(state, ship, { type: "drone", op: "found", structure: "tb" });
 const order = (state, ship, drone, o) => act(state, ship, { type: "standing", drone, order: o });
 const logHas = (state, re) => state.log.some((l) => re.test(l));
@@ -34,8 +39,8 @@ const logHas = (state, re) => state.log.some((l) => re.test(l));
   base.items = { "Aluminum ingot": 3, Ceramic: 1, Glass: 1 };
   check("a second drone at a Core Mk.1 is refused", found(state, ship) === "NEEDS A CORE MK.3", String(found(state, ship)));
   check("a Computer Mk.1 reads tier 1", coreTier(base) === 1);
-  const far = spawnShip(state, "FAR"); far.landed = null; far.pad = null; far.holding = null; far.x += 90000;
-  check("ordering from away from the base is refused", order(state, far, state.drones[0].id, { from: "tb", to: "hub", threshold: 5 }) === "NOT NEAR THAT STRUCTURE");
+  const far = spawnFlyer(state, "FAR"); far.landed = null; far.pad = null; far.holding = null; far.x += 90000;
+  check("ordering from away from the base is refused", order(state, far, state.drones[0].id, { from: "tb", to: "hb", threshold: 5 }) === "NOT NEAR THAT STRUCTURE");
 }
 
 // A one-trip order at Mk.1: refused standing, accepted once, runs one trip in minutes, re-armed by Run.
@@ -43,21 +48,21 @@ const logHas = (state, re) => state.log.some((l) => re.test(l));
   const { state, ship, base } = world({ "Aluminum ingot": 43, Ceramic: 1, Glass: 1 });
   found(state, ship);
   const d = state.drones[0], hub = hubStructure(state), before = hub.items["Aluminum ingot"] || 0;
-  check("a standing order at a Core Mk.1 is refused", order(state, ship, d.id, { from: "tb", to: "hub", item: "Aluminum ingot", threshold: 10, standing: true }) === "NEEDS A CORE MK.2");
-  check("a threshold over the drone's capacity is refused", order(state, ship, d.id, { from: "tb", to: "hub", item: "Aluminum ingot", threshold: DRONE_CAP + 1 }) === `THRESHOLD 1 TO ${DRONE_CAP}`);
-  check("a source in no list is refused", order(state, ship, d.id, { from: "nowhere", to: "hub", threshold: 5 }) === "NO SOURCE");
+  check("a standing order at a Core Mk.1 is refused", order(state, ship, d.id, { from: "tb", to: "hb", item: "Aluminum ingot", threshold: 10, standing: true }) === "NEEDS A CORE MK.2");
+  check("a threshold over the drone's capacity is refused", order(state, ship, d.id, { from: "tb", to: "hb", item: "Aluminum ingot", threshold: DRONE_CAP + 1 }) === `THRESHOLD 1 TO ${DRONE_CAP}`);
+  check("a source in no list is refused", order(state, ship, d.id, { from: "nowhere", to: "hb", threshold: 5 }) === "NO SOURCE");
   check("the same place twice is refused", order(state, ship, d.id, { from: "tb", to: "tb", threshold: 5 }) === "NO DESTINATION" || order(state, ship, d.id, { from: "tb", to: "tb", threshold: 5 }) === "SAME PLACE");
-  check("a one-trip order is accepted", order(state, ship, d.id, { from: "tb", to: "hub", item: "Aluminum ingot", threshold: 10 }) === null && d.order && !d.order.standing);
+  check("a one-trip order is accepted", order(state, ship, d.id, { from: "tb", to: "hb", item: "Aluminum ingot", threshold: 10 }) === null && d.order && !d.order.standing);
   run(state, 0.1);
   check("the threshold met is logged and the drone loads its capacity", d.phase === "loading" && d.items["Aluminum ingot"] === DRONE_CAP && logHas(state, /THRESHOLD MET, 40 ALUMINUM INGOT AT TEST BASE/), `${d.phase} ${JSON.stringify(d.items)}`);
-  const a = placePoint(state, "tb"), b = placePoint(state, "hub"), leg = Math.hypot(b.x - a.x, b.y - a.y) / 400;
-  check("a leg between a planet's base and the hub takes minutes", leg > 60 && leg < 900, `${leg.toFixed(0)} s`);
+  const a = placePoint(state, "tb"), b = placePoint(state, "hb"), leg = Math.hypot(b.x - a.x, b.y - a.y) / 400;
+  check("a leg between bases at two planets takes minutes", leg > 60 && leg < 900, `${leg.toFixed(0)} s`);
   run(state, DRONE_DOCK_SECONDS + 1);
   const p0 = dronePos(state, d).pos; run(state, 5); const p1 = dronePos(state, d).pos;
   check("flying, the drone moves along its route", d.phase === "flying" && Math.hypot(p1.x - p0.x, p1.y - p0.y) > 1000, `${d.phase} ${droneStatus(state, d)}`);
   const took = runUntil(state, () => d.phase === "idle", 3600);
-  check("the trip unloads at the hub", (hub.items["Aluminum ingot"] || 0) === before + DRONE_CAP && d.trips === 1, `${took.toFixed(0)} s`);
-  check("the trip is logged", logHas(state, /^DRONE KITE: 10 ALUMINUM INGOT TEST BASE -> HUB$/));
+  check("the trip unloads at the other base", (hub.items["Aluminum ingot"] || 0) === before + DRONE_CAP && d.trips === 1, `${took.toFixed(0)} s`);
+  check("the trip is logged", logHas(state, /^DRONE KITE: 10 ALUMINUM INGOT TEST BASE -> STORE$/));
   check("a one-trip order disarms after its trip", d.order && d.order.armed === false && droneStatus(state, d) === "TRIP DONE");
   run(state, 30);
   check("a disarmed order runs no second trip", d.trips === 1 && base.items["Aluminum ingot"] === 30);
@@ -67,27 +72,27 @@ const logHas = (state, re) => state.log.some((l) => re.test(l));
   check("a second Cancel is refused", act(state, ship, { type: "standing", drone: d.id, cancel: true }) === "NO ORDER");
 }
 
-// Mk.2: a standing order, run while away; the away log names the trips; a full hub blocks with NO ROOM.
+// Mk.2: a standing order, run while away; the away log names the trips; a full destination blocks with NO ROOM.
 {
   const { state, ship, base } = world({ "Aluminum ingot": 78, Ceramic: 1, Glass: 1 }, [1, 2, 3, 4].map((i) => piece(`tb-s${i}`, "solar", i)));
   base.pieces[0].block = "computer2"; // a Computer Mk.2, powered (no Power draw is ticked on a bare base here)
   found(state, ship);
   const d = state.drones[0], hub = hubStructure(state), before = hub.items["Aluminum ingot"] || 0;
-  check("a standing order at a Core Mk.2 is accepted", order(state, ship, d.id, { from: "tb", to: "hub", item: "Aluminum ingot", threshold: 10, standing: true }) === null && d.order.standing);
+  check("a standing order at a Core Mk.2 is accepted", order(state, ship, d.id, { from: "tb", to: "hb", item: "Aluminum ingot", threshold: 10, standing: true }) === null && d.order.standing);
   const lines = fastForward(state, 6 * 3600);
   check("six hours away moves every whole load", (hub.items["Aluminum ingot"] || 0) === before + 70 && base.items["Aluminum ingot"] === 5 && d.trips === 7, `${hub.items["Aluminum ingot"]} at the hub, ${base.items["Aluminum ingot"]} left`);
-  check("the away log has one line for the drone's trips", lines.filter((l) => /^DRONE KITE: 7 TRIPS, TEST BASE -> HUB, 70 ALUMINUM INGOT$/.test(l)).length === 1, lines.filter((l) => /DRONE/.test(l)).join(" | "));
+  check("the away log has one line for the drone's trips", lines.filter((l) => /^DRONE KITE: 7 TRIPS, TEST BASE -> STORE, 70 ALUMINUM INGOT$/.test(l)).length === 1, lines.filter((l) => /DRONE/.test(l)).join(" | "));
   check("no per-trip lines while away", !lines.some((l) => /THRESHOLD MET/.test(l)));
   check("under the threshold the drone waits at the source", d.phase === "waiting" && droneStatus(state, d) === "WAIT 5/10", droneStatus(state, d));
-  // Fill the hub to capacity: the next load stalls at the hub.
+  // Fill the destination to capacity: the next load stalls there.
   base.items["Aluminum ingot"] = 20;
   hub.items = { Regolith: structureCapacity(hub) };
   const later = fastForward(state, 3 * 3600);
-  check("a full hub blocks the drone with NO ROOM", d.phase === "blocked" && d.reason === "NO ROOM AT HUB", `${d.phase} ${d.reason}`);
-  check("the away log names the stall and since when", later.some((l) => /^DRONE KITE WAITING: NO ROOM AT HUB SINCE \d+H \d+M$/.test(l)), later.join(" | "));
+  check("a full destination blocks the drone with NO ROOM", d.phase === "blocked" && d.reason === "NO ROOM AT STORE", `${d.phase} ${d.reason}`);
+  check("the away log names the stall and since when", later.some((l) => /^DRONE KITE WAITING: NO ROOM AT STORE SINCE \d+H \d+M$/.test(l)), later.join(" | "));
   hub.items = {};
   run(state, 1);
-  check("room at the hub clears the stall", d.phase !== "blocked", d.phase);
+  check("room at the destination clears the stall", d.phase !== "blocked", d.phase);
   runUntil(state, () => d.phase === "waiting", 3600);
   base.pieces[0].block = "computer"; base.items["Aluminum ingot"] = 20;
   run(state, 1);
@@ -100,10 +105,10 @@ const logHas = (state, re) => state.log.some((l) => re.test(l));
   found(state, ship);
   const d = state.drones[0], hub = hubStructure(state);
   hub.items = { Regolith: structureCapacity(hub) };
-  order(state, ship, d.id, { from: "tb", to: "hub", item: "Aluminum ingot", threshold: 10 });
+  order(state, ship, d.id, { from: "tb", to: "hb", item: "Aluminum ingot", threshold: 10 });
   run(state, 2);
-  check("a full destination stalls the drone before it loads", d.phase === "blocked" && d.reason === "NO ROOM AT HUB" && !totalOf(d.items));
-  check("the stall is logged once", state.log.filter((l) => l === "DRONE KITE: NO ROOM AT HUB").length === 1);
+  check("a full destination stalls the drone before it loads", d.phase === "blocked" && d.reason === "NO ROOM AT STORE" && !totalOf(d.items));
+  check("the stall is logged once", state.log.filter((l) => l === "DRONE KITE: NO ROOM AT STORE").length === 1);
   hub.items = {};
   state.structures = state.structures.filter((s) => s.id !== "tb");
   run(state, 1);
@@ -116,11 +121,11 @@ const logHas = (state, re) => state.log.some((l) => re.test(l));
   found(state, ship);
   const d = state.drones[0], hub = hubStructure(state), ore = `ore:${planet.id}`;
   hub.items = {};
-  check("an Extractor's ore is accepted as a source", order(state, ship, d.id, { from: ore, to: "hub", threshold: 5 }) === null);
+  check("an Extractor's ore is accepted as a source", order(state, ship, d.id, { from: ore, to: "hb", threshold: 5 }) === null);
   const t = runUntil(state, () => d.phase === "loading", 1200);
   check("the drone loads once the Extractor has spilled the threshold", d.phase === "loading" && totalOf(d.items) >= 5, `${t.toFixed(0)} s, ${JSON.stringify(d.items)}`);
   runUntil(state, () => d.phase === "idle", 3600);
-  check("and delivers it to the hub", totalOf(hub.items) >= 5 && d.trips === 1, JSON.stringify(hub.items));
+  check("and delivers it to the other base", totalOf(hub.items) >= 5 && d.trips === 1, JSON.stringify(hub.items));
   state.structures.find((s) => s.id === "tb").pieces = state.structures.find((s) => s.id === "tb").pieces.filter((q) => q.block !== "extractor");
   act(state, ship, { type: "standing", drone: d.id, run: true });
   run(state, 600);

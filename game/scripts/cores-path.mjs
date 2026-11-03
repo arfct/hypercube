@@ -2,7 +2,8 @@
 // placing a higher Computer (its cost paid, the old one's returned, one Core left), the higher Cores'
 // Power draw and the base working at Mk.1 while its Core is dark, the downgrade, a ship's blocks
 // taking the docked base's tier, and the Core staying. Usage: node scripts/cores-path.mjs
-import { createWorld, spawnShip, step, placePiece, weldPiece, removePiece, hubStructure, coreTier, builtTier, tierNeeded, weldTierReason, lockReason, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { spawnFlyer } from "./flyer.mjs";
+import { createWorld, spawnShip, step, placePiece, weldPiece, removePiece, planetAt, lightAt, coreTier, builtTier, tierNeeded, weldTierReason, lockReason, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -12,12 +13,15 @@ const piece = (block, x, y = 0, extra = {}) => ({ id: `p${seq++}`, x, y, z: 0, k
 const frame = (block, x, y = 1) => ({ id: `f${seq++}`, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
 const cores = (s) => s.pieces.filter((q) => q.welded && /^computer/.test(q.block));
 
-// A base at the hub's distance from the star (light 1), beside the hub so a docked ship is in reach.
+// A base in a planet's space with a ship that flies holding there, in reach of it. The planet is
+// the one whose light is nearest 1 (plan 48), so Power reads as it did at the rim point.
 function world(blocks, items = {}) {
-  const state = createWorld("cores", Date.now()), hub = state.sectors[state.galaxy.home].hub;
-  const base = { id: "tb", name: "TEST BASE", planet: null, plane: "space", x: hub.x, y: hub.y, by: "TEST", pieces: [...blocks.map((b, i) => piece(b, i)), piece("computer", 11, 11)], items: { ...items }, foundedAt: 0, lastPad: {} };
+  const state = createWorld("cores", Date.now()), sec = state.sectors[state.galaxy.home];
+  const p = [...sec.planets].sort((a, b) => Math.abs(lightAt(state, state.galaxy.home, planetAt(a, 0).pos) - 1) - Math.abs(lightAt(state, state.galaxy.home, planetAt(b, 0).pos) - 1))[0];
+  const base = { id: "tb", name: "TEST BASE", planet: p.id, plane: "space", x: 0, y: 0, by: "TEST", pieces: [...blocks.map((b, i) => piece(b, i)), piece("computer", 11, 11)], items: { ...items }, foundedAt: 0, lastPad: {} };
   state.structures.push(base);
-  const ship = spawnShip(state, "TIER");
+  const ship = spawnFlyer(state, "TIER"), { pos } = planetAt(p, state.t);
+  Object.assign(ship, { holding: p.id, x: pos.x + p.radius * 2, y: pos.y });
   ship.items = {};
   return { state, base, ship };
 }
@@ -75,12 +79,10 @@ check("rungs set the tiers: R1 Mk.1, R2 Mk.2, R3 Mk.3", tierNeeded("lab") === 1 
   const free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0));
   const drill = { ...frame("drill", free[0], free[1]) };
   ship.pieces.push({ ...drill, welded: false, by: ship.name });
-  check("a Drill on a ship docked at the Mk.1 hub is refused its weld", weldPiece(state, ship, ship.id, drill.id) === "NEEDS A CORE MK.2");
+  check("a Drill on a ship off any base is refused its weld (a ship works at Mk.1)", weldPiece(state, ship, ship.id, drill.id) === "NEEDS A CORE MK.2");
   ship.landed = null; ship.pad = { structure: base.id, piece: pad.id };
   check("docked at a Mk.1 base, the same", weldPiece(state, ship, ship.id, drill.id) === "NEEDS A CORE MK.2");
-  ship.pad = null; ship.landed = "hub";
-  check("the hub's Core is upgraded like any base's, here short of its cost", placePiece(state, ship, "hub", frame("computer2", 0, 0)) === "NEED 6 ALUMINUM INGOT, HAVE 2");
-  ship.landed = null; ship.pad = { structure: base.id, piece: pad.id };
+  { const was = base.items["Aluminum ingot"]; base.items["Aluminum ingot"] = 0; check("a Core upgrade short of its cost names the shortfall, the old Core's cost counted", placePiece(state, ship, "tb", frame("computer2", 9, 9)) === "NEED 6 ALUMINUM INGOT, HAVE 2"); base.items["Aluminum ingot"] = was; }
   check("placing a Computer Mk.2 on the base", placePiece(state, ship, "tb", frame("computer2", 9, 9)) === null);
   run(state, 0.5);
   check("docked at the Mk.2 base, the Drill welds from its pool", weldPiece(state, ship, ship.id, drill.id) === null && ship.pieces.find((q) => q.id === drill.id).welded);
@@ -89,10 +91,10 @@ check("rungs set the tiers: R1 Mk.1, R2 Mk.2, R3 Mk.3", tierNeeded("lab") === 1 
   check("undocked, the ship keeps its Drill", ship.pieces.find((q) => q.id === drill.id).welded);
 }
 
-// The hub starts at Mk.1 and a new world needs no migration.
+// A new world has no Core of its own (plan 22): only the NPC bases', which run nothing (plan 49).
 {
   const state = createWorld("tiers", Date.now());
-  check("a new world's hub works at Mk.1", coreTier(hubStructure(state)) === 1 && builtTier(hubStructure(state)) === 1);
+  check("a new world has no player base, so no Core to upgrade", state.structures.every((s) => s.id.startsWith("npc-")));
 }
 
 console.log(failures ? `${failures} failures` : "all core tier checks pass");

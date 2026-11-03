@@ -1,5 +1,5 @@
 // The sector: a star at the origin, planets on circular orbits whose position is a function of
-// time, a hub at a fixed point. Every body is a polyhedron from the seed that spins at its own
+// time, a rim point outside the outermost orbit. Every body is a polyhedron from the seed that spins at its own
 // rate, a function of time too. Generated from one seed; nothing here ticks.
 import * as K from "./constants.js";
 import { hashSeed, makeRng } from "./rng.js";
@@ -47,10 +47,13 @@ export type Planet = {
   // A moon (plan 18): its planet's id, a copy of its planet's orbit so its place is a function of
   // itself and the time, and its surface type.
   parent?: string; host?: Circle; ground?: SurfaceType;
+  // The world's home planet, where every player starts (plan 22, The ground start); its surface is terran.
+  home?: boolean;
 };
 export type Circle = { orbit: number; speed: number; phase: number };
-export type Hub = { x: number; y: number };
-export type Sector = { seed: string; name: string; star: Star; planets: Planet[]; moons: Planet[]; hub: Hub };
+// rim: a fixed point outside the outermost orbit. Light is 1 at its distance from the star (plan 48)
+// and the sector's warp edge is SECTOR_EDGE_RIM_RADII times it (plan 41). It was the hub's place.
+export type Sector = { seed: string; name: string; star: Star; planets: Planet[]; moons: Planet[]; rim: Vec };
 
 export type Vec = { x: number; y: number };
 
@@ -88,14 +91,14 @@ export function generateSector(seed: string, idPrefix = ""): Sector {
   }
   planets.sort((a, b) => a.orbit - b.orbit);
   planets.forEach((p, i) => { p.id = `${idPrefix}p${i + 1}`; p.name = `${name} ${i + 1}`; });
-  const outer = planets[planets.length - 1].orbit * 1.12 + K.HUB_GAP;
-  const hub: Hub = { x: -outer, y: outer * 0.12 };
-  return { seed, name, star, planets, moons: generateMoons(seed, planets), hub };
+  const outer = planets[planets.length - 1].orbit * 1.12 + K.RIM_GAP;
+  const rim: Vec = { x: -outer, y: outer * 0.12 };
+  return { seed, name, star, planets, moons: generateMoons(seed, planets), rim };
 }
 
 // Moons (plan 18) come from their own generator per planet, seeded by the sector's seed and the
 // planet's id, so the planets' draws are untouched and a world made before moons gets the same ones.
-// The outermost planet, the one nearest the hub, has at least one.
+// The outermost planet, the one nearest the rim, has at least one.
 export function generateMoons(seed: string, planets: Planet[]): Planet[] {
   return planets.flatMap((p, i) => moonsOf(seed, p, i === planets.length - 1));
 }

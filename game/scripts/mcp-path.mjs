@@ -2,12 +2,14 @@
 //   node scripts/mcp-path.mjs
 //     In process (in npm test): the tools in sim/agent.ts on a fresh world. The agent ship looks, is
 //     refused with the validator's own string, flies to a planet, lands, mines a field and sees its
-//     cargo rise, builds on the hub from its pool, and reads the log.
+//     cargo rise, builds on its ship from its cargo, and reads the log. It starts a rover on the home
+//     planet (plan 22) and is refitted to fly for the rest.
 //   node scripts/mcp-path.mjs --url http://localhost:8816 --codes http://127.0.0.1:8916 [--world <id>, default a fresh one]
 //     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): signs
 //     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
 //     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
-import { createWorld, spawnShip, step, DT, canDescend, hubStructure, cargoOf, blockOf, STRUCTURE_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { flyer } from "./flyer.mjs";
 import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
@@ -31,37 +33,50 @@ function inProcess() {
 
   check("the agent ship is named <HANDLE>-AI", ship.name === "ACE-AI");
   check("every tool has a name, a description and an object schema", AGENT_TOOLS.every((t) => t.name && t.description && t.inputSchema.type === "object"));
+  // The ground start (plan 22): the agent ship is a rover on the home planet; it drives and cannot fly.
   let l = call("look").data;
-  check("look: docked at the hub with nothing to unload and a goal", l.ship.where === "DOCKED AT THE HUB" && l.ship.unloadable === 0 && l.goal.startsWith("Fly to"), `${l.ship.where}; ${l.goal}`);
+  const homeP = homePlanet(state);
+  check("look: a rover on the home planet's surface with nothing to unload and a goal", l.ship.where.startsWith(`ON THE SURFACE OF ${homeP.name}`) && l.ship.unloadable === 0 && /Mine a field|Thruster/.test(l.goal), `${l.ship.where}; ${l.goal}`);
   check("look: land is greyed with the validator's reason", l.actions.land === canDescend(state, ship), l.actions.land);
   const refused = call("land");
   check("a refused land returns the same string as the validator", !refused.ok && refused.text === canDescend(state, ship), refused.text);
+  check("launch is refused: no Thruster", call("launch").text === "NO THRUSTER");
   check("fly_to an unknown place is refused", !call("fly_to", { target: "nowhere" }).ok);
+  const away = l.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
+  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO THRUSTER");
   const m = call("map").data;
-  check("map: bodies, lanes and the hub", m.bodies.length > 0 && m.lanes.length > 0 && m.hub, `${m.bodies.length} bodies, ${m.lanes.length} lanes`);
+  check("map: bodies, lanes and the home landing site", m.bodies.length > 0 && m.lanes.length > 0 && m.home?.planet === homeP.id, `${m.bodies.length} bodies, ${m.lanes.length} lanes`);
 
-  // Build on the hub from its pool: one Light armor in a free cell of the top layer.
-  const hub = hubStructure(state), taken = new Set(hub.pieces.map((q) => `${q.x},${q.y},${q.z}`));
-  let cell = null;
-  for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < STRUCTURE_CELLS && !cell; x++) for (let y = 0; y < STRUCTURE_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`)) cell = { x, y, z };
-  // Jobs (plan 34): the hub posts three on its first tick; one is delivered from the hub's pool.
+  // Jobs (plan 34): the home depot posts three on its first tick; one is delivered from the cargo on its pad.
   step(state, DT); step(state, 1);
   const jl = call("jobs").data;
-  check("jobs lists the hub's open jobs with each one's reason", jl.open.length > 0 && jl.open.every((j) => typeof j.bring === "string" && (j.why === null || typeof j.why === "string")), JSON.stringify(jl.open[0]));
+  check("jobs lists the depot's open jobs with each one's reason", jl.open.length > 0 && jl.open.every((j) => typeof j.bring === "string" && (j.why === null || typeof j.why === "string")), JSON.stringify(jl.open[0]));
   const job = state.jobs.open[0], jn = job.n;
-  hub.items[job.item] = (hub.items[job.item] || 0) + jn;
+  check("a job is refused away from the depot", /^DOCK AT /.test(call("jobs", { id: job.id }).text), call("jobs", { id: job.id }).text);
+  const depot = state.structures.find((q) => q.id === depotId(state)), dpad = depot.pieces.find((q) => q.block === "pad");
+  const saved = { surface: ship.surface, x: ship.x, y: ship.y, items: ship.items };
+  Object.assign(ship, { surface: null, holding: depot.planet, pad: { structure: depot.id, piece: dpad.id }, items: { [job.item]: jn } });
   const jd = call("jobs", { id: job.id });
-  check("a job delivered at the hub pays", jd.ok && !state.jobs.open.includes(job) && state.jobs.done === 1, `${jd.text}: ${JSON.stringify(job.pays)}`);
+  check("a job delivered at the depot pays", jd.ok && !state.jobs.open.includes(job) && state.jobs.done === 1, `${jd.text}: ${JSON.stringify(job.pays)}`);
   check("an unknown job is refused", call("jobs", { id: "nope" }).text === "NO SUCH JOB");
-  const before = hub.pieces.length, short = call("build", { structure: "hub", ...cell, block: "armor" });
-  check("build: a weld the pool cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 ALUMINUM INGOT") && hub.pieces.length === before, short.text);
-  hub.items["Aluminum ingot"] = 2;
-  const b = call("build", { structure: "hub", ...cell, block: "armor" });
-  check("build: a Light armor placed and welded on the hub from its pool", b.ok && hub.pieces.length === before + 1 && hub.pieces.at(-1).welded && hub.items["Aluminum ingot"] === 1, b.text);
-  check("build: an unknown block is refused", call("build", { structure: "hub", ...cell, block: "warp core" }).text === "NO SUCH BLOCK");
-  const again = call("build", { structure: "hub", ...cell, block: "armor" });
+  Object.assign(ship, { pad: null, holding: null, ...saved });
+
+  // Build on the ship from its cargo: one Light armor in a free cell.
+  const taken = new Set(ship.pieces.map((q) => `${q.x},${q.y},${q.z}`));
+  let cell = null;
+  for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < SHIP_CELLS && !cell; x++) for (let y = 0; y < SHIP_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`)) cell = { x, y, z };
+  ship.items = {};
+  const before = ship.pieces.length, short = call("build", { structure: "ship", ...cell, block: "armor" });
+  check("build: a weld the cargo cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 ALUMINUM INGOT") && ship.pieces.length === before, short.text);
+  ship.items["Aluminum ingot"] = 2;
+  const b = call("build", { structure: "ship", ...cell, block: "armor" });
+  check("build: a Light armor placed and welded on the ship from its cargo", b.ok && ship.pieces.length === before + 1 && ship.pieces.at(-1).welded && ship.items["Aluminum ingot"] === 1, b.text);
+  check("build: an unknown block is refused", call("build", { structure: "ship", ...cell, block: "warp core" }).text === "NO SUCH BLOCK");
+  const again = call("build", { structure: "ship", ...cell, block: "armor" });
   check("build: a taken cell is refused with the validator's string", !again.ok && again.text === "CELL TAKEN", again.text);
 
+  // A crew that welded a Thruster and carries Carbon flies (scripts/flyer.mjs refits it, off the rim).
+  flyer(state, ship);
   const target = l.bodies.find((p) => !p.moonOf);
   const f = call("fly_to", { target: target.name });
   check(`fly_to ${target.name} gives the order`, f.ok && ship.order?.kind === "go", f.text);
@@ -116,7 +131,7 @@ function inProcess() {
   other.items = { Glass: 2 };
   const ab = runTool(state, other, "abandon", { confirm: true });
   const wreck = state.wrecks?.at(-1);
-  check("abandon leaves a wreck there and flies a loaner from the hub", ab.ok && wreck?.owner === other.name && other.loaner && other.landed === "hub", ab.text);
+  check("abandon leaves a wreck there and sets a loaner down at the home landing site", ab.ok && wreck?.owner === other.name && other.loaner && other.surface === homeP.id, ab.text);
   l = call("look").data;
   check("look lists the wreck in reach", l.wrecks.some((x) => x.id === wreck.id && x.inReach && x.owner === other.name), JSON.stringify(l.wrecks));
   check("recover of another's wreck is refused", call("recover").text === `THAT WRECK IS ${other.name}'S`);
@@ -125,17 +140,19 @@ function inProcess() {
   const had2 = cargoOf(ship), sv = call("salvage");
   check("after a day it salvages: the wreck's cargo comes aboard", sv.ok && cargoOf(ship) > had2, `${sv.text} ${had2} -> ${cargoOf(ship)}`);
 
-  // Drones (plan 17): build one at the new base from its pool and give it an order to the hub.
+  // Drones (plan 17): build one at the new base from its pool and give it an order to another base.
+  const dest = { id: "kb", name: "KEEP", planet: state.sectors[state.galaxy.home].planets[0].id, plane: "space", x: 0, y: 0, by: "ACE-AI", pieces: [{ id: "kb-c", x: 6, y: 6, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ACE-AI", block: "computer" }], items: {}, foundedAt: 0, lastPad: {}, access: { owner: { id: ship.id, name: ship.name }, members: {}, open: false } };
+  state.structures.push(dest);
   check("build_drone short of goods is refused with the validator's string", /^NEED /.test(call("build_drone").text), call("build_drone").text);
   Object.assign(base.items, { "Aluminum ingot": 3, Ceramic: 1, Glass: 1 });
   const bd = call("build_drone");
   const drone = state.drones.at(-1);
   check("build_drone builds a drone at the base", bd.ok && drone?.base === base.id, bd.text);
   const dl = call("drones").data.bases.find((b) => b.base === base.id);
-  check("drones lists it with the places an order can name", dl.drones[0].id === drone.id && dl.to.some((p) => p.id === "hub"), JSON.stringify(dl.to));
-  const so = call("set_order", { drone: drone.name, from: base.name, to: "hub", item: ore, threshold: 3 });
-  check("set_order gives it a one-trip order by names", so.ok && drone.order?.from === base.id && drone.order.to === "hub" && drone.order.item === ore, so.text);
-  check("a standing order on a Mk.1 Core is refused", call("set_order", { drone: drone.id, from: base.id, to: "hub", threshold: 3, standing: true }).text === "NEEDS A CORE MK.2");
+  check("drones lists it with the places an order can name", dl.drones[0].id === drone.id && dl.to.some((p) => p.id === "kb"), JSON.stringify(dl.to));
+  const so = call("set_order", { drone: drone.name, from: base.name, to: "KEEP", item: ore, threshold: 3 });
+  check("set_order gives it a one-trip order by names", so.ok && drone.order?.from === base.id && drone.order.to === "kb" && drone.order.item === ore, so.text);
+  check("a standing order on a Mk.1 Core is refused", call("set_order", { drone: drone.id, from: base.id, to: "kb", threshold: 3, standing: true }).text === "NEEDS A CORE MK.2");
 
   // Chat goes through the world's relay, with its refusals.
   let said = null;
@@ -227,18 +244,18 @@ async function live(origin, codes, world) {
 
   let l = (await tool("look")).structuredContent;
   check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
-  // From the hub (first run) or wherever an earlier run left it: launch and fly to the nearest planet.
-  if (l.ship.where.startsWith("ON THE SURFACE")) { await tool("launch"); l = (await tool("look")).structuredContent; }
+  // A new agent ship is a rover on the home planet (plan 22): it mines where it stands. One left in
+  // space by an earlier run flies to the nearest planet and lands.
   const target = l.bodies.find((p) => !p.moonOf);
-  if (!l.ship.where.startsWith(`HOLDING IN ${target.name}`)) {
+  const grounded = l.ship.where.startsWith("ON THE SURFACE");
+  if (!grounded && !l.ship.where.startsWith(`HOLDING IN ${target.name}`)) {
     const f = await tool("fly_to", { target: target.id });
     check(`fly_to ${target.name}`, !f.isError, f.content[0].text);
     const t0 = Date.now();
     while (Date.now() - t0 < 180_000) { await sleep(2000); l = (await tool("look")).structuredContent; if (!l.ship.order && l.ship.where.startsWith("HOLDING")) break; }
     check(`arrived in ${target.name}'s space`, l.ship.where.startsWith("HOLDING"), `${((Date.now() - t0) / 1000).toFixed(0)} s wall, ${l.ship.where}`);
   }
-  const d = await tool("land");
-  check("land", !d.isError, d.content[0].text);
+  if (!grounded) { const d = await tool("land"); check("land", !d.isError, d.content[0].text); }
   const before = (await tool("look")).structuredContent.ship.carried;
   const mi = await tool("mine");
   check("mine", !mi.isError, mi.content[0].text);

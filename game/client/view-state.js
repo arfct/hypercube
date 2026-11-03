@@ -12,7 +12,7 @@
 // The path (plan 51) is derived from the ship's situation only: the galaxy, the system, the planet
 // whose space the ship is in, its surface when on it, the base the ship is at, the ship. Nothing off
 // the path can be viewed (NOT HERE).
-import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer } from "./sim/index.js";
+import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer, haulBase, homePlanet } from "./sim/index.js";
 
 export const WIDE = 0, MID = 1, CLOSE = 2;
 export const STOP_NAMES = ["wide", "mid", "close"];
@@ -36,10 +36,10 @@ const inShown = (ctx, s) => !!s && sectorIndexOfStructure(ctx.state, s) === show
 
 // ---- the situation, derived from your ship each state message ----
 
-// place: none | space | holding | surface | docked (at the hub) | pad | warp; at: the planet or structure id.
+// place: none | space | holding | surface | pad | warp; at: the planet or structure id.
 export function situationOf(state, me) {
   if (!me) return { place: "none", at: null, sector: state.galaxy.home };
-  const [place, at] = me.warp ? ["warp", me.warp.to] : me.pad ? ["pad", me.pad.structure] : me.landed === "hub" ? ["docked", "hub"] : me.surface ? ["surface", me.surface] : me.holding ? ["holding", me.holding] : ["space", null];
+  const [place, at] = me.warp ? ["warp", me.warp.to] : me.pad ? ["pad", me.pad.structure] : me.surface ? ["surface", me.surface] : me.holding ? ["holding", me.holding] : ["space", null];
   return { place, at, sector: me.sectorIndex };
 }
 
@@ -48,17 +48,17 @@ export function situationOf(state, me) {
 // The planet whose space the ship is in or whose surface it is on, else null.
 export function shipPlanet(ctx) {
   const { me, state } = ctx;
-  if (!me || me.warp || me.landed === "hub") return null;
+  if (!me || me.warp) return null;
   const id = me.surface || me.holding || (me.pad ? structureOf(ctx, me.pad.structure)?.planet : null);
   if (id) return spaceOfBody(ctx, planetOf(ctx, id));
   for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); if (Math.hypot(pos.x - me.x, pos.y - me.y) <= spaceRadius(p)) return p; }
   return null;
 }
-// The base the ship is at: the one whose pad it is on, the hub it is docked at, else one in reach.
+// The base the ship is at: the one whose pad it is on, else one in reach.
 export function shipBase(ctx) {
   const { me, state } = ctx;
   if (!me || me.warp) return null;
-  const at = me.pad ? structureOf(ctx, me.pad.structure) : me.landed === "hub" ? structureOf(ctx, "hub") : null;
+  const at = me.pad ? structureOf(ctx, me.pad.structure) : null;
   if (at && inShown(ctx, at)) return at;
   return state.structures.find((s) => inShown(ctx, s) && nearStructure(state, me, s)) ?? null;
 }
@@ -225,28 +225,34 @@ export function step(ctx, ev) {
 
 // ---- repair ----
 
-// A landing: onto a pad, docking at the hub, or down to a surface (plan 51); the camera's two phases
+// A landing: onto a pad or down to a surface (plan 51); the camera's two phases
 // follow it in main.js.
 export function landed(prev, sit) {
   if (!prev) return false;
   if (sit.place === "pad") return prev.place !== "pad" || prev.at !== sit.at;
-  if (sit.place === "docked") return prev.place !== "docked" && prev.place !== "pad";
   return sit.place === "surface" && prev.place !== "surface" && prev.place !== "pad";
 }
-// The tier a landing ends at: the base for a pad or the hub, the surface for a descent.
-export function landingFocus(sit) { return sit.place === "pad" || sit.place === "docked" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }; }
+// The tier a landing ends at: the base for a pad, the surface for a descent.
+export function landingFocus(sit) { return sit.place === "pad" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }; }
 
 // ---- the approach: a dock or landing from the moment it is committed (plan 51) ----
 
 // Where a committed dock or landing ends, as { kind: "base" | "body", id }, or null: from a message
 // the client sends (dock, land, a haul or return order), or with no message from the ship's own
 // order (one given elsewhere). Dock takes the base settleOnPad would: the one with the pad last
-// used, else the first with a Computer and a free pad; at the hub it is the hub.
+// used, else the first with a Computer and a free pad. Haul ends at haulBase's base (its body for a
+// surface base), Return on the home planet (plan 22).
 export function destinationOf(state, me, msg = null) {
   if (!me || me.warp) return null;
   const m = msg ?? (me.order ? { type: "order", kind: me.order.kind } : null);
   if (!m) return null;
-  if (m.type === "order") return (m.kind === "haul" || m.kind === "return") && me.sectorIndex === state.galaxy.home && me.landed !== "hub" ? { kind: "base", id: "hub" } : null;
+  if (m.type === "order") {
+    if (m.kind === "return") { const p = homePlanet(state); return me.sectorIndex === state.galaxy.home && me.surface !== p.id ? { kind: "body", id: p.id } : null; }
+    if (m.kind !== "haul") return null;
+    const s = me.order?.kind === "haul" ? structureOf({ state }, me.order.target) : haulBase(state, me);
+    if (!s) return null;
+    return s.plane === "surface" ? (me.surface === s.planet ? null : { kind: "body", id: s.planet }) : { kind: "base", id: s.id };
+  }
   if (m.type === "dock") {
     if (me.pad || me.surface) return null;
     const bases = dockBases(state, me).filter((s) => hasComputer(s) && choosePad(state, me, s));

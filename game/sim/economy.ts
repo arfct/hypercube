@@ -1,7 +1,7 @@
 // Inventories by kind, capacity, costs, the machines that refine on their own and the Power that
 // runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
 // the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
-import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT, type Machine, type BlockId } from "./catalog.js";
+import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT, type Machine, type BlockId } from "./catalog.js";
 import type { Piece } from "./world.js";
 import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 
@@ -41,7 +41,7 @@ export function weldedCount(pieces: Piece[], block: BlockId): number { return pi
 // Plan 47, Capacity.
 export function shipCapacity(pieces: Piece[]): number { return weldedCount(pieces, "cockpit") * SHIP_HOLDS_PER_COCKPIT + weldedCount(pieces, "cargo") * SHIP_HOLDS_PER_CARGO; }
 // An NPC base (id npc-<sector>, plan 49) holds nothing a crew can leave there: its stock is its table.
-export function structureCapacity(s: { id: string; pieces: Piece[] }): number { return s.id === "hub" ? HUB_HOLDS : s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
+export function structureCapacity(s: { id: string; pieces: Piece[] }): number { return s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items: Items, cap: number): number { return Math.max(0, cap - totalOf(items)); }
 

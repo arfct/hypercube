@@ -23,6 +23,8 @@ import { trade, emptyTrade } from "./trade.js";
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill } from "./drones.js";
 import { emptyGoals, tickGoals } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
+// The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
+import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -34,8 +36,9 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 18, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
-    state.structures.push(makeHub(sector));
+    // The home planet is marked before anything builds a surface layout, since the mark sets its type (plan 22).
+    markHome(sector, seed);
+    const state = { v: 19, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
     return state;
 }
@@ -54,7 +57,7 @@ export function sectorIndexOfPlanet(state, id) {
     return state.galaxy.home;
 }
 export function sectorOfPlanet(state, id) { return state.sectors[sectorIndexOfPlanet(state, id)]; }
-// The sector a structure stands in: its planet's, or the home sector for the hub.
+// The sector a structure stands in: its planet's.
 export function sectorIndexOfStructure(state, s) { return s.planet === null ? state.galaxy.home : sectorIndexOfPlanet(state, s.planet); }
 // A sector not yet entered is generated from its seed on the first arrival, as the home sector was.
 export function visitSector(state, index) {
@@ -75,7 +78,7 @@ export function addNpcBase(state, index) {
         state.structures.push(npcStructure(base, sector));
 }
 // The radius of a sector's edge, where a warp is taken from and arrives at.
-export function sectorEdge(sector) { return Math.hypot(sector.hub.x, sector.hub.y) * K.SECTOR_EDGE_HUB_RADII; }
+export function sectorEdge(sector) { return Math.hypot(sector.rim.x, sector.rim.y) * K.SECTOR_EDGE_RIM_RADII; }
 // The point on a sector's edge nearest the lane to another sector: the galaxy's direction from one to the other, in the sector's own units.
 export function laneEdgePoint(g, sector, from, to) {
     const a = g.sectors[from], b = g.sectors[to], ang = Math.atan2(b.y - a.y, b.x - a.x), edge = sectorEdge(sector);
@@ -116,22 +119,9 @@ function arriveWarp(state, ship) {
     leavePad(ship);
     log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
-// The hub is the crew's structure in the star's space, founded at world creation (plan 16,
-// proposal 5): a welded 4 x 4 x 3 lavender block in the middle of its grid, its Computer (plan 50)
-// on the foundation against the block's middle on +y, since the block fills every layer.
-const HUB_CORE = [HALF, HALF + 2, 0];
 const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
-function makeHub(sector) {
-    const pieces = [];
-    for (let z = 0; z < K.STRUCTURE_LAYERS; z++)
-        for (let y = HALF - 2; y < HALF + 2; y++)
-            for (let x = HALF - 2; x < HALF + 2; x++) {
-                pieces.push({ id: `hub-${x}-${y}-${z}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "armor" });
-            }
-    pieces.push(...hubPads(), computerPiece("hub-computer", ...HUB_CORE, ""));
-    return { id: "hub", name: "HUB", planet: null, plane: "space", x: sector.hub.x - HALF * K.SPACE_CELL_UNITS, y: sector.hub.y - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: { Regolith: K.HUB_POOL_START }, foundedAt: 0, lastPad: {} };
-}
-// The default hull (plan 22, proposal 5): the page's FIG. 03 ship as pieces on the ship's grid, nose
+// The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
+// against (plan 47) and no longer anyone's starter (plan 22, The ground start): the page's FIG. 03 ship as pieces on the ship's grid, nose
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
 // foundation), the cockpit and gun cyan on the roof, a convex nose. The starter's blocks (plan 47):
 // the first cyan cube is the Cockpit, the peach slopes Thrusters, one middle cube the Cargo.
@@ -154,16 +144,10 @@ export function defaultHull(shipId) {
             at(5, 1, z, "slope", "E", "convex", L);
     return pieces;
 }
-// The structure a ship is docked at, whose pool joins its cargo for ship edits (plan 21): the pad's, or the hub when landed there.
+// The structure a ship is docked at, whose pool joins its cargo for ship edits (plan 21): the pad's.
 export function dockedStructure(state, ship) {
-    if (ship.pad)
-        return structureById(state, ship.pad.structure) ?? null;
-    if (ship.landed === "hub")
-        return hubStructure(state);
-    return null;
+    return ship.pad ? structureById(state, ship.pad.structure) ?? null : null;
 }
-// The hub's two landing pads, either side of its block.
-function hubPads() { return K.HUB_PADS.map(([x, y]) => ({ id: `hub-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "pad" })); }
 // ---- landing pads (plan 23, plan 32) ----
 export function padFree(state, s, pad) {
     return pad.block === "pad" && pad.welded && !state.ships.some((sh) => sh.pad && sh.pad.structure === s.id && sh.pad.piece === pad.id);
@@ -195,7 +179,7 @@ function setDown(state, ship, s, pad) {
         log(state, `${ship.name} unloaded ${n} at ${s.name}`);
     log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
-// A ship docking at the hub or holding in a planet's space takes a free pad at a base there if one has it.
+// A ship holding in a planet's space takes a free pad at a base there if one has it.
 function settleOnPad(state, ship, bases) {
     const ordered = bases.filter((s) => hasComputer(s) && mayDock(s, ship)).sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
     for (const s of ordered) {
@@ -210,7 +194,6 @@ function settleOnPad(state, ship, bases) {
 function leavePad(ship) { ship.pad = null; }
 // Plan 50: a base without a welded Computer runs no machines and takes no dock.
 export function hasComputer(s) { return s.pieces.some((q) => q.welded && isBaseCore(q.block)); }
-export function hubStructure(state) { return state.structures.find((s) => s.id === "hub"); }
 export function structureById(state, id) { return state.structures.find((s) => s.id === id); }
 // The radius of a planet's space: inside it a ship has arrived (plan 13, decision 16).
 export function spaceRadius(p) { return p.radius * K.PLANET_SPACE_RADII; }
@@ -276,16 +259,23 @@ export function spaceOf(state, body) { return (body.parent && planetById(state, 
 export function findShip(state, name) {
     return state.ships.find((s) => s.name === name);
 }
-export function spawnShip(state, name) {
-    const hub = homeSector(state).hub, n = state.ships.length;
+// A new ship is the starter rover (plan 22, The ground start), set down at the home planet's landing
+// site beside the others, empty, driving; `near` sets it down beside another ship on the home planet
+// instead (an agent ship beside its player's, plan 53).
+export function spawnShip(state, name, near = null) {
     const ship = {
-        id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0, hazard: null,
+        id: `s${state.nextId++}`, name, x: 0, y: 0,
+        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: null, holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0, hazard: null,
     };
-    ship.pieces = defaultHull(ship.id);
-    ship.items[FUEL_ITEM] = FUEL_RESERVE;
+    ship.pieces = roverHull(ship.id);
     state.ships.push(ship);
-    log(state, `${name} docked a new ship at the hub`);
+    const p = setDownHome(state, ship, state.ships.length - 1);
+    const by = near && !near.warp && near.surface === p.id ? p : undefined;
+    if (by && near) {
+        const layout = layoutOf(state, by), [cx, cy] = nearestFree(layout.side, blockedAt(state, by, "drive"), Math.floor(near.x / K.CELL_UNITS) + 2, Math.floor(near.y / K.CELL_UNITS));
+        Object.assign(ship, { surface: by.id, sectorIndex: near.sectorIndex, x: (cx + 0.5) * K.CELL_UNITS, y: (cy + 0.5) * K.CELL_UNITS });
+    }
+    log(state, `${name} set down on ${p.name}`);
     return ship;
 }
 export function giveOrder(state, ship, o) {
@@ -297,7 +287,9 @@ export function giveOrder(state, ship, o) {
     const planet = body && o.kind === "go" ? spaceOf(state, body) : body;
     const field = o.kind === "scoop" && Number.isInteger(o.field) && o.field >= 0 ? o.field : null;
     ship.pilot = null;
-    ship.order = { kind: o.kind, target: o.kind === "warp" ? String(Number(o.target)) : planet?.id ?? null, field, issuedAt: state.t, exe: "SELECTING" };
+    // Haul names the base it unloads at, Return the home planet (plan 22, The ground start).
+    const target = o.kind === "warp" ? String(Number(o.target)) : o.kind === "haul" ? haulBase(state, ship).id : o.kind === "return" ? homePlanet(state).id : planet?.id ?? null;
+    ship.order = { kind: o.kind, target, field, issuedAt: state.t, exe: "SELECTING" };
     return null;
 }
 // An order is refused with the reason the bar greys its action with (plan 44).
@@ -307,7 +299,7 @@ function orderRefusal(state, ship, o) {
     if (o.kind === "go")
         return canGo(state, ship, { kind: "planet", id: String(o.target ?? "") });
     if (o.kind === "return")
-        return canGo(state, ship, { kind: "hub", id: "hub" });
+        return canGo(state, ship, { kind: "home", id: homePlanet(state).id });
     if (o.kind === "haul")
         return canHaul(state, ship);
     if (o.kind === "scoop")
@@ -412,8 +404,8 @@ export function landTargets(state, ship) {
     return [here.id, ...moons.map((m) => m.id), ...state.structures.filter((s) => s.plane === "space" && s.planet === here.id && !canLand(state, ship, s.id)).map((s) => s.id)];
 }
 // Driving or flight on the surface (plan 16): one stick, two modes.
-export function setMode(ship, mode) {
-    const why = canMode(ship, mode);
+export function setMode(ship, mode, state) {
+    const why = canMode(ship, mode, state);
     if (why)
         return why;
     ship.mode = mode;
@@ -493,7 +485,6 @@ function tickFigure(state, ship, p, blocked) {
 // ---- structures: founded at the ship's position, edited from nearby, validated here ----
 // A ship is near a structure when it shares the structure's plane and planet and sits within
 // STRUCTURE_NEAR_CELLS of its grid (on a surface), or anywhere in that planet's space (in space).
-// The hub counts when the ship is docked or inside its docking radius.
 export function nearStructure(state, ship, s) {
     if (s.plane === "surface") {
         if (ship.surface !== s.planet)
@@ -501,10 +492,8 @@ export function nearStructure(state, ship, s) {
         const cx = ship.x / K.CELL_UNITS, cy = ship.y / K.CELL_UNITS, m = K.STRUCTURE_NEAR_CELLS;
         return cx >= s.x - m && cx <= s.x + K.STRUCTURE_CELLS + m && cy >= s.y - m && cy <= s.y + K.STRUCTURE_CELLS + m;
     }
-    if (ship.surface)
+    if (ship.surface || s.planet === null)
         return false;
-    if (s.planet === null)
-        return atHub(state, ship);
     return ship.holding === s.planet;
 }
 export function nearbyStructures(state, ship) { return state.structures.filter((s) => nearStructure(state, ship, s)); }
@@ -650,7 +639,7 @@ export function placePiece(state, ship, id, piece) {
     if (block.id === "extractor") {
         const p = planetById(state, t.structure.planet);
         if (!p)
-            return "NO EXTRACTOR AT THE HUB";
+            return "NO EXTRACTOR HERE";
         if (extractorAt(state, p.id))
             return `${up(p.name)} HAS AN EXTRACTOR`;
     }
@@ -856,13 +845,15 @@ export function upgradeState(state) {
         delete old.sector;
     }
     const home = homeSector(state);
+    // v18 to v19 (plan 22, The ground start): the sector's hub point is its rim. Before anything reads it.
+    for (const sector of Object.values(state.sectors)) {
+        const old = sector;
+        if (!sector.rim && old.hub)
+            sector.rim = { x: old.hub.x, y: old.hub.y };
+        delete old.hub;
+    }
     if (!Array.isArray(state.structures)) {
-        state.structures = [makeHub(home)];
-        const pile = home.hub.pile;
-        if (typeof pile === "number") {
-            addItem(hubStructure(state).items, "Regolith", pile);
-            delete home.hub.pile;
-        }
+        state.structures = [];
         state.surfaces = {};
     }
     for (const s of state.ships) {
@@ -905,15 +896,13 @@ export function upgradeState(state) {
             s.landed = null;
         }
         if (!Array.isArray(s.pieces) || !s.pieces.length)
-            s.pieces = defaultHull(s.id);
+            s.pieces = roverHull(s.id);
         if (typeof s.burn !== "number")
             s.burn = 0;
     }
     for (const s of state.structures) {
         if (typeof s.lastPad !== "object" || s.lastPad === null)
             s.lastPad = {};
-        if (s.id === "hub" && !s.pieces.some((q) => q.kind === "pad" || q.block === "pad"))
-            s.pieces.push(...hubPads());
     }
     if (state.v < 5)
         migrateBlocks(state);
@@ -960,12 +949,32 @@ export function upgradeState(state) {
     migrateDrones(state);
     // v15 to v16 (plan 52): the goals track, empty; the first ticks fill in what every crew has already done.
     state.goals ??= emptyGoals();
-    // v16 to v17 (plan 34): the hub's job board, empty; the first tick posts its jobs.
+    // v16 to v17 (plan 34): the job board (the hub's then, the home depot's since v19), empty; the first tick posts its jobs.
     state.jobs ??= emptyJobs();
     // v17 to v18 (plan 40, wrecks): every world gets a wreck list.
     if (!Array.isArray(state.wrecks))
         state.wrecks = [];
-    state.v = 18;
+    // v18 to v19 (plan 22, The ground start): no hub. The home planet is marked; the hub structure
+    // goes (its pool with it), and a ship docked or on a pad there sets down at the landing site.
+    // Idempotent: each step checks the state, not the version.
+    if (!home.planets.some((p) => p.home))
+        markHome(home, state.seed);
+    const hub = state.structures.find((s) => s.id === "hub");
+    if (hub)
+        state.structures.splice(state.structures.indexOf(hub), 1);
+    for (const s of state.ships)
+        if (s.landed === "hub" || s.pad?.structure === "hub") {
+            setDownHome(state, s);
+            log(state, `${s.name} set down on ${homePlanet(state).name}: the hub is gone`);
+        }
+    for (const d of state.drones)
+        if (d.order && (d.order.to === "hub" || d.order.from === "hub")) {
+            d.order = null;
+            d.phase = "idle";
+            d.reason = null;
+            d.at = d.dest = d.base;
+        }
+    state.v = 19;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -982,21 +991,11 @@ function reshapeHome(state, sector) {
     }
     if (!spaced) {
         sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[fresh.planets.length - 1]; p.orbit = f.orbit; p.period = f.period; p.speed = f.speed; });
-        sector.hub.x = fresh.hub.x;
-        sector.hub.y = fresh.hub.y;
-        const hub = hubStructure(state);
-        hub.x = sector.hub.x - HALF * K.SPACE_CELL_UNITS;
-        hub.y = sector.hub.y - HALF * K.SPACE_CELL_UNITS;
+        sector.rim = { ...fresh.rim };
     }
     for (const s of state.ships) {
         if (s.sectorIndex !== state.galaxy.home)
             continue;
-        if (s.landed === "hub") {
-            s.x = sector.hub.x + K.HUB_RADIUS * 1.6 * Math.cos(s.heading);
-            s.y = sector.hub.y + K.HUB_RADIUS * 1.6 * Math.sin(s.heading);
-            s.vx = s.vy = 0;
-            continue;
-        }
         const p = planetById(state, s.holding);
         if (!p)
             continue;
@@ -1070,7 +1069,7 @@ function migrateNames(state) {
 function migrateBaseNames(state) {
     for (const s of state.structures) {
         const p = planetById(state, s.planet);
-        if (s.id === "hub" || !p || (s.name !== `${s.by} ${p.name}` && s.name !== `${s.by} ${p.name} ORBIT`))
+        if (!p || (s.name !== `${s.by} ${p.name}` && s.name !== `${s.by} ${p.name} ORBIT`))
             continue;
         s.name = "";
         s.name = baseName(state, s.by);
@@ -1115,10 +1114,9 @@ function migrateBlocks(state) {
         o.kind ??= "Regolith";
     const welded = new Set();
     for (const s of state.structures)
-        if (s.id !== "hub")
-            for (const q of s.pieces)
-                if (q.welded && q.by)
-                    welded.add(q.block);
+        for (const q of s.pieces)
+            if (q.welded && q.by)
+                welded.add(q.block);
     for (const sh of state.ships)
         for (const q of sh.pieces)
             if (q.welded && q.by)
@@ -1135,8 +1133,7 @@ function migratePiece(q) {
     else if (!isBlockId(q.block))
         q.block = "armor";
 }
-// A welded Computer for each structure lacking one: the hub's at its new-world cell; else on the
-// lowest free layer of the first welded piece's column, else the first piece's, else the grid
+// A welded Computer for each structure lacking one: on the lowest free layer of the first welded piece's column, else the first piece's, else the grid
 // centre's (a column holding a Pad or an Extractor is skipped), else the free cell nearest the centre.
 function migrateCores(state) {
     for (const s of state.structures) {
@@ -1152,8 +1149,7 @@ function migrateCores(state) {
             return null;
         };
         const first = s.pieces.find((q) => q.welded), any = s.pieces[0];
-        let at = s.id === "hub" && !taken(...HUB_CORE) ? [...HUB_CORE] : null;
-        at ??= (first && column(first.x, first.y)) || (any && column(any.x, any.y)) || column(HALF, HALF);
+        let at = (first && column(first.x, first.y)) || (any && column(any.x, any.y)) || column(HALF, HALF);
         if (!at) {
             let bd = Infinity;
             for (let z = 0; z < K.STRUCTURE_LAYERS; z++)
@@ -1197,13 +1193,6 @@ function addMissing(ship, block, kind, dir, [cx, cy, cz]) {
 }
 // ---- the actions (plan 44): one validator each, null or the reason; the server refuses with it and the bar greys with it ----
 const up = (s) => s.toUpperCase();
-// The ship is at the hub when docked there or inside twice its docking radius, in the home sector.
-export function atHub(state, ship) {
-    if (ship.surface || ship.warp || ship.sectorIndex !== state.galaxy.home)
-        return false;
-    const hub = homeSector(state).hub;
-    return ship.landed === "hub" || Math.hypot(ship.x - hub.x, ship.y - hub.y) < K.DOCK_RADIUS * 2;
-}
 // The planet a reason names: the one the ship is at, else the one whose space is nearest.
 export function nearestPlanet(state, ship) {
     const at = planetById(state, ship.surface ?? ship.holding);
@@ -1221,11 +1210,9 @@ export function nearestPlanet(state, ship) {
 }
 // Where Scoop works: the surface the ship is on, the planet it holds at, else the nearest.
 export function scoopTarget(state, ship) { return nearestPlanet(state, ship); }
-// The bases a ship can dock at where it is: the space structures of the planet it holds at, or the hub at the hub.
+// The bases a ship can dock at where it is: the space structures of the planet it holds at.
 export function dockBases(state, ship) {
-    if (ship.holding)
-        return state.structures.filter((s) => s.plane === "space" && s.planet === ship.holding);
-    return atHub(state, ship) ? [hubStructure(state)] : [];
+    return ship.holding ? state.structures.filter((s) => s.plane === "space" && s.planet === ship.holding) : [];
 }
 // The one extractor at a planet: an extractor piece on any base there.
 export function extractorAt(state, planetId) {
@@ -1349,8 +1336,12 @@ export function hasThruster(ship) { return ship.pieces.some((q) => q.welded && !
 export function canGo(state, ship, target) {
     if (ship.warp)
         return "IN THE LANE";
+    // On the ground (plan 22) a field, a base or the body the ship is on is reached by driving, which
+    // takes Wheels or a thruster; every other target flies and takes usable thrust.
+    const s0 = target?.kind === "structure" ? structureById(state, String(target.id)) : undefined;
+    const ground = !!ship.surface && (((target?.kind === "field" || target?.kind === "planet") && ship.surface === String(target.id)) || (!!s0 && s0.plane === "surface" && ship.surface === s0.planet));
     {
-        const why = thrustReason(state, ship);
+        const why = ground ? driveReason(ship) : thrustReason(state, ship);
         if (why)
             return why;
     }
@@ -1367,10 +1358,10 @@ export function canGo(state, ship, target) {
             return "NO WARP DRIVE";
         return laneBetween(g, ship.sectorIndex, to) ? null : `NO LANE TO ${up(g.sectors[to].name)}`;
     }
-    if (target.kind === "hub" || (target.kind === "structure" && target.id === "hub")) {
+    if (target.kind === "home") {
         if (ship.sectorIndex !== state.galaxy.home)
-            return `THE HUB IS IN ${up(homeSector(state).name)}`;
-        return ship.landed === "hub" ? "ALREADY AT THE HUB" : null;
+            return `HOME IS IN ${up(homeSector(state).name)}`;
+        return ship.surface === homePlanet(state).id ? `ALREADY ON ${up(homePlanet(state).name)}` : null;
     }
     if (target.kind === "structure") {
         const s = structureById(state, String(target.id));
@@ -1429,7 +1420,7 @@ export function canLand(state, ship, target = null) {
             return canLand(state, ship, s.planet);
         const at = planetById(state, s.planet);
         if (!at)
-            return atHub(state, ship) ? canDock(state, ship) : "FLY TO THE HUB TO DOCK";
+            return "NO SUCH BASE";
         if (here?.id !== at.id)
             return `FLY INTO ${up(at.name)}'S SPACE TO LAND ON ${up(s.name)}`;
         if (ship.pad?.structure === s.id)
@@ -1454,6 +1445,13 @@ export function canLaunch(state, ship) {
         return "ONLY FROM A SURFACE";
     return thrustReason(state, ship);
 }
+// Where Haul unloads (plan 22, The ground start): the newest base in this sector the ship owns or is
+// crew at, with a Computer, that can take it: a surface base, or an orbit base with a free pad.
+export function haulBase(state, ship) {
+    return state.structures.filter((s) => !isNpcBase(s) && hasComputer(s) && sectorIndexOfStructure(state, s) === ship.sectorIndex && (s.by === ship.name || s.access?.members?.[ship.id]?.role === "crew"))
+        .filter((s) => s.plane === "surface" || !!choosePad(state, ship, s) || ship.pad?.structure === s.id)
+        .sort((a, b) => b.foundedAt - a.foundedAt)[0] ?? null;
+}
 export function canDock(state, ship) {
     if (ship.warp)
         return "IN THE LANE";
@@ -1461,8 +1459,8 @@ export function canDock(state, ship) {
         return "ALREADY ON A PAD";
     if (ship.surface)
         return "LAUNCH TO DOCK";
-    if (!ship.holding && !atHub(state, ship))
-        return "FLY INTO A PLANET'S SPACE OR TO THE HUB TO DOCK";
+    if (!ship.holding)
+        return "FLY INTO A PLANET'S SPACE TO DOCK";
     const padded = dockBases(state, ship).filter((s) => choosePad(state, ship, s));
     if (!padded.length)
         return "NO BASE WITH A FREE PAD HERE";
@@ -1492,7 +1490,7 @@ export function canBuildExtractor(state, ship) {
         return "IN THE LANE";
     const p = planetById(state, ship.holding ?? ship.surface);
     if (!p)
-        return atHub(state, ship) ? "NO EXTRACTOR AT THE HUB" : "FLY INTO A PLANET'S SPACE TO BUILD AN EXTRACTOR";
+        return "FLY INTO A PLANET'S SPACE TO BUILD AN EXTRACTOR";
     if (extractorAt(state, p.id))
         return `${up(p.name)} HAS AN EXTRACTOR`;
     const base = extractorBase(state, ship);
@@ -1507,14 +1505,15 @@ export function canBuildExtractor(state, ship) {
 export function canScoop(state, ship, target = null) {
     if (ship.warp)
         return "IN THE LANE";
+    const p = target === null ? scoopTarget(state, ship) : planetById(state, target);
+    // Scooping a field on the surface the ship is on drives (plan 22); loose ore in space flies.
     {
-        const why = thrustReason(state, ship);
+        const why = p && ship.surface === p.id ? driveReason(ship) : thrustReason(state, ship);
         if (why)
             return why;
     }
     if (cargoRoom(ship) <= 0)
         return "CARGO FULL";
-    const p = target === null ? scoopTarget(state, ship) : planetById(state, target);
     if (!p)
         return "NO ORE HERE";
     if (sectorIndexOfPlanet(state, p.id) !== ship.sectorIndex)
@@ -1526,26 +1525,32 @@ export function canScoop(state, ship, target = null) {
 export function canHaul(state, ship) {
     if (ship.warp)
         return "IN THE LANE";
+    const base = haulBase(state, ship);
+    // A surface base on the surface the ship is on is driven to; anywhere else is a flight.
     {
-        const why = thrustReason(state, ship);
+        const why = base && base.plane === "surface" && ship.surface === base.planet ? driveReason(ship) : thrustReason(state, ship);
         if (why)
             return why;
     }
     if (cargoToUnload(ship) <= 0)
         return "CARGO EMPTY";
-    if (ship.sectorIndex !== state.galaxy.home)
-        return `THE HUB IS IN ${up(homeSector(state).name)}`;
-    return ship.landed === "hub" ? "AT THE HUB: DOCK TO UNLOAD" : null;
+    if (!base)
+        return "FOUND A BASE TO HAUL TO";
+    return ship.pad?.structure === base.id || (base.plane === "surface" && nearStructure(state, ship, base)) ? `AT ${up(base.name)}: UNLOAD HERE` : null;
 }
-export function canMode(ship, mode) {
+// Driving or flight on a surface: flight (over rock) takes usable thrust (plan 22), driving Wheels or a thruster.
+export function canMode(ship, mode, state) {
     if (mode !== "drive" && mode !== "fly")
         return "NO SUCH MODE";
-    return ship.surface ? null : "ONLY ON A SURFACE";
+    if (!ship.surface)
+        return "ONLY ON A SURFACE";
+    return mode === "fly" ? (state ? thrustReason(state, ship) : hasThruster(ship) ? null : "NO THRUSTER") : driveReason(ship);
 }
-export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : thrustReason(state, ship); }
+// The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
+export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
-// Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23); at the hub the ship is docked there too.
+// Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23).
 export function dock(state, ship) {
     const why = canDock(state, ship);
     if (why)
@@ -1553,26 +1558,16 @@ export function dock(state, ship) {
     ship.order = null;
     ship.pilot = null;
     ship.thrust = 0;
-    if (!ship.holding) {
-        ship.landed = "hub";
-        ship.vx = ship.vy = 0;
-    }
     settleOnPad(state, ship, dockBases(state, ship));
     return null;
 }
-// Undock: off the pad, back to holding; at the hub, back out to the hub's docking ring.
+// Undock: off the pad, back to holding.
 export function undock(state, ship) {
     const why = canUndock(state, ship);
     if (why)
         return why;
     const s = structureById(state, ship.pad.structure);
     leavePad(ship);
-    if (ship.landed === "hub") {
-        const hub = homeSector(state).hub, a = Math.atan2(ship.y - hub.y, ship.x - hub.x);
-        ship.x = hub.x + K.HUB_RADIUS * 1.6 * Math.cos(a);
-        ship.y = hub.y + K.HUB_RADIUS * 1.6 * Math.sin(a);
-        ship.vx = ship.vy = 0;
-    }
     log(state, `${ship.name} lifted off a pad at ${s ? s.name : "a base"}`);
     return null;
 }
@@ -1631,7 +1626,7 @@ export function act(state, ship, msg) {
         case "undock": return undock(state, ship);
         case "found": return found(state, ship);
         case "extractor": return buildExtractor(state, ship);
-        case "mode": return setMode(ship, String(msg.mode));
+        case "mode": return setMode(ship, String(msg.mode), state);
         case "figure": return sendFigure(state, ship, Number(msg.field));
         case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
         case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
@@ -1706,7 +1701,7 @@ export function step(state, dt) {
     if (Math.floor(t) !== Math.floor(t + dt))
         for (const line of tickGoals(state))
             log(state, line);
-    // The hub's job board is filled once a second too (plan 34, jobs.ts).
+    // The home depot's job board is filled once a second too (plan 34, jobs.ts).
     if (Math.floor(t) !== Math.floor(t + dt))
         for (const line of tickJobs(state))
             log(state, line);
@@ -1722,15 +1717,15 @@ export function stepShip(state, ship, dt) {
     state.t += dt;
 }
 // ---- machines and Power (plans 46, 48) ----
-// Light at a point of a sector: (hub distance / distance)², clamped; the star is at the origin.
+// Light at a point of a sector: (rim distance / distance)², clamped; the star is at the origin.
 export function lightAt(state, sectorIndex, at) {
-    const sector = state.sectors[sectorIndex] ?? homeSector(state), hub = Math.hypot(sector.hub.x, sector.hub.y), d = Math.max(1, Math.hypot(at.x, at.y));
-    return clamp((hub / d) ** 2, LIGHT_MIN, LIGHT_MAX);
+    const sector = state.sectors[sectorIndex] ?? homeSector(state), rim = Math.hypot(sector.rim.x, sector.rim.y), d = Math.max(1, Math.hypot(at.x, at.y));
+    return clamp((rim / d) ** 2, LIGHT_MIN, LIGHT_MAX);
 }
-// A base uses its planet's distance (the hub its own); a ship its position, its planet's on a surface, none in a lane.
+// A base uses its planet's distance; a ship its position, its planet's on a surface, none in a lane.
 export function structureLight(state, s) {
     const p = planetById(state, s.planet);
-    return lightAt(state, sectorIndexOfStructure(state, s), p ? planetAt(p, state.t).pos : homeSector(state).hub);
+    return lightAt(state, sectorIndexOfStructure(state, s), p ? planetAt(p, state.t).pos : homeSector(state).rim);
 }
 export function shipLight(state, ship) {
     if (ship.warp)
@@ -1912,7 +1907,6 @@ function targetField(state, ship, p, order) {
     return best;
 }
 function autopilot(state, ship, order, dt) {
-    const hub = homeSector(state).hub;
     const finish = (line) => { ship.order = null; ship.thrust = 0; if (line)
         log(state, line); };
     if (order.kind === "warp") {
@@ -1928,8 +1922,10 @@ function autopilot(state, ship, order, dt) {
         steer(state, ship, order, edge, { x: 0, y: 0 }, K.DOCK_RADIUS, dt);
         return;
     }
-    if ((order.kind === "haul" || order.kind === "return") && ship.sectorIndex !== state.galaxy.home)
-        return finish(`${ship.name} is not in the hub's sector`);
+    if (order.kind === "haul" || order.kind === "return") {
+        homeward(state, ship, order, dt, finish);
+        return;
+    }
     const planet = planetById(state, order.target);
     if (order.kind === "go") {
         if (!planet)
@@ -1974,14 +1970,69 @@ function autopilot(state, ship, order, dt) {
             return finish(`${ship.name} found no ore at ${planet.name}`);
         const at = orePos(state, chunk);
         steer(state, ship, order, at.pos, at.vel, K.SCOOP_RADIUS * 0.5, dt, true);
+    }
+}
+// Haul and Return (plan 22, The ground start): fly to the space of the base's body (Haul) or of the
+// home planet (Return), then set down: on a free pad of an orbit base, beside a surface base, or at
+// the home landing site. A surface base on the surface the ship is on is driven to.
+function haulEnd(state, order) {
+    if (order.kind === "return")
+        return { base: null, body: homePlanet(state) };
+    const base = structureById(state, order.target) ?? null;
+    return { base, body: base ? planetById(state, base.planet) ?? null : null };
+}
+function homeward(state, ship, order, dt, finish) {
+    const { base, body } = haulEnd(state, order);
+    if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home))
+        return finish();
+    if (!base && ship.surface === body.id)
+        return finish(`${ship.name} is home on ${body.name}`);
+    if (base && base.plane === "surface" && ship.surface === body.id) {
+        if (nearStructure(state, ship, base))
+            return finish(unloadAtBase(state, ship, base));
+        const cell = (v) => Math.floor(v / K.CELL_UNITS), layout = layoutOf(state, body);
+        const way = surfaceWaypoint(layout.side, blockedAt(state, body, ship.mode), [cell(ship.x), cell(ship.y)], [base.x + HALF, base.y + K.STRUCTURE_CELLS]);
+        if (!way)
+            return finish(`${ship.name} found no way to ${base.name}`);
+        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
         return;
     }
-    if (ship.landed === "hub") {
-        if (order.kind === "haul" && cargoToUnload(ship) > 0)
-            return finish(`${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`);
-        return finish(`${ship.name} docked at the hub`);
+    const space = spaceOf(state, body);
+    if (ship.holding === space.id && !ship.surface)
+        return finish(arriveHome(state, ship, base, body));
+    const { pos, vel } = planetAt(space, state.t);
+    if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) {
+        hold(state, ship, space);
+        return;
     }
-    steer(state, ship, order, { x: hub.x, y: hub.y }, { x: 0, y: 0 }, K.DOCK_RADIUS * 0.6, dt);
+    steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
+}
+// The end of a haul or a return, holding in the right space; returns the log line.
+function arriveHome(state, ship, base, body) {
+    if (!base) {
+        setDownHome(state, ship);
+        return `${ship.name} came home to ${body.name}`;
+    }
+    if (base.plane === "space") {
+        const pad = mayDock(base, ship) && hasComputer(base) ? choosePad(state, ship, base) : null;
+        if (!pad)
+            return `${ship.name} found no free pad at ${base.name}`;
+        ship.thrust = 0;
+        setDown(state, ship, base, pad);
+        return "";
+    }
+    if (canLand(state, ship, body.id))
+        return `${ship.name} cannot land on ${body.name}`;
+    descend(state, ship, body.id);
+    const layout = layoutOf(state, body), [cx, cy] = nearestFree(layout.side, blockedAt(state, body, "drive"), Math.min(layout.side - 1, base.x + HALF), Math.min(layout.side - 1, base.y + K.STRUCTURE_CELLS));
+    ship.x = (cx + 0.5) * K.CELL_UNITS;
+    ship.y = (cy + 0.5) * K.CELL_UNITS;
+    return unloadAtBase(state, ship, base);
+}
+// Unloading beside a surface base: into its pool, for its crew (plan 23).
+function unloadAtBase(state, ship, base) {
+    const n = mayTake(base, ship) ? unload(ship, base) : 0;
+    return n > 0 ? `${ship.name} unloaded ${n} at ${base.name}` : `${ship.name} reached ${base.name}`;
 }
 function nearestOre(state, ship, planetId) {
     let best = null, bestD = Infinity;
@@ -2053,11 +2104,6 @@ function moveShip(state, ship, dt) {
     const t = state.t, sector = sectorOf(state, ship);
     if (ship.warp)
         return;
-    if (ship.landed === "hub") {
-        ship.vx = ship.vy = 0;
-        ship.thrust = 0;
-        return;
-    }
     if (ship.holding) {
         const p = planetById(state, ship.holding);
         if (!p) {
@@ -2105,7 +2151,6 @@ function moveShip(state, ship, dt) {
     }
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
-    collide(state, ship);
     if (!ship.order)
         holdIfArrived(state, ship);
 }
@@ -2188,23 +2233,6 @@ function surfaceTicks(state, ship, dt) {
     const a = headingOf(ship.brad), perSecond = ship.speed / K.SURFACE_TICK;
     ship.vx = Math.cos(a) * perSecond;
     ship.vy = Math.sin(a) * perSecond;
-}
-// Ships pass through bodies (plan 12: collision is with fixed structures only) and only the hub
-// cube is solid; drifting slowly beside it docks.
-function collide(state, ship) {
-    if (ship.sectorIndex !== state.galaxy.home)
-        return;
-    const { hub } = homeSector(state), t = state.t;
-    // Ships fly over the hub at level 4 (plan 12), so nothing pushes them out of it; only docking is checked.
-    const dh = Math.hypot(ship.x - hub.x, ship.y - hub.y);
-    const speed = Math.hypot(ship.vx, ship.vy);
-    const wantsToDock = ship.order ? ship.order.kind === "haul" || ship.order.kind === "return" : ship.thrust === 0;
-    if (dh < K.DOCK_RADIUS && speed < K.DOCK_SPEED && wantsToDock && t > ship.launchedAt + MECO + LAUNCH_THRUST_TIME) {
-        ship.landed = "hub";
-        ship.vx = ship.vy = 0;
-        if (ship.pilot)
-            log(state, `${ship.name} docked at the hub`);
-    }
 }
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
 // outward at a constant rate, so their position is a function of time (plan 31, drift).
@@ -2341,7 +2369,7 @@ function finishWarp(state, ship, t1) {
     return [state.log.pop().toLowerCase()];
 }
 function completeOrder(state, ship, order, elapsed, t1) {
-    const hub = homeSector(state).hub, planet = planetById(state, order.target);
+    const planet = planetById(state, order.target);
     // Away, a flight takes its profile's time at the ship's acceleration and burns its fuel thrusters
     // for the accelerating and braking legs; a ship that cannot fly ends the order.
     const report = thrustOf(state, ship), accel = shipAccel(state, ship, report);
@@ -2383,6 +2411,26 @@ function completeOrder(state, ship, order, elapsed, t1) {
         if (cargoRoom(ship) <= 0 || left[i] <= 0)
             ship.order = null;
         return [`${ship.name} mined ${take} ${f.ore} on ${planet.name}`];
+    }
+    // A haul to a surface base on the ship's own surface is a drive: the ship ends beside it, unloaded.
+    if (order.kind === "haul" || order.kind === "return") {
+        const { base, body } = haulEnd(state, order);
+        if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home)) {
+            ship.order = null;
+            return [];
+        }
+        if (!base && ship.surface === body.id) {
+            ship.order = null;
+            return [`${ship.name} is home on ${body.name}`];
+        }
+        if (base && base.plane === "surface" && ship.surface === body.id) {
+            const layout = layoutOf(state, body), [cx, cy] = nearestFree(layout.side, blockedAt(state, body, "drive"), Math.min(layout.side - 1, base.x + HALF), Math.min(layout.side - 1, base.y + K.STRUCTURE_CELLS));
+            ship.x = (cx + 0.5) * K.CELL_UNITS;
+            ship.y = (cy + 0.5) * K.CELL_UNITS;
+            ship.speed = 0;
+            ship.order = null;
+            return [unloadAtBase(state, ship, base)];
+        }
     }
     const lifted = [];
     if (ship.surface) {
@@ -2437,13 +2485,21 @@ function completeOrder(state, ship, order, elapsed, t1) {
         settle({ x: pos.x + planet.radius * 1.5 + K.ORE_SPAWN_GAP, y: pos.y }, null, spaceOf(state, planet).id, planetAt(spaceOf(state, planet), t1).vel);
         return [...lifted, `${ship.name} scooped ${take} ore at ${planet.name}`];
     }
-    const eta = flightTime(hub);
+    // Haul and Return: the flight to the body's space, then the set-down there (arriveHome).
+    const { base, body } = haulEnd(state, order);
+    if (!body) {
+        ship.order = null;
+        return lifted;
+    }
+    const space = spaceOf(state, body), eta = flightTime(planetAt(space, state.t).pos);
     if (elapsed < eta)
-        return [...lifted, `${ship.name} still under way to the hub`];
-    settle({ x: hub.x + K.HUB_RADIUS * 1.6, y: hub.y }, "hub", null, { x: 0, y: 0 });
-    if (order.kind === "haul" && cargoToUnload(ship) > 0)
-        return [...lifted, `${ship.name} unloaded ${unload(ship, hubStructure(state))} at the hub`];
-    return [...lifted, `${ship.name} docked at the hub`];
+        return [...lifted, `${ship.name} still under way to ${body.name}`];
+    const { pos, vel } = planetAt(space, t1), a = Math.atan2(ship.y - pos.y, ship.x - pos.x);
+    settle({ x: pos.x + Math.cos(a) * space.radius * K.HOLD_RADII, y: pos.y + Math.sin(a) * space.radius * K.HOLD_RADII }, null, space.id, vel);
+    space.explored = true;
+    const before = state.log.length, line = arriveHome(state, ship, base, body);
+    const logged = state.log.splice(before).map((l) => l.toLowerCase());
+    return [...lifted, ...logged, ...(line ? [line] : [])];
 }
 export function formatDuration(s) {
     s = Math.round(s);

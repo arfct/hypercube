@@ -71,7 +71,7 @@ export function machineOf(block: string): Machine | undefined { return MACHINES.
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for
 // the blocks that hold Power; holds for the blocks that add capacity; fuel for the burners.
-export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2" | "foundry" | "warpDrive" | "heatShield" | "titanium";
+export type BlockId = "armor" | "pad" | "cockpit" | "computer" | "computer2" | "computer3" | "computer4" | "cargo" | "wheels" | "storage" | "thruster" | "solar" | "furnace" | "battery" | "generator" | "extractor" | "lab" | "heavy" | "drill" | "refinery" | "ion" | "reactor" | "largeBattery" | "thrusterMk2" | "foundry" | "warpDrive" | "heatShield" | "titanium";
 export type Shape = "any" | "flat" | "cube" | "slope";
 export type Block = {
   id: BlockId; name: string; symbol: string; grid: "both" | "S" | "B" | "B, at a planet"; shape: Shape; cost: Record<string, number>;
@@ -86,6 +86,8 @@ export const BLOCKS: Block[] = [
   { id: "cockpit", name: "Cockpit", symbol: "🝦", grid: "S", shape: "cube", cost: { "Aluminum ingot": 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", needs: null, rung: "R0" },
   { id: "computer", name: "Computer", symbol: "", grid: "B", shape: "cube", cost: { "Aluminum ingot": 2, Glass: 1 }, does: "the base core (plan 50)", needs: null, rung: "R0" },
   { id: "cargo", name: "Cargo", symbol: "🝝", grid: "S", shape: "cube", cost: { "Aluminum ingot": 2 }, holds: 10, does: "holds 10", needs: null, rung: "R0" },
+  // Plan 22, The ground start: the rover's running gear. A ship with Wheels (or any thruster) drives on a surface.
+  { id: "wheels", name: "Wheels", symbol: "", grid: "S", shape: "flat", cost: { "Aluminum ingot": 1 }, does: "drives on a surface; no flight", needs: null, rung: "R0" },
   { id: "storage", name: "Storage", symbol: "🝜", grid: "B", shape: "cube", cost: { "Aluminum ingot": 2, Ceramic: 2 }, holds: 50, does: "holds 50", needs: null, rung: "R0" },
   { id: "thruster", name: "Thruster", symbol: "🝞", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns 1 Carbon per 60 s of full thrust", needs: null, rung: "R0" },
   { id: "solar", name: "Solar panel", symbol: "🜚", grid: "both", shape: "flat", cost: { "Aluminum ingot": 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", needs: null, rung: "R0" },
@@ -121,9 +123,8 @@ export const SHIP_HOLDS_PER_COCKPIT = 10;
 export const SHIP_HOLDS_PER_CARGO = 10;
 export const BASE_HOLDS = 20;
 export const BASE_HOLDS_PER_STORAGE = 50;
-export const HUB_HOLDS = 500;
 
-// Plan 48: light is (hub distance / distance)², clamped; the Drill's bonus and its cap.
+// Plan 48: light is (rim distance / distance)², clamped; the Drill's bonus and its cap.
 export const LIGHT_MIN = 0.25;
 export const LIGHT_MAX = 2;
 export const DRILL_BONUS = 0.5;

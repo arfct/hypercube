@@ -2,20 +2,21 @@
 // to half and one and a half times it; fuel thrusters burn Carbon, Ion thrusters draw Power; a ship
 // with no usable thrust is refused with the reason; the autopilot brakes at the same acceleration,
 // so its arrivals still work. Usage: node scripts/thrust-path.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX, HUB_RADIUS } from "../client/sim/index.js";
+import { spawnFlyer, flyer } from "./flyer.mjs";
+import { createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "thrust";
 let failures = 0;
 const check = (label, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` (${detail})` : ""}`); if (!ok) failures++; };
-const world = () => { const state = createWorld(seed, 0); state.sector = state.sectors[state.galaxy.home]; return { state, ship: spawnShip(state, "THRUSTER") }; };
+const world = () => { const state = createWorld(seed, 0); state.sector = state.sectors[state.galaxy.home]; return { state, ship: spawnFlyer(state, "THRUSTER") }; };
 // Pieces on the ship's grid: free cells on layer 0 to 2 past the hull, welded.
 let seq = 0;
 const add = (ship, block, n, kind = block === "heavy" || block === "armor" ? "cube" : "slope") => { for (let i = 0; i < n; i++) ship.pieces.push({ id: `x${seq++}`, x: 9 + (seq % 5), y: seq % 7, z: 0, kind, dir: "W", profile: "straight", color: "#B7B7FF", welded: true, by: "T", block }); };
 const strip = (ship, block) => { ship.pieces = ship.pieces.filter((q) => q.block !== block); };
-// Flies out into space off the hub, at full thrust along the heading, for `seconds`.
+// Flies out into space off the rim point, at full thrust along the heading, for `seconds`.
 function thrustFor(state, ship, seconds) {
   ship.landed = null; ship.holding = null; ship.launchedAt = -1e9;
-  const hub = state.sector.hub; ship.x = hub.x + HUB_RADIUS * 8; ship.y = hub.y; ship.vx = ship.vy = 0;
+  const rim = state.sector.rim; ship.x = rim.x + 4800; ship.y = rim.y; ship.vx = ship.vy = 0;
   for (let t = 0; t < seconds; t += DT) { act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }); step(state, DT); }
 }
 function arrive(state, ship, label, limit = 400) {
@@ -77,7 +78,7 @@ function arrive(state, ship, label, limit = 400) {
 
 // 4. The autopilot still arrives, braking at the ship's own acceleration.
 {
-  const a = world(); a.ship.landed = null; arrive(a.state, a.ship, "the starter flies from the hub to a planet and holds there");
+  const a = world(); a.ship.landed = null; arrive(a.state, a.ship, "the FIG. 03 hull flies from the rim to a planet and holds there");
   const h = world(); add(h.ship, "heavy", 40); h.ship.landed = null; arrive(h.state, h.ship, "a heavy ship (half acceleration) still arrives");
   const i = world(); strip(i.ship, "thruster"); add(i.ship, "ion", 2); add(i.ship, "solar", 4, "flat"); add(i.ship, "battery", 2, "cube"); for (const q of i.ship.pieces) if (q.block === "battery") q.charge = 50;
   i.ship.landed = null; arrive(i.state, i.ship, "an Ion ship on solar and batteries arrives");
