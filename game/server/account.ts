@@ -67,7 +67,7 @@ export function createAuth(env: Env, baseURL: string) {
 
 type SessionUser = { id: string; email: string };
 
-async function sessionUser(env: Env, request: Request): Promise<SessionUser | null> {
+export async function sessionUser(env: Env, request: Request): Promise<SessionUser | null> {
   const origin = new URL(request.url).origin;
   try {
     const s = await createAuth(env, origin).api.getSession({ headers: request.headers });

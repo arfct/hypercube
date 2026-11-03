@@ -11,6 +11,7 @@ import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { loadAccount, createGate, putSettings, signOut } from "./account.js";
+import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
@@ -2284,8 +2285,10 @@ function setSteering(mode) {
 
 // ---- the Settings dialog: Steering, Damping, the controller, Close ----
 let settingsOpen = false;
+const agentAccess = createAgentAccess(); // Settings, Agent access (plan 52)
 function setSettings(on) {
   settingsOpen = on; ui.dialog.hidden = !on;
+  agentAccess.show(on, !!(account && account.user));
   if (on) { setMenu(null); refreshSettings(); ui.dlgClose.focus(); }
 }
 function refreshSettings() {
