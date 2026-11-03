@@ -34,10 +34,11 @@ export class World extends Server<Env> {
   lastSave = 0;
   owners: Record<string, string> = {};
   // Pings (and later the chat and invites) for the crew: server/coop.ts.
-  coop = new CoopRelay({ state: () => this.state, connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
+  coop = new CoopRelay({ state: () => this.state, storage: this.ctx.storage, connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
 
   async onStart() {
     this.owners = (await this.ctx.storage.get<Record<string, string>>(OWNERS_KEY)) ?? {};
+    await this.coop.load();
     const stored = await this.ctx.storage.get<WorldState>(STORAGE_KEY);
     const now = Date.now();
     if (stored) {
@@ -83,6 +84,7 @@ export class World extends Server<Env> {
       conn.setState({ ...(conn.state ?? {}), name: ship.name, shipId: ship.id, lastInput: Date.now() });
       ship.online = true;
       conn.send(JSON.stringify({ type: "you", ship: ship.id, log: this.state.log }));
+      this.coop.onConnect(conn);
       this.broadcastState();
       return;
     }

@@ -4,6 +4,7 @@
 // skill, or any server that answers GET with the last code), then runs a scenario and screenshots.
 // Usage: node scripts/coop-tabs.mjs <origin> <world> <outDir> <codeUrl> [scenario] [chromePort]
 // scenario: access (Alice founds a base, adds Bob, closes it; both Core panels shot)
+//           chat (Alice types a line with /, Bob answers and then floods; a reload reads the kept lines)
 //           crew (Bob flies to a planet; Alice pings it with G; both views shot with the crew panel)
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
@@ -53,7 +54,8 @@ async function player(email, handle) {
   for (let i = 0; i < 40 && !(await run(`window.__dbg && window.__dbg("coop")?.me?.id`)); i++) await sleep(250);
   const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}, ${JSON.stringify(arg ?? null)})`);
   const key = async (code, text = "") => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, code, key: text, text: type === "keyDown" ? text : undefined }); };
-  return { run, shot, dbg, page, key };
+  const type = async (text) => { await page.send("Input.insertText", { text }); };
+  return { run, shot, dbg, page, key, type };
 }
 // Waits until a test on the player's coop record holds, up to ms.
 async function until(p, test, ms = 90000) { const t0 = Date.now(); for (;;) { const c = await p.dbg("coop"); if (c && test(c)) return c; if (Date.now() - t0 > ms) return null; await sleep(500); } }
@@ -95,6 +97,21 @@ if (scenario === "crew") {
   console.log("bob crew:", b.crew.join(" / "), "| pings:", JSON.stringify(b.pings));
   await alice.shot("crew-1-alice.png");
   await bob.shot("crew-2-bob.png");
+}
+if (scenario === "chat") {
+  await alice.key("Slash", "/"); await sleep(300);
+  console.log("input open:", await alice.run(`!document.getElementById("chatInput").hidden && document.activeElement.id`));
+  await alice.shot("chat-0-typing.png");
+  await alice.type("meet at the hub, bring regolith for the solar wing"); await alice.key("Enter"); await sleep(1200);
+  await bob.key("Slash", "/"); await sleep(200); await bob.type("on my way"); await bob.key("Enter"); await sleep(1200);
+  const a = await alice.dbg("coop"), b = await bob.dbg("coop");
+  console.log("alice chat:", JSON.stringify(a.chat), "| bob chat:", JSON.stringify(b.chat));
+  await alice.shot("chat-1-alice.png"); await bob.shot("chat-2-bob.png");
+  for (let i = 0; i < 6; i++) { await bob.dbg("send", { type: "say", text: `flood ${i}` }); }
+  await sleep(1200);
+  console.log("after flood, bob toast:", await bob.run(`document.getElementById("toast").textContent`), "| lines:", (await alice.dbg("coop")).chat.length);
+  await alice.page.send("Page.reload"); await sleep(6000);
+  console.log("after reload alice chat:", JSON.stringify((await alice.dbg("coop"))?.chat));
 }
 for (const p of [alice, bob]) if (p.page.logs.length) console.log("page errors:", p.page.logs.slice(0, 5));
 chrome.kill();
