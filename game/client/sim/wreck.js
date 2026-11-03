@@ -1,13 +1,14 @@
 // Wrecks, the loaner and salvage (plan 40, Wrecks and the loaner; plan 22). A ship whose last
 // Cockpit falls is a wreck where it is: its pieces and cargo stay there and its owner flies a loaner
-// from the hub. The owner lands beside the wreck and recovers it by welding the Cockpit back from
+// set down at the home landing site (plan 22: there is no hub). The owner lands beside the wreck and recovers it by welding the Cockpit back from
 // the loaner's cargo, or salvages it into their hold; after WRECK_OWNED_SECONDS anyone may salvage.
 // Abandon makes a wreck on purpose, the way out of a stranded ship. Never player-versus-player:
 // nothing here damages another player's ship, and another's wreck is theirs for a day.
 import * as K from "./constants.js";
 import { blockOf } from "./catalog.js";
 import { addItem, totalOf, costShortfall, spendCost } from "./economy.js";
-import { log, homeSector, planetById, layoutOf, cargoRoom, fuelReserve } from "./world.js";
+import { log, planetById, layoutOf, cargoRoom, fuelReserve } from "./world.js";
+import { setDownHome } from "./home.js";
 import { PIECE_COLORS } from "./world.js";
 import { FUEL_ITEM } from "./catalog.js";
 // A wreck is its owner's for a day of world time, then anyone's to salvage (plan 40, point 4).
@@ -32,7 +33,7 @@ export function loanerHull(shipId) {
     const y = Math.floor(K.SHIP_CELLS / 2), at = (x, z, block, kind, dir, color) => ({ id: `${shipId}-l${x}${z}`, x, y, z, kind, dir, profile: "straight", color, welded: true, by: "", block, lent: true });
     return [at(1, 0, "thruster", "slope", "W", PIECE_COLORS[2]), at(2, 0, "cargo", "cube", "", PIECE_COLORS[0]), at(2, 1, "cockpit", "cube", "", PIECE_COLORS[1])];
 }
-// The ship becomes a wreck where it is, and its owner is given the loaner docked at the hub. A
+// The ship becomes a wreck where it is, and its owner is given the loaner at the landing site. A
 // loaner is never left as a wreck: it is flown home as it is. The loaner carries the Cockpit's cost
 // (to weld the wreck's back) only when a ship of the owner's own was wrecked.
 export function wreckShip(state, ship, why) {
@@ -51,14 +52,11 @@ export function wreckShip(state, ship, why) {
     for (const [k, n] of Object.entries(blockOf("cockpit").cost))
         addItem(ship.items, k, n);
     sendHome(state, ship);
-    log(state, `WRECK: ${ship.name} on ${p.name} (${why}). Loaner at the hub`);
+    log(state, `WRECK: ${ship.name} on ${p.name} (${why}). Loaner at the landing site`);
     return w;
 }
-// Docks a ship at the hub at rest, as a new ship is.
-function sendHome(state, ship) {
-    const hub = homeSector(state).hub, n = state.ships.indexOf(ship);
-    Object.assign(ship, { x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3), vx: 0, vy: 0, thrust: 0, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, order: null, pilot: null, sectorIndex: state.galaxy.home, warp: null, hazard: null });
-}
+// Sets a ship down at the home landing site at rest, as a new ship is.
+function sendHome(state, ship) { setDownHome(state, ship); }
 // Where a ship sets down on a surface that holds its own wreck: beside it (plan 40: the Autopilot flies the loaner to the wreck).
 export function wreckLanding(state, ship, planetId) {
     const w = ownWrecks(state, ship).find((q) => q.surface === planetId);

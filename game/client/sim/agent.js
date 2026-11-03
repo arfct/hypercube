@@ -16,20 +16,21 @@ import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
 import { needsRepair, hazardReport, hazardOfPlanet, hazardNote } from "./hazard.js";
 import { wrecksOf, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
-import { act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, } from "./world.js";
+import { act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, } from "./world.js";
+import { homePlanet, landingSite } from "./home.js";
 const WORLD = { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." };
 const props = (p = {}) => ({ world: WORLD, ...p });
 // The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.
 export const AGENT_TOOLS = [
     { name: "look", title: "Look", readOnly: true, description: "Your agent ship's situation: where it is, its order and progress, cargo and room, the bases in reach and their pools, the bodies of this sector nearest first, ore fields in range on a surface, other ships in sight, every action with the reason it cannot run now, and the next goal. Call it first and after each action.", inputSchema: { type: "object", properties: props() } },
-    { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the hub, every base, and the warp lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
-    { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'hub', a base (id or name) or a neighbouring sector (name or index, warps along the lane). The flight takes time; call look to follow it. Arrival holds in the planet's space; then land.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
+    { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the home planet and its landing site, every base, and the warp lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
+    { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name) or a neighbouring sector (name or index, warps along the lane). Every flight needs a Thruster and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
     { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
     { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
-    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of a base here (the hub included). Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
+    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
     { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
     { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive to an ore field (field index from look, default the nearest with ore) and mine it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
-    { name: "haul", title: "Haul", readOnly: false, description: "Fly the cargo to the hub and unload it into the hub's pool, where the crew can build from it.", inputSchema: { type: "object", properties: props() } },
+    { name: "haul", title: "Haul", readOnly: false, description: "Take the cargo to your newest base (one you own or are crew at, with a Computer) and unload it into its pool, where the crew builds from it: a flight and a pad for an orbit base, a drive or a flight and a set-down beside a surface base.", inputSchema: { type: "object", properties: props() } },
     { name: "found_base", title: "Found a base", readOnly: false, description: "Found a base where you are: on a surface, or in the space of the planet you hold at.", inputSchema: { type: "object", properties: props() } },
     { name: "build_extractor", title: "Build an extractor", readOnly: false, description: "Lay an Extractor on your base at this planet; it spills the planet's ore for scooping.", inputSchema: { type: "object", properties: props() } },
     {
@@ -42,13 +43,13 @@ export const AGENT_TOOLS = [
     { name: "drones", title: "Drones", readOnly: true, description: "The drones of the bases in reach: each one's order and status, and the places an order can name from its base (sources and destinations).", inputSchema: { type: "object", properties: props() } },
     { name: "build_drone", title: "Build a drone", readOnly: false, description: "Build a drone at a base in reach with a Computer (base: id or name, default the nearest), paid from its pool, then your cargo.", inputSchema: { type: "object", properties: props({ base: { type: "string" } }) } },
     { name: "set_order", title: "Set a drone's order", readOnly: false, description: "Give a drone (id from drones) a haul order: from a source to a destination (ids or names from drones), item (default any), a threshold 1 to 10 the source must hold to start a trip, standing true to repeat (needs a Core Mk.2). cancel true cancels its order.", inputSchema: { type: "object", properties: props({ drone: { type: "string" }, from: { type: "string" }, to: { type: "string" }, item: { type: "string" }, threshold: { type: "integer", minimum: 1, maximum: 10 }, standing: { type: "boolean" }, cancel: { type: "boolean" } }), required: ["drone"] } },
-    { name: "jobs", title: "Jobs", readOnly: false, description: "The hub's carry jobs: with no id, list the open jobs (bring N of an item, paid in goods) and why each cannot be delivered now; with id, deliver it, from your cargo then the hub's pool, while docked at the hub. Pay goes to your cargo, the rest to the hub's pool.", inputSchema: { type: "object", properties: props({ id: { type: "string" } }) } },
+    { name: "jobs", title: "Jobs", readOnly: false, description: "The home depot's carry jobs: with no id, list the open jobs (bring N of an item, paid in goods) and why each cannot be delivered now; with id, deliver it from your cargo while on a pad at the depot (the NPC base in the home system). Pay goes to your cargo, which needs room for it.", inputSchema: { type: "object", properties: props({ id: { type: "string" } }) } },
     { name: "say", title: "Say", readOnly: false, description: "Say one line (at most 120 characters) in the world chat, which every player online reads. Use it to tell the crew what you are doing or to answer them.", inputSchema: { type: "object", properties: props({ text: { type: "string" } }), required: ["text"] } },
     { name: "repair", title: "Repair", readOnly: false, description: "Repair damaged pieces (look's damaged lists them): on your ship (structure: ship) or a base in reach (id or name); piece: one piece id, default every damaged one. Paid like a weld, from the base's pool then your cargo; each costs its block's cost times its share of damage.", inputSchema: { type: "object", properties: props({ structure: { type: "string" }, piece: { type: "string" } }) } },
     { name: "recover", title: "Recover a wreck", readOnly: false, description: "Beside your own wreck on a surface (look's wrecks): weld its Cockpit frame from your cargo (a Cockpit's cost) and fly it again, with its cargo; the loaner you were given goes home.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
     { name: "salvage", title: "Salvage a wreck", readOnly: false, description: "Beside a wreck on a surface: take its cargo, then grind its welded pieces for their cost, as far as your cargo has room. Another player's wreck is theirs for a day first.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
-    { name: "abandon", title: "Abandon ship", readOnly: false, description: "Stranded on a surface: your Cockpit is ground to nothing, the ship is left as a wreck where it stands and you fly a loaner from the hub. Costs a Cockpit to recover. Needs confirm: true.", inputSchema: { type: "object", properties: props({ confirm: { type: "boolean" } }), required: ["confirm"] } },
-    { name: "ping", title: "Ping", readOnly: false, description: "Mark a thing on every player's screen for 30 s in your colour: a planet or moon, 'hub', a base, or a ship (id or name); default your own ship. One a second.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
+    { name: "abandon", title: "Abandon ship", readOnly: false, description: "Stranded on a surface: your Cockpit is ground to nothing, the ship is left as a wreck where it stands and you fly a loaner from the home landing site. Costs a Cockpit to recover. Needs confirm: true.", inputSchema: { type: "object", properties: props({ confirm: { type: "boolean" } }), required: ["confirm"] } },
+    { name: "ping", title: "Ping", readOnly: false, description: "Mark a thing on every player's screen for 30 s in your colour: a planet or moon, 'home', a base, or a ship (id or name); default your own ship. One a second.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
     { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
@@ -68,8 +69,6 @@ function whereOf(state, ship) {
         const s = structureById(state, ship.pad.structure);
         return `ON A PAD AT ${s?.name ?? "?"}`;
     }
-    if (ship.landed === "hub")
-        return "DOCKED AT THE HUB";
     if (ship.holding) {
         const p = planetById(state, ship.holding);
         return `HOLDING IN ${p?.name ?? "?"}'S SPACE`;
@@ -110,15 +109,18 @@ function goalOf(state, ship, a) {
     if (ship.order)
         return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
     const room = cargoRoom(ship), carried = cargoToUnload(ship);
+    const flies = !thrustReason(state, ship);
     if (room <= 0)
-        return "Cargo full: haul it to the hub, where the crew builds from the pool.";
+        return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
+    if (ship.surface && !flies)
+        return a.mine ? `${a.mine}. Your rover only drives: weld a Thruster on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Thruster on your ship to fly.";
     if (ship.surface)
         return a.mine ? `${a.mine}. Launch and fly to another planet.` : "Mine a field here (mine), then haul.";
     if (ship.holding)
         return a.land ? a.land : "Land to reach the ore fields, then mine.";
-    if (carried > 0 && ship.landed === "hub")
-        return a.dock ? "Wait for a free pad, then dock to unload." : "Dock to unload into the hub's pool.";
-    return "Fly to the nearest planet (fly_to), land, mine, then haul to the hub.";
+    if (carried > 0)
+        return a.haul ? a.haul : "Haul to unload at your base.";
+    return "Fly to the nearest planet (fly_to), land, mine, then haul to your base.";
 }
 // The crew's goals track (plan 52): how far along it is and the next step with its how.
 function trackSummary(state, ship) {
@@ -196,7 +198,7 @@ function wreckArg(state, ship, raw) {
     const t = typeof raw === "string" ? raw.trim() : "";
     return t ? (wrecksOf(state).find((w) => same(w.id, t))?.id ?? t) : (wreckInReach(state, ship)?.id ?? "");
 }
-// A ping's target as the socket's mark message: a body, the hub, a base or a ship; default your own ship.
+// A ping's target as the socket's mark message: a body (home is the home planet), a base or a ship; default your own ship.
 function pingTool(state, ship, args, env) {
     if (!env.ping)
         return { ok: false, text: "NO PINGS HERE" };
@@ -208,10 +210,10 @@ function pingTool(state, ship, args, env) {
             id = other.id;
             label = other.name;
         }
-        else if (t?.kind === "hub") {
-            kind = "hub";
-            id = "hub";
-            label = "the hub";
+        else if (t?.kind === "home") {
+            kind = "planet";
+            id = homePlanet(state).id;
+            label = homePlanet(state).name;
         }
         else if (t?.kind === "base") {
             kind = "structure";
@@ -258,9 +260,9 @@ function map(state, ship) {
     const sector = sectorOf(state, ship), g = galaxy(state);
     const data = {
         sector: { index: ship.sectorIndex, name: sector.name, star: sector.star.cls, home: ship.sectorIndex === state.galaxy.home },
-        hub: ship.sectorIndex === state.galaxy.home ? { id: "hub", x: round(sector.hub.x), y: round(sector.hub.y) } : null,
+        home: ship.sectorIndex === state.galaxy.home ? (() => { const site = landingSite(state); return { planet: site.planet.id, name: site.planet.name, cell: [site.x, site.y] }; })() : null,
         bodies: bodiesOf(sector).map((p) => ({ id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, orbit: round(p.orbit), explored: p.explored, ring: p.ring })),
-        bases: state.structures.filter((s) => s.id !== "hub" && sectorIndexOfStructure(state, s) === ship.sectorIndex).map((s) => ({ id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, ...(isNpcBase(s) ? { trades: npcBaseById(state, s.id)?.kind ?? true } : {}) })),
+        bases: state.structures.filter((s) => sectorIndexOfStructure(state, s) === ship.sectorIndex).map((s) => ({ id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, ...(isNpcBase(s) ? { trades: npcBaseById(state, s.id)?.kind ?? true } : {}) })),
         lanes: neighboursOf(g, ship.sectorIndex).map((i) => ({ index: i, name: g.sectors[i].name, star: g.sectors[i].cls, seconds: round(warpSeconds(laneBetween(g, ship.sectorIndex, i))), visited: state.galaxy.visited.includes(i) })),
     };
     return { ok: true, text: JSON.stringify(data), data };
@@ -269,14 +271,14 @@ function resolve(state, ship, raw) {
     const t = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : "";
     if (!t)
         return null;
-    if (same(t, "hub") || same(t, "home"))
-        return { kind: "hub" };
+    if (same(t, "home"))
+        return { kind: "home" };
     const body = bodiesOf(sectorOf(state, ship)).find((p) => same(p.id, t) || same(p.name, t)) ?? planetById(state, t);
     if (body)
         return { kind: "body", id: body.id };
     const s = state.structures.find((x) => same(x.id, t) || same(x.name, t));
     if (s)
-        return s.id === "hub" ? { kind: "hub" } : { kind: "base", s };
+        return { kind: "base", s };
     const g = galaxy(state), m = /^(?:sector[: ]*)?(\d+)$/i.exec(t);
     const sector = m ? g.sectors[Number(m[1])] : g.sectors.find((x) => same(x.name, t));
     return sector ? { kind: "sector", index: sector.index } : null;
@@ -291,17 +293,15 @@ function flyTo(state, ship, args) {
     const t = resolve(state, ship, args.target);
     if (!t)
         return { ok: false, text: "NO SUCH PLACE: USE AN ID OR NAME FROM look OR map" };
-    if (t.kind === "hub")
-        return send(state, ship, { type: "order", kind: "return" }, "Returning to the hub");
+    if (t.kind === "home")
+        return send(state, ship, { type: "order", kind: "return" }, "Returning home");
     if (t.kind === "sector")
         return send(state, ship, { type: "order", kind: "warp", target: String(t.index) }, `Warping to sector ${t.index}`);
     if (t.kind === "base") {
-        if (t.s.planet === null)
-            return send(state, ship, { type: "order", kind: "return" }, "Returning to the hub");
         const why = canGo(state, ship, { kind: "structure", id: t.s.id });
         if (why)
             return { ok: false, text: why };
-        return send(state, ship, { type: "order", kind: "go", target: t.s.planet }, `Flying to ${t.s.name}`);
+        return send(state, ship, { type: "order", kind: "go", target: t.s.planet ?? undefined }, `Flying to ${t.s.name}`);
     }
     return send(state, ship, { type: "order", kind: "go", target: t.id }, `Flying to ${planetById(state, t.id)?.name}`);
 }
@@ -311,8 +311,8 @@ function land(state, ship, args) {
     const t = resolve(state, ship, args.target);
     if (!t || t.kind === "sector")
         return { ok: false, text: "NO SUCH BODY OR BASE HERE" };
-    if (t.kind === "hub")
-        return send(state, ship, { type: "dock" }, "Docked");
+    if (t.kind === "home")
+        return send(state, ship, { type: "land", on: true, target: homePlanet(state).id }, "Landed");
     return send(state, ship, { type: "land", on: true, target: t.kind === "base" ? t.s.id : t.id }, "Landed");
 }
 function mine(state, ship, args) {
@@ -348,7 +348,7 @@ function build(state, ship, args) {
         id = ship.id;
     else if (raw) {
         const t = resolve(state, ship, raw);
-        id = t?.kind === "hub" ? "hub" : t?.kind === "base" ? t.s.id : raw;
+        id = t?.kind === "base" ? t.s.id : raw;
     }
     else {
         const near = nearbyStructures(state, ship);
@@ -459,7 +459,7 @@ function awayLog(state, args) {
 export function mirrorAccess(state, playerId, agent) {
     for (const s of state.structures) {
         const a = s.access;
-        if (!a || s.id === "hub" || a.owner?.id === agent.id)
+        if (!a || a.owner?.id === agent.id)
             continue;
         const role = a.owner?.id === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
         if (role === had)
@@ -487,7 +487,7 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
         case "repair": return repairTool(state, ship, args);
         case "recover": return send(state, ship, { type: "recover", id: wreckArg(state, ship, args.wreck) }, "Recovered: your ship again");
         case "salvage": return send(state, ship, { type: "salvage", id: wreckArg(state, ship, args.wreck) }, "Salvaged");
-        case "abandon": return args.confirm === true ? send(state, ship, { type: "abandon" }, "Abandoned: a loaner waits at the hub") : { ok: false, text: "ABANDON NEEDS confirm: true" };
+        case "abandon": return args.confirm === true ? send(state, ship, { type: "abandon" }, "Abandoned: a loaner waits at the home landing site") : { ok: false, text: "ABANDON NEEDS confirm: true" };
         case "ping": return pingTool(state, ship, args, env);
         case "build_drone": {
             const b = baseArg(state, ship, args.base);
@@ -508,7 +508,7 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
         case "dock": return send(state, ship, { type: "dock" }, "Docked");
         case "undock": return send(state, ship, { type: "undock" }, "Undocked");
         case "mine": return mine(state, ship, args);
-        case "haul": return send(state, ship, { type: "order", kind: "haul" }, "Hauling to the hub");
+        case "haul": return send(state, ship, { type: "order", kind: "haul" }, "Hauling to your base");
         case "found_base": return send(state, ship, { type: "found" }, "Base founded");
         case "build_extractor": return send(state, ship, { type: "extractor" }, "Extractor built");
         case "build": return build(state, ship, args);

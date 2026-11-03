@@ -1,5 +1,5 @@
-// Jobs at the hub (plan 34, its simplest form): carry jobs the hub posts for the whole world, "bring
-// N of an item", paying goods into the deliverer's cargo. At most JOBS_OPEN are open at once; a job
+// Jobs at the depot (plan 34, its simplest form): carry jobs the home sector's NPC depot (plan 49)
+// posts for the whole world, "bring N of an item", paying goods into the deliverer's cargo. At most JOBS_OPEN are open at once; a job
 // done is replaced JOB_REPOST seconds of sim time later. What a job asks and pays comes from the
 // world seed and the job's number, from templates that follow the climb (plan 36): the first asks
 // for the universal materials and pays in metals a trip away; after a Furnace is welded, metal
@@ -8,6 +8,7 @@
 import { hashSeed } from "./rng.js";
 import { addItem, totalOf, shipCapacity } from "./economy.js";
 import { FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { npcIdOf } from "./npc.js";
 export const JOBS_OPEN = 3;
 export const JOB_REPOST = 120;
 // Every number here is a proposal until a playtest (plan 34).
@@ -36,42 +37,38 @@ export function tickJobs(state) {
     while (j.open.length < JOBS_OPEN && state.t >= j.nextAt) {
         const job = makeJob(state, ++j.posted);
         j.open.push(job);
-        lines.push(`JOB AT THE HUB: BRING ${job.n} ${up(job.item)}. PAYS ${up(paysText(job.pays))}`);
+        lines.push(`JOB AT ${depotName(state)}: BRING ${job.n} ${up(job.item)}. PAYS ${up(paysText(job.pays))}`);
     }
     return lines;
 }
-// Where a delivery draws from: the ship's cargo (less its fuel reserve), then the hub's pool.
-function atHub(state, ship) { return ship.sectorIndex === state.galaxy.home && (ship.landed === "hub" || ship.pad?.structure === "hub"); }
-function have(state, ship, item) {
-    const hub = state.structures.find((s) => s.id === "hub");
-    const cargo = Math.max(0, (ship.items[item] || 0) - (item === FUEL_ITEM ? FUEL_RESERVE : 0));
-    return cargo + (hub?.items[item] || 0);
-}
+// The board is the home depot's (plan 22: there is no hub): its id and name.
+export function depotId(state) { return npcIdOf(state.galaxy.home); }
+export function depotName(state) { return up(state.structures.find((s) => s.id === depotId(state))?.name ?? "THE DEPOT"); }
+function atDepot(state, ship) { return !ship.warp && ship.pad?.structure === depotId(state); }
+// What a delivery draws from: the ship's cargo, less its fuel reserve (the depot's pool never joins a ship's, plan 49).
+function have(ship, item) { return Math.max(0, (ship.items[item] || 0) - (item === FUEL_ITEM ? FUEL_RESERVE : 0)); }
+const payRoom = (ship, job) => shipCapacity(ship.pieces) - totalOf(ship.items) + job.n - totalOf(job.pays);
 // Why a job cannot be delivered now, or null: the bar and the sheet grey with it, the server refuses with it.
 export function canDeliver(state, ship, id) {
     const job = state.jobs?.open.find((q) => q.id === id);
     if (!job)
         return "NO SUCH JOB";
-    if (!atHub(state, ship))
-        return "DOCK AT THE HUB TO DELIVER";
-    const n = have(state, ship, job.item);
-    return n < job.n ? `NEED ${job.n} ${up(job.item)}, HAVE ${n}` : null;
+    if (!atDepot(state, ship))
+        return `DOCK AT ${depotName(state)} TO DELIVER`;
+    const n = have(ship, job.item);
+    if (n < job.n)
+        return `NEED ${job.n} ${up(job.item)}, HAVE ${n}`;
+    return payRoom(ship, job) < 0 ? "NO ROOM FOR THE PAY" : null;
 }
-// Delivers a job: its items from the cargo, then the hub's pool; its pay into the cargo as far as it
-// has room, the rest into the hub's pool. Returns the refusal, or null.
+// Delivers a job: its items from the cargo, its pay into the cargo. Returns the refusal, or null.
 export function deliverJob(state, ship, id, log) {
     const why = canDeliver(state, ship, id);
     if (why)
         return why;
-    const j = state.jobs, job = j.open.find((q) => q.id === id), hub = state.structures.find((s) => s.id === "hub");
-    const fromCargo = Math.min(job.n, Math.max(0, (ship.items[job.item] || 0) - (job.item === FUEL_ITEM ? FUEL_RESERVE : 0)));
-    take(ship.items, job.item, fromCargo);
-    take(hub.items, job.item, job.n - fromCargo);
-    for (const [k, n] of Object.entries(job.pays)) {
-        const room = Math.max(0, shipCapacity(ship.pieces) - totalOf(ship.items)), toCargo = Math.min(n, room);
-        addItem(ship.items, k, toCargo);
-        addItem(hub.items, k, n - toCargo);
-    }
+    const j = state.jobs, job = j.open.find((q) => q.id === id);
+    take(ship.items, job.item, job.n);
+    for (const [k, n] of Object.entries(job.pays))
+        addItem(ship.items, k, n);
     j.open = j.open.filter((q) => q !== job);
     j.done++;
     j.nextAt = state.t + JOB_REPOST;

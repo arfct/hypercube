@@ -1,7 +1,8 @@
 // The exit tests of plans 46, 47 and 48 that the sim can run headless: refining yields and times,
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
-import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, hubStructure, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { spawnFlyer } from "./flyer.mjs";
+import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
 let failures = 0;
@@ -9,23 +10,26 @@ const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
 const run = (state, seconds) => { for (let n = Math.round(seconds / DT); n > 0; n--) step(state, DT); };
 let seq = 0;
 const piece = (block, x, kind = "cube", extra = {}) => ({ id: `t${seq++}`, x, y: 0, z: 0, kind, dir: kind === "slope" ? "W" : "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
-// A base at the hub's distance from the star (light 1), holding what it is given.
-function world(blocks, items = {}) {
-  const state = createWorld("blocks", Date.now()), hub = state.sectors[state.galaxy.home].hub;
-  const base = { id: "tb", name: "TEST BASE", planet: null, plane: "space", x: hub.x, y: hub.y, by: "TEST", pieces: [...blocks.map((b, i) => (typeof b === "string" ? piece(b, i, b === "solar" ? "flat" : "cube") : b)), piece("computer", 11)], items: { ...items }, foundedAt: 0, lastPad: {} };
+// A base at the rim point's distance from the star (light 1), holding what it is given; with
+// atPlanet, in the second outermost planet's space instead (light over 1; the outermost holds the depot), where a ship holding
+// there is in reach of it.
+function world(blocks, items = {}, atPlanet = false) {
+  const state = createWorld("blocks", Date.now()), rim = state.sectors[state.galaxy.home].rim, p = state.sectors[state.galaxy.home].planets.at(-2);
+  const base = { id: "tb", name: "TEST BASE", planet: atPlanet ? p.id : null, plane: "space", x: atPlanet ? 0 : rim.x, y: atPlanet ? 0 : rim.y, by: "TEST", pieces: [...blocks.map((b, i) => (typeof b === "string" ? piece(b, i, b === "solar" ? "flat" : "cube") : b)), piece("computer", 11)], items: { ...items }, foundedAt: 0, lastPad: {} };
   state.structures.push(base);
-  return { state, base };
+  return { state, base, p };
 }
+// A ship that flies, holding in a planet's space.
+function holdAt(state, ship, p) { const { pos } = planetAt(p, state.t); Object.assign(ship, { holding: p.id, surface: null, x: pos.x + p.radius * 2, y: pos.y }); return ship; }
 const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
 // Plan 46, the pause switch: a paused machine starts no batch and draws no Power; the message is
 // validated (a machine, welded, on a grid the ship may edit) and Resume runs it again.
 {
-  const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 20 });
-  const ship = spawnShip(state, "PAUSER"), furnace = machine(base, "furnace"), solar = machine(base, "solar");
-  ship.landed = null; ship.x = base.x + 6 * 210; ship.y = base.y + 6 * 210;
+  const { state, base, p } = world(["solar", "furnace"], { "Aluminum ore": 20 }, true);
+  const ship = holdAt(state, spawnFlyer(state, "PAUSER"), p), furnace = machine(base, "furnace"), solar = machine(base, "solar");
   check("pausing armor is refused", act(state, ship, { type: "pause", structure: "tb", id: solar.id, on: true }) === "NOT A MACHINE");
-  const far = spawnShip(state, "FAR"); far.landed = null; far.x += 50000;
+  const far = spawnFlyer(state, "FAR"); far.x += 50000;
   check("pausing a machine out of reach is refused", act(state, far, { type: "pause", structure: "tb", id: furnace.id, on: true }) === "NOT NEAR THAT STRUCTURE");
   check("pausing the Furnace is accepted", act(state, ship, { type: "pause", structure: "tb", id: furnace.id, on: true }) === null && furnace.paused === true);
   run(state, 10);
@@ -56,8 +60,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 }
 {
   const { state } = world([]);
-  const ship = spawnShip(state, "KIT");
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
+  const ship = spawnFlyer(state, "KIT");
+  ship.x += 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
   run(state, 9.9);
   const early = ship.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
@@ -65,20 +69,20 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 }
 {
   const { state } = world([]);
-  const ship = spawnShip(state, "REGO");
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
+  const ship = spawnFlyer(state, "REGO");
+  ship.x += 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
   run(state, 30.1);
   check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Kit", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
 }
 // Emergency fuel (plan 46, The Kit): a ship nearly dry makes Carbon from the raw it holds most of.
 {
   const { state } = world([]);
-  const ship = spawnShip(state, "DRY");
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
+  const ship = spawnFlyer(state, "DRY");
+  ship.x += 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
   run(state, 20.1);
   check("a Kit whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));
-  const fed = spawnShip(state, "FED");
-  fed.landed = null; fed.x = ship.x; fed.items = { "Zinc ore": 6, Carbon: 6 };
+  const fed = spawnFlyer(state, "FED");
+  fed.x = ship.x; fed.items = { "Zinc ore": 6, Carbon: 6 };
   run(state, 10.1);
   check("with its fuel reserve aboard the Kit leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
 }
@@ -120,8 +124,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state, base } = world(["solar"]);
   base.pieces.push(piece("pad", 5, "flat"));
-  const ship = spawnShip(state, "DOCKED");
-  ship.landed = null; ship.pad = { structure: base.id, piece: base.pieces.at(-1).id };
+  const ship = spawnFlyer(state, "DOCKED");
+  ship.pad = { structure: base.id, piece: base.pieces.at(-1).id };
   ship.pieces.push({ ...piece("furnace", 5), y: 5, z: 2 });
   ship.items = { "Aluminum ore": 2, Carbon: 6 };
   run(state, 10.1);
@@ -132,17 +136,20 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const state = createWorld("blocks", Date.now()), ship = spawnShip(state, "BUILDER");
   const cube = (id, x, block) => ({ id, x, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
-  check("a ship holds 20: a Cockpit and a Cargo", shipCap(ship) === 20);
-  check("the hub holds 500", structureCapacity(state.structures[0]) === 500);
-  check("a Battery is locked until a Furnace is welded", placePiece(state, ship, "hub", cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
-  check("a Furnace frame is placed for free", placePiece(state, ship, "hub", cube("f1", 0, "furnace")) === null);
+  check("a rover holds 20: a Cockpit and a Cargo", shipCap(ship) === 20);
+  holdAt(state, ship, state.sectors[state.galaxy.home].planets[0]); ship.items = {};
+  const b = found(state, ship) === null ? state.structures.at(-1) : null, id = b?.id;
+  check("a new base holds 20", !!b && structureCapacity(b) === 20);
+  check("a Battery is locked until a Furnace is welded", placePiece(state, ship, id, cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
+  check("a Furnace frame is placed for free", placePiece(state, ship, id, cube("f1", 0, "furnace")) === null);
   ship.items = { "Aluminum ingot": 3 };
-  check("the weld names the first missing material", weldPiece(state, ship, "hub", "f1") === "NEED 2 CERAMIC, HAVE 0");
+  check("the weld names the first missing material", weldPiece(state, ship, id, "f1") === "NEED 2 CERAMIC, HAVE 0");
   ship.items = { "Aluminum ingot": 3, Ceramic: 2 };
-  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, "hub", "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
-  check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, "hub", cube("b1", 1, "battery")) === null);
-  check("grinding the Furnace returns 3 Aluminum ingot and 2 Ceramic", removePiece(state, ship, "hub", "f1") === null && ship.items["Aluminum ingot"] === 3 && ship.items.Ceramic === 2);
-  check("a Cockpit is refused on a base", placePiece(state, ship, "hub", cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
+  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
+  check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("grinding the Furnace returns 3 Aluminum ingot and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items["Aluminum ingot"] === 3 && ship.items.Ceramic === 2);
+  check("a Cockpit is refused on a base", placePiece(state, ship, id, cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
+  ship.pieces = (await import("../client/sim/index.js")).defaultHull(ship.id);
   check("a Storage is refused on a ship", placePiece(state, ship, ship.id, { ...cube("s1", 0, "storage"), y: 0, z: 2 }) === "NOT ON A SHIP");
   check("a Thruster must be a slope", placePiece(state, ship, ship.id, { ...cube("t1", 0, "thruster"), z: 2 }) === "BAD PIECE");
   const cockpit = ship.pieces.find((q) => q.block === "cockpit");
@@ -158,27 +165,24 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
 // Plan 47, Moving old worlds: a v4 state loads with its ships flying and inventories intact.
 {
-  const state = createWorld("old", Date.now()), ship = spawnShip(state, "OLDTIMER"), p = state.sectors[state.galaxy.home].planets[1];
+  const state = createWorld("old", Date.now()), ship = spawnFlyer(state, "OLDTIMER"), p = state.sectors[state.galaxy.home].planets[1];
   act(state, ship, { type: "order", kind: "go", target: p.id });
   run(state, 5);
   const v4 = structuredClone(state);
   v4.v = 4; delete v4.unlocked;
-  const hub = v4.structures[0];
-  hub.pool = 30; delete hub.items;
-  for (const q of hub.pieces) { if (q.block === "pad") q.kind = "pad"; delete q.block; }
   const old = v4.ships[0];
   old.cargo = 6; old.hold = { Ore: 3, Lithium: 2, Scrap: 1 }; delete old.items;
   for (const q of old.pieces) delete q.block;
   old.pieces = old.pieces.filter((q) => q.color !== PIECE_COLORS[1]);
-  v4.structures.push({ id: "t99", name: "OLD ORBIT", planet: p.id, plane: "space", x: 0, y: 0, by: "OLDTIMER", pool: 4, foundedAt: 0, lastPad: {}, pieces: [{ id: "x1", x: 1, y: 1, z: 0, kind: "extractor", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by: "OLDTIMER", acc: 0.9 }] });
+  v4.structures.push({ id: "t99", name: "OLD ORBIT", planet: p.id, plane: "space", x: 0, y: 0, by: "OLDTIMER", pool: 4, foundedAt: 0, lastPad: {}, pieces: [{ id: "x1", x: 1, y: 1, z: 0, kind: "extractor", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by: "OLDTIMER", acc: 0.9 }, { id: "x2", x: 3, y: 1, z: 0, kind: "pad", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "OLDTIMER" }] });
   v4.ore.push({ id: "o1", planet: p.id, angle: 0, r0: p.radius * 1.5, born: v4.t });
   upgradeState(v4);
   const s = v4.ships[0], before = { x: s.x, y: s.y };
-  check("the state is current with nothing unlocked by the hub", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
+  check("the state is current with nothing unlocked by the world", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
   check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays, and the starter fuel added", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && s.items.Carbon === 6 && totalOf(s.items) === 12);
-  check("the hub's pool is Regolith; a base's too", v4.structures[0].items.Regolith === 30 && v4.structures.at(-1).items.Regolith === 4);
+  check("a base's pool is Regolith", v4.structures.find((q) => q.id === "t99").items.Regolith === 4);
   check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);
-  check("pads and extractors keep working as blocks", v4.structures[0].pieces.filter((q) => q.block === "pad" && q.kind === "flat").length === 2 && v4.structures.at(-1).pieces[0].block === "extractor");
+  { const t99 = v4.structures.find((q) => q.id === "t99"); check("pads and extractors keep working as blocks", t99.pieces.filter((q) => q.block === "pad" && q.kind === "flat").length === 1 && t99.pieces.some((q) => q.block === "extractor")); }
   run(v4, 5);
   check("the ship keeps flying its order", s.order && Math.hypot(s.x - before.x, s.y - before.y) > 100, s.order?.exe);
   check("the old loose chunk is Regolith", v4.ore.find((o) => o.id === "o1")?.kind === "Regolith");
@@ -201,26 +205,28 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   v5.ships[0].items = { Laterite: 2, Iron: 3, "Lithium ore": 1, Lithium: 4, Clay: 1 };
   v5.structures[0].items = { Hematite: 5, Steel: 1 };
   upgradeState(v5);
-  const it = v5.ships[0].items, hub = v5.structures[0].items;
-  check("v6 renames the metals by kind", v5.v === CURRENT_V && it["Aluminum ore"] === 2 && it["Iron ingot"] === 3 && it["Lithium ore"] === 1 && it["Lithium ingot"] === 4 && it.Clay === 1 && !it.Laterite && hub["Iron ore"] === 5 && hub.Steel === 1, JSON.stringify([it, hub]));
+  const it = v5.ships[0].items, pool = v5.structures[0].items;
+  check("v6 renames the metals by kind", v5.v === CURRENT_V && it["Aluminum ore"] === 2 && it["Iron ingot"] === 3 && it["Lithium ore"] === 1 && it["Lithium ingot"] === 4 && it.Clay === 1 && !it.Laterite && pool["Iron ore"] === 5 && pool.Steel === 1, JSON.stringify([it, pool]));
 }
 
 // Plan 50: one core per grid, the core stays, every base has one, no core no automation.
 {
-  const state = createWorld("core", Date.now()), hub = hubStructure(state), ship = spawnShip(state, "CORE");
+  const state = createWorld("core", Date.now()), ship = spawnFlyer(state, "CORE");
   const cores = (pieces, block) => pieces.filter((q) => q.welded && q.block === block);
-  check("a new world's hub has one welded Computer", cores(hub.pieces, "computer").length === 1);
+  check("a new world has no Computer of its own: only its NPC bases'", state.structures.every((s) => s.id.startsWith("npc-")));
   const cube = (id, x, y, block) => ({ id, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
-  ship.items = {}; const pool = JSON.stringify(hub.items), old = cores(hub.pieces, "computer")[0];
-  check("placing a second Computer deletes the first and welds the new from its resources", placePiece(state, ship, "hub", cube("c2", 0, 0, "computer")) === null && hub.pieces.find((q) => q.id === "c2").welded && cores(hub.pieces, "computer").length === 1 && cores(hub.pieces, "computer")[0].id === "c2" && !hub.pieces.includes(old) && JSON.stringify(hub.items) === pool && !Object.keys(ship.items).length);
-  check("grinding the last Computer is refused", removePiece(state, ship, "hub", "c2") === "THE COMPUTER STAYS" && hub.pieces.some((q) => q.id === "c2"));
+  ship.items = {};
+  const p = state.sectors[state.galaxy.home].planets[0];
+  holdAt(state, ship, p);
+  check("a founded base has one welded Computer, free", found(state, ship) === null && cores(state.structures.at(-1).pieces, "computer").length === 1 && !Object.keys(ship.items).length);
+  const hub = state.structures.at(-1), id = hub.id;
+  const pool = JSON.stringify(hub.items), old = cores(hub.pieces, "computer")[0];
+  check("placing a second Computer deletes the first and welds the new from its resources", placePiece(state, ship, id, cube("c2", 0, 0, "computer")) === null && hub.pieces.find((q) => q.id === "c2").welded && cores(hub.pieces, "computer").length === 1 && cores(hub.pieces, "computer")[0].id === "c2" && !hub.pieces.includes(old) && JSON.stringify(hub.items) === pool && !Object.keys(ship.items).length);
+  check("grinding the last Computer is refused", removePiece(state, ship, id, "c2") === "THE COMPUTER STAYS" && hub.pieces.some((q) => q.id === "c2"));
   check("a Computer is refused on a ship", placePiece(state, ship, ship.id, { ...cube("c3", 0, 0, "computer"), z: 2 }) === "NOT ON A SHIP");
   const cockpit = cores(ship.pieces, "cockpit")[0], free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0));
   check("placing a second Cockpit deletes the first and welds the new from its resources", placePiece(state, ship, ship.id, cube("k2", free[0], free[1], "cockpit")) === null && ship.pieces.find((q) => q.id === "k2").welded && cores(ship.pieces, "cockpit").length === 1 && !ship.pieces.includes(cockpit) && !Object.keys(ship.items).length);
   check("grinding the last Cockpit is refused", removePiece(state, ship, ship.id, "k2") === "THE COCKPIT STAYS");
-  const p = state.sectors[state.galaxy.home].planets[0], { pos } = planetAt(p, state.t);
-  ship.landed = null; ship.holding = p.id; ship.x = pos.x; ship.y = pos.y;
-  check("a founded base has one welded Computer, free", found(state, ship) === null && cores(state.structures.at(-1).pieces, "computer").length === 1 && !Object.keys(ship.items).length);
 }
 {
   const state = createWorld("old core", Date.now()), ship = spawnShip(state, "OLDCORE");
@@ -235,14 +241,12 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("on the first welded piece's column, the next free layer", t50.x === 3 && t50.z === 1);
 }
 {
-  const { state, base } = world(["solar", "furnace", "pad"], { "Aluminum ore": 20 });
+  const { state, base, p } = world(["solar", "furnace", "pad"], { "Aluminum ore": 20 }, true);
   const pad = machine(base, "pad"); pad.kind = "flat"; pad.x = 8;
   base.pieces = base.pieces.filter((q) => q.block !== "computer");
   run(state, 10.1);
   check("a base with no Computer runs no machine", !base.items["Aluminum ingot"] && !machine(base, "furnace").batch, JSON.stringify(base.items));
-  const ship = spawnShip(state, "NOCORE"), hub = hubStructure(state);
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x; ship.y = state.sectors[state.galaxy.home].hub.y;
-  hub.pieces = hub.pieces.filter((q) => q.block !== "computer");
+  const ship = holdAt(state, spawnFlyer(state, "NOCORE"), p);
   check("and refuses a dock with NO COMPUTER", canDock(state, ship) === "NO COMPUTER" && dock(state, ship) === "NO COMPUTER" && !ship.pad);
 }
 

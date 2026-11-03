@@ -8,14 +8,14 @@ import { narrow } from "./topleft.js";
 
 const KEY = "exo.goals";
 const HOW = [
-  ["GOAL", "climb from one mining ship to a warp drive, as a crew"],
-  ["MOVE", "tap a planet, then Go or Enter; drag on the view to boost; Z pilots, WASD steer"],
+  ["GOAL", "climb from a rover on the home planet to a warp drive, as a crew"],
+  ["MOVE", "your rover drives (WASD, drag to drive); weld a Thruster and carry Carbon to fly"],
   ["ZOOM", "wheel, pinch, - and =; tap your ship or a base to step in; Esc steps out"],
-  ["MINE", "Descend to a surface, drive over a field, Scoop (C); the Kit refines on its own"],
+  ["MINE", "drive over a field and Scoop (C), or tap a deposit; the Kit refines on its own"],
   ["BUILD", "at a base Edit (V), pick a block in the drawer, tap a cell; right-click or two fingers delete"],
   ["POWER", "Solar panels feed machines; a grey block names what it needs"],
-  ["JOBS", "the hub posts carry jobs: bring the goods, take the pay; More, Jobs at the hub"],
-  ["CREW", "bases, the hub and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
+  ["JOBS", "the depot posts carry jobs: dock there, bring the goods, take the pay; More, Jobs"],
+  ["CREW", "you all start on one planet; bases and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
 ];
 
 export function createGoals(host, textHost, closeBtn, onChange = () => {}) {

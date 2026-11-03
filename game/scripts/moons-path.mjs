@@ -2,6 +2,7 @@
 // gains them without anything moving, and the landing rule: from a planet's space the planet, its
 // moons and its orbital bases' pads are destinations; from anywhere else none of them is.
 // Usage: node scripts/moons-path.mjs
+import { spawnFlyer, flyer } from "./flyer.mjs";
 import { createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, canGo, TYPE_ORES, HOLD_RADII, MOON_SURFACE_SIDE, DT } from "../client/sim/index.js";
 import { pathOf } from "../client/view-state.js";
 
@@ -25,7 +26,7 @@ const home = (s) => s.sectors[s.galaxy.home];
       for (const m of own) for (let t = 0; t < 6e5; t += 3001) { const pp = planetAt(p, t).pos, mp = planetAt(m, t).pos; if (Math.hypot(pp.x - mp.x, pp.y - mp.y) + m.radius > spaceRadius(p)) inside = false; }
     }
   }
-  check("zero to two moons a planet, at least one at the planet nearest the hub", counts);
+  check("zero to two moons a planet, at least one at the planet nearest the rim", counts);
   check("every moon stays inside its planet's space", inside);
   check("a terran planet's first moon is a terran moon", terran);
   const m = ma[0], L = layoutOf(a, m), ores = new Set(L.fields.map((f) => f.ore));
@@ -34,20 +35,20 @@ const home = (s) => s.sectors[s.galaxy.home];
 
 // A stored world from before moons: nothing moves, the moons arrive.
 {
-  const s = createWorld("stored", 0), ship = spawnShip(s, "OLD"), p = home(s).planets[0];
+  const s = createWorld("stored", 0), ship = spawnFlyer(s, "OLD"), p = home(s).planets[0];
   s.t = 12345; ship.landed = null; ship.holding = p.id; const { pos } = planetAt(p, s.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
   found(s, ship);
   const fresh = home(s).moons;
   const old = structuredClone(s); delete home(old).moons; old.v = 10;
   upgradeState(old);
   const same = (k) => JSON.stringify(home(old)[k]) === JSON.stringify(home(s)[k]);
-  check("an old world keeps its planets, hub, ships and bases", same("planets") && same("hub") && JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(old.structures) === JSON.stringify(s.structures));
+  check("an old world keeps its planets, rim, ships and bases", same("planets") && same("rim") && JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(old.structures) === JSON.stringify(s.structures));
   check(`and gains the moons a new world has (${home(old).moons.length}), at v${old.v}`, JSON.stringify(home(old).moons) === JSON.stringify(fresh) && old.v >= 11);
 }
 
 // Landing within a planet's space.
 function holding(seed) {
-  const s = createWorld(seed, 0), sec = home(s), m = sec.moons[0], p = sec.planets.find((q) => q.id === m.parent), ship = spawnShip(s, "ALPHA");
+  const s = createWorld(seed, 0), sec = home(s), m = sec.moons[0], p = sec.planets.find((q) => q.id === m.parent), ship = spawnFlyer(s, "ALPHA");
   const { pos, vel } = planetAt(p, s.t);
   Object.assign(ship, { landed: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y });
   return { s, sec, m, p, ship };
@@ -74,10 +75,10 @@ function holding(seed) {
   Object.assign(ship, { holding: other.id, x: pos.x + other.radius * HOLD_RADII, y: pos.y });
   const why = `FLY INTO ${p.name.toUpperCase()}'S SPACE TO LAND ON ${m.name.toUpperCase()}`;
   check(`from ${other.name}'s space Land on ${m.name} is refused: ${canLand(s, ship, m.id)}`, act(s, ship, { type: "land", on: true, target: m.id }) === why && ship.surface === null);
-  Object.assign(ship, { holding: null, x: 0, y: sec.hub.y });
+  Object.assign(ship, { holding: null, x: 0, y: sec.rim.y });
   check("from open space too", act(s, ship, { type: "land", on: true, target: m.id }) === why && !landTargets(s, ship).length);
-  const docked = spawnShip(s, "BETA");
-  check("and from the hub", act(s, docked, { type: "land", on: true, target: m.id }) === why && docked.landed === "hub");
+  const rover = spawnFlyer(s, "BETA"); rover.surface = other.id;
+  check("and from a surface", act(s, rover, { type: "land", on: true, target: m.id }) === "ALREADY ON THE SURFACE" && rover.surface !== m.id);
   const go = giveOrder(s, ship, { kind: "go", target: m.id });
   check("Go to a moon from elsewhere flies to its planet's space", go === null && ship.order.target === p.id);
 }

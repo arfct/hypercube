@@ -79,7 +79,7 @@ function commonestMetal(sector: Sector): string {
   for (const p of [...sector.planets, ...(sector.moons ?? [])]) { const m = TYPE_ORES[surfaceType(p)][0].replace(" ore", " ingot"); n[m] = (n[m] || 0) + 1; }
   return METALS.reduce((a, b) => ((n[b] || 0) > (n[a] || 0) ? b : a));
 }
-// The planet an NPC base holds at: the outermost, the one nearest the hub and the lane edges.
+// The planet an NPC base holds at: the outermost, the one nearest the sector's rim and the lane edges.
 export function npcPlanet(sector: Sector): Planet { return sector.planets[sector.planets.length - 1]; }
 
 // The base in a sector, or null when the seed put none there.
@@ -125,7 +125,7 @@ function supplyRows(sector: Sector): TradeRow[] {
 
 // The station (plan 49): a welded 4 by 4 block two layers high with its Computer and a Storage on
 // the roof, slopes round the roof's edge and two Pads either side, along x or y by the seed. It is
-// never edited, so its ids only need to be unique. Open to all, with no owner (plan 23), like the hub.
+// never edited, so its ids only need to be unique. Open to all, with no owner (plan 23).
 const HALF = K.STRUCTURE_CELLS / 2;
 export function npcStructure(base: NpcBase, sector: Sector): Structure {
   const rng = makeRng(hashSeed(`${sector.seed}:npc:layout`)), alongX = rng.next() < 0.5, accent = ["#6FE3E0", "#FFC79A", "#FFB7D5"][rng.int(0, 2)];

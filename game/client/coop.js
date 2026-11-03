@@ -30,7 +30,6 @@ export function accessRows(panel, s, me, state, send) {
     b.addEventListener("click", fn); panel.append(b); return b;
   };
   panel.append(el("div", "sep"));
-  if (s.id === "hub") { kv("Access", "OPEN TO ALL"); return; }
   kv("You", (role || "no access").toUpperCase());
   if (owner) row(a.open ? "lock_open" : "lock", "Open to all", a.open ? "ON" : "OFF", () => send({ type: "open", structure: s.id, on: !a.open }), a.open);
   else kv("Access", a.open ? "OPEN TO ALL" : "MEMBERS ONLY");
@@ -77,14 +76,13 @@ function bodyName(state, id) {
   for (const sec of Object.values(state.sectors)) { const b = [...sec.planets, ...(sec.moons || [])].find((p) => p.id === id); if (b) return b.name; }
   return id;
 }
-// Where a ship is, as short as it reads: the base or hub it is docked at, the body it is on or
+// Where a ship is, as short as it reads: the base it is docked at, the body it is on or
 // holding at, the lane, or the sector; another sector's name leads.
 export function placeOf(state, ship, viewSector) { return placeName(state, ship, viewSector).toUpperCase(); }
 function placeName(state, ship, viewSector) {
   const sector = state.sectors[ship.sectorIndex], prefix = sector && ship.sectorIndex !== viewSector ? `${sector.name} ` : "";
   if (ship.warp) return "IN THE LANE";
   if (ship.pad) { const st = state.structures.find((q) => q.id === ship.pad.structure); return prefix + (st ? st.name : "A BASE"); }
-  if (ship.landed === "hub") return prefix + "HUB";
   if (ship.surface) return prefix + bodyName(state, ship.surface);
   if (ship.holding) return prefix + bodyName(state, ship.holding);
   return prefix + (sector ? sector.name : "SPACE");
@@ -97,7 +95,7 @@ export function doingOf(state, ship) {
   if (ship.figure || ship.drilling || (ship.pilot && ship.pilot.scoop) || (ship.order && ship.order.kind === "scoop")) return "MINING";
   if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING" }[ship.order.kind] || "FLYING";
   if (ship.pilot) return ship.surface && ship.mode === "drive" ? "DRIVING" : "FLYING";
-  if (ship.pad || ship.landed === "hub") return "DOCKED";
+  if (ship.pad) return "DOCKED";
   if (ship.holding) return "HOLDING";
   if (ship.surface) return "LANDED";
   return "DRIFTING";
@@ -195,7 +193,7 @@ export function createCrew(host, below, textRegion, colsFor, { input, send, toas
 
 // A ping marks a thing for PING_SECONDS in the sender's colour, for everyone online (plan 23, Proposed 9).
 export const PING_SECONDS = 30;
-const MARK_KINDS = ["planet", "hub", "structure", "ore", "ship", "field"];
+const MARK_KINDS = ["planet", "structure", "ore", "ship", "field"];
 // The mark message for a selection, or for your own ship when nothing is selected.
 export function markOf(selection, meId) {
   if (selection && MARK_KINDS.includes(selection.kind)) return { type: "mark", kind: selection.kind === "field" ? "planet" : selection.kind, id: String(selection.id) };

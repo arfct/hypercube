@@ -1,5 +1,5 @@
 // The goals track (plan 52), headless: each step completing from the sim's state, the log line, a
-// crew sharing a base's track (founding copies the hub's steps, setting down on a crewmate's pad
+// new ship on a track of its own, a crew sharing a base's track (founding copies the founder's steps, setting down on a crewmate's pad
 // joins theirs), the order not mattering, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
 import { createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
@@ -11,7 +11,7 @@ const done = (state, ship) => goalsFor(state, ship).steps.filter((s) => s.done).
 let seq = 0;
 const piece = (block, x, y = 0, extra = {}) => ({ id: `g${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
 
-check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,furnace,power,refine,drone,leave,trade,lab,mk2,refinery,warp", GOALS.map((g) => g.id).join());
+check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,furnace,power,refine,thruster,orbit,trade,drone,leave,lab,mk2,refinery,warp", GOALS.map((g) => g.id).join());
 check("the costs in the hows are the catalog's", GOALS.find((g) => g.id === "lab").how === Object.entries(blockOf("lab").cost).map(([k, n]) => `${n} ${k}`).join(", "));
 check("the leave step says arid worlds need a Heat Shield", /Heat Shield/.test(GOALS.find((g) => g.id === "leave").how));
 {
@@ -24,14 +24,14 @@ check("the leave step says arid worlds need a Heat Shield", /Heat Shield/.test(G
   // Docking at an NPC base keeps the ship on its own track.
   const npc = w.structures.find((q) => q.id.startsWith("npc-")), npad = npc.pieces.find((q) => q.block === "pad");
   c.landed = null; c.pad = { structure: npc.id, piece: npad.id }; run(w, 1);
-  check("setting down on an NPC base's pad keeps the ship's track", trackOf(w, c) === "hub" && goalsFor(w, c).base === "HUB", trackOf(w, c));
-  // Crew by an invite: a ship on the hub's track that becomes crew at a base moves to its track.
+  check("setting down on an NPC base's pad keeps the ship's own track", trackOf(w, c) === c.id && goalsFor(w, c).base === c.name, trackOf(w, c));
+  // Crew by an invite: a ship on its own track that becomes crew at a base moves to its track.
   const d = spawnShip(w, "DELTA"), home = w.sectors[w.galaxy.home].planets[0], at = planetAt(home, w.t).pos;
-  Object.assign(d, { landed: null, holding: home.id, x: at.x, y: at.y });
+  Object.assign(d, { landed: null, surface: null, holding: home.id, x: at.x, y: at.y });
   found(w, d); run(w, 1);
   const theirs = w.structures.at(-1), e = spawnShip(w, "ECHO");
   run(w, 1);
-  check("a ship that only joined nothing stays on the hub's track", trackOf(w, e) === "hub");
+  check("a ship that only joined nothing stays on its own track", trackOf(w, e) === e.id);
   theirs.access.members[e.id] = { name: e.name, role: "crew" }; run(w, 1);
   check("joined as crew, it moves to that base's track with the crew's steps", trackOf(w, e) === theirs.id && done(w, e).includes("found"), `${trackOf(w, e)}: ${done(w, e).join()}`);
 }
@@ -39,21 +39,23 @@ check("the leave step says arid worlds need a Heat Shield", /Heat Shield/.test(G
 const state = createWorld("goals", Date.now());
 const a = spawnShip(state, "ALPHA"), b = spawnShip(state, "BRAVO");
 run(state, 1.1);
-check("a new world starts every ship on the hub's track with nothing done", trackOf(state, a) === "hub" && done(state, a).length === 0 && goalsFor(state, a).next === 0 && goalsFor(state, a).total === GOALS.length);
+check("a new world starts every ship on a track of its own with nothing done", trackOf(state, a) === a.id && trackOf(state, b) === b.id && done(state, a).length === 0 && goalsFor(state, a).next === 0 && goalsFor(state, a).total === GOALS.length);
 
 a.items["Aluminum ore"] = 3; run(state, 1);
 check("ore in the hold completes Mine ore", done(state, a).includes("mine") && state.log.some((l) => l === `GOAL 1/${GOALS.length}: MINE ORE (ALPHA)`), state.log.at(-1));
 run(state, 10.5);
 check("the Kit's ingot completes Smelt at the Kit", done(state, a).includes("smelt"), JSON.stringify(a.items));
-check("a crewmate on the hub's track shares both", done(state, b).join() === "mine,smelt");
+check("another new ship's track is its own: nothing done", done(state, b).length === 0);
+check("the rover on the ground has not reached orbit", !done(state, a).includes("orbit"));
 
 const home = state.sectors[state.galaxy.home].planets[0], other = state.sectors[state.galaxy.home].planets[1];
-a.landed = null; a.holding = home.id; const at = planetAt(home, state.t).pos; a.x = at.x; a.y = at.y;
+a.landed = null; a.surface = null; a.holding = home.id; const at = planetAt(home, state.t).pos; a.x = at.x; a.y = at.y;
 check("founding is accepted", found(state, a) === null);
 run(state, 1);
 const base = state.structures.at(-1);
-check("the founder moves to the new base's track, which starts with the hub's steps", trackOf(state, a) === base.id && done(state, a).join() === "mine,smelt,found");
-check("the hub's track does not gain the base", trackOf(state, b) === "hub" && !done(state, b).includes("found"));
+check("off the ground, Reach orbit completes", done(state, a).includes("orbit"));
+check("the founder moves to the new base's track, which starts with the founder's own steps", trackOf(state, a) === base.id && done(state, a).join() === "mine,smelt,found,orbit", done(state, a).join());
+check("another ship's own track does not gain the base", trackOf(state, b) === b.id && !done(state, b).includes("found"));
 
 base.pieces.push(piece("furnace", 1)); run(state, 1);
 check("a welded Furnace completes its step", done(state, a).includes("furnace"));
@@ -63,7 +65,7 @@ base.items["Clay"] = 4; run(state, 1.5);
 check("the base's Furnace at work completes Refine", done(state, a).includes("refine"));
 
 const pad = base.pieces.find((q) => q.block === "pad");
-b.landed = null; b.holding = home.id; b.pad = { structure: base.id, piece: pad.id }; run(state, 1);
+b.landed = null; b.surface = null; b.holding = home.id; b.pad = { structure: base.id, piece: pad.id }; run(state, 1);
 check("setting down on a crewmate's pad joins their track", trackOf(state, b) === base.id && done(state, b).join() === done(state, a).join());
 
 state.drones = [...(state.drones ?? []), { id: "dz", name: "TEST", base: base.id, order: null, phase: "idle", reason: null, since: state.t, at: base.id, dest: base.id, t0: state.t, t1: state.t, items: {}, trips: 0, moved: 0 }];
@@ -86,6 +88,9 @@ run(state, 1);
 check("completes Computer Mk.2", done(state, a).includes("mk2"));
 base.pieces.push(piece("refinery", 7)); run(state, 1);
 check("a Refinery completes Reach the Refinery", done(state, a).includes("refinery"));
+check("a Thruster is not yet welded", !done(state, a).includes("thruster"));
+a.pieces.push({ ...piece("thruster", 0, 0), kind: "slope", dir: "W" }); run(state, 1);
+check("a Thruster welded on the ship completes Weld a Thruster", done(state, a).includes("thruster"));
 a.sectorIndex = (state.galaxy.home + 1) % state.galaxy.count; run(state, 1);
 const v = goalsFor(state, a);
 check("being in another sector completes Warp, and the ladder", done(state, a).includes("warp") && v.count === v.total && v.next === -1, JSON.stringify(v.steps.filter((s) => !s.done)));
@@ -96,7 +101,7 @@ check("being in another sector completes Warp, and the ladder", done(state, a).i
   upgradeState(old);
   check("a v15 state gets an empty goals track", old.v === createWorld("v", 0).v && old.goals && Object.keys(old.goals.of).length === 0);
   upgradeState(old);
-  check("the migration is idempotent", old.v === createWorld("v", 0).v && old.goals.tracks.hub && Object.keys(old.goals.tracks).length === 1);
+  check("the migration is idempotent", old.v === createWorld("v", 0).v && Object.keys(old.goals.tracks).length === 0);
   run(old, 1);
   check("and the first tick credits what a crew already has", done(old, old.ships[0]).includes("refinery"));
 }

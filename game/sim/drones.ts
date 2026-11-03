@@ -2,7 +2,7 @@
 // built at the base's Computer for a cost; it runs one haul order on the day clock: wait at the
 // source until it holds the threshold, load up to the drone's capacity, fly to the destination,
 // unload, fly back, repeat. The source is a base's pool or the loose ore an Extractor spills at its
-// planet; the destination is a base or the hub, in the same sector. The order is data on the drone,
+// planet; the destination is a base, in the same sector. The order is data on the drone,
 // so it outlasts every session, and the fast-forward runs it on the economy's steps.
 //
 // The gate (plan 50): a Core Mk.1 base runs one drone on one-trip orders only, re-armed by hand; Mk.2
@@ -18,7 +18,7 @@ import { log, structureById, structureOrigin, planetById, sectorIndexOfStructure
 
 export type DroneOrder = {
   from: string;            // a structure id, or "ore:<planet id>" for the loose ore of the Extractor there
-  to: string;              // a structure id (a base or the hub)
+  to: string;              // a structure id (a base)
   item: string | null;     // one kind, or null for every kind the source holds
   threshold: number;       // start a trip when the source holds this many
   standing: boolean;       // repeat (Core Mk.2); a one-trip order (Mk.1) disarms after its trip
@@ -109,11 +109,11 @@ export function orderPlaces(state: WorldState, baseId: string): { from: string[]
     .map((s) => s.planet!).filter((p, i, a) => a.indexOf(p) === i && !!extractorAt(state, p)).map((p) => `ore:${p}`);
   return { from: [...ores, ...bases], to: bases };
 }
-// The order's line: `HAUL HUB -> KITE BASE, 10 ALUMINUM INGOT`.
+// The order's line: `HAUL SHOT BASE -> KITE BASE, 10 ALUMINUM INGOT`.
 export function orderLine(state: WorldState, o: DroneOrder): string {
   return `${placeName(state, o.from)} -> ${placeName(state, o.to)}, ${o.threshold} ${(o.item ?? "any").toUpperCase()}`;
 }
-// What the drone is doing, for the panel: WAIT 4/10, FLYING 1M 20S, NO ROOM AT HUB.
+// What the drone is doing, for the panel: WAIT 4/10, FLYING 1M 20S, NO ROOM AT SHOT BASE.
 export function droneStatus(state: WorldState, d: Drone, t = state.t): string {
   const left = Math.max(0, d.t1 - t);
   switch (d.phase) {

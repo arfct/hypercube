@@ -30,7 +30,8 @@ const IDLE_MS = 10 * 60 * 1000, IDLE_CODE = 4000, IDLE_CHECK_EVERY = 250;
 const OWNERS_KEY = "owners";
 // Raising RESET_EPOCH wipes every world on its next start (a deploy restarts them all): the world,
 // its owners, agents, chat and invites. Accounts and agent keys live in D1 and are kept.
-const RESET_EPOCH = 1, EPOCH_KEY = "epoch";
+// Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
+const RESET_EPOCH = 2, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
