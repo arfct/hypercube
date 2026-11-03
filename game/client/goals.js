@@ -4,6 +4,7 @@
 // sheet of seven lines on the keys and touch, from the overflow or H, closed by a tap or Escape.
 import { textRegion, colsFor } from "./ascii.js";
 import { goalsFor } from "./sim/index.js";
+import { narrow } from "./topleft.js";
 
 const KEY = "exo.goals";
 const HOW = [
@@ -17,7 +18,7 @@ const HOW = [
   ["CREW", "bases, the hub and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
 ];
 
-export function createGoals(host, textHost, closeBtn) {
+export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
   let mode = localStorage.getItem(KEY) || "open", key = "";
   const region = textRegion(textHost, { align: "left", cols: () => colsFor(Math.min(innerWidth - 60, 420)) });
   const set = (m) => { mode = m; localStorage.setItem(KEY, m); key = ""; };
@@ -29,6 +30,8 @@ export function createGoals(host, textHost, closeBtn) {
     if (v.next < 0) return [head, [["ALL DONE: THE GALAXY IS OPEN", "accent"]]];
     if (mode === "full") return [head, ...v.steps.map((s, i) => [[`${s.done ? "[x]" : i === v.next ? "[>]" : "[ ]"} ${s.title.toUpperCase()}`, s.done ? "dim" : i === v.next ? "accent" : "dim"]]), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
     const s = v.steps[v.next];
+    // A phone: one line, the count and the step; a tap shows every step.
+    if (narrow()) return [[[`GOALS ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
     const hint = v.count === 0 ? [[["  TAP FOR EVERY STEP; H: HOW TO PLAY", "dim"]]] : [];
     return [head, [[`> ${s.title.toUpperCase()}`, "accent"]], [[`  ${s.how.toUpperCase()}`, "dim"]], ...hint];
   }
@@ -36,12 +39,13 @@ export function createGoals(host, textHost, closeBtn) {
   function update(state, ship, force = false) {
     last = { state, ship };
     host.hidden = mode === "hidden" || !state || !ship;
-    if (host.hidden) return "";
-    const v = goalsFor(state, ship), k = `${mode}|${v.base}|${v.steps.map((s) => +s.done).join("")}`;
+    if (host.hidden) { if (force) onChange(); return ""; }
+    const v = goalsFor(state, ship), k = `${mode}|${narrow()}|${v.base}|${v.steps.map((s) => +s.done).join("")}`;
     if (k === key && !force) return region.text();
-    const fresh = key !== "" && key.split("|")[0] === mode && key !== k;
+    const fresh = key !== "" && key.split("|")[0] === mode && key.split("|")[1] === String(narrow()) && key !== k;
     key = k;
     region.set(lines(v), { flicker: fresh ? true : false });
+    onChange();
     return region.text();
   }
   return {
