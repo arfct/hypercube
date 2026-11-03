@@ -4,7 +4,7 @@
 // daily cap; a full cargo; the base refusing edits; the Isotope paying for the Foundry; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
-import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
+import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
 import { primaryAction } from "../client/actions.js";
 
@@ -50,7 +50,11 @@ function docked(seed = "trade") {
   const r = act(s, ship, { type: "dock" });
   check(`Dock sets the ship on its pad (${r ?? "accepted"})`, r === null && ship.pad?.structure === base.id);
   check("and the cargo stays aboard: the base's pool never joins it", JSON.stringify(ship.items) === before && Object.keys(npc.items).length === 0);
-  check(`nothing can be left in its pool (${act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" })})`, /IS FULL$/.test(act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" })) && Object.keys(npc.items).length === 0);
+  check(`nothing can be left in its pool (${act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" })})`, act(s, ship, { type: "transfer", structure: npc.id, item: base.rows[0].take, n: 1, to: "base" }) === `USE TRADE AT ${npc.name.toUpperCase()}` && Object.keys(npc.items).length === 0);
+  npc.items[base.sells] = 3;
+  check("nor taken from it: the inventory sheet's take greys with USE TRADE", transferCount(s, ship, npc.id, base.sells, 1, "ship") === `USE TRADE AT ${npc.name.toUpperCase()}` && canUnloadAll(s, ship, npc.id) === `USE TRADE AT ${npc.name.toUpperCase()}`);
+  check("and the sheet's note under its name says so", poolNote(npc, ship) === "GOODS FOR GOODS: USE TRADE");
+  delete npc.items[base.sells];
   const prim = primaryAction(s, ship, { level: "structure", focusId: npc.id, selection: null, editing: false, pilotOn: false });
   check(`docked there, the large button reads ${prim && prim.label}`, prim && prim.id === "trade" && prim.label === `TRADE AT ${base.name}` && !prim.reason);
   check("at the ship level it stays LEAVE", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false })?.id === "leave");
