@@ -53,7 +53,7 @@ function draftFor(state, d) {
   const places = orderPlaces(state, d.base);
   if (!o) {
     const src = d.order ?? null, from = src ? src.from : places.from[0] ?? d.base;
-    const to = src ? src.to : places.to.includes("hub") && from !== "hub" ? "hub" : places.to.find((p) => p !== from) ?? d.base;
+    const to = src ? src.to : places.to.find((p) => p !== from) ?? d.base;
     o = { from, to, item: src ? src.item : null, threshold: src ? src.threshold : DRONE_CAP };
     drafts.set(d.id, o);
   }

@@ -1,9 +1,10 @@
 // Collaboration and access (plan 23, Access and crew): a base's owner opens or closes it and sets
-// members' roles; the sim enforces them on dock, edit, weld and the pool; the hub stays open; welds
+// members' roles; the sim enforces them on dock, edit, weld and the pool; welds
 // at a base the welder does not own are logged by name; an old world gains access on load; a
 // crewmate's ship stays visible offline (canSee).
 // Usage: node scripts/coop-path.mjs
-import { poolNote, transferCount, joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
+import { spawnFlyer } from "./flyer.mjs";
+import { poolNote, transferCount, joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, homePlanet, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
 import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN, crewLine, capRows } from "../client/coop.js";
 
@@ -13,11 +14,11 @@ const home = (s) => s.sectors[s.galaxy.home];
 let seq = 0;
 const cube = (x, block = "armor") => ({ id: `c${seq++}`, x, y: 1, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
 const padAt = (x) => ({ id: `p${seq++}`, x, y: 3, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[0], block: "pad" });
-function holdAt(s, ship, p) { const { pos, vel } = planetAt(p, s.t); Object.assign(ship, { landed: null, pad: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y }); }
+function holdAt(s, ship, p) { const { pos, vel } = planetAt(p, s.t); Object.assign(ship, { landed: null, surface: null, pad: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y }); }
 const give = (items, cost, n = 1) => { for (const [k, v] of Object.entries(cost)) items[k] = (items[k] || 0) + v * n; };
 
 const s = createWorld("coop", 0), p = home(s).planets[0];
-const alice = spawnShip(s, "ALICE"), bob = spawnShip(s, "BOB");
+const alice = spawnFlyer(s, "ALICE"), bob = spawnFlyer(s, "BOB");
 holdAt(s, alice, p); holdAt(s, bob, p);
 check("Alice founds a base", act(s, alice, { type: "found" }) === null);
 const base = s.structures.at(-1), name = base.name;
@@ -53,7 +54,7 @@ check("crew docks and unloads into the pool", act(s, bob, { type: "dock" }) === 
 const a8 = cube(8);
 check("crew places and welds on the closed base", act(s, bob, { type: "place", structure: base.id, piece: a8 }) === null && act(s, bob, { type: "weld", structure: base.id, id: a8.id }) === null);
 check("Bob and Alice are crewmates", crewmatesOf(s, bob.id).has(alice.id) && crewmatesOf(s, alice.id).has(bob.id));
-const carol = spawnShip(s, "CAROL");
+const carol = spawnFlyer(s, "CAROL");
 check("Carol, not a member, is no one's crewmate", !crewmatesOf(s, carol.id).size);
 alice.online = false;
 check("canSee: Bob sees Alice offline as a crewmate, Carol does not", canSee(bob.id, alice, true, crewmatesOf(s, bob.id).has(alice.id)) && !canSee(carol.id, alice, true, crewmatesOf(s, carol.id).has(alice.id)));
@@ -80,7 +81,7 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
 // The chat in the panel: the sender's name in their colour, wrapped to the columns, the newest few.
 {
   const text = (l) => l.map(([t]) => t).join("");
-  const line = { from: "s1", name: "ALICE", color: "#6FE3E0", text: "meet at the hub, bring regolith for the solar wing please", at: 0 };
+  const line = { from: "s1", name: "ALICE", color: "#6FE3E0", text: "meet at the base, bring regolith for the solar wing please", at: 0 };
   const rows = chatRows([line], 30);
   check(`a long line wraps under its name (${rows.map(text).join(" | ")})`, rows.length > 1 && text(rows[0]).startsWith("ALICE: MEET") && rows.every((r) => text(r).length <= 30) && text(rows[1]).startsWith("       ") && rows[0][0][1] === "#6FE3E0");
   check(`only the newest ${CHAT_SHOWN} lines show`, chatRows(Array.from({ length: 9 }, (_, i) => ({ ...line, text: `line ${i}` })), 40).map(text).at(0) === "ALICE: LINE 3");
@@ -89,7 +90,7 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
 // An invite (the server checks the code, then joinAsCrew): crew at the base, logged; a second join changes nothing.
 {
   act(s, alice, { type: "open", structure: base.id, on: false });
-  const erin = spawnShip(s, "ERIN"); holdAt(s, erin, p);
+  const erin = spawnFlyer(s, "ERIN"); holdAt(s, erin, p);
   check("before the invite Erin is refused the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(9) }) === `NOT CREW AT ${name}`);
   check(`joining by invite makes her crew (${s.log.at(-1)})`, joinAsCrew(s, erin, base) === null && base.access.members[erin.id].role === "crew" && s.log.at(-1) === `ERIN JOINED ${name} AS CREW`);
   const n = s.log.length;
@@ -99,15 +100,14 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
   check("the invite link is the world's page with ?join=", inviteUrl("https://exospace.fyi", "home", "abc123def456") === "https://exospace.fyi/w/home?join=abc123def456");
 }
 
-// The hub stays open whatever anyone sets.
-const hub = hubStructure(s);
-check(`the hub's access cannot be set (${act(s, alice, { type: "open", structure: "hub", on: false })})`, act(s, alice, { type: "open", structure: "hub", on: false }) === "THE HUB IS OPEN TO ALL");
+// There is no hub (plan 22): a new ship is a rover on the home planet, and no base is anyone's but a player's.
 const dan = spawnShip(s, "DAN");
-check("anyone docks and builds at the hub", dan.landed === "hub" && act(s, dan, { type: "place", structure: hub.id, piece: { ...cube(0), y: 0 } }) !== "NOT CREW AT HUB");
+check("a new ship sets down on the home planet, not at a hub", dan.surface === homePlanet(s).id && !s.structures.some((q) => q.id === "hub"));
+check("an access change on a structure that does not exist is refused", act(s, alice, { type: "open", structure: "hub", on: false }) === "NO SUCH STRUCTURE");
 
 // An old world: access arrives on load, owned by the founder's ship, open, and a second load changes nothing.
 {
-  const w = createWorld("coop old", 0), q = home(w).planets[0], ship = spawnShip(w, "OLD");
+  const w = createWorld("coop old", 0), q = home(w).planets[0], ship = spawnFlyer(w, "OLD");
   holdAt(w, ship, q); act(w, ship, { type: "found" });
   const fresh = JSON.stringify(w.structures);
   const old = structuredClone(w); for (const st of old.structures) delete st.access; old.v = 11;

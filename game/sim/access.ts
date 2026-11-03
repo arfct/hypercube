@@ -1,7 +1,7 @@
 // Access at a base's Core (plans 23 and 50): who may dock, edit and take from the pool. A base has
 // an owner (the ship that founded it), members with a role, and an "open to all" switch. Roles:
 // crew docks, builds and takes from the pool; a visitor only docks. With the base open, anyone is
-// crew. The hub has no owner and is always open. Ships are named by id, so a handle change keeps
+// crew. An NPC base (plan 49) has no owner and is open. Ships are named by id, so a handle change keeps
 // its places; the name beside each id is the one shown, refreshed when the ship is seen.
 // This module imports only types and constants from the rest of the sim, so world.ts can call it.
 import type { Ship, Structure, WorldState } from "./world.js";
@@ -25,8 +25,8 @@ const up = (s: string) => s.toUpperCase();
 export function newAccess(founder: Ship | undefined): Access {
   return { owner: founder ? { id: founder.id, name: founder.name } : null, members: {}, open: true };
 }
-const OPEN_HUB: Access = { owner: null, members: {}, open: true };
-export function accessOf(s: Structure): Access { return s.id === "hub" ? OPEN_HUB : s.access ?? OPEN_HUB; }
+const OPEN: Access = { owner: null, members: {}, open: true };
+export function accessOf(s: Structure): Access { return s.access ?? OPEN; }
 
 // The ship's role at a base: owner, a member's role, crew while the base is open, else null.
 export function roleOf(s: Structure, ship: Ship): Role | null {
@@ -52,7 +52,6 @@ export function takeRefusal(s: Structure, ship: Ship): string | null { return ma
 // The owner's switches. Each returns the refusal, or null.
 function ownerRefusal(s: Structure | undefined, ship: Ship): string | null {
   if (!s) return "NO SUCH STRUCTURE";
-  if (s.id === "hub") return "THE HUB IS OPEN TO ALL";
   return accessOf(s).owner?.id === ship.id ? null : `ONLY ${up(accessOf(s).owner?.name ?? "ITS OWNER")} SETS ACCESS`;
 }
 export function setOpen(state: WorldState, ship: Ship, s: Structure | undefined, on: boolean): string | null {
@@ -84,7 +83,6 @@ export function setMember(state: WorldState, ship: Ship, s: Structure | undefine
 }
 // Joining by an invite (the server checks the code): crew, unless already owner or crew.
 export function joinAsCrew(state: WorldState, ship: Ship, s: Structure): string | null {
-  if (s.id === "hub") return "THE HUB IS OPEN TO ALL";
   const a = s.access ??= newAccess(undefined);
   if (a.owner?.id === ship.id) return "YOU OWN IT";
   if (a.members[ship.id]?.role === "crew") return null;
@@ -117,11 +115,11 @@ export function refreshNames(state: WorldState): void {
   }
 }
 
-// v11 to v12: every base but the hub gets access, owned by the ship named as its founder, open to
+// v11 to v12: every base gets access, owned by the ship named as its founder, open to
 // all, so an old world plays as before. Checks the field, so it is safe to run on any version.
 export function migrateAccess(state: WorldState): void {
   for (const s of state.structures) {
-    if (s.id === "hub" || (s.access && typeof s.access === "object")) continue;
+    if (s.access && typeof s.access === "object") continue;
     s.access = newAccess(state.ships.find((q) => q.name === s.by));
   }
 }

@@ -17,7 +17,8 @@
 //   8. the approach's view for any destination the ship could be docking or landing at is legal.
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
-import { createWorld, spawnShip, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
+import { flyer } from "./flyer.mjs";
+import { createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
 import { primaryAction, enterBase } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
@@ -35,7 +36,7 @@ function rng(seed) {
 function walk(seed) {
   const rand = rng(seed), pick = (xs) => xs[Math.floor(rand() * xs.length)];
   const state = createWorld(seed, 0), g = galaxyOf(state.seed, state.galaxy.count);
-  let shipId = spawnShip(state, "WALKER").id, view = VS.initialView(), selection = null, pilotOn = false;
+  let shipId = flyer(state, spawnShip(state, "WALKER")).id, view = VS.initialView(), selection = null, pilotOn = false;
   const me = () => state.ships.find((s) => s.id === shipId) ?? null;
   const ctx = () => { const m = me(); state.sector = state.sectors[m ? m.sectorIndex : state.galaxy.home]; return { state, me: m, view, selection }; };
   const barView = () => ({ level: view.cockpit && me() ? "cockpit" : view.kind, focusId: view.id, selection, editing: view.editing, pilotOn });
@@ -59,7 +60,7 @@ function walk(seed) {
     escape: () => client({ type: "escape" }),
     select: () => {
       ctx();
-      const opts = [null, { kind: "hub", id: "hub" }, ...[...planets(), ...(state.sector.moons ?? [])].map((p) => ({ kind: "planet", id: p.id })), ...state.structures.filter((s) => s.id !== "hub").map((s) => ({ kind: "structure", id: s.id })), ...neighboursOf(g, me() ? me().sectorIndex : state.galaxy.home).map((i) => ({ kind: "sector", id: i }))];
+      const opts = [null, { kind: "home", id: homePlanet(state).id }, ...[...planets(), ...(state.sector.moons ?? [])].map((p) => ({ kind: "planet", id: p.id })), ...state.structures.map((s) => ({ kind: "structure", id: s.id })), ...neighboursOf(g, me() ? me().sectorIndex : state.galaxy.home).map((i) => ({ kind: "sector", id: i }))];
       const m = me(); if (m && m.surface) layoutOf(state, planetById(state, m.surface)).fields.forEach((_, i) => opts.push({ kind: "field", id: m.surface, field: i }));
       selection = pick(opts); return selection && `${selection.kind}:${selection.id}`;
     },
@@ -89,18 +90,20 @@ function walk(seed) {
     descend: () => { const m = me(); return m ? act(state, m, { type: "land", on: true }) ?? "ok" : "-"; },
     landMoon: () => { const m = me(), moons = state.sector.moons ?? []; if (!m || !moons.length) return "-"; const moon = pick(moons); return act(state, m, { type: "land", on: true, target: moon.id }) ?? "ok"; },
     launch: () => { const m = me(); return m ? act(state, m, { type: "land", on: false }) ?? "ok" : "-"; },
-    leaveForSpace: () => { const m = me(); if (!m || m.warp) return "-"; ctx(); Object.assign(m, { landed: null, holding: null, surface: null, pad: null, x: state.sector.hub.x * 0.5, y: state.sector.hub.y * 0.5 + 9000, vx: 0, vy: 0 }); },
-    dockHub: () => { const m = me(); if (!m || m.warp || m.sectorIndex !== state.galaxy.home) return "-"; Object.assign(m, { landed: "hub", holding: null, surface: null, pad: null, x: state.sectors[m.sectorIndex].hub.x, y: state.sectors[m.sectorIndex].hub.y, vx: 0, vy: 0 }); },
+    leaveForSpace: () => { const m = me(); if (!m || m.warp) return "-"; ctx(); Object.assign(m, { landed: null, holding: null, surface: null, pad: null, x: state.sector.rim.x * 0.5, y: state.sector.rim.y * 0.5 + 9000, vx: 0, vy: 0 }); },
+    // The server sets a ship down at the home landing site (a Return, the loaner, a new rover).
+    goHome: () => { const m = me(); if (!m || m.warp) return "-"; setDownHome(state, m); },
     dock: () => { const m = me(); return m ? act(state, m, { type: "dock" }) ?? "ok" : "-"; },
     undock: () => { const m = me(); return m ? act(state, m, { type: "undock" }) ?? "ok" : "-"; },
     found: () => { const m = me(); if (!m) return "-"; const why = act(state, m, { type: "found" }); if (!why) state.structures.at(-1).pieces.push({ id: `pad${state.t}`, x: 0, y: 0, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: m.name }); return why ?? "ok"; },
-    removeBase: () => { const bases = state.structures.filter((s) => s.id !== "hub"); if (!bases.length) return "-"; const s = pick(bases); state.structures.splice(state.structures.indexOf(s), 1); for (const sh of state.ships) if (sh.pad && sh.pad.structure === s.id) { sh.pad = null; if (!sh.surface && !sh.holding) sh.landed = null; } return s.id; },
+    removeBase: () => { const bases = state.structures.filter((s) => !s.id.startsWith("npc-")); if (!bases.length) return "-"; const s = pick(bases); state.structures.splice(state.structures.indexOf(s), 1); for (const sh of state.ships) if (sh.pad && sh.pad.structure === s.id) { sh.pad = null; if (!sh.surface && !sh.holding) sh.landed = null; } return s.id; },
     warpStart: () => { const m = me(); if (!m || m.warp) return "-"; const to = pick(neighboursOf(g, m.sectorIndex)); Object.assign(m, { warp: { from: m.sectorIndex, to, t0: state.t, t1: state.t + 3 }, landed: null, holding: null, surface: null, pad: null, order: null, pilot: null }); return to; },
     warpEnd: () => { const m = me(); if (!m || !m.warp) return "-"; state.t = m.warp.t1; tick(state, DT); return m.sectorIndex; },
     loseShip: () => { if (!me() || rand() < 0.7) return "-"; state.ships = state.ships.filter((s) => s.id !== shipId); },
-    respawn: () => { if (me()) return "-"; shipId = spawnShip(state, "WALKER").id; },
+    // A new ship is a rover on the home planet (plan 22); half the time it is refitted to fly.
+    respawn: () => { if (me()) return "-"; const s = spawnShip(state, "WALKER"); if (rand() < 0.5) flyer(state, s); shipId = s.id; },
   };
-  const weights = { zoomIn: 8, zoomOut: 8, level: 6, cockpit: 4, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, landMoon: 2, launch: 3, leaveForSpace: 2, dockHub: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
+  const weights = { zoomIn: 8, zoomOut: 8, level: 6, cockpit: 4, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, landMoon: 2, launch: 3, leaveForSpace: 2, goHome: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
   const bag = Object.entries(weights).flatMap(([k, w]) => Array(Math.round(w * 2)).fill(k));
   const hits = {};
 

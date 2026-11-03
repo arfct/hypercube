@@ -1,15 +1,16 @@
 // Plan 40's hazards and repair, headless on the sim: hit points, a hazard per planet type and the
 // block that answers it, the warning, offline ships left alone, repair at a share of the cost, a
 // destroyed piece rewelded at its whole cost, and the state's migration. Usage: node scripts/hazard-path.mjs
-import { createWorld, spawnShip, step, act, upgradeState, homeSector, surfaceType, planetAt, descend, hazardOfPlanet, hazardReport, hazardNote, hitPoints, repairCost, damagePiece, wrecksOf, wreckInReach, canRecover, canSalvage, WRECK_OWNED_SECONDS, HOLD_RADII, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { spawnFlyer, flyer } from "./flyer.mjs";
+import { createWorld, spawnShip, homePlanet, step, act, upgradeState, homeSector, surfaceType, planetAt, descend, hazardOfPlanet, hazardReport, hazardNote, hitPoints, repairCost, damagePiece, wrecksOf, wreckInReach, canRecover, canSalvage, WRECK_OWNED_SECONDS, HOLD_RADII, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
 const run = (state, seconds) => { for (let n = Math.round(seconds / DT); n > 0; n--) step(state, DT); };
 // The seed "hazard" has an arid, a tundra and an exotic planet in its home sector.
-function landed(type, name = "TESTER", state = createWorld("hazard", 0), ship = spawnShip(state, name)) {
+function landed(type, name = "TESTER", state = createWorld("hazard", 0), ship = spawnFlyer(state, name)) {
   const p = homeSector(state).planets.find((q) => surfaceType(q) === type);
-  ship.landed = null; ship.holding = p.id; const { pos } = planetAt(p, state.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
+  ship.landed = null; ship.surface = null; ship.pad = null; ship.holding = p.id; const { pos } = planetAt(p, state.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
   const why = descend(state, ship, p.id);
   if (why) throw new Error(why);
   return { state, ship, p };
@@ -37,7 +38,7 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   const w = wrecksOf(state)[0];
   check("at 10 minutes the roof falls, the Cockpit with it, and the ship is a wreck where it stood", !!w && w.owner === "TESTER" && w.surface === p.id && w.pieces.filter((q) => q.z === 2).every((q) => !q.welded) && !w.pieces.find((q) => q.block === "cockpit").welded, JSON.stringify(w && { owner: w.owner, n: w.pieces.length }));
   check("the fall and the wreck are logged", state.log.some((l) => l.startsWith("HEAT: TESTER LOST 13 ROOF PIECES")) && state.log.some((l) => l.startsWith("WRECK: TESTER ON")), state.log.slice(-3).join(" | "));
-  check("the owner flies the loaner from the hub: Cockpit, one Thruster, one Cargo, carrying the Cockpit's cost and fuel", ship.loaner && ship.landed === "hub" && !ship.surface && ship.pieces.length === 3 && ["cockpit", "thruster", "cargo"].every((b) => ship.pieces.some((q) => q.block === b && q.welded && q.lent)) && ship.items["Aluminum ingot"] === 4 && ship.items.Glass === 2 && ship.items.Carbon === 6, JSON.stringify(ship.items));
+  check("the owner flies the loaner from the home landing site: Cockpit, one Thruster, one Cargo, carrying the Cockpit's cost and fuel", ship.loaner && ship.surface === homePlanet(state).id && ship.pieces.length === 3 && ["cockpit", "thruster", "cargo"].every((b) => ship.pieces.some((q) => q.block === b && q.welded && q.lent)) && ship.items["Aluminum ingot"] === 4 && ship.items.Glass === 2 && ship.items.Carbon === 6, JSON.stringify(ship.items));
   check("the wreck keeps the old cargo (with half of each fallen piece's cost where it fitted)", w.items.Carbon === 6, JSON.stringify(w.items));
 }
 {
@@ -87,19 +88,19 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 
 // Repair: the figure's weld on a damaged piece costs its cost times damage over hit points, rounded up.
 {
-  const state = createWorld("hazard", 0), ship = spawnShip(state, "WELDER");
+  const state = createWorld("hazard", 0), ship = spawnFlyer(state, "WELDER");
   const armor = ship.pieces.find((q) => q.block === "armor"), cp = cockpit(ship);
   armor.damage = 6; cp.damage = 5;
   check("Light armor at 4/10 costs 1 Aluminum ingot; a Cockpit at 5/10 costs 2 Aluminum ingot and 1 Glass", JSON.stringify(repairCost(armor)) === JSON.stringify({ "Aluminum ingot": 1 }) && JSON.stringify(repairCost(cp)) === JSON.stringify({ "Aluminum ingot": 2, Glass: 1 }));
   const heavy = { id: "h", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "heavy", damage: 20 };
   check("Heavy armor at 20/40 costs 1 Steel", JSON.stringify(repairCost(heavy)) === JSON.stringify({ Steel: 1 }));
-  const hub = state.structures.find((s) => s.id === "hub"); hub.items = {}; ship.items = {};
+  ship.items = {};
   check("a repair with nothing in reach is refused with the shortfall", /ALUMINUM INGOT/i.test(act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) ?? ""));
   ship.items = { "Aluminum ingot": 3, Glass: 1 };
   check("repairing the armor spends 1 and clears its damage", act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) === null && !armor.damage && ship.items["Aluminum ingot"] === 2);
   check("repairing the Cockpit spends 2 and 1", act(state, ship, { type: "repair", structure: ship.id, id: cp.id }) === null && !cp.damage && !ship.items["Aluminum ingot"] && !ship.items.Glass);
   check("repairing an undamaged piece costs nothing and refuses nothing", act(state, ship, { type: "repair", structure: ship.id, id: armor.id }) === null);
-  const other = spawnShip(state, "OTHER");
+  const other = spawnFlyer(state, "OTHER");
   check("no player can repair (or damage) another's ship through the messages", act(state, other, { type: "repair", structure: ship.id, id: armor.id }) === "NO SUCH STRUCTURE");
   check("damagePiece on a frame does nothing", (() => { const f = { ...armor, welded: false }; return damagePiece(state, { ship }, f, 99) === false && f.damage === undefined; })());
 }
@@ -115,7 +116,7 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 // abandon, the loaner flown home rather than wrecked, and lent pieces worth nothing.
 {
   const { state, ship, p } = landed("arid", "OWNER");
-  const other = spawnShip(state, "OTHER");
+  const other = spawnFlyer(state, "OTHER");
   run(state, 601);
   const w = wrecksOf(state)[0];
   check("the wreck is made (precondition)", !!w && ship.loaner);
@@ -138,8 +139,8 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 }
 {
   const { state, ship } = landed("exotic", "QUITTER");
-  check("abandon is refused off a surface", act(state, spawnShip(state, "DOCKED"), { type: "abandon" }) === "ONLY ON A SURFACE");
-  check("abandon on a surface wrecks the ship there with its Cockpit a frame, and gives the loaner", act(state, ship, { type: "abandon" }) === null && wrecksOf(state).length === 1 && ship.loaner && ship.landed === "hub" && !wrecksOf(state)[0].pieces.find((q) => q.block === "cockpit").welded);
+  check("abandon is refused off a surface", act(state, spawnFlyer(state, "DOCKED"), { type: "abandon" }) === "ONLY ON A SURFACE");
+  check("abandon on a surface wrecks the ship there with its Cockpit a frame, and gives the loaner", act(state, ship, { type: "abandon" }) === null && wrecksOf(state).length === 1 && ship.loaner && ship.surface === homePlanet(state).id && !wrecksOf(state)[0].pieces.find((q) => q.block === "cockpit").welded);
   const w = wrecksOf(state)[0];
   landed("exotic", "QUITTER", state, ship);
   ship.ions = 0;
@@ -151,11 +152,11 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   check("the loaner on an exotic surface loses its Thruster to burn but is never a wreck", !wrecksOf(state).length);
   ship.surface = null; landed("arid", "QUITTER", state, ship);
   run(state, 601);
-  check("a loaner whose Cockpit falls is flown home, not wrecked", !wrecksOf(state).length && ship.loaner && ship.landed === "hub" && state.log.some((l) => l.includes("LOANER WAS FLOWN HOME")));
+  check("a loaner whose Cockpit falls is flown home, not wrecked", !wrecksOf(state).length && ship.loaner && ship.surface === homePlanet(state).id && state.log.some((l) => l.includes("LOANER WAS FLOWN HOME")));
 }
 {
   const { state, ship } = landed("arid", "LATE");
-  const other = spawnShip(state, "SCAVENGER");
+  const other = spawnFlyer(state, "SCAVENGER");
   run(state, 601);
   const w = wrecksOf(state)[0];
   landed("arid", "SCAVENGER", state, other); other.x = w.x; other.y = w.y + 256;
@@ -165,7 +166,7 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 
 // Migration: a v13 world gains the fields (v14 the hazard, v16 the wrecks), idempotently.
 {
-  const state = createWorld("hazard", 0); spawnShip(state, "OLD");
+  const state = createWorld("hazard", 0); spawnFlyer(state, "OLD");
   state.v = 13; delete state.ships[0].hazard; delete state.wrecks;
   upgradeState(state);
   const once = JSON.stringify(state);

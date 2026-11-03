@@ -36,17 +36,17 @@ export const DT = 0.05;
 export const DAMPING_DRAG = 0.5;
 export const TURN_RATE = Math.PI;
 export const PILOT_DEADMAN = 2;
-export const HUB_GAP = 3000;
-export const HUB_RADIUS = 600;
+// The rim point (universe.ts) sits this far outside the outermost orbit's 1.12 times.
+export const RIM_GAP = 3000;
+// How near the autopilot brings a ship to a point it flies to (a warp's edge point).
 export const DOCK_RADIUS = 1200;
-export const DOCK_SPEED = 400;
 // A planet's space: within this many body radii a ship has arrived; a slow ship there holds
 // with the planet (plan 13). Ships never collide with bodies (plan 12, decision 16).
 export const PLANET_SPACE_RADII = 2.5;
 export const HOLD_RADII = 2;
 export const ARRIVE_SPEED = 600;
 // Cells (plan 21): one large cell in sim units, the map's and a surface's cell. A structure is a
-// 12 x 12 x 3 grid; in space its cells are drawn at the station scale (the hub's 4-cell cube).
+// 12 x 12 x 3 grid; in space its cells are drawn at the station scale.
 export const CELL_UNITS = 256;
 export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
@@ -80,14 +80,12 @@ export const FIGURE_SPEED = 16;
 export const SHOT_SPEED = FIGURE_SPEED * 2;
 export const SHOT_MAX_DELAY = 10;
 // A landing pad is a flat piece on the foundation layer; a ship arriving at a base sets down on a free one (plan 23).
-export const HUB_PADS = [[2, 5], [9, 5]];
 export const FIGURE_GOAL = 16;
 export const FIGURE_WORK_TICKS = 20;
 export const FIGURE_LOAD = 4;
 export const FIGURE_RANGE_CELLS = 24;
-// The hand scoop rate over a field and the hub's starting pool.
+// The hand scoop rate over a field.
 export const HAND_SCOOP_PERIOD = 2;
-export const HUB_POOL_START = 20;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;
 export const ORE_DRIFT = 8;
 export const ORE_SPAWN_GAP = 250;
@@ -105,10 +103,10 @@ export const FAST_FORWARD_ECONOMY_DT = 5;
 export const FAST_FORWARD_ECONOMY_STEPS = 2000;
 // The galaxy (plan 41): sectors on a disc from the world seed, a lane unit the minimum spacing.
 // A warp runs WARP_SECONDS_PER_UNIT of sim time a lane unit and begins once the ship is within
-// WARP_EDGE_RADIUS of the sector's edge point nearest the lane; the edge is SECTOR_EDGE_HUB_RADII
-// times the hub's distance from the star. Regions are annuli at these fractions of the disc's radius.
+// WARP_EDGE_RADIUS of the sector's edge point nearest the lane; the edge is SECTOR_EDGE_RIM_RADII
+// times the rim point's distance from the star. Regions are annuli at these fractions of the disc's radius.
 export const GALAXY_SECTORS = 50;
 export const WARP_SECONDS_PER_UNIT = 10;
 export const WARP_EDGE_RADIUS = 2500;
-export const SECTOR_EDGE_HUB_RADII = 1.04;
+export const SECTOR_EDGE_RIM_RADII = 1.04;
 export const GALAXY_REGIONS = [0.6, 0.3];

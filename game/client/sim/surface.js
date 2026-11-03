@@ -14,9 +14,15 @@ export const TYPE_ORES = {
     terran: ["Zinc ore", "Copper ore"], arid: ["Copper ore", "Tungsten ore"], tundra: ["Titanium ore", "Iron ore"], exotic: ["Lithium ore", "Titanium ore"],
     "moon terran": ["Tungsten ore", "Zinc ore"], "moon exotic": ["Iron ore", "Lithium ore"],
 };
+// The ores every home planet has, HOME_FIELDS fields each of HOME_FIELD_AMOUNT (plan 22).
+export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"];
+export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
 export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
 export function surfaceType(p) {
+    // The home planet is terran whatever its description says (plan 22), so no one starts under a hazard.
+    if (p.home)
+        return "terran";
     if (p.ground)
         return p.ground;
     if (/moon/.test(p.type))
@@ -55,6 +61,12 @@ export function surfaceLayout(seed, p) {
         for (const ore of [rng.pick(universal), rng.pick(universal)])
             lay(ore, "universal", 2, rng.int(40, 80));
     }
+    // The home planet (plan 22) always has the first Thruster's ores and its fuel's, a large field
+    // each of Aluminum ore, Clay and Graphite twice over, since every new player's rover mines there.
+    if (p.home)
+        for (let k = 0; k < HOME_FIELDS; k++)
+            for (const ore of HOME_ORES)
+                lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
     const cell = (x, y) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
     const rock = new Uint8Array(side * side);
     for (let y = 0; y < side; y++)

@@ -4,6 +4,7 @@
 // daily cap; a full cargo; the base refusing edits; the Isotope paying for the Foundry; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
+import { spawnFlyer, flyer } from "./flyer.mjs";
 import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
 import { primaryAction } from "../client/actions.js";
@@ -40,7 +41,7 @@ const home = (s) => s.sectors[s.galaxy.home];
 // A world, a ship holding at the home NPC base's planet, docked on its pad.
 function docked(seed = "trade") {
   const s = createWorld(seed, 0), sec = home(s), base = npcBaseById(s, `npc-${s.galaxy.home}`), npc = structureById(s, base.id);
-  const p = sec.planets.find((q) => q.id === npc.planet), ship = spawnShip(s, "ALPHA");
+  const p = sec.planets.find((q) => q.id === npc.planet), ship = spawnFlyer(s, "ALPHA");
   const { pos, vel } = planetAt(p, s.t);
   Object.assign(ship, { landed: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y });
   return { s, base, npc, p, ship };
@@ -110,7 +111,7 @@ function docked(seed = "trade") {
 
 // A stored world from before NPC bases: nothing moves, the bases arrive; upgrading twice adds nothing.
 {
-  const s = createWorld("stored trade", 0), ship = spawnShip(s, "OLD");
+  const s = createWorld("stored trade", 0), ship = spawnFlyer(s, "OLD");
   const old = structuredClone(s); delete old.trade; old.structures = old.structures.filter((q) => !isNpcBase(q)); old.v = 11;
   upgradeState(old);
   check(`an old world gains its home NPC base and trade state, at v${old.v}`, old.v >= 13 && old.trade && JSON.stringify(old.structures) === JSON.stringify(s.structures));

@@ -45,12 +45,13 @@ export async function loadAgents(w: AgentHost): Promise<void> {
 
 export function agentShipIds(w: AgentHost): Set<string> { return new Set(Object.values(w.agents)); }
 
-// The account's agent ship in this world: spawned at the hub on the first call, renamed after a handle change.
+// The account's agent ship in this world: a rover set down beside its player's ship on the home planet
+// (else at the landing site) on the first call (plan 22), renamed after a handle change.
 async function agentShip(w: AgentHost, userId: string, handle: string): Promise<Ship> {
   const name = agentShipName(handle);
   let ship = w.agents[userId] ? w.state.ships.find((s) => s.id === w.agents[userId]) : undefined;
   if (!ship) {
-    ship = spawnShip(w.state, name);
+    ship = spawnShip(w.state, name, w.state.ships.find((s) => s.id === w.owners[userId]) ?? null);
     w.agents[userId] = ship.id;
     await w.worldStorage.put(AGENTS_KEY, w.agents);
   }

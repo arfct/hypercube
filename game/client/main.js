@@ -33,7 +33,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
+import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -234,7 +234,7 @@ loadAccount().then((acct) => {
 
 function myShip() { return state && state.ships.find((s) => s.id === myShipId); }
 function cell(v) { return v / CELL_UNITS; }
-function extent() { return cell(Math.abs(state.sector.hub.x)) * 1.04; }
+function extent() { return cell(Math.abs(state.sector.rim.x)) * 1.04; }
 // The client clock (predict.js, docs/netcode.md): the server time your input lands at, advancing
 // every frame and eased toward the server's, never backward. Planets, spins, ore and warps are
 // functions of it; your ship is predicted to it; other ships are carried to it along their velocity.
@@ -805,11 +805,13 @@ function nearbyStructure(me) { return state.structures.find((s) => nearStructure
 // Every change of the ship's situation runs reconcile (plans 43 and 51), which follows the ship's own
 // acts (a landing steps the view to its target, a launch back out) and repairs any view the change
 // left illegal; the cockpit keeps following the ship wherever it is.
-let lastSituation = null;
+let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
+  // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
+  if (!opened && me) { opened = true; if (me.surface && focus.kind === "system") { applyView({ ...VS.initialView(), kind: "surface", id: me.surface }, { animate: false }); lastSituation = VS.situationOf(state, me); } }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
-  if (selection && (selection.kind === "structure" || selection.kind === "hub") && !structure(selection.id)) setSelection(null);
+  if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
   const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && !next.cockpit && next.id === want.id && next.kind === want.kind;
   applyView(next, { animate });
@@ -818,7 +820,7 @@ function afterState({ animate = true } = {}) {
   lastSituation = sit;
 }
 // The approach (plan 51): from the moment a dock or landing is committed (Dock, Land, Descend, or a
-// haul or return order, which ends docked at the hub), the view steps to the deepest tier on the
+// haul or return order, which ends at a base or on the home planet), the view steps to the deepest tier on the
 // path that holds the ship and its destination, the camera eases (MORPH_MS) to the box round the
 // ship as drawn and the destination (the base, or the body's drawn disc) and follows it as the ship
 // closes; touchdown hands over to the landing move above. A refused or cancelled order, the stick or
@@ -1016,7 +1018,7 @@ function draw(now) {
     o.group.position.set(ox, oy, 0); o.group.scale.setScalar(s);
   }
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
-  // Structures: the hub and every founded one, at their anchors; a space structure keeps a pixel floor as a mark.
+  // Structures: every base, at its anchor; a space structure keeps a pixel floor as a mark.
   const live = new Set(), drawnBases = new Map();
   for (const s of state.structures) {
     if (sectorIndexOfStructure(state, s) !== viewedIndex) continue; // in another sector: drawn at the galaxy level as a mark
@@ -1026,12 +1028,11 @@ function draw(now) {
     o.station.group.visible = (s.plane === "space" || !!onShownSurface) && !systemOff;
     let step = f.step;
     const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
-    if (s.plane === "space") { const floor = s.id === "hub" ? Math.min(minPx(HUB_FLOOR_PX, cx, cy), Math.max(caps.hub, minPx(HUB_MIN_PX, cx, cy))) / 4 : minPx(10, cx, cy) / 4; step = Math.max(f.step, floor); }
-    if (s.id === "hub") drawn.hub = step * 4;
+    if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     drawn.bases = drawnBases;
     o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
-    if (o.station.group.visible) anchors.set(`${s.id === "hub" ? "hub" : "structure"}:${s.id}`, { x: cx, y: cy, z: 0, r: (s.id === "hub" ? 3 : N * 0.6) * step });
+    if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: N * 0.6 * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
@@ -1203,7 +1204,7 @@ function poseIntoFace(o, p, cx, cy, R, spin, b) {
 let editOverlay = null;
 function drawEditView(t, dt) {
   const f = t.frame, n = f.n;
-  // In space the edit furniture and the figure join the orbiter pass, so the hub's block does not hide them.
+  // In space the edit furniture and the figure join the orbiter pass, so a base's block does not hide them.
   const inSpace = t.inSpace;
   if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
   gridOutline.show(true); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
@@ -1275,12 +1276,12 @@ function drawShots(f) {
 // mark at the system level, capped so that no two bodies can meet on screen at any orbit phase:
 // the gap between adjacent orbits, in screen pixels along the ground's depth axis (foreshortened
 // by sin of the elevation, the tightest direction), is shared out, each planet taking GAP_SHARE
-// of the smallest gap it touches, the star STAR_SHARE of the innermost orbit and the hub cube
-// HUB_SHARE of its clearance from the outermost. When the cap bites, the floor drops to BODY_MIN_PX.
+// of the smallest gap it touches and the star STAR_SHARE of the innermost orbit (the outermost's
+// outer gap runs to the rim point). When the cap bites, the floor drops to BODY_MIN_PX.
 // The pixel scale is taken at the far edge of the system, where the lens makes a cell smallest.
-const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6, HUB_FLOOR_PX = 22, HUB_MIN_PX = 12;
-const GAP_SHARE = 0.4, STAR_SHARE = 0.5, HUB_SHARE = 0.55, MIN_FORESHORTENING = 0.2;
-const drawn = { star: 0, hub: 0, planets: new Map(), at: new Map() };
+const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6;
+const GAP_SHARE = 0.4, STAR_SHARE = 0.5, MIN_FORESHORTENING = 0.2;
+const drawn = { star: 0, planets: new Map(), at: new Map() };
 // Where a body is drawn: a planet at its place, raised to its pixel floor and held under its cap; a
 // moon (plan 18) offset from its drawn planet by its true offset times the planet's scale, so it
 // stays outside a planet drawn larger than life at the system tier, and at least MOON_MIN_PX.
@@ -1299,10 +1300,10 @@ function screenCaps(sector, azimuthDeg, elevationDeg) {
   // the caps swung with the cockpit's distance and lens and a planet could fill the screen (plan 43).
   const k = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING);
   const orbits = sector.planets.map((p) => cell(p.orbit));
-  const hubDist = Math.hypot(cell(sector.hub.x), cell(sector.hub.y));
-  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), hubDist - orbits[orbits.length - 1]].map((g) => g * k);
+  const rimDist = Math.hypot(cell(sector.rim.x), cell(sector.rim.y));
+  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), rimDist - orbits[orbits.length - 1]].map((g) => g * k);
   const planets = new Map(sector.planets.map((p, i) => [p.id, GAP_SHARE * Math.min(gaps[i], gaps[i + 1])]));
-  return { star: STAR_SHARE * gaps[0], hub: HUB_SHARE * gaps[gaps.length - 1], planets, world: true };
+  return { star: STAR_SHARE * gaps[0], planets, world: true };
 }
 // A planet's label hides when its box would sit on another body (the star or a planet), so a
 // label is only ever read against its own body.
@@ -1348,7 +1349,7 @@ let shots = [], shotQueueEnd = 0; const shotLines = [];
 function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
-  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR AT THE HUB" : null);
+  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null);
   if (locked) return { reason: locked, locked: true };
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
@@ -1612,7 +1613,7 @@ function editPointerMove(e) {
 function sweepPending() { const now = performance.now(); for (const [k, v] of pending) if (v.pendingUntil < now) pending.delete(k); }
 setInterval(sweepPending, 1000);
 
-// ---- bench: ?bench=N lays N mixed pieces round the hub and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
+// ---- bench: ?bench=N lays N mixed pieces beside the rim point and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
 
 const BENCH_WARMUP_MS = 1000, BENCH_MS = 5000;
 const bench = {
@@ -1639,8 +1640,8 @@ function buildBench() {
     pieces.push({ kind, dir: kind === "slope" ? dirs[i % 4] : kind === "box" ? "" : corners[i % 4], profile: profiles[Math.floor(i / 4) % 3], x, y, z, w: 1, d: 1, h: 1, color: colors[i % 4] });
   }
   bench.station = view.station(); bench.station.set(pieces);
-  const span = extent() * 0.3, s = span / side, hubSide = cell(HUB_RADIUS) * 1.4;
-  bench.station.group.position.set(cell(state.sector.hub.x) + hubSide + span / 2, cell(state.sector.hub.y) + hubSide + span / 2, 0); bench.station.group.scale.setScalar(s);
+  const span = extent() * 0.3, s = span / side, gap = cell(840);
+  bench.station.group.position.set(cell(state.sector.rim.x) + gap + span / 2, cell(state.sector.rim.y) + gap + span / 2, 0); bench.station.group.scale.setScalar(s);
   ascii.toast.set([`BENCH: ${bench.n} BLOCKS, MEASURING`]);
 }
 
@@ -1727,7 +1728,7 @@ function drawTelemetry(me) {
   if (!me) { ascii.ship.set([name ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
-  const where = me.warp ? "IN THE LANE" : me.landed === "hub" ? "DOCKED HUB" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
+  const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
   s.push(`${me.name}: ${where}`);
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
@@ -1873,7 +1874,7 @@ function buildComputerMenu() {
   const panel = ui.computerMenu, s = structure(computerFor); panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
-  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "HUB"); kv("Core", coreLine(s));
+  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s));
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -1899,16 +1900,22 @@ const MINING_BAR_CELLS = 5;
 function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : "HUB"; }
-// The target's position now: a planet (or its ore field) for go, build and scoop, the hub otherwise.
+function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : ""; }
+// The target's position now: a planet (or its ore field) for go, build, scoop and return; for a
+// haul, its base (on the ship's own surface) or the base's planet.
 function orderTarget(me, order) {
   if (order.kind === "warp") return warpEdge(state, me, Number(order.target));
+  const base = order.kind === "haul" ? structure(order.target) : null;
+  if (base) {
+    if (base.plane === "surface" && me.surface === base.planet) return { x: (base.x + N / 2) * CELL_UNITS, y: (base.y + N / 2) * CELL_UNITS };
+    const p = planet(base.planet); return p ? planetAt(p, state.t).pos : null;
+  }
   if (order.target) {
     const p = planet(order.target); if (!p) return null;
     if (me.surface === p.id && order.kind === "scoop") { const f = layoutOf(p).fields[order.field ?? -1]; return f ? { x: (f.x + 0.5) * CELL_UNITS, y: (f.y + 0.5) * CELL_UNITS } : null; }
     return planetAt(p, state.t).pos;
   }
-  return state.sector.hub;
+  return null;
 }
 function orderEta(me, order) {
   const to = orderTarget(me, order); if (!to) return null;
@@ -1919,7 +1926,7 @@ function orderEta(me, order) {
 // The one planet the label, the telemetry, the zoom menu's rows and leaving the cockpit all mean (view-state.js).
 function selectedPlanet() { return state ? VS.selectedPlanet(viewCtx()) : null; }
 // The one structure the map labels: the focused one, else the nearest to the ship among those
-// drawn (space structures, and those on the shown surface), else the hub.
+// drawn (space structures, and those on the shown surface), else none.
 function selectedStructure(me, onSurface) {
   const shown = state.structures.filter((s) => sectorIndexOfStructure(state, s) === viewedIndex && (s.plane === "space" || (onSurface && onSurface.id === s.planet)));
   if (focus.kind === "structure") { const s = shown.find((s) => s.id === focus.id); if (s) return s; }
@@ -1929,7 +1936,7 @@ function selectedStructure(me, onSurface) {
     for (const s of shown) { const f = structureFrame(s), d = Math.hypot(f.ox + (N / 2) * f.step - w.x, f.oy + (N / 2) * f.step - w.y); if (d < bd) { bd = d; best = s; } }
     if (best) return best;
   }
-  return viewedIndex === state.galaxy.home ? structure("hub") : null;
+  return null;
 }
 const ZONE_NEAR = 2;
 function nearestPlanetTo(me) {
@@ -1943,8 +1950,6 @@ function nearestBody(me) {
     const { pos } = planetAt(p, state.t), alt = Math.hypot(pos.x - me.x, pos.y - me.y) - p.radius;
     if (!best || alt < best.alt) best = { id: p.id, name: p.name, alt };
   }
-  const halt = Math.hypot(state.sector.hub.x - me.x, state.sector.hub.y - me.y) - HUB_RADIUS;
-  if (viewedIndex === state.galaxy.home && (!best || halt < best.alt)) best = { id: "hub", name: "HUB", alt: halt };
   return best;
 }
 
@@ -1970,8 +1975,8 @@ function pick3(px, py) {
   }
   for (const s of state.structures) {
     if ((s.plane === "surface" && s.planet !== sid) || sectorIndexOfStructure(state, s) !== viewedIndex) continue;
-    const f = structureFrame(s), cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step, size = s.id === "hub" ? drawn.hub : N * f.step;
-    const q = screen(cx, cy, size * 0.3); hits.push({ kind: s.id === "hub" ? "hub" : "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wppAt(cx, cy, size * 0.3)) * 0.6) });
+    const f = structureFrame(s), cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step, size = N * f.step;
+    const q = screen(cx, cy, size * 0.3); hits.push({ kind: "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wppAt(cx, cy, size * 0.3)) * 0.6) });
   }
   const inRange = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
   return inRange[0] || null;
@@ -1988,16 +1993,16 @@ function tap(px, py) {
   const sel = selectionOf(hit);
   if (!sameSelection(sel, selection)) { setSelection(sel); return; }
   const me = myShip();
-  const base = (sel.kind === "structure" || sel.kind === "hub") && me ? enterBase(state, me, sel) : null;
+  const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
   if (base && nearStructure(state, me, base) && !following()) { goToStructure(base); return; }
-  const go = me && sel.kind !== "ship" ? canGo(state, me, sel.kind === "hub" ? { kind: "hub", id: "hub" } : sel) : "SELECT A PLANET, BASE OR FIELD";
+  const go = me && sel.kind !== "ship" ? canGo(state, me, sel) : "SELECT A PLANET, BASE OR FIELD";
   if (!go) { runAction("go"); return; }
   if (following()) { toast(go); return; }
   if (sel.kind === "sector") { if (sel.id === viewedIndex) setFocus({ kind: "system", id: null }); else toast(go); return; }
   if (sel.kind === "ship") { if (sel.id === myShipId) zoomToShip(); return; }
   if (sel.kind === "planet" && planet(sel.id)?.parent) { const why = me ? canLand(state, me, sel.id) : "NO SHIP YET"; if (why) toast(why); else runAction("descend"); return; }
   if (sel.kind === "planet") setFocus(focus.kind === "planet" && focus.id === sel.id ? { kind: "surface", id: sel.id } : { kind: "planet", id: sel.id });
-  else if (sel.kind === "hub" || sel.kind === "structure") setFocus({ kind: "structure", id: sel.id });
+  else if (sel.kind === "structure") setFocus({ kind: "structure", id: sel.id });
   else if (sel.kind === "ore") setFocus({ kind: "planet", id: sel.id });
   else toast(go);
 }
@@ -2005,8 +2010,7 @@ function tap(px, py) {
 function zoomToShip() {
   const me = myShip(); if (!me) return;
   if (focus.kind !== "system") { goToShipLevel(); return; }
-  if (me.landed === "hub") setFocus({ kind: "structure", id: "hub" });
-  else if (me.surface) setFocus({ kind: "surface", id: me.surface });
+  if (me.surface) setFocus({ kind: "surface", id: me.surface });
   else if (me.holding) setFocus({ kind: "planet", id: me.holding });
 }
 function order(hit) {
@@ -2014,28 +2018,28 @@ function order(hit) {
   if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id });
   else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id });
   else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field });
-  else if (hit.kind === "hub") net.send({ type: "order", kind: "haul" });
+  else if (hit.kind === "home") net.send({ type: "order", kind: "return" });
   else return;
   rememberDestination(hit);
 }
 // The Go menu's recent destinations: the last RECENT_GO targets the ship was sent to, most recent
-// first, kept per world in localStorage; Home base (the hub, a haul) sits above them.
+// first, kept per world in localStorage; Home (Return, to the home planet's landing site) sits above them.
 const RECENT_KEY = `exo.go.${worldId}`;
 let recentGo = (() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } })();
-function destinationName(hit) { return hit.kind === "hub" ? "HUB" : hit.kind === "field" ? `${planetName(hit.id)} FIELD ${hit.field + 1}` : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
+function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? `${planetName(hit.id)} FIELD ${hit.field + 1}` : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
 function rememberDestination(hit) {
-  if (hit.kind === "hub") return;
+  if (hit.kind === "home") return;
   const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null }, key = JSON.stringify(entry);
   recentGo = [entry, ...recentGo.filter((r) => JSON.stringify(r) !== key)].slice(0, RECENT_GO);
   localStorage.setItem(RECENT_KEY, JSON.stringify(recentGo));
 }
 function buildGoMenu() {
-  const rows = [{ kind: "hub", home: true }, ...recentGo];
+  const rows = [{ kind: "home", home: true }, ...recentGo];
   ui.goMenu.innerHTML = "";
   for (const r of rows) {
     const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
     b.innerHTML = `<span class="ms">${r.home ? "home" : r.kind === "field" || r.kind === "ore" ? "front_loader" : "navigation"}</span><span class="t"></span>`;
-    b.querySelector(".t").textContent = r.home ? "Home base" : destinationName(r);
+    b.querySelector(".t").textContent = r.home ? "Home" : destinationName(r);
     b.addEventListener("click", () => { const me = myShip(); if (!me) return; navigateTo({ kind: r.kind, id: r.id, field: r.field }); });
     ui.goMenu.append(b);
   }
@@ -2205,7 +2209,7 @@ ui.undo.addEventListener("click", undo);
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
 // outside, or Escape; one open at a time.
 // The Computer's sheet shares the overflow's button as its anchor and has no button of its own.
-// The hub's job board (plan 34) is a sheet on the overflow's button too, opened from its Jobs row.
+// The depot's job board (plan 34) is a sheet on the overflow's button too, opened from its Jobs row.
 const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
@@ -2551,19 +2555,19 @@ requestAnimationFrame(draw);
 
 // Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
 // __dbg("demo", true): a local-only scene for screenshots, re-applied to every state the server
-// sends: the hub carries a Solar panel, a Furnace, a Chemistry Lab, a Battery and a Refinery with a
+// sends: the newest player base carries a Solar panel, a Furnace, a Chemistry Lab, a Battery and a Refinery with a
 // pool to work, ticked by the sim's own Power rule, the Furnace unlocked, and your cargo stocked.
 let demo = null;
 function demoScene(st) {
-  const hub = st.structures.find((s) => s.id === "hub"), me = st.ships.find((s) => s.id === myShipId);
-  if (!hub) return;
+  const base = st.structures.filter((s) => !s.id.startsWith("npc-")).at(-1), me = st.ships.find((s) => s.id === myShipId);
+  if (!base) return;
   const at = (block, x, y, kind = "cube", extra = {}) => ({ id: `demo-${block}`, x, y, z: 0, kind, dir: "", profile: "straight", color: C.LAV, welded: true, by: "DEMO", block, weldedAt: x + y, ...extra });
-  hub.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("lab", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
-  hub.items = { "Aluminum ore": 14, Clay: 6, "Iron ingot": 4, Carbon: 3, "Aluminum ingot": 5, Ceramic: 2 };
+  base.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("lab", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
+  base.items = { "Aluminum ore": 14, Clay: 6, "Iron ingot": 4, Carbon: 3, "Aluminum ingot": 5, Ceramic: 2 };
   st.unlocked = ["furnace"];
   if (me) me.items = { "Aluminum ore": 6, Quartz: 3, "Aluminum ingot": 4, Glass: 2 };
-  const g = gridsOf(st).find((e) => e.structure === hub);
-  if (g) for (let k = 0; k < 4; k++) hub.power = tickGrid(g.grid, 0.5);
+  const g = gridsOf(st).find((e) => e.structure === base);
+  if (g) for (let k = 0; k < 4; k++) base.power = tickGrid(g.grid, 0.5);
 }
 window.__dbg = (what, arg) => {
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
@@ -2649,7 +2653,7 @@ window.__dbg = (what, arg) => {
   if (what === "trade") { if (arg === true) tradeSheet.open(); else if (arg === false) tradeSheet.close(); else if (typeof arg === "number") net.send({ type: "trade", row: arg }); return { open: tradeSheet.isOpen, head: tradeSheet.head(), rows: tradeSheet.rows() }; }
   if (what === "primary") { const me = myShip(); return me && state ? primaryAction(state, me, barView()) : null; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
-  if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), hub: drawn.hub / wpp, planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
+  if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   if (what === "goals") { if (arg === "full") goals.show(true); else if (arg !== undefined) goals.toggle(); return { mode: goals.mode, text: $("goalsText").textContent, hidden: $("goals").hidden }; }
@@ -2686,7 +2690,8 @@ window.__dbg = (what, arg) => {
   if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, items: s.items, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
   if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[p.id]?.fields } : null; }
   if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
-  if (what === "hub") return view.project(cell(state.sector.hub.x), cell(state.sector.hub.y), 0.3);
+  // The home landing site's screen position, while the home planet's surface is shown.
+  if (what === "site") { const site = landingSite(state), f = surfaceFrame(site.planet); return view.project(f.ox + (site.x + 0.5) * f.k, f.oy + (site.y + 0.5) * f.k, 0); }
   const p = planet(what); if (!p) return null;
   const { pos } = planetAt(p, drawTime()); return view.project(cell(pos.x), cell(pos.y), shownSurface() === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
 };

@@ -10,8 +10,8 @@ The catalog of blocks a crew welds on ships and bases: what each costs, which gr
 - Placing lays a frame for free; welding spends the block's cost from the base's pool, then the ship's cargo, so a ship keeps its cargo (plan 14); grinding a welded block returns its whole cost to the same place, cargo first. A shortfall refuses the weld naming the first missing material: `NEED 2 CERAMIC, HAVE 0`.
 - A block is locked until its prerequisite has been welded once in the world (plan 35). The picker lists every block with its symbol; a locked one is greyed with `WELD A FURNACE FIRST`, an unaffordable one with its shortfall.
 - A ship has exactly one Cockpit. It cannot be ground while it is the ship's only one.
-- A ship with no Thruster cannot leave a pad, the hub or a surface: Go, Launch, Warp, Scoop, Haul (the orders that fly it) and the stick are refused with `NO THRUSTER`.
-- A block's grid is checked at placement: `NOT ON A SHIP` for a base block on a ship, `ONLY ON A SHIP` for a ship block on a base, `NO EXTRACTOR AT THE HUB`. A flat block (Pad, Solar panel, Extractor) sits on the foundation layer.
+- A ship with no Thruster cannot leave a pad or a surface: Go, Launch, Warp, Haul, Return, Scoop in space (the orders that fly it), the surface's fly mode and the stick in space are refused with `NO THRUSTER`. On a surface a ship with Wheels or a thruster drives, scoops a field and sends the figure; with neither the stick is refused `NO WHEELS`.
+- A block's grid is checked at placement: `NOT ON A SHIP` for a base block on a ship, `ONLY ON A SHIP` for a ship block on a base, `NO EXTRACTOR HERE` for one off a planet. A flat block (Pad, Solar panel, Extractor, Wheels) sits on the foundation layer.
 - v1 as built: an Extractor laid from the picker is a frame welded for its cost like any block; Build extractor in the action bar spends the same cost and welds at once. A refund that finds the cargo full and no pool stays in the cargo, over capacity, rather than being lost. A ship whose cargo the base cannot take in full on setting down keeps the rest.
 
 ## The catalog
@@ -25,6 +25,7 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Cockpit | 🝦 | S | cube | 4 Aluminum ingot, 2 Glass | | the Kit (plan 46); holds 10; a 10 U battery | | R0 |
 | Computer | | B | cube | 2 Aluminum ingot, 1 Glass | | the base core (plan 50) | | R0 |
 | Cargo | 🝝 | S | cube | 2 Aluminum ingot | | holds 10 | | R0 |
+| Wheels | | S | flat | 1 Aluminum ingot | | drives on a surface; no flight | | R0 |
 | Storage | 🝜 | B | cube | 2 Aluminum ingot, 2 Ceramic | | holds 50 | | R0 |
 | Thruster | 🝞 | S | slope | 2 Aluminum ingot, 1 Ceramic | | thrust 1; burns 1 Carbon per 60 s of full thrust | | R0 |
 | Solar panel | 🜚 | both | flat | 1 Aluminum ingot, 2 Glass | +1 × light | Power from the star | | R0 |
@@ -69,13 +70,12 @@ Settled (formerly Open 1 and 3, built with the PR "Thrust against mass; fuel and
 |---|---|
 | Ship | 10 per Cockpit, plus 10 per Cargo |
 | Base | 20, plus 50 per Storage |
-| The hub | 500, whatever it is built of |
 
 Capacity counts every item alike, raw, material and composite (plan 32, proposal 1). Past capacity, intake stops: mining refuses with `CARGO FULL`, an Extractor's spill stays loose, a machine whose output has no room waits. An inventory already over capacity, as an old world's can be, keeps what it holds.
 
 ## The starter ship
 
-Amended 2026-11-03 (plan 22, The ground start): the starter is a rover, a Cockpit, one Cargo and two Wheels, so it holds 20 and cannot fly; the FIG. 03 hull below stays the reference ship for thrust over mass. There is no hub; the lines about it are history. The Wheels row and the capacity table change with the build that adds the block.
+Amended 2026-11-03 (plan 22, The ground start): the starter is a rover, a Cockpit, one Cargo and two Wheels, so it holds 20 and cannot fly; the FIG. 03 hull below stays the reference ship for thrust over mass. There is no hub; the lines about it are history. Wheels (1 Aluminum ingot, flat, ship only) drive; a ship with Wheels or any thruster drives on a surface, and only usable thrust flies.
 
 
 - Every new ship is plan 22's FIG. 03 hull with its cyan cube as the Cockpit, its peach slopes as Thrusters, one Cargo and Light armor for the rest, so it holds 20, as ships do now.

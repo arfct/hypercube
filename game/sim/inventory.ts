@@ -85,14 +85,15 @@ export function transfer(state: WorldState, ship: Ship, structure: string, item:
 // How far past the scoop radius jettisoned ore starts, in scoop radii from the ship.
 export const JETTISON_OUT = 1.5;
 // Jettison: cargo let go in a planet's space becomes loose ore there, drifting out from where the
-// ship is like an Extractor's spill, which any ship can scoop. Nowhere else has loose ore.
+// ship is like an Extractor's spill, which any ship can scoop. Nowhere else has loose ore. On a
+// surface it is dumped and lost (plan 22): a rover that cannot fly is never stuck with a full hold.
 export function jettisonCount(state: WorldState, ship: Ship, item: string, n: Amount): number | string {
   if (ship.warp) return "IN THE LANE";
   if (!itemOf(item)) return "NO SUCH ITEM";
   const want = amountOf(n);
   if (want === null) return "BAD AMOUNT";
-  if (ship.surface) return "LAUNCH TO JETTISON";
-  if (ship.pad || ship.landed === "hub") return "UNDOCK TO JETTISON";
+  if (ship.pad) return "UNDOCK TO JETTISON";
+  if (ship.surface) { const have = movableFromShip(ship, item); return have > 0 ? Math.min(want, have) : ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`; }
   if (!ship.holding || !planetById(state, ship.holding)) return "JETTISON IN A PLANET'S SPACE";
   const have = movableFromShip(ship, item);
   if (have <= 0) return ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
@@ -103,6 +104,7 @@ export function jettisonCount(state: WorldState, ship: Ship, item: string, n: Am
 export function jettison(state: WorldState, ship: Ship, item: string, n: Amount): string | null {
   const k = jettisonCount(state, ship, item, n);
   if (typeof k === "string") return k;
+  if (ship.surface) { takeItem(ship.items, item, k); return null; }
   const p = planetById(state, ship.holding)!, { pos } = planetAt(p, state.t);
   const a = Math.atan2(ship.y - pos.y, ship.x - pos.x), r = Math.hypot(ship.x - pos.x, ship.y - pos.y);
   takeItem(ship.items, item, k);

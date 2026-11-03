@@ -1,6 +1,7 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
-import { createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, hubStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
+import { flyer } from "./flyer.mjs";
+import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -20,20 +21,10 @@ function runUntil(label, done, limit = 600) {
 }
 const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) process.exitCode = 1; };
 
-// Landing pads (plans 23, 44): the hub starts with two; a spawned ship is docked at the hub off the
-// pads; Dock sets it down on one, a second ship takes the other, a third is refused; the choice
-// leans on the pad each name last used.
-const hub = hubStructure(state), pads = hub.pieces.filter((q) => q.block === "pad");
-check(`the hub has two pads on the foundation (${pads.map((q) => q.id).join(", ")})`, pads.length === 2 && pads.every((q) => q.z === 0 && q.welded));
-check("the spawned ship is docked at the hub, not on a pad", ship.landed === "hub" && ship.pad === null);
-check("Dock sets it down on a hub pad", dock(state, ship) === null && ship.pad && ship.pad.structure === "hub" && pads.some((q) => q.id === ship.pad.piece) && hub.lastPad.ALPHA === ship.pad.piece);
-const beta = spawnShip(state, "BETA"), gamma = spawnShip(state, "GAMMA");
-check("the second ship takes the other pad", dock(state, beta) === null && beta.pad && beta.pad.piece !== ship.pad.piece);
-check("the third ship is refused with the reason", dock(state, gamma) === "NO BASE WITH A FREE PAD HERE" && gamma.pad === null && gamma.landed === "hub");
-check("a pad choice leans toward the pad this name last used", choosePad(state, ship, hub) === null);
-check("Undock leaves the pad and stays docked at the hub", undock(state, ship) === null && ship.pad === null && ship.landed === "hub" && choosePad(state, ship, hub).id === hub.lastPad.ALPHA);
-state.ships.splice(state.ships.indexOf(beta), 1); state.ships.splice(state.ships.indexOf(gamma), 1);
-
+// The ground start (plan 22): a new ship is a rover on the home planet's surface; this run then
+// refits it to fly (scripts/flyer.mjs) for the v0 loop below. Pads are checked on an orbit base later.
+check("the spawned ship is a rover on the home planet's surface", ship.surface === homePlanet(state).id && ship.landed === null && ship.pad === null && !ship.pieces.some((q) => q.block === "thruster"));
+flyer(state, ship);
 // The eased leg: the pace integrates to the straight walk's time.
 const legSum = Array.from({ length: 40 }, (_, i) => easedPace(i, 40)).reduce((a, b) => a + b, 0);
 check(`eased pace over a 40-tick leg sums to ${legSum.toFixed(2)} ticks of straight walking (within 5%)`, Math.abs(legSum - 40) / 40 < 0.05);
@@ -58,7 +49,7 @@ check("different seed, different layout", other.fields.some((f, i) => !layout.fi
 // Descend (plan 16): the ship comes down at rest on a clear cell; the surface flies without gravity.
 check("descend", setLanded(state, ship, true) === null && ship.surface === planet.id && ship.holding === null && ship.vx === 0);
 check("down on a clear cell", !layout.rockAt(Math.floor(ship.x / CELL_UNITS), Math.floor(ship.y / CELL_UNITS)));
-check("place on the hub refused from the surface", placePiece(state, ship, "hub", piece("z", 0, 0)) === "NOT NEAR THAT STRUCTURE");
+check("place on another base refused from the surface", placePiece(state, ship, state.structures.find((q) => q.id.startsWith("npc-")).id, piece("z", 0, 0)) === "NOT YOUR BASE");
 
 // Mine: the scoop order flies to a field and takes one ore per 2 s.
 const left0 = fieldsLeft(state, planet).slice();
@@ -180,8 +171,9 @@ giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && cargoOf(ship) >= 3, 300);
 check("the scooped chunks keep their kind", (ship.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3);
 giveOrder(state, ship, { kind: "haul" });
-runUntil("haul", () => ship.order === null && ship.landed === "hub" && cargoToUnload(ship) === 0);
-check("docked at the hub, off the pads, with the cargo unloaded by kind and the fuel reserve kept", ship.pad === null && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hub.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
+const hauledTo = state.structures.find((q) => q.id === ship.order?.target);
+runUntil("haul", () => ship.order === null && cargoToUnload(ship) === 0);
+check(`hauled to ${hauledTo?.name}, the newest base, with the cargo unloaded by kind and the fuel reserve kept`, !!hauledTo && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hauledTo.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];
@@ -211,7 +203,7 @@ console.log("log:", state.log.slice(-6).join(" | "));
   check(`in an hour it turns ${turned.toFixed(1)} degrees`, turned > 7 && turned < 8);
   const old = structuredClone(w); old.v = 9; old.t = 5000;
   for (const p of old.sectors[old.galaxy.home].planets) { p.period /= 200; p.speed *= 200; }
-  const s = spawnShip(old, "HOLDER"), p = old.sectors[old.galaxy.home].planets[1], before = planetAt(p, old.t).pos;
+  const s = flyer(old, spawnShip(old, "HOLDER")), p = old.sectors[old.galaxy.home].planets[1], before = planetAt(p, old.t).pos;
   s.landed = null; s.holding = p.id; s.x = before.x + 300; s.y = before.y - 400;
   upgradeState(old);
   const after = planetAt(p, old.t).pos;

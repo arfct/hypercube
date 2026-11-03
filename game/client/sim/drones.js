@@ -2,7 +2,7 @@
 // built at the base's Computer for a cost; it runs one haul order on the day clock: wait at the
 // source until it holds the threshold, load up to the drone's capacity, fly to the destination,
 // unload, fly back, repeat. The source is a base's pool or the loose ore an Extractor spills at its
-// planet; the destination is a base or the hub, in the same sector. The order is data on the drone,
+// planet; the destination is a base, in the same sector. The order is data on the drone,
 // so it outlasts every session, and the fast-forward runs it on the economy's steps.
 //
 // The gate (plan 50): a Core Mk.1 base runs one drone on one-trip orders only, re-armed by hand; Mk.2
@@ -97,11 +97,11 @@ export function orderPlaces(state, baseId) {
         .map((s) => s.planet).filter((p, i, a) => a.indexOf(p) === i && !!extractorAt(state, p)).map((p) => `ore:${p}`);
     return { from: [...ores, ...bases], to: bases };
 }
-// The order's line: `HAUL HUB -> KITE BASE, 10 ALUMINUM INGOT`.
+// The order's line: `HAUL SHOT BASE -> KITE BASE, 10 ALUMINUM INGOT`.
 export function orderLine(state, o) {
     return `${placeName(state, o.from)} -> ${placeName(state, o.to)}, ${o.threshold} ${(o.item ?? "any").toUpperCase()}`;
 }
-// What the drone is doing, for the panel: WAIT 4/10, FLYING 1M 20S, NO ROOM AT HUB.
+// What the drone is doing, for the panel: WAIT 4/10, FLYING 1M 20S, NO ROOM AT SHOT BASE.
 export function droneStatus(state, d, t = state.t) {
     const left = Math.max(0, d.t1 - t);
     switch (d.phase) {

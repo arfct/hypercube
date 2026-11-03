@@ -10,8 +10,8 @@ const up = (s) => s.toUpperCase();
 export function newAccess(founder) {
     return { owner: founder ? { id: founder.id, name: founder.name } : null, members: {}, open: true };
 }
-const OPEN_HUB = { owner: null, members: {}, open: true };
-export function accessOf(s) { return s.id === "hub" ? OPEN_HUB : s.access ?? OPEN_HUB; }
+const OPEN = { owner: null, members: {}, open: true };
+export function accessOf(s) { return s.access ?? OPEN; }
 // The ship's role at a base: owner, a member's role, crew while the base is open, else null.
 export function roleOf(s, ship) {
     const a = accessOf(s);
@@ -38,8 +38,6 @@ export function takeRefusal(s, ship) { return mayTake(s, ship) ? null : `ONLY CR
 function ownerRefusal(s, ship) {
     if (!s)
         return "NO SUCH STRUCTURE";
-    if (s.id === "hub")
-        return "THE HUB IS OPEN TO ALL";
     return accessOf(s).owner?.id === ship.id ? null : `ONLY ${up(accessOf(s).owner?.name ?? "ITS OWNER")} SETS ACCESS`;
 }
 export function setOpen(state, ship, s, on) {
@@ -78,8 +76,6 @@ export function setMember(state, ship, s, memberId, role) {
 }
 // Joining by an invite (the server checks the code): crew, unless already owner or crew.
 export function joinAsCrew(state, ship, s) {
-    if (s.id === "hub")
-        return "THE HUB IS OPEN TO ALL";
     const a = s.access ??= newAccess(undefined);
     if (a.owner?.id === ship.id)
         return "YOU OWN IT";
@@ -119,11 +115,11 @@ export function refreshNames(state) {
                 m.name = names.get(id);
     }
 }
-// v11 to v12: every base but the hub gets access, owned by the ship named as its founder, open to
+// v11 to v12: every base gets access, owned by the ship named as its founder, open to
 // all, so an old world plays as before. Checks the field, so it is safe to run on any version.
 export function migrateAccess(state) {
     for (const s of state.structures) {
-        if (s.id === "hub" || (s.access && typeof s.access === "object"))
+        if (s.access && typeof s.access === "object")
             continue;
         s.access = newAccess(state.ships.find((q) => q.name === s.by));
     }

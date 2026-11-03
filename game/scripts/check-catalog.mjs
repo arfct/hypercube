@@ -3,7 +3,7 @@
 // prose. A number changes in the plan and in sim/catalog.ts together, or this fails.
 // Usage: node scripts/check-catalog.mjs (after npm run build:sim)
 import { readFileSync } from "node:fs";
-import { ITEMS, COMPOSITES, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
+import { ITEMS, COMPOSITES, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
 
 const plan = (n) => readFileSync(new URL(`../../plans/${n}`, import.meta.url), "utf8");
 const P46 = plan("46-materials.md"), P47 = plan("47-blocks.md"), P48 = plan("48-power.md");
@@ -81,7 +81,6 @@ for (const r of blockRows) {
 const cap = Object.fromEntries(table(P47, "Grid", "Holds").map((r) => [r.Grid, r.Holds.match(/\d+/g).map(Number)]));
 same("47 Capacity: ship", cap.Ship, [SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO]);
 same("47 Capacity: base", cap.Base, [BASE_HOLDS, BASE_HOLDS_PER_STORAGE]);
-same("47 Capacity: the hub", cap["The hub"], [HUB_HOLDS]);
 same("47 the Drill's bonus", /half again as fast per Drill, two at most/.test(P47), DRILL_BONUS === 0.5 && DRILLS_MAX === 2);
 
 // Plan 48.
