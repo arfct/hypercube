@@ -11,6 +11,7 @@ import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen } from "./access.js";
+import { tickHazards, repairPiece } from "./hazard.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
@@ -28,7 +29,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 13, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 14, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     addNpcBase(state, g.home);
     return state;
@@ -274,7 +275,7 @@ export function spawnShip(state, name) {
     const hub = homeSector(state).hub, n = state.ships.length;
     const ship = {
         id: `s${state.nextId++}`, name, x: hub.x + K.HUB_RADIUS * 1.6 * Math.cos(n * 1.3), y: hub.y + K.HUB_RADIUS * 1.6 * Math.sin(n * 1.3),
-        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0,
+        vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: "hub", holding: null, surface: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0, hazard: null,
     };
     ship.pieces = defaultHull(ship.id);
     ship.items[FUEL_ITEM] = FUEL_RESERVE;
@@ -553,7 +554,7 @@ export function baseName(state, by) {
 function orbitBase(state, id, by, p, dx, dy) {
     return { id, name: baseName(state, by), planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(state.ships.find((q) => q.name === by)) };
 }
-function editable(state, ship, id) {
+export function editable(state, ship, id) {
     // The docked base's pool joins a ship edit only for its crew (plan 23).
     if (id === ship.id) {
         const d = dockedStructure(state, ship);
@@ -944,7 +945,11 @@ export function upgradeState(state) {
     state.trade.exotic ??= {};
     for (const i of Object.keys(state.sectors))
         addNpcBase(state, Number(i));
-    state.v = 13;
+    // v13 to v14 (plan 40): pieces carry damage and ships the hazard where they are; both start absent.
+    for (const s of state.ships)
+        if (s.hazard === undefined)
+            s.hazard = null;
+    state.v = 14;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1612,6 +1617,7 @@ export function act(state, ship, msg) {
         case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
         case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
         case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
+        case "repair": return repairPiece(state, ship, idOf(msg.structure), idOf(msg.id));
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
         // Inventory management (plan 32): sim/inventory.ts.
@@ -1670,6 +1676,7 @@ export function step(state, dt) {
     for (const ship of state.ships)
         scoopNearby(state, ship, false);
     tickEconomy(state, dt);
+    tickHazards(state, dt);
     state.t = t + dt;
 }
 // One ship's control and motion over one step, the part of step() a client runs to predict its

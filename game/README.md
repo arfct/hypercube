@@ -323,6 +323,10 @@ A moon has no space of its own: it is a landing destination inside its planet's.
 
 Plan 23, Access and crew. A base belongs to the ship that founded it; its Core panel (the overflow's Computer row at a base, or a tap on the Computer while editing) shows your role, an Open to all switch and the members. The owner taps the switch, steps a member's role (crew, visitor, off) and adds any player in view as crew. Crew dock, build and take from the pool; a visitor only docks and keeps its cargo on the pad; with the base open everyone is crew. A new base starts open, and so does every base of a world stored before access (state v12). The hub is always open. A crewmate's ship (one sharing a base with you as owner or member) stays in view while its player is offline. A weld at a base the welder does not own logs `<NAME> WELDED <N> <BLOCK> AT <BASE>`, folding a run into one line. `sim/access.ts` has the rules, `client/coop.js` the panel rows, `scripts/coop-path.mjs` the test.
 
+## Hazards and repair
+
+Plan 40, as built (its Built section). Arid, tundra and exotic surfaces damage a landed ship slowly unless it carries the answer: heat strikes the roof (a Heat Shield aboard), cold drains the stores and then the Cockpit (a charged Battery), burn strikes the foundation (Titanium armor). The planet's telemetry names the hazard before landing, the ship's block reads `HEAT 40%` on the surface, and the log warns on landing and at 80%. A hazard acts only while its owner is online. Every welded piece has hit points (10, Heavy armor 40, Titanium armor 20); a piece at zero falls to a frame, and with the Edit tool on the figure repairs damaged pieces for their share of the cost after welding frames. No player can damage another's ship. `node scripts/hazard-path.mjs` runs it headless.
+
 ## Keys
 
 Shortcuts are physical key positions (`KeyboardEvent.code`), not characters, so WASD, Q and E sit in the same place on Dvorak and AZERTY as on QWERTY. The shortcut tags in the More menu read the layout's own letter for each position through `navigator.keyboard.getLayoutMap()` where the browser has it (Chromium), and show the QWERTY letter elsewhere.
