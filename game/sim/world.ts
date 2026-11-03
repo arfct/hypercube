@@ -48,6 +48,8 @@ export type Ship = {
   burn: number;
   // The hazard of the surface the ship is on (plan 40, sim/hazard.ts): its planet and the seconds toward the next point of damage.
   hazard?: { planet: string; acc: number } | null;
+  // When the ship last placed or welded a piece (sim time), for the crew panel's BUILDING (plan 23).
+  builtAt?: number;
 };
 export type Warp = { from: number; to: number; t0: number; t1: number };
 // kind: the raw it is, the planet's primary ore; chunks stored before kinds are Regolith.
@@ -588,6 +590,7 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   // A Core of another tier is an upgrade or a downgrade: the new one's cost is paid and the old one's returned.
   t.pieces.push(placed);
   if (core) { swapCore(state, ship, t, core, placed); placed.welded = true; noteWeld(state, placed); }
+  ship.builtAt = state.t;
   return null;
 }
 // The tier an edit works at (plan 50): a base's Core's; for a ship's own grid, the docked base's, so
@@ -682,6 +685,7 @@ export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   piece.welded = true;
   noteWeld(state, piece);
   if (t.structure) noteContribution(state, ship, t.structure, blockOf(piece.block).name);
+  ship.builtAt = state.t;
   return null;
 }
 // The new core takes the old one's state (the Kit's batch, the Cockpit's charge, a pause) as it takes its place.

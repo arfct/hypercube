@@ -5,6 +5,7 @@ import { routePartykitRequest, Server, type Connection, type ConnectionContext, 
 import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, act, upgradeState, step, log, DT, type WorldState, type Ship, type ShipMessage } from "../sim/index.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf, refreshNames } from "../sim/access.js";
+import { CoopRelay } from "./coop.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
 
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
@@ -32,6 +33,8 @@ export class World extends Server<Env> {
   tickCount = 0;
   lastSave = 0;
   owners: Record<string, string> = {};
+  // Pings (and later the chat and invites) for the crew: server/coop.ts.
+  coop = new CoopRelay({ state: () => this.state, connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
 
   async onStart() {
     this.owners = (await this.ctx.storage.get<Record<string, string>>(OWNERS_KEY)) ?? {};
@@ -83,6 +86,7 @@ export class World extends Server<Env> {
       this.broadcastState();
       return;
     }
+    if (this.coop.handle(conn, msg as { type: string })) return;
     const ship = this.shipOf(conn);
     if (!ship) return;
     // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).

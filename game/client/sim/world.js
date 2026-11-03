@@ -659,6 +659,7 @@ export function placePiece(state, ship, id, piece) {
         placed.welded = true;
         noteWeld(state, placed);
     }
+    ship.builtAt = state.t;
     return null;
 }
 // The tier an edit works at (plan 50): a base's Core's; for a ship's own grid, the docked base's, so
@@ -785,6 +786,7 @@ export function weldPiece(state, ship, id, pieceId) {
     noteWeld(state, piece);
     if (t.structure)
         noteContribution(state, ship, t.structure, blockOf(piece.block).name);
+    ship.builtAt = state.t;
     return null;
 }
 // The new core takes the old one's state (the Kit's batch, the Cockpit's charge, a pause) as it takes its place.
