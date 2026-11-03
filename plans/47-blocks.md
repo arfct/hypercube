@@ -33,13 +33,18 @@ Grid: S a ship, B a base, both. Power in U/s, plus for made, minus for drawn whi
 | Generator | 🜂 | both | cube | 2 Aluminum ingot, 1 Copper ingot, 1 Ceramic | +4 | burns 1 Carbon per 30 s at full draw | Furnace | R1 |
 | Extractor | 🝤 | B, at a planet | flat | 4 Aluminum ingot, 2 Ceramic | | spills the planet's primary ore (plan 31) | Furnace | R1 |
 | Chemistry Lab | 🝭 | B | cube | 2 Ceramic, 1 Tungsten ingot, 2 Glass | −2 | makes composites | Furnace | R1 |
+| Computer Mk.2 | | B | cube | 4 Aluminum ingot, 2 Copper ingot, 2 Glass | −2 | the base core at Mk.2: R2 blocks (plan 50) | Chemistry Lab | R1 |
 | Heavy armor | | both | any | 1 Steel | | hull, three times the mass | Chemistry Lab | R2 |
 | Drill | 🝋 | S | cube | 1 Aluminum ingot, 1 Carbide | −1 | hand mining half again as fast per Drill, two at most | Chemistry Lab | R2 |
 | Refinery | 🝣 | B | cube | 4 Steel, 2 Glass, 1 Copper ingot | −4 | refines every raw, 3 to 2 | Chemistry Lab | R2 |
 | Ion thruster | 🜁 | S | slope | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | −2 | thrust 0.5 on Power, no fuel | Battery | R2 |
+| Computer Mk.3 | | B | cube | 4 Steel, 2 Titanium ingot, 2 Carbide | −5 | the base core at Mk.3: R3 blocks (plan 50) | Refinery | R2 |
 | Reactor | 🜏 | B | cube | 4 Titanium ingot, 2 Carbide, 2 Lithium ingot | +20 | burns 1 Lithium ingot per 600 s at full draw | Refinery | R3 |
 | Large battery | 🝓 | B | cube | 2 Alloy, 1 Plastic, 2 Lithium ingot | ±25 | stores 500 U | Refinery | R3 |
 | Thruster Mk2 | 🝞 | S | slope | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | thrust 2; burns 1 Carbon per 40 s of full thrust | Refinery | R3 |
+| Computer Mk.4 | | B | cube | 4 Steel, 2 Alloy, 1 Isotope | −10 | the base core at Mk.4: R4 and R5 blocks (plan 50) | Computer Mk.3 | R3 |
+
+A block's rung sets the Core tier its grid needs before it is welded (plan 50): R0 and R1 a Computer of any tier, R2 a Computer Mk.2, R3 a Computer Mk.3, R4 and R5 a Computer Mk.4. A ship's own blocks take the tier of the base it is docked at, since v1 has no Cockpit tiers. The Computer Mk.4's Isotope is plan 49's exotic, which this catalog does not yet stock, so Mk.4 cannot be welded until the Isotope exists.
 
 The Chemistry Lab's cost is Astroneer's own recipe for it (Ceramic, Tungsten ingot, Glass), doubled where the block grid needs more. Every R0 block is made from the four universal ores, so a crew can climb to its first Furnace on any home planet with the Kit alone.
 

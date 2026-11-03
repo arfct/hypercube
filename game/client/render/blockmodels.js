@@ -24,6 +24,10 @@ const PARTS = {
   // A console: a desk and a raised screen at its back.
   // The base Core (plan 50): a sphere between two plates, a screen on the top plate.
   computer: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.24, 0.3, 0.94, 0.52, 0.4, 0.04), color: SCREEN }],
+  // The higher Cores (plan 50): the Mk.1 model with one screen bar a tier on the top plate.
+  computer2: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.2, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }, { ...box(0.54, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }],
+  computer3: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.14, 0.4, 0.66].map((x) => ({ ...box(x, 0.3, 0.94, 0.2, 0.4, 0.04), color: SCREEN }))],
+  computer4: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.12, 0.32, 0.52, 0.72].map((x) => ({ ...box(x, 0.3, 0.94, 0.16, 0.4, 0.04), color: SCREEN }))],
   // Two stacked crates.
   cargo: [box(0.05, 0.05, 0, 0.9, 0.9, 0.42), box(0.1, 0.1, 0.44, 0.8, 0.8, 0.4)],
   // Four bins on a plinth.

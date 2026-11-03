@@ -46,7 +46,9 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("a Furnace with Power turns 20 Aluminum ore into 10 Aluminum ingot in 50 s", base.items["Aluminum ingot"] === 10 && !base.items["Aluminum ore"] && early === 9, `${early} at 49.9 s`);
 }
 {
-  const { state, base } = world(["solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
+  // A Refinery is R2, so its base needs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Refinery's 4.
+  const { state, base } = world(["solar", "solar", "solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
+  machine(base, "computer").block = "computer2";
   run(state, 20.9);
   const early = base.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
