@@ -28,6 +28,9 @@ const IDLE_MS = 10 * 60 * 1000, IDLE_CODE = 4000, IDLE_CHECK_EVERY = 250;
 // Which account owns which ship in this world, by user id; kept beside the world, not in it, so
 // user ids never go out in the state every client receives.
 const OWNERS_KEY = "owners";
+// Raising RESET_EPOCH wipes every world on its next start (a deploy restarts them all): the world,
+// its owners, agents, chat and invites. Accounts and agent keys live in D1 and are kept.
+const RESET_EPOCH = 1, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
@@ -42,6 +45,11 @@ export class World extends Server<Env> {
   agents: Record<string, string> = {};
 
   async onStart() {
+    if ((await this.ctx.storage.get<number>(EPOCH_KEY)) !== RESET_EPOCH) {
+      await this.ctx.storage.deleteAll();
+      await this.ctx.storage.put(EPOCH_KEY, RESET_EPOCH);
+      console.log(`[${this.name}] reset to epoch ${RESET_EPOCH}`);
+    }
     this.owners = (await this.ctx.storage.get<Record<string, string>>(OWNERS_KEY)) ?? {};
     await this.coop.load();
     const stored = await this.ctx.storage.get<WorldState>(STORAGE_KEY);
