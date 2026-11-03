@@ -55,7 +55,9 @@ function follow(state, g, ship) {
         return ship.pad.structure;
     }
     if (at === HUB) {
-        const mine = state.structures.filter((s) => s.id !== HUB && s.by === ship.name).sort((a, b) => b.foundedAt - a.foundedAt)[0];
+        // The newest base it founded, else the newest it is crew at (joined by an invite or added by the owner).
+        const mine = state.structures.filter((s) => s.id !== HUB && s.by === ship.name).sort((a, b) => b.foundedAt - a.foundedAt)[0]
+            ?? state.structures.filter((s) => s.id !== HUB && s.access?.members?.[ship.id]?.role === "crew").sort((a, b) => b.foundedAt - a.foundedAt)[0];
         if (mine) {
             join(g, ship, at, mine.id);
             return mine.id;
