@@ -1,0 +1,81 @@
+// Collaboration and access (plan 23, Access and crew): a base's owner opens or closes it and sets
+// members' roles; the sim enforces them on dock, edit, weld and the pool; the hub stays open; welds
+// at a base the welder does not own are logged by name; an old world gains access on load; a
+// crewmate's ship stays visible offline (canSee).
+// Usage: node scripts/coop-path.mjs
+import { createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
+import { canSee } from "../client/sim/account.js";
+
+let failures = 0;
+const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
+const home = (s) => s.sectors[s.galaxy.home];
+let seq = 0;
+const cube = (x, block = "armor") => ({ id: `c${seq++}`, x, y: 1, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
+const padAt = (x) => ({ id: `p${seq++}`, x, y: 3, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[0], block: "pad" });
+function holdAt(s, ship, p) { const { pos, vel } = planetAt(p, s.t); Object.assign(ship, { landed: null, pad: null, holding: p.id, x: pos.x + p.radius * HOLD_RADII, y: pos.y, vx: vel.x, vy: vel.y }); }
+const give = (items, cost, n = 1) => { for (const [k, v] of Object.entries(cost)) items[k] = (items[k] || 0) + v * n; };
+
+const s = createWorld("coop", 0), p = home(s).planets[0];
+const alice = spawnShip(s, "ALICE"), bob = spawnShip(s, "BOB");
+holdAt(s, alice, p); holdAt(s, bob, p);
+check("Alice founds a base", act(s, alice, { type: "found" }) === null);
+const base = s.structures.at(-1), name = base.name;
+check(`the base is Alice's and open to all (${JSON.stringify(base.access)})`, base.access.owner.id === alice.id && base.access.open === true);
+give(base.items, blockOf("armor").cost, 10); give(base.items, blockOf("pad").cost, 2);
+check("open: Bob places and welds a pad there", act(s, bob, { type: "place", structure: base.id, piece: padAt(2) }) === null && act(s, bob, { type: "weld", structure: base.id, id: base.pieces.at(-1).id }) === null);
+check(`and the log names him (${s.log.at(-1)})`, s.log.at(-1) === `BOB WELDED 1 ${blockOf("pad").name.toUpperCase()} AT ${name}`);
+const a1 = cube(1); act(s, bob, { type: "place", structure: base.id, piece: a1 }); act(s, bob, { type: "weld", structure: base.id, id: a1.id });
+const a2 = cube(2); act(s, bob, { type: "place", structure: base.id, piece: a2 }); act(s, bob, { type: "weld", structure: base.id, id: a2.id });
+check(`two armor welds fold into one line (${s.log.at(-1)})`, s.log.at(-1) === `BOB WELDED 2 ${blockOf("armor").name.toUpperCase()} AT ${name}`);
+const before = s.log.length; const a3 = cube(3); act(s, alice, { type: "place", structure: base.id, piece: a3 }); act(s, alice, { type: "weld", structure: base.id, id: a3.id });
+check("the owner's own welds are not logged as contributions", s.log.length === before && !/^ALICE WELDED/.test(s.log.at(-1)));
+
+check(`Bob cannot set access (${act(s, bob, { type: "open", structure: base.id, on: false })})`, act(s, bob, { type: "open", structure: base.id, on: false }) === "ONLY ALICE SETS ACCESS" && base.access.open);
+check("Alice closes the base", act(s, alice, { type: "open", structure: base.id, on: false }) === null && base.access.open === false);
+check(`closed: Bob's placement is refused (${act(s, bob, { type: "place", structure: base.id, piece: cube(4) })})`, act(s, bob, { type: "place", structure: base.id, piece: cube(5) }) === `NOT CREW AT ${name}`);
+check(`closed: Bob's dock is refused (${canDock(s, bob)})`, canDock(s, bob) === `${name} IS CLOSED` && act(s, bob, { type: "dock" }) === `${name} IS CLOSED` && !bob.pad);
+check(`closed: Land on the base is refused too`, act(s, bob, { type: "land", on: true, target: base.id }) === `${name} IS CLOSED`);
+
+check("Alice makes Bob a visitor", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: "visitor" }) === null && base.access.members[bob.id].role === "visitor");
+bob.items.Regolith = 3;
+const pool = JSON.stringify(base.items);
+check(`a visitor docks (${canDock(s, bob)})`, act(s, bob, { type: "dock" }) === null && bob.pad && bob.pad.structure === base.id);
+check("and keeps his cargo: nothing unloads into the pool", bob.items.Regolith === 3 && JSON.stringify(base.items) === pool);
+check(`a visitor does not build (${act(s, bob, { type: "place", structure: base.id, piece: cube(6) })})`, act(s, bob, { type: "place", structure: base.id, piece: cube(7) }) === `VISITORS DO NOT BUILD AT ${name}`);
+check(`a visitor does not take from the pool (${act(s, bob, { type: "transfer", structure: base.id, item: "Regolith", n: 1, to: "ship" })})`, act(s, bob, { type: "transfer", structure: base.id, item: "Regolith", n: 1, to: "ship" }) === `ONLY CREW TAKE FROM ${name}`);
+act(s, bob, { type: "undock" });
+
+check("Alice makes Bob crew", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: "crew" }) === null && base.access.members[bob.id].role === "crew");
+holdAt(s, bob, p);
+check("crew docks and unloads into the pool", act(s, bob, { type: "dock" }) === null && !bob.items.Regolith && base.items.Regolith >= 3);
+const a8 = cube(8);
+check("crew places and welds on the closed base", act(s, bob, { type: "place", structure: base.id, piece: a8 }) === null && act(s, bob, { type: "weld", structure: base.id, id: a8.id }) === null);
+check("Bob and Alice are crewmates", crewmatesOf(s, bob.id).has(alice.id) && crewmatesOf(s, alice.id).has(bob.id));
+const carol = spawnShip(s, "CAROL");
+check("Carol, not a member, is no one's crewmate", !crewmatesOf(s, carol.id).size);
+alice.online = false;
+check("canSee: Bob sees Alice offline as a crewmate, Carol does not", canSee(bob.id, alice, true, crewmatesOf(s, bob.id).has(alice.id)) && !canSee(carol.id, alice, true, crewmatesOf(s, carol.id).has(alice.id)));
+check("Alice takes Bob off the base", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: null }) === null && !base.access.members[bob.id]);
+
+// The hub stays open whatever anyone sets.
+const hub = hubStructure(s);
+check(`the hub's access cannot be set (${act(s, alice, { type: "open", structure: "hub", on: false })})`, act(s, alice, { type: "open", structure: "hub", on: false }) === "THE HUB IS OPEN TO ALL");
+const dan = spawnShip(s, "DAN");
+check("anyone docks and builds at the hub", dan.landed === "hub" && act(s, dan, { type: "place", structure: hub.id, piece: { ...cube(0), y: 0 } }) !== "NOT CREW AT HUB");
+
+// An old world: access arrives on load, owned by the founder's ship, open, and a second load changes nothing.
+{
+  const w = createWorld("coop old", 0), q = home(w).planets[0], ship = spawnShip(w, "OLD");
+  holdAt(w, ship, q); act(w, ship, { type: "found" });
+  const fresh = JSON.stringify(w.structures);
+  const old = structuredClone(w); for (const st of old.structures) delete st.access; old.v = 11;
+  upgradeState(old);
+  check(`a v11 world gains access on load, as a new one has it, at v${old.v}`, JSON.stringify(old.structures) === fresh && old.v >= 12);
+  upgradeState(old);
+  check("a second load changes nothing", JSON.stringify(old.structures) === fresh);
+  ship.name = "RENAMED"; upgradeState(w);
+  check("a renamed owner's name follows", w.structures.at(-1).access.owner.name === "RENAMED");
+}
+
+if (failures) { console.log(`${failures} failed`); process.exit(1); }
+console.log("coop path: all checks passed");

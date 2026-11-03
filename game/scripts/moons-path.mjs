@@ -42,7 +42,7 @@ const home = (s) => s.sectors[s.galaxy.home];
   upgradeState(old);
   const same = (k) => JSON.stringify(home(old)[k]) === JSON.stringify(home(s)[k]);
   check("an old world keeps its planets, hub, ships and bases", same("planets") && same("hub") && JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(old.structures) === JSON.stringify(s.structures));
-  check(`and gains the moons a new world has (${home(old).moons.length}), at v${old.v}`, JSON.stringify(home(old).moons) === JSON.stringify(fresh) && old.v === 11);
+  check(`and gains the moons a new world has (${home(old).moons.length}), at v${old.v}`, JSON.stringify(home(old).moons) === JSON.stringify(fresh) && old.v >= 11);
 }
 
 // Landing within a planet's space.
