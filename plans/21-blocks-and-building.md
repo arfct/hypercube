@@ -1,5 +1,7 @@
 # Blocks and building
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 ## Settled
 
 - The picker's controls under the recent row are Layer, Colour and Miter (the profile), one button each showing the current choice, each opening a small picker above it, then Rotate. The drawer holds the kinds and the blocks.

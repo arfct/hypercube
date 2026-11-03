@@ -1,5 +1,7 @@
 # One action bar
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 The actions a player can take change from level to level and appear and disappear without explanation: Found is there in one orbit and gone in the next, a ship sometimes holds at a planet and sometimes sets down on a pad, Build extractor comes and goes, and a tap on a planet sometimes zooms the view and sometimes flies the ship there. This plan fixes one set of actions, shown in the same place at every level, each either available or greyed with the reason, and one meaning for a tap.
 
 It builds on [43-view-states.md](43-view-states.md) (the view record and `primaryAction`) and replaces the contextual strip of [20-style-and-rendering.md](20-style-and-rendering.md) and [38-input.md](38-input.md).

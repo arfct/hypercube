@@ -1,5 +1,7 @@
 # Style and rendering
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 Rewritten 2026-10-26: the four layers of the first draft became one nested zoom path (system, planet, face, with the station as a branch) under one camera, with one rotation on the path, the tilt into the driving camera, which keeps north up; the four compass buttons became rotate left, rotate right and tilt; orbits became faded circles and bodies polyhedra that spin, with a starfield behind them. The first draft's layers table and its open questions 3 and 5 are replaced; decisions 13 to 15 record it. Amended later: the orthographic camera was dropped for one perspective camera at every level (plan 02's record); the projection column of the table below is now an elevation, and the morph into the driving camera is a tween of the same camera's pose.
 
 ## Summary

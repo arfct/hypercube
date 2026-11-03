@@ -1,5 +1,7 @@
 # The player is a builder, not an avatar
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 ## Summary
 
 The player's body in the world is their ship. A small figure leaves it to build, repair or fetch, and comes back; while it is out, it is a cursor with a travel time, not a character. Without a ship, at a Workshop or a bench, the figure can move on its own over a short range, so a crew can build its first vehicle; the player still taps to build, and the figure zips to and fro bringing nearby resources to the frame. This is Bolo's builder (the LGM, "little green man") transposed from a tank to a ship, with a jetpack in place of legs. It answers page question 03 (nobody walks the passageways: the figure works outside the hull) and changes one proposal in the decisions list: the welder is the figure, not the ship's beam.

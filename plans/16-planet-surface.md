@@ -4,6 +4,8 @@ A planet's surface is a second flight plane: the same ship, the same stick, the 
 
 ## Settled
 
+- Every player starts on the surface (2026-11-03): a rover at the home planet's landing site, which drives and cannot fly until it carries a Thruster ([22-ships.md](22-ships.md), The ground start). Driving needs Wheels or a thruster; the fly mode needs usable thrust.
+
 - Four levels, one path (plan 20): system, planet, surface, structure. The surface is the third level of the zoom path for that planet, entered from the planet's space and left back to it. Structure view is a branch from either space or the surface, as the station focus already is.
 - Flight is the same on both planes. Thrust, turn, damping, the speed limit, drag-to-boost, tap to navigate, the autopilot's full-speed-and-brake profile (plan 13) and the orders go, scoop, haul, build and return all work on the surface as in space. The one physical difference: no gravity wells on the surface; the ground is flat and level under the ship. Plan 12's collision rule holds on both planes: a ship bumps into fixed structures and passes through other ships and bodies.
 - Ships never collide with a body in space (decision 16). A ship arrives at a planet by entering its space, a radius round the body, and holds there. A go order ends in the planet's space. The radius is 2.5 body radii, entered at a relative speed under 600; the autopilot brakes to 2 radii and a fast-forward or a liftoff settles there (game constants).
@@ -50,7 +52,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 2. Whether rock is passable at lift level 1 (hover) and above, per plan 12's lift tiers, or always blocks at this stage.
 3. How many ore fields a surface has and how fast a field runs out, in hand scoops and Extractor hours.
 4. Whether the surface wraps at its edges, stops at a wall, or fades to the planet's space (flying off the edge as a liftoff).
-5. Whether the hub counts as a structure in the star's space under the same rules (one per crew) or stays the special case it is now.
+5. Closed: there is no hub (plan 22, The ground start).
 7. The figure's mining rate by hand against the Scoop and the Extractor (plan 31), and how far from the ship it will run.
 8. The first structure chain: what the refinery, the smelter and the constructor each take and give, and what they cost to found.
 6. Where a second ship descending to the same planet appears, and whether two ships can see each other on the surface (they share the plane; the question is the camera, which follows your own ship).
@@ -61,7 +63,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 2. Rock blocks at every lift level until thrusters give lift 4; then it is passable. For the first build rock blocks and there is no lift.
 3. Three to six fields per surface, by type, each with 60 to 240 ore at the hand rate of one per 2 s scooping and the Extractor's rate from plan 31; a field runs out and the seed does not refill it.
 4. A wall: the plane stops at its edge and the ship slides along it. Liftoff is only the command.
-5. Yes: the hub is the crew's structure in the star's space, founded for them at world creation, so the one-per-crew rule has no exception.
+5. Closed: no structure is founded for anyone; every base is a player's.
 6. A ship descends to the point its approach maps to; both ships are drawn, and labels name them; each client's camera follows its own ship.
 7. By hand: one ore per 2 s at the deposit, four per trip, the figure runs 4 cells a second and will go 24 cells from the ship; the Scoop takes one per 2 s over a field without leaving the ship; the Extractor runs on the day clock (plan 31). The driving ship turns at a third of the flight rate and accelerates at twice it.
 8. Three structures, founded from the ship's pool as one-cell frames and grown with the edit tool: a Refinery (ore in, cleaned ore out, the chain's first step as on the page), a Smelter (one ore in, its metal out, by the table above, 10 s a unit), a Constructor (metals and stock in, blocks and parts out, by a short recipe table: a frame of 2 Aluminum ingot, a Solar of 1 Glass and 1 Copper ingot, an Extractor head of 2 Tungsten ingot, a Thruster of 2 Titanium ingot and 1 Lithium ingot). Each costs 4 Aluminum ingot and 2 Compound to found; the hub starts with enough for one of each.

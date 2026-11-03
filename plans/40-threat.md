@@ -1,5 +1,7 @@
 # Threat, damage and hazards
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 Expanded 2026-10-31: hit points per block, how a shot is resolved, breaches and repair, the wreck and the loaner, hazards by planet type as blocks a ship carries, the threat for v1, Turrets and the Gun, and the away log's lines. The first version's six proposals are kept, revised where the catalog (plan 47) gave them numbers.
 
 ## Summary
