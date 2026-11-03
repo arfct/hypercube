@@ -14,7 +14,6 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Why it matters | Shape |
 |---|---|---|
-| **First session.** What a new player sees: a world link, a name, a figure at a Bay with no ship (14). Nothing says what they are told or what the first ten minutes are. | Playtests in v0.5 | A 1x plan: the first session as a script, no tutorial screens; the away log as the teacher. |
 | **Worlds and admin.** Creating a world, its seed, its link, retiring it, backups (03 proposes R2 daily), who can reset. | Running a second world | Part of plan 03. |
 | **exo*planets integration.** Page question 08; plan 03 proposes read-only. The empire layer in 20 reads the sector map. Nothing says what it reads or how turns map to the day clock. | Only if the daily game is built | Plan 19, with the other game's author. |
 | **Sound.** Landroid has none; the demo beeps. The page says nothing. | Feel, not function | Plan 25: a short palette in the Landroid register, or silence by choice. |
@@ -31,6 +30,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Closed by |
 |---|---|
+| **First session.** What a new player sees and is told in the first ten minutes. | [52-first-session.md](52-first-session.md): a goals track from the first ore to the first warp, shared by a crew per base and completed from the sim's state, and a seven-line How to play sheet; no tutorial screens. |
 | **Orders.** What an order is as data, how it chains, what cancels it, how a standing order looks. | [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md): one record for a ship's order and a drone's standing order, chaining as legs of one order, the ends and the blocked state, the messages. The gesture per level is plan 44's action bar. |
 | **NPC bases.** What one is, what it looks like, whether it is a grid, whether it can be damaged. | [49-npc-bases.md](49-npc-bases.md): a generated grid with Turrets that cannot be hit, its catalog entry, its trade table and the exotics; trade and jobs in plans 33 and 34. |
 | **Combat.** How a shot is resolved, what damage is, how a breach is computed, what a hit between grids that pass through each other means. | [40-threat.md](40-threat.md): hit points per block, shots as rays striking the top piece of the first column, breach and repair, the wreck and the loaner. |

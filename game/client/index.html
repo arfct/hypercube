@@ -19,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <!-- Noto Sans Symbols, only the item and block symbols of plan 37 (sim/catalog.ts); add a glyph here when the catalog gains one. -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols&text=%F0%9F%9D%85%F0%9F%9D%99%F0%9F%9D%82%F0%9F%9D%97%F0%9F%9C%98%F0%9F%9D%89%F0%9F%9D%8D%E2%99%80%F0%9F%9D%91%E2%99%82%F0%9F%9D%8F%F0%9F%9C%B6%F0%9F%9C%83%F0%9F%9D%8E%F0%9F%9C%9F%F0%9F%9D%9B%F0%9F%9D%92%F0%9F%9D%8A%F0%9F%9D%A6%F0%9F%9D%A5%F0%9F%9D%A3%F0%9F%9D%AD%F0%9F%9D%9D%F0%9F%9D%9C%F0%9F%9D%9E%F0%9F%9C%9A%F0%9F%9D%93%F0%9F%9C%82%F0%9F%9D%A4%F0%9F%9D%8B%F0%9F%9C%8F&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,apps,architecture,arrow_back,arrow_forward,badge,build,category,close,construction,delete,directions_car,dns,download,eject,explore,flight,flight_land,flight_takeoff,flip,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,history,home,home_work,inventory_2,landscape,layers,link,local_shipping,location_on,lock,lock_open,login,logout,more_horiz,move_to_inbox,navigation,near_me,north,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,repeat,replay,rocket,rocket_launch,roofing,rotate_right,scatter_plot,send,settings,south,speed,swap_horiz,undo,upload,zoom_in,zoom_out&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,apps,architecture,arrow_back,arrow_forward,badge,build,category,checklist,close,construction,delete,directions_car,dns,download,eject,explore,flight,flight_land,flight_takeoff,flip,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,help,history,home,home_work,inventory_2,landscape,layers,link,local_shipping,location_on,lock,lock_open,login,logout,more_horiz,move_to_inbox,navigation,near_me,north,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,repeat,replay,rocket,rocket_launch,roofing,rotate_right,scatter_plot,send,settings,south,speed,swap_horiz,undo,upload,zoom_in,zoom_out&display=block" rel="stylesheet">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; --ink:#EDEDF6; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", "Noto Sans Symbols", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
@@ -114,6 +114,15 @@
   .ib.act .ms { font-size:calc(var(--b) * .72); }
   .ib.act.on { color:var(--flag); background:none; }
   .ib.act.on .ms { font-variation-settings:'FILL' 1; }
+  /* The goals panel (plan 52) under the top-left telemetry, and the How to play sheet. */
+  #goals { position:fixed; left:var(--sal); top:calc(var(--sat) + 96px); display:flex; align-items:flex-start; z-index:2; }
+  #goals[hidden], #howto[hidden] { display:none; }
+  #goalsText { padding:6px 4px 6px 12px; cursor:pointer; }
+  #goalsText canvas { display:block; }
+  #goals .ib { min-width:28px; width:28px; height:28px; }
+  #goals .ib .ms { font-size:16px; }
+  #howto { position:fixed; left:50%; top:50%; transform:translate(-50%, -50%); z-index:7; cursor:pointer; }
+  #howto canvas { display:block; }
   #tip { position:fixed; z-index:6; transform:translateX(-50%); pointer-events:none; }
   #tip[hidden] { display:none; }
   /* The controller's focus ring (plan 38): the D-pad walks the bottom row and the open menu's rows. */
@@ -212,6 +221,8 @@
 <pre id="awaylog" class="console"></pre>
 <pre id="crew" class="console"></pre>
 <pre id="toast" class="console"></pre>
+<div id="goals" hidden><div id="goalsText" role="button" tabindex="0" aria-label="Goals: tap for every step"></div><button id="goalsClose" class="ib" aria-label="Hide goals" title="Hide goals (J)"><span class="ms">close</span></button></div>
+<div id="howto" role="dialog" aria-label="How to play" hidden></div>
 <div id="drawer" hidden></div>
 <div id="picker" hidden></div>
 <div id="pickctl" hidden></div>
@@ -251,6 +262,8 @@
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">inventory_2</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>
+  <button id="btnGoals" class="row" role="menuitem"><span class="ms">checklist</span><span class="t">Goals</span><kbd data-code="KeyJ">J</kbd></button>
+  <button id="btnHowTo" class="row" role="menuitem"><span class="ms">help</span><span class="t">How to play</span><kbd data-code="KeyH">H</kbd></button>
   <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>
   <button id="btnFullscreen" class="row" role="menuitem" hidden><span class="ms">fullscreen</span><span class="t">Fullscreen</span></button>
   <button id="btnInstall" class="row" role="menuitem" hidden><span class="ms">download</span><span class="t">Install as an app</span></button>

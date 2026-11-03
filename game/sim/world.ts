@@ -20,6 +20,7 @@ import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill, type Drone, type DroneMessage } from "./drones.js";
+import { emptyGoals, tickGoals, type GoalsState } from "./goals.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp";
@@ -81,8 +82,9 @@ export type SurfaceState = { fields: number[] };
 // every visited sector by index; the hub is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
 // unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
+// goals: the goals track's progress per base (plan 52, sim/goals.ts).
 // trade: standing and the Exotic row's daily count at NPC bases (plan 33, trade.ts).
-export type WorldState = { v: 15; trade: TradeState; drones: Drone[]; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { v: 16; trade: TradeState; drones: Drone[]; goals?: GoalsState; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -99,7 +101,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-  const state: WorldState = { v: 15, trade: emptyTrade(), drones: [], unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 16, trade: emptyTrade(), drones: [], goals: emptyGoals(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   state.structures.push(makeHub(sector));
   addNpcBase(state, g.home);
   return state;
@@ -793,7 +795,9 @@ export function upgradeState(state: WorldState): void {
   for (const s of state.ships) if (s.hazard === undefined) s.hazard = null;
   // v14 to v15 (plan 17, drones): every world gets a drone list.
   migrateDrones(state);
-  state.v = 15;
+  // v15 to v16 (plan 52): the goals track, empty; the first ticks fill in what every crew has already done.
+  state.goals ??= emptyGoals();
+  state.v = 16;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1316,6 +1320,8 @@ export function step(state: WorldState, dt: number): void {
   for (const ship of state.ships) scoopNearby(state, ship, false);
   tickEconomy(state, dt);
   tickHazards(state, dt);
+  // The goals track is checked once a second of sim time (plan 52).
+  if (Math.floor(t) !== Math.floor(t + dt)) for (const line of tickGoals(state)) log(state, line);
   state.t = t + dt;
   runDrones(state, state.t); // drones
 }
