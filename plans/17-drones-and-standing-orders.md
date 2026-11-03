@@ -22,6 +22,8 @@ A drone is a small grid with a Drone core where a ship has its Cockpit: no pilot
 |---|---|
 | Grid | small, 4 by 4 by 3 at most |
 | Core | one Drone core, cube: 2 Alloy, 1 Glass, 1 Culture; −1 U/s while running; needs a Refinery welded; R4 |
+
+As built: a drone costs 3 Aluminum ingot, 1 Ceramic and 1 Glass (`DRONE_COST`, `game/sim/drones.ts`), all made in the home sector, and one drone a base needs only its Computer. The Culture is sold only by Archives, which sit in the core, far from a rim home, so the Culture core above waits until a Culture is obtainable within a lane of home (a home Supply row or a job's pay); `game/scripts/trade-path.mjs` fails if a block or the drone comes to cost an exotic that no NPC base at home or a lane away trades.
 | Must carry | the core and at least one Thruster |
 | Holds | 10 per Cargo; the core holds nothing |
 | Moves | at a quarter of a ship's Autopilot speed limit, by the same flight profile (plan 13), within one sector |

@@ -4,7 +4,7 @@
 // daily cap; a full cargo; the base refusing edits; the Isotope paying for the Foundry; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
-import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
+import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
 import { primaryAction } from "../client/actions.js";
 
@@ -121,6 +121,22 @@ function docked(seed = "trade") {
   const j = g.sectors.find((x) => !set.has(x.index)).index;
   visitSector(s, j);
   check(`visiting sector ${j}, which rolled none, adds none`, !structureById(s, `npc-${j}`));
+}
+
+// Whatever the drone build and the blocks cost of the exotics, the home sector's NPC base or one a
+// lane away trades for it, on every seed: nothing the climb needs is only sold far away.
+{
+  const exotics = ["Isotope", "Lattice", "Culture"], wanted = new Set();
+  for (const k of Object.keys(DRONE_COST)) if (exotics.includes(k)) wanted.add(k);
+  for (const b of BLOCKS) for (const k of Object.keys(b.cost)) if (exotics.includes(k)) wanted.add(k);
+  let short = [];
+  for (let k = 0; k < 20; k++) {
+    const s = createWorld(`near-${k}`, 0), g = galaxyOf(s.seed, s.galaxy.count), set = npcSectors(g), gives = new Set();
+    for (const i of [g.home, ...neighboursOf(g, g.home)].filter((x) => set.has(x))) { visitSector(s, i); for (const r of npcBaseOf(g, i, s.sectors[i]).rows) gives.add(r.give); }
+    short.push(...[...wanted].filter((e) => !gives.has(e)).map((e) => `${s.seed}: ${e}`));
+  }
+  check(`every exotic a block or the drone costs (${[...wanted].join(", ") || "none"}) is traded at home or a lane away on 20 seeds${short.length ? ": " + short.slice(0, 3).join("; ") : ""}`, short.length === 0);
+  check("the drone build costs no exotic: it is made from what the home sector gives", Object.keys(DRONE_COST).every((k) => !exotics.includes(k)));
 }
 
 console.log(failures ? `${failures} trade checks failed` : "trade path ok");
