@@ -42,6 +42,7 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `drones` | The drones at the bases in reach, their orders and status, and the places an order can name |
 | `build_drone {base?}` | Build a drone at a base with a Computer |
 | `set_order {drone, from, to, item?, threshold, standing?, cancel?}` | A drone's haul order (standing needs a Core Mk.2) |
+| `jobs {id?}` | The hub's carry jobs with each one's reason, or deliver one while docked at the hub |
 | `say {text}` | One line in the world chat |
 | `away_log {lines?}` | The world's log, newest last |
 
