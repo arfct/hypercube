@@ -20,6 +20,7 @@ import { textRegion, colsFor } from "./ascii.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
+import * as coop from "./coop.js";
 import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, HUB_RADIUS, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -1762,7 +1763,7 @@ function buildMoreMenu() {
 // the Computer while editing, deferred so the tap that opens it does not also close it.
 let computerFor = null, computerKey = "";
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
-function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""; }
+function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
 function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
 function buildComputerMenu() {
@@ -1781,6 +1782,7 @@ function buildComputerMenu() {
     b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
     panel.append(b);
   }
+  coop.accessRows(panel, s, myShip(), state, net.send);
 }
 function setDampingRow() {
   if (settingsOpen) refreshSettings();
@@ -2518,6 +2520,7 @@ window.__dbg = (what, arg) => {
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
+  if (what === "coop") return coop.debug(state, myShip(), arg);
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const f = shipFrame(me), [x, y, z] = arg; return view.project(f.ox + (x + 0.5) * f.step, f.oy + (y + 0.5) * f.step, (z + 0.5) * f.step); }
   if (what === "azimuth") return Math.round(view.rig.shown.az);

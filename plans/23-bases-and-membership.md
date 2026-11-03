@@ -30,6 +30,34 @@
 5. The station does not move in v0.5. Orbit is a v1 question with its own cost (every module's position changes every tick).
 6. Darkness goes by weld-complete time; ties by placement order. The log names the module.
 
+## Access and crew
+
+What a group needs to play one world together: who may use a base, who is on and where, a way to point, a way to talk, a record of who built what, and a link that brings a friend in. Access lives at the base's Core (plan 50). This section replaces Proposed 4 for v1: joining is the owner's choice or an invite, not a weld.
+
+### Settled (v1 as built)
+
+- **Owner, members, open.** A base's owner is the ship that founded it (by ship id, so a handle change keeps it). The owner sets members, each with a role, and an "open to all" switch. Roles: crew docks, builds (place, weld, grind, turn, pause) and takes from the pool; a visitor only docks. With the base open, everyone is crew. The hub has no owner and is always open. `sim/access.ts` holds the rules; the sim's validators (`canDock`, `canLand`, `canEdit`) use them, so the action bar greys what the server refuses.
+- **Taking from the pool** means building from it, a ship edit drawing on its docked base, and unloading into it on setting down. A visitor on a pad keeps its cargo; a visitor's ship edit draws on its own cargo only.
+- **The Core panel** shows your role, the open switch and the members; for the owner the switch and each member are buttons (a member's row steps crew, visitor, off), and every player in view who is not a member has an Add row that makes them crew.
+- **Messages** (new types only): `access {structure, member, role}` with role `crew`, `visitor` or null, and `open {structure, on}`; refused with `ONLY <OWNER> SETS ACCESS`, `THE HUB IS OPEN TO ALL`. Refusals for others: `<BASE> IS CLOSED` (dock, land), `NOT CREW AT <BASE>`, `VISITORS DO NOT BUILD AT <BASE>`.
+- **Visibility.** `canSee` (plan 03) gains one case: a crewmate (a ship that shares a base with the viewer as owner or member, not through "open") stays visible while offline, parked where it was left.
+- **Contribution.** A weld at a base the welder does not own (the hub included) makes a log line, `<NAME> WELDED <N> <BLOCK> AT <BASE>`; a run of one block by one ship at one base folds into one line with the count.
+- **State.** v12 adds `access` to every structure but the hub; an older world's bases get their founder's ship as owner and open to all on load, so nothing changes for a world in play.
+
+### Proposed
+
+7. A new base starts open to all, so a group plays as before until an owner closes it.
+8. The crew panel lists every player you can see (online, and offline crewmates): name, where (sector, planet or base) and what they are doing (flying, mining, building, docked, holding, warping), one line each.
+9. A ping marks the selection (a body, base, field or ship) or the point under the pointer, for 30 s, in the sender's colour, for everyone online; G or the overflow's Ping row sends it.
+10. World chat: one line of up to 120 characters, at most 5 lines in 10 s a player; the server keeps the last 50 and relays them; shown in a collapsible text region.
+11. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
+
+### Open
+
+7. Whether a visitor may unload into a base on purpose (a gift), and whether crew may take from a base's pool into the ship's cargo by hand (plan 32's transfer).
+8. Whether a crew role can set access (an officer role), and how ownership passes when the owner leaves for good.
+9. Whether the chat is per world or per crew, and moderation (plan 90, Privacy and moderation).
+
 ## Depends on
 
 - Plan 50 for the base Computer: one core per grid, which holds access and the grid's settings.
@@ -44,6 +72,8 @@
 - Spike S7 for who a crew member is.
 
 ## Exit test
+
+- Access: `scripts/coop-path.mjs` (in `npm test`): a base closed by its owner refuses another player's dock and edit; as a visitor that player docks, keeps the cargo and cannot build; as crew docks, unloads and builds; the hub stays open; welds at the base are logged by name with a count; an old world gains access on load.
 
 - Three people on the S2 world: a hub, three Bays, Storage, a Solar Wing, the Power budget shown and one module going dark when a fourth is welded.
 - A planet base with a Landing Pad and an Extractor, its own pile, and a haul order moving ore to the station.

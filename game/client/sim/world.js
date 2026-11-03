@@ -10,6 +10,7 @@ import { surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint } fro
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen } from "./access.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
@@ -24,7 +25,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 11, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 12, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
     return state;
 }
@@ -170,14 +171,15 @@ function setDown(state, ship, s, pad) {
     ship.y = o.y + (pad.y + 0.5) * cell;
     ship.pad = { structure: s.id, piece: pad.id };
     s.lastPad[ship.name] = pad.id;
-    const n = unload(ship, s);
+    // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23).
+    const n = mayTake(s, ship) ? unload(ship, s) : 0;
     if (n > 0)
         log(state, `${ship.name} unloaded ${n} at ${s.name}`);
     log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
 // A ship docking at the hub or holding in a planet's space takes a free pad at a base there if one has it.
 function settleOnPad(state, ship, bases) {
-    const ordered = bases.filter(hasComputer).sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
+    const ordered = bases.filter((s) => hasComputer(s) && mayDock(s, ship)).sort((a, b) => (b.lastPad[ship.name] ? 1 : 0) - (a.lastPad[ship.name] ? 1 : 0));
     for (const s of ordered) {
         const pad = choosePad(state, ship, s);
         if (pad) {
@@ -508,7 +510,7 @@ export function found(state, ship) {
         const p = planetById(state, ship.surface), layout = layoutOf(state, p);
         const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
         const ox = clamp(cx - HALF, 0, layout.side - K.STRUCTURE_CELLS), oy = clamp(cy - HALF, 0, layout.side - K.STRUCTURE_CELLS);
-        state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [], items: {}, foundedAt: state.t, lastPad: {} });
+        state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(ship) });
         layCore(state, state.structures.at(-1), cx - ox, cy - oy, ship.name);
         log(state, `${ship.name} founded a structure on ${p.name}`);
         return null;
@@ -537,16 +539,24 @@ export function baseName(state, by) {
 }
 // A base in a planet's space centred at an offset from the planet.
 function orbitBase(state, id, by, p, dx, dy) {
-    return { id, name: baseName(state, by), planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {} };
+    return { id, name: baseName(state, by), planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(state.ships.find((q) => q.name === by)) };
 }
 function editable(state, ship, id) {
-    if (id === ship.id)
-        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: dockedStructure(state, ship) };
+    // The docked base's pool joins a ship edit only for its crew (plan 23).
+    if (id === ship.id) {
+        const d = dockedStructure(state, ship);
+        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && mayTake(d, ship) ? d : null };
+    }
     const s = structureById(state, id);
     if (!s)
         return "NO SUCH STRUCTURE";
     if (!nearStructure(state, ship, s))
         return "NOT NEAR THAT STRUCTURE";
+    {
+        const why = editRefusal(s, ship);
+        if (why)
+            return why;
+    }
     return { pieces: s.pieces, cells: K.STRUCTURE_CELLS, ship: null, structure: s };
 }
 // What a weld draws on, in order: the ship's cargo, then the structure's pool (plan 32).
@@ -758,6 +768,8 @@ export function weldPiece(state, ship, id, pieceId) {
         return shortfall(ship, t.structure, piece.block);
     piece.welded = true;
     noteWeld(state, piece);
+    if (t.structure)
+        noteContribution(state, ship, t.structure, blockOf(piece.block).name);
     return null;
 }
 // The new core takes the old one's state (the Kit's batch, the Cockpit's charge, a pause) as it takes its place.
@@ -907,7 +919,10 @@ export function upgradeState(state) {
             sector.moons = generateMoons(sector.seed, sector.planets);
         hostMoons(sector);
     }
-    state.v = 11;
+    // v11 to v12 (plan 23): every base gets access, its founder the owner, open to all; names follow renames.
+    migrateAccess(state);
+    refreshNames(state);
+    state.v = 12;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1375,6 +1390,11 @@ export function canLand(state, ship, target = null) {
             return "ALREADY ON A PAD";
         if (!hasComputer(s))
             return "NO COMPUTER";
+        {
+            const closed = dockRefusal(s, ship);
+            if (closed)
+                return closed;
+        }
         return choosePad(state, ship, s) ? null : `NO FREE PAD ON ${up(s.name)}`;
     }
     const body = planetById(state, target);
@@ -1400,7 +1420,10 @@ export function canDock(state, ship) {
     const padded = dockBases(state, ship).filter((s) => choosePad(state, ship, s));
     if (!padded.length)
         return "NO BASE WITH A FREE PAD HERE";
-    return padded.some(hasComputer) ? null : "NO COMPUTER";
+    const allowed = padded.filter((s) => mayDock(s, ship));
+    if (!allowed.length)
+        return dockRefusal(padded[0], ship);
+    return allowed.some(hasComputer) ? null : "NO COMPUTER";
 }
 export function canUndock(_state, ship) { return ship.pad ? null : "NOT ON A PAD"; }
 export function canEnter(state, ship) { return nearbyStructures(state, ship).length ? null : "NO BASE IN REACH"; }
@@ -1573,7 +1596,18 @@ export function act(state, ship, msg) {
         case "transfer":
         case "jettison":
         case "unloadall":
-        case "loadfor": return actInventory(state, ship, msg);
+        case "loadfor": {
+            // Taking from a base's pool is crew's (plan 23); giving to it is anyone's who may dock.
+            const s = (msg.type === "loadfor" || (msg.type === "transfer" && msg.to === "ship")) ? structureById(state, idOf(msg.structure)) : undefined;
+            {
+                const why = s && takeRefusal(s, ship);
+                if (why)
+                    return why;
+            }
+            return actInventory(state, ship, msg);
+        }
+        case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
+        case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
     }
     return null;
 }
