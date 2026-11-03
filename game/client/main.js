@@ -26,6 +26,7 @@ import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
+import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
@@ -291,6 +292,7 @@ function shownSurface() {
   return null;
 }
 
+const wreckLayer = createWreckLayer(view, C);
 const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and routes, client/drones.js
 const shapeOf = (b) => b.shape || "cube";
@@ -1066,6 +1068,8 @@ function draw(now) {
     if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
+  // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
+  wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || !onSurface || onSurface.id !== w.surface) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
   const subject = following() ? shipWorld(me) : null;
   const lightAt = subject ? { x: subject.x, y: subject.y, z: 0 } : { ...levelPose().centre };
@@ -1691,7 +1695,7 @@ function drawTelemetry(me) {
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.landed === "hub" ? "DOCKED HUB" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
   s.push(`${me.name}: ${where}`);
-  { const hz = shipHazardLine(state, me); if (hz) s.push(hz); }
+  { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta ? ` ${Math.ceil(eta)} S` : ""}`); }
   else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
@@ -1801,6 +1805,7 @@ function buildMoreMenu() {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
+    wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
   row("location_on", "Ping (G)", ping);
