@@ -4,7 +4,7 @@
 // are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
 // string the server refuses with, and a tap on a greyed one says why.
 import { textRegion, colsFor } from "./ascii.js";
-import { ITEMS, itemOf, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
+import { ITEMS, itemOf, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 export const AMOUNTS = [1, 10, "all"];
@@ -137,13 +137,14 @@ export function createInventory(host, deps) {
       base.hdrR.set([[["NO BASE IN REACH", "dim"]], [["DOCK, OR HOLD BY A BASE", "dim"]]]);
       base.rows.replaceChildren(); base.machR.set([]); loadB.hidden = true;
     } else {
-      base.hdrR.set([[["BASE ", "dim"], [up(b.name), "accent"], ...(bases.length > 1 ? [[` ${(baseIdx % bases.length) + 1}/${bases.length}`, "dim"]] : [])], [["POOL ", "dim"], ...capacityBar(totalOf(b.items), structureCapacity(b))]]);
+      const note = poolNote(b, me);
+      base.hdrR.set([[["BASE ", "dim"], [up(b.name), "accent"], ...(bases.length > 1 ? [[` ${(baseIdx % bases.length) + 1}/${bases.length}`, "dim"]] : [])], [["POOL ", "dim"], ...capacityBar(totalOf(b.items), structureCapacity(b))], ...(note ? [[[note, "flag"]]] : [])]);
       fillRows(base, b.items, bCols, (item) => {
         const t = transferCount(st, me, b.id, item, n, "ship");
         return [{ icon: "arrow_back", label: `Move ${amt} ${item} to ${me.name}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "ship" }) }];
       }, `b${b.id}`);
       const block = deps.block(), need = loadNeeds(st, me, b.id, block, 1), label = `Load for ${blockOf(block).name}`;
-      loadB.hidden = false; loadB.querySelector(".t").textContent = label;
+      loadB.hidden = isNpcBase(b); loadB.querySelector(".t").textContent = label;
       arm(loadB, label, typeof need === "string" ? need : null, () => deps.send({ type: "loadfor", structure: b.id, block, n: 1 }), deps);
       base.machR.set(machineLines(st, b, b.pieces));
     }

@@ -6,7 +6,8 @@ import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOS
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf } from "./world.js";
 import { planetAt } from "./universe.js";
-import { takeRefusal, dockRefusal } from "./access.js";
+import { takeRefusal, dockRefusal, mayTake } from "./access.js";
+import { isNpcBase } from "./npc.js";
 import * as K from "./constants.js";
 const up = (s) => s.toUpperCase();
 // The bases whose pool the sheet shows beside the cargo: the one docked at first, then any in reach.
@@ -21,7 +22,16 @@ function baseInReach(state, ship, id) {
     const s = structureById(state, id);
     if (!s)
         return "NO SUCH BASE";
-    return basesInReach(state, ship).includes(s) ? s : `${up(s.name)} IS OUT OF REACH`;
+    if (!basesInReach(state, ship).includes(s))
+        return `${up(s.name)} IS OUT OF REACH`;
+    // An NPC base's goods move only through its trade rows (sim/trade.ts), never as a transfer.
+    return isNpcBase(s) ? `USE TRADE AT ${up(s.name)}` : s;
+}
+// The sheet's note under a base's name: why its pool's take buttons are all grey, or null.
+export function poolNote(s, ship) {
+    if (isNpcBase(s))
+        return "GOODS FOR GOODS: USE TRADE";
+    return mayTake(s, ship) ? null : "VISITOR: YOU MAY GIVE, ONLY CREW TAKE";
 }
 // What the ship may give away of an item: its count, less the fuel reserve a fuel ship keeps.
 export function movableFromShip(ship, item) {

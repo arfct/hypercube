@@ -3,7 +3,7 @@
 // at a base the welder does not own are logged by name; an old world gains access on load; a
 // crewmate's ship stays visible offline (canSee).
 // Usage: node scripts/coop-path.mjs
-import { joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
+import { poolNote, transferCount, joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
 import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN, crewLine, capRows } from "../client/coop.js";
 
@@ -44,6 +44,7 @@ check(`a visitor docks (${canDock(s, bob)})`, act(s, bob, { type: "dock" }) === 
 check("and keeps his cargo: nothing unloads into the pool", bob.items.Regolith === 3 && JSON.stringify(base.items) === pool);
 check(`a visitor does not build (${act(s, bob, { type: "place", structure: base.id, piece: cube(6) })})`, act(s, bob, { type: "place", structure: base.id, piece: cube(7) }) === `VISITORS DO NOT BUILD AT ${name}`);
 check(`a visitor does not take from the pool (${act(s, bob, { type: "transfer", structure: base.id, item: "Regolith", n: 1, to: "ship" })})`, act(s, bob, { type: "transfer", structure: base.id, item: "Regolith", n: 1, to: "ship" }) === `ONLY CREW TAKE FROM ${name}`);
+check("the inventory sheet says why a visitor's take buttons are grey", poolNote(base, bob) === "VISITOR: YOU MAY GIVE, ONLY CREW TAKE" && poolNote(base, alice) === null && transferCount(s, bob, base.id, "Regolith", 1, "ship") === `ONLY CREW TAKE FROM ${name}`);
 act(s, bob, { type: "undock" });
 
 check("Alice makes Bob crew", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: "crew" }) === null && base.access.members[bob.id].role === "crew");
