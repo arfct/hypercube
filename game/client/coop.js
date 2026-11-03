@@ -1,7 +1,8 @@
 // Multiplayer collaboration on the client (plan 23, Access and crew): the access rows of a base's
-// Core panel. main.js calls in from small hooks; the rules are the sim's (sim/access.ts), so a row
-// only offers what the server would take.
-import { accessOf, roleOf } from "./sim/index.js";
+// Core panel, the crew panel (who is on, where, doing what) and pings. main.js calls in from small
+// hooks; the rules are the sim's (sim/access.ts), so a row only offers what the server would take.
+// The pure parts (crewLines, playerColor, markOf) take no DOM, so scripts/coop-path.mjs runs them.
+import { accessOf, roleOf, playerColor } from "./sim/index.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
 
@@ -49,5 +50,103 @@ export function debug(state, me, arg) {
     ships: state.ships.map((q) => ({ id: q.id, name: q.name, online: q.online })),
     structures: state.structures.map((s) => ({ id: s.id, name: s.name, planet: s.planet, access: s.access || null })),
     log: state.log.slice(-8),
+    crew: crewLines(state, me && me.id, me && me.sectorIndex).map((l) => l.map(([t]) => t).join("")),
+  };
+}
+
+// ---- the crew panel ----
+
+export { playerColor };
+
+// A ship counts as building for this long after its last place or weld (sim time, s).
+export const BUILDING_FOR = 20;
+function bodyName(state, id) {
+  for (const sec of Object.values(state.sectors)) { const b = [...sec.planets, ...(sec.moons || [])].find((p) => p.id === id); if (b) return b.name; }
+  return id;
+}
+// Where a ship is, as short as it reads: the base or hub it is docked at, the body it is on or
+// holding at, the lane, or the sector; another sector's name leads.
+export function placeOf(state, ship, viewSector) { return placeName(state, ship, viewSector).toUpperCase(); }
+function placeName(state, ship, viewSector) {
+  const sector = state.sectors[ship.sectorIndex], prefix = sector && ship.sectorIndex !== viewSector ? `${sector.name} ` : "";
+  if (ship.warp) return "IN THE LANE";
+  if (ship.pad) { const st = state.structures.find((q) => q.id === ship.pad.structure); return prefix + (st ? st.name : "A BASE"); }
+  if (ship.landed === "hub") return prefix + "HUB";
+  if (ship.surface) return prefix + bodyName(state, ship.surface);
+  if (ship.holding) return prefix + bodyName(state, ship.holding);
+  return prefix + (sector ? sector.name : "SPACE");
+}
+// What a ship is doing, from its state: the first that holds of warping, building, mining, an order, flying, docked, holding.
+export function doingOf(state, ship) {
+  if (!ship.online) return "AWAY";
+  if (ship.warp) return "WARPING";
+  if (typeof ship.builtAt === "number" && state.t - ship.builtAt < BUILDING_FOR) return "BUILDING";
+  if (ship.figure || ship.drilling || (ship.pilot && ship.pilot.scoop) || (ship.order && ship.order.kind === "scoop")) return "MINING";
+  if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING" }[ship.order.kind] || "FLYING";
+  if (ship.pilot) return ship.surface && ship.mode === "drive" ? "DRIVING" : "FLYING";
+  if (ship.pad || ship.landed === "hub") return "DOCKED";
+  if (ship.holding) return "HOLDING";
+  if (ship.surface) return "LANDED";
+  return "DRIFTING";
+}
+// The panel's lines: a heading with the count online, then one line a ship you can see, yours first.
+export function crewLines(state, meId, viewSector) {
+  const ships = [...state.ships].sort((a, b) => (b.id === meId) - (a.id === meId) || (b.online - a.online) || a.name.localeCompare(b.name));
+  const online = ships.filter((q) => q.online).length;
+  return [[[`CREW: ${online} ONLINE`, "accent"]], ...ships.map((q) => [[`${q.name.padEnd(8)} `, q.online ? "accent" : "dim"], [`${placeOf(state, q, viewSector)} `, "dim"], [doingOf(state, q), q.online ? "flag" : "dim"]])];
+}
+
+// The panel itself: a text region under the top-left console, shown by default once someone else is
+// in view, toggled by P and the overflow's Crew row; the choice is kept per browser.
+const CREW_KEY = "exo.crew";
+export function createCrew(host, below, textRegion, colsFor) {
+  const region = textRegion(host, { align: "left", cols: () => colsFor(Math.min(420, innerWidth * 0.5)) });
+  let shown = localStorage.getItem(CREW_KEY), key = "";
+  const api = {
+    get open() { return shown === "1" || (shown === null && api.others > 0); },
+    others: 0,
+    toggle() { shown = api.open ? "0" : "1"; localStorage.setItem(CREW_KEY, shown); key = ""; },
+    update(state, meId, viewSector) {
+      if (!state) return;
+      api.others = state.ships.filter((q) => q.id !== meId).length;
+      host.style.top = `${Math.round(below.getBoundingClientRect().bottom)}px`;
+      const lines = api.open ? crewLines(state, meId, viewSector) : [], k = JSON.stringify(lines);
+      if (k !== key) { key = k; region.set(lines, { flicker: false }); }
+    },
+  };
+  return api;
+}
+
+// ---- pings ----
+
+// A ping marks a thing for PING_SECONDS in the sender's colour, for everyone online (plan 23, Proposed 9).
+export const PING_SECONDS = 30;
+const MARK_KINDS = ["planet", "hub", "structure", "ore", "ship", "field"];
+// The mark message for a selection, or for your own ship when nothing is selected.
+export function markOf(selection, meId) {
+  if (selection && MARK_KINDS.includes(selection.kind)) return { type: "mark", kind: selection.kind === "field" ? "planet" : selection.kind, id: String(selection.id) };
+  return meId ? { type: "mark", kind: "ship", id: meId } : null;
+}
+// The pings on screen: each a ring and a label at its thing's anchor, pulsing, gone after PING_SECONDS.
+export function createPings(view) {
+  const live = [];
+  return {
+    add(msg) {
+      for (const p of live.filter((q) => q.from === msg.from)) p.until = 0;
+      const ring = view.circle(msg.color, 0.95, 48), label = view.label(msg.color, 9);
+      view.overlay(ring, true);
+      live.push({ ...msg, ring, label, born: performance.now(), until: performance.now() + PING_SECONDS * 1000 });
+    },
+    draw(anchors, minPx, now) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const p = live[i];
+        if (now > p.until) { p.ring.remove(); p.label.remove(); live.splice(i, 1); continue; }
+        const a = anchors.get(`${p.kind}:${p.id}`);
+        p.ring.show(!!a); if (!a) { p.label.show(false); continue; }
+        const pulse = 1.25 + 0.25 * Math.sin((now - p.born) / 180), r = Math.max(a.r, minPx(12, a.x, a.y)) * pulse;
+        p.ring.place(a.x, a.y, a.z, r); p.label.place(a.x, a.y, a.z + r, `PING ${p.name}`);
+      }
+    },
+    list() { return live.map((p) => ({ kind: p.kind, id: p.id, name: p.name, color: p.color })); },
   };
 }

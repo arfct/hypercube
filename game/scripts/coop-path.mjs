@@ -5,6 +5,7 @@
 // Usage: node scripts/coop-path.mjs
 import { createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
+import { crewLines, doingOf, placeOf, markOf, playerColor, BUILDING_FOR } from "../client/coop.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
@@ -56,6 +57,24 @@ check("Carol, not a member, is no one's crewmate", !crewmatesOf(s, carol.id).siz
 alice.online = false;
 check("canSee: Bob sees Alice offline as a crewmate, Carol does not", canSee(bob.id, alice, true, crewmatesOf(s, bob.id).has(alice.id)) && !canSee(carol.id, alice, true, crewmatesOf(s, carol.id).has(alice.id)));
 check("Alice takes Bob off the base", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: null }) === null && !base.access.members[bob.id]);
+
+// The crew panel: where and what, from each ship's state.
+{
+  const text = (l) => l.map(([t]) => t).join("");
+  bob.online = true; alice.online = true;
+  check(`Bob, docked at the base and just welded, reads BUILDING at ${name} (${placeOf(s, bob, bob.sectorIndex)}, ${doingOf(s, bob)})`, placeOf(s, bob, bob.sectorIndex) === name && doingOf(s, bob) === "BUILDING");
+  s.t += BUILDING_FOR + 1;
+  check(`after ${BUILDING_FOR} s he reads DOCKED`, doingOf(s, bob) === "DOCKED");
+  alice.order = { kind: "go", target: p.id, field: null, issuedAt: s.t, exe: "" };
+  check(`Alice on a go order reads FLYING at ${p.name}`, doingOf(s, alice) === "FLYING" && placeOf(s, alice, alice.sectorIndex) === p.name.toUpperCase());
+  alice.order = null; alice.online = false;
+  check("an offline ship reads AWAY", doingOf(s, alice) === "AWAY");
+  const lines = crewLines(s, bob.id, bob.sectorIndex).map(text);
+  check(`the panel heads with the count online and lists Bob first (${lines.slice(0, 3).join(" / ")})`, lines[0] === `CREW: ${s.ships.filter((q) => q.online).length} ONLINE` && lines[1].startsWith("BOB") && lines.length === s.ships.length + 1);
+  alice.online = true;
+  check("a ping marks the selection, else your own ship", JSON.stringify(markOf({ kind: "structure", id: base.id }, bob.id)) === JSON.stringify({ type: "mark", kind: "structure", id: base.id }) && markOf(null, bob.id).kind === "ship" && markOf(null, bob.id).id === bob.id);
+  check("a player's colour is fixed by the ship id and is a line colour", playerColor(bob.id) === playerColor(bob.id) && /^#[0-9A-F]{6}$/.test(playerColor(alice.id)));
+}
 
 // The hub stays open whatever anyone sets.
 const hub = hubStructure(s);

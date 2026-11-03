@@ -6,6 +6,11 @@
 // This module imports only types and constants from the rest of the sim, so world.ts can call it.
 import type { Ship, Structure, WorldState } from "./world.js";
 import * as K from "./constants.js";
+import { hashSeed } from "./rng.js";
+
+// A player's colour for pings and chat, the same on every client: a line colour by the ship id.
+export const PLAYER_COLORS = ["#6FE3E0", "#FFC79A", "#FFB7D5", "#B7B7FF", "#C6FF00"];
+export function playerColor(shipId: string): string { return PLAYER_COLORS[hashSeed(String(shipId)) % PLAYER_COLORS.length]; }
 
 export type Role = "owner" | "crew" | "visitor";
 export type MemberRole = "crew" | "visitor";

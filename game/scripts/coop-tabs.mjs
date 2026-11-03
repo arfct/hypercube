@@ -4,6 +4,7 @@
 // skill, or any server that answers GET with the last code), then runs a scenario and screenshots.
 // Usage: node scripts/coop-tabs.mjs <origin> <world> <outDir> <codeUrl> [scenario] [chromePort]
 // scenario: access (Alice founds a base, adds Bob, closes it; both Core panels shot)
+//           crew (Bob flies to a planet; Alice pings it with G; both views shot with the crew panel)
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,7 +52,8 @@ async function player(email, handle) {
   console.log(handle, "signed in:", signed);
   for (let i = 0; i < 40 && !(await run(`window.__dbg && window.__dbg("coop")?.me?.id`)); i++) await sleep(250);
   const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}, ${JSON.stringify(arg ?? null)})`);
-  return { run, shot, dbg, page };
+  const key = async (code, text = "") => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, code, key: text, text: type === "keyDown" ? text : undefined }); };
+  return { run, shot, dbg, page, key };
 }
 // Waits until a test on the player's coop record holds, up to ms.
 async function until(p, test, ms = 90000) { const t0 = Date.now(); for (;;) { const c = await p.dbg("coop"); if (c && test(c)) return c; if (Date.now() - t0 > ms) return null; await sleep(500); } }
@@ -82,6 +84,17 @@ if (scenario === "access") {
   await bob.run(`[...document.querySelectorAll("#menu .row")].find((r) => r.textContent.includes("Computer"))?.click()`); await sleep(800);
   await bob.shot("access-3-visitor.png");
   console.log("log:", (await alice.dbg("coop")).log.join(" | "));
+}
+if (scenario === "crew") {
+  const c = await alice.dbg("coop"), target = c.planets[0].id;
+  await bob.dbg("send", { type: "order", kind: "go", target }); await sleep(4000);
+  await alice.dbg("select", { kind: "planet", id: target, field: null }); await sleep(300);
+  await alice.key("KeyG", "g"); await sleep(1500);
+  const a = await alice.dbg("coop"), b = await bob.dbg("coop");
+  console.log("alice crew:", a.crew.join(" / "), "| open:", a.crewOpen, "| pings:", JSON.stringify(a.pings));
+  console.log("bob crew:", b.crew.join(" / "), "| pings:", JSON.stringify(b.pings));
+  await alice.shot("crew-1-alice.png");
+  await bob.shot("crew-2-bob.png");
 }
 for (const p of [alice, bob]) if (p.page.logs.length) console.log("page errors:", p.page.logs.slice(0, 5));
 chrome.kill();

@@ -81,6 +81,8 @@ const ascii = {
   toast: textRegion(ui.toast, { align: "right", fg: "flag", cols: () => colsFor(innerWidth / 2 - 24) }),
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
 };
+// Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
+const crew = coop.createCrew($("crew"), ui.catalog, textRegion, colsFor), pings = coop.createPings(view);
 
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 let name = localStorage.getItem("exo.name") || "";
@@ -132,7 +134,9 @@ const net = connect(worldId, {
       if (switched) switchSector(idx);
       if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
       afterState({ animate: !switched });
-    } else if (msg.type === "you") { myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
+      crew.update(state, myShipId, (myShip() || { sectorIndex: state.galaxy.home }).sectorIndex);
+    } else if (msg.type === "mark") pings.add(msg);
+    else if (msg.type === "you") { myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); if (approach && approach.instant) endApproach(); }
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
@@ -1036,6 +1040,7 @@ function draw(now) {
   sub.show(!!me && cockpit); if (me && cockpit) { const w = shipWorld(me), k = w.k || 1; sub.place(Math.floor(w.x / k) * k, Math.floor(w.y / k) * k, 0, k); }
   const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
   selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
+  pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
@@ -1762,6 +1767,8 @@ function buildMoreMenu() {
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
   }
   if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
+  row("location_on", "Ping (G)", ping);
+  row("groups", crew.open ? "Hide crew (P)" : "Crew (P)", toggleCrew);
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
   // The pause switch (plan 46): while editing, a Pause or Resume row per machine on the edited grid,
   // numbered when a kind repeats, since a menu row works the same on touch, mouse and pad.
@@ -1778,6 +1785,9 @@ function buildMoreMenu() {
 // The Computer's panel (plan 50, v1): the base's name, its owner and its machines with their pause
 // switches; a switch row keeps the sheet open. Opened from the overflow at a base or by tapping
 // the Computer while editing, deferred so the tap that opens it does not also close it.
+// The crew panel's toggle and a ping of the selection (or your ship), plan 23.
+function toggleCrew() { crew.toggle(); if (state) crew.update(state, myShipId, (myShip() || {}).sectorIndex); }
+function ping() { const m = coop.markOf(selection, myShipId); if (m) { net.send(m); toast(`PING SENT`); } }
 let computerFor = null, computerKey = "";
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
 function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) : ""; }
@@ -2173,6 +2183,8 @@ addEventListener("keydown", (e) => {
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
   if (c === "KeyM") toggleMode();
+  if (c === "KeyP") toggleCrew();
+  if (c === "KeyG") ping();
   // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
@@ -2542,7 +2554,7 @@ window.__dbg = (what, arg) => {
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "send") { net.send(arg); return true; }
-  if (what === "coop") return coop.debug(state, myShip(), arg);
+  if (what === "coop") return { ...coop.debug(state, myShip(), arg), pings: pings.list(), crewOpen: crew.open };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const f = shipFrame(me), [x, y, z] = arg; return view.project(f.ox + (x + 0.5) * f.step, f.oy + (y + 0.5) * f.step, (z + 0.5) * f.step); }
   if (what === "azimuth") return Math.round(view.rig.shown.az);
