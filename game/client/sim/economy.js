@@ -113,10 +113,10 @@ function runMachine(m, q, mem, dt) {
     let time = dt;
     for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
         if (!q.batch) {
-            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem));
+            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem)), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
             if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n)))
                 return;
-            q.batch = { out: plan.out, n: plan.n, left: m.seconds };
+            q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
         }
         const use = Math.min(time, q.batch.left);
         q.batch.left -= use;
@@ -126,6 +126,14 @@ function runMachine(m, q, mem, dt) {
         if (!deliver(mem.outs, q.batch.out, q.batch.n)) {
             if (mem.outs.every((o) => totalOf(o.items) > o.cap)) {
                 addItem(mem.outs[0].items, q.batch.out, q.batch.n);
+                q.batch = null;
+                continue;
+            }
+            // The batch's own inputs made room in the first inventory when it started; a scoop that has
+            // filled it since does not strand the output (a Kit mining to a full hold stalled for good).
+            const first = mem.outs[0];
+            if (first && (q.batch.took ?? 0) >= q.batch.n && totalOf(first.items) + q.batch.n <= first.cap + (q.batch.took ?? 0)) {
+                addItem(first.items, q.batch.out, q.batch.n);
                 q.batch = null;
                 continue;
             }
