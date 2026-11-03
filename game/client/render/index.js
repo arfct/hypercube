@@ -77,9 +77,16 @@ export function createView(canvas, labelLayer) {
     const d = polyData(shape), group = new THREE.Group();
     group.add(new THREE.Mesh(facesGeometry(d.tris), faceMaterials));
     group.add(new THREE.LineSegments(lineGeometry(d.lines), lineMaterial(color)));
-    if (ring) { const rr = 1.5; group.add(new THREE.LineLoop(lineGeometry(new Float32Array(d.ring.flatMap(([x, y]) => [x * rr, y * rr, 0]))), lineMaterial(C.PINK))); }
+    let ringLine = null;
+    if (ring) { const rr = 1.5; ringLine = new THREE.LineLoop(lineGeometry(new Float32Array(d.ring.flatMap(([x, y]) => [x * rr, y * rr, 0]))), lineMaterial(C.PINK)); group.add(ringLine); }
     scene.add(group);
-    return { group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.z = a; }, remove: () => dispose(group) };
+    return {
+      group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.set(0, 0, a); },
+      // A full pose (faceground.js): the centre, the turn as a quaternion and the circumradius; the ring hides while the body is posed into its face.
+      pose(p) { group.position.set(p.x, p.y, p.z); group.quaternion.copy(p.q); group.scale.setScalar(p.r); },
+      showRing(on) { if (ringLine) ringLine.visible = on; },
+      remove: () => dispose(group),
+    };
   }
 
   // A circle on a horizontal plane, faded: orbits (decision 15).
