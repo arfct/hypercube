@@ -2,7 +2,7 @@
 // crew sharing a base's track (founding copies the hub's steps, setting down on a crewmate's pad
 // joins theirs), the order not mattering, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
-import { createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -11,13 +11,29 @@ const done = (state, ship) => goalsFor(state, ship).steps.filter((s) => s.done).
 let seq = 0;
 const piece = (block, x, y = 0, extra = {}) => ({ id: `g${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
 
+check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,furnace,power,refine,drone,leave,trade,lab,mk2,refinery,warp", GOALS.map((g) => g.id).join());
+check("the costs in the hows are the catalog's", GOALS.find((g) => g.id === "lab").how === Object.entries(blockOf("lab").cost).map(([k, n]) => `${n} ${k}`).join(", "));
+check("the leave step says arid worlds need a Heat Shield", /Heat Shield/.test(GOALS.find((g) => g.id === "leave").how));
+{
+  // A new ship's starting cargo is not a smelt: smelting counts only after the ore.
+  const w = createWorld("goals smelt", 0), c = spawnShip(w, "CHARLIE");
+  c.items = { "Aluminum ingot": 2, Carbon: 5 }; run(w, 1.1);
+  check("an ingot aboard before any ore does not complete Smelt", !done(w, c).includes("smelt"), done(w, c).join());
+  c.items["Aluminum ore"] = 3; run(w, 1);
+  check("the ore then completes Mine, and Smelt with it", done(w, c).join() === "mine,smelt", done(w, c).join());
+  // Docking at an NPC base keeps the ship on its own track.
+  const npc = w.structures.find((q) => q.id.startsWith("npc-")), npad = npc.pieces.find((q) => q.block === "pad");
+  c.landed = null; c.pad = { structure: npc.id, piece: npad.id }; run(w, 1);
+  check("setting down on an NPC base's pad keeps the ship's track", trackOf(w, c) === "hub" && goalsFor(w, c).base === "HUB", trackOf(w, c));
+}
+
 const state = createWorld("goals", Date.now());
 const a = spawnShip(state, "ALPHA"), b = spawnShip(state, "BRAVO");
 run(state, 1.1);
 check("a new world starts every ship on the hub's track with nothing done", trackOf(state, a) === "hub" && done(state, a).length === 0 && goalsFor(state, a).next === 0 && goalsFor(state, a).total === GOALS.length);
 
 a.items["Aluminum ore"] = 3; run(state, 1);
-check("ore in the hold completes Mine ore", done(state, a).includes("mine") && state.log.some((l) => l === "GOAL 1/11: MINE ORE (ALPHA)"), state.log.at(-1));
+check("ore in the hold completes Mine ore", done(state, a).includes("mine") && state.log.some((l) => l === `GOAL 1/${GOALS.length}: MINE ORE (ALPHA)`), state.log.at(-1));
 run(state, 10.5);
 check("the Kit's ingot completes Smelt at the Kit", done(state, a).includes("smelt"), JSON.stringify(a.items));
 check("a crewmate on the hub's track shares both", done(state, b).join() === "mine,smelt");
@@ -41,6 +57,12 @@ const pad = base.pieces.find((q) => q.block === "pad");
 b.landed = null; b.holding = home.id; b.pad = { structure: base.id, piece: pad.id }; run(state, 1);
 check("setting down on a crewmate's pad joins their track", trackOf(state, b) === base.id && done(state, b).join() === done(state, a).join());
 
+state.drones = [...(state.drones ?? []), { id: "dz", name: "TEST", base: base.id, order: null, phase: "idle", reason: null, since: state.t, at: base.id, dest: base.id, t0: state.t, t1: state.t, items: {}, trips: 0, moved: 0 }];
+run(state, 1);
+check("a drone at the crew's base completes Build a drone", done(state, a).includes("drone"));
+state.trade ??= { standing: {} }; state.trade.standing ??= {}; state.trade.standing["npc-0"] = { BRAVO: 1 };
+run(state, 1);
+check("a crewmate's first trade completes Trade at the depot", done(state, a).includes("trade") && state.log.some((l) => /TRADE AT THE DEPOT \(BRAVO\)/.test(l)));
 base.pieces.push(piece("lab", 6)); run(state, 1);
 check("steps done out of order count: the Lab before leaving", done(state, a).includes("lab") && !done(state, a).includes("leave"));
 const there = planetAt(other, state.t).pos;
