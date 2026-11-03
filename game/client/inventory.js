@@ -1,0 +1,157 @@
+// The inventory sheet (plan 32): your ship's cargo and, when docked or in reach of a base, that
+// base's pool side by side, each with its capacity bar, its items with their symbols (plan 37) and
+// what its machines are waiting on. Text is jgs cells through system-ascii (ascii.js); the actions
+// are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
+// string the server refuses with, and a tap on a greyed one says why.
+import { textRegion, colsFor } from "./ascii.js";
+import { ITEMS, itemOf, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
+
+const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
+export const AMOUNTS = [1, 10, "all"];
+const BAR = 10;
+const up = (s) => String(s).toUpperCase();
+const amountLabel = (n) => (n === "all" ? "all" : String(n));
+
+// A capacity bar in cells, the system's meter: lit segments for what is held, unlit for the room,
+// then the count; peach when full.
+export function capacityBar(used, cap, cells = BAR) {
+  const f = cap > 0 ? Math.min(cells, Math.ceil((used / cap) * cells)) : 0, full = used >= cap;
+  return [["▌".repeat(f), full ? "alert" : "accent"], ["▌".repeat(cells - f), full ? "alertOff" : "accentOff"], [` ${used}/${cap}`, full ? "alert" : "text"]];
+}
+// An item's line: its symbol (a raw's in lavender, a material's in the text colour), its name, and its count at the right edge.
+export function itemLine(name, n, cols) {
+  const i = itemOf(name), count = String(n), room = Math.max(1, cols - count.length - 3);
+  const label = name.length > room ? `${name.slice(0, Math.max(1, room - 1))}…` : name;
+  return [[i?.symbol || "?", i?.stage === "raw" ? "accent" : "text"], [" " + up(label), "accent"], [" ".repeat(Math.max(1, cols - 2 - label.length - count.length)), "accent"], [count, "text"]];
+}
+// A machine's lines: its name and state, then what it waits on as symbols and counts.
+function machineLines(state, owner, pieces) {
+  const ms = pieces.filter((q) => q.welded && machineOf(q.block));
+  if (!ms.length) return [];
+  const lines = [[["MACHINES", "dim"]]], seen = {};
+  for (const q of ms) {
+    const m = machineOf(q.block), st = machineStatus(state, owner, q);
+    if (!st) continue;
+    const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
+    const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : "alert";
+    lines.push([[m.symbol, "text"], [` ${up(m.name)}${many} `, "accent"], [st.text, tone]]);
+    if (st.needs.length) lines.push([["  NEEDS ", "dim"], ...st.needs.flatMap(([n, k], j) => { const i = itemOf(n); return [[(j ? " " : "") + (i?.symbol || "?"), i?.stage === "raw" ? "accent" : "text"], [String(k), "text"]]; })]);
+  }
+  return lines;
+}
+
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
+function iconButton(icon, label) {
+  const b = el("button", "ib ia", `<span class="ms">${icon}</span><span class="t"></span>`);
+  b.type = "button"; b.querySelector(".t").textContent = label; b.setAttribute("aria-label", label);
+  return b;
+}
+// A button greyed with a reason: the reason is its title, and a tap says it instead of acting.
+function arm(b, label, reason, act, deps) {
+  b.classList.toggle("grey", !!reason); b.setAttribute("aria-disabled", String(!!reason));
+  b.title = reason ? `${label}: ${reason}` : label;
+  b.onclick = () => (reason ? deps.toast(reason) : act());
+}
+
+/**
+ * deps: { state(), ship(), block() (the picked block id), send(msg), toast(text), onToggle(open) }
+ */
+export function createInventory(host, deps) {
+  host.innerHTML = "";
+  const head = el("div", "ihead"), title = el("span", "ititle"), chips = el("div", "ichips");
+  const close = iconButton("close", "Close (I)");
+  head.append(title, chips, close);
+  const titleR = textRegion(title, { cols: () => 12 });
+  const chipEls = AMOUNTS.map((n) => { const b = el("button", "chip"); b.type = "button"; b.textContent = amountLabel(n); b.title = `Move ${amountLabel(n)} at a time`; b.onclick = () => { amount = n; update(true); }; chips.append(b); return b; });
+  const cols = el("div", "icols");
+  const side = (name) => {
+    const s = el("section", "icol"); s.dataset.side = name;
+    const hdr = el("div", "ihdr"), hdrText = el("span", "itxt"), rows = el("div", "irows"), acts = el("div", "iacts"), mach = el("div", "imach");
+    hdr.append(hdrText); s.append(hdr, rows, acts, mach); cols.append(s);
+    // The row's text gets what its buttons leave: two on the ship's side, one on the base's.
+    const width = () => colsFor(rows.clientWidth - (name === "ship" ? 2 : 1) * 44 - 8);
+    return { s, hdr, rows, acts, mach, width, hdrR: textRegion(hdrText, { cols: () => colsFor(hdr.clientWidth - (name === "base" ? 48 : 0)) }), machR: textRegion(mach, { cols: () => colsFor(mach.clientWidth), wrap: false }) };
+  };
+  const ship = side("ship"), base = side("base");
+  const swap = iconButton("swap_horiz", "Next base in reach"); base.hdr.append(swap);
+  const unloadB = iconButton("move_to_inbox", "Unload all"); ship.acts.append(unloadB);
+  const loadB = iconButton("construction", "Load for a build"); base.acts.append(loadB);
+  host.append(head, cols);
+  close.onclick = () => toggle(false);
+  swap.onclick = () => { baseIdx++; update(true); };
+
+  let open = false, amount = 1, baseIdx = 0, lastAt = 0;
+  const rowCache = new Map();
+  function rowOf(key) {
+    let r = rowCache.get(key);
+    if (!r) {
+      const row = el("div", "irow"), txt = el("span", "itxt");
+      row.append(txt);
+      r = { row, region: textRegion(txt, { cols: () => 64 }), buttons: [] };
+      rowCache.set(key, r);
+    }
+    return r;
+  }
+  function fillRows(sideEl, items, cols, buttonsFor, prefix) {
+    const names = Object.keys(items).filter((n) => items[n] > 0).sort((a, b) => (ORDER.get(a) ?? 99) - (ORDER.get(b) ?? 99));
+    const want = [];
+    for (const n of names) {
+      const r = rowOf(`${prefix}|${n}`);
+      r.region.set([itemLine(n, items[n], cols)]);
+      const specs = buttonsFor(n);
+      while (r.buttons.length < specs.length) { const b = iconButton(specs[r.buttons.length].icon, ""); r.row.append(b); r.buttons.push(b); }
+      specs.forEach((sp, k) => { const b = r.buttons[k]; b.querySelector(".ms").textContent = sp.icon; b.setAttribute("aria-label", sp.label); arm(b, sp.label, sp.reason, sp.act, deps); });
+      want.push(r.row);
+    }
+    if (!names.length) { const r = rowOf(`${prefix}|`); r.region.set([[["EMPTY", "dim"]]]); r.buttons.forEach((b) => b.remove()); r.buttons = []; want.push(r.row); }
+    const now = [...sideEl.rows.children];
+    if (now.length !== want.length || now.some((c, k) => c !== want[k])) sideEl.rows.replaceChildren(...want);
+  }
+
+  function update(force = false) {
+    if (!open) return;
+    const now = performance.now();
+    if (!force && now - lastAt < 200) return;
+    lastAt = now;
+    const st = deps.state(), me = deps.ship();
+    chipEls.forEach((b, k) => b.classList.toggle("on", AMOUNTS[k] === amount));
+    titleR.set([[["INVENTORY", "accent"]]]);
+    if (!st || !me) { ship.hdrR.set([[["NO SHIP YET", "dim"]]]); return; }
+    const bases = basesInReach(st, me), b = bases.length ? bases[baseIdx % bases.length] : null;
+    swap.hidden = bases.length < 2;
+    const n = amount, amt = up(amountLabel(n)), sCols = ship.width(), bCols = base.width();
+    // The ship: the cargo, then the machines aboard (the Kit and any Furnace).
+    ship.hdrR.set([[["SHIP ", "dim"], [up(me.name), "accent"]], [["CARGO ", "dim"], ...capacityBar(totalOf(me.items), shipCap(me))]]);
+    fillRows(ship, me.items, sCols, (item) => {
+      const t = b ? transferCount(st, me, b.id, item, n, "base") : "NO BASE IN REACH", j = jettisonCount(st, me, item, n);
+      return [
+        { icon: "arrow_forward", label: `Move ${amt} ${item} to ${b ? b.name : "a base"}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "base" }) },
+        { icon: "eject", label: `Jettison ${amt} ${item}`, reason: typeof j === "string" ? j : null, act: () => deps.send({ type: "jettison", item, n }) },
+      ];
+    }, "s");
+    arm(unloadB, b ? `Unload all to ${b.name}` : "Unload all", b ? canUnloadAll(st, me, b.id) : "NO BASE IN REACH", () => deps.send({ type: "unloadall", structure: b.id }), deps);
+    ship.machR.set(machineLines(st, me, me.pieces));
+    // The base in reach: its pool, the load-for-a-build shortcut for the picked block, its machines.
+    base.s.classList.toggle("none", !b);
+    if (!b) {
+      base.hdrR.set([[["NO BASE IN REACH", "dim"]], [["DOCK, OR HOLD BY A BASE", "dim"]]]);
+      base.rows.replaceChildren(); base.machR.set([]); loadB.hidden = true;
+    } else {
+      base.hdrR.set([[["BASE ", "dim"], [up(b.name), "accent"], ...(bases.length > 1 ? [[` ${(baseIdx % bases.length) + 1}/${bases.length}`, "dim"]] : [])], [["POOL ", "dim"], ...capacityBar(totalOf(b.items), structureCapacity(b))]]);
+      fillRows(base, b.items, bCols, (item) => {
+        const t = transferCount(st, me, b.id, item, n, "ship");
+        return [{ icon: "arrow_back", label: `Move ${amt} ${item} to ${me.name}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "ship" }) }];
+      }, `b${b.id}`);
+      const block = deps.block(), need = loadNeeds(st, me, b.id, block, 1), label = `Load for ${blockOf(block).name}`;
+      loadB.hidden = false; loadB.querySelector(".t").textContent = label;
+      arm(loadB, label, typeof need === "string" ? need : null, () => deps.send({ type: "loadfor", structure: b.id, block, n: 1 }), deps);
+      base.machR.set(machineLines(st, b, b.pieces));
+    }
+  }
+  function toggle(on = !open) {
+    open = on; host.hidden = !on; deps.onToggle?.(on);
+    if (on) { lastAt = 0; update(true); requestAnimationFrame(() => { for (const r of [titleR, ship.hdrR, base.hdrR, ship.machR, base.machR, ...[...rowCache.values()].map((x) => x.region)]) r.redraw(); }); }
+  }
+  addEventListener("resize", () => { if (open) update(true); });
+  return { toggle, update, get open() { return open; }, get amount() { return amount; }, setAmount(n) { amount = n; update(true); } };
+}

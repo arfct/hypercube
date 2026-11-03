@@ -6,6 +6,7 @@ import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOS
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, type Items, type Dest } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, type WorldState, type Ship, type Structure, type Piece } from "./world.js";
 import { planetAt } from "./universe.js";
+import { takeRefusal, dockRefusal } from "./access.js";
 import * as K from "./constants.js";
 
 // A count to move: a whole number of at least one, or "all".
@@ -48,6 +49,8 @@ export function transferCount(state: WorldState, ship: Ship, structure: string, 
   const s = baseInReach(state, ship, structure);
   if (typeof s === "string") return s;
   if (to === "base") {
+    // Giving to a pool is anyone's who may dock there; taking is crew's (plan 23, sim/access.ts).
+    { const why = dockRefusal(s, ship); if (why) return why; }
     const have = movableFromShip(ship, item);
     if (have <= 0) return ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
     const room = roomIn(s.items, structureCapacity(s));
@@ -55,6 +58,7 @@ export function transferCount(state: WorldState, ship: Ship, structure: string, 
     return Math.min(want, have, room);
   }
   if (to !== "ship") return "BAD DIRECTION";
+  { const why = takeRefusal(s, ship); if (why) return why; }
   const have = s.items[item] || 0;
   if (have <= 0) return `NO ${up(item)} AT ${up(s.name)}`;
   const room = roomIn(ship.items, shipCap(ship));
@@ -106,6 +110,7 @@ export function canUnloadAll(state: WorldState, ship: Ship, structure: string): 
   if (ship.warp) return "IN THE LANE";
   const s = baseInReach(state, ship, structure);
   if (typeof s === "string") return s;
+  { const why = dockRefusal(s, ship); if (why) return why; }
   if (cargoToUnload(ship) <= 0) return "CARGO EMPTY";
   return roomIn(s.items, structureCapacity(s)) <= 0 ? `${up(s.name)} IS FULL` : null;
 }
@@ -124,6 +129,7 @@ export function loadNeeds(state: WorldState, ship: Ship, structure: string, bloc
   if (!Number.isInteger(n) || n < 1 || n > 99) return "BAD AMOUNT";
   const s = baseInReach(state, ship, structure);
   if (typeof s === "string") return s;
+  { const why = takeRefusal(s, ship); if (why) return why; }
   const need: Items = {};
   for (const [item, c] of Object.entries(blockOf(block).cost)) {
     const short = c * n - (ship.items[item] || 0);
