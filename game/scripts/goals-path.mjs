@@ -25,6 +25,15 @@ check("the leave step says arid worlds need a Heat Shield", /Heat Shield/.test(G
   const npc = w.structures.find((q) => q.id.startsWith("npc-")), npad = npc.pieces.find((q) => q.block === "pad");
   c.landed = null; c.pad = { structure: npc.id, piece: npad.id }; run(w, 1);
   check("setting down on an NPC base's pad keeps the ship's track", trackOf(w, c) === "hub" && goalsFor(w, c).base === "HUB", trackOf(w, c));
+  // Crew by an invite: a ship on the hub's track that becomes crew at a base moves to its track.
+  const d = spawnShip(w, "DELTA"), home = w.sectors[w.galaxy.home].planets[0], at = planetAt(home, w.t).pos;
+  Object.assign(d, { landed: null, holding: home.id, x: at.x, y: at.y });
+  found(w, d); run(w, 1);
+  const theirs = w.structures.at(-1), e = spawnShip(w, "ECHO");
+  run(w, 1);
+  check("a ship that only joined nothing stays on the hub's track", trackOf(w, e) === "hub");
+  theirs.access.members[e.id] = { name: e.name, role: "crew" }; run(w, 1);
+  check("joined as crew, it moves to that base's track with the crew's steps", trackOf(w, e) === theirs.id && done(w, e).includes("found"), `${trackOf(w, e)}: ${done(w, e).join()}`);
 }
 
 const state = createWorld("goals", Date.now());

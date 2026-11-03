@@ -7,7 +7,9 @@ import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 
 export type Items = Record<string, number>;
 // A batch in progress on a machine piece: what it makes, how many, the seconds left.
-export type Batch = { out: string; n: number; left: number };
+// took: the units the batch took from its first output inventory when it started (a Kit from its
+// own cargo), the room its output may land in when mining has filled that inventory since.
+export type Batch = { out: string; n: number; left: number; took?: number };
 // A grid's Power this tick (plan 48): supplied over demanded in U/s, stored over capacity in U.
 export type PowerReport = { supply: number; demand: number; stored: number; cap: number };
 
@@ -103,15 +105,19 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
   let time = dt;
   for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
     if (!q.batch) {
-      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem));
+      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem)), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
       if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
-      q.batch = { out: plan.out, n: plan.n, left: m.seconds };
+      q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
     }
     const use = Math.min(time, q.batch.left);
     q.batch.left -= use; time -= use;
     if (q.batch.left > 1e-9) return;
     if (!deliver(mem.outs, q.batch.out, q.batch.n)) {
       if (mem.outs.every((o) => totalOf(o.items) > o.cap)) { addItem(mem.outs[0].items, q.batch.out, q.batch.n); q.batch = null; continue; }
+      // The batch's own inputs made room in the first inventory when it started; a scoop that has
+      // filled it since does not strand the output (a Kit mining to a full hold stalled for good).
+      const first = mem.outs[0];
+      if (first && (q.batch.took ?? 0) >= q.batch.n && totalOf(first.items) + q.batch.n <= first.cap + (q.batch.took ?? 0)) { addItem(first.items, q.batch.out, q.batch.n); q.batch = null; continue; }
       q.batch.left = 0; return;
     }
     q.batch = null;

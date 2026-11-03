@@ -146,5 +146,23 @@ function holdAt(state, ship, p) {
   eq(machineStatus(state, ship, kit).state, "waiting", "the ship's Kit waits on its raws");
 }
 
+// The Kit mining to a full hold: a batch takes its 3 raw, a scoop fills the hold to the brim while
+// it runs, and the ingot still lands (it had stalled for good, found in the group playtest).
+{
+  const { state, ship, p } = world();
+  holdAt(state, ship, p);
+  const cap = shipCap(ship);
+  ship.items = { Carbon: 6, "Aluminum ore": cap - 6 };
+  step(state, DT);
+  const kit = ship.pieces.find((q) => q.block === "cockpit");
+  ok(!!kit.batch && totalOf(ship.items) === cap - 3, `the Kit starts a batch, taking 3 ore (${JSON.stringify(ship.items)})`);
+  ship.items["Aluminum ore"] += 3;
+  eq(totalOf(ship.items), cap, "the hold is filled again while the batch runs");
+  for (let i = 0; i < Math.ceil(11 / DT); i++) step(state, DT);
+  ok((ship.items["Aluminum ingot"] || 0) >= 1 && totalOf(ship.items) <= cap + 3, `the ingot lands anyway, at most the batch's input over (${JSON.stringify(ship.items)}, ${totalOf(ship.items)}/${cap})`);
+  for (let i = 0; i < Math.ceil(60 / DT); i++) step(state, DT);
+  ok((ship.items["Aluminum ingot"] || 0) >= 5 && totalOf(ship.items) <= cap, `and the Kit keeps refining the hold down (${JSON.stringify(ship.items)})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "inventory path: all passed");
 process.exit(failures ? 1 : 0);
