@@ -182,6 +182,10 @@ One-time setup still owed before accounts work on the deployed Worker (nothing h
 3. `curl -X POST -H 'Authorization: Bearer <ADMIN_SECRET>' https://exo-space.arfct.workers.dev/api/admin/migrate` once.
 4. The sender: pick the domain, onboard it at dash, Email Service, Email Sending (it must be an active zone in this account), and set `SEND_FROM_EMAIL` in `wrangler.jsonc`. Until then the code mails fail (the send endpoint still answers success; `npx wrangler tail exo-space` shows the failure). Never set `DEV_LOG_OTP` in production.
 
+## Agents (MCP)
+
+Plan 53; connecting, the tools and the limits are in [docs/mcp.md](../docs/mcp.md). An AI agent plays beside its player through `POST /mcp` (MCP Streamable HTTP, JSON-RPC 2.0, stateless), authenticated by an agent key the player makes in Settings, Agent access (create, shown once with Copy, revoke by two taps; five at most). D1 keeps only the key's SHA-256 hash (`agent_token`, `migrations/0002_agent_tokens.sql`). The agent flies its own ship, `<HANDLE>-AI`, spawned at the hub on its first call in a world and kept in the world's `agents` map in DO storage beside `owners`; it counts as signed in for `canSee` and is online for 10 minutes after its last call, while the world keeps ticking with nobody connected. The tools (`sim/agent.ts`): look, map, fly_to, land, launch, dock, undock, mine, haul, found_base, build_extractor, build and away_log; every action is the socket's own message through `act()`, so a refusal is the validator's string. The Worker verifies the key (`server/mcp.ts`) and calls the world's Durable Object over RPC (`World.agent`, `server/agent-world.ts`), 60 calls a minute per account per world. Claude Code: `claude mcp add --transport http exospace https://exospace.fyi/mcp --header 'Authorization: Bearer exo_...'`. `node scripts/mcp-path.mjs` runs the tools in process (in `npm test`); with `--url http://localhost:8816 --codes http://127.0.0.1:8916` it runs the same loop over HTTP against a local Worker. Not yet: trade, transfer, standing orders and chat tools, the Core's tier and grants as a bound (plan 50), OAuth sign-in for agents.
+
 ## Run locally
 
 ```

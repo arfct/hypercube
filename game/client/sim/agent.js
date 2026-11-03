@@ -1,0 +1,281 @@
+// Agents over MCP (plan 53): the tools an agent calls, as pure functions over the world. Every
+// action is one or more of the socket's own messages through act(), so an agent is refused with
+// the same validator string a human's bar greys its action with. The Worker's /mcp endpoint and
+// the world's Durable Object (server/mcp.ts, server/agent-world.ts) only route calls here.
+import * as K from "./constants.js";
+import { blockOf, BLOCKS, isBlockId } from "./catalog.js";
+import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
+import { planetAt } from "./universe.js";
+import { fieldCentre } from "./surface.js";
+import { act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, } from "./world.js";
+const WORLD = { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." };
+const props = (p = {}) => ({ world: WORLD, ...p });
+// The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.
+export const AGENT_TOOLS = [
+    { name: "look", title: "Look", readOnly: true, description: "Your agent ship's situation: where it is, its order and progress, cargo and room, the bases in reach and their pools, the bodies of this sector nearest first, ore fields in range on a surface, other ships in sight, every action with the reason it cannot run now, and the next goal. Call it first and after each action.", inputSchema: { type: "object", properties: props() } },
+    { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the hub, every base, and the warp lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
+    { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'hub', a base (id or name) or a neighbouring sector (name or index, warps along the lane). The flight takes time; call look to follow it. Arrival holds in the planet's space; then land.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
+    { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
+    { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
+    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of a base here (the hub included). Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
+    { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
+    { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive to an ore field (field index from look, default the nearest with ore) and mine it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
+    { name: "haul", title: "Haul", readOnly: false, description: "Fly the cargo to the hub and unload it into the hub's pool, where the crew can build from it.", inputSchema: { type: "object", properties: props() } },
+    { name: "found_base", title: "Found a base", readOnly: false, description: "Found a base where you are: on a surface, or in the space of the planet you hold at.", inputSchema: { type: "object", properties: props() } },
+    { name: "build_extractor", title: "Build an extractor", readOnly: false, description: "Lay an Extractor on your base at this planet; it spills the planet's ore for scooping.", inputSchema: { type: "object", properties: props() } },
+    {
+        name: "build", title: "Build", readOnly: false,
+        description: "Place one block on a base in reach (structure: its id, default the nearest) or on your own ship (structure: 'ship') and weld it, paid from the base's pool, then your cargo. x and y are cells 0 to 11 on a base (0 to 5 on the ship), z the layer 0 to 2. Blocks: " + BLOCKS.map((b) => `${b.id} (${b.name})`).join(", ") + ". A weld that cannot be paid takes the frame back.",
+        inputSchema: { type: "object", properties: props({ structure: { type: "string" }, x: { type: "integer" }, y: { type: "integer" }, z: { type: "integer" }, block: { type: "string" }, dir: { type: "string", description: "Low side of a slope: N, E, S or W; default E." } }), required: ["x", "y", "z", "block"] },
+    },
+    { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
+];
+export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
+// The agent ship's name for a handle (plan 53): the handle with -AI.
+export const agentShipName = (handle) => `${handle}-AI`;
+const round = (n) => Math.round(n);
+const same = (a, b) => a.trim().toUpperCase() === b.trim().toUpperCase();
+const posOf = (state, p) => planetAt(p, state.t).pos;
+function whereOf(state, ship) {
+    if (ship.warp)
+        return `IN THE LANE TO ${galaxy(state).sectors[ship.warp.to]?.name ?? "?"}, ${Math.max(0, round(ship.warp.t1 - state.t))} S LEFT`;
+    if (ship.surface) {
+        const p = planetById(state, ship.surface);
+        return `ON THE SURFACE OF ${p?.name ?? "?"} AT CELL ${Math.floor(ship.x / K.CELL_UNITS)},${Math.floor(ship.y / K.CELL_UNITS)} (${ship.mode.toUpperCase()})`;
+    }
+    if (ship.pad) {
+        const s = structureById(state, ship.pad.structure);
+        return `ON A PAD AT ${s?.name ?? "?"}`;
+    }
+    if (ship.landed === "hub")
+        return "DOCKED AT THE HUB";
+    if (ship.holding) {
+        const p = planetById(state, ship.holding);
+        return `HOLDING IN ${p?.name ?? "?"}'S SPACE`;
+    }
+    return "IN FLIGHT";
+}
+function itemsList(items) {
+    const out = {};
+    for (const [k, v] of Object.entries(items))
+        if (v > 0)
+            out[k] = v;
+    return out;
+}
+// Each action with null when it can run now, else the validator's reason.
+function actionsOf(state, ship) {
+    const surface = planetById(state, ship.surface);
+    return {
+        fly_to: ship.warp ? "IN THE LANE" : null,
+        land: canLand(state, ship),
+        launch: canLaunch(state, ship),
+        dock: canDock(state, ship),
+        undock: canUndock(state, ship),
+        mine: surface ? canScoop(state, ship, surface.id) : canScoop(state, ship),
+        haul: canHaul(state, ship),
+        found_base: canFound(state, ship),
+        build_extractor: canBuildExtractor(state, ship),
+        build: nearbyStructures(state, ship).length ? null : "NO BASE IN REACH (BUILD ON YOUR SHIP WITH structure: ship)",
+    };
+}
+// One line on what to do next, from the situation: the first-hour loop of mine, haul, build.
+function goalOf(state, ship, a) {
+    if (ship.warp)
+        return "Wait for the warp to end, then look.";
+    if (ship.order)
+        return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
+    const room = cargoRoom(ship), carried = cargoToUnload(ship);
+    if (room <= 0)
+        return "Cargo full: haul it to the hub, where the crew builds from the pool.";
+    if (ship.surface)
+        return a.mine ? `${a.mine}. Launch and fly to another planet.` : "Mine a field here (mine), then haul.";
+    if (ship.holding)
+        return a.land ? a.land : "Land to reach the ore fields, then mine.";
+    if (carried > 0 && ship.landed === "hub")
+        return a.dock ? "Wait for a free pad, then dock to unload." : "Dock to unload into the hub's pool.";
+    return "Fly to the nearest planet (fly_to), land, mine, then haul to the hub.";
+}
+function bodiesNear(state, ship) {
+    const sector = sectorOf(state, ship);
+    const here = ship.surface ? planetById(state, ship.surface) : null;
+    const at = here ? posOf(state, here) : { x: ship.x, y: ship.y };
+    return bodiesOf(sector).map((p) => {
+        const pos = posOf(state, p);
+        return { id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, explored: p.explored, distance: round(Math.hypot(pos.x - at.x, pos.y - at.y)) };
+    }).sort((a, b) => a.distance - b.distance);
+}
+function fieldsNear(state, ship) {
+    const p = planetById(state, ship.surface);
+    if (!p)
+        return null;
+    const layout = layoutOf(state, p), left = fieldsLeft(state, p);
+    return layout.fields.map((f, index) => { const c = fieldCentre(f); return { index, ore: f.ore, left: left[index], cells: round(Math.hypot(c.x - ship.x, c.y - ship.y) / K.CELL_UNITS) }; })
+        .filter((f) => f.left > 0).sort((a, b) => a.cells - b.cells).slice(0, 8);
+}
+function baseInfo(s) {
+    return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items) };
+}
+function look(state, ship, sees = (o) => o.online) {
+    const actions = actionsOf(state, ship), g = galaxy(state);
+    const data = {
+        t: round(state.t),
+        ship: {
+            id: ship.id, name: ship.name, where: whereOf(state, ship), sector: { index: ship.sectorIndex, name: g.sectors[ship.sectorIndex]?.name },
+            order: ship.order ? { kind: ship.order.kind, target: ship.order.target, field: ship.order.field, exe: ship.order.exe } : null,
+            // carried counts the fuel too; unloadable leaves out the fuel reserve a haul keeps.
+            cargo: itemsList(ship.items), carried: cargoOf(ship), unloadable: cargoToUnload(ship), capacity: shipCap(ship),
+        },
+        bases: nearbyStructures(state, ship).map(baseInfo),
+        bodies: bodiesNear(state, ship).slice(0, 8),
+        fields: fieldsNear(state, ship),
+        ships: state.ships.filter((o) => o.id !== ship.id && o.sectorIndex === ship.sectorIndex && sees(o)).map((o) => ({ name: o.name, where: whereOf(state, o), order: o.order?.kind ?? null })),
+        actions,
+        goal: goalOf(state, ship, actions),
+        log: state.log.slice(-5),
+    };
+    return { ok: true, text: JSON.stringify(data), data };
+}
+function map(state, ship) {
+    const sector = sectorOf(state, ship), g = galaxy(state);
+    const data = {
+        sector: { index: ship.sectorIndex, name: sector.name, star: sector.star.cls, home: ship.sectorIndex === state.galaxy.home },
+        hub: ship.sectorIndex === state.galaxy.home ? { id: "hub", x: round(sector.hub.x), y: round(sector.hub.y) } : null,
+        bodies: bodiesOf(sector).map((p) => ({ id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, orbit: round(p.orbit), explored: p.explored, ring: p.ring })),
+        bases: state.structures.filter((s) => s.id !== "hub" && sectorIndexOfStructure(state, s) === ship.sectorIndex).map((s) => ({ id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by })),
+        lanes: neighboursOf(g, ship.sectorIndex).map((i) => ({ index: i, name: g.sectors[i].name, star: g.sectors[i].cls, seconds: round(warpSeconds(laneBetween(g, ship.sectorIndex, i))), visited: state.galaxy.visited.includes(i) })),
+    };
+    return { ok: true, text: JSON.stringify(data), data };
+}
+function resolve(state, ship, raw) {
+    const t = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : "";
+    if (!t)
+        return null;
+    if (same(t, "hub") || same(t, "home"))
+        return { kind: "hub" };
+    const body = bodiesOf(sectorOf(state, ship)).find((p) => same(p.id, t) || same(p.name, t)) ?? planetById(state, t);
+    if (body)
+        return { kind: "body", id: body.id };
+    const s = state.structures.find((x) => same(x.id, t) || same(x.name, t));
+    if (s)
+        return s.id === "hub" ? { kind: "hub" } : { kind: "base", s };
+    const g = galaxy(state), m = /^(?:sector[: ]*)?(\d+)$/i.exec(t);
+    const sector = m ? g.sectors[Number(m[1])] : g.sectors.find((x) => same(x.name, t));
+    return sector ? { kind: "sector", index: sector.index } : null;
+}
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove"]);
+function send(state, ship, msg, done) {
+    const why = act(state, ship, msg);
+    const after = { where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null, cargo: itemsList(ship.items) };
+    return why ? { ok: false, text: why, data: after } : { ok: true, text: `${done}. ${after.where}`, data: after, broadcast: NOW.has(msg.type) };
+}
+function flyTo(state, ship, args) {
+    const t = resolve(state, ship, args.target);
+    if (!t)
+        return { ok: false, text: "NO SUCH PLACE: USE AN ID OR NAME FROM look OR map" };
+    if (t.kind === "hub")
+        return send(state, ship, { type: "order", kind: "return" }, "Returning to the hub");
+    if (t.kind === "sector")
+        return send(state, ship, { type: "order", kind: "warp", target: String(t.index) }, `Warping to sector ${t.index}`);
+    if (t.kind === "base") {
+        if (t.s.planet === null)
+            return send(state, ship, { type: "order", kind: "return" }, "Returning to the hub");
+        const why = canGo(state, ship, { kind: "structure", id: t.s.id });
+        if (why)
+            return { ok: false, text: why };
+        return send(state, ship, { type: "order", kind: "go", target: t.s.planet }, `Flying to ${t.s.name}`);
+    }
+    return send(state, ship, { type: "order", kind: "go", target: t.id }, `Flying to ${planetById(state, t.id)?.name}`);
+}
+function land(state, ship, args) {
+    if (args.target === undefined || args.target === "")
+        return send(state, ship, { type: "land", on: true }, "Descended");
+    const t = resolve(state, ship, args.target);
+    if (!t || t.kind === "sector")
+        return { ok: false, text: "NO SUCH BODY OR BASE HERE" };
+    if (t.kind === "hub")
+        return send(state, ship, { type: "dock" }, "Docked");
+    return send(state, ship, { type: "land", on: true, target: t.kind === "base" ? t.s.id : t.id }, "Landed");
+}
+function mine(state, ship, args) {
+    const p = planetById(state, ship.surface);
+    if (p) {
+        let field = Number.isInteger(args.field) ? args.field : -1;
+        if (field < 0) {
+            const near = fieldsNear(state, ship);
+            if (!near?.length)
+                return { ok: false, text: `NO ORE LEFT ON ${p.name.toUpperCase()}` };
+            field = near[0].index;
+        }
+        return send(state, ship, { type: "order", kind: "scoop", target: p.id, field }, `Mining field ${field}`);
+    }
+    const why = canScoop(state, ship);
+    if (why)
+        return { ok: false, text: ship.holding && why.startsWith("NO LOOSE ORE") ? `${why}: LAND TO MINE THE SURFACE FIELDS` : why };
+    return send(state, ship, { type: "order", kind: "scoop", target: ship.holding ?? undefined }, "Scooping loose ore");
+}
+function blockFrom(raw) {
+    if (isBlockId(raw))
+        return raw;
+    const b = typeof raw === "string" ? BLOCKS.find((x) => same(x.name, raw)) : undefined;
+    return b ? b.id : null;
+}
+function build(state, ship, args) {
+    const block = blockFrom(args.block);
+    if (!block)
+        return { ok: false, text: "NO SUCH BLOCK" };
+    const raw = typeof args.structure === "string" ? args.structure.trim() : "";
+    let id;
+    if (same(raw, "ship") || raw === ship.id)
+        id = ship.id;
+    else if (raw) {
+        const t = resolve(state, ship, raw);
+        id = t?.kind === "hub" ? "hub" : t?.kind === "base" ? t.s.id : raw;
+    }
+    else {
+        const near = nearbyStructures(state, ship);
+        if (!near.length)
+            return { ok: false, text: "NO BASE IN REACH" };
+        const at = { x: ship.x, y: ship.y };
+        id = near.map((s) => ({ s, d: Math.hypot(structureOrigin(state, s).x - at.x, structureOrigin(state, s).y - at.y) })).sort((a, b) => a.d - b.d)[0].s.id;
+    }
+    const b = blockOf(block), kind = b.shape === "any" ? "cube" : b.shape;
+    const dir = kind === "slope" ? (typeof args.dir === "string" && ["N", "E", "S", "W"].includes(args.dir.toUpperCase()) ? args.dir.toUpperCase() : "E") : "";
+    const pieceId = `ai${state.nextId++}`;
+    const piece = { id: pieceId, x: Number(args.x), y: Number(args.y), z: Number(args.z), kind, dir, profile: "straight", color: PIECE_COLORS[0], block };
+    const placed = act(state, ship, { type: "place", structure: id, piece });
+    if (placed)
+        return { ok: false, text: placed };
+    const t = id === ship.id ? ship.pieces : structureById(state, id)?.pieces;
+    if (t?.find((q) => q.id === pieceId)?.welded)
+        return { ok: true, text: `${b.name} placed and welded`, broadcast: true };
+    const welded = act(state, ship, { type: "weld", structure: id, id: pieceId });
+    if (welded) {
+        act(state, ship, { type: "remove", structure: id, id: pieceId });
+        return { ok: false, text: `${welded}: THE FRAME WAS TAKEN BACK`, broadcast: true };
+    }
+    return { ok: true, text: `${b.name} welded at ${piece.x},${piece.y},${piece.z} on ${id === ship.id ? "your ship" : structureById(state, id)?.name}`, broadcast: true };
+}
+function awayLog(state, args) {
+    const n = Number.isInteger(args.lines) ? Math.min(K.LOG_CAP, Math.max(1, args.lines)) : 20;
+    const lines = state.log.slice(-n);
+    return { ok: true, text: lines.join("\n") || "(empty)", data: { lines } };
+}
+// One tool call on the agent's ship. Unknown tools are the caller's to refuse; here they are a failure.
+export function runTool(state, ship, tool, args = {}, sees) {
+    switch (tool) {
+        case "look": return look(state, ship, sees);
+        case "map": return map(state, ship);
+        case "fly_to": return flyTo(state, ship, args);
+        case "land": return land(state, ship, args);
+        case "launch": return send(state, ship, { type: "land", on: false }, "Lifted off");
+        case "dock": return send(state, ship, { type: "dock" }, "Docked");
+        case "undock": return send(state, ship, { type: "undock" }, "Undocked");
+        case "mine": return mine(state, ship, args);
+        case "haul": return send(state, ship, { type: "order", kind: "haul" }, "Hauling to the hub");
+        case "found_base": return send(state, ship, { type: "found" }, "Base founded");
+        case "build_extractor": return send(state, ship, { type: "extractor" }, "Extractor built");
+        case "build": return build(state, ship, args);
+        case "away_log": return awayLog(state, args);
+    }
+    return { ok: false, text: `NO SUCH TOOL: ${tool}` };
+}

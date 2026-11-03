@@ -43,7 +43,7 @@ Each is a later plan's; this plan names the Core as its home, so no other block 
 | Drone and standing-order behaviour | 17 | Mk.2 |
 | Trade prices and what the base sells | 33, 49 | Mk.3 |
 | Scripts | later | Mk.4 |
-| The MCP surface: an agent acts on the grids whose Cores grant it | later | any, within the tier |
+| The MCP surface: an agent acts on the grids whose Cores grant it | [53](53-agents.md) | any, within the tier |
 
 The Core's panel is one sheet, opened by tapping the Core while editing or from the overflow at a base. In v1 it shows the base's name, its owner and its machines with their pause switches.
 
