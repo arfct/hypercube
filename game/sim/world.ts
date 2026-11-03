@@ -11,6 +11,7 @@ import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./ga
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, coreOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
+import { actInventory, type InventoryMessage } from "./inventory.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp";
@@ -1159,7 +1160,8 @@ export type ShipMessage =
   | { type: "remove"; structure: string; id: string; delay?: number }
   | { type: "weld"; structure: string; id: string }
   | { type: "pause"; structure: string; id: string; on: boolean }
-  | { type: "turn"; structure: string; id: string; quarters: number };
+  | { type: "turn"; structure: string; id: string; quarters: number }
+  | InventoryMessage;
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
   switch (msg.type) {
@@ -1182,6 +1184,8 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
     case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+    // Inventory management (plan 32): sim/inventory.ts.
+    case "transfer": case "jettison": case "unloadall": case "loadfor": return actInventory(state, ship, msg);
   }
   return null;
 }

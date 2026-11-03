@@ -49,7 +49,7 @@ export function shipCapacity(pieces) { return weldedCount(pieces, "cockpit") * S
 export function structureCapacity(s) { return s.id === "hub" ? HUB_HOLDS : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
-function planBatch(m, reach, outs) {
+export function planBatch(m, reach, outs) {
     let best = null, bestCount = Infinity;
     if (m.kind === "refiner") {
         for (const raw of RAW_ORDER) {

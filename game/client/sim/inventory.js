@@ -1,0 +1,218 @@
+// Inventory management (plan 32, the sheet): moving items between your ship's cargo and a base in
+// reach, jettisoning cargo into a planet's space as loose ore, the two shortcuts (unload all, load
+// for a build), and what each machine is waiting on. Validators return the refusal the server
+// sends, or null; the client's sheet greys its buttons with the same strings.
+import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOSITES, LAB_RESERVE, FUEL_ITEM } from "./catalog.js";
+import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch } from "./economy.js";
+import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf } from "./world.js";
+import { planetAt } from "./universe.js";
+import * as K from "./constants.js";
+const up = (s) => s.toUpperCase();
+// The bases whose pool the sheet shows beside the cargo: the one docked at first, then any in reach.
+export function basesInReach(state, ship) {
+    const docked = dockedStructure(state, ship), out = docked ? [docked] : [];
+    for (const s of state.structures)
+        if (s !== docked && nearStructure(state, ship, s))
+            out.push(s);
+    return out;
+}
+function baseInReach(state, ship, id) {
+    const s = structureById(state, id);
+    if (!s)
+        return "NO SUCH BASE";
+    return basesInReach(state, ship).includes(s) ? s : `${up(s.name)} IS OUT OF REACH`;
+}
+// What the ship may give away of an item: its count, less the fuel reserve a fuel ship keeps.
+export function movableFromShip(ship, item) {
+    const have = ship.items[item] || 0;
+    return item === FUEL_ITEM ? Math.max(0, have - fuelReserve(ship)) : have;
+}
+function amountOf(n) {
+    if (n === "all")
+        return Infinity;
+    return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
+}
+// How many of an item a transfer would move now, or the reason it moves none.
+export function transferCount(state, ship, structure, item, n, to) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (!itemOf(item))
+        return "NO SUCH ITEM";
+    const want = amountOf(n);
+    if (want === null)
+        return "BAD AMOUNT";
+    const s = baseInReach(state, ship, structure);
+    if (typeof s === "string")
+        return s;
+    if (to === "base") {
+        const have = movableFromShip(ship, item);
+        if (have <= 0)
+            return ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
+        const room = roomIn(s.items, structureCapacity(s));
+        if (room <= 0)
+            return `${up(s.name)} IS FULL`;
+        return Math.min(want, have, room);
+    }
+    if (to !== "ship")
+        return "BAD DIRECTION";
+    const have = s.items[item] || 0;
+    if (have <= 0)
+        return `NO ${up(item)} AT ${up(s.name)}`;
+    const room = roomIn(ship.items, shipCap(ship));
+    if (room <= 0)
+        return "CARGO FULL";
+    return Math.min(want, have, room);
+}
+export function transfer(state, ship, structure, item, n, to) {
+    const k = transferCount(state, ship, structure, item, n, to);
+    if (typeof k === "string")
+        return k;
+    const s = structureById(state, structure);
+    const [from, into] = to === "base" ? [ship.items, s.items] : [s.items, ship.items];
+    addItem(into, item, takeItem(from, item, k));
+    return null;
+}
+// How far past the scoop radius jettisoned ore starts, in scoop radii from the ship.
+export const JETTISON_OUT = 1.5;
+// Jettison: cargo let go in a planet's space becomes loose ore there, drifting out from where the
+// ship is like an Extractor's spill, which any ship can scoop. Nowhere else has loose ore.
+export function jettisonCount(state, ship, item, n) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (!itemOf(item))
+        return "NO SUCH ITEM";
+    const want = amountOf(n);
+    if (want === null)
+        return "BAD AMOUNT";
+    if (ship.surface)
+        return "LAUNCH TO JETTISON";
+    if (ship.pad || ship.landed === "hub")
+        return "UNDOCK TO JETTISON";
+    if (!ship.holding || !planetById(state, ship.holding))
+        return "JETTISON IN A PLANET'S SPACE";
+    const have = movableFromShip(ship, item);
+    if (have <= 0)
+        return ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
+    const loose = state.ore.filter((o) => o.planet === ship.holding).length, room = K.ORE_CHUNK_CAP - loose;
+    if (room <= 0)
+        return "TOO MUCH LOOSE ORE HERE";
+    return Math.min(want, have, room);
+}
+export function jettison(state, ship, item, n) {
+    const k = jettisonCount(state, ship, item, n);
+    if (typeof k === "string")
+        return k;
+    const p = planetById(state, ship.holding), { pos } = planetAt(p, state.t);
+    const a = Math.atan2(ship.y - pos.y, ship.x - pos.x), r = Math.hypot(ship.x - pos.x, ship.y - pos.y);
+    takeItem(ship.items, item, k);
+    // Let go just outside the scoop radius on the far side from the planet, so the ship does not
+    // scoop it straight back, and spread along the orbit a little so the chunks read as several.
+    const r0 = r + K.SCOOP_RADIUS * JETTISON_OUT;
+    for (let i = 0; i < k; i++)
+        state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item });
+    return null;
+}
+// Unload all: the dock's unload (everything but the fuel reserve, up to the base's room) into a base in reach.
+export function canUnloadAll(state, ship, structure) {
+    if (ship.warp)
+        return "IN THE LANE";
+    const s = baseInReach(state, ship, structure);
+    if (typeof s === "string")
+        return s;
+    if (cargoToUnload(ship) <= 0)
+        return "CARGO EMPTY";
+    return roomIn(s.items, structureCapacity(s)) <= 0 ? `${up(s.name)} IS FULL` : null;
+}
+export function unloadAll(state, ship, structure) {
+    const why = canUnloadAll(state, ship, structure);
+    if (why)
+        return why;
+    unload(ship, structureById(state, structure));
+    return null;
+}
+// Load for a build: take from a base in reach what the cargo lacks of n of a block's cost, so the
+// ship carries a build's materials to a frame away from any pool. All of it, or nothing.
+export function loadNeeds(state, ship, structure, block, n = 1) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (!isBlockId(block))
+        return "NO SUCH BLOCK";
+    if (!Number.isInteger(n) || n < 1 || n > 99)
+        return "BAD AMOUNT";
+    const s = baseInReach(state, ship, structure);
+    if (typeof s === "string")
+        return s;
+    const need = {};
+    for (const [item, c] of Object.entries(blockOf(block).cost)) {
+        const short = c * n - (ship.items[item] || 0);
+        if (short <= 0)
+            continue;
+        if ((s.items[item] || 0) < short)
+            return `NEED ${short} ${up(item)}, ${up(s.name)} HAS ${s.items[item] || 0}`;
+        need[item] = short;
+    }
+    const total = totalOf(need);
+    if (total === 0)
+        return "ALREADY ABOARD";
+    const room = roomIn(ship.items, shipCap(ship));
+    return total > room ? `NEEDS ROOM FOR ${total}, CARGO HAS ${room}` : need;
+}
+export function loadFor(state, ship, structure, block, n = 1) {
+    const need = loadNeeds(state, ship, structure, block, n);
+    if (typeof need === "string")
+        return need;
+    const s = structureById(state, structure);
+    for (const [item, k] of Object.entries(need))
+        addItem(ship.items, item, takeItem(s.items, item, k));
+    return null;
+}
+// A machine's reach and outputs: a base's pool; a ship's cargo, then the pool it is docked at.
+export function machineGrid(state, owner) {
+    if ("pieces" in owner && "foundedAt" in owner)
+        return { reach: [owner.items], outs: [{ items: owner.items, cap: structureCapacity(owner) }], halted: !hasComputer(owner) };
+    const ship = owner, s = dockedStructure(state, ship), cargo = { items: ship.items, cap: shipCap(ship) };
+    return { reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], halted: false };
+}
+export function machineStatus(state, owner, q) {
+    const m = machineOf(q.block);
+    if (!m || !q.welded)
+        return null;
+    const g = machineGrid(state, owner);
+    if (q.paused)
+        return { state: "paused", text: "PAUSED", needs: [] };
+    if (g.halted)
+        return { state: "halted", text: "NO COMPUTER", needs: [] };
+    if (q.batch && q.batch.left > 1e-9)
+        return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
+    if (q.batch)
+        return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
+    if (planBatch(m, g.reach, g.outs))
+        return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
+    if (m.kind === "refiner") {
+        const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)));
+        const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in]);
+        if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k))
+            return { state: "full", text: "OUTPUT FULL", needs: [] };
+        return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
+    }
+    const open = COMPOSITES.filter((c) => countIn(g.reach, c.name) < LAB_RESERVE);
+    if (!open.length)
+        return { state: "stocked", text: `STOCKED: ${LAB_RESERVE} OF EACH`, needs: [] };
+    const missing = open.map((c) => ({ c, miss: c.inputs.filter((i) => countIn(g.reach, i) < 1) }));
+    if (missing.some((x) => !x.miss.length))
+        return { state: "full", text: "OUTPUT FULL", needs: [] };
+    // The composite nearest to starting names what is missing: one input short before two.
+    missing.sort((a, b) => a.miss.length - b.miss.length);
+    const best = missing[0];
+    return { state: "waiting", text: `WAITING ON ${best.miss.map(up).join(" AND ")} FOR ${up(best.c.name)}`, needs: best.miss.map((i) => [i, 1]) };
+}
+export function actInventory(state, ship, msg) {
+    const str = (s) => (typeof s === "string" ? s : "");
+    switch (msg.type) {
+        case "transfer": return transfer(state, ship, str(msg.structure), str(msg.item), msg.n, msg.to);
+        case "jettison": return jettison(state, ship, str(msg.item), msg.n);
+        case "unloadall": return unloadAll(state, ship, str(msg.structure));
+        case "loadfor": return loadFor(state, ship, str(msg.structure), str(msg.block), msg.n ?? 1);
+    }
+    return null;
+}
