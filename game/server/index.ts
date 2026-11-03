@@ -7,6 +7,9 @@ import { canSee } from "../sim/account.js";
 import { crewmatesOf, refreshNames } from "../sim/access.js";
 import { CoopRelay } from "./coop.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
+// Agents over MCP (plan 53): the /mcp endpoint and agent keys, and the world's side of a tool call.
+import { handleMcp } from "./mcp.js";
+import { agentCall, agentsAwake, agentShipIds, loadAgents, type AgentCall } from "./agent-world.js";
 
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
 // verified (userId, handle) before routing here. A socket without one is refused at hello.
@@ -35,6 +38,8 @@ export class World extends Server<Env> {
   owners: Record<string, string> = {};
   // Pings (and later the chat and invites) for the crew: server/coop.ts.
   coop = new CoopRelay({ state: () => this.state, storage: this.ctx.storage, connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
+  // Plan 53: which account's agent flies which ship here (server/agent-world.ts), stored beside owners.
+  agents: Record<string, string> = {};
 
   async onStart() {
     this.owners = (await this.ctx.storage.get<Record<string, string>>(OWNERS_KEY)) ?? {};
@@ -49,6 +54,7 @@ export class World extends Server<Env> {
     } else {
       this.state = createWorld(this.name, now);
     }
+    await loadAgents(this);
     await this.save();
   }
 
@@ -104,7 +110,7 @@ export class World extends Server<Env> {
       const ship = this.shipOf(conn);
       if (ship) { ship.online = false; ship.lastSeen = this.state.t; if (ship.pilot) setPilot(this.state, ship, false, 0, 0); }
     }
-    if (remaining.length === 0) await this.stopTicking();
+    if (remaining.length === 0 && !agentsAwake(this, Date.now())) await this.stopTicking();
   }
 
   shipOf(conn: Connection<ConnState>): Ship | undefined {
@@ -123,7 +129,7 @@ export class World extends Server<Env> {
     let ship = this.owners[userId] ? this.state.ships.find((s) => s.id === this.owners[userId]) : undefined;
     if (!ship) {
       const named = findShip(this.state, handle);
-      if (named && !this.ownerOf(named.id)) ship = named;
+      if (named && !this.ownerOf(named.id) && !agentShipIds(this).has(named.id)) ship = named;
       ship ??= spawnShip(this.state, handle);
       this.owners[userId] = ship.id;
       await this.ctx.storage.put(OWNERS_KEY, this.owners);
@@ -161,7 +167,11 @@ export class World extends Server<Env> {
     step(this.state, DT);
     if (++this.tickCount % BROADCAST_EVERY === 0) this.broadcastState();
     const now = Date.now();
-    if (this.tickCount % IDLE_CHECK_EVERY === 0) this.closeIdle(now);
+    if (this.tickCount % IDLE_CHECK_EVERY === 0) {
+      this.closeIdle(now);
+      // Plan 53: with nobody connected the world ticks only while an agent's lease runs.
+      if (!agentsAwake(this, now) && [...this.getConnections()].length === 0) void this.stopTicking();
+    }
     if (now - this.lastSave > SAVE_MS) void this.save();
   }
 
@@ -175,15 +185,22 @@ export class World extends Server<Env> {
 
   // The state as one viewer may see it: the world with only the ships canSee allows. The sim keeps
   // every ship, so docking, pads and orders treat hidden ships as before.
-  stateFor(conn: Connection<ConnState>, owned = new Set(Object.values(this.owners))): WorldState {
+  stateFor(conn: Connection<ConnState>, owned = this.ownedIds()): WorldState {
     const viewer = conn.state?.shipId, mates = viewer ? crewmatesOf(this.state, viewer) : new Set<string>();
     const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
     return ships.length === this.state.ships.length ? this.state : { ...this.state, ships };
   }
 
+  get worldStorage() { return this.ctx.storage; }
+  // The ships an account owns: its own and its agent's (plan 53), which canSee counts as signed in.
+  ownedIds(): Set<string> { return new Set([...Object.values(this.owners), ...Object.values(this.agents)]); }
+
+  // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent key (plan 53).
+  async agent(call: AgentCall) { return agentCall(this, call); }
+
   // One payload per distinct set of visible ships (today everyone connected sees the same set, so one).
   broadcastState() {
-    const owned = new Set(Object.values(this.owners)), payloads = new Map<string, string>();
+    const owned = this.ownedIds(), payloads = new Map<string, string>();
     for (const conn of this.getConnections<ConnState>()) {
       const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",");
       let payload = payloads.get(key);
@@ -204,6 +221,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/") return Response.redirect(`${url.origin}/w/home`, 302);
     if (/^\/w\/[A-Za-z0-9_-]{1,32}$/.test(url.pathname)) return env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request));
+    const mcp = await handleMcp(request, env);
+    if (mcp) return mcp;
     const api = await handleApi(request, env);
     if (api) return api;
     // A socket carries the account the session cookie verifies, as headers only the Worker sets.

@@ -66,6 +66,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 50 | [Cores](50-base-computer.md) | One Core per grid (a base's Computer, a ship's Cockpit), unique, moved by rebuilding; Mk.1 cheap and self-powered, Mk.2 to Mk.4 drawing Power and gating the welds of the next rung (`NEEDS A CORE MK.2`), upgraded by placing the higher Computer; the home of settings, access and the MCP surface; replaces the hub's flag. |
 | 51 | [Zoom and sight](51-zoom-and-sight.md) | Five zoom tiers (galaxy, system, planet, base, ship) of three stops each that the wheel, pinch and buttons step through; the path from the ship's situation only, so you see your ship's place and its parents and nothing remote (`NOT HERE`); one base tier for every base; landing as a camera move that keeps the ship in frame. |
 | 52 | [First session](52-first-session.md) | The goals track: eleven steps from the first ore to the first warp, each with one line of how, completed from the sim's state and shared by a crew per base, in a compact jgs7 panel; a seven-line How to play sheet; no tutorial screens. |
+| 53 | [Agents over MCP](53-agents.md) | An agent plays beside its player over MCP (Streamable HTTP at `/mcp`, stateless) with a key the player makes in Settings, stored hashed; it flies its own `<HANDLE>-AI` ship; every action tool is a socket message through the sim's validators; the tools, the rate and the visibility. |
 
 ## 9x Meta
 
