@@ -20,6 +20,7 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
+import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
@@ -2368,7 +2369,7 @@ const gamepad = createGamepad({
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
     if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn(view.width / 2, view.height / 2);
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) padMenu("view");
@@ -2391,7 +2392,10 @@ function barRow() {
   const order = (b) => Number(b.style.order) || 0;
   return [...ui.bar.querySelectorAll("#menus .ib"), ...[...ui.strip.querySelectorAll(".ib")].sort((a, b) => order(a) - order(b))].filter(shown);
 }
-function padPanel() { return settingsOpen ? ui.dialog : menuOpen ? MENUS[menuOpen][1] : null; }
+// The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
+// menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
+function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : null; }
+const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
   padFocus = b || null;
@@ -2406,6 +2410,13 @@ function padNavigate(i) {
   if (panel) {
     const items = [...panel.querySelectorAll("button")].filter(shown);
     if (!items.length) return;
+    if (padSheet(panel)) {
+      // With nothing lit in the sheet, its first item row lights (not the header's chips or Close).
+      const at = padFocus && padFocus.isConnected ? items.indexOf(padFocus) : -1, first = items.findIndex((b) => b.closest(".irows, .rows"));
+      const k = at < 0 && first >= 0 ? first : nextInDirection(items.map((b) => { const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }), at, dx, dy);
+      if (k >= 0) { padIndex = k; setPadFocus(items[k]); }
+      return;
+    }
     let k = padFocus && padFocus.isConnected ? items.indexOf(padFocus) : Math.min(padIndex, items.length - 1);
     k = k < 0 ? 0 : Math.max(0, Math.min(items.length - 1, k + (dy || dx)));
     padIndex = k; setPadFocus(items[k]);
