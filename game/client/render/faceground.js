@@ -1,0 +1,78 @@
+// The surface as a face of the body (plans 16 and 20): the ground outline is the polygon of the
+// body's top face, sized so the sim's square map fits inside it, and near the surface the body's
+// solid is drawn scaled and turned so that face lies just under the ground, its neighbours falling
+// away beyond each edge. Pure geometry here; main.js picks the body and the blend.
+import * as THREE from "three";
+import { polyData, topFace } from "./polyhedra.js";
+
+const Z = new THREE.Vector3(0, 0, 1);
+const PSI_STEPS = 720;
+const fits = new Map();
+
+// The fit of a shape's top face round a square of half-width 1 centred on the face's centroid:
+// q turns the unit solid so the face points up and its polygon is at the turn that needs the least
+// scale; s is that scale (the solid's circumradius per unit of the square's half-width); c is the
+// face centroid after the turn (its z is the face's plane distance); poly is the ground outline
+// for a square of half-width 1, in the order of the face's loop.
+export function faceFit(shape) {
+  if (fits.has(shape)) return fits.get(shape);
+  const data = polyData(shape), face = data.faces[topFace(data)];
+  const align = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...face.n).normalize(), Z);
+  const pts = face.loop.map((p) => new THREE.Vector3(...p).applyQuaternion(align));
+  const c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+  let flat = pts.map((p) => [p.x - c.x, p.y - c.y]);
+  let area = 0;
+  for (let i = 0; i < flat.length; i++) { const a = flat[i], b = flat[(i + 1) % flat.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  if (area < 0) flat = flat.reverse(); // counter-clockwise, so each edge's outward normal is (dy, -dx)
+  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  let best = { s: Infinity, psi: 0 };
+  for (let k = 0; k < PSI_STEPS; k++) {
+    const psi = (k / PSI_STEPS) * 2 * Math.PI, cs = Math.cos(psi), sn = Math.sin(psi);
+    const rot = flat.map(([x, y]) => [x * cs - y * sn, x * sn + y * cs]);
+    let s = 0;
+    for (let i = 0; i < rot.length; i++) {
+      const a = rot[i], b = rot[(i + 1) % rot.length], ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
+      const mx = ey / len, my = -ex / len, d = mx * a[0] + my * a[1];
+      for (const [qx, qy] of corners) s = Math.max(s, (mx * qx + my * qy) / d);
+    }
+    if (s < best.s - 1e-9) best = { s, psi };
+  }
+  const q = new THREE.Quaternion().setFromAxisAngle(Z, best.psi).multiply(align);
+  const cTurned = c.clone().applyAxisAngle(Z, best.psi);
+  const cs = Math.cos(best.psi), sn = Math.sin(best.psi);
+  const poly = flat.map(([x, y]) => [(x * cs - y * sn) * best.s, (x * sn + y * cs) * best.s]);
+  const fit = { q, s: best.s, c: cTurned, poly, sides: poly.length };
+  fits.set(shape, fit);
+  return fit;
+}
+
+// The ground outline in world cells for a square of half-width `half` centred on (cx, cy).
+export function groundPolygon(shape, cx, cy, half) {
+  return faceFit(shape).poly.map(([x, y]) => [cx + x * half, cy + y * half]);
+}
+
+// The solid's pose with its top face lying `depth` under the ground at (cx, cy), fitted round the
+// square of half-width `half`: the circumradius, the turn and the centre.
+export function facePose(shape, cx, cy, half, depth) {
+  const fit = faceFit(shape), r = fit.s * half;
+  return { r, q: fit.q.clone(), x: cx - fit.c.x * r, y: cy - fit.c.y * r, z: -depth - fit.c.z * r };
+}
+
+// The body's pose blended between its standing pose (bottom vertex on the plane at (x, y), spin a,
+// circumradius r) and the face pose, by b in [0, 1]: the centre moves linearly, the size
+// geometrically and the turn by slerp, so the zoom into the face is one continuous solid.
+const _q0 = new THREE.Quaternion();
+export function blendPose(stand, face, b) {
+  if (b <= 0) return { x: stand.x, y: stand.y, z: stand.r, r: stand.r, q: _q0.setFromAxisAngle(Z, stand.a).clone() };
+  const q = new THREE.Quaternion().setFromAxisAngle(Z, stand.a).slerp(face.q, b);
+  const r = stand.r * Math.pow(face.r / stand.r, b);
+  return { x: stand.x + (face.x - stand.x) * b, y: stand.y + (face.y - stand.y) * b, z: stand.r + (face.z - stand.r) * b, r, q };
+}
+
+// How far into the face the view is, from the frame's half-height: 0 at or above `far` (the
+// planet tier's mid stop), 1 at or below `near` (its close stop), smoothstepped in log scale.
+export function faceBlend(halfH, near, far) {
+  if (!(far > near)) return halfH <= near ? 1 : 0;
+  const t = Math.min(1, Math.max(0, Math.log(far / halfH) / Math.log(far / near)));
+  return t * t * (3 - 2 * t);
+}

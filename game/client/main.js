@@ -16,6 +16,7 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
+import { groundPolygon, facePose, blendPose, faceBlend } from "./render/faceground.js";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor } from "./ascii.js";
 import { createInventory } from "./inventory.js";
@@ -485,7 +486,7 @@ function oreObjects(id) {
 }
 // The surface plane (plan 16), built once per planet shown: the ground lattice, the wall at the
 // edge, rock as low dark blocks, ore fields as peach rings with what is left, all in surface cells
-// under one scale. The body is hidden while its surface is shown (the face approximation, README).
+// under one scale. The body stays drawn under it, posed so its top face is the ground (faceground.js).
 function surfaceObjects(p) {
   if (surface && surface.id === p.id) return surface;
   if (surface) surface.remove();
@@ -496,8 +497,10 @@ function surfaceObjects(p) {
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
   const fields = layout.fields.map(() => ({ ring: view.circle(C.PEACH, 0.7), label: view.label(C.PEACH, 1) }));
-  const edge = view.square(p.explored ? C.LAV : C.PINK);
-  surface = { id: p.id, layout, grid, rocks, fields, edge, remove() { grid.remove(); rocks.remove(); edge.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
+  // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
+  // the sim's square map sits inside it, its wall a dim hairline.
+  const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), wall = view.square(C.DIM);
+  surface = { id: p.id, layout, grid, rocks, fields, edge, wall, remove() { grid.remove(); rocks.remove(); edge.remove(); wall.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
   return surface;
 }
 // A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
@@ -971,14 +974,17 @@ function draw(now) {
   const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
   const anchors = new Map();
   drawn.at.clear();
+  const face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
   for (const p of [...sector.planets, ...moonsOf(sector)]) {
     const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
     drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
     if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: R, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
-    o.body.group.visible = !asSurface && hiddenBody !== p.id && !systemOff;
+    o.body.group.visible = hiddenBody !== p.id && !systemOff;
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
-    if (asSurface) drawSurface(onSurface, p);
+    const fb = face.id === p.id ? face.b : 0;
+    poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
+    if (asSurface) drawSurface(onSurface, p, fb >= 0.98);
     o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
   }
@@ -1034,7 +1040,7 @@ function draw(now) {
   if (menuOpen === "computer") tickDroneSheet(state, sim);
   // The world and surface lattices show only in a building mode (structure or ship level); the
   // map levels and the cockpit read the orbits, the bodies and the sky instead.
-  ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode());
+  ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode() && surface.settled !== false);
   const target = editTarget();
   if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
@@ -1156,16 +1162,41 @@ function drawShipFigure(ship, on, dt) {
   o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(f.k * 3); o.body.group.rotation.z = o.at.shown;
   o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(f.k * 3); o.load.group.rotation.z = o.at.shown;
 }
-function drawSurface(o, p) {
+// The ground shows once the body has settled into its face (settled), so the plane never cuts a turning solid.
+function drawSurface(o, p, settled = true) {
   const f = surfaceFrame(p), left = (state.surfaces[p.id] || {}).fields;
+  o.settled = settled;
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
-  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k);
-  o.edge.place(f.cx, f.cy, 0, f.half);
+  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
+  o.edge.set(groundPolygon(shapeOf(p), f.cx, f.cy, f.half), 0); o.edge.show(settled);
+  o.wall.place(f.cx, f.cy, 0, f.half); o.wall.show(settled);
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0);
-    o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`);
+    o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0 && settled);
+    o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`); if (!settled) o.fields[i].label.show(false);
   });
+}
+// The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
+// ship stands on. Its blend into the face follows the frame from the planet tier's mid stop (0) to
+// its close stop (1), eased over FACE_EASE_S when that body changes (a descent, a launch); reduced motion cuts.
+const FACE_EASE_S = 0.15, FACE_DEPTH_CELLS = 0.05, REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
+const faceEase = { id: null, b: 0, t: 0 };
+function stepFaceBlend(faceId, now) {
+  const dt = Math.min(0.1, Math.max(0, (now - (faceEase.t || now)) / 1000)); faceEase.t = now;
+  if (faceEase.b === 0 || REDUCED_MOTION.matches) faceEase.id = faceId;
+  const body = faceEase.id && planet(faceEase.id);
+  const target = body && faceEase.id === faceId ? faceBlend(view.rig.shown.halfH, levelHalfH("planet", body.id, CLOSE), levelHalfH("planet", body.id, VS.MID)) : 0;
+  faceEase.b = REDUCED_MOTION.matches ? target : faceEase.b + (target - faceEase.b) * (1 - Math.exp(-dt / FACE_EASE_S));
+  if (Math.abs(faceEase.b - target) < 1e-3) faceEase.b = target;
+  if (!body) faceEase.b = 0;
+  return faceEase;
+}
+// Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.
+function poseIntoFace(o, p, cx, cy, R, spin, b) {
+  o.body.showRing(b === 0);
+  if (b === 0) return;
+  const f = surfaceFrame(p);
+  o.body.pose(blendPose({ x: cx, y: cy, r: R, a: spin }, facePose(shapeOf(p), f.cx, f.cy, f.half, f.k * FACE_DEPTH_CELLS), b));
 }
 // The edit view, structure view and the ship level alike (plan 21): the grid outline, and with the
 // Edit tool on, the picked layer's outline, the subcell lattice under the pointer and the figure's trip.
@@ -2626,6 +2657,7 @@ window.__dbg = (what, arg) => {
   if (what === "howto") { if (arg) howto.open(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
+  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
   if (what === "computer") { openComputer(arg); return true; }
   if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
