@@ -8,6 +8,16 @@ An NPC base is a grid, not a marker: a small welded station the seed places in t
 
 ## Settled
 
+- Built in v1 (`game/sim/npc.ts`, `game/sim/trade.ts`; exit test `game/scripts/trade-path.mjs`), with these departures from the proposal below, each a proposal until a playtest:
+  - The home sector always holds one, so trade is met in the first hour; every other sector rolls one chance in three, and the nearest neighbour of home gets one when none rolled. This replaces "each sector except home".
+  - It holds in the space of the sector's outermost planet (the one nearest the hub and the lane edges), at the hold radius in a seeded direction. Planets carry no Habitability yet.
+  - One layout in two orientations rather than four: a welded 4 by 4 block two layers high, a Computer and a Storage on the roof, slopes round the roof's edge, two Pads either side. No Turrets: threats are not in the sim (plan 40).
+  - Five rows, one of each shape, sized to the starter's hold of 20: Staple 5 to 2, Swap 4 to 3, Composite 6 to 2 at standing 1, Exotic 4 to 1 at standing 3, Buy-back 1 to 3. The Composite row gives the composite the Exotic row takes (a Depot's Steel, a Works' Alloy, an Archive's Carbide), so the exotic is reachable from the universal materials alone.
+  - What each kind sells and wants: the Depot sells the Isotope and wants the Lattice; the Works sells the Lattice and wants the Isotope; the Archive sells the Culture and wants the Lattice. The Archive's Culture stands in for the jobs of plan 34 until they exist.
+  - Standing rises by one with every trade at the base, and lowers what a row takes by 5% a point (plan 33, as amended).
+  - Old worlds get the bases of every stored sector on load (state v13); nothing that exists moves. A sector gets its base when it is first generated.
+- No cash; trade is goods for goods at the seller's rate; NPC stock and rates are fixed, as in Escape Velocity (plan 33).
+
 - No cash; trade is goods for goods at the seller's rate; NPC stock and rates are fixed, as in Escape Velocity (plan 33).
 - Exotics have no source but NPC stock and quest rewards (plans 30 and 33).
 - Standing is per crew per NPC base and gates rows and strings (plans 33 and 34).

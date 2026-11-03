@@ -38,7 +38,8 @@ export function spendCost(reach: Items[], cost: Record<string, number>): boolean
 export function weldedCount(pieces: Piece[], block: BlockId): number { return pieces.reduce((a, q) => a + (q.welded && q.block === block ? 1 : 0), 0); }
 // Plan 47, Capacity.
 export function shipCapacity(pieces: Piece[]): number { return weldedCount(pieces, "cockpit") * SHIP_HOLDS_PER_COCKPIT + weldedCount(pieces, "cargo") * SHIP_HOLDS_PER_CARGO; }
-export function structureCapacity(s: { id: string; pieces: Piece[] }): number { return s.id === "hub" ? HUB_HOLDS : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
+// An NPC base (id npc-<sector>, plan 49) holds nothing a crew can leave there: its stock is its table.
+export function structureCapacity(s: { id: string; pieces: Piece[] }): number { return s.id === "hub" ? HUB_HOLDS : s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items: Items, cap: number): number { return Math.max(0, cap - totalOf(items)); }
 

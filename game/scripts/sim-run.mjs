@@ -81,8 +81,9 @@ runUntil("figure back with a load", () => ship.figure === null && cargoOf(ship) 
 check("figure refused out of range", sendFigure(state, ship, layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).sort((a, b) => b[1] - a[1])[0][0]) === "OUT OF RANGE" || layout.fields.every((f) => Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS <= 24));
 
 // Found a structure here, lay a frame beside it, weld from the cargo, grind it back, place off the grid refused.
-check("found", found(state, ship) === null && state.structures.length === 2);
-const mine = state.structures[1];
+const before = state.structures.length;
+check("found", found(state, ship) === null && state.structures.length === before + 1);
+const mine = state.structures.at(-1);
 check("the structure holds the ship's cell with its welded Computer", mine.plane === "surface" && mine.pieces.length === 1 && mine.pieces[0].welded && mine.pieces[0].block === "computer" && nearStructure(state, ship, mine));
 check("found refused on the same spot", found(state, ship) === "A STRUCTURE IS HERE");
 check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 12, 0)) === "OFF THE GRID");

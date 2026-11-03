@@ -48,6 +48,16 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 | Titanium ingot | 🝏 | Titanium ore | Reactor |
 | Lithium ingot | 🜶 | Lithium ore | Reactor fuel, Large battery |
 
+## Exotics
+
+No ore, no refining, no quality: only NPC stock has them (plan 49), and later jobs (plan 34). Symbols from plan 37.
+
+| Exotic | Symbol | Sold by | First uses |
+|---|---|---|---|
+| Isotope | 🜀 | rim Depots | Foundry (plan 36) |
+| Lattice | 🜎 | middle Works | Beacon (planned) |
+| Culture | 🝇 | core Archives | Drone core (plan 17) |
+
 ## Composites
 
 Made in a Chemistry Lab (Astroneer's), one of each input to one output, 10 s a batch.
@@ -68,6 +78,7 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 | Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | R0 |
 | Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 5 s | 1 U/s | R0 |
 | Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 3 s | 4 U/s | R2 |
+| Foundry | 🝧 | base | every raw that refines | 1 raw to 1 | 2 s | 8 U/s | R4 |
 | Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 10 s | 2 U/s | R1 |
 
 Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield.

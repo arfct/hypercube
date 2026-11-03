@@ -14,6 +14,9 @@ import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, not
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
+// NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
+import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
+import { trade, emptyTrade } from "./trade.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -25,8 +28,9 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
-    const state = { v: 12, unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 13, trade: emptyTrade(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     state.structures.push(makeHub(sector));
+    addNpcBase(state, g.home);
     return state;
 }
 // ---- the galaxy and its sectors (plan 41) ----
@@ -54,8 +58,15 @@ export function visitSector(state, index) {
         if (!state.galaxy.visited.includes(index))
             state.galaxy.visited.push(index);
         log(state, `SECTOR ${gs.name} GENERATED`);
+        addNpcBase(state, index);
     }
     return state.sectors[index];
+}
+// The sector's NPC base, when the seed put one there, as a structure (plan 49); never moved once stored.
+export function addNpcBase(state, index) {
+    const sector = state.sectors[index], base = sector && npcBaseOf(galaxy(state), index, sector);
+    if (base && !state.structures.some((s) => s.id === base.id))
+        state.structures.push(npcStructure(base, sector));
 }
 // The radius of a sector's edge, where a warp is taken from and arrives at.
 export function sectorEdge(sector) { return Math.hypot(sector.hub.x, sector.hub.y) * K.SECTOR_EDGE_HUB_RADII; }
@@ -171,8 +182,9 @@ function setDown(state, ship, s, pad) {
     ship.y = o.y + (pad.y + 0.5) * cell;
     ship.pad = { structure: s.id, piece: pad.id };
     s.lastPad[ship.name] = pad.id;
-    // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23).
-    const n = mayTake(s, ship) ? unload(ship, s) : 0;
+    // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
+    // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
+    const n = !isNpcBase(s) && mayTake(s, ship) ? unload(ship, s) : 0;
     if (n > 0)
         log(state, `${ship.name} unloaded ${n} at ${s.name}`);
     log(state, `${ship.name} set down on a pad at ${s.name}`);
@@ -545,11 +557,13 @@ function editable(state, ship, id) {
     // The docked base's pool joins a ship edit only for its crew (plan 23).
     if (id === ship.id) {
         const d = dockedStructure(state, ship);
-        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && mayTake(d, ship) ? d : null };
+        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && !isNpcBase(d) && mayTake(d, ship) ? d : null };
     }
     const s = structureById(state, id);
     if (!s)
         return "NO SUCH STRUCTURE";
+    if (isNpcBase(s))
+        return "NOT YOUR BASE";
     if (!nearStructure(state, ship, s))
         return "NOT NEAR THAT STRUCTURE";
     {
@@ -922,7 +936,15 @@ export function upgradeState(state) {
     // v11 to v12 (plan 23): every base gets access, its founder the owner, open to all; names follow renames.
     migrateAccess(state);
     refreshNames(state);
-    state.v = 12;
+    // v12 to v13 (plans 33, 49): trade state, and every stored sector the seed gives an NPC base gets
+    // it; nothing that exists moves. Idempotent: the field and each base are checked, not the version.
+    if (!state.trade || typeof state.trade !== "object")
+        state.trade = emptyTrade();
+    state.trade.standing ??= {};
+    state.trade.exotic ??= {};
+    for (const i of Object.keys(state.sectors))
+        addNpcBase(state, Number(i));
+    state.v = 13;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1608,6 +1630,7 @@ export function act(state, ship, msg) {
         }
         case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
         case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
+        case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
     }
     return null;
 }
@@ -1684,12 +1707,15 @@ export function gridsOf(state) {
     const docked = new Map(), out = [];
     for (const ship of state.ships) {
         const s = dockedStructure(state, ship);
-        if (s)
+        // A ship docked at an NPC base is its own grid; the base runs nothing (plan 49).
+        if (s && !isNpcBase(s))
             docked.set(s.id, [...(docked.get(s.id) ?? []), ship]);
         else
             out.push({ grid: { light: shipLight(state, ship), members: [shipMember(ship, null)], fuel: [ship.items] }, structure: null, ships: [ship] });
     }
     for (const s of state.structures) {
+        if (isNpcBase(s))
+            continue;
         const ships = docked.get(s.id) ?? [];
         const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s) }, ...ships.map((sh) => shipMember(sh, s))];
         out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)] }, structure: s, ships });

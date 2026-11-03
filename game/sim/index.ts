@@ -10,3 +10,5 @@ export * from "./cores.js";
 export * from "./world.js";
 export * from "./inventory.js";
 export * from "./access.js";
+export * from "./npc.js";
+export * from "./trade.js";
