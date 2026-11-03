@@ -5,7 +5,7 @@
 // Usage: node scripts/coop-path.mjs
 import { createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
-import { crewLines, doingOf, placeOf, markOf, playerColor, BUILDING_FOR } from "../client/coop.js";
+import { crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN } from "../client/coop.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
@@ -74,6 +74,15 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
   alice.online = true;
   check("a ping marks the selection, else your own ship", JSON.stringify(markOf({ kind: "structure", id: base.id }, bob.id)) === JSON.stringify({ type: "mark", kind: "structure", id: base.id }) && markOf(null, bob.id).kind === "ship" && markOf(null, bob.id).id === bob.id);
   check("a player's colour is fixed by the ship id and is a line colour", playerColor(bob.id) === playerColor(bob.id) && /^#[0-9A-F]{6}$/.test(playerColor(alice.id)));
+}
+
+// The chat in the panel: the sender's name in their colour, wrapped to the columns, the newest few.
+{
+  const text = (l) => l.map(([t]) => t).join("");
+  const line = { from: "s1", name: "ALICE", color: "#6FE3E0", text: "meet at the hub, bring regolith for the solar wing please", at: 0 };
+  const rows = chatRows([line], 30);
+  check(`a long line wraps under its name (${rows.map(text).join(" | ")})`, rows.length > 1 && text(rows[0]).startsWith("ALICE: MEET") && rows.every((r) => text(r).length <= 30) && text(rows[1]).startsWith("       ") && rows[0][0][1] === "#6FE3E0");
+  check(`only the newest ${CHAT_SHOWN} lines show`, chatRows(Array.from({ length: 9 }, (_, i) => ({ ...line, text: `line ${i}` })), 40).map(text).at(0) === "ALICE: LINE 3");
 }
 
 // The hub stays open whatever anyone sets.

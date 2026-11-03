@@ -44,19 +44,19 @@ What a group needs to play one world together: who may use a base, who is on and
 - **Contribution.** A weld at a base the welder does not own (the hub included) makes a log line, `<NAME> WELDED <N> <BLOCK> AT <BASE>`; a run of one block by one ship at one base folds into one line with the count.
 - **The crew panel** (P, or the overflow's Crew row; shown by default once another player is in view, the choice kept per browser) is a text region under the top-left console: `CREW: <N> ONLINE`, then one line a ship you can see, yours first: name, where (the base or hub it is docked at, the body it is on or holding at, the lane, with another sector's name leading) and what it is doing, the first that holds of AWAY, WARPING, BUILDING (a place or weld in the last 20 s of sim time, `ship.builtAt`), MINING, FLYING or HAULING on an order, FLYING or DRIVING on the stick, DOCKED, HOLDING, LANDED.
 - **Pings.** G (or the overflow's Ping row) pings the selection (a body, the hub, a base, ore or a ship; a field pings its planet), or your own ship when nothing is selected. The server relays it to everyone online (`mark {kind, id}`, at most one a second a player) and keeps nothing; each client draws a pulsing ring and `PING <NAME>` at the thing for 30 s in the sender's colour (one of the five line colours by ship id, `playerColor`). A player's next ping replaces their last.
+- **World chat.** / (or the overflow's Chat row) opens a line at the bottom left; Enter sends (`say {text}`), Escape closes. The server cleans the line (printable, single spaces, at most 120 characters), allows 5 lines in 10 s a player (`SLOW DOWN: FIVE LINES IN TEN SECONDS`), keeps the last 50 in the Durable Object's storage beside the world (not in the state) and relays each to everyone online (`chat {line}`); a connection gets the kept lines after hello (`chatlog`). The crew panel shows the newest 6 under the crew, the name in the sender's colour, wrapped; P collapses both, and a line arriving while the panel is closed shows as a toast.
 - **State.** v12 adds `access` to every structure but the hub; an older world's bases get their founder's ship as owner and open to all on load, so nothing changes for a world in play.
 
 ### Proposed
 
 7. A new base starts open to all, so a group plays as before until an owner closes it.
-8. World chat: one line of up to 120 characters, at most 5 lines in 10 s a player; the server keeps the last 50 and relays them; shown in a collapsible text region.
-9. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
+8. An invite link from the Core panel (owner only) opens the world and, after sign-in, offers to join the base as crew; codes are kept by the server, never in the state, and one code a base stays valid until the owner makes a new one.
 
 ### Open
 
 7. Whether a visitor may unload into a base on purpose (a gift), and whether crew may take from a base's pool into the ship's cargo by hand (plan 32's transfer).
 8. Whether a crew role can set access (an officer role), and how ownership passes when the owner leaves for good.
-9. Whether the chat is per world or per crew, and moderation (plan 90, Privacy and moderation).
+9. Whether the chat is per world or per crew, and moderation: blocking, reporting, who can clear it (plan 90, Privacy and moderation).
 
 ## Depends on
 
