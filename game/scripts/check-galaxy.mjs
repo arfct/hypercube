@@ -5,6 +5,8 @@ import { galaxyOf, lanesFrom, neighboursOf, createWorld, spawnShip, giveOrder, s
 
 let fails = 0;
 const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) fails++; };
+// A welded Warp drive (plan 36's last rung) in the ship's first free cell, as a crew that built one has.
+const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); return; } };
 const key = (g) => JSON.stringify({ s: g.sectors.map((s) => [s.index, s.seed, s.name, s.cls, s.x, s.y, s.region]), l: g.lanes });
 for (const seed of ["home", "ci", "a"]) {
   const g = galaxyOf(seed, 50), again = galaxyOf(seed + "", 50);
@@ -32,8 +34,10 @@ for (const seed of ["home", "ci", "a"]) {
 {
   const state = createWorld("ci", Date.now()), g = galaxyOf("ci", 50), home = state.galaxy.home;
   const ship = spawnShip(state, "ALPHA"), [to] = neighboursOf(g, home), far = g.sectors.findIndex((s) => s.index !== home && !neighboursOf(g, home).includes(s.index));
-  check(`warp refused without a lane (${giveOrder(state, ship, { kind: "warp", target: String(far) })})`, giveOrder(state, ship, { kind: "warp", target: String(far) }) === "NO LANE");
-  check("warp refused to the current sector", giveOrder(state, ship, { kind: "warp", target: String(home) }) === "ALREADY THERE");
+  check(`warp refused without a Warp drive (${giveOrder(state, ship, { kind: "warp", target: String(to) })})`, giveOrder(state, ship, { kind: "warp", target: String(to) }) === "NO WARP DRIVE");
+  giveDrive(ship);
+  check(`warp refused without a lane (${giveOrder(state, ship, { kind: "warp", target: String(far) })})`, /^NO LANE/.test(giveOrder(state, ship, { kind: "warp", target: String(far) }) ?? ""));
+  check("warp refused to the current sector", /^ALREADY/.test(giveOrder(state, ship, { kind: "warp", target: String(home) }) ?? ""));
   check("warp accepted along a lane", giveOrder(state, ship, { kind: "warp", target: String(to) }) === null);
   const edge = warpEdge(state, ship, to);
   check(`the edge point is on the sector's edge (${Math.hypot(edge.x, edge.y).toFixed(0)} of ${sectorEdge(state.sectors[home]).toFixed(0)})`, Math.abs(Math.hypot(edge.x, edge.y) - sectorEdge(state.sectors[home])) < 1);
@@ -49,14 +53,15 @@ for (const seed of ["home", "ci", "a"]) {
   check(`the ship sits on the new sector's edge (${Math.hypot(ship.x, ship.y).toFixed(0)} of ${sectorEdge(state.sectors[to]).toFixed(0)})`, Math.abs(Math.hypot(ship.x, ship.y) - sectorEdge(state.sectors[to])) < 1);
   const line = state.log.find((l) => l.startsWith("WARP:"));
   check(`the log has the warp line (${line})`, line === `WARP: ${g.sectors[home].name} -> ${g.sectors[to].name}`.toUpperCase());
+  ship.items.Clay = 1;
   check("haul refused away from the hub's sector", /THE HUB IS IN/.test(giveOrder(state, ship, { kind: "haul" }) || ""));
   check("a go order to the home sector's planet is refused here", giveOrder(state, ship, { kind: "go", target: "p1" }) === "NOT IN THIS SECTOR");
   check("a go order to this sector's planet is accepted", giveOrder(state, ship, { kind: "go", target: `s${to}p1` }) === null);
-  const beta = spawnShip(state, "BETA");
+  const beta = spawnShip(state, "BETA"); giveDrive(beta);
   giveOrder(state, beta, { kind: "warp", target: String(to) });
   const lines = fastForward(state, 3 * 3600);
   check(`the closed-form fast-forward warps the second ship (${lines.join(" | ")})`, beta.sectorIndex === to && !beta.warp && lines.some((l) => l.startsWith("WARP:")));
-  const gamma = spawnShip(state, "GAMMA"), ge = warpEdge(state, gamma, to);
+  const gamma = spawnShip(state, "GAMMA"), ge = warpEdge(state, gamma, to); giveDrive(gamma);
   gamma.landed = null; gamma.pad = null; gamma.x = ge.x; gamma.y = ge.y;
   giveOrder(state, gamma, { kind: "warp", target: String(to) });
   const t0 = state.t, mid = fastForward(state, 20);

@@ -69,6 +69,24 @@ Plan 36's pacing proposal (proposal 5) predicts the first rung. This row is the 
 
 A real session that welds the Furnace at 4 minutes says the margin is wide and the Kit is not yet a chore; one at 15 minutes says where the time went in its waiting and could-not lines, and the proposed change follows from that.
 
+## A worked example: the scripted climb to the first warp
+
+`game/scripts/progression-path.mjs` plays the whole climb headless with a crew of three (plan 36, The scripted climb) and prints each rung's sim time; `npm run climb` in `game/` runs six seeds. It is a bot, so it never hesitates, misreads the picker or explores; a human crew's log is compared against it to see where people spend the time the bot does not. Seed ci, at the commit that added the Warp drive:
+
+| Field | The scripted crew (seed ci, tundra home) | How it is reached |
+|---|---|---|
+| Base founded | 0h00m42s | the leader holds in the home planet's orbit and founds |
+| R1 Furnace | 0h02m41s | after a Storage, from the Kits' ingots |
+| R2 Chemistry Lab | 0h30m57s | 30 Tungsten ingot and 30 Zinc ingot from a moon and the home type's ores |
+| Computer Mk.2 | 0h50m48s | 40 Copper ingot, 40 Zinc ingot |
+| R3 Refinery | 1h10m42s | 12 Steel (Lab: Iron ingot + Carbon), 40 Copper, 40 Tungsten |
+| Computer Mk.3, Reactor, Mk.4 | 1h27m, 1h47m, 1h59m | Titanium and Lithium from other planets; the first Isotope traded at the home Depot |
+| R4 Foundry | 2h13m05s | the second Isotope |
+| Warp drive, then the warp | 2h21m38s, 2h22m38s | two more Isotopes; the lane to the nearest neighbour |
+| The six seeds | warp at 2h16m (b), 2h17m (a), 2h20m (d), 2h23m (ci), 2h24m (c), 2h31m (climb) | plan 36's target is 2 to 3 hours |
+
+A human crew that warps at 4 hours with the same rungs spaced like these has the climb's shape right and its numbers long; one stuck on a rung the bot passed in minutes points at a missing explanation, not a cost.
+
 ## How a tuned number goes back
 
 1. **Write the session down first.** The log file is committed with the PR that changes the number, and the PR body cites it by file name.

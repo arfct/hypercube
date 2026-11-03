@@ -31,7 +31,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   run(state, 10);
   check("a paused Furnace starts no batch and draws no Power", !base.items["Aluminum ingot"] && !furnace.batch && base.power.demand === 0 && !furnace.dark, JSON.stringify(base.power));
   check("resuming it is accepted", act(state, ship, { type: "pause", structure: "tb", id: furnace.id, on: false }) === null && !furnace.paused);
-  run(state, 10.1);
+  run(state, 20.1);
   check("a resumed Furnace refines again", base.items["Aluminum ingot"] === 2 && base.power.demand === 1, JSON.stringify(base.items));
   const kit = ship.pieces.find((q) => q.block === "cockpit");
   check("the Kit on the ship's own grid can be paused", act(state, ship, { type: "pause", structure: ship.id, id: kit.id, on: true }) === null && kit.paused === true);
@@ -40,24 +40,24 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 // Plan 46: yields and times.
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 20 });
-  run(state, 49.9);
+  run(state, 99.9);
   const early = base.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
-  check("a Furnace with Power turns 20 Aluminum ore into 10 Aluminum ingot in 50 s", base.items["Aluminum ingot"] === 10 && !base.items["Aluminum ore"] && early === 9, `${early} at 49.9 s`);
+  check("a Furnace with Power turns 20 Aluminum ore into 10 Aluminum ingot in 100 s", base.items["Aluminum ingot"] === 10 && !base.items["Aluminum ore"] && early === 9, `${early} at 99.9 s`);
 }
 {
   // A Refinery is R2, so its base needs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Refinery's 4.
   const { state, base } = world(["solar", "solar", "solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
   machine(base, "computer").block = "computer2";
-  run(state, 20.9);
+  run(state, 41.9);
   const early = base.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
-  check("a Refinery makes 14 Aluminum ingot from 21 Aluminum ore in 21 s", base.items["Aluminum ingot"] === 14 && !base.items["Aluminum ore"] && early === 12, `${early} at 20.9 s`);
+  check("a Refinery makes 14 Aluminum ingot from 21 Aluminum ore in 42 s", base.items["Aluminum ingot"] === 14 && !base.items["Aluminum ore"] && early === 12, `${early} at 41.9 s`);
 }
 {
   const { state } = world([]);
   const ship = spawnShip(state, "KIT");
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { "Aluminum ore": 3 };
+  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
   run(state, 9.9);
   const early = ship.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
@@ -66,9 +66,21 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state } = world([]);
   const ship = spawnShip(state, "REGO");
-  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { Regolith: 8, Scrap: 1 };
+  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
   run(state, 30.1);
   check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Kit", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
+}
+// Emergency fuel (plan 46, The Kit): a ship nearly dry makes Carbon from the raw it holds most of.
+{
+  const { state } = world([]);
+  const ship = spawnShip(state, "DRY");
+  ship.landed = null; ship.x = state.sectors[state.galaxy.home].hub.x + 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
+  run(state, 20.1);
+  check("a Kit whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));
+  const fed = spawnShip(state, "FED");
+  fed.landed = null; fed.x = ship.x; fed.items = { "Zinc ore": 6, Carbon: 6 };
+  run(state, 10.1);
+  check("with its fuel reserve aboard the Kit leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
 }
 {
   const { state, base } = world(["solar", "solar", "storage", "lab"], { "Iron ingot": 12, Carbon: 12 });
@@ -82,14 +94,14 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const left = furnace.batch.left;
   solar.welded = false; run(state, 3);
   check("losing Power mid-batch pauses the batch, nothing lost", furnace.dark && Math.abs(furnace.batch.left - left) < 1e-9 && base.items["Aluminum ore"] === 2 && !base.items["Aluminum ingot"]);
-  solar.welded = true; run(state, 3.05);
+  solar.welded = true; run(state, 8.05);
   check("the batch finishes after Power returns", !furnace.dark && base.items["Aluminum ingot"] === 1, JSON.stringify(base.items));
 }
 
 // Plan 48: dispatch, darkness, batteries, fuel.
 {
   const { state, base } = world(["solar", "storage", "furnace", "lab"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
-  run(state, 12);
+  run(state, 22);
   const furnace = machine(base, "furnace"), lab = machine(base, "lab");
   check("Solar 1 runs the Furnace; the Lab, welded last, is dark", !furnace.dark && lab.dark && base.items["Aluminum ingot"] === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);
   base.pieces.push(piece("battery", 9, "cube", { charge: 50 }));
@@ -111,8 +123,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const ship = spawnShip(state, "DOCKED");
   ship.landed = null; ship.pad = { structure: base.id, piece: base.pieces.at(-1).id };
   ship.pieces.push({ ...piece("furnace", 5), y: 5, z: 2 });
-  ship.items = { "Aluminum ore": 2 };
-  run(state, 5.1);
+  ship.items = { "Aluminum ore": 2, Carbon: 6 };
+  run(state, 10.1);
   check("a ship docked at a base with a Solar panel runs its own Furnace on the base's Power", ship.items["Aluminum ingot"] === 1 && !ship.items["Aluminum ore"], JSON.stringify(ship.items));
 }
 
@@ -179,7 +191,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const { state, base } = world(["generator", "storage", "storage", "furnace"], { Carbon: 2, "Aluminum ore": 100 });
   const lines = fastForward(state, 3600);
   const dark = lines.find((l) => l.includes("WENT DARK"));
-  check("an hour away burns the Carbon and names the Furnace that went dark", !base.items.Carbon && base.items["Aluminum ingot"] === 48 && !!dark, dark);
+  check("an hour away burns the Carbon and names the Furnace that went dark", !base.items.Carbon && base.items["Aluminum ingot"] === 24 && !!dark, dark);
 }
 
 {

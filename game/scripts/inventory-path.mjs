@@ -51,15 +51,15 @@ function holdAt(state, ship, p) {
 // Load for a build: the cost less what is aboard, all or nothing.
 {
   const { state, ship, hub } = world();
-  hub.items = { "Aluminum ingot": 10, Ceramic: 1 };
+  hub.items = { "Aluminum ingot": 10, Ceramic: 2 };
   ship.items["Aluminum ingot"] = 1;
-  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 1 }), null, "load for a Storage (4 ingot, 1 ceramic)");
-  eq([ship.items["Aluminum ingot"], ship.items.Ceramic, hub.items["Aluminum ingot"], hub.items.Ceramic], [4, 1, 7, undefined], "3 ingots and the ceramic loaded, the one aboard counted");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 1 }), null, "load for a Storage (2 ingot, 2 ceramic)");
+  eq([ship.items["Aluminum ingot"], ship.items.Ceramic, hub.items["Aluminum ingot"], hub.items.Ceramic], [2, 2, 9, undefined], "1 ingot and the ceramic loaded, the one aboard counted");
   eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 1 }), "ALREADY ABOARD", "loading again finds it aboard");
-  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 2 }), "NEED 1 CERAMIC, HUB HAS 0", "a base short of the cost refuses, nothing moved");
-  eq(ship.items["Aluminum ingot"], 4, "nothing moved on a refusal");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 2 }), "NEED 2 CERAMIC, HUB HAS 0", "a base short of the cost refuses, nothing moved");
+  eq(ship.items["Aluminum ingot"], 2, "nothing moved on a refusal");
   hub.items["Aluminum ingot"] = 99;
-  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "armor", n: 40 }), `NEEDS ROOM FOR 36, CARGO HAS ${shipCap(ship) - totalOf(ship.items)}`, "a load bigger than the cargo refuses");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "armor", n: 40 }), `NEEDS ROOM FOR 38, CARGO HAS ${shipCap(ship) - totalOf(ship.items)}`, "a load bigger than the cargo refuses");
   eq(act(state, ship, { type: "loadfor", structure: "hub", block: "rocket", n: 1 }), "NO SUCH BLOCK", "an unknown block");
 }
 

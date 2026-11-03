@@ -55,13 +55,13 @@ Two crews on different home types climb the same tree in different orders, and a
 | Block | Grid | Cost | Power | Does | Needs | Rung |
 |---|---|---|---|---|---|---|
 | Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | system speed (plan 12's T5): thrust 2, burns Carbon | Refinery | R3 |
-| Foundry | B | 8 Steel, 4 Ceramic, 1 Isotope | −8 | quality 2 and 3 metals | Reactor | R4 |
-| Warp drive | S | 4 Titanium ingot, 2 Alloy, 1 Isotope | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
+| Foundry | B | plan 47's row (built) | −8 | quality 2 and 3 metals | Reactor | R4 |
+| Warp drive | S | plan 47's row (built; no Power draw yet) | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
 | Drone core | drone | 2 Alloy, 1 Glass, 1 Culture | −1 | a drone that runs a standing order ([17-drones-and-standing-orders.md](17-drones-and-standing-orders.md)) | Refinery | R4 |
 | Dock | B | 8 Steel, 4 Titanium ingot, a blueprint | | trade by table with other crews | Foundry | R5 |
 | Beacon | B | 4 Copper ingot, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
 
-Fuel for flight (formerly Open 3) is settled by plan 47's Thrust and mass: Carbon for the Thruster and Thruster Mk2, Power for the Ion thruster. Thruster Mk2 is built with plan 47's thrust and mass (the catalog row there is the rule): a fuel thruster, not a Power draw, so Power on a ship stays the Ion thruster's choice (R2, after the Battery). The rest of this table is not built.
+Fuel for flight (formerly Open 3) is settled by plan 47's Thrust and mass: Carbon for the Thruster and Thruster Mk2, Power for the Ion thruster. Thruster Mk2 is built with plan 47's thrust and mass (the catalog row there is the rule): a fuel thruster, not a Power draw, so Power on a ship stays the Ion thruster's choice (R2, after the Battery). The Foundry and the Warp drive are built too: a ship with no welded Warp drive is refused every warp with `NO WARP DRIVE`, so the first jump ends the climb. The rest of this table is not built.
 
 ## The thruster spine
 
@@ -109,7 +109,28 @@ Each rung's ask is a different verb and each pace change removes a chore from th
 1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one. Sources, rows and gates are in [49-npc-bases.md](49-npc-bases.md): the Isotope from rim Depots, the Lattice from middle Works.
 2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn. Specified in [40-threat.md](40-threat.md), with costs and the damage each answers.
 3. Three steps; blueprints are per crew and not tradable. The Dock and Beacon chains are in plan 34.
-4. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 at the end of a first hour; R3 in a first evening.
+4. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 within the first hour; the first warp between 2 and 3 hours for a crew of three. The scripted climb below measures this for a bot crew; the numbers are a proposal until a human session.
+
+## The scripted climb
+
+`game/scripts/progression-path.mjs` plays a new world headless: a crew of three starts at the hub, founds a base in the orbit of a home planet with the four universal ores (no hazard if one has them), mines by hand, lets the machines refine, trades at the home NPC base, and welds plan 47's blocks in order up to a Warp drive, then warps. Every action is a ship message through the sim's validator (`act`) and time passes only through `step()`; nothing is put in a pool by hand. Two simplifications: welding costs 8 s per figure load of the welding ship's time instead of the figure's walk, and a ship that must wait simply waits. `npm test` runs seeds ci and climb and fails outside 2 to 3 hours; `npm run climb` runs all six.
+
+Sim time each rung was first welded, at the commit that added the Warp drive:
+
+| Seed (home) | R1 Furnace | R2 Lab | Mk.2 | R3 Refinery | Mk.3 | Reactor | Mk.4 | R4 Foundry | Warp drive | Warp |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ci (tundra) | 0h03 | 0h31 | 0h51 | 1h11 | 1h27 | 1h47 | 1h59 | 2h13 | 2h22 | 2h23 |
+| b (tundra) | 0h02 | 0h33 | 0h48 | 0h55 | 1h18 | 1h39 | 1h52 | 2h07 | 2h15 | 2h16 |
+| d (terran) | 0h02 | 0h32 | 0h50 | 0h56 | 1h21 | 1h34 | 1h56 | 2h11 | 2h19 | 2h20 |
+| climb (arid) | 0h05 | 0h38 | 1h01 | 1h10 | 1h32 | 1h43 | 2h08 | 2h22 | 2h30 | 2h31 |
+| a (terran) | 0h03 | 0h28 | 0h48 | 1h08 | 1h17 | 1h34 | 1h51 | 2h06 | 2h17 | 2h17 |
+| c (tundra) | 0h02 | 0h34 | 0h52 | 1h12 | 1h27 | 1h46 | 2h01 | 2h15 | 2h23 | 2h24 |
+
+What the first runs found, and the rules changed so a human crew is not stuck either:
+
+- **A home sector can run out of a starter material or never have a later metal.** Seed climb's Graphite ran out before the Refinery (no Carbon for Steel or fuel), seed d's Aluminum ore before Computer Mk.3, and seed a has no Titanium ore at all. The home NPC base now adds Supply rows after its five, each 4 of the sector's commonest metal for 3: Carbon and Aluminum ingot always, Titanium ingot and Iron ingot when the home sector has no ore of them (plan 49).
+- **A ship can run dry away from home.** Seed c's crew was stranded with NO FUEL and holds full of ore. The Kit now makes Carbon first while its ship holds under 2, from Graphite or else from the raw it holds most of (plan 46).
+- **The climb was too short once possible**: about 1h35m with the earlier costs. Computer Mk.3, the Reactor, Computer Mk.4, the Foundry and the Warp drive were raised (plan 47) to bring the first warp to about 2h15m to 2h30m.
 
 ## Depends on
 
@@ -129,3 +150,4 @@ Each playthrough below is recorded with [../docs/playtest-template.md](../docs/p
 - A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
 - Every greyed block in the picker names its prerequisite or its shortfall at every rung.
 - A base left for 24 hours of away time with a Generator burns the Carbon plan 48 says and the log reports the hour it went dark.
+- The scripted climb (`game/scripts/progression-path.mjs`, above) reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds.

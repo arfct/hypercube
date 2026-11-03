@@ -70,7 +70,7 @@ b.pad = null; b.holding = other.id; b.x = there.x; b.y = there.y; run(state, 1);
 check("a crewmate holding at another planet completes Leave the home planet for the crew", done(state, a).includes("leave") && state.log.some((l) => /LEAVE THE HOME PLANET \(BRAVO\)/.test(l)));
 
 state.unlocked.push("lab");
-Object.assign(base.items, { "Aluminum ingot": 4, "Copper ingot": 2, Glass: 2 });
+Object.assign(base.items, { "Aluminum ingot": 6, "Copper ingot": 40, "Zinc ingot": 40 });
 a.holding = home.id; a.x = at.x; a.y = at.y; a.pad = { structure: base.id, piece: pad.id };
 check("placing a Computer Mk.2", placePiece(state, a, base.id, { id: "mk2", x: 8, y: 8, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block: "computer2" }) === null);
 run(state, 1);

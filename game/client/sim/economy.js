@@ -1,7 +1,7 @@
 // Inventories by kind, capacity, costs, the machines that refine on their own and the Power that
 // runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
 // the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
-import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT } from "./catalog.js";
+import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, HUB_HOLDS, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT } from "./catalog.js";
 import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 export function totalOf(items) { let n = 0; for (const k in items ?? {})
     n += items[k]; return n; }
@@ -51,9 +51,18 @@ export function shipCapacity(pieces) { return weldedCount(pieces, "cockpit") * S
 export function structureCapacity(s) { return s.id === "hub" ? HUB_HOLDS : s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
-export function planBatch(m, reach, outs) {
+export function planBatch(m, reach, outs, fuelShort = false) {
     let best = null, bestCount = Infinity;
-    if (m.kind === "refiner") {
+    // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
+    // first, from Graphite when it holds 3, else from 3 of whatever raw it holds most of, so a ship
+    // that ran out with ore aboard can still get home.
+    if (fuelShort && m.id === "kit") {
+        const raw = countIn(reach, "Graphite") >= m.batchIn ? "Graphite"
+            : RAW_ORDER.filter((r) => itemOf(r).stage === "raw" && countIn(reach, r) >= m.batchIn).sort((a, b) => countIn(reach, b) - countIn(reach, a))[0];
+        if (raw)
+            best = { take: [[raw, m.batchIn]], out: FUEL_ITEM, n: m.batchOut };
+    }
+    if (!best && m.kind === "refiner") {
         for (const raw of RAW_ORDER) {
             const mat = itemOf(raw).refinesTo;
             if (!mat || (m.takes && !m.takes.includes(raw)))
@@ -92,6 +101,11 @@ function deliver(outs, name, n) {
     addItem(d.items, name, n);
     return true;
 }
+// A Kit's ship is nearly out of fuel: it has a fuel-burning thruster and under FUEL_LOW in reach.
+export const FUEL_LOW = 2;
+export function fuelShortOf(m, mem) {
+    return m.id === "kit" && countIn(mem.reach, FUEL_ITEM) < FUEL_LOW && mem.pieces.some((q) => q.welded && !!blockOf(q.block).burns);
+}
 // Runs a machine for dt seconds: starts a batch when idle, finishes it, starts the next. A batch
 // whose output has nowhere to go waits finished; a finished batch an over-full inventory admitted
 // lands in the first inventory, so nothing is lost.
@@ -99,7 +113,7 @@ function runMachine(m, q, mem, dt) {
     let time = dt;
     for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
         if (!q.batch) {
-            const plan = planBatch(m, mem.reach, mem.outs);
+            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem));
             if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n)))
                 return;
             q.batch = { out: plan.out, n: plan.n, left: m.seconds };
@@ -137,7 +151,7 @@ function wantsPower(q, mem) {
         return false;
     if (q.batch)
         return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch.n <= o.cap);
-    return !!planBatch(m, mem.reach, mem.outs);
+    return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem));
 }
 const byWeld = (a, b) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
 // One tick of a grid (plan 48, The tick): demand, solar, stores, burners, then darkness newest weld

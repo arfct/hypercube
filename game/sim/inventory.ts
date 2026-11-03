@@ -3,7 +3,7 @@
 // for a build), and what each machine is waiting on. Validators return the refusal the server
 // sends, or null; the client's sheet greys its buttons with the same strings.
 import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOSITES, LAB_RESERVE, FUEL_ITEM } from "./catalog.js";
-import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, type Items, type Dest } from "./economy.js";
+import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf, type Items, type Dest } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, type WorldState, type Ship, type Structure, type Piece } from "./world.js";
 import { planetAt } from "./universe.js";
 import { takeRefusal, dockRefusal, mayTake } from "./access.js";
@@ -176,7 +176,7 @@ export function machineStatus(state: WorldState, owner: Structure | Ship, q: Pie
   if (g.halted) return { state: "halted", text: "NO COMPUTER", needs: [] };
   if (q.batch && q.batch.left > 1e-9) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
   if (q.batch) return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-  if (planBatch(m, g.reach, g.outs)) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
+  if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }))) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
   if (m.kind === "refiner") {
     const takes = RAW_ORDER.filter((raw) => itemOf(raw)!.refinesTo && (!m.takes || m.takes.includes(raw)));
     const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in] as [string, number]);

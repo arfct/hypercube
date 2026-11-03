@@ -1068,6 +1068,8 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
     const to = Number(target.id), g = galaxy(state);
     if (!Number.isInteger(to) || !g.sectors[to]) return "NO SUCH SECTOR";
     if (to === ship.sectorIndex) return `ALREADY IN ${up(g.sectors[to].name)}`;
+    // The Warp drive (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its sector.
+    if (!ship.pieces.some((q) => q.welded && q.block === "warpDrive")) return "NO WARP DRIVE";
     return laneBetween(g, ship.sectorIndex, to) ? null : `NO LANE TO ${up(g.sectors[to].name)}`;
   }
   if (target.kind === "hub" || (target.kind === "structure" && target.id === "hub")) {
