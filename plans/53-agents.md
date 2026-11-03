@@ -25,9 +25,13 @@ A player can let an AI agent play beside them. The agent connects to the game's 
 | `haul` | Fly the cargo to the hub and unload it | `order haul` |
 | `found_base`, `build_extractor` | Found a base here; lay an Extractor on it | `found`, `extractor` |
 | `build {structure, x, y, z, block, ...}` | Place a frame on a base in reach (or the agent ship) and weld it from the pool, then the cargo; a weld that cannot be paid takes the frame back | `place`, `weld`, `remove` |
+| `transfer {base?, item, n?, to}` | Between the cargo and a pool in reach; `all` unloads | `transfer`, `unloadall` (plan 32) |
+| `trade {row?}` | Docked at an NPC base: the rows with each one's reason, or take one | read, `trade` (plan 33) |
+| `drones`, `build_drone {base?}`, `set_order {drone, from, to, ...}` | The drones in reach and their places; build one; give or cancel its order | read, `drone`, `standing` (plan 17) |
+| `say {text}` | One line in the world chat | the chat relay, with its rate |
 | `away_log {lines?}` | The world's log, newest last | read |
 
-`trade`, `transfer`, `set_order` and `say` join the table when trading (plan 33), inventory moves (plan 32), standing orders (plan 17) and world chat land in the sim; each will be its message through `act()` like the rest.
+`look` carries the crew's goals track (plan 52). On each call the agent ship takes its player's role at every base (owner as crew), so it acts as a member of the bases its player is a member of (Proposed 2, built for access; the Core tier bound waits on plan 50's tiers reaching the MCP).
 
 ## Open
 

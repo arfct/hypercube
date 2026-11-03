@@ -7,12 +7,21 @@ import { blockOf, BLOCKS, isBlockId, type BlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt, type Planet } from "./universe.js";
 import { fieldCentre } from "./surface.js";
+import { basesInReach } from "./inventory.js";
+import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
+import { isNpcBase } from "./npc.js";
+import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
+import { goalsFor } from "./goals.js";
+import { roleOf } from "./access.js";
 import {
   act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
-  canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
+  log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
 } from "./world.js";
 
 export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean };
+// What the world gives the tools beyond the state: what the ship may see, and the chat relay
+// (server/coop.ts lives outside the sim), which returns its refusal or null.
+export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) => string | null };
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
 export type ToolDef = { name: string; title: string; description: string; inputSchema: Schema; readOnly: boolean };
 
@@ -37,6 +46,12 @@ export const AGENT_TOOLS: ToolDef[] = [
     description: "Place one block on a base in reach (structure: its id, default the nearest) or on your own ship (structure: 'ship') and weld it, paid from the base's pool, then your cargo. x and y are cells 0 to 11 on a base (0 to 5 on the ship), z the layer 0 to 2. Blocks: " + BLOCKS.map((b) => `${b.id} (${b.name})`).join(", ") + ". A weld that cannot be paid takes the frame back.",
     inputSchema: { type: "object", properties: props({ structure: { type: "string" }, x: { type: "integer" }, y: { type: "integer" }, z: { type: "integer" }, block: { type: "string" }, dir: { type: "string", description: "Low side of a slope: N, E, S or W; default E." } }), required: ["x", "y", "z", "block"] },
   },
+  { name: "transfer", title: "Transfer", readOnly: false, description: "Move items between your cargo and the pool of a base in reach (base: id or name, default the nearest). to: 'base' or 'ship'. item: a name from look's cargo or the base's pool, or 'all' with to 'base' to unload everything but the fuel reserve. n: a count or 'all' (default all).", inputSchema: { type: "object", properties: props({ base: { type: "string" }, item: { type: "string" }, n: { type: ["integer", "string"] }, to: { type: "string", enum: ["base", "ship"] } }), required: ["item", "to"] } },
+  { name: "trade", title: "Trade", readOnly: false, description: "At an NPC trading base you are docked at: with no row, list its rows (what it takes, what it gives, the standing each needs, and why a row cannot be taken now); with row, take that row once. Goods for goods; each trade raises your standing there.", inputSchema: { type: "object", properties: props({ row: { type: "integer", minimum: 0 } }) } },
+  { name: "drones", title: "Drones", readOnly: true, description: "The drones of the bases in reach: each one's order and status, and the places an order can name from its base (sources and destinations).", inputSchema: { type: "object", properties: props() } },
+  { name: "build_drone", title: "Build a drone", readOnly: false, description: "Build a drone at a base in reach with a Computer (base: id or name, default the nearest), paid from its pool, then your cargo.", inputSchema: { type: "object", properties: props({ base: { type: "string" } }) } },
+  { name: "set_order", title: "Set a drone's order", readOnly: false, description: "Give a drone (id from drones) a haul order: from a source to a destination (ids or names from drones), item (default any), a threshold 1 to 10 the source must hold to start a trip, standing true to repeat (needs a Core Mk.2). cancel true cancels its order.", inputSchema: { type: "object", properties: props({ drone: { type: "string" }, from: { type: "string" }, to: { type: "string" }, item: { type: "string" }, threshold: { type: "integer", minimum: 1, maximum: 10 }, standing: { type: "boolean" }, cancel: { type: "boolean" } }), required: ["drone"] } },
+  { name: "say", title: "Say", readOnly: false, description: "Say one line (at most 120 characters) in the world chat, which every player online reads. Use it to tell the crew what you are doing or to answer them.", inputSchema: { type: "object", properties: props({ text: { type: "string" } }), required: ["text"] } },
   { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
@@ -92,6 +107,12 @@ function goalOf(state: WorldState, ship: Ship, a: Record<string, string | null>)
   return "Fly to the nearest planet (fly_to), land, mine, then haul to the hub.";
 }
 
+// The crew's goals track (plan 52): how far along it is and the next step with its how.
+function trackSummary(state: WorldState, ship: Ship) {
+  const g = goalsFor(state, ship), next = g.steps[g.next];
+  return { base: g.base, done: g.count, of: g.total, next: next ? { title: next.title, how: next.how } : null };
+}
+
 function bodiesNear(state: WorldState, ship: Ship) {
   const sector = sectorOf(state, ship);
   const here = ship.surface ? planetById(state, ship.surface) : null;
@@ -110,8 +131,8 @@ function fieldsNear(state: WorldState, ship: Ship) {
     .filter((f) => f.left > 0).sort((a, b) => a.cells - b.cells).slice(0, 8);
 }
 
-function baseInfo(s: Structure) {
-  return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items) };
+function baseInfo(s: Structure, ship: Ship) {
+  return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, role: roleOf(s, ship), computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items) };
 }
 
 function look(state: WorldState, ship: Ship, sees: (other: Ship) => boolean = (o) => o.online): ToolResult {
@@ -124,12 +145,13 @@ function look(state: WorldState, ship: Ship, sees: (other: Ship) => boolean = (o
       // carried counts the fuel too; unloadable leaves out the fuel reserve a haul keeps.
       cargo: itemsList(ship.items), carried: cargoOf(ship), unloadable: cargoToUnload(ship), capacity: shipCap(ship),
     },
-    bases: nearbyStructures(state, ship).map(baseInfo),
+    bases: basesInReach(state, ship).map((s) => baseInfo(s, ship)),
     bodies: bodiesNear(state, ship).slice(0, 8),
     fields: fieldsNear(state, ship),
     ships: state.ships.filter((o) => o.id !== ship.id && o.sectorIndex === ship.sectorIndex && sees(o)).map((o) => ({ name: o.name, where: whereOf(state, o), order: o.order?.kind ?? null })),
     actions,
     goal: goalOf(state, ship, actions),
+    track: trackSummary(state, ship),
     log: state.log.slice(-5),
   };
   return { ok: true, text: JSON.stringify(data), data };
@@ -141,7 +163,7 @@ function map(state: WorldState, ship: Ship): ToolResult {
     sector: { index: ship.sectorIndex, name: sector.name, star: sector.star.cls, home: ship.sectorIndex === state.galaxy.home },
     hub: ship.sectorIndex === state.galaxy.home ? { id: "hub", x: round(sector.hub.x), y: round(sector.hub.y) } : null,
     bodies: bodiesOf(sector).map((p) => ({ id: p.id, name: p.name, type: p.type, moonOf: p.parent ?? null, orbit: round(p.orbit), explored: p.explored, ring: p.ring })),
-    bases: state.structures.filter((s) => s.id !== "hub" && sectorIndexOfStructure(state, s) === ship.sectorIndex).map((s) => ({ id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by })),
+    bases: state.structures.filter((s) => s.id !== "hub" && sectorIndexOfStructure(state, s) === ship.sectorIndex).map((s) => ({ id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, ...(isNpcBase(s) ? { trades: npcBaseById(state, s.id)?.kind ?? true } : {}) })),
     lanes: neighboursOf(g, ship.sectorIndex).map((i) => ({ index: i, name: g.sectors[i].name, star: g.sectors[i].cls, seconds: round(warpSeconds(laneBetween(g, ship.sectorIndex, i)!)), visited: state.galaxy.visited.includes(i) })),
   };
   return { ok: true, text: JSON.stringify(data), data };
@@ -162,7 +184,7 @@ function resolve(state: WorldState, ship: Ship, raw: unknown): Target | null {
   return sector ? { kind: "sector", index: sector.index } : null;
 }
 
-const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove"]);
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing"]);
 function send(state: WorldState, ship: Ship, msg: ShipMessage, done: string): ToolResult {
   const why = act(state, ship, msg);
   const after = { where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null, cargo: itemsList(ship.items) };
@@ -235,16 +257,108 @@ function build(state: WorldState, ship: Ship, args: Record<string, unknown>): To
   return { ok: true, text: `${b.name} welded at ${piece.x},${piece.y},${piece.z} on ${id === ship.id ? "your ship" : structureById(state, id)?.name}`, broadcast: true };
 }
 
+// A base in reach by id or name, or the nearest (the docked one first) when none is named.
+function baseArg(state: WorldState, ship: Ship, raw: unknown): Structure | string {
+  const near = basesInReach(state, ship);
+  const t = typeof raw === "string" ? raw.trim() : "";
+  if (!t) return near[0] ?? "NO BASE IN REACH";
+  const s = state.structures.find((x) => same(x.id, t) || same(x.name, t));
+  if (!s) return "NO SUCH BASE";
+  return near.includes(s) ? s : `${s.name.toUpperCase()} IS OUT OF REACH`;
+}
+const itemName = (raw: unknown, pools: Record<string, number>[]) => {
+  const t = typeof raw === "string" ? raw.trim() : "";
+  for (const p of pools) for (const k of Object.keys(p)) if (same(k, t)) return k;
+  return t;
+};
+
+function transfer(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
+  const b = baseArg(state, ship, args.base);
+  if (typeof b === "string") return { ok: false, text: b };
+  const to = args.to === "ship" ? "ship" : args.to === "base" ? "base" : null;
+  if (!to) return { ok: false, text: "TO: BASE OR SHIP" };
+  if (typeof args.item === "string" && same(args.item, "all")) {
+    if (to !== "base") return { ok: false, text: "ALL ONLY UNLOADS: NAME AN ITEM TO LOAD" };
+    return send(state, ship, { type: "unloadall", structure: b.id }, `Unloaded into ${b.name}`);
+  }
+  const item = itemName(args.item, to === "base" ? [ship.items, b.items] : [b.items, ship.items]);
+  const n = args.n === undefined || args.n === "all" ? "all" : Number(args.n);
+  const before = (ship.items[item] || 0);
+  const r = send(state, ship, { type: "transfer", structure: b.id, item, n: n as number | "all", to }, "Moved");
+  if (r.ok) r.text = `Moved ${Math.abs((ship.items[item] || 0) - before)} ${item} to ${to === "base" ? b.name : "your cargo"}`;
+  r.broadcast = true;
+  return r;
+}
+
+function tradeTool(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
+  const base = tradeBase(state, ship);
+  if (args.row === undefined) {
+    if (!base) return { ok: false, text: "DOCK AT A TRADING BASE: map marks them with trades" };
+    const standing = standingOf(state, base.id, ship.name);
+    const data = { base: base.name, kind: base.kind, sells: base.sells, wants: base.wants, standing, rows: base.rows.map((r, row) => ({ row, take: r.take, takes: rowTakes(r, standing), give: r.give, gives: r.giveN, needs: r.standing, why: canTrade(state, ship, row) })) };
+    return { ok: true, text: JSON.stringify(data), data };
+  }
+  return send(state, ship, { type: "trade", row: Number(args.row) }, "Traded");
+}
+
+function dronesTool(state: WorldState, ship: Ship): ToolResult {
+  const data = basesInReach(state, ship).map((s) => {
+    const places = orderPlaces(state, s.id), name = (ref: string) => ({ id: ref, name: placeName(state, ref) });
+    return { base: s.id, name: s.name, drones: dronesOf(state, s.id).map((d) => ({ id: d.id, name: d.name, order: d.order ? orderLine(state, d.order) : null, standing: !!d.order?.standing, status: droneStatus(state, d), carrying: itemsList(d.items) })), from: places.from.map(name), to: places.to.map(name) };
+  });
+  return { ok: true, text: JSON.stringify({ bases: data }), data: { bases: data } };
+}
+
+// A place an order names: an id from drones, a base's name, or a planet's name for its Extractor's ore.
+function placeArg(state: WorldState, baseId: string, raw: unknown, sources: boolean): string {
+  const t = typeof raw === "string" ? raw.trim() : "";
+  const places = orderPlaces(state, baseId), list = sources ? places.from : places.to;
+  return list.find((ref) => same(ref, t) || same(placeName(state, ref), t) || (ref.startsWith("ore:") && same(planetById(state, ref.slice(4))?.name ?? "", t))) ?? t;
+}
+function setOrder(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
+  const id = typeof args.drone === "string" ? args.drone.trim() : "";
+  const d = (state.drones ?? []).find((x) => same(x.id, id) || same(x.name, id));
+  if (!d) return { ok: false, text: "NO SUCH DRONE" };
+  if (args.cancel === true) return send(state, ship, { type: "standing", drone: d.id, cancel: true }, `Order of ${d.name} cancelled`);
+  const order = { from: placeArg(state, d.base, args.from, true), to: placeArg(state, d.base, args.to, false), item: typeof args.item === "string" && args.item && !same(args.item, "any") ? args.item : undefined, threshold: args.threshold ?? 10, standing: args.standing === true };
+  return send(state, ship, { type: "standing", drone: d.id, order }, `${d.name}: ${order.standing ? "standing" : "one trip"} order set`);
+}
+
 function awayLog(state: WorldState, args: Record<string, unknown>): ToolResult {
   const n = Number.isInteger(args.lines) ? Math.min(K.LOG_CAP, Math.max(1, args.lines as number)) : 20;
   const lines = state.log.slice(-n);
   return { ok: true, text: lines.join("\n") || "(empty)", data: { lines } };
 }
 
+// An agent acts as a member of the bases its player is a member of (plan 53, Proposed 2): before
+// each call its role at every base mirrors its player's ship's, the owner's as crew. A base the
+// agent ship founded itself is its own and is left alone.
+export function mirrorAccess(state: WorldState, playerId: string, agent: Ship): void {
+  for (const s of state.structures) {
+    const a = s.access;
+    if (!a || s.id === "hub" || a.owner?.id === agent.id) continue;
+    const role = a.owner?.id === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
+    if (role === had) continue;
+    if (role) a.members[agent.id] = { name: agent.name, role }; else delete a.members[agent.id];
+    log(state, role ? `${agent.name} joined ${s.name} as ${role}, as its player's agent` : `${agent.name} left ${s.name} with its player`);
+  }
+}
+
 // One tool call on the agent's ship. Unknown tools are the caller's to refuse; here they are a failure.
-export function runTool(state: WorldState, ship: Ship, tool: string, args: Record<string, unknown> = {}, sees?: (other: Ship) => boolean): ToolResult {
+export function runTool(state: WorldState, ship: Ship, tool: string, args: Record<string, unknown> = {}, env: ToolEnv = {}): ToolResult {
   switch (tool) {
-    case "look": return look(state, ship, sees);
+    case "look": return look(state, ship, env.sees);
+    case "transfer": return transfer(state, ship, args);
+    case "trade": return tradeTool(state, ship, args);
+    case "drones": return dronesTool(state, ship);
+    case "build_drone": { const b = baseArg(state, ship, args.base); return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "drone", op: "found", structure: b.id }, `Drone built at ${b.name}`); }
+    case "set_order": return setOrder(state, ship, args);
+    case "say": {
+      const text = typeof args.text === "string" ? args.text : "";
+      if (!env.say) return { ok: false, text: "NO CHAT HERE" };
+      const why = env.say(text);
+      return why ? { ok: false, text: why } : { ok: true, text: "Said" };
+    }
     case "map": return map(state, ship);
     case "fly_to": return flyTo(state, ship, args);
     case "land": return land(state, ship, args);
