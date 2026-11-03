@@ -114,3 +114,5 @@ export function textRegion(host, o) {
 
 /** Columns that fit `px` CSS pixels. */
 export function colsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, SCALE).w)); }
+/** Rows that fit `px` CSS pixels. */
+export function rowsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, SCALE).h)); }

@@ -5,7 +5,7 @@
 // Usage: node scripts/coop-path.mjs
 import { joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, hubStructure, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
-import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN } from "../client/coop.js";
+import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN, crewLine, capRows } from "../client/coop.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
@@ -116,6 +116,17 @@ check("anyone docks and builds at the hub", dan.landed === "hub" && act(s, dan, 
   check("a second load changes nothing", JSON.stringify(old.structures) === fresh);
   ship.name = "RENAMED"; upgradeState(w);
   check("a renamed owner's name follows", w.structures.at(-1).access.owner.name === "RENAMED");
+}
+
+{
+  // The top-left column: the crew panel cut to the rows that fit, and the phone's one line.
+  const crewR = [["C"], ["A"], ["B"]], chatR = [["CHAT:"], ["1"], ["2"], ["3"]];
+  check("the crew and chat rows that fit are all shown", capRows(crewR, chatR, 10).length === 7);
+  const cut = capRows(crewR, chatR, 5);
+  check("a short panel drops the oldest chat first", cut.length === 5 && cut[3][0] === "CHAT:" && cut[4][0] === "3", JSON.stringify(cut));
+  check("a very short panel keeps the crew only", capRows(crewR, chatR, 2).length === 2);
+  const one = crewLine({ ships: [{ online: true }, { online: true }, { online: false }] }, [{ name: "BOB", color: "#fff", text: "on my way" }]);
+  check("the phone's crew line counts who is on and shows the newest chat", one.length === 1 && one[0][0][0] === "CREW 2 ON" && one[0][2][0] === "ON MY WAY");
 }
 
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

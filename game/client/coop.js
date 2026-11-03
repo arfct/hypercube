@@ -4,6 +4,7 @@
 // The world chat shows in the crew panel; invite links open a join sheet. The pure parts (crewLines, chatRows, playerColor, markOf)
 // take no DOM, so scripts/coop-path.mjs runs them.
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
+import { narrow, BOTTOM_ROOM } from "./topleft.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
 // The owner's last invite link, shown in its base's panel so it can be copied by hand where the clipboard is refused.
@@ -131,12 +132,29 @@ export function chatRows(lines, cols) {
   return rows;
 }
 
+// The phone's one line: the count online, then the newest chat line, if any.
+export function crewLine(state, chat) {
+  const online = state.ships.filter((q) => q.online).length, l = chat[chat.length - 1];
+  return [[[`CREW ${online} ON`, "accent"], ...(l ? [[`  ${l.name}: `, l.color], [String(l.text).toUpperCase(), "dim"]] : [[" TAP", "dim"]])]];
+}
+// The crew rows, then the chat rows, cut to `max` rows: the oldest chat goes first, then the chat
+// heading, then the crew's last rows, so the panel never runs into the bar and the away log.
+export function capRows(crewRows, chatRows, max) {
+  if (crewRows.length + chatRows.length <= max) return [...crewRows, ...chatRows];
+  const room = max - crewRows.length;
+  if (room >= 2) return [...crewRows, chatRows[0], ...chatRows.slice(1).slice(-(room - 1))];
+  return crewRows.slice(0, Math.max(1, max));
+}
+
 // The panel itself: a text region under the top-left console, shown by default once someone else is
 // in view, toggled by P and the overflow's Crew row; the choice is kept per browser. Below the crew,
 // the world chat's newest lines; / opens the line to type in (Enter sends, Escape closes).
 const CREW_KEY = "exo.crew";
-export function createCrew(host, below, textRegion, colsFor, { input, send, toast } = {}) {
-  const width = () => Math.min(420, innerWidth * 0.5);
+export function createCrew(host, below, textRegion, colsFor, { input, send, toast, rowsFor } = {}) {
+  const width = () => Math.min(420, narrow() ? innerWidth - 24 : innerWidth * 0.5);
+  // A phone shows the panel as one line (the count online and the newest chat) until a tap expands it.
+  let expanded = false;
+  host.addEventListener("click", () => { if (narrow() && api.open) { expanded = !expanded; key = ""; api.redraw(); } });
   const region = textRegion(host, { align: "left", cols: () => colsFor(width()) });
   let shown = localStorage.getItem(CREW_KEY), key = "", last = null;
   const chat = [];
@@ -150,8 +168,11 @@ export function createCrew(host, below, textRegion, colsFor, { input, send, toas
       if (!last || !last.state) return;
       const { state, meId, viewSector } = last;
       api.others = state.ships.filter((q) => q.id !== meId).length;
-      host.style.top = `${Math.round(typeof below === "function" ? below() : below.getBoundingClientRect().bottom)}px`;
-      const lines = api.open ? [...crewLines(state, meId, viewSector), ...(chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1)] : [[["CHAT: / TO TALK", "dim"]]])] : [], k = JSON.stringify(lines);
+      const top = Math.round(typeof below === "function" ? below() : below.getBoundingClientRect().bottom);
+      host.style.top = `${top}px`;
+      host.classList.toggle("tap", narrow() && api.open);
+      const lines = !api.open ? [] : narrow() && !expanded ? crewLine(state, chat) : capRows(crewLines(state, meId, viewSector), chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1)] : [[["CHAT: / TO TALK", "dim"]]], rowsFor ? rowsFor(innerHeight - top - BOTTOM_ROOM) : Infinity);
+      const k = JSON.stringify(lines);
       if (k !== key) { key = k; region.set(lines, { flicker: false }); }
     },
     // The server's kept lines on connect, then each new one; a new line toasts while the panel is closed.

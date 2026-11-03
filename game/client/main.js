@@ -17,9 +17,10 @@ import { walkCells } from "./cells.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
-import { textRegion, colsFor } from "./ascii.js";
+import { textRegion, colsFor, rowsFor } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
+import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { buildJobs, jobsKey } from "./jobs.js";
@@ -90,13 +91,14 @@ const ascii = {
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
 // Under the top-left console, and under the goals panel while it shows.
-const crewTop = () => Math.max(ui.catalog.getBoundingClientRect().bottom, $("goals").hidden ? 0 : $("goals").getBoundingClientRect().bottom);
-const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t) }), pings = coop.createPings(view);
+// The top-left column (client/topleft.js): telemetry, goals, crew, each under the one above.
+const crewTop = () => stackTopLeft({ catalog: ui.catalog, ship: ui.ship, goals: $("goals") });
+const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
 
 // The goals panel and the How to play sheet (plan 52, client/goals.js).
-const goals = createGoals($("goals"), $("goalsText"), $("goalsClose")), howto = createHowTo($("howto"));
+const goals = createGoals($("goals"), $("goalsText"), $("goalsClose"), () => crew.redraw()), howto = createHowTo($("howto"));
 // Under the top-left telemetry, and under the top-right one too where the two meet on a phone.
-function updateGoals() { goals.update(state, myShip()); const r = $("goals").getBoundingClientRect(), right = ui.ship.getBoundingClientRect(); $("goals").style.top = `${Math.round(Math.max(ui.catalog.getBoundingClientRect().bottom, r.right > right.left + 8 ? right.bottom : 0))}px`; }
+function updateGoals() { goals.update(state, myShip()); crew.redraw(); }
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
@@ -2502,7 +2504,7 @@ for (const b of ui.bar.querySelectorAll(".ib")) {
   b.addEventListener("click", () => { if (b.getAttribute("aria-haspopup")) hideTip(); });
 }
 placePanels();
-addEventListener("resize", () => { placePanels(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
+addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
 
 // Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
