@@ -1,5 +1,7 @@
 # View states
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 Moving between zoom levels leaves the client in states it should never reach: an object's size stuck at another level's value, the editor still open after the ship has launched, the large button offering to enter something the ship is already on. This plan names the causes found in `game/client/main.js`, fixes the model the client uses for "what am I looking at", and sets the test that keeps it fixed.
 
 It does not change the levels, their projections or the controls (plans 20, 38, 41); it changes how the client moves between them.

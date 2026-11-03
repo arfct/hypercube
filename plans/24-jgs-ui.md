@@ -1,5 +1,7 @@
 # A cell-grid UI in the jgs font
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 The HUD panels in the mock (SYSTEM, AUTOPILOT ENGAGED, FLIGHT TELEMETRY) drawn as text art in Adel Faure's jgs font: a design system whose unit is the character cell, meant for every platform the game ships on, with the web renderer planned first. The system now lives in its own repo, [arfct/system-ascii](https://github.com/arfct/system-ascii), and the game's text regions are drawn through it (below, Settled: what moved into the game); menus, sheets and toolbars stay HTML. The demo is [`demos/jgs-ui.html`](../demos/jgs-ui.html).
 
 Revised in the same PR: jgs7's `─` does not meet its corners, so each face carries a substitution table; buttons and touch input were added; background protection (panel fills, halos) and the title's place on the frame were added; the DOM text renderer was dropped from the demo because protection needs drawing below cell resolution.

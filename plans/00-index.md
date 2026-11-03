@@ -30,8 +30,8 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 |---|---|---|
 | 20 | [Style and rendering](20-style-and-rendering.md) | Rotate, tilt and underside controls, roof off, faded circular orbits and spinning polyhedral bodies with a starfield behind, underside in space, squares everywhere, one nested zoom path (system, planet, face, the station as a branch) under one orthographic camera with one rotation, the tilt into the driving camera, select-then-tap construction. |
 | 21 | [Blocks and building](21-blocks-and-building.md) | Pieces and profiles, the 3 × 3 × 3 subgrid and thirds, the two grids, three layers, frame and weld, the editor, components. |
-| 22 | [Ships](22-ships.md) | The six ship blocks, cargo, one ship per player, death and the wreck, vehicles. |
-| 23 | [Bases and membership](23-bases-and-membership.md) | Station and planet bases, Bays, Power budget, many-to-many membership with one home. |
+| 22 | [Ships](22-ships.md) | The six ship blocks, cargo, one ship per player, death and the wreck, vehicles; the ground start: no hub, every player a rover (Cockpit, Cargo, Wheels) at one landing site on a terran home planet, flight earned by welding a Thruster. |
+| 23 | [Bases and membership](23-bases-and-membership.md) | Station and planet bases, all of them player-made (no hub), Bays, Power budget, many-to-many membership with one home. |
 | 24 | [A cell-grid UI in the jgs font](24-jgs-ui.md) | The HUD as a grid of cells in jgs7: tokens, seven components, a Canvas 2D renderer over a 1-bit glyph atlas at an integer device scale with a per-face glyph substitution table (jgs7's `─` is a pixel low); panel fills snapped to the frame stroke and one-pixel halos for titles and text on the world; buttons through transparent native buttons with 44 px touch targets; the system moved to arfct/system-ascii, and the game's consoles, away log, toast and tips are drawn through it with its flicker. |
 
 ## 3x Economy
@@ -42,7 +42,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 31 | [Mining](31-mining.md) | The ore chain and the Attractor; ore kinds; Miners and drones on the day clock, hand mining at session speed. |
 | 32 | [Storage and logistics](32-storage-and-logistics.md) | Bases and ships are grids; items pool by kind within a grid; capacity from Cargo and Storage; docking joins pools and Power. |
 | 33 | [Trading](33-trading.md) | Goods for goods at fixed NPC rates, taken row by row while docked; standing opens rows, never rates; exotics only from trade and quests; drones run routes. |
-| 34 | [Quests](34-quests.md) | Carry jobs at the hub as built (three open, bring N of an item for goods); generated carry, fetch and rush jobs paid in goods; standing 0 to 10 per crew per base; two R5 blueprint chains of three steps; a hand-culled library later. |
+| 34 | [Quests](34-quests.md) | Carry jobs at the home depot as built (three open, bring N of an item for goods); generated carry, fetch and rush jobs paid in goods; standing 0 to 10 per crew per base; two R5 blueprint chains of three steps; a hand-culled library later. |
 | 35 | [Tech progression](35-tech-progression.md) | Four layers (raw, material, composite, block) from Astroneer and Space Engineers; machines refine on their own; a block unlocks when its prerequisite is welded; the catalogs are the source of truth, mirrored in `game/sim/catalog.ts`. |
 | 36 | [The tech tree](36-tech-tree.md) | Six rungs opened by six scarcities (time, the home planet, a second body, the system, other people, distance), the hands each home type deals, planned R3 to R5 blocks, the thruster spine and the staging. |
 | 37 | [Alchemy](37-alchemy.md) | Modern names with one alchemical symbol each (Noto Sans Symbols): the rules for choosing, the full set with code points, raw in lavender and material in the text colour. |
@@ -65,7 +65,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 49 | [NPC bases](49-npc-bases.md) | A generated, undamageable grid in one sector in three, always one a lane from home; Depots, Works and Archives by region; the catalog entry; trade tables from five shapes with standing gates; the Isotope, Lattice and Culture. |
 | 50 | [Cores](50-base-computer.md) | One Core per grid (a base's Computer, a ship's Cockpit), unique, moved by rebuilding; Mk.1 cheap and self-powered, Mk.2 to Mk.4 drawing Power and gating the welds of the next rung (`NEEDS A CORE MK.2`), upgraded by placing the higher Computer; the home of settings, access and the MCP surface; replaces the hub's flag. |
 | 51 | [Zoom and sight](51-zoom-and-sight.md) | Five zoom tiers (galaxy, system, planet, base, ship) of three stops each that the wheel, pinch and buttons step through; the path from the ship's situation only, so you see your ship's place and its parents and nothing remote (`NOT HERE`); one base tier for every base; landing as a camera move that keeps the ship in frame. |
-| 52 | [First session](52-first-session.md) | The goals track: eleven steps from the first ore to the first warp, each with one line of how, completed from the sim's state and shared by a crew per base, in a compact jgs7 panel; a seven-line How to play sheet; no tutorial screens. |
+| 52 | [First session](52-first-session.md) | The goals track: fifteen steps from the first ore on the ground, through the first Thruster and orbit, to the first warp, each with one line of how, completed from the sim's state and shared by a crew per base, in a compact jgs7 panel; a seven-line How to play sheet; no tutorial screens. |
 | 53 | [Agents over MCP](53-agents.md) | An agent plays beside its player over MCP (Streamable HTTP at `/mcp`, stateless) with a key the player makes in Settings, stored hashed; it flies its own `<HANDLE>-AI` ship; every action tool is a socket message through the sim's validators; the tools, the rate and the visibility. |
 
 ## 9x Meta
@@ -86,6 +86,7 @@ Each plan is written as if the proposal is taken; these are the ones that change
 | The figure welds; the beam only mines | 14 | The page's Extractor beam card; the decisions list. |
 | Warp is thruster tier T6 | 12 | Nothing on the page; plans 10 and 35 already follow. |
 | Vehicles are in | 12, 22 | Nothing on the page; reverses an earlier proposal. |
+| No hub: every player starts as a ground rover on one home planet, and every base is player-made | 22, 23, 36, 52 | The page's station card and FIG. 01 caption ("the hub and its two Pads"), the away-log sample line, and the v0 step that docks ships at the hub. |
 | A name for the fabricated class ("Parts" is the placeholder) | 30 | Plans 33 to 35. |
 
 ## Figures

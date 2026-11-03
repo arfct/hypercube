@@ -1,5 +1,7 @@
 # Storage and logistics
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 Revised 2026-10-28 for plans 46 to 48: inventories hold items by kind, capacity comes from Cargo and Storage blocks with the numbers in plan 47, and Power is stored in batteries (plan 48), replacing point 6's "no Storage".
 
 ## Summary

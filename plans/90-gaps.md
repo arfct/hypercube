@@ -30,6 +30,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Closed by |
 |---|---|
+| **Start and spawn.** What a new player is given and where they appear, now that there is no hub. | [22-ships.md](22-ships.md), The ground start: a rover (Cockpit, Cargo, Wheels) at one landing site on a terran home planet; flight by welding a Thruster; a table of what replaced each hub service. |
 | **First session.** What a new player sees and is told in the first ten minutes. | [52-first-session.md](52-first-session.md): a goals track from the first ore to the first warp, shared by a crew per base and completed from the sim's state, and a seven-line How to play sheet; no tutorial screens. |
 | **Orders.** What an order is as data, how it chains, what cancels it, how a standing order looks. | [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md): one record for a ship's order and a drone's standing order, chaining as legs of one order, the ends and the blocked state, the messages. The gesture per level is plan 44's action bar. |
 | **NPC bases.** What one is, what it looks like, whether it is a grid, whether it can be damaged. | [49-npc-bases.md](49-npc-bases.md): a generated grid with Turrets that cannot be hit, its catalog entry, its trade table and the exotics; trade and jobs in plans 33 and 34. |

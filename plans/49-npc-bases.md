@@ -1,5 +1,7 @@
 # NPC bases
 
+Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+
 What an NPC base is, where the seed puts one, how it is drawn and defended, what its catalog entry and trade table hold, and the exotics it stocks. Trading at one is [33-trading.md](33-trading.md); its jobs and blueprint chains are [34-quests.md](34-quests.md); the rungs that need its goods are [36-tech-tree.md](36-tech-tree.md).
 
 ## Summary

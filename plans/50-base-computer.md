@@ -8,7 +8,7 @@ Every grid has one Core: a base's Computer, a ship's Cockpit. The Core is the gr
 
 - **One Core per grid.** A base has exactly one Computer and a ship exactly one Cockpit. Placing a second Core on a grid moves the first at once: the old one is deleted and its resources become the new one, which stands welded where it was placed, so the grid is never without a Core. A move at the same tier costs nothing.
 - **The Core stays.** The last welded Core on a grid cannot be ground (`THE COMPUTER STAYS`, `THE COCKPIT STAYS`).
-- **Every base has one.** Founding a base lays a welded Mk.1 Computer at the founding cell, paid as the founding is now (plan 16). The hub starts with one. Old worlds get one on load.
+- **Every base has one.** Founding a base lays a welded Mk.1 Computer at the founding cell, paid as the founding is now (plan 16). There is no hub Computer (2026-11-03, plan 22's ground start): every Computer is on a base a player founded. Old worlds get one on load.
 - **No Core, no automation.** A base whose Computer is gone (an old world before load, or after damage under plan 40) runs no machines and takes no dock: `NO COMPUTER`.
 - **The flag goes.** The hub is marked by its Computer and its label.
 - **The ship's Cockpit is its Core in every respect**, with the same panel and the same settings for the ship (drone behaviour while the owner is away, who may use the ship).
@@ -58,20 +58,20 @@ The Computer block, uniqueness and moving, the last-Core rule, a Computer on eve
 - **Upgrading and downgrading** is placing a Computer of another tier: it is welded at once where it was placed (the move rule of PR #107), its cost drawn from the pool then the cargo, the old Core's cost returned to the pool first, and the log reads `<SHIP> SET <BASE>'S CORE TO COMPUTER MK.2`. A Core of the same tier still moves for nothing.
 - **Power.** A higher Core draws its U/s while it stands (plan 48's consumers table) and is served before every other consumer, so it is the last to go dark. While it is dark the base works at Mk.1: its consumers above Mk.1 (a Refinery, a Drill on a docked ship) go dark with it, producers and stores never, so a base can always power its Core back up. The Computer's panel reads `CORE: MK.2`, or `MK.2 DARK, WORKS AT MK.1`.
 - **Ships.** There are no Cockpit tiers in v1. A ship's own blocks take the tier of the base it is docked at, which works as a shipyard: a Drill or an Ion thruster (R2) is welded on a ship docked at a Computer Mk.2, a Thruster Mk2 at a Mk.3. Once welded they keep working away from it.
-- **The hub** works at Mk.1 and anyone may upgrade it (Proposed 3).
+- **No hub.** Every Core belongs to a player's base, so who may upgrade one is plan 23's access (crew build); Proposed 3 is closed.
 - **Not built:** Mk.4's Lithium a day (Proposed 1); the automation bounds per tier (drones read `coreTier(structure)` from `cores.ts`). The Isotope that Mk.4 costs comes from an NPC Depot's Exotic row (plans 33 and 49, built).
 
 ## Open
 
 1. Whether a higher tier takes resources beyond Power (Mk.4's Lithium is the one proposed).
 2. Whether the tier gate counts the block's rung or a per-block tier column in plan 47.
-3. Whether the hub's Computer can be upgraded, and by whom, before access exists.
+3. Closed: there is no hub Computer.
 
 ## Proposed
 
 1. Only Mk.4, so the upkeep arrives with the reactor economy that can pay it.
 2. The rung, so plan 47 needs no new column.
-3. Anyone may, as anyone may weld on the hub now.
+3. Closed with the hub.
 
 ## Depends on
 
@@ -79,7 +79,7 @@ The Computer block, uniqueness and moving, the last-Core rule, a Computer on eve
 
 ## Exit test
 
-- A new world's hub has one Computer and no flag; a founded base has one.
+- A new world has no Computer until a player founds a base; a founded base has one.
 - Placing and welding a second Computer on a base removes the first at no cost; grinding the last one is refused with `THE COMPUTER STAYS`. The same for a ship's Cockpit.
 - An old world loads with a Computer on every base.
 - With tiers built: a Refinery frame on a Mk.1 base is refused its weld with `NEEDS A CORE MK.2`; after a Computer Mk.2 is welded and powered it welds; cutting the base's Power darkens the Refinery and not the Computer's Mk.1 functions.
