@@ -36,6 +36,7 @@ Light is the inverse square of the grid's distance from its sector's star, again
 | Furnace | 1 U/s |
 | Chemistry Lab | 2 U/s |
 | Refinery | 4 U/s |
+| Foundry | 8 U/s |
 | Drill | 1 U/s, while the ship mines |
 | Ion thruster | 2 U/s, while the ship thrusts in space |
 | Computer Mk.2 | 2 U/s, while it stands |
