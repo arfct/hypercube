@@ -17,6 +17,7 @@ import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_
 import { blockParts } from "./render/blockmodels.js";
 import { connect } from "./net.js";
 import { textRegion, colsFor } from "./ascii.js";
+import { createInventory } from "./inventory.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
@@ -1037,6 +1038,7 @@ function draw(now) {
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
+  inventory.update();
   bench.frame(now, drawMs);
 }
 // A ship in space flies at level 4 over a base (plan 12): a cell above its three layers, so it
@@ -1277,6 +1279,13 @@ function blockState(id) {
   if (tier) return { reason: tier, locked: false };
   return { reason: costShortfall(buildReach(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
 }
+// The inventory sheet (plan 32): the bottom-left button, the More row and I open it; Escape closes it.
+const inventory = createInventory($("inventory"), {
+  state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
+  onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) setMenu(null); },
+});
+$("btnInv").addEventListener("click", () => inventory.toggle());
+$("btnInvRow").addEventListener("click", () => inventory.toggle(true));
 const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
@@ -2150,6 +2159,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
+  if (c === "KeyI") inventory.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
@@ -2170,7 +2180,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (menuOpen) setMenu(null); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop }); return; }
@@ -2391,6 +2401,8 @@ function placePanels() {
   ui.drawer.style.bottom = `${base + ph + 4}px`;
   ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
   for (const [, panel] of Object.values(MENUS)) panel.style.bottom = `${h + 4}px`;
+  // The inventory sheet sits above the camera control and clears the five telemetry lines at the top.
+  const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(200, innerHeight - base - 92)}px`;
 }
 // Tips: a button's name, and the reason when it cannot run, centred above it while the pointer
 // hovers or a finger is down (touch has no hover), and a moment after the finger lifts. The text is
@@ -2471,6 +2483,8 @@ window.__dbg = (what, arg) => {
     for (let i = 0; i < d.length; i += 4) if (d[i] > 70 && d[i + 2] > 70) pts.push(((i / 4) % c.width) + "," + Math.floor(i / 4 / c.width));
     return { count: pts.length, points: pts.slice(0, 400) };
   }
+  if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
+  if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
   if (what === "drawer") { picker.setDrawer(!!arg); return ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length; }
   if (what === "zoom" || what === "cockpit") { setCockpit(!!arg); return cockpit; }
   if (what === "pilot") { setPilot(!!arg); return pilotOn; }
