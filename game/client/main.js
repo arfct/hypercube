@@ -22,6 +22,7 @@ import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
+import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
@@ -794,6 +795,7 @@ function nearbyStructure(me) { return state.structures.find((s) => nearStructure
 let lastSituation = null;
 function afterState({ animate = true } = {}) {
   const me = myShip();
+  if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && (selection.kind === "structure" || selection.kind === "hub") && !structure(selection.id)) setSelection(null);
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
   const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && !next.cockpit && next.id === want.id && next.kind === want.kind;
@@ -2159,7 +2161,12 @@ ui.undo.addEventListener("click", undo);
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
 // outside, or Escape; one open at a time.
 // The Computer's sheet shares the overflow's button as its anchor and has no button of its own.
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu] };
+// The hub's job board (plan 34) is a sheet on the overflow's button too, opened from its Jobs row.
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+let jobsSheetKey = "";
+function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
+$("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
+$("btnJobs").addEventListener("click", () => setTimeout(() => setMenu("jobs")));
 let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
@@ -2170,7 +2177,7 @@ function setMenu(which) {
   }
 }
 for (const [key, [btn, panel]] of Object.entries(MENUS)) {
-  if (key !== "computer") btn.addEventListener("click", () => setMenu(menuOpen === "computer" ? null : key));
+  if (key !== "computer" && key !== "jobs") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" ? null : key));
   panel.addEventListener("click", (e) => { if (e.target.closest(".row") && !e.target.closest(".keep")) setMenu(null); });
 }
 addEventListener("pointerdown", (e) => {
@@ -2592,6 +2599,7 @@ window.__dbg = (what, arg) => {
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   if (what === "goals") { if (arg === "full") goals.show(true); else if (arg !== undefined) goals.toggle(); return { mode: goals.mode, text: $("goalsText").textContent, hidden: $("goals").hidden }; }
+  if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
   if (what === "howto") { if (arg) howto.open(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
