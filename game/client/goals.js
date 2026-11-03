@@ -1,0 +1,60 @@
+// The goals panel (plan 52) and the How to play sheet: the goals track of sim/goals.ts as jgs7
+// text under the top-left telemetry, compact (the step to do and its how) or full (every step, by a
+// tap on it), hidden by its close button or J and shown again from the overflow or J; and a framed
+// sheet of seven lines on the keys and touch, from the overflow or H, closed by a tap or Escape.
+import { textRegion, colsFor } from "./ascii.js";
+import { goalsFor } from "./sim/index.js";
+
+const KEY = "exo.goals";
+const HOW = [
+  ["GOAL", "climb from one mining ship to a warp drive, as a crew"],
+  ["MOVE", "tap a planet, then Go or Enter; drag on the view to boost; Z pilots, WASD steer"],
+  ["ZOOM", "wheel, pinch, - and =; tap your ship or a base to step in; Esc steps out"],
+  ["MINE", "Descend to a surface, drive over a field, Scoop (C); the Kit refines on its own"],
+  ["BUILD", "at a base Edit (V), pick a block in the drawer, tap a cell; right-click or two fingers delete"],
+  ["POWER", "Solar panels feed machines; a grey block names what it needs"],
+  ["CREW", "bases, the hub and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
+];
+
+export function createGoals(host, textHost, closeBtn) {
+  let mode = localStorage.getItem(KEY) || "open", key = "";
+  const region = textRegion(textHost, { align: "left", cols: () => colsFor(Math.min(innerWidth - 60, 420)) });
+  const set = (m) => { mode = m; localStorage.setItem(KEY, m); key = ""; };
+  textHost.addEventListener("click", () => { if (mode !== "hidden") { set(mode === "full" ? "open" : "full"); update(last.state, last.ship, true); } });
+  closeBtn.addEventListener("click", () => { set("hidden"); update(last.state, last.ship, true); });
+  let last = { state: null, ship: null };
+  function lines(v) {
+    const head = [[`GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
+    if (v.next < 0) return [head, [["ALL DONE: THE GALAXY IS OPEN", "accent"]]];
+    if (mode === "full") return [head, ...v.steps.map((s, i) => [[`${s.done ? "[x]" : i === v.next ? "[>]" : "[ ]"} ${s.title.toUpperCase()}`, s.done ? "dim" : i === v.next ? "accent" : "dim"]]), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
+    const s = v.steps[v.next];
+    const hint = v.count === 0 ? [[["  TAP FOR EVERY STEP; H: HOW TO PLAY", "dim"]]] : [];
+    return [head, [[`> ${s.title.toUpperCase()}`, "accent"]], [[`  ${s.how.toUpperCase()}`, "dim"]], ...hint];
+  }
+  /** Redraws from the state when what it shows changed; returns the panel's text. */
+  function update(state, ship, force = false) {
+    last = { state, ship };
+    host.hidden = mode === "hidden" || !state || !ship;
+    if (host.hidden) return "";
+    const v = goalsFor(state, ship), k = `${mode}|${v.base}|${v.steps.map((s) => +s.done).join("")}`;
+    if (k === key && !force) return region.text();
+    const fresh = key !== "" && key.split("|")[0] === mode && key !== k;
+    key = k;
+    region.set(lines(v), { flicker: fresh ? true : false });
+    return region.text();
+  }
+  return {
+    update,
+    get mode() { return mode; },
+    /** J: hidden and shown; the overflow's row shows it in full. */
+    toggle() { set(mode === "hidden" ? "open" : "hidden"); update(last.state, last.ship, true); },
+    show(full = false) { set(full ? "full" : "open"); update(last.state, last.ship, true); },
+  };
+}
+
+export function createHowTo(host) {
+  const region = textRegion(host, { frame: true, left: true, wrap: true, cols: () => colsFor(Math.min(innerWidth - 20, 560)) });
+  const open = () => { host.hidden = false; region.set([[["HOW TO PLAY", "flag"]], "", ...HOW.map(([k, t]) => `${(k + ":").padEnd(7)}${t.toUpperCase()}`), "", "TAP TO CLOSE"], { flicker: true }); };
+  host.addEventListener("click", () => { host.hidden = true; });
+  return { open, close() { host.hidden = true; }, toggle() { if (host.hidden) open(); else host.hidden = true; }, get isOpen() { return !host.hidden; }, text: () => region.text() };
+}

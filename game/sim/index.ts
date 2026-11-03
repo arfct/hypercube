@@ -7,6 +7,7 @@ export * from "./surface.js";
 export * from "./catalog.js";
 export * from "./economy.js";
 export * from "./cores.js";
+export * from "./goals.js";
 export * from "./world.js";
 export * from "./inventory.js";
 export * from "./access.js";

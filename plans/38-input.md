@@ -68,6 +68,8 @@ Columns: what the action is bound to in each scheme. "none" names the fallback. 
 | Steering (Turn or Direct) | More, Settings | More, Settings | Start, D-pad, A |
 | Settings | More, Settings | More, Settings; Escape closes | Start, D-pad, A; B closes |
 | Cockpit without the stick | View menu, Ship | Z | View menu, Ship (Y, then D-pad, A) |
+| Goals panel (plan 52), at every level | Tap it for every step; its close button; More, Goals | J shows and hides; More, Goals | Start, D-pad, A |
+| How to play (plan 52), at every level | More, How to play; a tap closes | H opens and closes; Escape closes | Start, D-pad, A; B closes |
 | Damping | Settings, Damping | F | LS |
 | Return ship to hub | Autopilot, Home base | Autopilot, Home base | Start, D-pad, A |
 | Log | More, Show away log | L | Start, D-pad, A |

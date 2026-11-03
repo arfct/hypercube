@@ -26,7 +26,7 @@ const width = (line) => [...plain(line)].length;
  * A text region inside `host`.
  * o.cols(): the most columns a line may take (longer lines end in an ellipsis, or wrap with `wrap`).
  * o.align: "left" | "right"; o.fg: the default role; o.wrap: wrap instead of clip;
- * o.frame: a panel around the text (the tip), lines centred.
+ * o.frame: a panel around the text (the tip), lines centred, or left with o.left (the How to play sheet).
  */
 export function textRegion(host, o) {
   const sr = document.createElement("span");
@@ -59,7 +59,7 @@ export function textRegion(host, o) {
     if (o.frame) panel(g, 0, 0, g.cols, g.rows, { tone: fg });
     rows.forEach((r, y) => {
       const n = Math.min(width(r.line), textW);
-      const x = o.frame ? pad + ((textW - n) >> 1) : o.align === "right" ? g.cols - 1 : 0;
+      const x = o.frame ? pad + (o.left ? 0 : (textW - n) >> 1) : o.align === "right" ? g.cols - 1 : 0;
       g.line(x, y + top, runsOf(r.line, fg), { width: textW, align: o.frame ? "left" : o.align, fg, halo: !o.frame });
     });
     for (const m of motions) {
