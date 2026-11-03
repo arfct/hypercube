@@ -1,0 +1,137 @@
+// Inventory management (plan 32, the sheet) against the sim: the transfers between a ship and a
+// base in reach, jettison as loose ore, unload all, load for a build, and the machine statuses,
+// each sent through act() as the server would, with every refusal checked.
+// Usage: node scripts/inventory-path.mjs [seed]
+import { createWorld, spawnShip, found, dock, act, step, planetAt, hubStructure, HOLD_RADII, DT, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
+
+const seed = process.argv[2] ?? "inventory";
+let failures = 0;
+const ok = (cond, what) => { if (!cond) { failures++; console.log(`FAIL ${what}`); } else console.log(`ok   ${what}`); };
+const eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what} (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`);
+
+function world() {
+  const state = createWorld(seed, Date.now());
+  state.sector = state.sectors[state.galaxy.home];
+  const ship = spawnShip(state, "ALPHA");
+  return { state, ship, hub: hubStructure(state), p: state.sector.planets[0] };
+}
+function holdAt(state, ship, p) {
+  const { pos, vel } = planetAt(p, state.t);
+  ship.landed = null; ship.pad = null; ship.holding = p.id; ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y; ship.vx = vel.x; ship.vy = vel.y; p.explored = true;
+}
+
+// At the hub: transfers both ways, capacity, the fuel reserve, bad input.
+{
+  const { state, ship, hub } = world();
+  eq(basesInReach(state, ship).map((s) => s.id), ["hub"], "docked at the hub, the hub is in reach");
+  const cap = shipCap(ship), fuel = ship.items.Carbon || 0;
+  hub.items = { Regolith: 20, "Aluminum ingot": 5 };
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Aluminum ingot", n: 1, to: "ship" }), null, "move 1 ingot to the ship");
+  eq([ship.items["Aluminum ingot"], hub.items["Aluminum ingot"]], [1, 4], "one moved");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Aluminum ingot", n: "all", to: "ship" }), null, "move all ingots to the ship");
+  eq([ship.items["Aluminum ingot"], hub.items["Aluminum ingot"]], [5, undefined], "all moved, the kind gone from the pool");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Regolith", n: 10, to: "ship" }), null, "move 10 regolith, more than the room");
+  eq(totalOf(ship.items), cap, `the cargo stops at its capacity ${cap}`);
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Regolith", n: 1, to: "ship" }), "CARGO FULL", "a full cargo refuses");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Carbon", n: "all", to: "base" }), fuel ? "KEEPING THE FUEL RESERVE" : "NO CARBON ABOARD", "the fuel reserve stays aboard");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Quartz", n: 1, to: "base" }), "NO QUARTZ ABOARD", "an item not aboard");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Gold", n: 1, to: "base" }), "NO SUCH ITEM", "an unknown item");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Regolith", n: 0, to: "base" }), "BAD AMOUNT", "a zero amount");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Regolith", n: 2.5, to: "base" }), "BAD AMOUNT", "a fractional amount");
+  eq(act(state, ship, { type: "transfer", structure: "nope", item: "Regolith", n: 1, to: "base" }), "NO SUCH BASE", "an unknown base");
+  eq(act(state, ship, { type: "unloadall", structure: "hub" }), null, "unload all at the hub");
+  eq(ship.items, fuel ? { Carbon: fuel } : {}, "only the fuel reserve left aboard");
+  eq(act(state, ship, { type: "unloadall", structure: "hub" }), "CARGO EMPTY", "unload all with nothing to unload");
+  hub.items = { Regolith: structureCapacity(hub) };
+  ship.items.Quartz = 2;
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Quartz", n: 1, to: "base" }), "HUB IS FULL", "a full base refuses");
+  eq(act(state, ship, { type: "jettison", item: "Quartz", n: 1 }), "UNDOCK TO JETTISON", "no jettison while docked");
+}
+
+// Load for a build: the cost less what is aboard, all or nothing.
+{
+  const { state, ship, hub } = world();
+  hub.items = { "Aluminum ingot": 10, Ceramic: 1 };
+  ship.items["Aluminum ingot"] = 1;
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 1 }), null, "load for a Storage (4 ingot, 1 ceramic)");
+  eq([ship.items["Aluminum ingot"], ship.items.Ceramic, hub.items["Aluminum ingot"], hub.items.Ceramic], [4, 1, 7, undefined], "3 ingots and the ceramic loaded, the one aboard counted");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 1 }), "ALREADY ABOARD", "loading again finds it aboard");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "storage", n: 2 }), "NEED 1 CERAMIC, HUB HAS 0", "a base short of the cost refuses, nothing moved");
+  eq(ship.items["Aluminum ingot"], 4, "nothing moved on a refusal");
+  hub.items["Aluminum ingot"] = 99;
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "armor", n: 40 }), `NEEDS ROOM FOR 36, CARGO HAS ${shipCap(ship) - totalOf(ship.items)}`, "a load bigger than the cargo refuses");
+  eq(act(state, ship, { type: "loadfor", structure: "hub", block: "rocket", n: 1 }), "NO SUCH BLOCK", "an unknown block");
+}
+
+// Holding at a planet: an orbit base in reach, jettison as loose ore that drifts and can be scooped.
+{
+  const { state, ship, p } = world();
+  holdAt(state, ship, p);
+  eq(basesInReach(state, ship).map((s) => s.id), [], "holding with no base, none in reach");
+  eq(act(state, ship, { type: "transfer", structure: "hub", item: "Carbon", n: 1, to: "base" }), "HUB IS OUT OF REACH", "the hub is out of reach from a planet");
+  eq(act(state, ship, { type: "found" }), null, "found an orbit base");
+  const base = state.structures.at(-1);
+  eq(basesInReach(state, ship).map((s) => s.id), [base.id], "the new base is in reach");
+  ship.items.Clay = 5;
+  eq(act(state, ship, { type: "transfer", structure: base.id, item: "Clay", n: 10, to: "base" }), null, "move 10 clay to the base (5 aboard)");
+  eq([ship.items.Clay, base.items.Clay], [undefined, 5], "the 5 moved");
+  ship.items.Quartz = 3;
+  const before = state.ore.length;
+  eq(act(state, ship, { type: "jettison", item: "Quartz", n: "all" }), null, "jettison all quartz");
+  const dropped = state.ore.slice(before);
+  eq([dropped.length, dropped.every((o) => o.kind === "Quartz" && o.planet === p.id), ship.items.Quartz], [3, true, undefined], "three loose Quartz chunks at the planet, none aboard");
+  const at = orePos(state, dropped[1]);
+  const d0 = Math.hypot(at.pos.x - ship.x, at.pos.y - ship.y);
+  ok(d0 > SCOOP_RADIUS && d0 < SCOOP_RADIUS * 2, `a chunk starts just outside the scoop radius (${d0.toFixed(0)})`);
+  for (let i = 0; i < 20; i++) step(state, DT);
+  const later = orePos(state, dropped[1]);
+  ok(later.r > at.r, "the chunk drifts outward like a spill");
+  eq(state.ore.filter((o) => o.kind === "Quartz").length, 3, "the holding ship has not scooped it back");
+  eq(act(state, ship, { type: "order", kind: "scoop", target: p.id }), null, "the jettisoned ore can be scooped");
+  ship.items.Quartz = 99;
+  state.ore = state.ore.filter((o) => o.planet !== p.id);
+  eq(act(state, ship, { type: "jettison", item: "Quartz", n: "all" }), null, "jettison 99");
+  eq(state.ore.filter((o) => o.planet === p.id).length, ORE_CHUNK_CAP, `loose ore stops at the planet's cap of ${ORE_CHUNK_CAP}`);
+  eq(act(state, ship, { type: "jettison", item: "Quartz", n: 1 }), "TOO MUCH LOOSE ORE HERE", "past the cap, jettison refuses");
+  ship.landed = null; ship.holding = null; ship.x = state.sector.hub.x * 0.5; ship.y = 0;
+  eq(act(state, ship, { type: "jettison", item: "Quartz", n: 1 }), "JETTISON IN A PLANET'S SPACE", "deep space has no loose ore");
+}
+
+// Machine statuses: halted without a Computer, waiting on inputs, running, full, paused.
+{
+  const { state, ship, p } = world();
+  holdAt(state, ship, p);
+  act(state, ship, { type: "found" });
+  const base = state.structures.at(-1);
+  const piece = (id, block, x) => ({ id, x, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA", block });
+  const furnace = piece("f1", "furnace", 1), lab = piece("l1", "lab", 2);
+  base.pieces.push(furnace, lab);
+  const core = base.pieces.find((q) => q.block === "computer");
+  core.welded = false;
+  eq(machineStatus(state, base, furnace).state, "halted", "a base with no welded Computer halts its machines");
+  core.welded = true;
+  base.pieces.push(piece("s1", "solar", 4), piece("s2", "solar", 5), piece("s3", "solar", 6), piece("s4", "solar", 7));
+  base.items = {};
+  const w = machineStatus(state, base, furnace);
+  eq([w.state, w.text], ["waiting", "WAITING ON 2 OF ANY RAW IT TAKES"], "an empty furnace waits on a raw");
+  ok(w.needs.some(([n, k]) => n === "Clay" && k === 2) && w.needs.some(([n, k]) => n === "Regolith" && k === 4), "its needs list the raws with their batch, Regolith at 4");
+  base.items = { "Iron ingot": 3 };
+  const l = machineStatus(state, base, lab);
+  eq([l.state, l.text], ["waiting", "WAITING ON CARBON FOR STEEL"], "a lab with iron waits on carbon for steel");
+  base.items = { Clay: 4 };
+  eq(machineStatus(state, base, furnace).state, "running", "with clay in reach the furnace can start");
+  for (let i = 0; i < 20; i++) step(state, DT);
+  const r = machineStatus(state, base, furnace);
+  ok(r.state === "running" && /^MAKING 1 CERAMIC/.test(r.text), `after a second the furnace is making ceramic (${r.text})`);
+  base.items = { Compound: structureCapacity(base) };
+  furnace.batch = { out: "Ceramic", n: 1, left: 0 };
+  eq(machineStatus(state, base, furnace).text, "OUTPUT FULL: 1 CERAMIC WAITS", "a finished batch with no room in the pool waits");
+  furnace.paused = true;
+  eq(machineStatus(state, base, furnace).state, "paused", "a paused machine says so");
+  const kit = ship.pieces.find((q) => q.block === "cockpit");
+  ship.items = {};
+  eq(machineStatus(state, ship, kit).state, "waiting", "the ship's Kit waits on its raws");
+}
+
+console.log(failures ? `${failures} FAILED` : "inventory path: all passed");
+process.exit(failures ? 1 : 0);

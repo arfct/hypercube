@@ -51,8 +51,8 @@ export type Grid = { light: number; members: GridMember[]; fuel: Items[] };
 // What a machine would start now from its reach: a refiner the raw whose material is lowest in
 // reach (ties by the Raw table), a lab the composite lowest under its reserve (ties by the table);
 // null when nothing is in reach or the output would not fit.
-type Plan = { take: [string, number][]; out: string; n: number };
-function planBatch(m: Machine, reach: Items[], outs: Dest[]): Plan | null {
+export type Plan = { take: [string, number][]; out: string; n: number };
+export function planBatch(m: Machine, reach: Items[], outs: Dest[]): Plan | null {
   let best: Plan | null = null, bestCount = Infinity;
   if (m.kind === "refiner") {
     for (const raw of RAW_ORDER) {
