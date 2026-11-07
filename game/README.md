@@ -204,8 +204,11 @@ The first request to a fresh `wrangler dev` takes tens of seconds on a loaded ma
 
 ## Deploy
 
+Every push to `main` that passes CI deploys the Worker: the `deploy-worker` job in `.github/workflows/pages.yml` applies the D1 migrations (retried, then confirmed none pending), runs `npm run deploy`, and checks `https://exospace.fyi/api/config` answers. Deploys run one at a time and are never cancelled. By hand, only when Actions can't (migrate first):
+
 ```
 cd game
+npx wrangler d1 migrations apply exo-space --remote
 npm run deploy     # builds the sim and the client bundle, then wrangler deploy
 ```
 
