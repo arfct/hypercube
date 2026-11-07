@@ -223,8 +223,16 @@ export function choosePad(state: WorldState, ship: Ship, s: Structure): Piece | 
 // Setting down: the ship sits on the pad's cell and its cargo unloads into the base by kind, up to
 // the base's capacity; what does not fit stays aboard.
 function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void {
-  const o = structureOrigin(state, s), cell = structureCell(s);
-  ship.x = o.x + (pad.x + 0.5) * cell; ship.y = o.y + (pad.y + 0.5) * cell;
+  if (s.plane === "surface") {
+    // A surface base's pieces are surface cells: the ship stops on the pad's cell, on the base's face.
+    const body = planetById(state, s.planet);
+    ship.x = (s.x + pad.x + 0.5) * K.CELL_UNITS; ship.y = (s.y + pad.y + 0.5) * K.CELL_UNITS;
+    if (body) ship.face = faceOf(s, body);
+    ship.speed = 0; ship.vx = ship.vy = 0; ship.drive = { turn: 0, accel: 0 };
+  } else {
+    const o = structureOrigin(state, s), cell = structureCell(s);
+    ship.x = o.x + (pad.x + 0.5) * cell; ship.y = o.y + (pad.y + 0.5) * cell;
+  }
   ship.pad = { structure: s.id, piece: pad.id }; s.lastPad[ship.name] = pad.id;
   // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
   // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
@@ -346,14 +354,16 @@ export function giveOrder(state: WorldState, ship: Ship, o: ClientOrder): string
   const field = o.kind === "scoop" && Number.isInteger(o.field) && (o.field as number) >= 0 ? (o.field as number) : null;
   ship.pilot = null;
   // Haul names the base it unloads at, Return the home planet (plan 22, The ground start).
-  const target = o.kind === "warp" ? String(Number(o.target)) : o.kind === "haul" ? haulBase(state, ship)!.id : o.kind === "return" ? homePlanet(state).id : planet?.id ?? null;
+  // Go to a base on the ship's surface names the base: the ship drives there (driveToBase).
+  const base = o.kind === "go" ? structureById(state, o.target ?? null) : undefined;
+  const target = o.kind === "warp" ? String(Number(o.target)) : o.kind === "haul" ? haulBase(state, ship)!.id : o.kind === "return" ? homePlanet(state).id : base ? base.id : planet?.id ?? null;
   ship.order = { kind: o.kind, target, field, issuedAt: state.t, exe: "SELECTING" };
   return null;
 }
 // An order is refused with the reason the bar greys its action with (plan 44).
 function orderRefusal(state: WorldState, ship: Ship, o: ClientOrder): string | null {
   if (o.kind === "warp") return canGo(state, ship, { kind: "sector", id: Number(o.target) });
-  if (o.kind === "go") return canGo(state, ship, { kind: "planet", id: String(o.target ?? "") });
+  if (o.kind === "go") return canGo(state, ship, structureById(state, o.target ?? null) ? { kind: "structure", id: String(o.target) } : { kind: "planet", id: String(o.target ?? "") });
   if (o.kind === "return") return canGo(state, ship, { kind: "home", id: homePlanet(state).id });
   if (o.kind === "haul") return canHaul(state, ship);
   if (o.kind === "scoop") return Number.isInteger(o.field) && (o.field as number) >= 0 ? canGo(state, ship, { kind: "field", id: String(o.target ?? ""), field: o.field }) : canScoop(state, ship, o.target ?? null);
@@ -1063,6 +1073,7 @@ export function nearestPlanet(state: WorldState, ship: Ship): Planet | null {
 export function scoopTarget(state: WorldState, ship: Ship): Planet | null { return nearestPlanet(state, ship); }
 // The bases a ship can dock at where it is: the space structures of the planet it holds at.
 export function dockBases(state: WorldState, ship: Ship): Structure[] {
+  if (ship.surface) return state.structures.filter((s) => s.plane === "surface" && nearStructure(state, ship, s));
   return ship.holding ? state.structures.filter((s) => s.plane === "space" && s.planet === ship.holding) : [];
 }
 // The one extractor at a planet: an extractor piece on any base there.
@@ -1173,7 +1184,7 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
     const s = structureById(state, String(target.id));
     if (!s) return "NO SUCH BASE";
     if (nearStructure(state, ship, s)) return `ALREADY AT ${up(s.name)}`;
-    if (s.plane === "surface" && ship.surface === s.planet) return `DRIVE TO ${up(s.name)}`;
+    if (s.plane === "surface" && ship.surface === s.planet) { const body = planetById(state, s.planet); return body && faceOf(ship, body) === faceOf(s, body) ? null : `DRIVE TO ${up(s.name)}`; }
     return canGo(state, ship, { kind: "planet", id: s.planet! });
   }
   const p = planetById(state, String(target.id));
@@ -1232,8 +1243,7 @@ export function haulBase(state: WorldState, ship: Ship): Structure | null {
 export function canDock(state: WorldState, ship: Ship): string | null {
   if (ship.warp) return "IN THE LANE";
   if (ship.pad) return "ALREADY ON A PAD";
-  if (ship.surface) return "LAUNCH TO DOCK";
-  if (!ship.holding) return "FLY INTO A PLANET'S SPACE TO DOCK";
+  if (!ship.surface && !ship.holding) return "FLY INTO A PLANET'S SPACE TO DOCK";
   const padded = dockBases(state, ship).filter((s) => choosePad(state, ship, s));
   if (!padded.length) return "NO BASE WITH A FREE PAD HERE";
   const allowed = padded.filter((s) => mayDock(s, ship));
@@ -1553,6 +1563,8 @@ function controlShip(state: WorldState, ship: Ship, dt: number): void {
     if (ship.surface) {
       if (ship.pilot.aim !== null) ship.brad = bradOf(ship.pilot.aim);
       ship.drive = { turn: ship.pilot.turn, accel: Math.sign(ship.pilot.thrust), fast: !!ship.pilot.fast };
+      // Driving off a surface pad leaves it.
+      if (ship.pad && ship.drive.accel !== 0) { const s = structureById(state, ship.pad.structure); leavePad(ship); log(state, `${ship.name} drove off a pad at ${s ? s.name : "a base"}`); }
       ship.thrust = Math.max(0, ship.pilot.thrust);
       if (ship.pilot.scoop) mine(state, ship, dt);
       return;
@@ -1646,6 +1658,7 @@ function autopilot(state: WorldState, ship: Ship, order: Order, dt: number): voi
   }
   if (order.kind === "haul" || order.kind === "return") { homeward(state, ship, order, dt, finish); return; }
   const planet = planetById(state, order.target);
+  if (order.kind === "go" && !planet && structureById(state, order.target)) { driveToBase(state, ship, order, structureById(state, order.target)!, finish); return; }
   if (order.kind === "go") {
     if (!planet) return finish();
     const { pos, vel } = planetAt(planet, state.t);
@@ -1692,7 +1705,7 @@ function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finis
   if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home)) return finish();
   if (!base && ship.surface === body.id) return finish(`${ship.name} is home on ${body.name}`);
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
-    if (nearStructure(state, ship, base)) return finish(unloadAtBase(state, ship, base));
+    if (nearStructure(state, ship, base)) return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
     const cell = (v: number) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
     const way = surfaceWaypoint(layout.side, blockedAt(state, body, ship.mode, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
     if (!way) return finish(`${ship.name} found no way to ${base.name}`);
@@ -1704,6 +1717,24 @@ function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finis
   const { pos, vel } = planetAt(space, state.t);
   if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) { hold(state, ship, space); return; }
   steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
+}
+// Go to a base on the surface the ship is on: drive to its door, then set down on a free pad if it
+// has one the ship may take, else stop beside it.
+function driveToBase(state: WorldState, ship: Ship, order: Order, base: Structure, finish: (line?: string) => void): void {
+  const body = planetById(state, base.planet);
+  if (!body || base.plane !== "surface" || ship.surface !== body.id || faceOf(ship, body) !== faceOf(base, body)) return finish();
+  if (nearStructure(state, ship, base)) return finish(padOnSurface(state, ship, base) ? "" : `${ship.name} reached ${base.name}`);
+  const cell = (v: number) => Math.floor(v / K.CELL_UNITS), layout = layoutOf(state, body, faceOf(base, body));
+  const way = surfaceWaypoint(layout.side, blockedAt(state, body, ship.mode, faceOf(base, body)), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
+  if (!way) return finish(`${ship.name} found no way to ${base.name}`);
+  drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+}
+// A ship beside a surface base sets down on a free pad there when the base has a Computer and lets it dock.
+function padOnSurface(state: WorldState, ship: Ship, base: Structure): boolean {
+  const pad = hasComputer(base) && mayDock(base, ship) ? choosePad(state, ship, base) : null;
+  if (!pad) return false;
+  setDown(state, ship, base, pad);
+  return true;
 }
 // The end of a haul or a return, holding in the right space; returns the log line.
 function arriveHome(state: WorldState, ship: Ship, base: Structure | null, body: Planet): string {

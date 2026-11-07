@@ -880,7 +880,7 @@ let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
-  if (!opened && me) { opened = true; if (me.surface && focus.kind === "system") { applyView({ ...VS.initialView(), kind: "surface", id: me.surface }, { animate: false }); lastSituation = VS.situationOf(state, me); } }
+  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
@@ -889,6 +889,19 @@ function afterState({ animate = true } = {}) {
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
   lastSituation = sit;
+}
+// The first state with your ship opens at its planet's orbit, holds there OPEN_HOLD_MS, then zooms
+// to where the ship is: the base whose pad it is on, else the surface it is on (reduced motion cuts there).
+const OPEN_HOLD_MS = 600, SURFACE_BASE_LIFT = 0.02;
+function openAtOrbit(me) {
+  const p = VS.shipPlanet(viewCtx());
+  if (!p) return;
+  const there = me.pad ? { kind: "structure", id: me.pad.structure } : me.surface ? { kind: "surface", id: me.surface } : null;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  applyView(VS.repair({ ...viewCtx(), view: { ...VS.initialView(), kind: reduced && there ? there.kind : "planet", id: reduced && there ? there.id : p.id } }), { animate: false });
+  lastSituation = VS.situationOf(state, me);
+  if (!there || reduced) return;
+  setTimeout(() => { if (focus.kind === "planet" && focus.id === p.id && !approach) setFocus(there); }, OPEN_HOLD_MS);
 }
 // The approach (plan 51): from the moment a dock or landing is committed (Dock, Land, Descend, or a
 // haul or return order, which ends at a base or on the home planet), the view steps to the deepest tier on the
@@ -1102,7 +1115,9 @@ function draw(now) {
     if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     drawn.bases = drawnBases;
-    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
+    // A surface base sits a fiftieth of a cell above the ground (and the fog's lit layer at 0.002 of
+    // one), so its floor edges do not fight the body's face for depth.
+    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: N * 0.6 * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }

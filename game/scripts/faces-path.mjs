@@ -126,5 +126,25 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   const slow = top(false), fast = top(true);
   check(`Shift raises the top speed by 25% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.25) < 1e-9);
 }
+// Go to a surface base on the ship's face drives there and sets down on its pad (a Computer and a pad);
+// driving off the pad leaves it. A base is not a pull: a ship driven straight past it keeps its line.
+{
+  const w = S.createWorld("pads", 0), d = S.spawnShip(w, "D");
+  check("a base for the pad test is founded", S.act(w, d, { type: "found" }) === null);
+  const b = w.structures.at(-1), home = S.planetById(w, d.surface);
+  b.pieces.push({ id: "padA", block: "pad", kind: "flat", dir: "", x: 1, y: 1, z: 0, welded: true });
+  d.x = (b.x - 40) * U; d.y = (b.y + 6) * U; d.order = null;
+  check("Go to the base is allowed on its face", S.canGo(w, d, { kind: "structure", id: b.id }) === null);
+  check("the go order is taken", S.act(w, d, { type: "order", kind: "go", target: b.id }) === null && d.order?.kind === "go");
+  for (let i = 0; i < 4000 && !d.pad; i++) S.step(w, S.DT);
+  check("the ship sets down on the base's pad", d.pad?.structure === b.id && d.pad?.piece === "padA", d.pad ? "" : `at ${(d.x / U).toFixed(1)},${(d.y / U).toFixed(1)}`);
+  check("it sits on the pad's cell", Math.floor(d.x / U) === b.x + 1 && Math.floor(d.y / U) === b.y + 1);
+  S.setPilot(w, d, true, 0, 1); S.step(w, S.DT); S.step(w, S.DT);
+  check("driving off the pad leaves it", !d.pad);
+  d.x = (b.x - 8 + 0.5) * U; d.y = (b.y + S.STRUCTURE_CELLS + 1 + 0.5) * U; d.brad = 0; d.speed = 0; const y0 = d.y;
+  for (let i = 0; i < 120; i++) { S.setPilot(w, d, true, 0, 1); S.step(w, S.DT); }
+  check("driving past a base a cell off its edge keeps the line", d.y === y0 && d.brad === 0, `drift ${d.y - y0}`);
+  void home;
+}
 console.log(failed ? `${failed} failed` : "faces hold");
 process.exit(failed ? 1 : 0);

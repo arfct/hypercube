@@ -10,14 +10,14 @@ export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor
 const up = (s) => String(s).toUpperCase();
 // A selection ({kind, id, field}) as a Go target for the sim's canGo.
 function goTarget(sel) { return sel ? { kind: sel.kind, id: sel.id, field: sel.field ?? null } : null; }
-// The message Go sends for a selection: a warp, home, a planet (a base's planet), loose ore, or a
+// The message Go sends for a selection: a warp, home, a base on the ship's surface (driven to), a planet (a base's planet), loose ore, or a
 // field: the figure when it is in range on foot, else the drive there.
 export function goMessage(state, ship, sel) {
   if (!sel || !ship) return null;
   if (sel.kind === "sector") return { type: "order", kind: "warp", target: String(sel.id) };
   if (sel.kind === "home") return { type: "order", kind: "return" };
   // A base in reach sends nothing: Go is greyed with canGo's ALREADY AT, which the planet's order would word differently.
-  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); return s && !nearStructure(state, ship, s) ? { type: "order", kind: "go", target: s.planet } : null; }
+  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); if (!s || nearStructure(state, ship, s)) return null; return { type: "order", kind: "go", target: s.plane === "surface" && ship.surface === s.planet ? s.id : s.planet }; }
   if (sel.kind === "planet") return { type: "order", kind: "go", target: sel.id };
   if (sel.kind === "ore") return { type: "order", kind: "scoop", target: sel.id };
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
