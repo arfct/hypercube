@@ -915,6 +915,14 @@ export function upgradeState(state: WorldState): void {
   if (hub) state.structures.splice(state.structures.indexOf(hub), 1);
   for (const s of state.ships) if (s.landed === "hub" || s.pad?.structure === "hub") { setDownHome(state, s); log(state, `${s.name} set down on ${homePlanet(state).name}: the hub is gone`); }
   for (const d of state.drones) if (d.order && (d.order.to === "hub" || d.order.from === "hub")) { d.order = null; d.phase = "idle"; d.reason = null; d.at = d.dest = d.base; }
+  // Fields added to a layout after a face was first worked (the home planet's Quartz) take their
+  // full amounts at the end of its list; the fields before them keep their indices and what is left.
+  for (const [key, st] of Object.entries(state.surfaces ?? {})) {
+    const m = /^(.+):f(\d+)$/.exec(key), p = m ? planetById(state, m[1]) : undefined;
+    if (!p || !Array.isArray(st.fields)) continue;
+    const all = layoutOf(state, p, Number(m![2])).fields;
+    for (let i = st.fields.length; i < all.length; i++) st.fields.push(all[i].amount);
+  }
   // v19 to v20 (plan 54, face surfaces): no migration. Surfaces are filed by face and their ground
   // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
   state.v = 20;

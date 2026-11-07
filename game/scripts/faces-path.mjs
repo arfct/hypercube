@@ -157,5 +157,15 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   check("a taken name is refused", c !== b && S.act(w, x, { type: "rename", structure: c.id, name: "brine works" }) === "BRINE WORKS IS TAKEN");
   check("the default NAME.N form can be typed back", S.act(w, o, { type: "rename", structure: b.id, name: "OWNER.7" }) === null && b.name === "OWNER.7");
 }
+// Every new player's face has Quartz (Glass for the Computer, the Cockpit and Solar panels); and a
+// world made before the home Quartz fields gets them on load, keeping the ore left in the rest.
+{
+  let miss = 0;
+  for (let i = 0; i < 40; i++) { const w = S.createWorld("glass" + i, 0), s = S.spawnShip(w, "G"); if (!S.layoutOf(w, S.planetById(w, s.surface), s.face).fields.some((f) => f.ore === "Quartz")) miss++; }
+  check("the home face has Quartz on 40 of 40 seeds", miss === 0, `${miss} without`);
+  const w = S.createWorld("glass0", 0), s = S.spawnShip(w, "G"), p = S.planetById(w, s.surface), st = S.surfaceStateOf(w, p, s.face), n = st.fields.length;
+  st.fields[0] -= 7; const left = st.fields[0]; st.fields.length = n - S.HOME_FIELDS; S.upgradeState(w);
+  check("an older world's face gets the new fields on load", st.fields.length === n && st.fields[0] === left);
+}
 console.log(failed ? `${failed} failed` : "faces hold");
 process.exit(failed ? 1 : 0);
