@@ -18,7 +18,7 @@
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { flyer } from "./flyer.mjs";
-import { createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
+import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
 import { primaryAction, enterBase } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
@@ -27,6 +27,8 @@ const STEPS = at >= 0 ? Number(args[at + 1]) : 2000;
 const seeds = at >= 0 ? args.filter((_, i) => i !== at && i !== at + 1) : args;
 if (!seeds.length) seeds.push("walk-1", "walk-2", "walk-3");
 
+// The walk's ships have reached orbit, so every tier is on the path; a grounded ship's path is checked apart.
+function orbited(state, ship) { state.goals.tracks[trackOf(state, ship)] = { ...(state.goals.tracks[trackOf(state, ship)] || {}), orbit: 0 }; return ship; }
 function rng(seed) {
   let h = 1779033703;
   for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = (h << 13) | (h >>> 19);
@@ -36,7 +38,7 @@ function rng(seed) {
 function walk(seed) {
   const rand = rng(seed), pick = (xs) => xs[Math.floor(rand() * xs.length)];
   const state = createWorld(seed, 0), g = galaxyOf(state.seed, state.galaxy.count);
-  let shipId = flyer(state, spawnShip(state, "WALKER")).id, view = VS.initialView(), selection = null, pilotOn = false;
+  let shipId = flyer(state, orbited(state, spawnShip(state, "WALKER"))).id, view = VS.initialView(), selection = null, pilotOn = false;
   const me = () => state.ships.find((s) => s.id === shipId) ?? null;
   const ctx = () => { const m = me(); state.sector = state.sectors[m ? m.sectorIndex : state.galaxy.home]; return { state, me: m, view, selection }; };
   const barView = () => ({ level: view.cockpit && me() ? "cockpit" : view.kind, focusId: view.id, selection, editing: view.editing, pilotOn });
@@ -101,7 +103,7 @@ function walk(seed) {
     warpEnd: () => { const m = me(); if (!m || !m.warp) return "-"; state.t = m.warp.t1; tick(state, DT); return m.sectorIndex; },
     loseShip: () => { if (!me() || rand() < 0.7) return "-"; state.ships = state.ships.filter((s) => s.id !== shipId); },
     // A new ship is a rover on the home planet (plan 22); half the time it is refitted to fly.
-    respawn: () => { if (me()) return "-"; const s = spawnShip(state, "WALKER"); if (rand() < 0.5) flyer(state, s); shipId = s.id; },
+    respawn: () => { if (me()) return "-"; const s = orbited(state, spawnShip(state, "WALKER")); if (rand() < 0.5) flyer(state, s); shipId = s.id; },
   };
   const weights = { zoomIn: 8, zoomOut: 8, level: 6, cockpit: 4, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, landMoon: 2, launch: 3, leaveForSpace: 2, goHome: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
   const bag = Object.entries(weights).flatMap(([k, w]) => Array(Math.round(w * 2)).fill(k));
@@ -159,6 +161,17 @@ let failures = 0;
 for (const seed of seeds) {
   try { const hits = walk(seed); console.log(`ok   ${seed}: ${STEPS} steps, levels ${Object.entries(hits).map(([k, n]) => `${k} ${n}`).join(", ")}`); }
   catch (e) { failures++; console.log(`FAIL ${e.message}`, process.env.WALK_STACK ? e.stack : ""); }
+}
+// A ship that has not reached orbit sees no further out than its planet: the path starts there and
+// zooming out from it is refused.
+{
+  const state = createWorld("grounded", 0), ship = spawnShip(state, "GROUND"); state.sector = state.sectors[ship.sectorIndex];
+  const ctx = { state, me: ship, view: { ...VS.initialView(), kind: "planet", id: ship.surface, stop: VS.CLOSE } };
+  const path = VS.pathOf(ctx);
+  if (!VS.grounded(ctx) || path[0].kind !== "planet") { failures++; console.log(`FAIL a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`); }
+  else console.log(`ok   a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`);
+  orbited(state, ship);
+  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL after orbit the path starts at the galaxy"); } else console.log("ok   after orbit the path starts at the galaxy");
 }
 console.log(failures ? `${failures} walk(s) failed` : `${seeds.length} walk(s), no invariant failed`);
 process.exitCode = failures ? 1 : 0;

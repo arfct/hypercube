@@ -27,14 +27,14 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 
 - **Border range.** Every edge has a range on both sides, deep 7 percent of the radius in cells, clamped to 3 to 20 cells. Its depth and height come from 3D noise sampled at each cell's point on the body, so the two faces of an edge agree.
 - **Passes.** Each edge has one pass, at a point along the edge hashed from its two corners, so both faces put it in the same place. Today the pass is ordinary range ground that a driving ship can cross only where the range is low; it becomes the crossing point when crossing exists.
-- **Interior rock.** The same noise at a coarser scale, with the per-type densities of `ROCK_DENSITY` (`game/sim/surface.ts`).
+- **Interior rock.** The same noise at a coarser scale, with the per-type densities of `ROCK_DENSITY` (`game/sim/surface.ts`). On top of it, rock clusters: one pile per 2,500 interior cells (at least 2 a face), each a disc of radius 1.5 to 3.5 cells, stacked from 1 level at its rim to 2 to 5 at its centre, kept 3 cells off every field. Lone rock is 1 level.
 - **Ore fields.** The count follows the face's area. A field's centre stays clear of every edge by the range's widest reach, plus the field's radius, plus 2 cells.
 - **Bases.** Found slides a base inward from the nearest edge until its 12 by 12 cells are on the face and clear. If no clear place exists within reach, Found is refused with `NO ROOM HERE`.
 - **Base spacing.** No base may be founded within 5 base sizes of another base on the same surface: their centres stay at least 60 cells apart (5 times `STRUCTURE_CELLS`, 12). Found closer is refused with `TOO CLOSE TO <BASE NAME>`. Bases on other faces don't count until crossing exists.
 
 ### Clearing rock
 
-- Interior rock can be cleared one cell at a time. Range cells can't be cleared, so the ranges stay the face's border.
+- Interior rock can be cleared one cell at a time; a cell clears all its levels at once and yields 1 Rock a level. Range cells can't be cleared, so the ranges stay the face's border.
 - A tap on a rock cell within the figure's range (24 cells, plan 16) sends the figure. It walks there, works for `FIGURE_WORK_TICKS`, removes the cell, and walks back. Refusals: `NOT ROCK`, `PART OF THE RANGE`, `OUT OF RANGE`, `NO PATH`, `THE FIGURE IS OUT`.
 - Cleared cells are stored per surface as a set of cell indexes. That set is the only terrain state players change. `rockAt` reads the layout less the set.
 - Clearing a cell yields 1 Rock into the ship's cargo, as the figure's load. Rock is a raw item with the symbol 🝌 (Calx, U+1F74C: the powder left from a burnt mineral), chosen by plan 37's second rule.
@@ -80,7 +80,7 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 - Every surface's cells are inside its polygon. A ship, a figure and a route stop at the edge.
 - Both sides of every edge of a seed's bodies show the same range heights and the same pass.
 - No field and no base straddles the range. Found beside an edge slides inward or is refused with `NO ROOM HERE`.
-- A tap on interior rock sends the figure, the cell clears, 1 Rock lands in cargo, and the change shows in a second tab and survives a restart. A tap on range is refused with `PART OF THE RANGE`.
+- A tap on interior rock sends the figure, the cell clears, 1 Rock a level lands in cargo, and the change shows in a second tab and survives a restart. A tap on range is refused with `PART OF THE RANGE`.
 - A figure sent to a field behind rock walks round it; one sent to a field it can't reach is refused with `NO PATH` at the tap. The welding figure never enters a rock or range cell.
 - A fresh surface shows only the landing radius. Driving reveals a band round the ship, and the band is still revealed after liftoff and a new descent. A crewmate sees it; a stranger doesn't.
 - After the deploy, a world stored at epoch 2 starts fresh, and accounts still sign in.

@@ -16,9 +16,9 @@ import { agentCall, agentsAwake, agentShipIds, loadAgents, type AgentCall } from
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
 // verified (userId, handle) before routing here. A socket without one is refused at hello.
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
-type Inbound = { type: "hello"; name: string } | { type: "ping"; c?: number } | ShipMessage;
+type Inbound = { type: "hello"; name: string } | { type: "handle" } | { type: "ping"; c?: number } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
-const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "trade", "job"]);
+const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;
@@ -103,6 +103,17 @@ export class World extends Server<Env> {
       ship.online = true;
       conn.send(JSON.stringify({ type: "you", ship: ship.id, log: this.state.log }));
       this.coop.onConnect(conn);
+      this.broadcastState();
+      return;
+    }
+    // After the account's handle changes (renaming your ship), the socket's handle is read again and
+    // the ship takes it at once, without a reconnect.
+    if (msg.type === "handle") {
+      const { userId } = conn.state ?? {};
+      const handle = userId ? await handleOf(this.env, userId).catch(() => null) : null;
+      if (!userId || !handle) return;
+      const ship = await this.shipFor(userId, handle);
+      conn.setState({ ...(conn.state ?? {}), handle, name: ship.name });
       this.broadcastState();
       return;
     }

@@ -69,7 +69,7 @@ export function createOwnShip() {
       applied = input;
       const m = input.msg;
       if (typeof m.damping === "boolean") setDamping(ship, m.damping);
-      setPilot(scratch, ship, !!m.on, Number(m.turn) || 0, Number(m.thrust) || 0, typeof m.aim === "number" ? m.aim : null, !!m.scoop);
+      setPilot(scratch, ship, !!m.on, Number(m.turn) || 0, Number(m.thrust) || 0, typeof m.aim === "number" ? m.aim : null, !!m.scoop, !!m.fast);
     }
     if (ship.pilot) ship.pilot.at = t;
   };

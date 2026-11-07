@@ -12,7 +12,7 @@
 // The path (plan 51) is derived from the ship's situation only: the galaxy, the system, the planet
 // whose space the ship is in, its surface when on it, the base the ship is at, the ship. Nothing off
 // the path can be viewed (NOT HERE).
-import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer, haulBase, homePlanet } from "./sim/index.js";
+import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer, haulBase, homePlanet, goalsFor } from "./sim/index.js";
 
 export const WIDE = 0, MID = 1, CLOSE = 2;
 export const STOP_NAMES = ["wide", "mid", "close"];
@@ -68,6 +68,8 @@ export function pathOf(ctx) {
   const out = [{ kind: "galaxy", id: null, lo: WIDE }, { kind: "system", id: null, lo: WIDE }], { me } = ctx;
   if (!me || me.warp) return out;
   const p = shipPlanet(ctx), b = shipBase(ctx);
+  // Until the ship's crew has reached orbit (the goals' orbit step), the view stops at the planet's orbit.
+  if (p && grounded(ctx)) out.length = 0;
   if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
   // A moon has no tier of its own (plan 18): its surface sits under its planet's orbit.
   if (p && me.surface && spaceOfBody(ctx, planetOf(ctx, me.surface))?.id === p.id) out.push({ kind: "surface", id: me.surface, lo: WIDE });
@@ -75,6 +77,13 @@ export function pathOf(ctx) {
   out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
   return out;
 }
+// A ship whose track has not reached orbit yet (plan 52's orbit step): it has never left the planet.
+export function grounded(ctx) {
+  const { me, state } = ctx;
+  if (!me || !state || !state.goals) return false;
+  return !goalsFor(state, me).steps.find((s) => s.id === "orbit")?.done;
+}
+const OUT_OF_REACH = "REACH ORBIT TO ZOOM OUT";
 const indexOn = (path, v) => path.findIndex((t) => t.kind === v.kind && t.id === (v.id ?? null));
 export function onPath(ctx, focus) { return indexOn(pathOf(ctx), focus) >= 0; }
 
@@ -111,6 +120,7 @@ export function levelTarget(ctx, level) {
   const kind = level === "base" ? "structure" : level, t = path.find((x) => x.kind === kind);
   if (t) return { focus: { kind, id: t.id }, stop: Math.max(MID, t.lo) };
   if (level === "ship") return !me ? { reason: "NO SHIP YET" } : { reason: "IN THE LANE" };
+  if (level === "galaxy" || level === "system") return { reason: OUT_OF_REACH };
   return { reason: { planet: "NOT AT A PLANET", surface: "NOT ON A SURFACE", base: "NOT AT A BASE" }[level] ?? "NO SUCH LEVEL" };
 }
 // The next framing in: the next stop, else the next tier's first stop.
@@ -133,12 +143,12 @@ export function nextOut(ctx) {
   if (i < 0) return { reason: "NOT HERE" };
   if (v.stop > path[i].lo) return { stop: v.stop - 1 };
   const t = path[i - 1];
-  return t ? { focus: { kind: t.kind, id: t.id }, stop: CLOSE } : { reason: "ALREADY AT THE GALAXY" };
+  return t ? { focus: { kind: t.kind, id: t.id }, stop: CLOSE } : { reason: path[0].kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
 }
 // One tier out (Escape, LEAVE): the previous tier on the path at its close stop.
 export function tierOut(ctx) {
   const path = pathOf(ctx), i = indexOn(path, ctx.view);
-  if (i <= 0) return { reason: "ALREADY AT THE GALAXY" };
+  if (i <= 0) return { reason: path[0]?.kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
   return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, stop: CLOSE };
 }
 
@@ -279,7 +289,7 @@ export function approachView(ctx, dest) {
     const s = structureOf(ctx, dest.id);
     t = has("structure", dest.id) ?? (s && s.planet ? has("planet", spaceOfBody(ctx, planetOf(ctx, s.planet))?.id ?? null) : null);
   } else t = has("planet", spaceOfBody(ctx, planetOf(ctx, dest.id))?.id ?? null);
-  t = t ?? path.find((x) => x.kind === "system");
+  t = t ?? path.find((x) => x.kind === "system") ?? path[0];
   const v = { ...ctx.view, kind: t.kind, id: t.id ?? null, cockpit: false, editing: false, stop: Math.max(MID, t.lo) };
   return repair({ ...ctx, view: v });
 }
@@ -311,7 +321,7 @@ export function repair(ctx) {
     if (v.cockpit && (v.kind === "galaxy" || building(v))) { const t = deepestMap(path); v = { ...v, kind: t.kind, id: t.id }; }
     if (indexOn(path, v) < 0) {
       const top = v.cockpit ? RANK.surface : RANK[v.kind] ?? 0;
-      const t = [...path].reverse().find((x) => RANK[x.kind] <= top && !(v.cockpit && x.kind === "galaxy")) ?? path[1];
+      const t = [...path].reverse().find((x) => RANK[x.kind] <= top && !(v.cockpit && x.kind === "galaxy")) ?? (path[0].kind === "galaxy" ? path[1] : path[0]);
       v = withFocus(v, t, v.cockpit || t.kind === v.kind ? v.stop : CLOSE);
     }
     const i = indexOn(path, v), lo = v.cockpit || i < 0 ? WIDE : path[i].lo;
