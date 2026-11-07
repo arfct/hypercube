@@ -1854,7 +1854,7 @@ function drawTelemetry(me) {
   s.push(`${me.name}: ${where}`);
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
-  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta ? ` ${Math.ceil(eta)} S` : ""}`); }
+  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
   else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
   s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
@@ -2113,14 +2113,24 @@ function pick3(px, py) {
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
 function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
+// The surface cell under a screen point on the face shown, or null.
+function groundCellAt(px, py) {
+  const sid = shownSurface(), p = sid && planet(sid), g = p && view.pickPlane(px, py, 0);
+  if (!g) return null;
+  const f = surfaceFrame(p);
+  return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
+}
 function tap(px, py) {
+  // A second tap within a cell of the selected rock clears it (plan 54), whatever the cell under it.
+  if (selection && selection.kind === "rock") {
+    const c = groundCellAt(px, py), me = myShip();
+    if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) net.send({ type: "clear", x: selection.x, y: selection.y }); return; }
+  }
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
   const sel = selectionOf(hit);
   if (!sameSelection(sel, selection)) { setSelection(sel); return; }
   const me = myShip();
-  // A second tap on rock sends the builder to clear it (plan 54); the sim's refusal is the toast.
-  if (sel.kind === "rock") { if (me) net.send({ type: "clear", x: sel.x, y: sel.y }); return; }
   const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
   if (base && nearStructure(state, me, base) && !following()) { goToStructure(base); return; }
   const go = me && sel.kind !== "ship" ? canGo(state, me, sel) : "SELECT A PLANET, BASE OR FIELD";
@@ -2818,6 +2828,10 @@ window.__dbg = (what, arg) => {
   if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, items: s.items, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
   if (what === "frame") { const me = myShip(), p = me && planet(me.surface); if (!p) return { me: !!me, surface: me && me.surface, ids: state.sector.planets.map((q) => q.id) }; const f = surfaceFrame(p), w = shipWorld(me); return { k: f.k, half: f.half, side: f.layout.side, R: f.R, cx: f.cx, cy: f.cy, ox: f.ox, oy: f.oy, origin: f.layout.origin, ship: [w.x, w.y], built: !!surface, rocks: surface?.rocks?.count ?? null }; }
   if (what === "fog") return state && state.fog ? { key: state.fog.key, len: state.fog.bits.length, shown: myShip() && planet(myShip().surface) ? surfaceKeyOf(planet(myShip().surface)) : null } : { none: true, shown: myShip() && myShip().surface ? surfaceKeyOf(planet(myShip().surface)) : null };
+  // The nearest seen, uncleared interior rock cell to your ship and where it is on screen (plan 54).
+  if (what === "rockNear") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const f = surfaceFrame(p), L = f.layout, key = surfaceKeyOf(p), cl = new Set(state.surfaces[key]?.cleared ?? []), bits = seenBits(key, L.side), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
+    for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) { if (L.ground(x, y) !== ROCK || cl.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
+    return best && { ...best, screen: view.project(f.ox + (best.x + 0.5) * f.k, f.oy + (best.y + 0.5) * f.k, 0), cleared: cl.size }; }
   if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[surfaceKeyOf(p)]?.fields } : null; }
   if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
   // The home landing site's screen position, while the home planet's surface is shown.
