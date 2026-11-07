@@ -1,4 +1,4 @@
-// The goals panel (plan 52) and the How to play sheet: the goals track of sim/goals.ts as jgs7
+// The goals panel (plan 52) and the How to play sheet: the goals track of sim/goals.ts as vector jgs
 // text under the top-left telemetry, compact (the step to do and its how) or full (every step, by a
 // tap on it), hidden by its close button or J and shown again from the overflow or J; and a framed
 // sheet of seven lines on the keys and touch, from the overflow or H, closed by a tap or Escape.

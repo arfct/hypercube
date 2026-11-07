@@ -82,7 +82,7 @@ const ui = {
   gate: $("gate"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
-// The text regions (plan 24): drawn as jgs7 cells through system-ascii (client/ascii.js), the text
+// The text regions (plan 24): drawn as vector jgs cells through system-ascii (client/ascii.js), the text
 // kept in the DOM, visually hidden, for screen readers. Each line is capped to its region's width
 // with an ellipsis; the corners at half the width, five lines each.
 const cssPx = (el, prop) => Number.parseFloat(getComputedStyle(el)[prop]) || 0;
@@ -496,12 +496,20 @@ function oreObjects(id) {
 // The surface plane (plan 16), built once per planet shown: the ground lattice, the wall at the
 // edge, rock as low dark blocks, ore fields as peach rings with what is left, all in surface cells
 // under one scale. The body stays drawn under it, posed so its top face is the ground (faceground.js).
+// The surface's drawn things, rebuilt when the face, its cleared cells or (at most every
+// FOG_REBUILD_MS) the crew's seen cells change.
+let fogBuiltAt = 0;
 function surfaceObjects(p) {
-  if (surface && surface.key === `${surfaceKeyOf(p)}|${state.surfaces[surfaceKeyOf(p)]?.cleared?.length ?? 0}`) return surface;
+  const key = surfaceKeyOf(p), n = layoutOf(p).side, bits = seenBits(key, n), now = performance.now();
+  const base = `${key}|${state.surfaces[key]?.cleared?.length ?? 0}`;
+  if (surface && surface.key === base && (surface.bits === bits || now - fogBuiltAt < FOG_REBUILD_MS)) return surface;
+  fogBuiltAt = now;
   if (surface) surface.remove();
-  const { layout } = surfaceFrame(p), rock = [], key = surfaceKeyOf(p), cleared = new Set(state.surfaces[key]?.cleared ?? []);
-  // Interior rock low and dark, the border range (plan 54) higher and in the body's line colour.
+  const { layout } = surfaceFrame(p), rock = [], cleared = new Set(state.surfaces[key]?.cleared ?? []);
+  // Interior rock low and dark, the border range (plan 54) higher and in the body's line colour,
+  // each only where the crew has seen.
   for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) {
+    if (!isSeen(bits, n, x, y)) continue;
     const g = layout.ground(x, y);
     if (g === ROCK && !cleared.has(y * layout.side + x)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 1.5, color: C.DIM });
@@ -510,35 +518,57 @@ function surfaceObjects(p) {
   const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
-  const fields = layout.fields.map(() => ({ ring: view.circle(C.PEACH, 0.7), label: view.label(C.PEACH, 1) }));
+  // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
+  const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: `${key}|${cleared.size}`, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
+  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); } };
   return surface;
 }
-// Fog of war (plan 54): a texture of one texel per surface cell laid over the ground, the
-// background colour where your crew has not seen a cell of the face, clear where it has. The
-// server sends the crew's seen cells for the surface your ship is on (state.fog); any other face
-// shown is all fog. Fields under fog are not drawn.
-const FOG_ALPHA = 235, FOG_RGB = new THREE.Color(C.BG);
+// Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
+// cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
+// and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
+// cells for the surface your ship is on (state.fog); any other face shown is unseen.
+const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
+// Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
+// TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
+// tinted FIELD_TINT toward the ore colour; the others show only as their ore's symbol.
+const TILE_SHADE = 0.06, FIELD_TINT = 0.16;
+const tileShade = (x, y) => { let h = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; };
+// The crew's seen cells of a surface, decoded, or null when none have come.
+let fogCache = { raw: null, key: null, n: 0, bits: null };
+function seenBits(key, n) {
+  const raw = state.fog && state.fog.key === key ? state.fog.bits : null;
+  if (raw !== fogCache.raw || key !== fogCache.key || n !== fogCache.n) fogCache = { raw, key, n, bits: raw ? decodeBits(raw, Math.ceil((n * n) / 8)) : null };
+  return fogCache.bits;
+}
+const isSeen = (bits, n, x, y) => !!bits && x >= 0 && y >= 0 && x < n && y < n && !!(bits[(y * n + x) >> 3] & (1 << ((y * n + x) & 7)));
 function makeFog(layout, key) {
   const n = layout.side, data = new Uint8Array(n * n * 4), tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  mesh.frustumCulled = false; mesh.renderOrder = 2; view.scene.add(mesh);
-  let bits = null, last = undefined;
-  const seen = (x, y) => { if (!bits) return false; const i = y * n + x; return !!(bits[i >> 3] & (1 << (i & 7))); };
-  const r = Math.round(FOG_RGB.r * 255), g = Math.round(FOG_RGB.g * 255), b = Math.round(FOG_RGB.b * 255);
-  function draw(f, settled) {
-    const fog = state.fog && state.fog.key === key ? state.fog.bits : null;
-    if (fog !== last) {
-      last = fog; bits = fog ? decodeBits(fog, Math.ceil((n * n) / 8)) : null;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, hide = layout.onFace(x, y) && !seen(x, y); data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = hide ? FOG_ALPHA : 0; }
+  mesh.frustumCulled = false; mesh.renderOrder = -1; view.scene.add(mesh);
+  let last, lastField;
+  const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
+  const inField = (fd, x, y) => Math.hypot(x - fd.x, y - fd.y) <= fd.r;
+  // field: the index of the field the ship stands in on this face, or -1.
+  function draw(f, settled, field = -1) {
+    const bits = seenBits(key, n);
+    if (bits !== last || field !== lastField) {
+      last = bits; lastField = field;
+      const fd = field >= 0 ? layout.fields[field] : null;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y), s = 1 + TILE_SHADE * tileShade(x, y), t = fd && inField(fd, x, y) ? FIELD_TINT : 0;
+        data[o] = Math.min(255, Math.round(255 * s * (SEEN_RGB.r + (FIELD_RGB.r - SEEN_RGB.r) * t)));
+        data[o + 1] = Math.min(255, Math.round(255 * s * (SEEN_RGB.g + (FIELD_RGB.g - SEEN_RGB.g) * t)));
+        data[o + 2] = Math.min(255, Math.round(255 * s * (SEEN_RGB.b + (FIELD_RGB.b - SEEN_RGB.b) * t)));
+        data[o + 3] = lit ? 255 : 0;
+      }
       tex.needsUpdate = true;
     }
     mesh.visible = settled;
-    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, 1.6 * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
+    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, 0.002 * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
   return { draw, seen, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
@@ -1216,12 +1246,14 @@ function drawSurface(o, p, settled = true) {
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
   o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
   o.edge.set(f.layout.polygon.map(([x, y]) => [f.ox + x * f.k, f.oy + y * f.k]), 0); o.edge.show(settled);
-  o.fog.draw(f, settled);
+  const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
+  o.fog.draw(f, settled, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    const visible = settled && o.fog.seen(fd.x, fd.y);
-    o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0 && visible);
-    o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`); if (!visible) o.fields[i].label.show(false);
+    const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
+    // The field you stand in reads in full below it, clear of your ship's own label above.
+    if (i === standing) o.fields[i].label.place(x, y, 0, `${symbol} ${fd.ore.toUpperCase()} ${ore}`, 22); else o.fields[i].label.place(x, y, 0, symbol);
+    o.fields[i].label.show(visible);
   });
 }
 // The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
@@ -1838,7 +1870,7 @@ function drawTelemetry(me) {
   s.push(`${me.name}: ${where}`);
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
-  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta ? ` ${Math.ceil(eta)} S` : ""}`); }
+  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
   else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
   s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
@@ -2097,14 +2129,24 @@ function pick3(px, py) {
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
 function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
+// The surface cell under a screen point on the face shown, or null.
+function groundCellAt(px, py) {
+  const sid = shownSurface(), p = sid && planet(sid), g = p && view.pickPlane(px, py, 0);
+  if (!g) return null;
+  const f = surfaceFrame(p);
+  return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
+}
 function tap(px, py) {
+  // A second tap within a cell of the selected rock clears it (plan 54), whatever the cell under it.
+  if (selection && selection.kind === "rock") {
+    const c = groundCellAt(px, py), me = myShip();
+    if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) net.send({ type: "clear", x: selection.x, y: selection.y }); return; }
+  }
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
   const sel = selectionOf(hit);
   if (!sameSelection(sel, selection)) { setSelection(sel); return; }
   const me = myShip();
-  // A second tap on rock sends the builder to clear it (plan 54); the sim's refusal is the toast.
-  if (sel.kind === "rock") { if (me) net.send({ type: "clear", x: sel.x, y: sel.y }); return; }
   const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
   if (base && nearStructure(state, me, base) && !following()) { goToStructure(base); return; }
   const go = me && sel.kind !== "ship" ? canGo(state, me, sel) : "SELECT A PLANET, BASE OR FIELD";
@@ -2802,6 +2844,11 @@ window.__dbg = (what, arg) => {
   if (what === "structures") return state.structures.map((s) => ({ id: s.id, name: s.name, plane: s.plane, planet: s.planet, x: s.x, y: s.y, items: s.items, pieces: s.pieces.length, welded: s.pieces.filter((q) => q.welded).length }));
   if (what === "frame") { const me = myShip(), p = me && planet(me.surface); if (!p) return { me: !!me, surface: me && me.surface, ids: state.sector.planets.map((q) => q.id) }; const f = surfaceFrame(p), w = shipWorld(me); return { k: f.k, half: f.half, side: f.layout.side, R: f.R, cx: f.cx, cy: f.cy, ox: f.ox, oy: f.oy, origin: f.layout.origin, ship: [w.x, w.y], built: !!surface, rocks: surface?.rocks?.count ?? null }; }
   if (what === "fog") return state && state.fog ? { key: state.fog.key, len: state.fog.bits.length, shown: myShip() && planet(myShip().surface) ? surfaceKeyOf(planet(myShip().surface)) : null } : { none: true, shown: myShip() && myShip().surface ? surfaceKeyOf(planet(myShip().surface)) : null };
+  // The nearest seen, uncleared interior rock cell to your ship and where it is on screen (plan 54).
+  if (what === "standing") { const me = myShip(), p = me && planet(me.surface); return p ? { onShown: onShownFace(p, me), field: fieldAt(surfaceFrame(p).layout, me.x, me.y), shown: shownSurface() } : null; }
+  if (what === "rockNear") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const f = surfaceFrame(p), L = f.layout, key = surfaceKeyOf(p), cl = new Set(state.surfaces[key]?.cleared ?? []), bits = seenBits(key, L.side), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
+    for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) { if (L.ground(x, y) !== ROCK || cl.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
+    return best && { ...best, screen: view.project(f.ox + (best.x + 0.5) * f.k, f.oy + (best.y + 0.5) * f.k, 0), cleared: cl.size }; }
   if (what === "fields") { const p = planet(arg); return p ? { layout: layoutOf(p).fields, left: state.surfaces[surfaceKeyOf(p)]?.fields } : null; }
   if (what === "fieldAt") { const p = planet(focus.id || arg), f = surfaceFrame(p), fd = f.layout.fields[arg]; return fd ? view.project(f.ox + (fd.x + 0.5) * f.k, f.oy + (fd.y + 0.5) * f.k, 0) : null; }
   // The home landing site's screen position, while the home planet's surface is shown.
