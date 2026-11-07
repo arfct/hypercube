@@ -1252,7 +1252,7 @@ function drawSurface(o, p, settled = true) {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
     const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
     // The field you stand in reads in full below it, clear of your ship's own label above.
-    if (i === standing) o.fields[i].label.place(x, y, 0, `${symbol} ${fd.ore.toUpperCase()} ${ore}`, 22); else o.fields[i].label.place(x, y, 0, symbol);
+    if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 30, symbol); else o.fields[i].label.place(x, y, 0, "", 0, symbol);
     o.fields[i].label.show(visible);
   });
 }
@@ -1788,9 +1788,10 @@ function buildBench() {
 
 // Items and machines carry their symbol (plan 37): a raw's in lavender, a material's or a
 // composite's in the text colour. A symbol rides in a line as \u0001 + r|t + glyph + \u0002 and
-// becomes a span when the console is written.
+// becomes a span when the console is written. The renderer draws a glyph jgs lacks wider than its
+// cell, so a space follows each symbol to keep it off the next letter.
 const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
-const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph}\u0002` : "");
+const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph} \u0002` : "");
 // A line as runs for the system's grid: text in lavender, a raw's symbol in lavender, a material's
 // in the text colour. The region clips each line with an ellipsis instead of running into the other corner.
 function consoleLines(lines) {
