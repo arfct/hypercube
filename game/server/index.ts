@@ -232,7 +232,8 @@ export class World extends Server<Env> {
   broadcastState() {
     const owned = this.ownedIds(), payloads = new Map<string, string>();
     for (const conn of this.getConnections<ConnState>()) {
-      const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",");
+      // The fog is the viewer crew's (plan 54), so the payload is per viewer when it carries one.
+      const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",") + (state.fog ? `|${conn.state?.shipId}` : "");
       let payload = payloads.get(key);
       if (!payload) { payload = JSON.stringify({ type: "tick", state }); payloads.set(key, payload); }
       conn.send(payload);
