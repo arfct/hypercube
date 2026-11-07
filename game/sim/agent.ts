@@ -17,7 +17,7 @@ import { roleOf } from "./access.js";
 import { needsRepair, hazardReport, hazardOfPlanet, hazardNote } from "./hazard.js";
 import { wrecksOf, wreckById, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
 import {
-  act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
+  act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
   log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
 } from "./world.js";
 import { homePlanet, landingSite } from "./home.js";
@@ -142,7 +142,7 @@ function bodiesNear(state: WorldState, ship: Ship) {
 function fieldsNear(state: WorldState, ship: Ship) {
   const p = planetById(state, ship.surface);
   if (!p) return null;
-  const layout = layoutOf(state, p), left = fieldsLeft(state, p);
+  const face = faceOf(ship, p), layout = layoutOf(state, p, face), left = fieldsLeft(state, p, face);
   return layout.fields.map((f, index) => { const c = fieldCentre(f); return { index, ore: f.ore, left: left[index], cells: round(Math.hypot(c.x - ship.x, c.y - ship.y) / K.CELL_UNITS) }; })
     .filter((f) => f.left > 0).sort((a, b) => a.cells - b.cells).slice(0, 8);
 }

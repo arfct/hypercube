@@ -32,6 +32,7 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 | Lithium ore | 🜶 | exotic, exotic moon | Lithium ingot |
 | Regolith | 🜃 | loose in space, spilled by Extractors | Aluminum ingot, at a fixed poor yield |
 | Scrap | 🝎 | old worlds' grinding | Aluminum ingot, one for one |
+| Rock | 🝌 | cleared from a surface by the builder (plan 54) | a universal ore, ten for one, in the Kit only |
 
 ## Materials
 
@@ -75,13 +76,13 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 
 | Machine | Symbol | Grid | Takes | Batch | Time | Power | Rung |
 |---|---|---|---|---|---|---|---|
-| Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | R0 |
+| Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap, Rock | 3 raw to 1 | 10 s | none | R0 |
 | Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 10 s | 1 U/s | R0 |
 | Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 6 s | 4 U/s | R2 |
 | Foundry | 🝧 | base | every raw that refines | 1 raw to 1 | 2 s | 8 U/s | R4 |
 | Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 20 s | 2 U/s | R1 |
 
-Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield.
+Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield. Rock refines at 10 to 1 in the Kit alone, into one universal ore (Compound, Resin, Clay, Quartz, Aluminum ore or Graphite) rolled from the Kit's piece and its count of Rock batches, so a replay rolls the same (plan 54).
 
 The Kit is Space Engineers' Survival Kit: poor and slow, but on every ship from the start, so the first Furnace can be built from the home surface alone. Emergency fuel: while its ship holds under 2 Carbon and has a fuel-burning Thruster, the Kit makes Carbon first, from 3 Graphite, or with none from 3 of whatever raw the ship holds most of, so a ship that runs dry with ore aboard can still get home (machine times doubled and this rule added with the scripted climb, plan 36). The Furnace is the Basic Refinery and Astroneer's Smelting Furnace; the Refinery yields a third more (2 for 3 against 1 for 2), as Space Engineers' Refinery does over its Basic Refinery.
 

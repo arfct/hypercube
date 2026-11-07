@@ -8,6 +8,7 @@ import { hashSeed } from "./rng.js";
 import { surfaceType, HOME_ORES } from "./surface.js";
 import type { BlockId } from "./catalog.js";
 import type { Sector, Planet } from "./universe.js";
+import { homeFace } from "./surface.js";
 import { homeSector, layoutOf, blockedAt, hasThruster, PIECE_COLORS, type WorldState, type Ship, type Piece, type PieceKind, type Profile } from "./world.js";
 
 // Picks the home planet of a freshly generated home sector and marks it (`home: true`). A terran
@@ -34,9 +35,9 @@ export function homePlanet(state: WorldState): Planet {
 // come from. Derived from the seed, never stored.
 const SITE_ORES = HOME_ORES;
 export function landingSite(state: WorldState): { planet: Planet; x: number; y: number } {
-  const planet = homePlanet(state), layout = layoutOf(state, planet), c = layout.side / 2;
-  const near = SITE_ORES.map((ore) => layout.fields.filter((f) => f.ore === ore).sort((a, b) => Math.hypot(a.x - c, a.y - c) - Math.hypot(b.x - c, b.y - c))[0]).filter(Boolean);
-  const mx = near.length ? near.reduce((a, f) => a + f.x, 0) / near.length : c, my = near.length ? near.reduce((a, f) => a + f.y, 0) / near.length : c;
+  const planet = homePlanet(state), layout = layoutOf(state, planet), [cx, cy] = layout.origin;
+  const near = SITE_ORES.map((ore) => layout.fields.filter((f) => f.ore === ore).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0]).filter(Boolean);
+  const mx = near.length ? near.reduce((a, f) => a + f.x, 0) / near.length : cx, my = near.length ? near.reduce((a, f) => a + f.y, 0) / near.length : cy;
   const [x, y] = layout.clearCell(Math.round(mx), Math.round(my));
   return { planet, x, y };
 }
@@ -44,7 +45,11 @@ export function landingSite(state: WorldState): { planet: Planet; x: number; y: 
 // spiral round it (the golden angle), on the nearest cell free of rock and of any structure's piece.
 export const SPAWN_SPACING_CELLS = 3;
 export function spawnPoint(state: WorldState, k: number): { planet: Planet; x: number; y: number } {
-  const site = landingSite(state), layout = layoutOf(state, site.planet), blocked = blockedAt(state, site.planet, "drive");
+  const site = landingSite(state), layout = layoutOf(state, site.planet), rock = blockedAt(state, site.planet, "drive");
+  // A cell another ship stands on (or beside) is taken too, so a spawn point on rock that slides to
+  // the nearest clear cell never lands on the ship before it.
+  const taken = state.ships.filter((s) => s.surface === site.planet.id && !s.warp).map((s) => [s.x / K.CELL_UNITS, s.y / K.CELL_UNITS]);
+  const blocked = (x: number, y: number) => rock(x, y) || taken.some(([sx, sy]) => Math.hypot(x + 0.5 - sx, y + 0.5 - sy) < 2);
   const r = k ? SPAWN_SPACING_CELLS * Math.sqrt(k) : 0, a = k * 2.39996;
   const clamp = (v: number) => Math.max(0, Math.min(layout.side - 1, Math.round(v)));
   let cx = clamp(site.x + r * Math.cos(a)), cy = clamp(site.y + r * Math.sin(a));
@@ -64,7 +69,7 @@ export function spawnPoint(state: WorldState, k: number): { planet: Planet; x: n
 export function setDownHome(state: WorldState, ship: Ship, k = state.ships.indexOf(ship)): Planet {
   const at = spawnPoint(state, Math.max(0, k));
   Object.assign(ship, {
-    x: at.x, y: at.y, vx: 0, vy: 0, thrust: 0, landed: null, holding: null, surface: at.planet.id, mode: "drive", mining: 0, figure: null, pad: null,
+    x: at.x, y: at.y, vx: 0, vy: 0, thrust: 0, landed: null, holding: null, surface: at.planet.id, face: homeFace(at.planet), mode: "drive", mining: 0, figure: null, pad: null,
     speed: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, order: null, pilot: null, sectorIndex: state.galaxy.home, warp: null, hazard: null, launchedAt: -1e9,
   });
   at.planet.explored = true;

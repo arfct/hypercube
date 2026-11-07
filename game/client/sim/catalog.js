@@ -17,6 +17,7 @@ const RAW = [
     ["Lithium ore", "🜶", "exotic, exotic moon", "Lithium ingot"],
     ["Regolith", "🜃", "loose in space, spilled by Extractors", "Aluminum ingot"],
     ["Scrap", "🝎", "old worlds' grinding", "Aluminum ingot"],
+    ["Rock", "🝌", "cleared from a surface by the builder (plan 54)", "a universal ore"],
 ];
 // Plan 46, Materials.
 const MATERIALS = [
@@ -44,11 +45,21 @@ const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name) { return ITEM_BY_NAME.get(name); }
 export const RAW_ORDER = RAW.map(([n]) => n);
 // Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield.
-export const FIXED_BATCHES = { Regolith: { in: 4, out: 1 }, Scrap: { in: 1, out: 1 } };
+export const FIXED_BATCHES = { Regolith: { in: 4, out: 1 }, Scrap: { in: 1, out: 1 }, Rock: { in: 10, out: 1 } };
+// Rock (plan 54) refines only in the Kit, at 10 to 1, into one of the universal ores picked by a
+// seeded roll (rockYield), not into a material; ROCK_YIELD stands for that ore until the roll.
+export const ROCK_ITEM = "Rock", ROCK_YIELD = "a universal ore";
+export const ROCK_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+export function rockYield(pieceId, n) {
+    let h = 2166136261;
+    for (const c of `${pieceId}:${n}`)
+        h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return ROCK_ORES[(h >>> 0) % ROCK_ORES.length];
+}
 // A Chemistry Lab stops making a composite once its reach holds this many.
 export const LAB_RESERVE = 10;
 export const MACHINES = [
-    { id: "kit", block: "cockpit", name: "Kit", symbol: "🝦", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Graphite", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, rung: "R0" },
+    { id: "kit", block: "cockpit", name: "Kit", symbol: "🝦", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Graphite", "Regolith", "Scrap", "Rock"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, rung: "R0" },
     { id: "furnace", block: "furnace", name: "Furnace", symbol: "🝥", grid: "ship or base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 10, power: 1, rung: "R0" },
     { id: "refinery", block: "refinery", name: "Refinery", symbol: "🝣", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 6, power: 4, rung: "R2" },
     { id: "foundry", block: "foundry", name: "Foundry", symbol: "🝧", grid: "base", kind: "refiner", takes: null, batchIn: 1, batchOut: 1, seconds: 2, power: 8, rung: "R4" },

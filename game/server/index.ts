@@ -5,6 +5,8 @@ import { routePartykitRequest, Server, type Connection, type ConnectionContext, 
 import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, act, upgradeState, step, log, DT, type WorldState, type Ship, type ShipMessage } from "../sim/index.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf, refreshNames } from "../sim/access.js";
+import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
+import { revealedFor } from "../sim/fog.js";
 import { CoopRelay } from "./coop.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
 // Agents over MCP (plan 53): the /mcp endpoint and agent keys, and the world's side of a tool call.
@@ -31,7 +33,8 @@ const OWNERS_KEY = "owners";
 // Raising RESET_EPOCH wipes every world on its next start (a deploy restarts them all): the world,
 // its owners, agents, chat and invites. Accounts and agent keys live in D1 and are kept.
 // Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
-const RESET_EPOCH = 2, EPOCH_KEY = "epoch";
+// Epoch 3: face surfaces (plan 54): each surface is one face of its body, state v20.
+const RESET_EPOCH = 3, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
@@ -196,10 +199,15 @@ export class World extends Server<Env> {
   // every ship, so docking, pads and orders treat hidden ships as before.
   stateFor(conn: Connection<ConnState>, owned = this.ownedIds()): WorldState {
     // A socket with no verified account (the sign-in gate's backdrop) sees the world but no ships.
-    if (!conn.state?.userId) return { ...this.state, ships: [] };
+    if (!conn.state?.userId) return { ...this.state, ships: [], surfaces: {} };
     const viewer = conn.state?.shipId, mates = viewer ? crewmatesOf(this.state, viewer) : new Set<string>();
     const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
-    return ships.length === this.state.ships.length ? this.state : { ...this.state, ships };
+    // Fog (plan 54): every ship's seen cells stay on the server; the viewer gets its crew's, merged,
+    // for the surface its ship is on, as fog: { key, bits }.
+    const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed ? { fields: s.fields, cleared: s.cleared } : s]));
+    const ship = viewer ? this.state.ships.find((s) => s.id === viewer) : undefined, body = ship?.surface ? planetById(this.state, ship.surface) : undefined;
+    const fog = ship && body ? (() => { const face = faceOf(ship, body), key = surfaceKey(body.id, face); return { key, bits: revealedFor(this.state, ship, key, layoutOf(this.state, body, face).side) }; })() : null;
+    return { ...this.state, ships, surfaces, fog } as WorldState;
   }
 
   get worldStorage() { return this.ctx.storage; }
@@ -224,7 +232,8 @@ export class World extends Server<Env> {
   broadcastState() {
     const owned = this.ownedIds(), payloads = new Map<string, string>();
     for (const conn of this.getConnections<ConnState>()) {
-      const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",");
+      // The fog is the viewer crew's (plan 54), so the payload is per viewer when it carries one.
+      const state = this.stateFor(conn, owned), key = state.ships.map((s) => s.id).join(",") + (state.fog ? `|${conn.state?.shipId}` : "");
       let payload = payloads.get(key);
       if (!payload) { payload = JSON.stringify({ type: "tick", state }); payloads.set(key, payload); }
       conn.send(payload);

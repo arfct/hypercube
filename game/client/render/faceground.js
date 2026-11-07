@@ -46,6 +46,16 @@ export function faceFit(shape) {
   return fit;
 }
 
+// Plan 54: the pose of a body's solid with a given face lying flat as the ground, the face's east
+// along +x and its north along +y, its area centroid at (cx, cy), `depth` under the ground; R is the
+// circumradius in world cells. face is the sim's FaceData (sim/faces.ts), in polyData's frame.
+export function facePoseOf(face, cx, cy, R, depth) {
+  const e = new THREE.Vector3(...face.east), nr = new THREE.Vector3(...face.north), n = new THREE.Vector3(...face.n);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(e, nr, n).transpose());
+  const c = new THREE.Vector3(...face.c).applyQuaternion(q);
+  return { r: R, q, x: cx - c.x * R, y: cy - c.y * R, z: -depth - c.z * R };
+}
+
 // The ground outline in world cells for a square of half-width `half` centred on (cx, cy).
 export function groundPolygon(shape, cx, cy, half) {
   return faceFit(shape).poly.map(([x, y]) => [cx + x * half, cy + y * half]);
