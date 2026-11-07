@@ -30,12 +30,15 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 - **Interior rock.** The same noise at a coarser scale, with the per-type densities of `ROCK_DENSITY` (`game/sim/surface.ts`).
 - **Ore fields.** The count follows the face's area. A field's centre stays clear of every edge by the range's widest reach, plus the field's radius, plus 2 cells.
 - **Bases.** Found slides a base inward from the nearest edge until its 12 by 12 cells are on the face and clear. If no clear place exists within reach, Found is refused with `NO ROOM HERE`.
+- **Base spacing.** No base may be founded within 5 base sizes of another base on the same surface: their centres stay at least 60 cells apart (5 times `STRUCTURE_CELLS`, 12). Found closer is refused with `TOO CLOSE TO <BASE NAME>`. Bases on other faces don't count until crossing exists.
 
 ### Clearing rock
 
 - Interior rock can be cleared one cell at a time. Range cells can't be cleared, so the ranges stay the face's border.
 - A tap on a rock cell within the figure's range (24 cells, plan 16) sends the figure. It walks there, works for `FIGURE_WORK_TICKS`, removes the cell, and walks back. Refusals: `NOT ROCK`, `PART OF THE RANGE`, `OUT OF RANGE`, `NO PATH`, `THE FIGURE IS OUT`.
 - Cleared cells are stored per surface as a set of cell indexes. That set is the only terrain state players change. `rockAt` reads the layout less the set.
+- Clearing a cell yields 1 Rock into the ship's cargo, as the figure's load. Rock is a raw item with the symbol 🝌 (Calx, U+1F74C: the powder left from a burnt mineral), chosen by plan 37's second rule.
+- The Kit refines Rock at 10 to 1 into one common resource, picked at random from the universal ores on every surface (Compound, Resin, Clay, Quartz, Aluminum ore, Graphite) with the sim's seeded random, so a replay gives the same result. It runs as a fixed batch, like Regolith and Scrap (`FIXED_BATCHES` in `game/sim/catalog.ts`). No other machine takes Rock.
 
 ### Pathing round rock
 
@@ -46,7 +49,7 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 ### Fog of war
 
 - Every surface starts fogged. A fogged cell draws as unknown ground: no rock, range shading, fields or structures, only the face's outline and the cells already revealed.
-- Cells are revealed within a radius of each ship on the surface (16 cells), of each figure (6 cells) and of each base (its frame plus 16 cells). Descending reveals the landing radius before the ship sets down. The home landing site starts revealed.
+- Cells are revealed in a circle: a cell is revealed when its centre is within the radius of each ship on the surface (16 cells), of each figure (6 cells) and of each base (its frame plus 16 cells). Descending reveals the landing radius before the ship sets down. The home landing site starts revealed.
 - Revealed cells stay revealed. They are stored per surface as a bitset of the face's cells: at most 8 KB per surface at 65,536 cells.
 - The planet view and the system view are unchanged: the polyhedron and its faces are always drawn. Fog is on the ground only.
 - Orders respect fog. Go and tap-to-navigate may target a fogged cell. A figure can't be sent to a fogged field or rock, which is refused with `NOT SEEN`.
@@ -58,23 +61,14 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 - `npm run climb` keeps reaching warp on all six seeds, because the ore-field count now follows the face's area.
 - Plans 16, 18 and 20 are amended to point here. Plan 51's surface stops (112, 56 and 28 cells) are rechecked against the smallest face.
 
-## Open
+### Decided 2026-11-07
 
-1. **How surface size is set.** One cell scale for every body (a cube of radius 1150 at today's 65,536 cells) gives planet faces from 290 cells (rhombicosidodecahedron at radius 300, its small faces) to 198,218 (cube at 2000), and moon faces of 12 to 178 cells at radius 60. Neither end is playable.
-2. **Who shares the fog.** One fog per world, like the galaxy's explored sectors (plan 41); one per crew (plan 23's membership); or one per player.
-3. **Fog against cheating.** The client computes every layout from the world seed (`client/main.js` calls `surfaceLayout`), so fog in the client is a drawing rule a modified client can drop. Hiding the ground for real means the server sends revealed cells and the client stops holding the seed's layouts.
-4. **Which face a ship lands on.** With a vertex at the top, three to five faces meet there and none is "the top face". The first one wins today.
-5. **The tetrahedron.** Keep it with the prime-meridian fallback for its north-pole face, or drop it (6 weight points).
-6. **What clearing yields.** Nothing, or some stone for the builder; there is no stone in the catalog (plan 46).
-
-## Proposed
-
-1. Size by the body's radius in a fixed band, not one scale: a planet's landing face gets 16,384 cells at radius 300 rising linearly to 65,536 at 2000, and a moon's 4,096 at radius 60 rising to 16,384. The cell's size in world units is then per body. The faces of one body keep their true sizes against each other, which the 4-times rule bounds.
-2. One fog per crew, falling back to one per player for a ship in no crew. Crewmates already see each other (plan 23, Visibility).
-3. Client-side fog for this plan, with the server-side split filed as its own issue. The cost of a drawing-only fog is a modified client; the cost of the split is moving layout generation out of the client.
-4. Land on the face whose centroid is nearest the point the approach maps to, which keeps plan 16's "the same approach comes down at the same place".
-5. Keep the tetrahedron, with the fallback.
-6. Clearing yields nothing.
+1. **Surface size** is a band by radius, not one scale: a planet's landing face gets 16,384 cells at radius 300 rising linearly to 65,536 at 2000, and a moon's 4,096 at radius 60 rising to 16,384 at the largest moon radius. The cell's size in world units is per body. The faces of one body keep their true sizes against each other, which the 4-times rule bounds. One cell scale for every body would have given planet faces from 290 to 198,218 cells and moon faces from 12 to 178.
+2. **Fog** is shared by a crew, and by a ship alone when it is in no crew. Crewmates already see each other (plan 23, Visibility).
+3. **Fog is drawn by the client.** The client computes every layout from the world seed (`client/main.js` calls `surfaceLayout`), so a modified client can drop it. Hiding the ground on the server is its own issue.
+4. **The landing face** is the face whose centroid is nearest the point the approach maps to, which keeps plan 16's "the same approach comes down at the same place".
+5. **The tetrahedron stays**, with the prime-meridian fallback.
+6. **Clearing yields Rock**, which the Kit refines (Clearing rock, above).
 
 ## Depends on
 
@@ -86,8 +80,10 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 - Every surface's cells are inside its polygon. A ship, a figure and a route stop at the edge.
 - Both sides of every edge of a seed's bodies show the same range heights and the same pass.
 - No field and no base straddles the range. Found beside an edge slides inward or is refused with `NO ROOM HERE`.
-- A tap on interior rock sends the figure, the cell clears, and the change shows in a second tab and survives a restart. A tap on range is refused with `PART OF THE RANGE`.
+- A tap on interior rock sends the figure, the cell clears, 1 Rock lands in cargo, and the change shows in a second tab and survives a restart. A tap on range is refused with `PART OF THE RANGE`.
 - A figure sent to a field behind rock walks round it; one sent to a field it can't reach is refused with `NO PATH` at the tap. The welding figure never enters a rock or range cell.
 - A fresh surface shows only the landing radius. Driving reveals a band round the ship, and the band is still revealed after liftoff and a new descent. A crewmate sees it; a stranger doesn't.
 - After the deploy, a world stored at epoch 2 starts fresh, and accounts still sign in.
+- 10 Rock in a ship's cargo become one universal ore in the Kit, the same one on a replay.
+- Found within 60 cells of another base's centre is refused with `TOO CLOSE TO <BASE NAME>`.
 - `npm run climb` reaches warp on all six seeds.
