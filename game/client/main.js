@@ -496,12 +496,20 @@ function oreObjects(id) {
 // The surface plane (plan 16), built once per planet shown: the ground lattice, the wall at the
 // edge, rock as low dark blocks, ore fields as peach rings with what is left, all in surface cells
 // under one scale. The body stays drawn under it, posed so its top face is the ground (faceground.js).
+// The surface's drawn things, rebuilt when the face, its cleared cells or (at most every
+// FOG_REBUILD_MS) the crew's seen cells change.
+let fogBuiltAt = 0;
 function surfaceObjects(p) {
-  if (surface && surface.key === `${surfaceKeyOf(p)}|${state.surfaces[surfaceKeyOf(p)]?.cleared?.length ?? 0}`) return surface;
+  const key = surfaceKeyOf(p), n = layoutOf(p).side, bits = seenBits(key, n), now = performance.now();
+  const base = `${key}|${state.surfaces[key]?.cleared?.length ?? 0}`;
+  if (surface && surface.key === base && (surface.bits === bits || now - fogBuiltAt < FOG_REBUILD_MS)) return surface;
+  fogBuiltAt = now;
   if (surface) surface.remove();
-  const { layout } = surfaceFrame(p), rock = [], key = surfaceKeyOf(p), cleared = new Set(state.surfaces[key]?.cleared ?? []);
-  // Interior rock low and dark, the border range (plan 54) higher and in the body's line colour.
+  const { layout } = surfaceFrame(p), rock = [], cleared = new Set(state.surfaces[key]?.cleared ?? []);
+  // Interior rock low and dark, the border range (plan 54) higher and in the body's line colour,
+  // each only where the crew has seen.
   for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) {
+    if (!isSeen(bits, n, x, y)) continue;
     const g = layout.ground(x, y);
     if (g === ROCK && !cleared.has(y * layout.side + x)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 1.5, color: C.DIM });
@@ -514,31 +522,39 @@ function surfaceObjects(p) {
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: `${key}|${cleared.size}`, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
+  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
   return surface;
 }
-// Fog of war (plan 54): a texture of one texel per surface cell laid over the ground, the
-// background colour where your crew has not seen a cell of the face, clear where it has. The
-// server sends the crew's seen cells for the surface your ship is on (state.fog); any other face
-// shown is all fog. Fields under fog are not drawn.
-const FOG_ALPHA = 235, FOG_RGB = new THREE.Color(C.BG);
+// Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
+// cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
+// and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
+// cells for the surface your ship is on (state.fog); any other face shown is unseen.
+const SEEN_RGB = new THREE.Color(C.TOP), FOG_REBUILD_MS = 400;
+// The crew's seen cells of a surface, decoded, or null when none have come.
+let fogCache = { raw: null, key: null, n: 0, bits: null };
+function seenBits(key, n) {
+  const raw = state.fog && state.fog.key === key ? state.fog.bits : null;
+  if (raw !== fogCache.raw || key !== fogCache.key || n !== fogCache.n) fogCache = { raw, key, n, bits: raw ? decodeBits(raw, Math.ceil((n * n) / 8)) : null };
+  return fogCache.bits;
+}
+const isSeen = (bits, n, x, y) => !!bits && x >= 0 && y >= 0 && x < n && y < n && !!(bits[(y * n + x) >> 3] & (1 << ((y * n + x) & 7)));
 function makeFog(layout, key) {
   const n = layout.side, data = new Uint8Array(n * n * 4), tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  mesh.frustumCulled = false; mesh.renderOrder = 2; view.scene.add(mesh);
-  let bits = null, last = undefined;
-  const seen = (x, y) => { if (!bits) return false; const i = y * n + x; return !!(bits[i >> 3] & (1 << (i & 7))); };
-  const r = Math.round(FOG_RGB.r * 255), g = Math.round(FOG_RGB.g * 255), b = Math.round(FOG_RGB.b * 255);
+  mesh.frustumCulled = false; mesh.renderOrder = -1; view.scene.add(mesh);
+  let last;
+  const r = Math.round(SEEN_RGB.r * 255), g = Math.round(SEEN_RGB.g * 255), b = Math.round(SEEN_RGB.b * 255);
+  const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
   function draw(f, settled) {
-    const fog = state.fog && state.fog.key === key ? state.fog.bits : null;
-    if (fog !== last) {
-      last = fog; bits = fog ? decodeBits(fog, Math.ceil((n * n) / 8)) : null;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, hide = layout.onFace(x, y) && !seen(x, y); data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = hide ? FOG_ALPHA : 0; }
+    const bits = seenBits(key, n);
+    if (bits !== last) {
+      last = bits;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y); data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = lit ? 255 : 0; }
       tex.needsUpdate = true;
     }
     mesh.visible = settled;
-    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, 1.6 * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
+    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, 0.002 * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
   return { draw, seen, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
