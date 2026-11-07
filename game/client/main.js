@@ -1700,7 +1700,8 @@ function editPointerDown(e, del = pick.tool === "delete") {
   const f = s.frame, info = targetInfo(s, f, e.clientX, e.clientY, del), c = info.cell;
   hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
   const tapped = !del && info.hit && at(s, ...info.hit);
-  if (tapped && isBaseCore(tapped.block) && tapped.welded && structure(s.id)) { openComputer(s.id); return true; }
+  // The grid's Core opens its panel: a base's Computer, or your ship's Cockpit (plan 50).
+  if (tapped && tapped.welded && (s.kind === "ship" ? tapped.block === "cockpit" : isBaseCore(tapped.block) && structure(s.id))) { openComputer(s.id); return true; }
   if (!c) return true;
   const entry = { placed: [], removed: [] };
   const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
@@ -1981,6 +1982,7 @@ function buildMoreMenu() {
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
+  if (focus.kind === "ship" && myShip()) row("dns", "Computer", () => openComputer(myShipId));
   row("location_on", "Ping (G)", ping);
   row("groups", crew.open ? "Hide crew (P)" : "Crew (P)", toggleCrew);
   row("forum", "Chat (/)", () => setTimeout(() => crew.openChat()));
@@ -1999,20 +2001,25 @@ function buildMoreMenu() {
 }
 // The Computer's panel (plan 50, v1): the base's name, its owner and its machines with their pause
 // switches; a switch row keeps the sheet open. Opened from the overflow at a base or by tapping
-// the Computer while editing, deferred so the tap that opens it does not also close it.
+// the Computer while editing, deferred so the tap that opens it does not also close it. Your ship's
+// Cockpit opens the same panel the same ways (the ship's name, its Core and its machines: the Kit);
+// access and drones are base settings, so the ship's panel has neither yet.
 // The crew panel's toggle and a ping of the selection (or your ship), plan 23.
 function toggleCrew() { crew.toggle(); if (state) crew.update(state, myShipId, (myShip() || {}).sectorIndex); }
 function ping() { const m = coop.markOf(selection, myShipId); if (m) { net.send(m); toast(`PING SENT`); } }
 let computerFor = null, computerKey = "";
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
-function computerSheetKey() { const s = structure(computerFor); return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
+// The grid the panel shows: a base, or your own ship when computerFor is its id.
+function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
+function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
 function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
 function buildComputerMenu() {
-  const panel = ui.computerMenu, s = structure(computerFor); panel.innerHTML = ""; computerKey = computerSheetKey();
+  const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
-  kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s));
+  if (g.ship) { kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
+  else { kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -2024,6 +2031,7 @@ function buildComputerMenu() {
     b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
     panel.append(b);
   }
+  if (g.ship) return;
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
