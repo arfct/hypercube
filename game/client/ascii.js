@@ -1,11 +1,11 @@
 // The game's text regions drawn through system-ascii (plan 24): the top-corner consoles, the away
-// log, the toast and the tips, as jgs7 cells in the Landroid theme. Each region keeps its text in
+// log, the toast and the tips, as cells of the vector jgs face in the Landroid theme. Each region keeps its text in
 // a visually hidden span for screen readers (and for scripts reading textContent) and draws a
 // canvas from the same lines. A region flickers with the system's motion (the old .console.loaded
 // keyframes, spec/motion.json `flicker`); under reduced motion it draws at rest.
 import { Grid, cellSize, motionDuration, panel, play, prefersReducedMotion, render, themes, wrap } from "@arfct/system-ascii";
 
-export const FACE = "jgs7";
+export const FACE = "jgs-vector";
 export const SCALE = 1;
 const THEME = themes.landroid;
 // The item symbols of plan 37 are not in jgs; the renderer draws them as text in this family.

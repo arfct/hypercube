@@ -82,7 +82,7 @@ const ui = {
   gate: $("gate"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
-// The text regions (plan 24): drawn as jgs7 cells through system-ascii (client/ascii.js), the text
+// The text regions (plan 24): drawn as vector jgs cells through system-ascii (client/ascii.js), the text
 // kept in the DOM, visually hidden, for screen readers. Each line is capped to its region's width
 // with an ellipsis; the corners at half the width, five lines each.
 const cssPx = (el, prop) => Number.parseFloat(getComputedStyle(el)[prop]) || 0;
