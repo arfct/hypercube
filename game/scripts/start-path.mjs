@@ -87,6 +87,7 @@ check("Haul names the base and drives to it on the same surface", S.haulBase(sta
 check("it starts out of reach", !near);
 {
   check("the haul order is taken by a rover", S.act(state, b, { type: "order", kind: "haul" }) === null && b.order?.target === base.id);
+  if (process.env.DBG) { waitFor(() => !b.order, 300); console.log("DBG", b.order, b.exe, b.x / S.CELL_UNITS, b.y / S.CELL_UNITS, base.x, base.y, state.log.slice(-4)); }
   check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Aluminum ore"] || 0) + (base.items["Aluminum ingot"] || 0) > 0, JSON.stringify(base.items));
 }
 check("with no base a haul is refused", S.canHaul(state, ships[2]) === "NO THRUSTER" || S.canHaul(state, ships[2]) === "FOUND A BASE TO HAUL TO");
@@ -127,7 +128,7 @@ const docked = S.spawnShip(old, "OLDTIMER"); Object.assign(docked, { surface: nu
 old.goals = S.emptyGoals(); old.goals.tracks.hub = {}; old.v = 18;
 S.upgradeState(old);
 const once = JSON.stringify(old);
-check("v18 to v19: the hub goes, the rim stays, the home planet is marked, a docked ship sets down at home", old.v === 19 && !old.structures.some((s) => s.id === "hub") && !!sec.rim && !("hub" in sec) && sec.planets.some((p) => p.home) && docked.surface === S.homePlanet(old).id && docked.landed === null);
+check("v18 to v20: the hub goes, the rim stays, the home planet is marked, a docked ship sets down at home", old.v === 20 && !old.structures.some((s) => s.id === "hub") && !!sec.rim && !("hub" in sec) && sec.planets.some((p) => p.home) && docked.surface === S.homePlanet(old).id && docked.landed === null);
 S.upgradeState(old);
 check("and the migration is idempotent", JSON.stringify(old) === once);
 

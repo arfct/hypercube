@@ -42,29 +42,34 @@ check("rides with the planet while holding", ship.holding === planet.id && distT
 check("Build extractor without a base is refused with the reason", canBuildExtractor(state, ship) === `NEED A BASE AT ${planet.name.toUpperCase()} FIRST`);
 
 // The same seed lays out the same surface; a different seed lays out another.
-const layout = layoutOf(state, planet), again = surfaceLayout(seed, { ...planet }), other = surfaceLayout(seed + "x", planet);
+let layout = layoutOf(state, planet), again = surfaceLayout(seed, { ...planet }), other = surfaceLayout(seed + "x", planet);
 check("same seed, same layout", again.side === layout.side && again.fields.every((f, i) => f.x === layout.fields[i].x && f.y === layout.fields[i].y) && again.rock.every((v, i) => v === layout.rock[i]));
 check("different seed, different layout", other.fields.some((f, i) => !layout.fields[i] || f.x !== layout.fields[i].x) || other.rock.some((v, i) => v !== layout.rock[i]));
 
 // Descend (plan 16): the ship comes down at rest on a clear cell; the surface flies without gravity.
 check("descend", setLanded(state, ship, true) === null && ship.surface === planet.id && ship.holding === null && ship.vx === 0);
+// Plan 54: the ship is on one face of the planet, the one under its approach.
+layout = layoutOf(state, planet, ship.face);
+check(`down on face ${ship.face}, inside its polygon`, Number.isInteger(ship.face) && layout.onFace(Math.floor(ship.x / CELL_UNITS), Math.floor(ship.y / CELL_UNITS)));
 check("down on a clear cell", !layout.rockAt(Math.floor(ship.x / CELL_UNITS), Math.floor(ship.y / CELL_UNITS)));
 check("place on another base refused from the surface", placePiece(state, ship, state.structures.find((q) => q.id.startsWith("npc-")).id, piece("z", 0, 0)) === "NOT YOUR BASE");
 
 // Mine: the scoop order flies to a field and takes one ore per 2 s.
-const left0 = fieldsLeft(state, planet).slice();
+const left0 = fieldsLeft(state, planet, ship.face).slice();
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
 // The fuel reserve (plan 47) rides in the cargo; what was mined is the rest.
 const mined0 = () => cargoOf(ship) - (ship.items.Carbon || 0);
 runUntil("fly to a field and mine 4", () => mined0() >= 4, 300);
-check("the field went down by what was taken", fieldsLeft(state, planet).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - mined0());
+// The Kit's emergency fuel (plan 46) may have turned 3 of the ore at a time into Carbon, since burned.
+{ const taken = left0.reduce((a, b) => a + b, 0) - fieldsLeft(state, planet, ship.face).reduce((a, b) => a + b, 0), aboard = cargoOf(ship) - (ship.items.Carbon || 0);
+  check(`the field went down by what was taken (${taken} taken, ${aboard} aboard)`, taken >= aboard && (taken - aboard) % 3 === 0); }
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
 const mined = Object.keys(ship.items).filter((k) => k !== "Carbon");
 check(`the hold names the ore (${mined.join(", ")}), one of the type's table (${TYPE_ORES[layout.type].join(", ")}) or a universal deposit`, mined.length === 1 && layout.fields.some((f) => f.ore === mined[0]));
 
 // The figure: a tap on a deposit in range sends it out and back with a load of four.
-const nearField = layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).filter(([, d]) => d < 24 && fieldsLeft(state, planet)[0] >= 0).sort((a, b) => a[1] - b[1])[0];
+const nearField = layout.fields.map((f, i) => [i, Math.hypot(fieldCentre(f).x - ship.x, fieldCentre(f).y - ship.y) / CELL_UNITS]).filter(([, d]) => d < 24 && fieldsLeft(state, planet, ship.face)[0] >= 0).sort((a, b) => a[1] - b[1])[0];
 const cargoBefore = cargoOf(ship);
 check(`figure sent to field ${nearField[0]} at ${nearField[1].toFixed(1)} cells`, sendFigure(state, ship, nearField[0]) === null && ship.figure && ship.figure.phase === "going");
 check("figure refused while out", sendFigure(state, ship, nearField[0]) === "THE FIGURE IS OUT");

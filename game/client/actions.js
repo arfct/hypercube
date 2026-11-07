@@ -20,8 +20,9 @@ export function goMessage(state, ship, sel) {
   if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); return s && !nearStructure(state, ship, s) ? { type: "order", kind: "go", target: s.planet } : null; }
   if (sel.kind === "planet") return { type: "order", kind: "go", target: sel.id };
   if (sel.kind === "ore") return { type: "order", kind: "scoop", target: sel.id };
+  if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
   if (sel.kind === "field") {
-    const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p).fields[sel.field] : null;
+    const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
     if (f && !ship.figure) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
     return { type: "order", kind: "scoop", target: sel.id, field: sel.field };
   }
@@ -82,6 +83,7 @@ export function selName(state, sel) {
   if (sel.kind === "structure") return state.structures.find((s) => s.id === sel.id)?.name ?? "";
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
   const n = bodyName(state, sel.id);
+  if (sel.kind === "rock") return `ROCK ON ${n}`;
   return sel.kind === "field" ? `${n} FIELD ${sel.field + 1}` : sel.kind === "ore" ? `ORE AT ${n}` : n;
 }
 

@@ -122,8 +122,12 @@ function traderFor(give) {
   return ships.filter((sh) => S.itemOf(give).stage !== "exotic" || S.exoticLeft(state, npc.id, sh.name) > 0).sort((a, b) => S.standingOf(state, npc.id, b.name) - S.standingOf(state, npc.id, a.name))[0] ?? null;
 }
 // Where a raw is mined: the body nearest the base with a field of it left, preferring no hazard.
+// Plan 54: a body's surfaces are its faces, so the crew picks the face too (faceFor), nearest the
+// base's face first, and lands on it.
+const facesWith = (b, ore) => S.facesOf(b.shape).map((_, k) => k).filter((k) => { const lay = S.layoutOf(state, b, k), left = S.fieldsLeft(state, b, k); return lay.fields.some((f, i) => f.ore === ore && left[i] > 0); });
+function faceFor(b, ore) { const ks = facesWith(b, ore), home = base && base.planet === b.id ? base.face : null; return ks.includes(home) ? home : ks[0] ?? null; }
 function bodyFor(ore) {
-  const opts = bodies.filter((b) => { const lay = S.layoutOf(state, b), left = S.fieldsLeft(state, b); return lay.fields.some((f, i) => f.ore === ore && left[i] > 0); });
+  const opts = bodies.filter((b) => facesWith(b, ore).length > 0);
   // A hazard (plan 40) takes a ship apart without the block that answers it: the crew goes to such a
   // body only for an ore no other has, and stays a minute at a time.
   const cost = (b) => dist(b, basePlanet) + (hazardous(b) ? 1e9 : 0);
@@ -206,12 +210,13 @@ function runMine(ship, t) {
   }
   if (t.phase === "travel") {
     if (ship.surface === t.body.id) { t.phase = "scoop"; t.since = state.t; send(ship, { type: "mode", mode: "fly" }); return; }
-    if (ship.holding === spaceOf(t.body).id && !ship.order) { send(ship, { type: "land", on: true, target: t.body.id }); return; }
+    if (ship.surface === t.body.id && !facesWith(t.body, t.ore).includes(ship.face)) { send(ship, { type: "land", on: false }); return; }
+    if (ship.holding === spaceOf(t.body).id && !ship.order) { send(ship, { type: "land", on: true, target: t.body.id, face: faceFor(t.body, t.ore) }); return; }
     if (!ship.order) send(ship, { type: "order", kind: "go", target: spaceOf(t.body).id });
     return;
   }
   if (t.phase === "scoop") {
-    const lay = S.layoutOf(state, t.body), left = S.fieldsLeft(state, t.body);
+    const lay = S.layoutOf(state, t.body, ship.face), left = S.fieldsLeft(state, t.body, ship.face);
     const full = S.cargoRoom(ship) <= 0 || (ship.items[t.ore] || 0) >= t.want, hazard = S.hazardOfPlanet?.(state, t.body.id) && state.t - t.since > SURFACE_LIMIT;
     if (full || hazard) { t.phase = "return"; return; }
     const wrong = ship.order?.kind === "scoop" && ship.order.field != null && lay.fields[ship.order.field]?.ore !== t.ore;
@@ -365,7 +370,7 @@ function relieve(ship) {
 }
 
 // Aluminum ore left in the sector's deposits: the optional builds (more Furnaces, Cargo) wait on plenty.
-function oreLeft(ore, all = false) { let n = 0; for (const b of bodies) { if (!all && hazardous(b)) continue; const lay = S.layoutOf(state, b), left = S.fieldsLeft(state, b); lay.fields.forEach((f, i) => { if (f.ore === ore) n += left[i] || 0; }); } return n; }
+function oreLeft(ore, all = false) { let n = 0; for (const b of bodies) { if (!all && hazardous(b)) continue; S.facesOf(b.shape).forEach((_, k) => { const lay = S.layoutOf(state, b, k), left = S.fieldsLeft(state, b, k); lay.fields.forEach((f, i) => { if (f.ore === ore) n += left[i] || 0; }); }); } return n; }
 function alLeft() { return oreLeft("Aluminum ore", true); }
 
 // ---- the ground start (plan 22): each rover mines the home planet for its Kit until it can weld a
@@ -467,7 +472,7 @@ while (state.t < LIMIT && !warped) {
 const by = (w) => milestones.find((m) => m.what === w);
 // Ore taken from the sector's deposits, by kind, against what they held.
 const mined = {}, held = {};
-for (const b of bodies) { const lay = S.layoutOf(state, b), left = state.surfaces[b.id]?.fields; lay.fields.forEach((f, i) => { held[f.ore] = (held[f.ore] || 0) + f.amount; mined[f.ore] = (mined[f.ore] || 0) + (left ? f.amount - left[i] : 0); }); }
+for (const b of bodies) S.facesOf(b.shape).forEach((_, k) => { const lay = S.layoutOf(state, b, k), left = state.surfaces[S.surfaceKey(b.id, k)]?.fields; lay.fields.forEach((f, i) => { held[f.ore] = (held[f.ore] || 0) + f.amount; mined[f.ore] = (mined[f.ore] || 0) + (left ? f.amount - left[i] : 0); }); });
 console.log(`mined ${Object.values(mined).reduce((a, n) => a + n, 0)} ore: ${Object.entries(mined).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}/${held[k]}`).join(", ")}`);
 console.log(`\n${warped ? "warped" : "did not warp"} after ${hm(state.t)} of sim time; the base's pool: ${JSON.stringify(items())}`);
 if (!warped || state.t > LIMIT) {

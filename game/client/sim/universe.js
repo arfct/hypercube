@@ -8,15 +8,17 @@ import { surfaceType } from "./surface.js";
 export const STAR_COLORS = { O: "#6666FF", B: "#CCCCFF", A: "#EEEEFF", F: "#FFFFFF", G: "#FFFF66", K: "#FFCC33", M: "#FF8800" };
 // The polyhedra a body can be (plan 10): the five Platonic solids, ten Archimedean solids and
 // their Catalan duals, with their face counts. The weights make most bodies land under 24 faces.
+// A solid whose faces differ in area by more than 4 times is left out (plan 54): the truncated
+// cube, cuboctahedron, dodecahedron and icosidodecahedron.
 export const SHAPES = [
     { name: "tetrahedron", faces: 4, weight: 6 }, { name: "cube", faces: 6, weight: 10 }, { name: "octahedron", faces: 8, weight: 8 },
     { name: "dodecahedron", faces: 12, weight: 8 }, { name: "rhombic dodecahedron", faces: 12, weight: 6 }, { name: "cuboctahedron", faces: 14, weight: 6 },
-    { name: "truncated octahedron", faces: 14, weight: 5 }, { name: "truncated cube", faces: 14, weight: 5 }, { name: "icosahedron", faces: 20, weight: 8 },
+    { name: "truncated octahedron", faces: 14, weight: 5 }, { name: "icosahedron", faces: 20, weight: 8 },
     { name: "tetrakis hexahedron", faces: 24, weight: 3 }, { name: "triakis octahedron", faces: 24, weight: 3 }, { name: "deltoidal icositetrahedron", faces: 24, weight: 3 },
-    { name: "rhombicuboctahedron", faces: 26, weight: 3 }, { name: "truncated cuboctahedron", faces: 26, weight: 2 }, { name: "rhombic triacontahedron", faces: 30, weight: 2 },
-    { name: "icosidodecahedron", faces: 32, weight: 2 }, { name: "truncated icosahedron", faces: 32, weight: 2 }, { name: "truncated dodecahedron", faces: 32, weight: 2 },
+    { name: "rhombicuboctahedron", faces: 26, weight: 3 }, { name: "rhombic triacontahedron", faces: 30, weight: 2 },
+    { name: "icosidodecahedron", faces: 32, weight: 2 }, { name: "truncated icosahedron", faces: 32, weight: 2 },
     { name: "disdyakis dodecahedron", faces: 48, weight: 1 }, { name: "pentakis dodecahedron", faces: 60, weight: 1 }, { name: "triakis icosahedron", faces: 60, weight: 1 },
-    { name: "deltoidal hexecontahedron", faces: 60, weight: 1 }, { name: "rhombicosidodecahedron", faces: 62, weight: 1 }, { name: "truncated icosidodecahedron", faces: 62, weight: 1 },
+    { name: "deltoidal hexecontahedron", faces: 60, weight: 1 }, { name: "rhombicosidodecahedron", faces: 62, weight: 1 },
     { name: "disdyakis triacontahedron", faces: 120, weight: 1 },
 ];
 function pickShape(rng, maxFaces = Infinity) {

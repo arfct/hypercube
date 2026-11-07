@@ -19,7 +19,7 @@ export function wrecksOf(state) { return (state.wrecks ??= []); }
 export function ownWrecks(state, ship) { return wrecksOf(state).filter((w) => w.owner === ship.name); }
 export function wreckById(state, id) { return wrecksOf(state).find((w) => w.id === id); }
 export function wreckNear(state, ship, w) {
-    return !ship.warp && ship.surface === w.surface && Math.hypot(ship.x - w.x, ship.y - w.y) <= WRECK_REACH;
+    return !ship.warp && ship.surface === w.surface && (ship.face ?? null) === (w.face ?? ship.face ?? null) && Math.hypot(ship.x - w.x, ship.y - w.y) <= WRECK_REACH;
 }
 // The wreck a ship would act on: its own in reach first, else the nearest in reach.
 export function wreckInReach(state, ship) {
@@ -43,7 +43,7 @@ export function wreckShip(state, ship, why) {
         log(state, `${ship.name}'s loaner was flown home (${why})`);
         return null;
     }
-    const w = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
+    const w = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
     wrecksOf(state).push(w);
     ship.pieces = loanerHull(ship.id);
     ship.items = {};
@@ -63,9 +63,9 @@ export function wreckLanding(state, ship, planetId) {
     const p = w && planetById(state, planetId);
     if (!w || !p)
         return null;
-    const layout = layoutOf(state, p), cx = Math.floor(w.x / K.CELL_UNITS) + 3, cy = Math.floor(w.y / K.CELL_UNITS);
+    const layout = layoutOf(state, p, w.face), cx = Math.floor(w.x / K.CELL_UNITS) + 3, cy = Math.floor(w.y / K.CELL_UNITS);
     const [x, y] = layout.clearCell(Math.min(layout.side - 1, Math.max(0, cx)), Math.min(layout.side - 1, Math.max(0, cy)));
-    return { x: (x + 0.5) * K.CELL_UNITS, y: (y + 0.5) * K.CELL_UNITS };
+    return { x: (x + 0.5) * K.CELL_UNITS, y: (y + 0.5) * K.CELL_UNITS, face: layout.face };
 }
 // ---- the three messages: recover, salvage, abandon ----
 export function canRecover(state, ship, w) {
