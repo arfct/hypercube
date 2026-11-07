@@ -518,18 +518,24 @@ function surfaceObjects(p) {
   const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
-  const fields = layout.fields.map(() => ({ ring: view.circle(C.PEACH, 0.7), label: view.label(C.PEACH, 1) }));
+  // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
+  const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) { f.ring.remove(); f.label.remove(); } } };
+  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); } };
   return surface;
 }
 // Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
 // cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
 // and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
 // cells for the surface your ship is on (state.fog); any other face shown is unseen.
-const SEEN_RGB = new THREE.Color(C.TOP), FOG_REBUILD_MS = 400;
+const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
+// Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
+// TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
+// tinted FIELD_TINT toward the ore colour; the others show only as their ore's symbol.
+const TILE_SHADE = 0.06, FIELD_TINT = 0.16;
+const tileShade = (x, y) => { let h = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; };
 // The crew's seen cells of a surface, decoded, or null when none have come.
 let fogCache = { raw: null, key: null, n: 0, bits: null };
 function seenBits(key, n) {
@@ -540,17 +546,25 @@ function seenBits(key, n) {
 const isSeen = (bits, n, x, y) => !!bits && x >= 0 && y >= 0 && x < n && y < n && !!(bits[(y * n + x) >> 3] & (1 << ((y * n + x) & 7)));
 function makeFog(layout, key) {
   const n = layout.side, data = new Uint8Array(n * n * 4), tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   mesh.frustumCulled = false; mesh.renderOrder = -1; view.scene.add(mesh);
-  let last;
-  const r = Math.round(SEEN_RGB.r * 255), g = Math.round(SEEN_RGB.g * 255), b = Math.round(SEEN_RGB.b * 255);
+  let last, lastField;
   const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
-  function draw(f, settled) {
+  const inField = (fd, x, y) => Math.hypot(x - fd.x, y - fd.y) <= fd.r;
+  // field: the index of the field the ship stands in on this face, or -1.
+  function draw(f, settled, field = -1) {
     const bits = seenBits(key, n);
-    if (bits !== last) {
-      last = bits;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y); data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = lit ? 255 : 0; }
+    if (bits !== last || field !== lastField) {
+      last = bits; lastField = field;
+      const fd = field >= 0 ? layout.fields[field] : null;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y), s = 1 + TILE_SHADE * tileShade(x, y), t = fd && inField(fd, x, y) ? FIELD_TINT : 0;
+        data[o] = Math.min(255, Math.round(255 * s * (SEEN_RGB.r + (FIELD_RGB.r - SEEN_RGB.r) * t)));
+        data[o + 1] = Math.min(255, Math.round(255 * s * (SEEN_RGB.g + (FIELD_RGB.g - SEEN_RGB.g) * t)));
+        data[o + 2] = Math.min(255, Math.round(255 * s * (SEEN_RGB.b + (FIELD_RGB.b - SEEN_RGB.b) * t)));
+        data[o + 3] = lit ? 255 : 0;
+      }
       tex.needsUpdate = true;
     }
     mesh.visible = settled;
@@ -1232,12 +1246,14 @@ function drawSurface(o, p, settled = true) {
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
   o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
   o.edge.set(f.layout.polygon.map(([x, y]) => [f.ox + x * f.k, f.oy + y * f.k]), 0); o.edge.show(settled);
-  o.fog.draw(f, settled);
+  const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
+  o.fog.draw(f, settled, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    const visible = settled && o.fog.seen(fd.x, fd.y);
-    o.fields[i].ring.place(x, y, 0.01, fd.r * f.k); o.fields[i].ring.show(ore > 0 && visible);
-    o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`); if (!visible) o.fields[i].label.show(false);
+    const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
+    // The field you stand in reads in full below it, clear of your ship's own label above.
+    if (i === standing) o.fields[i].label.place(x, y, 0, `${symbol} ${fd.ore.toUpperCase()} ${ore}`, 22); else o.fields[i].label.place(x, y, 0, symbol);
+    o.fields[i].label.show(visible);
   });
 }
 // The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
@@ -2829,6 +2845,7 @@ window.__dbg = (what, arg) => {
   if (what === "frame") { const me = myShip(), p = me && planet(me.surface); if (!p) return { me: !!me, surface: me && me.surface, ids: state.sector.planets.map((q) => q.id) }; const f = surfaceFrame(p), w = shipWorld(me); return { k: f.k, half: f.half, side: f.layout.side, R: f.R, cx: f.cx, cy: f.cy, ox: f.ox, oy: f.oy, origin: f.layout.origin, ship: [w.x, w.y], built: !!surface, rocks: surface?.rocks?.count ?? null }; }
   if (what === "fog") return state && state.fog ? { key: state.fog.key, len: state.fog.bits.length, shown: myShip() && planet(myShip().surface) ? surfaceKeyOf(planet(myShip().surface)) : null } : { none: true, shown: myShip() && myShip().surface ? surfaceKeyOf(planet(myShip().surface)) : null };
   // The nearest seen, uncleared interior rock cell to your ship and where it is on screen (plan 54).
+  if (what === "standing") { const me = myShip(), p = me && planet(me.surface); return p ? { onShown: onShownFace(p, me), field: fieldAt(surfaceFrame(p).layout, me.x, me.y), shown: shownSurface() } : null; }
   if (what === "rockNear") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const f = surfaceFrame(p), L = f.layout, key = surfaceKeyOf(p), cl = new Set(state.surfaces[key]?.cleared ?? []), bits = seenBits(key, L.side), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
     for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) { if (L.ground(x, y) !== ROCK || cl.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
     return best && { ...best, screen: view.project(f.ox + (best.x + 0.5) * f.k, f.oy + (best.y + 0.5) * f.k, 0), cleared: cl.size }; }

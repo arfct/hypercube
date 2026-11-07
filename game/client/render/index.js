@@ -229,13 +229,14 @@ export function createView(canvas, labelLayer) {
     el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
     const h = {
       el, priority, px: 0, py: 0, w: 0, h: 0, on: false, shown: false, blocked: false, clearSince: undefined,
-      place(x, y, z, text) {
+      // dy: a screen offset in pixels, down positive, for a label that sits below its point.
+      place(x, y, z, text, dy = 0) {
         const [px, py, depth] = rig.project(x, y, z, width, height);
         h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
         if (!h.on) return;
-        h.px = px; h.py = py;
+        h.px = px; h.py = py + dy;
         if (el.textContent !== text) el.textContent = text;
-        el.style.transform = `translate(-50%, -100%) translate(${px.toFixed(1)}px, ${(py - 6).toFixed(1)}px)`;
+        el.style.transform = `translate(-50%, -100%) translate(${px.toFixed(1)}px, ${(py - 6 + dy).toFixed(1)}px)`;
       },
       show(on) { h.on = on; },
       remove() { el.remove(); labels.delete(h); },
