@@ -211,7 +211,7 @@ function runMine(ship, t) {
     return;
   }
   if (t.phase === "scoop") {
-    const lay = S.layoutOf(state, t.body), left = S.fieldsLeft(state, t.body);
+    const lay = S.layoutOf(state, t.body, ship.face), left = S.fieldsLeft(state, t.body, ship.face);
     const full = S.cargoRoom(ship) <= 0 || (ship.items[t.ore] || 0) >= t.want, hazard = S.hazardOfPlanet?.(state, t.body.id) && state.t - t.since > SURFACE_LIMIT;
     if (full || hazard) { t.phase = "return"; return; }
     const wrong = ship.order?.kind === "scoop" && ship.order.field != null && lay.fields[ship.order.field]?.ore !== t.ore;
@@ -467,7 +467,7 @@ while (state.t < LIMIT && !warped) {
 const by = (w) => milestones.find((m) => m.what === w);
 // Ore taken from the sector's deposits, by kind, against what they held.
 const mined = {}, held = {};
-for (const b of bodies) { const lay = S.layoutOf(state, b), left = state.surfaces[b.id]?.fields; lay.fields.forEach((f, i) => { held[f.ore] = (held[f.ore] || 0) + f.amount; mined[f.ore] = (mined[f.ore] || 0) + (left ? f.amount - left[i] : 0); }); }
+for (const b of bodies) { const lay = S.layoutOf(state, b), left = state.surfaces[S.surfaceKey(b.id, S.homeFace(b))]?.fields; lay.fields.forEach((f, i) => { held[f.ore] = (held[f.ore] || 0) + f.amount; mined[f.ore] = (mined[f.ore] || 0) + (left ? f.amount - left[i] : 0); }); }
 console.log(`mined ${Object.values(mined).reduce((a, n) => a + n, 0)} ore: ${Object.entries(mined).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}/${held[k]}`).join(", ")}`);
 console.log(`\n${warped ? "warped" : "did not warp"} after ${hm(state.t)} of sim time; the base's pool: ${JSON.stringify(items())}`);
 if (!warped || state.t > LIMIT) {

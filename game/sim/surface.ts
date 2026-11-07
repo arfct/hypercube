@@ -1,19 +1,30 @@
-// A planet's surface (plan 16): a square plane of cells laid out from the world seed and the
+// A planet's surface (plan 16, plan 54): one face of the body's solid on a grid of cells, laid out from the world seed and the
 // planet's type, with rock that blocks driving, flats, and ore fields by Astroneer's table.
 // Everything here is a function of (seed, planet); the world stores only what players change
 // (structures, ore taken).
 import * as K from "./constants.js";
 import { hashSeed, makeRng } from "./rng.js";
 import type { Planet } from "./universe.js";
+import { facesOf, faceLoop2, faceTo3, faceAlong, edgeKey, meanFaceArea, type V3 } from "./faces.js";
 
 export type SurfaceType = "terran" | "arid" | "tundra" | "exotic" | "moon terran" | "moon exotic";
 export type Field = { x: number; y: number; r: number; ore: string; kind: "primary" | "secondary" | "universal"; amount: number };
-export type Layout = { type: SurfaceType; side: number; ores: [string, string]; fields: Field[]; rock: Uint8Array; rockAt(x: number, y: number): boolean; clearCell(x: number, y: number): [number, number] };
+// The ground of a cell (plan 54): clear, interior rock (the builder clears it), border range (never
+// cleared), or off the face (outside the polygon, a wall to everything).
+export const CLEAR = 0, ROCK = 1, RANGE = 2, OFF = 3;
+// A surface is one face of its body (plan 54), laid on a square of side cells that holds the face's
+// polygon. Cell (x, y) has its centre at (x + 0.5, y + 0.5); +x is the face's east and +y its north.
+// ground: a cell's class; rockAt: anything but clear (what stops driving); onFace: inside the polygon.
+// polygon: the corners in cells; origin: the area centroid in cells; scale: cells per unit of the
+// body's radius; band: the border range's depth in cells; passes: each edge's pass, in cells.
+export type Layout = {
+  type: SurfaceType; side: number; face: number; ores: [string, string]; fields: Field[]; rock: Uint8Array;
+  polygon: [number, number][]; origin: [number, number]; scale: number; band: number; passes: [number, number][];
+  ground(x: number, y: number): number; rockAt(x: number, y: number): boolean; onFace(x: number, y: number): boolean; clearCell(x: number, y: number): [number, number];
+};
 
 // Plan 16: six types picked from the planet's Landroid-style description; a "moon" takes a moon type.
 const TYPE_WORDS: [RegExp, SurfaceType][] = [[/frozen|salt|glassy/, "tundra"], [/volcanic|burned|cratered|tessellated/, "exotic"], [/arid|plastic|hollow/, "arid"]];
-// Every surface is a Bolo map, 256 cells a side; the type lays its features inside that.
-export const TYPE_SIDES: Record<SurfaceType, number> = { terran: K.SURFACE_SIDE, arid: K.SURFACE_SIDE, tundra: K.SURFACE_SIDE, exotic: K.SURFACE_SIDE, "moon terran": K.SURFACE_SIDE, "moon exotic": K.SURFACE_SIDE };
 const FIELD_SETS = 4;
 // Primary and secondary ore per type, Astroneer's table (plan 16, Ores and planet types).
 export const TYPE_ORES: Record<SurfaceType, [string, string]> = {
@@ -35,19 +46,65 @@ export function surfaceType(p: Planet): SurfaceType {
   return "terran";
 }
 
+// Plan 54, surface size: a planet's mean face holds 16,384 cells at radius 300 rising to 65,536 at
+// 2000; a moon's 4,096 at radius 60 rising to 16,384 at the largest moon (0.3 of a 2000 planet).
+// The cell scale (cells per unit of radius) follows, so a body's faces keep their true sizes.
+export function cellScale(p: Planet): number {
+  const moon = !!p.parent, [r0, r1] = moon ? [K.MOON_MIN_RADIUS, K.MOON_RADIUS_RANGE[1] * K.PLANET_RADIUS_RANGE[1]] : K.PLANET_RADIUS_RANGE;
+  const [c0, c1] = moon ? [4096, 16384] : [16384, 65536], t = Math.max(0, Math.min(1, (p.radius - r0) / (r1 - r0)));
+  return Math.sqrt((c0 + (c1 - c0) * t) / meanFaceArea(p.shape));
+}
+// The border range's depth in cells: 7 percent of the cell scale, 3 to 20 (plan 54).
+export const rangeBand = (scale: number) => Math.max(3, Math.min(20, scale * 0.07));
+
+// Value noise in 3D (hashed lattice, smoothstep), three octaves: sampled at a cell's point on the
+// body, so the two faces of an edge read the same values there.
+function hash3(x: number, y: number, z: number, s: number): number { let h = (x * 374761393 + y * 668265263 + z * 1274126177 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function vnoise(x: number, y: number, z: number, s: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), sm = (t: number) => t * t * (3 - 2 * t), fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi);
+  let v = 0;
+  for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++) for (let dz = 0; dz < 2; dz++) v += hash3(xi + dx, yi + dy, zi + dz, s) * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+  return v;
+}
+export function fbm(p: V3, k: number, s: number): number { return (vnoise(p[0] * k, p[1] * k, p[2] * k, s) * 4 + vnoise(p[0] * k * 2.03, p[1] * k * 2.03, p[2] * k * 2.03, s + 1) * 2 + vnoise(p[0] * k * 4.07, p[1] * k * 4.07, p[2] * k * 4.07, s + 2)) / 7; }
+function segDist(px: number, py: number, a: [number, number], b: [number, number]): { d: number; t: number } {
+  const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey, t = Math.max(0, Math.min(1, ((px - a[0]) * ex + (py - a[1]) * ey) / L2));
+  return { d: Math.hypot(px - a[0] - ex * t, py - a[1] - ey * t), t };
+}
+export function insidePolygon(px: number, py: number, poly: [number, number][]): boolean {
+  let s = 0;
+  for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], c = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]); if (c < -1e-9) { if (s > 0) return false; s = -1; } else if (c > 1e-9) { if (s < 0) return false; s = 1; } }
+  return true;
+}
+// The face a body's surface is when nothing else says (the home site, a structure or test with no
+// face): the face the prime meridian at the equator passes through, the point a ship approaching
+// along +x at mid depth comes down on (plan 54, Decided 4).
+export function homeFace(p: Planet): number { return faceAlong(p.shape, [1, 0, 0]).face; }
+
 const layouts = new Map<string, Layout>();
-export function surfaceLayout(seed: string, p: Planet): Layout {
-  const key = `${seed}:${p.id}`;
+export function surfaceLayout(seed: string, p: Planet, face = homeFace(p)): Layout {
+  const key = `${seed}:${p.id}:f${face}`;
   const cached = layouts.get(key);
   if (cached) return cached;
-  // A moon's surface (plan 18) is smaller with half the field sets; a planet's layout is unchanged.
-  const moon = !!p.parent, sets = moon ? FIELD_SETS / 2 : FIELD_SETS;
-  const type = surfaceType(p), side = moon ? K.MOON_SURFACE_SIDE : TYPE_SIDES[type], rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
+  const F = facesOf(p.shape)[face], S = cellScale(p), W = rangeBand(S), loop = faceLoop2(F);
+  const us = loop.map((q) => q[0]), vs = loop.map((q) => q[1]), u0 = Math.min(...us), v0 = Math.min(...vs);
+  const side = Math.ceil(Math.max(Math.max(...us) - u0, Math.max(...vs) - v0) * S) + 2, ox = 1 - u0 * S, oy = 1 - v0 * S;
+  const polygon = loop.map(([u, v]) => [ox + u * S, oy + v * S] as [number, number]);
+  const P = (x: number, y: number) => faceTo3(F, (x - ox) / S, (y - oy) / S), noise = hashSeed(`${seed}:${p.id}`) % 100000;
+  // A field set (plan 16) per 16,384 cells of the face, two to four; a moon has two (plan 18).
+  const moon = !!p.parent, type = surfaceType(p), rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
+  const cells = F.area * S * S, sets = moon ? FIELD_SETS / 2 : Math.max(2, Math.min(FIELD_SETS, Math.round(cells / 16384)));
+  // Each edge's pass: a point along it hashed from its two corners, the same from both faces.
+  const passT = loop.map((_, k) => { const e = edgeKey(F, k); return { t: 0.25 + (hashSeed(`${seed}:${p.id}:${e}`) % 1000) / 2000, flip: e.split("|")[0] !== F.loop[k].map((x) => x.toFixed(4)).join(",") }; });
+  const passes = polygon.map((a, k) => { const b = polygon[(k + 1) % polygon.length], t = passT[k].flip ? 1 - passT[k].t : passT[k].t; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number]; });
+  const edgeDist = (x: number, y: number) => { let d = Infinity; for (let k = 0; k < polygon.length; k++) d = Math.min(d, segDist(x, y, polygon[k], polygon[(k + 1) % polygon.length]).d); return d; };
   const fields: Field[] = [];
-  // Fields never overlap: a candidate that would is dropped and drawn again, a few tries each.
+  // Fields never overlap and keep clear of the range: the range's widest reach plus the field's
+  // radius plus 2 cells from every edge (plan 54). A candidate that fails is drawn again.
   const lay = (ore: string, kind: Field["kind"], r: number, amount: number) => {
-    for (let tries = 0; tries < 20; tries++) {
-      const x = rng.int(r + 2, side - r - 3), y = rng.int(r + 2, side - r - 3);
+    for (let tries = 0; tries < 60; tries++) {
+      const x = rng.int(1, side - 2), y = rng.int(1, side - 2);
+      if (!insidePolygon(x + 0.5, y + 0.5, polygon) || edgeDist(x + 0.5, y + 0.5) < r + 2 + W * 1.45) continue;
       if (fields.some((f) => Math.hypot(f.x - x, f.y - y) <= f.r + r + 2)) continue;
       fields.push({ x, y, r, ore, kind, amount }); return;
     }
@@ -62,29 +119,61 @@ export function surfaceLayout(seed: string, p: Planet): Layout {
   // The home planet (plan 22) always has the first Thruster's ores and its fuel's, a large field
   // each of Aluminum ore, Clay and Graphite twice over, since every new player's rover mines there.
   if (p.home) for (let k = 0; k < HOME_FIELDS; k++) for (const ore of HOME_ORES) lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
-  const cell = (x: number, y: number) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
-  const rock = new Uint8Array(side * side);
+  const cellRng = (x: number, y: number) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
+  const rock = new Uint8Array(side * side).fill(OFF), inner: number[] = [], rough = new Float32Array(side * side);
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
-    let solid = cell(x, y) < ROCK_DENSITY[type];
-    if (type === "tundra") solid = y % 7 === 3 && cell(x, y) < 0.7;
-    if (type === "exotic") solid = fields.some((f) => { const d = Math.hypot(x - f.x, y - f.y); return d > f.r + 1 && d < f.r + 3; }) && cell(x, y) < 0.8;
-    if (fields.some((f) => Math.hypot(x - f.x, y - f.y) <= f.r)) solid = false;
-    rock[y * side + x] = solid ? 1 : 0;
+    const cx = x + 0.5, cy = y + 0.5;
+    if (!insidePolygon(cx, cy, polygon)) continue;
+    // The border range: on every edge, deep W cells give or take the noise, low at the pass.
+    const Q = P(cx, cy);
+    let h = 0;
+    for (let k = 0; k < polygon.length; k++) {
+      const a = polygon[k], b = polygon[(k + 1) % polygon.length], { d, t } = segDist(cx, cy, a, b), w = W * (0.55 + 0.9 * fbm(Q, S / 16, noise + 7));
+      let hk = 1 - d / w;
+      if (hk <= 0) continue;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), tp = passT[k].flip ? 1 - passT[k].t : passT[k].t, gap = Math.abs(t - tp) * len, pw = Math.max(2.5, W * 0.7);
+      if (gap < pw) hk *= (gap / pw) ** 3;
+      h = Math.max(h, hk * (0.75 + 0.5 * fbm(Q, S / 6, noise + 3)));
+    }
+    if (h > 0.2) { rock[y * side + x] = RANGE; continue; }
+    rock[y * side + x] = CLEAR; inner.push(y * side + x); rough[y * side + x] = fbm(Q, S / 26, noise + 11);
   }
-  const rockAt = (x: number, y: number) => x >= 0 && y >= 0 && x < side && y < side && rock[y * side + x] === 1;
+  // Interior rock: the same noise at a coarser scale, its threshold set so the type's density of
+  // the interior is rock (plan 16's densities); tundra in ridges, exotic in rings round the fields.
+  const density = ROCK_DENSITY[type], sorted = inner.map((i) => rough[i]).sort((a, b) => a - b), cut = density > 0 ? sorted[Math.floor(sorted.length * (1 - density))] ?? 1 : Infinity;
+  for (const i of inner) {
+    const x = i % side, y = (i - x) / side;
+    let solid = rough[i] >= cut;
+    if (type === "tundra") solid = y % 7 === 3 && cellRng(x, y) < 0.7;
+    if (type === "exotic") solid = fields.some((f) => { const d = Math.hypot(x - f.x, y - f.y); return d > f.r + 1 && d < f.r + 3; }) && cellRng(x, y) < 0.8;
+    if (fields.some((f) => Math.hypot(x - f.x, y - f.y) <= f.r)) solid = false;
+    if (solid) rock[i] = ROCK;
+  }
+  const ground = (x: number, y: number) => (x >= 0 && y >= 0 && x < side && y < side ? rock[y * side + x] : OFF);
+  const rockAt = (x: number, y: number) => ground(x, y) !== CLEAR;
+  const onFace = (x: number, y: number) => ground(x, y) !== OFF;
   // The nearest clear cell to (x, y), searched in growing rings, for a descent that would land in rock.
   const clearCell = (x: number, y: number): [number, number] => {
     x = Math.max(0, Math.min(side - 1, x)); y = Math.max(0, Math.min(side - 1, y));
     for (let ring = 0; ring < side; ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-      const cx = x + dx, cy = y + dy;
-      if (cx >= 0 && cy >= 0 && cx < side && cy < side && !rockAt(cx, cy)) return [cx, cy];
+      if (!rockAt(x + dx, y + dy)) return [x + dx, y + dy];
     }
     return [x, y];
   };
-  const layout = { type, side, ores, fields, rock, rockAt, clearCell };
+  const layout: Layout = { type, side, face, ores, fields, rock, polygon, origin: [ox, oy], scale: S, band: W, passes, ground, rockAt, onFace, clearCell };
   layouts.set(key, layout);
   return layout;
+}
+// A cell's direction from the body's centre (unit length), and the face and cell a direction
+// meets: how a descent and a liftoff map between a planet's space and its faces (plan 54).
+export function cellDirection(p: Planet, layout: Layout, x: number, y: number): V3 {
+  const q = faceTo3(facesOf(p.shape)[layout.face], (x - layout.origin[0]) / layout.scale, (y - layout.origin[1]) / layout.scale), n = Math.hypot(...q);
+  return [q[0] / n, q[1] / n, q[2] / n];
+}
+export function faceCellAlong(seed: string, p: Planet, d: V3): { face: number; layout: Layout; x: number; y: number } {
+  const hit = faceAlong(p.shape, d), layout = surfaceLayout(seed, p, hit.face);
+  return { face: hit.face, layout, x: layout.origin[0] + hit.u * layout.scale, y: layout.origin[1] + hit.v * layout.scale };
 }
 
 export const surfaceSpan = (layout: Layout) => layout.side * K.CELL_UNITS;
@@ -137,3 +226,34 @@ export function surfaceWaypoint(side: number, blocked: (x: number, y: number) =>
   for (let i = path.length - 1; i > 0; i--) if (clearLine(blocked, from[0], from[1], path[i][0], path[i][1])) { best = path[i]; break; }
   return best;
 }
+
+// A walking path between two cells round what blocks (plan 54): A* over the 8 neighbours, a
+// diagonal only when both cells beside it are clear, a diagonal step costing the square root of 2.
+// The goal may be entered when `enterGoal` is set (the field's own cell, a rock being cleared); the
+// start is always passable. The search stays within `reach` path length; null when nothing is
+// reachable within it. The path runs from the start to the goal, both included.
+export function findPath(side: number, blocked: (x: number, y: number) => boolean, from: [number, number], to: [number, number], reach = Infinity, enterGoal = false): [number, number][] | null {
+  const at = (x: number, y: number) => y * side + x, goal = at(to[0], to[1]), start = at(from[0], from[1]);
+  const free = (x: number, y: number) => x >= 0 && y >= 0 && x < side && y < side && (!blocked(x, y) || (enterGoal && at(x, y) === goal) || at(x, y) === start);
+  if (!free(to[0], to[1])) return null;
+  const g = new Map<number, number>([[start, 0]]), prev = new Map<number, number>(), heap: [number, number][] = [];
+  const h = (i: number) => { const x = i % side, y = (i - x) / side, dx = Math.abs(x - to[0]), dy = Math.abs(y - to[1]); return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy); };
+  const push = (f: number, i: number) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+  push(h(start), start);
+  while (heap.length) {
+    const [, i] = pop(), gi = g.get(i)!, x = i % side, y = (i - x) / side;
+    if (i === goal) { const path: [number, number][] = []; for (let c: number | undefined = i; c !== undefined; c = prev.get(c)) path.unshift([c % side, Math.floor(c / side)]); return path; }
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (!free(nx, ny) || (dx && dy && (!free(x + dx, y) || !free(x, y + dy)))) continue;
+      const ng = gi + (dx && dy ? Math.SQRT2 : 1), n = at(nx, ny);
+      if (ng > reach || ng >= (g.get(n) ?? Infinity)) continue;
+      g.set(n, ng); prev.set(n, i); push(ng + h(n), n);
+    }
+  }
+  return null;
+}
+// A path's length in cells.
+export function pathLength(path: [number, number][]): number { let n = 0; for (let i = 1; i < path.length; i++) n += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); return n; }

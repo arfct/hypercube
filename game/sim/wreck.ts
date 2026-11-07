@@ -15,7 +15,7 @@ import { FUEL_ITEM } from "./catalog.js";
 
 // A wreck: where it lies (a surface in v1, since only surfaces have hazards), whose it is, the pieces
 // as they fell (its Cockpit a frame) and the cargo it held; at is the sim time it was wrecked.
-export type Wreck = { id: string; owner: string; sectorIndex: number; surface: string; x: number; y: number; pieces: Piece[]; items: Items; at: number };
+export type Wreck = { id: string; owner: string; sectorIndex: number; surface: string; face?: number; x: number; y: number; pieces: Piece[]; items: Items; at: number };
 // A wreck is its owner's for a day of world time, then anyone's to salvage (plan 40, point 4).
 export const WRECK_OWNED_SECONDS = 24 * 3600;
 // How near the ship must be to recover or salvage: the welding figure's reach on a surface.
@@ -25,7 +25,7 @@ export function wrecksOf(state: WorldState): Wreck[] { return (state.wrecks ??= 
 export function ownWrecks(state: WorldState, ship: Ship): Wreck[] { return wrecksOf(state).filter((w) => w.owner === ship.name); }
 export function wreckById(state: WorldState, id: string | null | undefined): Wreck | undefined { return wrecksOf(state).find((w) => w.id === id); }
 export function wreckNear(state: WorldState, ship: Ship, w: Wreck): boolean {
-  return !ship.warp && ship.surface === w.surface && Math.hypot(ship.x - w.x, ship.y - w.y) <= WRECK_REACH;
+  return !ship.warp && ship.surface === w.surface && (ship.face ?? null) === (w.face ?? ship.face ?? null) && Math.hypot(ship.x - w.x, ship.y - w.y) <= WRECK_REACH;
 }
 // The wreck a ship would act on: its own in reach first, else the nearest in reach.
 export function wreckInReach(state: WorldState, ship: Ship): Wreck | null {
@@ -48,7 +48,7 @@ export function loanerHull(shipId: string): Piece[] {
 export function wreckShip(state: WorldState, ship: Ship, why: string): Wreck | null {
   const p = planetById(state, ship.surface);
   if (ship.loaner || !p) { sendHome(state, ship); log(state, `${ship.name}'s loaner was flown home (${why})`); return null; }
-  const w: Wreck = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
+  const w: Wreck = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
   wrecksOf(state).push(w);
   ship.pieces = loanerHull(ship.id); ship.items = {}; ship.loaner = true;
   addItem(ship.items, FUEL_ITEM, fuelReserve(ship));
@@ -61,13 +61,13 @@ export function wreckShip(state: WorldState, ship: Ship, why: string): Wreck | n
 function sendHome(state: WorldState, ship: Ship): void { setDownHome(state, ship); }
 
 // Where a ship sets down on a surface that holds its own wreck: beside it (plan 40: the Autopilot flies the loaner to the wreck).
-export function wreckLanding(state: WorldState, ship: Ship, planetId: string): Vec | null {
+export function wreckLanding(state: WorldState, ship: Ship, planetId: string): (Vec & { face?: number }) | null {
   const w = ownWrecks(state, ship).find((q) => q.surface === planetId);
   const p = w && planetById(state, planetId);
   if (!w || !p) return null;
-  const layout = layoutOf(state, p), cx = Math.floor(w.x / K.CELL_UNITS) + 3, cy = Math.floor(w.y / K.CELL_UNITS);
+  const layout = layoutOf(state, p, w.face), cx = Math.floor(w.x / K.CELL_UNITS) + 3, cy = Math.floor(w.y / K.CELL_UNITS);
   const [x, y] = layout.clearCell(Math.min(layout.side - 1, Math.max(0, cx)), Math.min(layout.side - 1, Math.max(0, cy)));
-  return { x: (x + 0.5) * K.CELL_UNITS, y: (y + 0.5) * K.CELL_UNITS };
+  return { x: (x + 0.5) * K.CELL_UNITS, y: (y + 0.5) * K.CELL_UNITS, face: layout.face };
 }
 
 // ---- the three messages: recover, salvage, abandon ----

@@ -228,7 +228,7 @@ export function machineStatus(state, owner, q) {
     if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces })))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
     if (m.kind === "refiner") {
-        const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)));
+        const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && (raw !== "Rock" || m.id === "kit"));
         const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in]);
         if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k))
             return { state: "full", text: "OUTPUT FULL", needs: [] };

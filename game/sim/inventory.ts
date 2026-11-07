@@ -180,7 +180,7 @@ export function machineStatus(state: WorldState, owner: Structure | Ship, q: Pie
   if (q.batch) return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
   if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }))) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
   if (m.kind === "refiner") {
-    const takes = RAW_ORDER.filter((raw) => itemOf(raw)!.refinesTo && (!m.takes || m.takes.includes(raw)));
+    const takes = RAW_ORDER.filter((raw) => itemOf(raw)!.refinesTo && (!m.takes || m.takes.includes(raw)) && (raw !== "Rock" || m.id === "kit"));
     const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in] as [string, number]);
     if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k)) return { state: "full", text: "OUTPUT FULL", needs: [] };
     return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
