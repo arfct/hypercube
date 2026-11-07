@@ -18,3 +18,5 @@ export * from "./hazard.js";
 export * from "./drones.js";
 export * from "./wreck.js";
 export * from "./home.js";
+export * from "./faces.js";
+export * from "./fog.js";

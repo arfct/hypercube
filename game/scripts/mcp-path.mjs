@@ -127,7 +127,7 @@ function inProcess() {
   check("abandon without confirm is refused", call("abandon").text === "ABANDON NEEDS confirm: true");
   check("salvage with no wreck in reach is refused", call("salvage").text === "NO WRECK IN REACH");
   const other = spawnShip(state, agentShipName("BEE"));
-  Object.assign(other, { landed: null, pad: null, holding: null, surface: ship.surface, sectorIndex: ship.sectorIndex, x: ship.x, y: ship.y });
+  Object.assign(other, { landed: null, pad: null, holding: null, surface: ship.surface, face: ship.face, sectorIndex: ship.sectorIndex, x: ship.x, y: ship.y });
   other.items = { Glass: 2 };
   const ab = runTool(state, other, "abandon", { confirm: true });
   const wreck = state.wrecks?.at(-1);

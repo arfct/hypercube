@@ -60,7 +60,9 @@ giveOrder(state, ship, { kind: "scoop", target: planet.id });
 // The fuel reserve (plan 47) rides in the cargo; what was mined is the rest.
 const mined0 = () => cargoOf(ship) - (ship.items.Carbon || 0);
 runUntil("fly to a field and mine 4", () => mined0() >= 4, 300);
-check("the field went down by what was taken", fieldsLeft(state, planet, ship.face).reduce((a, b) => a + b, 0) === left0.reduce((a, b) => a + b, 0) - mined0());
+// The Kit's emergency fuel (plan 46) may have turned 3 of the ore at a time into Carbon, since burned.
+{ const taken = left0.reduce((a, b) => a + b, 0) - fieldsLeft(state, planet, ship.face).reduce((a, b) => a + b, 0), aboard = cargoOf(ship) - (ship.items.Carbon || 0);
+  check(`the field went down by what was taken (${taken} taken, ${aboard} aboard)`, taken >= aboard && (taken - aboard) % 3 === 0); }
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
 const mined = Object.keys(ship.items).filter((k) => k !== "Carbon");

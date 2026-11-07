@@ -1,0 +1,102 @@
+// Face surfaces (plan 54): the shapes, the polygon, the ranges, base spacing, clearing rock for
+// Rock and the Kit's roll, the builder's pathing round rock, and fog.
+import * as S from "../client/sim/index.js";
+
+let failed = 0;
+const check = (name, ok, note = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${note ? `  (${note})` : ""}`); if (!ok) failed++; };
+const { CELL_UNITS: U } = S;
+
+// Every shape in the list keeps its faces within 4 times of each other in area.
+const spread = S.SHAPES.map((s) => { const a = S.facesOf(s.name).map((f) => f.area); return [s.name, Math.max(...a) / Math.min(...a)]; });
+check(`every shape's faces within 4x in area (worst ${spread.sort((a, b) => b[1] - a[1])[0].map((v) => typeof v === "number" ? v.toFixed(2) : v).join(" ")})`, spread.every(([, r]) => r <= 4));
+check("the four truncated solids are gone", !S.SHAPES.some((s) => /truncated (cube|cuboctahedron|dodecahedron|icosidodecahedron)/.test(s.name)));
+// Every face's frame: the centroid is the origin, north is the pole's way (or +x square to it).
+let frames = true;
+for (const s of S.SHAPES) for (const f of S.facesOf(s.name)) {
+  const loop = S.faceLoop2(f); let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < loop.length; i++) { const [x0, y0] = loop[i], [x1, y1] = loop[(i + 1) % loop.length], c = x0 * y1 - x1 * y0; A += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c; }
+  if (Math.abs(cx / (3 * A)) > 1e-4 || Math.abs(cy / (3 * A)) > 1e-4) frames = false;
+  if (Math.abs(S.dot(f.north, f.n)) > 1e-5 || (Math.hypot(f.n[0], f.n[1]) > 1e-3 && f.north[2] < -1e-6)) frames = false;
+}
+check("every face's origin is its area centroid and its north points to the pole", frames);
+
+const state = S.createWorld("faces", 0), home = S.homePlanet(state), seed = state.sectors[state.galaxy.home].seed;
+const bodies = state.sectors[state.galaxy.home].planets;
+// Every cell that is not off the face has its centre inside the polygon, and the reverse.
+{
+  const L = S.layoutOf(state, home); let ok = true;
+  for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) if (L.onFace(x, y) !== S.insidePolygon(x + 0.5, y + 0.5, L.polygon)) ok = false;
+  check(`home face ${L.face}: the surface is the polygon (${L.side} a side, ${L.polygon.length} corners)`, ok);
+}
+// Sizes by radius: a planet's mean face 16,384 to 65,536 cells, a moon's 4,096 to 16,384.
+check("face sizes keep to their bands", bodies.every((b) => { const c = S.meanFaceArea(b.shape) * S.cellScale(b) ** 2; return b.parent ? c >= 4095 && c <= 16385 : c >= 16383 && c <= 65537; }));
+// Both sides of an edge agree: the pass sits at the same 3D point from either face.
+{
+  let worst = 0;
+  for (const b of bodies.slice(0, 3)) {
+    const faces = S.facesOf(b.shape);
+    faces.forEach((f, i) => f.across.forEach((j, k) => {
+      if (j < i) return;
+      const A = S.surfaceLayout(seed, b, i), B = S.surfaceLayout(seed, b, j), kb = faces[j].across.indexOf(i);
+      const pa = S.cellDirection(b, A, ...A.passes[k]), pb = S.cellDirection(b, B, ...B.passes[kb]);
+      worst = Math.max(worst, Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]));
+    }));
+  }
+  check(`each edge's pass is the same point from both faces (worst ${worst.toExponential(1)})`, worst < 1e-4);
+}
+// Fields keep clear of the range: no field cell is range or off the face.
+check("no field touches the range", bodies.every((b) => { const L = S.layoutOf(state, b); return L.fields.every((f) => { for (let y = f.y - f.r; y <= f.y + f.r; y++) for (let x = f.x - f.r; x <= f.x + f.r; x++) if (Math.hypot(x - f.x, y - f.y) <= f.r && L.ground(x, y) >= S.RANGE) return false; return true; }); }));
+
+// Base spacing: a second base within 60 cells is refused, beyond it allowed.
+const a = S.spawnShip(state, "ALPHA"), b = S.spawnShip(state, "BRAVO");
+check("the first base is founded", S.act(state, a, { type: "found" }) === null);
+const base = state.structures.at(-1);
+check("a base sits on the face, clear of the range", (() => { const L = S.layoutOf(state, home, base.face); for (let y = base.y; y < base.y + 12; y++) for (let x = base.x; x < base.x + 12; x++) if (L.ground(x, y) >= S.RANGE) return false; return true; })());
+b.x = (base.x + 6 + 20) * U; b.y = (base.y + 6) * U;
+check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(state, b) === `TOO CLOSE TO ${base.name.toUpperCase()}`);
+
+// Clearing rock: a rock cell in reach and in sight clears for one Rock; the range never clears.
+{
+  const L = S.layoutOf(state, home, a.face), cx = Math.floor(a.x / U), cy = Math.floor(a.y / U);
+  const G = S.groundAt(state, home, a.face);
+  let rock = null, range = null;
+  for (let r = 2; r < 24 && !rock; r++) for (let dy = -r; dy <= r && !rock; dy++) for (let dx = -r; dx <= r && !rock; dx++) if (G(cx + dx, cy + dy) === S.ROCK && S.findPath(L.side, S.blockedAt(state, home, "drive", a.face), [cx, cy], [cx + dx, cy + dy], 24, true) && Math.hypot(dx, dy) <= 14) rock = [cx + dx, cy + dy];
+  for (let y = 0; y < L.side && !range; y++) for (let x = 0; x < L.side && !range; x++) if (L.ground(x, y) === S.RANGE) range = [x, y];
+  check("clearing the range is refused", S.act(state, a, { type: "clear", x: range[0], y: range[1] }) === "PART OF THE RANGE" || S.act(state, a, { type: "clear", x: range[0], y: range[1] }) === "OUT OF RANGE");
+  check("clearing open ground is refused", S.act(state, a, { type: "clear", x: cx, y: cy }) === "NOT ROCK");
+  check(`a rock cell in reach at ${rock}`, !!rock);
+  a.items = {};
+  check("the builder is sent to clear it", S.act(state, a, { type: "clear", x: rock[0], y: rock[1] }) === null && a.figure?.task === "clear");
+  for (let i = 0; i < 20 * 60 && a.figure; i++) S.step(state, S.DT);
+  check(`it comes back with one Rock (${JSON.stringify(a.items)})`, !a.figure && a.items.Rock === 1);
+  check("the cell stays cleared", S.groundAt(state, home, a.face)(...rock) === S.CLEAR && state.surfaces[S.surfaceKey(home.id, a.face)].cleared.includes(rock[1] * L.side + rock[0]));
+}
+// The Kit: 10 Rock to 1 universal ore, the same roll on a replay.
+{
+  const roll = (n) => { const st = S.createWorld("rock", 0), sh = S.spawnShip(st, "R"); sh.items = { Rock: 10 * n, Carbon: 5 }; for (let i = 0; i < 20 * 12 * n; i++) S.step(st, S.DT); return sh.items; };
+  const one = roll(3), two = roll(3), ores = Object.keys(one).filter((k) => S.ROCK_ORES.includes(k));
+  check(`30 Rock become 3 universal ore (${JSON.stringify(one)})`, !one.Rock && ores.reduce((n, k) => n + one[k], 0) === 3);
+  check("the same rolls on a replay", JSON.stringify(one) === JSON.stringify(two));
+}
+// Pathing: A* walks round a wall, and a walled-off goal has no path.
+{
+  const side = 20, wall = (x, y) => x === 10 && y < 18;
+  const p = S.findPath(side, wall, [2, 2], [17, 2]);
+  check(`round a wall (${p?.length} cells)`, !!p && p.every(([x, y]) => !wall(x, y)) && S.pathLength(p) > 15);
+  const box = (x, y) => Math.max(Math.abs(x - 15), Math.abs(y - 15)) === 2;
+  check("a boxed-in goal has no path", S.findPath(side, box, [2, 2], [15, 15]) === null);
+}
+// Fog: a circle round the ship, shared by crewmates through a base's access.
+{
+  const L = S.layoutOf(state, home, a.face), key = S.surfaceKey(home.id, a.face), cx = a.x / U, cy = a.y / U;
+  const bits = S.decodeBits(S.revealedFor(state, a, key, L.side), Math.ceil(L.side * L.side / 8)), seen = (x, y) => !!(bits[(y * L.side + x) >> 3] & (1 << ((y * L.side + x) & 7)));
+  check("the ship sees 16 cells round it", seen(Math.floor(cx), Math.floor(cy + 15)) && !seen(Math.floor(cx), Math.floor(cy + 40)));
+  const c = S.createWorld("fog", 0), p = S.spawnShip(c, "P"), q = S.spawnShip(c, "Q"), hk = S.surfaceKey(S.homePlanet(c).id, p.face), side = S.layoutOf(c, S.homePlanet(c), p.face).side;
+  S.revealCircle(c, hk, p.id, side, 5, 5, 3);
+  const qs = () => { const x = S.decodeBits(S.revealedFor(c, q, hk, side), Math.ceil(side * side / 8)); return !!(x[(5 * side + 5) >> 3] & (1 << ((5 * side + 5) & 7))); };
+  check("another ship does not see what one saw", !qs());
+  S.act(c, p, { type: "found" }); const sb = c.structures.at(-1); sb.access.members[q.id] = "crew";
+  check("a crewmate does", qs());
+}
+console.log(failed ? `${failed} failed` : "faces hold");
+process.exit(failed ? 1 : 0);
