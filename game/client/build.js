@@ -9,6 +9,7 @@ import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedDir } from "./picker.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
+import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
 import { blockParts } from "./render/blockmodels.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, FLAT_FOV } from "./render/index.js";
 
@@ -77,7 +78,18 @@ function setCamera({ animate = true } = {}) { view.rig.set(pose(), { animate, ms
 // ---- the figure, Bolo's builder with a jetpack: IDLE, GOING, WORKING, RETURN; each leg eased ----
 
 const smooth = (t) => t * t * (3 - 2 * t);
-function startLeg(mode) { figure.mode = mode; figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 }; }
+// Each leg is a path through the free cells (client/figpath.js): up and over or round any piece,
+// frame or welded, to the free cell closest to the frame it welds; a piece placed or removed mid-leg
+// replans the leg from where the figure is.
+function startLeg(mode) {
+  figure.mode = mode;
+  const home = { x: ANCHOR.x, y: ANCHOR.y, z: 0 }, at = { x: figure.x, y: figure.y, z: figure.z };
+  const R = reachFrom(createField(state.pieces, N, LAYERS, { extra: [home, at] }), at, [home]);
+  let pts = null;
+  if (mode === "RETURN") { const hc = cellOf(home); pts = R.cost.has(`${hc.x},${hc.y},${hc.z}`) ? pathTo(R, hc, { from: at, exact: home }) : null; if (!pts) { const st = standFor(R, hc); pts = st && pathTo(R, st, { from: at }); } }
+  else if (figure.target) { const st = standFor(R, figure.target); pts = st && pathTo(R, st, { from: at }); }
+  figure.leg = { track: pathTrack(pts || [at]), t: 0, sig: state.pieces.length };
+}
 function stepFigure(dt) {
   const home = ANCHOR;
   if (figure.mode === "IDLE") {
@@ -88,18 +100,17 @@ function stepFigure(dt) {
     state.pool--; figure.carrying = 1; figure.target = frame; figure.note = ""; startLeg("GOING");
     return;
   }
-  const dest = figure.mode === "RETURN" ? { x: home.x, y: home.y, z: 0 } : { x: figure.target.x, y: figure.target.y, z: figure.target.z + 1 };
   if (figure.mode === "WORKING") {
     if (!state.pieces.includes(figure.target)) { state.pool++; figure.carrying = 0; startLeg("RETURN"); return; }
     figure.t -= dt;
     if (figure.t <= 0) { figure.target.welded = true; figure.carrying = 0; startLeg("RETURN"); save(); }
     return;
   }
-  const leg = figure.leg || (figure.leg = { x: figure.x, y: figure.y, z: figure.z, t: 0 });
+  if (!figure.leg || figure.leg.sig !== state.pieces.length) startLeg(figure.mode);
+  const leg = figure.leg, T = leg.track.L / FIGURE_SPEED;
   leg.t += dt;
-  const dx = dest.x - leg.x, dy = dest.y - leg.y, dz = dest.z - leg.z, d = Math.hypot(dx, dy, dz), T = d / FIGURE_SPEED;
-  const p = T > 0 ? Math.min(1, leg.t / T) : 1, e = smooth(p);
-  figure.x = leg.x + dx * e; figure.y = leg.y + dy * e; figure.z = leg.z + dz * e;
+  const p = T > 0 ? Math.min(1, leg.t / T) : 1, at = pointAt(leg.track, leg.track.L * smooth(p));
+  figure.x = at.x; figure.y = at.y; figure.z = at.z;
   if (p < 1) return;
   figure.leg = null;
   if (figure.mode === "GOING") {
