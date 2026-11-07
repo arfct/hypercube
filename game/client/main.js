@@ -10,7 +10,7 @@ import { createPicker, placedDir, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
-import { loadAccount, createGate, putSettings, signOut } from "./account.js";
+import { loadAccount, createGate, putSettings, putHandle, signOut } from "./account.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
@@ -36,7 +36,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
+import { accessOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1985,7 +1985,7 @@ function setActions() {
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
   const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
-  if (menuOpen === "computer" && computerSheetKey() !== computerKey) buildComputerMenu();
+  if (menuOpen === "computer" && !renaming && computerSheetKey() !== computerKey) buildComputerMenu();
   moreKey = mk;
 }
 let moreKey = "";
@@ -2036,8 +2036,10 @@ function buildComputerMenu() {
   const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
-  if (g.ship) { kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
-  else { kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
+  const me = myShip(), mine = g.ship ? s.id === myShipId && !!account : !!me && accessOf(s).owner?.id === me.id;
+  if (mine) nameRow(panel, g.ship ? "Ship" : "Base", s.name, (name) => (g.ship ? renameShip(name) : renameStructure(s, name)));
+  if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
+  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -2053,6 +2055,38 @@ function buildComputerMenu() {
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
+}
+// The name row of your ship or a base you own: a button that turns into a text field; Enter renames, Escape or leaving it cancels.
+function nameRow(panel, label, name, rename) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "row keep"; b.setAttribute("role", "menuitem");
+  b.innerHTML = `<span class="ms">edit</span><span class="t"></span><span class="v"></span>`;
+  b.querySelector(".t").textContent = label; b.querySelector(".v").textContent = name.toUpperCase(); b.title = `Rename this ${label.toLowerCase()}`;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const input = document.createElement("input"); input.className = "rename"; input.value = name; input.maxLength = 20; input.setAttribute("aria-label", `${label} name`);
+    input.autocapitalize = "characters"; input.spellcheck = false;
+    const done = () => { renaming = false; buildComputerMenu(); };
+    input.addEventListener("keydown", (k) => {
+      k.stopPropagation();
+      if (k.key === "Escape") done();
+      if (k.key === "Enter") { const v = input.value.trim(); if (v && v.toUpperCase() !== name.toUpperCase()) rename(v); done(); }
+    });
+    input.addEventListener("blur", () => { if (renaming) done(); });
+    input.addEventListener("click", (k) => k.stopPropagation());
+    renaming = true; b.querySelector(".v").replaceWith(input); input.focus(); input.select();
+  });
+  panel.append(b);
+}
+let renaming = false;
+function renameStructure(s, name) { net.send({ type: "rename", structure: s.id, name }); }
+// Your ship's name is your handle: renaming it changes the handle on the account (every world), and
+// the world is told to read it again, so this world's ship takes it now and the others on their next connect.
+async function renameShip(name) {
+  const r = await putHandle(name).catch(() => null);
+  if (!r || !r.ok) { toast(r?.data?.error || "RENAME FAILED"); return; }
+  if (account) account.handle = r.data.handle;
+  toast(`SHIP RENAMED ${r.data.handle}`);
+  net.send({ type: "handle" });
 }
 function setDampingRow() {
   if (settingsOpen) refreshSettings();

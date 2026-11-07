@@ -146,5 +146,16 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   check("driving past a base a cell off its edge keeps the line", d.y === y0 && d.brad === 0, `drift ${d.y - y0}`);
   void home;
 }
+// Renaming: the owner renames a base; anyone else is refused; names stay unique and uppercase.
+{
+  const w = S.createWorld("names", 0), o = S.spawnShip(w, "OWNER"), x = S.spawnShip(w, "OTHER");
+  S.act(w, o, { type: "found" }); const b = w.structures.at(-1);
+  check("the owner renames the base", S.act(w, o, { type: "rename", structure: b.id, name: "Brine works" }) === null && b.name === "BRINE WORKS");
+  check("another ship is refused", S.act(w, x, { type: "rename", structure: b.id, name: "MINE" }) !== null && b.name === "BRINE WORKS");
+  check("a bad name is refused", S.act(w, o, { type: "rename", structure: b.id, name: "a/b" }) !== null && S.act(w, o, { type: "rename", structure: b.id, name: "" }) !== null);
+  const c = { ...b, id: "second", name: "OTHER.0", access: S.newAccess(x), pieces: [], items: {}, lastPad: {} }; w.structures.push(c);
+  check("a taken name is refused", c !== b && S.act(w, x, { type: "rename", structure: c.id, name: "brine works" }) === "BRINE WORKS IS TAKEN");
+  check("the default NAME.N form can be typed back", S.act(w, o, { type: "rename", structure: b.id, name: "OWNER.7" }) === null && b.name === "OWNER.7");
+}
 console.log(failed ? `${failed} failed` : "faces hold");
 process.exit(failed ? 1 : 0);

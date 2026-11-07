@@ -12,7 +12,7 @@ import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { ROCK_ITEM, BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
-import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, type Access, type MemberRole } from "./access.js";
+import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip, type Wreck } from "./wreck.js";
 import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
@@ -1405,6 +1405,7 @@ export type ShipMessage =
   // Access at the Core (plan 23): the owner opens or closes the base, and sets a member's role (null removes).
   | { type: "access"; structure: string; member: string; role: MemberRole | null }
   | { type: "open"; structure: string; on: boolean }
+  | { type: "rename"; structure: string; name: string }
   | { type: "trade"; row: number }
   | { type: "job"; id: string }
   | DroneMessage;
@@ -1444,6 +1445,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     }
     case "access": return setMember(state, ship, structureById(state, idOf(msg.structure)), idOf(msg.member), msg.role === "crew" || msg.role === "visitor" ? msg.role : null);
     case "open": return setOpen(state, ship, structureById(state, idOf(msg.structure)), msg.on === true);
+    case "rename": return renameBase(state, ship, structureById(state, idOf(msg.structure)), msg.name);
     case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
     case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
     case "drone": case "standing": return droneAct(state, ship, msg); // drones
