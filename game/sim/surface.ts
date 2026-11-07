@@ -33,8 +33,10 @@ export const TYPE_ORES: Record<SurfaceType, [string, string]> = {
   terran: ["Zinc ore", "Copper ore"], arid: ["Copper ore", "Tungsten ore"], tundra: ["Titanium ore", "Iron ore"], exotic: ["Lithium ore", "Titanium ore"],
   "moon terran": ["Tungsten ore", "Zinc ore"], "moon exotic": ["Iron ore", "Lithium ore"],
 };
-// The ores every home planet has, HOME_FIELDS fields each of HOME_FIELD_AMOUNT (plan 22).
-export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"];
+// The ores every home planet has, HOME_FIELDS fields each of HOME_FIELD_AMOUNT (plan 22). Quartz
+// (Glass, for the Computer, the Cockpit and Solar panels) is laid after the first three, so the
+// fields of worlds made before it keep their places and indices.
+export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
 export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
 export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
 // Rock clusters: one per this many interior cells (at least 2 a face), radius in cells.
@@ -105,8 +107,8 @@ export function surfaceLayout(seed: string, p: Planet, face = homeFace(p)): Layo
   const fields: Field[] = [];
   // Fields never overlap and keep clear of the range: the range's widest reach plus the field's
   // radius plus 2 cells from every edge (plan 54). A candidate that fails is drawn again.
-  const lay = (ore: string, kind: Field["kind"], r: number, amount: number) => {
-    for (let tries = 0; tries < 60; tries++) {
+  const lay = (ore: string, kind: Field["kind"], r: number, amount: number, attempts = 60) => {
+    for (let tries = 0; tries < attempts; tries++) {
       const x = rng.int(1, side - 2), y = rng.int(1, side - 2);
       if (!insidePolygon(x + 0.5, y + 0.5, polygon) || edgeDist(x + 0.5, y + 0.5) < r + 2 + W * 1.45) continue;
       if (fields.some((f) => Math.hypot(f.x - x, f.y - y) <= f.r + r + 2)) continue;
@@ -123,6 +125,11 @@ export function surfaceLayout(seed: string, p: Planet, face = homeFace(p)): Layo
   // The home planet (plan 22) always has the first Thruster's ores and its fuel's, a large field
   // each of Aluminum ore, Clay and Graphite twice over, since every new player's rover mines there.
   if (p.home) for (let k = 0; k < HOME_FIELDS; k++) for (const ore of HOME_ORES) lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
+  if (p.home) for (const ore of HOME_LATE_ORES) {
+    for (let k = 0; k < HOME_FIELDS; k++) lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
+    // A small or crowded face may have no room for a 3-cell field: a smaller one then, drawn harder, so the ore is still there.
+    for (const r of [2, 1]) if (!fields.some((f) => f.ore === ore)) lay(ore, "universal", r, HOME_FIELD_AMOUNT, 400);
+  }
   const cellRng = (x: number, y: number) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
   const rock = new Uint8Array(side * side).fill(OFF), inner: number[] = [], rough = new Float32Array(side * side);
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
