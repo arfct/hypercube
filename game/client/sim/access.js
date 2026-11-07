@@ -48,6 +48,25 @@ export function setOpen(state, ship, s, on) {
     logLine(state, `${ship.name} ${on ? "opened" : "closed"} ${s.name} ${on ? "to all" : "to members"}`);
     return null;
 }
+// The owner renames the base: 1 to 20 letters, digits, space, ., - or _, stored uppercased, and not
+// another base's name in this world (names find bases in the log and the jobs).
+export const BASE_NAME_RE = /^[A-Za-z0-9 ._-]{1,20}$/;
+export function renameBase(state, ship, s, raw) {
+    if (!s)
+        return "NO SUCH STRUCTURE";
+    if (accessOf(s).owner?.id !== ship.id)
+        return `ONLY ${up(accessOf(s).owner?.name ?? "ITS OWNER")} RENAMES ${up(s.name)}`;
+    const name = typeof raw === "string" && BASE_NAME_RE.test(raw) ? raw.trim().toUpperCase() : "";
+    if (!name)
+        return "NAME: 1 TO 20 LETTERS, DIGITS, SPACE, . - OR _";
+    if (name === s.name)
+        return null;
+    if (state.structures.some((o) => o !== s && o.name === name))
+        return `${name} IS TAKEN`;
+    logLine(state, `${ship.name} renamed ${s.name} to ${name}`);
+    s.name = name;
+    return null;
+}
 // Sets a member's role, or removes them with role null. The member is a ship in the world, by id.
 export function setMember(state, ship, s, memberId, role) {
     const why = ownerRefusal(s, ship);

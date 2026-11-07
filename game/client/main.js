@@ -10,7 +10,7 @@ import { createPicker, placedDir, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
-import { loadAccount, createGate, putSettings, signOut } from "./account.js";
+import { loadAccount, createGate, putSettings, putHandle, signOut } from "./account.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
@@ -36,7 +36,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
+import { accessOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -511,7 +511,8 @@ function surfaceObjects(p) {
   for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) {
     if (!isSeen(bits, n, x, y)) continue;
     const g = layout.ground(x, y);
-    if (g === ROCK && !cleared.has(y * layout.side + x)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
+    // A rock pile stacks one ROCK_LEVEL box a level (rock clusters, 2 to 5 levels).
+    if (g === ROCK && !cleared.has(y * layout.side + x)) for (let l = 0; l < Math.max(1, layout.height[y * layout.side + x]); l++) rock.push({ kind: "box", x, y, z: l * ROCK_LEVEL, w: 1, d: 1, h: ROCK_LEVEL, color: C.EIGENGRAU3 });
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 1.5, color: C.DIM });
   }
   // The lattice is drawn every 16 cells (a Bolo map is 256 a side); the cockpit's sub-grid shows the cells.
@@ -530,6 +531,7 @@ function surfaceObjects(p) {
 // cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
 // and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
 // cells for the surface your ship is on (state.fog); any other face shown is unseen.
+const ROCK_LEVEL = 0.5;
 const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
 // Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
 // TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
@@ -878,7 +880,7 @@ let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
-  if (!opened && me) { opened = true; if (me.surface && focus.kind === "system") { applyView({ ...VS.initialView(), kind: "surface", id: me.surface }, { animate: false }); lastSituation = VS.situationOf(state, me); } }
+  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
@@ -887,6 +889,19 @@ function afterState({ animate = true } = {}) {
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
   lastSituation = sit;
+}
+// The first state with your ship opens at its planet's orbit, holds there OPEN_HOLD_MS, then zooms
+// to where the ship is: the base whose pad it is on, else the surface it is on (reduced motion cuts there).
+const OPEN_HOLD_MS = 600, SURFACE_BASE_LIFT = 0.02;
+function openAtOrbit(me) {
+  const p = VS.shipPlanet(viewCtx());
+  if (!p) return;
+  const there = me.pad ? { kind: "structure", id: me.pad.structure } : me.surface ? { kind: "surface", id: me.surface } : null;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  applyView(VS.repair({ ...viewCtx(), view: { ...VS.initialView(), kind: reduced && there ? there.kind : "planet", id: reduced && there ? there.id : p.id } }), { animate: false });
+  lastSituation = VS.situationOf(state, me);
+  if (!there || reduced) return;
+  setTimeout(() => { if (focus.kind === "planet" && focus.id === p.id && !approach) setFocus(there); }, OPEN_HOLD_MS);
 }
 // The approach (plan 51): from the moment a dock or landing is committed (Dock, Land, Descend, or a
 // haul or return order, which ends at a base or on the home planet), the view steps to the deepest tier on the
@@ -1100,7 +1115,9 @@ function draw(now) {
     if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     drawn.bases = drawnBases;
-    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, 0); o.station.group.scale.setScalar(step);
+    // A surface base sits a fiftieth of a cell above the ground (and the fog's lit layer at 0.002 of
+    // one), so its floor edges do not fight the body's face for depth.
+    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: N * 0.6 * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }
@@ -1968,7 +1985,7 @@ function setActions() {
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
   const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
-  if (menuOpen === "computer" && computerSheetKey() !== computerKey) buildComputerMenu();
+  if (menuOpen === "computer" && !renaming && computerSheetKey() !== computerKey) buildComputerMenu();
   moreKey = mk;
 }
 let moreKey = "";
@@ -2019,8 +2036,10 @@ function buildComputerMenu() {
   const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
-  if (g.ship) { kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
-  else { kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
+  const me = myShip(), mine = g.ship ? s.id === myShipId && !!account : !!me && accessOf(s).owner?.id === me.id;
+  if (mine) nameRow(panel, g.ship ? "Ship" : "Base", s.name, (name) => (g.ship ? renameShip(name) : renameStructure(s, name)));
+  if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
+  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -2036,6 +2055,38 @@ function buildComputerMenu() {
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
+}
+// The name row of your ship or a base you own: a button that turns into a text field; Enter renames, Escape or leaving it cancels.
+function nameRow(panel, label, name, rename) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "row keep"; b.setAttribute("role", "menuitem");
+  b.innerHTML = `<span class="ms">edit</span><span class="t"></span><span class="v"></span>`;
+  b.querySelector(".t").textContent = label; b.querySelector(".v").textContent = name.toUpperCase(); b.title = `Rename this ${label.toLowerCase()}`;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const input = document.createElement("input"); input.className = "rename"; input.value = name; input.maxLength = 20; input.setAttribute("aria-label", `${label} name`);
+    input.autocapitalize = "characters"; input.spellcheck = false;
+    const done = () => { renaming = false; buildComputerMenu(); };
+    input.addEventListener("keydown", (k) => {
+      k.stopPropagation();
+      if (k.key === "Escape") done();
+      if (k.key === "Enter") { const v = input.value.trim(); if (v && v.toUpperCase() !== name.toUpperCase()) rename(v); done(); }
+    });
+    input.addEventListener("blur", () => { if (renaming) done(); });
+    input.addEventListener("click", (k) => k.stopPropagation());
+    renaming = true; b.querySelector(".v").replaceWith(input); input.focus(); input.select();
+  });
+  panel.append(b);
+}
+let renaming = false;
+function renameStructure(s, name) { net.send({ type: "rename", structure: s.id, name }); }
+// Your ship's name is your handle: renaming it changes the handle on the account (every world), and
+// the world is told to read it again, so this world's ship takes it now and the others on their next connect.
+async function renameShip(name) {
+  const r = await putHandle(name).catch(() => null);
+  if (!r || !r.ok) { toast(r?.data?.error || "RENAME FAILED"); return; }
+  if (account) account.handle = r.data.handle;
+  toast(`SHIP RENAMED ${r.data.handle}`);
+  net.send({ type: "handle" });
 }
 function setDampingRow() {
   if (settingsOpen) refreshSettings();
@@ -2418,12 +2469,14 @@ function toggleDamping() {
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
 // S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop" };
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
-  if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  // Shift alone only changes the stick's speed; it never takes the stick.
+  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
+  else if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
@@ -2458,10 +2511,12 @@ labelShortcuts();
 function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
-  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop }); return; }
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
-  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop });
+  // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
+  const fast = !!keys.fast;
+  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop, fast }); return; }
+  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop, fast });
+  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop, fast });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, fast });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 

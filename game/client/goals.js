@@ -28,7 +28,8 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
   function lines(v) {
     const head = [[`GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
     if (v.next < 0) return [head, [["ALL DONE: THE GALAXY IS OPEN", "accent"]]];
-    if (mode === "full") return [head, ...v.steps.map((s, i) => [[`${s.done ? "[x]" : i === v.next ? "[>]" : "[ ]"} ${s.title.toUpperCase()}`, s.done ? "dim" : i === v.next ? "accent" : "dim"]]), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
+    // The full list shows the steps done and the next one; later steps stay hidden until they are next.
+    if (mode === "full") return [head, ...v.steps.flatMap((s, i) => s.done || i === v.next ? [[[`${s.done ? "[x]" : "[>]"} ${s.title.toUpperCase()}`, s.done ? "dim" : "accent"]]] : []), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
     const s = v.steps[v.next];
     // A phone: one line, the count and the step; a tap shows every step.
     if (narrow()) return [[[`GOALS ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
