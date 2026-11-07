@@ -511,7 +511,8 @@ function surfaceObjects(p) {
   for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) {
     if (!isSeen(bits, n, x, y)) continue;
     const g = layout.ground(x, y);
-    if (g === ROCK && !cleared.has(y * layout.side + x)) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 0.5, color: C.EIGENGRAU3 });
+    // A rock pile stacks one ROCK_LEVEL box a level (rock clusters, 2 to 5 levels).
+    if (g === ROCK && !cleared.has(y * layout.side + x)) for (let l = 0; l < Math.max(1, layout.height[y * layout.side + x]); l++) rock.push({ kind: "box", x, y, z: l * ROCK_LEVEL, w: 1, d: 1, h: ROCK_LEVEL, color: C.EIGENGRAU3 });
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 1.5, color: C.DIM });
   }
   // The lattice is drawn every 16 cells (a Bolo map is 256 a side); the cockpit's sub-grid shows the cells.
@@ -530,6 +531,7 @@ function surfaceObjects(p) {
 // cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
 // and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
 // cells for the surface your ship is on (state.fog); any other face shown is unseen.
+const ROCK_LEVEL = 0.5;
 const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
 // Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
 // TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
@@ -2418,12 +2420,14 @@ function toggleDamping() {
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
 // S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop" };
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
-  if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  // Shift alone only changes the stick's speed; it never takes the stick.
+  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
+  else if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
@@ -2458,10 +2462,12 @@ labelShortcuts();
 function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
-  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop }); return; }
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop });
-  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop });
+  // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
+  const fast = !!keys.fast;
+  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop, fast }); return; }
+  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop, fast });
+  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop, fast });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, fast });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 

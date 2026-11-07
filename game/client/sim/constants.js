@@ -69,6 +69,8 @@ export const CAP_FLATS = 12;
 export const CAP_ROCK = 0;
 export const CAP_ROAD = 16;
 export const CAP_FLIGHT = 16;
+// Shift held on the stick raises the speed cap by this factor on a surface.
+export const FAST_CAP = 1.25;
 export const TURN_BRADS = 1;
 export const TURN_WARMUP_TICKS = 10;
 export const OBSTACLE_AHEAD = 64;

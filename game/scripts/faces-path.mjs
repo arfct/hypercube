@@ -55,7 +55,7 @@ check("a base sits on the face, clear of the range", (() => { const L = S.layout
 b.x = (base.x + 6 + 20) * U; b.y = (base.y + 6) * U;
 check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(state, b) === `TOO CLOSE TO ${base.name.toUpperCase()}`);
 
-// Clearing rock: a rock cell in reach and in sight clears for one Rock; the range never clears.
+// Clearing rock: a rock cell in reach and in sight clears for one Rock a level; the range never clears.
 {
   const L = S.layoutOf(state, home, a.face), cx = Math.floor(a.x / U), cy = Math.floor(a.y / U);
   const G = S.groundAt(state, home, a.face);
@@ -68,7 +68,8 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   a.items = {};
   check("the builder is sent to clear it", S.act(state, a, { type: "clear", x: rock[0], y: rock[1] }) === null && a.figure?.task === "clear");
   for (let i = 0; i < 20 * 60 && a.figure; i++) S.step(state, S.DT);
-  check(`it comes back with one Rock (${JSON.stringify(a.items)})`, !a.figure && a.items.Rock === 1);
+  const levels = L.height[rock[1] * L.side + rock[0]];
+  check(`it comes back with one Rock a level (${levels} levels, ${JSON.stringify(a.items)})`, !a.figure && a.items.Rock === levels);
   check("the cell stays cleared", S.groundAt(state, home, a.face)(...rock) === S.CLEAR && state.surfaces[S.surfaceKey(home.id, a.face)].cleared.includes(rock[1] * L.side + rock[0]));
 }
 // The Kit: 10 Rock to 1 universal ore, the same roll on a replay.
@@ -97,6 +98,33 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   check("another ship does not see what one saw", !qs());
   S.act(c, p, { type: "found" }); const sb = c.structures.at(-1); sb.access.members[q.id] = "crew";
   check("a crewmate does", qs());
+}
+// Rock clusters: piles 2 to 5 levels high on every face, never on a field.
+{
+  const L = S.layoutOf(state, home, a.face), tall = [];
+  for (let i = 0; i < L.height.length; i++) if (L.height[i] >= 2) tall.push(i);
+  check(`the home face has rock piles (${tall.length} cells 2 levels or more)`, tall.length > 0 && tall.every((i) => L.height[i] <= 5 && L.ground(i % L.side, Math.floor(i / L.side)) === S.ROCK));
+  check("no pile on a field", tall.every((i) => L.fields.every((f) => Math.hypot((i % L.side) - f.x, Math.floor(i / L.side) - f.y) > f.r)));
+  check("clear ground has no height", L.height.every((h, i) => h === 0 || L.ground(i % L.side, Math.floor(i / L.side)) === S.ROCK));
+}
+// Base names: <SHIP>.0, then <SHIP>.1.
+{
+  const c = S.createWorld("names", 0), p = S.spawnShip(c, "P");
+  c.structures = c.structures.filter((s) => s.by !== "P");
+  const first = S.baseName(c, "P"); c.structures.push({ name: first, by: "P" });
+  check(`the first base is P.0, the next P.1 (${first}, ${S.baseName(c, "P")})`, first === "P.0" && S.baseName(c, "P") === "P.1");
+  c.structures.pop();
+}
+// Shift: the surface speed cap 25% higher while the stick asks for it.
+{
+  const top = (fast) => {
+    const c = S.createWorld("fast", 0), p = S.spawnShip(c, "P");
+    let v = 0;
+    for (let i = 0; i < 40; i++) { S.setPilot(c, p, true, 0, 1, null, false, fast); S.step(c, S.DT); v = Math.max(v, p.speed); }
+    return v;
+  };
+  const slow = top(false), fast = top(true);
+  check(`Shift raises the top speed by 25% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.25) < 1e-9);
 }
 console.log(failed ? `${failed} failed` : "faces hold");
 process.exit(failed ? 1 : 0);

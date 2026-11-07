@@ -20,6 +20,8 @@ export const TYPE_ORES = {
 export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"];
 export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
 export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+// Rock clusters: one per this many interior cells (at least 2 a face), radius in cells.
+const CLUSTER_CELLS = 2500, CLUSTER_R = [1.5, 3.5], CLUSTER_GAP = 3;
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
 export function surfaceType(p) {
     // The home planet is terran whatever its description says (plan 22), so no one starts under a hazard.
@@ -173,6 +175,32 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
         if (solid)
             rock[i] = ROCK;
     }
+    // Rock clusters: a few piles scattered over the interior, one per CLUSTER_CELLS of it, each a
+    // disc of CLUSTER_R cells whose rock stacks from 1 level at its rim to 2 to 5 at its centre. They
+    // keep CLUSTER_GAP cells off every field and draw from their own stream, so fields and the rest of
+    // the rock stay where they were.
+    const height = new Uint8Array(side * side);
+    for (const i of inner)
+        if (rock[i] === ROCK)
+            height[i] = 1;
+    const crng = makeRng(hashSeed(`${key}:clusters`)), clusters = Math.max(2, Math.round(inner.length / CLUSTER_CELLS));
+    for (let c = 0; c < clusters && inner.length; c++) {
+        const at = inner[crng.int(0, inner.length - 1)], cx = at % side, cy = (at - cx) / side;
+        const r = CLUSTER_R[0] + crng.next() * (CLUSTER_R[1] - CLUSTER_R[0]), peak = crng.int(2, 5);
+        if (fields.some((f) => Math.hypot(cx - f.x, cy - f.y) <= f.r + r + CLUSTER_GAP))
+            continue;
+        for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++)
+            for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+                const x = cx + dx, y = cy + dy, d = Math.hypot(dx, dy);
+                if (d > r || x < 0 || y < 0 || x >= side || y >= side)
+                    continue;
+                const i = y * side + x;
+                if (rock[i] === OFF || rock[i] === RANGE || (d > r * 0.5 && cellRng(x, y) < 0.3))
+                    continue;
+                rock[i] = ROCK;
+                height[i] = Math.max(height[i], Math.max(1, Math.round(peak * (1 - d / (r + 0.5)))));
+            }
+    }
     const ground = (x, y) => (x >= 0 && y >= 0 && x < side && y < side ? rock[y * side + x] : OFF);
     const rockAt = (x, y) => ground(x, y) !== CLEAR;
     const onFace = (x, y) => ground(x, y) !== OFF;
@@ -190,7 +218,7 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
                 }
         return [x, y];
     };
-    const layout = { type, side, face, ores, fields, rock, polygon, origin: [ox, oy], scale: S, band: W, passes, ground, rockAt, onFace, clearCell };
+    const layout = { type, side, face, ores, fields, rock, height, polygon, origin: [ox, oy], scale: S, band: W, passes, ground, rockAt, onFace, clearCell };
     layouts.set(key, layout);
     return layout;
 }

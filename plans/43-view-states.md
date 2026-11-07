@@ -82,7 +82,7 @@ The current special cases (`wantDescent`, `wantWarp`, the two checks at the end 
 
 `primaryAction(situation, view) -> { label, icon, enabled, run }` replaces `setEnterButton` and `enter()`; the large button shows its label and the Enter key runs it, so they cannot disagree. Labels name the kind of thing entered: ENTER BASE <name>, DESCEND TO <planet>, LAUNCH, LEAVE, EDIT SHIP, WARP TO <sector>.
 
-Base names stop carrying the planet: a base founded on a surface is `<SHIP> BASE`, numbered if the ship founds a second (`GEIST BASE 2`); stored names are renamed on load.
+Base names stop carrying the planet: a base founded on a surface is `<SHIP>.0`, then `<SHIP>.1` for the ship's next (`GEIST.0`, `GEIST.1`), the first number free. Bases already named `<SHIP> BASE` keep their names.
 
 ### One way to change the view
 

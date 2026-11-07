@@ -543,7 +543,7 @@ function tickFigure(state, ship, p, blocked) {
         if (fig.task === "clear" && fig.cell !== undefined) {
             const st = surfaceStateOf(state, p, face);
             (st.cleared ??= []).includes(fig.cell) || st.cleared.push(fig.cell);
-            fig.load = 1;
+            fig.load = Math.max(1, layoutOf(state, p, face).height[fig.cell] ?? 1);
         }
         goHome();
         return;
@@ -664,12 +664,12 @@ function layCore(state, s, x, y, by) {
     s.pieces.push(piece);
     noteWeld(state, piece);
 }
-// A base is named for its ship, never its planet (plan 43): <SHIP> BASE, then <SHIP> BASE 2, so
-// ENTER <base> on a surface never reads as entering the planet.
+// A base is named for its ship, never its planet (plan 43): <SHIP>.0, then <SHIP>.1 and on, the
+// first number free, so ENTER <base> on a surface never reads as entering the planet.
 export function baseName(state, by) {
     const taken = new Set(state.structures.map((s) => s.name));
-    for (let n = 1;; n++) {
-        const name = n === 1 ? `${by} BASE` : `${by} BASE ${n}`;
+    for (let n = 0;; n++) {
+        const name = `${by}.${n}`;
         if (!taken.has(name))
             return name;
     }
@@ -944,7 +944,7 @@ export function pauseMachine(state, ship, id, pieceId, on) {
         delete piece.paused;
     return null;
 }
-export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false) {
+export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = false, fast = false) {
     if (!on) {
         if (!ship.warp) {
             ship.pilot = null;
@@ -956,7 +956,7 @@ export function setPilot(state, ship, on, turn, thrust, aim = null, scoop = fals
     if (why)
         return why;
     ship.order = null;
-    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, -1, 1), aim: Number.isFinite(aim) ? norm(aim) : null, scoop, at: state.t };
+    ship.pilot = { turn: clamp(turn, -1, 1), thrust: clamp(thrust, -1, 1), aim: Number.isFinite(aim) ? norm(aim) : null, scoop, at: state.t, fast };
     return null;
 }
 export function setDamping(ship, on) { ship.damping = on; }
@@ -1790,7 +1790,7 @@ export function act(state, ship, msg) {
             if (typeof msg.damping === "boolean")
                 setDamping(ship, msg.damping);
             const was = !!ship.pilot;
-            const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop);
+            const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop, !!msg.fast);
             return was ? null : why;
         }
         case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
@@ -1968,7 +1968,7 @@ function controlShip(state, ship, dt) {
         if (ship.surface) {
             if (ship.pilot.aim !== null)
                 ship.brad = bradOf(ship.pilot.aim);
-            ship.drive = { turn: ship.pilot.turn, accel: Math.sign(ship.pilot.thrust) };
+            ship.drive = { turn: ship.pilot.turn, accel: Math.sign(ship.pilot.thrust), fast: !!ship.pilot.fast };
             ship.thrust = Math.max(0, ship.pilot.thrust);
             if (ship.pilot.scoop)
                 mine(state, ship, dt);
@@ -2368,7 +2368,7 @@ function surfaceTicks(state, ship, dt) {
         }
         else
             ship.turnTicks = 0;
-        const cap = ship.mode === "fly" ? K.CAP_FLIGHT : ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS;
+        const cap = (ship.mode === "fly" ? K.CAP_FLIGHT : ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS) * (ship.drive.fast ? K.FAST_CAP : 1);
         if (ship.drive.accel > 0)
             ship.speed = Math.min(ship.speed + K.DRIVE_ACCEL, Math.max(cap, Math.min(ship.speed, cap)));
         else if (ship.drive.accel < 0)
