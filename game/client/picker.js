@@ -45,7 +45,8 @@ const layerGlyph = (lit) => [0, 1, 2].map((z) => ({ kind: "box", x: 0, y: 0, z: 
 const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
 const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
 
-// blockState(id) -> { reason, locked }: why a block is greyed (locked ones cannot be picked);
+// blockState(id) -> { reason, locked, hidden }: why a block is greyed (locked ones cannot be picked);
+// hidden ones (above the grid's Core tier) are left out of the drawer;
 // onRefused(reason) shows it on a tap, as the action bar's toast does.
 export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {} } = {}) {
   pick.block ??= "armor";
@@ -192,6 +193,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     for (const it of drawerItems) {
       if (!it.block) continue;
       const st = blockState(it.block), name = blockById.get(it.block).name, title = st.reason ? `${name}: ${st.reason}` : name;
+      it.b.hidden = !!st.hidden;
       it.b.classList.toggle("off", !!st.reason); it.b.classList.toggle("locked", st.locked);
       if (it.b.title !== title) { it.b.title = title; it.b.setAttribute("aria-label", title); }
     }
