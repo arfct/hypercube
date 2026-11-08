@@ -411,8 +411,8 @@ function awayLog(state: WorldState, args: Record<string, unknown>): ToolResult {
 export function mirrorAccess(state: WorldState, playerId: string, agent: Ship): void {
   for (const s of state.structures) {
     const a = s.access;
-    if (!a || a.owner?.id === agent.id) continue;
-    const role = a.owner?.id === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
+    if (!a || !a.crew || agent.crew?.crewId !== a.crew) continue;
+    const role = agent.crew?.crewId === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
     if (role === had) continue;
     if (role) a.members[agent.id] = { name: agent.name, role }; else delete a.members[agent.id];
     log(state, role ? `${agent.name} joined ${s.name} as ${role}, as its player's agent` : `${agent.name} left ${s.name} with its player`);

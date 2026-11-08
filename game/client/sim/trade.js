@@ -23,12 +23,12 @@ export function npcBaseById(state, id) {
 }
 // The NPC base a ship is docked at (on one of its Pads), or null.
 export function tradeBase(state, ship) { return ship.pad ? npcBaseById(state, ship.pad.structure) : null; }
-export function standingOf(state, baseId, name) { return state.trade?.standing[baseId]?.[name] ?? 0; }
+export function standingOf(state, baseId, crewId) { return state.trade?.standing[baseId]?.[crewId] ?? 0; }
 // What a row takes at a standing: 5% less a point, rounded up, never under 1.
 export function rowTakes(row, standing) { return Math.max(1, Math.ceil(row.takeN * (1 - STANDING_DISCOUNT * Math.min(standing, STANDING_MAX)) - 1e-9)); }
 const dayOf = (t) => Math.floor(t / DAY_SECONDS);
-export function exoticLeft(state, baseId, name) {
-    const e = state.trade?.exotic[`${baseId}|${name}`];
+export function exoticLeft(state, baseId, crewId) {
+    const e = state.trade?.exotic[`${baseId}|${crewId}`];
     return EXOTIC_DAILY - (e && e.day === dayOf(state.t) ? e.n : 0);
 }
 // A fuel ship keeps its reserve of fuel out of a trade, as out of an unload (plan 47).
@@ -49,10 +49,11 @@ export function canTrade(state, ship, i) {
     const row = base.rows[i];
     if (!row)
         return "NO SUCH ROW";
-    const standing = standingOf(state, base.id, ship.name);
+    const crewId = ship.crew?.crewId ?? "unknown";
+    const standing = standingOf(state, base.id, crewId);
     if (standing < row.standing)
         return `NEEDS STANDING ${row.standing}, HAVE ${standing}`;
-    if (row.shape === "Exotic" && exoticLeft(state, base.id, ship.name) <= 0)
+    if (row.shape === "Exotic" && exoticLeft(state, base.id, crewId) <= 0)
         return `${EXOTIC_DAILY} ${row.give.toUpperCase()} A DAY: COME BACK TOMORROW`;
     const n = rowTakes(row, standing), have = tradable(ship, row.take);
     if (have < n)
@@ -66,13 +67,13 @@ export function trade(state, ship, i) {
     const why = canTrade(state, ship, i);
     if (why)
         return why;
-    const base = tradeBase(state, ship), row = base.rows[i], standing = standingOf(state, base.id, ship.name), n = rowTakes(row, standing);
+    const base = tradeBase(state, ship), row = base.rows[i], crewId = ship.crew?.crewId ?? "unknown", standing = standingOf(state, base.id, crewId), n = rowTakes(row, standing);
     state.trade ??= emptyTrade();
     takeItem(ship.items, row.take, n);
     addItem(ship.items, row.give, row.giveN);
-    (state.trade.standing[base.id] ??= {})[ship.name] = Math.min(STANDING_MAX, standing + 1);
+    (state.trade.standing[base.id] ??= {})[crewId] = Math.min(STANDING_MAX, standing + 1);
     if (row.shape === "Exotic") {
-        const key = `${base.id}|${ship.name}`, day = dayOf(state.t), e = state.trade.exotic[key];
+        const key = `${base.id}|${crewId}`, day = dayOf(state.t), e = state.trade.exotic[key];
         state.trade.exotic[key] = { day, n: e && e.day === day ? e.n + 1 : 1 };
     }
     state.log.push(`TRADE: ${base.name} TOOK ${n} ${row.take}, GAVE ${row.giveN} ${row.give}`.toUpperCase());

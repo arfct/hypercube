@@ -8,7 +8,7 @@ import type { WorldState, Ship } from "./world.js";
 import { crewmatesOf } from "./access.js";
 
 export const SHIP_SIGHT = 16, FIGURE_SIGHT = 6, BASE_SIGHT = 16;
-export function fogOwner(_state: WorldState, ship: Ship): string { return ship.id; }
+export function fogOwner(_state: WorldState, ship: Ship): string { return ship.crew?.crewId ?? "unknown"; }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 export function encodeBits(b: Uint8Array): string {

@@ -6,7 +6,7 @@
 import * as K from "./constants.js";
 import { crewmatesOf } from "./access.js";
 export const SHIP_SIGHT = 16, FIGURE_SIGHT = 6, BASE_SIGHT = 16;
-export function fogOwner(_state, ship) { return ship.id; }
+export function fogOwner(_state, ship) { return ship.crew?.crewId ?? "unknown"; }
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 export function encodeBits(b) {
     let s = "";

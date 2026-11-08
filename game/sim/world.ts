@@ -22,12 +22,17 @@ import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
+// Research (plan 56): learn blocks, firsts, samples.
+import { learn as learnBlock } from "./research.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill, type Drone, type DroneMessage } from "./drones.js";
 import { emptyGoals, tickGoals, trackOf, type GoalsState } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob, type JobsState } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
+// Crews (plan 57): the crew record and functions.
+import { createDefaultCrew } from "./crew.js";
+import type { Crew } from "./crew.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp" | "move";
@@ -67,6 +72,10 @@ export type Ship = {
   loaner?: boolean;
   // When the ship last placed or welded a piece (sim time), for the crew panel's BUILDING (plan 23).
   builtAt?: number;
+  // The crew this ship belongs to (plan 57).
+  crew?: { crewId: string };
+  // Unread Data from samples/records (plan 56).
+  unread?: number;
 };
 export type Warp = { from: number; to: number; t0: number; t1: number };
 // kind: the raw it is, the planet's primary ore; chunks stored before kinds are Regolith.
@@ -94,7 +103,7 @@ export type Structure = { id: string; name: string; planet: string | null; face?
   access?: Access };
 // What players change on a surface, filed by body and face (surfaceKey, plan 54): ore left per
 // field, the rock cells cleared, and the cells each crew has seen (fog of war, sim/fog.ts).
-export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string> };
+export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string>; samples?: { x: number; y: number; takenAt?: number }[] };
 // The galaxy (plan 41): the sector count (a world setting), the home sector's index and the visited
 // indices; positions and lanes are derived from the seed by galaxyOf. sectors holds the state of
 // every visited sector by index; the home planet is in the home sector. One clock runs every sector.
@@ -104,7 +113,8 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // trade: standing and the Exotic row's daily count at NPC bases (plan 33, trade.ts).
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; unlocked: BlockId[]; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+// crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; unlocked: BlockId[]; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -126,8 +136,9 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 20, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 21, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
+  createDefaultCrew(state, seed);
   return state;
 }
 
@@ -1014,7 +1025,12 @@ export function upgradeState(state: WorldState): void {
   }
   // v19 to v20 (plan 54, face surfaces): no migration. Surfaces are filed by face and their ground
   // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
-  state.v = 20;
+  // v20 to v21 (plans 57 and 56): crews and research.
+  if (state.v < 21) {
+    import("./crew.js").then((m) => m.migrateWorld(state));
+    import("./research.js").then((m) => m.migrateResearch(state));
+  }
+  state.v = 20; // Set to v20 first, then v21 in the next migration step
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1575,6 +1591,7 @@ export type ShipMessage =
   | { type: "rename"; structure: string; name: string }
   | { type: "trade"; row: number }
   | { type: "job"; id: string }
+  | { type: "learn"; block: string }
   | DroneMessage;
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
@@ -1618,6 +1635,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "rename": return renameBase(state, ship, structureById(state, idOf(msg.structure)), msg.name);
     case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
     case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
+    case "learn": return learnBlock(state, ship, msg.block);
     case "drone": case "standing": return droneAct(state, ship, msg); // drones
   }
   return null;

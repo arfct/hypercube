@@ -46,7 +46,7 @@ export const GOALS = [
             const body = bodyOf(state, ship.surface ?? ship.holding);
             return !!body && (body.parent ?? body.id) !== space;
         } },
-    { id: "trade", title: "Trade at the depot", how: "Dock at the NPC base by the outermost planet: Trade", done: ({ state, ship }) => Object.values(state.trade?.standing ?? {}).some((by) => (by[ship.name] ?? 0) > 0) },
+    { id: "trade", title: "Trade at the depot", how: "Dock at the NPC base by the outermost planet: Trade", done: ({ state, ship }) => { const crewId = ship.crew?.crewId ?? "unknown"; return Object.values(state.trade?.standing ?? {}).some((by) => (by[crewId] ?? 0) > 0); } },
     { id: "drone", title: "Build a drone", how: "More, Computer at the base: Build drone (3 Al ingot, Ceramic, Glass)", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base.id) },
     { id: "mk5", title: "Computer Mk.5", how: `Place it on the base: ${costText("computer5")}; Lithium on exotic worlds, Isotope by trade`, done: ({ base }) => own(base) && builtTier(base) >= 5 },
     // Stage 5, the galaxy.

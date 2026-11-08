@@ -22,12 +22,16 @@ import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade } from "./trade.js";
+// Research (plan 56): learn blocks, firsts, samples.
+import { learn as learnBlock } from "./research.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill } from "./drones.js";
 import { emptyGoals, tickGoals, trackOf } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
+// Crews (plan 57): the crew record and functions.
+import { createDefaultCrew } from "./crew.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
 // The autopilot brakes at this share of the ship's own acceleration (plan 13, proposal 6; plan 47).
@@ -48,8 +52,9 @@ export function createWorld(seed, now) {
         if (first)
             first.homeMoon = true;
     }
-    const state = { v: 20, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 21, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
+    createDefaultCrew(state, seed);
     return state;
 }
 // ---- the galaxy and its sectors (plan 41) ----
@@ -1245,7 +1250,12 @@ export function upgradeState(state) {
     }
     // v19 to v20 (plan 54, face surfaces): no migration. Surfaces are filed by face and their ground
     // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
-    state.v = 20;
+    // v20 to v21 (plans 57 and 56): crews and research.
+    if (state.v < 21) {
+        import("./crew.js").then((m) => m.migrateWorld(state));
+        import("./research.js").then((m) => m.migrateResearch(state));
+    }
+    state.v = 20; // Set to v20 first, then v21 in the next migration step
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -2062,6 +2072,7 @@ export function act(state, ship, msg) {
         case "rename": return renameBase(state, ship, structureById(state, idOf(msg.structure)), msg.name);
         case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
         case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
+        case "learn": return learnBlock(state, ship, msg.block);
         case "drone":
         case "standing": return droneAct(state, ship, msg); // drones
     }

@@ -137,5 +137,5 @@ export function npcStructure(base, sector) {
     for (const [x, y] of pads)
         pieces.push({ id: `${base.id}-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: accent, welded: true, by: "", block: "pad" });
     const p = npcPlanet(sector), a = rng.next() * 2 * Math.PI, r = p.radius * K.HOLD_RADII;
-    return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { owner: null, members: {}, open: true } };
+    return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { crew: null, members: {}, open: true } };
 }

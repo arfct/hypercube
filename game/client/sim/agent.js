@@ -459,9 +459,9 @@ function awayLog(state, args) {
 export function mirrorAccess(state, playerId, agent) {
     for (const s of state.structures) {
         const a = s.access;
-        if (!a || a.owner?.id === agent.id)
+        if (!a || !a.crew || agent.crew?.crewId !== a.crew)
             continue;
-        const role = a.owner?.id === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
+        const role = agent.crew?.crewId === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
         if (role === had)
             continue;
         if (role)

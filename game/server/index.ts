@@ -35,7 +35,7 @@ const OWNERS_KEY = "owners";
 // Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
 // Epoch 3: face surfaces (plan 54): each surface is one face of its body, state v20.
 // Epoch 4: plan 36 tech tree: Stone replaces Compound, new thruster tiers, ore placement.
-const RESET_EPOCH = 6, EPOCH_KEY = "epoch";
+const RESET_EPOCH = 7, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
