@@ -25,8 +25,8 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Wheels | S | flat | Resin 1 | drives on a surface; no flight | — | S1 |
 | Storage | B | cube | Stone 2, Resin 2 | holds 50 | — | S1 |
 | Thruster | S | slope | Resin 2, Copper ingot 1, Ceramic 1 | thrust 1; flies its face, not over a range | — | S1 |
-| Furnace | both | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | — | S1 |
-| Generator | both | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Carbon per 30 s at full draw; makes 4 U/s | — | S1 |
+| Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | — | S1 |
+| Generator | B | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Carbon per 30 s at full draw; makes 4 U/s | — | S1 |
 | Extractor | B, at a planet | flat | Stone 4, Ceramic 2 | spills its planet's primary ore; Copper ore on the home planet | furnace | S1 |
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold and the composites (Alchemy); draws 2 U/s | furnace | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: stage 2 blocks; draws 2 U/s | furnace | S1 |

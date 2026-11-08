@@ -1206,6 +1206,11 @@ function powerAvailable(state: WorldState, ship: Ship): number {
 }
 // Mass: each welded piece 1, Heavy armor HEAVY_MASS; frames weigh nothing.
 export function shipMass(pieces: Piece[]): number { return pieces.reduce((m, q) => m + (q.welded ? (q.block === "heavy" ? HEAVY_MASS : 1) : 0), 0); }
+// Count welded wheels on a ship (item 5: wheel count affects load penalty and top speed)
+export function wheelCount(ship: Ship): number { return ship.pieces.reduce((n, q) => n + (q.welded && q.block === "wheels" ? 1 : 0), 0); }
+// Wheel effects (item 5): more wheels reduce load penalty but slightly decrease top speed
+// Load penalty factor: 1.0 with 2 wheels, scaling down to 0.5 with 6+ wheels
+// Top speed penalty: -2% per wheel beyond the default 4
 let starterRatio = 0;
 // The starter ship's thrust over mass, the reference every ship's acceleration is measured against.
 function starterThrustPerMass(): number {
@@ -1213,10 +1218,14 @@ function starterThrustPerMass(): number {
   return starterRatio;
 }
 // Acceleration in space: MAIN_ENGINE_ACCEL times thrust over mass against the starter's, clamped; 0 with no usable thrust.
+// Item 6: more thrusters increase acceleration (+5% per thruster beyond 1)
 export function shipAccel(state: WorldState, ship: Ship, report = thrustOf(state, ship)): number {
   if (report.thrust <= 0) return 0;
   const ratio = report.thrust / Math.max(1, shipMass(ship.pieces)) / starterThrustPerMass();
-  return K.MAIN_ENGINE_ACCEL * clamp(ratio, ACCEL_MIN, ACCEL_MAX);
+  // Item 6: thruster count bonus (+5% per thruster beyond 1)
+  const thrusterCount = ship.pieces.reduce((n, q) => n + (q.welded && blockOf(q.block).thrust ? 1 : 0), 0);
+  const thrusterBonus = 1 + Math.max(0, thrusterCount - 1) * 0.05;
+  return K.MAIN_ENGINE_ACCEL * clamp(ratio, ACCEL_MIN, ACCEL_MAX) * thrusterBonus;
 }
 // Burns the fuel thrusters' share of dt at the thrust asked, from the cargo.
 function burnFuel(ship: Ship, dt: number): void {
@@ -2092,7 +2101,10 @@ function surfaceTicks(state: WorldState, ship: Ship, dt: number): void {
       const rate = (ship.turnTicks <= K.TURN_WARMUP_TICKS ? 0.5 : 1) * K.TURN_BRADS;
       ship.brad = ((ship.brad + ship.drive.turn * rate) % K.BRADS + K.BRADS) % K.BRADS;
     } else ship.turnTicks = 0;
-    const cap = (ship.mode === "fly" ? K.CAP_FLIGHT : ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS) * (ship.drive.fast ? K.FAST_CAP : 1);
+    const baseCap = (ship.mode === "fly" ? K.CAP_FLIGHT : ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS) * (ship.drive.fast ? K.FAST_CAP : 1);
+    // Item 5: wheel count affects top speed (-2% per wheel beyond 4)
+    const wheelSpeedFactor = Math.max(0.8, 1 - (wheelCount(ship) - 4) * 0.02);
+    const cap = baseCap * wheelSpeedFactor;
     if (ship.drive.accel > 0) ship.speed = Math.min(ship.speed + K.DRIVE_ACCEL, Math.max(cap, Math.min(ship.speed, cap)));
     else if (ship.drive.accel < 0) ship.speed = Math.max(0, ship.speed - K.DRIVE_BRAKE);
     else if (ship.damping) ship.speed = Math.max(0, ship.speed - K.AUTO_SLOW);

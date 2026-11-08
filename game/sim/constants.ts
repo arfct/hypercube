@@ -53,7 +53,7 @@ export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
 // A ship's own grid (plan 22): SHIP_CELLS a side at the small scale, half a structure's cell, three layers.
 // Six cells, so the page's FIG. 03 hull (six long, three wide) is the default.
-export const SHIP_CELLS = 6;
+export const SHIP_CELLS = 5;
 export const SPACE_CELL_UNITS = 210;
 export const STRUCTURE_NEAR_CELLS = 12;
 // The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a
@@ -71,7 +71,7 @@ export const CAP_ROCK = 0;
 export const CAP_ROAD = 16;
 export const CAP_FLIGHT = 16;
 // Shift held on the stick raises the speed cap by this factor on a surface.
-export const FAST_CAP = 1.25;
+export const FAST_CAP = 1.5;
 export const TURN_BRADS = 1;
 export const TURN_WARMUP_TICKS = 10;
 export const OBSTACLE_AHEAD = 64;

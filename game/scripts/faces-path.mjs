@@ -117,7 +117,7 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
     return v;
   };
   const slow = top(false), fast = top(true);
-  check(`Shift raises the top speed by 25% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.25) < 1e-9);
+  check(`Shift raises the top speed by 50% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.5) < 1e-9);
 }
 // Go to a surface base on the ship's face drives there and sets down on its pad (a Computer and a pad);
 // driving off the pad leaves it. A base is not a pull: a ship driven straight past it keeps its line.

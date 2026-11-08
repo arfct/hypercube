@@ -78,7 +78,7 @@ export const LAB_RESERVE = 10;
 export type Machine = { id: string; block: BlockId; name: string; grid: "ship" | "ship or base" | "base"; kind: "refiner" | "lab"; takes: string[] | null; batchIn: number; batchOut: number; seconds: number; power: number; stage: string };
 export const MACHINES: Machine[] = [
   { id: "kit", block: "cockpit", name: "Kit", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Graphite", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, stage: "S1" },
-  { id: "furnace", block: "furnace", name: "Furnace", grid: "ship or base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 10, power: 1, stage: "S1" },
+  { id: "furnace", block: "furnace", name: "Furnace", grid: "base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 10, power: 1, stage: "S1" },
   { id: "refinery", block: "refinery", name: "Refinery", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 6, power: 4, stage: "S4" },
   { id: "foundry", block: "foundry", name: "Foundry", grid: "base", kind: "refiner", takes: null, batchIn: 1, batchOut: 1, seconds: 2, power: 8, stage: "S5" },
   { id: "alembic", block: "alembic", name: "Alembic", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 20, power: 2, stage: "S1" },
@@ -108,8 +108,8 @@ export const BLOCKS: Block[] = [
   { id: "wheels", name: "Wheels", grid: "S", shape: "flat", cost: { Resin: 1 }, does: "drives on a surface; no flight", needs: null, stage: "S1" },
   { id: "storage", name: "Storage", grid: "B", shape: "cube", cost: { Stone: 2, Resin: 2 }, holds: 50, does: "holds 50", needs: null, stage: "S1" },
   { id: "thruster", name: "Thruster", grid: "S", shape: "slope", cost: { Resin: 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; flies its face, not over a range", needs: null, stage: "S1" },
-  { id: "furnace", name: "Furnace", grid: "both", shape: "cube", cost: { Stone: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, stage: "S1" },
-  { id: "generator", name: "Generator", grid: "both", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: null, stage: "S1" },
+  { id: "furnace", name: "Furnace", grid: "B", shape: "cube", cost: { Stone: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, stage: "S1" },
+  { id: "generator", name: "Generator", grid: "B", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: null, stage: "S1" },
   { id: "extractor", name: "Extractor", grid: "B, at a planet", shape: "flat", cost: { Stone: 4, Ceramic: 2 }, does: "spills its planet's primary ore; Copper ore on the home planet", needs: "furnace", stage: "S1" },
   { id: "alembic", name: "Alembic", grid: "B", shape: "cube", cost: { Stone: 4, Glass: 6, "Copper ingot": 4 }, draws: 2, does: "Vitriol, Gold and the composites (Alchemy)", needs: "furnace", stage: "S1" },
   { id: "computer2", name: "Computer Mk.2", grid: "B", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, draws: 2, does: "the base core at Mk.2: stage 2 blocks", needs: "furnace", stage: "S1" },

@@ -58,6 +58,8 @@ const PARTS = {
   heatShield: [box(0, 0, 0, 1, 1, 0.25), box(0.08, 0.08, 0.25, 0.84, 0.84, 0.2), box(0.16, 0.16, 0.45, 0.68, 0.68, 0.2), box(0.24, 0.24, 0.65, 0.52, 0.52, 0.2)],
   // A pad with a rig over the planet's ground.
   extractor: [box(0, 0, 0, 1, 1, 0.06), box(0.38, 0.38, 0.06, 0.24, 0.24, 0.7), box(0.25, 0.25, 0.76, 0.5, 0.5, 0.08)],
+  // Wheels: a cylinder on its side (two rim discs with a hub between)
+  wheels: [box(0.1, 0.35, 0, 0.8, 0.3, 0.1), box(0.1, 0.65, 0, 0.8, 0.3, 0.1), box(0.25, 0.45, 0, 0.5, 0.1, 0.1)],
 };
 
 // The models for one piece: `base` is the piece's model as the station renderer takes it (kind,

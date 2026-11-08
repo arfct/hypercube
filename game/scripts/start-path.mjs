@@ -26,7 +26,7 @@ check("they start near each other: within 8 cells of the landing site, at least 
 const blocked = S.blockedAt(state, home, "drive");
 check("none starts on rock", ships.every((s) => !blocked(cellOf(s.x), cellOf(s.y))));
 const kinds = a.pieces.map((q) => q.block).sort().join(",");
-check("the rover: a Cockpit, a Cargo and two Wheels, holding 20, empty", kinds === "cargo,cockpit,wheels,wheels" && S.shipCap(a) === 20 && S.cargoOf(a) === 0, kinds);
+check("the rover: a Cockpit, a Cargo and four Wheels (5x5 grid), holding 20, empty", kinds === "cargo,cockpit,wheels,wheels,wheels,wheels" && S.shipCap(a) === 20 && S.cargoOf(a) === 0, kinds);
 
 // ---- ground only ----
 check("the rover cannot launch: NO THRUSTER", S.canLaunch(state, a) === "NO THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NO THRUSTER" && a.surface === home.id);

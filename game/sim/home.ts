@@ -77,15 +77,24 @@ export function setDownHome(state: WorldState, ship: Ship, k = state.ships.index
 }
 
 // The starter rover (plan 22): a Cockpit (the Kit) over a Cargo, two Wheels either side of the
-// Cargo on the foundation, nose along +x. Four pieces; it holds 20 and cannot fly.
+// Cargo on the foundation, nose along +y. Five pieces; it holds 20 and cannot fly.
 export function roverHull(shipId: string): Piece[] {
-  const y = Math.floor(K.SHIP_CELLS / 2), pieces: Piece[] = [];
+  // 5x5 grid, +y is front (ship's heading direction in renderer)
+  // Cockpit at center (2, 2), cargo under it and between back wheels
+  // Front wheels at (1, 3) and (3, 3), back wheels at (1, 1) and (3, 1)
+  // Cargo between back wheels at (2, 1), under cockpit
+  const pieces: Piece[] = [];
   const at = (x: number, py: number, z: number, block: BlockId, kind: PieceKind, color: string) =>
     pieces.push({ id: `${shipId}-r${pieces.length}`, x, y: py, z, kind, dir: "", profile: "straight" as Profile, color, welded: true, by: "", block });
-  at(2, y, 0, "cargo", "cube", PIECE_COLORS[0]);
-  at(2, y, 1, "cockpit", "cube", PIECE_COLORS[1]);
-  at(2, y - 1, 0, "wheels", "flat", PIECE_COLORS[2]);
-  at(2, y + 1, 0, "wheels", "flat", PIECE_COLORS[2]);
+  // Cargo under cockpit at center (2, 2) - holds 10 U
+  at(2, 2, 0, "cargo", "cube", PIECE_COLORS[0]);
+  at(2, 2, 1, "cockpit", "cube", PIECE_COLORS[1]); // Cockpit holds 10 U
+  // Front wheels (ahead of cockpit, +y direction)
+  at(1, 3, 0, "wheels", "flat", PIECE_COLORS[2]);
+  at(3, 3, 0, "wheels", "flat", PIECE_COLORS[2]);
+  // Back wheels (behind cockpit, -y direction) with cargo between them
+  at(1, 1, 0, "wheels", "flat", PIECE_COLORS[2]);
+  at(3, 1, 0, "wheels", "flat", PIECE_COLORS[2]);
   return pieces;
 }
 // Driving on a surface takes Wheels or any thruster (which hovers); a ship with neither cannot move.
