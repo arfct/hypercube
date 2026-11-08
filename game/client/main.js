@@ -1084,7 +1084,7 @@ function draw(now) {
   sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; r.show(orbitsOn); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
   drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
   star.group.visible = !systemOff;
-  star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
+  star.place(0, 0, -drawn.star, drawn.star); star.spin(spinAt(sector.star, sim));
   const targetId = me && me.order && me.order.target;
   // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
   const labelled = selectedPlanet(me)?.id ?? null;
@@ -1101,20 +1101,21 @@ function draw(now) {
   for (const p of [...sector.planets, ...moonsOf(sector)]) {
     const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
     drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
-    if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: R, r: R * 1.4 });
+    if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: 0, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
     o.body.group.visible = hiddenBody !== p.id && !systemOff;
-    o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
+    // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
+    o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
     const fb = face.id === p.id ? face.b : 0;
     poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
     if (asSurface) drawSurface(onSurface, p, fb >= 0.98);
     o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
-    o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 2.1, p.name.toUpperCase());
+    o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 1.6, p.name.toUpperCase());
   }
   // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
   moonsOf(sector).forEach((m, i) => {
     const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
-    r.show(!systemOff && !!host && !shownSurface()); if (!host) return;
+    r.show(!systemOff && !!host && !shownSurface() && viewLevel() !== "system"); if (!host) return;
     const a = planetAt(m, sim).pos, b = planetAt(planet(m.parent), sim).pos;
     r.place(host.cx, host.cy, 0, cell(m.orbit) * scale); r.aim(Math.atan2(a.y - b.y, a.x - b.x), Math.sign(m.speed || 1));
   });
@@ -1342,7 +1343,7 @@ function poseIntoFace(o, p, cx, cy, R, spin, b) {
   o.body.showRing(b === 0);
   if (b === 0) return;
   const f = surfaceFrame(p);
-  o.body.pose(blendPose({ x: cx, y: cy, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
+  o.body.pose(blendPose({ x: cx, y: cy, z: 0, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
 }
 // The edit view, structure view and the ship level alike (plan 21): the grid outline, and with the
 // Edit tool on, the picked layer's outline, the subcell lattice under the pointer and the figure's trip.
@@ -2221,7 +2222,7 @@ function pick3(px, py) {
   }
   for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && (ship.surface !== sid || !onShownFace(planet(sid), ship)))) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { if (sid === o.planet || !planet(o.planet)) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
-  for (const p of [...state.sector.planets, ...moonsOf(state.sector)]) { if (sid === p.id) continue; const at = drawn.at.get(p.id), { pos } = planetAt(p, now), cx = at ? at.cx : cell(pos.x), cy = at ? at.cy : cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, R); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
+  for (const p of [...state.sector.planets, ...moonsOf(state.sector)]) { if (sid === p.id) continue; const at = drawn.at.get(p.id), { pos } = planetAt(p, now), cx = at ? at.cx : cell(pos.x), cy = at ? at.cy : cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, 0); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
   if (sid) {
     const p = planet(sid), f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields;
     // Rock under the pointer (plan 54): the builder clears it. It loses to anything else in reach.
