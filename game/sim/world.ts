@@ -1558,7 +1558,7 @@ const FUNCTIONAL = new Set<string>(BLOCKS.filter((b) => b.draws || b.makes || b.
 function tickEconomy(state: WorldState, dt: number): void {
   for (const { grid, structure, ships } of gridsOf(state)) {
     if (!grid.members.some((m) => m.pieces.some((q) => q.welded && FUNCTIONAL.has(q.block)))) { if (structure) delete structure.power; for (const sh of ships) delete sh.power; continue; }
-    const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch!.has(q.id)) darkWatch!.set(q.id, { line: `${blockOf(q.block).symbol} ${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
+    const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch!.has(q.id)) darkWatch!.set(q.id, { line: `${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
     if (structure) structure.power = report;
     for (const sh of ships) sh.power = report;
   }

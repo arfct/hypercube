@@ -74,13 +74,13 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 
 ## Refining machines
 
-| Machine | Symbol | Grid | Takes | Batch | Time | Power | Rung |
-|---|---|---|---|---|---|---|---|
-| Kit (in every Cockpit) | 🝦 | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap, Rock | 3 raw to 1 | 10 s | none | R0 |
-| Furnace | 🝥 | ship or base | every raw that refines | 2 raw to 1 | 10 s | 1 U/s | R0 |
-| Refinery | 🝣 | base | every raw that refines | 3 raw to 2 | 6 s | 4 U/s | R2 |
-| Foundry | 🝧 | base | every raw that refines | 1 raw to 1 | 2 s | 8 U/s | R4 |
-| Chemistry Lab | 🝭 | base | two materials or Compound | 1 + 1 to 1 | 20 s | 2 U/s | R1 |
+| Machine | Grid | Takes | Batch | Time | Power | Rung |
+|---|---|---|---|---|---|---|
+| Kit (in every Cockpit) | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap, Rock | 3 raw to 1 | 10 s | none | R0 |
+| Furnace | ship or base | every raw that refines | 2 raw to 1 | 10 s | 1 U/s | R0 |
+| Refinery | base | every raw that refines | 3 raw to 2 | 6 s | 4 U/s | R2 |
+| Foundry | base | every raw that refines | 1 raw to 1 | 2 s | 8 U/s | R4 |
+| Chemistry Lab | base | two materials or Compound | 1 + 1 to 1 | 20 s | 2 U/s | R1 |
 
 Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield. Rock refines at 10 to 1 in the Kit alone, into one universal ore (Compound, Resin, Clay, Quartz, Aluminum ore or Graphite) rolled from the Kit's piece and its count of Rock batches, so a replay rolls the same (plan 54).
 

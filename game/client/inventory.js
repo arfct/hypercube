@@ -34,7 +34,7 @@ function machineLines(state, owner, pieces) {
     if (!st) continue;
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
     const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : "alert";
-    lines.push([[m.symbol, "text"], [` ${up(m.name)}${many} `, "accent"], [st.text, tone]]);
+    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
     if (st.needs.length) lines.push([["  NEEDS ", "dim"], ...st.needs.flatMap(([n, k], j) => { const i = itemOf(n); return [[(j ? " " : "") + (i?.symbol || "?"), i?.stage === "raw" ? "accent" : "text"], [String(k), "text"]]; })]);
   }
   return lines;
