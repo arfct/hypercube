@@ -1078,8 +1078,10 @@ function draw(now) {
   // At the galaxy level the system's bodies, orbits, ore and structures hide once the step out has run; the galaxy's objects show while it is the focus.
   const galaxyOn = atGalaxy(), systemOff = galaxyOn && !view.rig.animating;
   drawGalaxy(galaxyOn, minPx);
-  // Each orbit fades out over one turn behind its planet (plan 20).
-  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; r.show(!systemOff); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
+  // Each orbit fades out over one turn behind its planet (plan 20); the planets' orbits show only at
+  // the system level.
+  const orbitsOn = !systemOff && viewLevel() === "system";
+  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; r.show(orbitsOn); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
   drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
   star.group.visible = !systemOff;
   star.place(0, 0, 0, drawn.star); star.spin(spinAt(sector.star, sim));
