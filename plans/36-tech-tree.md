@@ -46,33 +46,33 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Wheels | 1 Resin | drives on a surface |
 | 1 | Storage | 2 Stone, 2 Resin | holds 50 |
 | 1 | Furnace | 3 Stone, 2 Ceramic | refines every raw, 2 to 1 |
-| 1 | Generator | 2 Stone, 1 Copper ingot, 1 Glass | +4 U/s, burns 1 Carbon per 30 s |
-| 1 | Extractor | 4 Stone, 2 Ceramic | spills the face's primary ore |
-| 1 | Thruster (T1) | 2 Resin, 1 Copper ingot, 1 Ceramic | hover (level 1) on its face |
+| 1 | Generator | 2 Stone, 2 Glass, 1 Ceramic | +4 U/s, burns 1 Carbon per 30 s |
+| 1 | Extractor | 4 Stone, 2 Ceramic | spills the ore of the field nearest it |
+| 1 | Thruster (T1) | 2 Resin, 1 Copper ingot, 1 Ceramic | thrust 1; flies its face, not over a range |
 | 1 | Alembic | 4 Stone, 6 Glass, 4 Copper ingot | −2 U/s; Vitriol, Gold and the composites (Alchemy) |
-| 1 | Computer Mk.2 | 6 Stone, 20 Copper ingot, 20 Iron ingot, 4 Glass | stage 2 blocks |
-| 2 | Flight thruster | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | flight (level 4); crosses a range to the next face |
+| 1 | Computer Mk.2 | 6 Stone, 20 Copper ingot, 20 Iron ingot, 4 Glass | −2 U/s; stage 2 blocks |
+| 2 | Flight thruster | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | thrust 1; flies over ranges and across a face's edge |
 | 2 | Solar panel | 1 Aluminum ingot, 2 Glass | Power from the star |
 | 2 | Battery | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | stores 50 U |
-| 2 | Launch thruster (T2) | 2 Aluminum ingot, 1 Iron ingot, 1 Ceramic | launch to orbit and descend; holds in orbit |
-| 2 | Computer Mk.3 | 10 Gold, 6 Aluminum ingot, 40 Zinc ingot, 40 Iron ingot | stage 3 blocks |
-| 3 | Orbital thruster | 2 Aluminum ingot, 2 Zinc ingot, 1 Iron ingot | space flight inside the planet's space; burns Carbon |
+| 2 | Launch thruster (T2) | 2 Aluminum ingot, 1 Iron ingot, 1 Ceramic | thrust 1.5; lifts off to the planet's space and descends to any face |
+| 2 | Computer Mk.3 | 10 Gold, 6 Aluminum ingot, 40 Zinc ingot, 40 Iron ingot | −5 U/s; stage 3 blocks |
+| 3 | Orbital thruster | 2 Aluminum ingot, 2 Zinc ingot, 1 Iron ingot | thrust 1.5; flies the planet's space: its moons and orbital bases |
 | 3 | Ion thruster | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | thrust 0.5 on Power, inside the planet's space |
 | 3 | Fabricator | 30 Tungsten ingot, 10 Silver ingot, 10 Gold, 6 Glass | −4 U/s; every Alembic recipe, and Titanium ingot |
 | 3 | Drill | 1 Aluminum ingot, 1 Carbide | hand mining half again as fast |
-| 3 | Computer Mk.4 | 16 Titanium ingot, 12 Silver ingot, 12 Carbide, 40 Zinc ingot | stage 4 blocks |
-| 4 | Thruster Mk3 (T3) | 2 Titanium ingot, 1 Carbide, 1 Ceramic | leaves the well: the system |
+| 3 | Computer Mk.4 | 16 Titanium ingot, 12 Silver ingot, 12 Carbide, 40 Zinc ingot | −8 U/s; stage 4 blocks |
+| 4 | Thruster Mk3 (T3) | 2 Titanium ingot, 1 Carbide, 1 Ceramic | thrust 2; leaves the well for the system |
 | 4 | Heavy armor | 1 Steel | hull, three times the mass |
 | 4 | Refinery | 12 Steel, 40 Copper ingot, 40 Tungsten ingot, 6 Glass | refines every raw, 3 to 2 |
 | 4 | Heat Shield | 2 Ceramic, 1 Aluminum ingot | ignores heat (plan 40) |
 | 4 | Titanium armor | 1 Titanium ingot | ignores burn (plan 40) |
-| 4 | Computer Mk.5 | 20 Steel, 40 Lithium ingot, 1 Isotope | stage 5 blocks |
+| 4 | Computer Mk.5 | 20 Steel, 40 Lithium ingot, 1 Isotope | −10 U/s; stage 5 blocks |
 | 5 | Reactor | 30 Titanium ingot, 12 Carbide, 20 Lithium ingot | +20 U/s, burns Lithium ingot |
 | 5 | Large battery | 2 Alloy, 1 Plastic, 2 Lithium ingot | stores 500 U |
 | 5 | Foundry | 20 Steel, 12 Ceramic, 160 Tungsten ingot, 1 Isotope | refines every raw, 1 to 1 |
 | 5 | Warp drive | 40 Titanium ingot, 16 Alloy, 120 Copper ingot, 100 Iron ingot, 2 Isotope | a jump to a neighbouring sector |
 
-Stage 1 is made from the landing face alone: Stone and Resin raw, Ceramic, Carbon and Glass from the Kit, Copper and Iron ingot from the Furnace. The Kit keeps taking only the universal ores, so the Furnace is the first build that matters, and Clay (Ceramic) is the ore for smelting.
+Every fuel thruster burns 1 Carbon per 60 s of full thrust (the Thruster Mk3 per 40 s, as the Thruster Mk2 it replaces). Stage 1 is made from the landing face alone: Stone and Resin raw, Ceramic, Carbon and Glass from the Kit, Copper and Iron ingot from the Furnace. The Kit keeps taking only the universal ores, so the Furnace is the first build that matters, and Clay (Ceramic) is the ore for smelting.
 
 ## Alchemy
 
@@ -88,7 +88,7 @@ The Alembic replaces the Chemistry Lab: the same machine role (two inputs to one
 
 The composites (Steel, Alloy, Carbide, Plastic) move to the Alembic unchanged; Carbide still waits for the moon's Tungsten. Lead takes Saturn, which plan 37 reserved for it, and Gold the alchemical sign for gold, freed when blocks lost their symbols (PR "Symbols on items only"). The fabricators, like every block, have none. Silver takes the alchemical sign for silver, which plan 37 reserved for it; the moon's sign suits the moon's ore. Lead, Vitriol and Gold are in Noto Sans Symbols' cmap, checked against the font Google serves for them; Silver is in the glyph sheet `scripts/alchemy-glyphs.py` extracts from the same font.
 
-Plastic was Compound and Carbon. With Compound gone it is proposed as Resin and Carbon (Open 5).
+Plastic was Compound and Carbon; with Compound gone it is Resin and Carbon (Taken as proposed, 5).
 
 ## Where the ores lie
 
@@ -106,15 +106,15 @@ Stone replaces Compound as the construction raw, and Rock (plan 54) becomes Ston
 
 ## Reach: thrusters as gates
 
-Plan 12's tiers become gates. A ship's reach is its best welded thruster that has fuel or Power:
+Plan 12's tiers become gates. A ship's reach is its best welded thruster that has fuel or Power; thrust (and so acceleration) is still the sum of every thruster's, as plan 47 has it. The sim has one surface flight mode (`fly`), in which today every cell but the face's edge is open; the T1 Thruster's "hover" is that mode with range cells closed, so no new mode is added:
 
 | Best thruster | Reach | Refused beyond it |
 |---|---|---|
-| Wheels | drive on the face | `NO THRUSTER` for hover and flight |
-| Thruster (T1) | hover, level 1, on the face | a range cell: `NEEDS FLIGHT` |
-| Flight thruster | flight, level 4; crosses ranges to the next face | Launch: `NEEDS A LAUNCH THRUSTER` |
-| Launch thruster (T2) | launch, hold in orbit, descend to any face | a move in orbit: `NEEDS AN ORBITAL THRUSTER` |
-| Orbital thruster | the planet's space: orbital bases, its moons | anything outside it: `HELD BY THE WELL` |
+| Wheels | drive on the face | `NO THRUSTER` for flight |
+| Thruster (T1) | fly the face, round its ranges | a range cell: `NEEDS A FLIGHT THRUSTER` |
+| Flight thruster | fly over ranges and across a face's edge to the next face (plan 55) | Lift off: `NEEDS A LAUNCH THRUSTER` |
+| Launch thruster (T2) | lift off, hold in the planet's space, descend to any face of the planet | a move or a landing on a moon or orbital base: `NEEDS AN ORBITAL THRUSTER` |
+| Orbital thruster or Ion thruster | the planet's space: orbital bases, its moons | a target outside it: `HELD BY THE WELL` |
 | Thruster Mk3 (T3) | the home system | a warp: `NO WARP DRIVE` |
 | Warp drive | neighbouring sectors | |
 
@@ -122,25 +122,34 @@ Plan 12's tiers become gates. A ship's reach is its best welded thruster that ha
 
 ## Crossing a face
 
-Stage 2 needs a crossing plan 54 left for later ("the face's edge is a wall until crossing exists"). Proposed shape, for its own plan (55): a ship flying at level 4 that reaches its face's edge passes to the face across that edge, at the matching point along the shared edge, and lands on the far side of that face's range. Driving and hover stop at the range. Fog, bases, fields and spawn are already filed per face (`<body>:<face>`), so crossing adds surfaces to a ship's reach and moves nothing.
+Stage 2 needs the crossing plan 54 left for later ("the face's edge is a wall until crossing exists"). [Plan 55](55-face-crossing.md) sets it: a ship with a Flight thruster that flies into its face's edge comes out on the face across that edge, at the matching point, heading on. Driving and T1 flight stop at the range. Fog, bases, fields and spawn are already filed per face (`<body>:<face>`), so crossing adds surfaces to a ship's reach and moves nothing.
 
-## Open
+## Taken as proposed
 
-1. Air flight as its own block (the Flight thruster) or the T1 Thruster rebuilt with Iron.
-2. Computer tiers: five (one per stage) or plan 50's four.
-3. Which Computer takes the first Gold. Lead lies off the landing face, so Gold can come no earlier than stage 2, which puts it in the Computer Mk.3 rather than the Mk.2.
-4. The stage 3 thruster's materials.
-5. Plastic's feedstock now that Compound is gone: Resin, or Oil 🝆 (petroleum) as a later raw.
+The thread's "go implement" (2026-11-07) took every proposal below as the rule.
 
-## Proposed
+1. Air flight is its own block, the Flight thruster, so a crew sees the step in the drawer.
+2. Five Computer tiers, one per stage. Plan 50's table gains a Mk.5; its Mk.4 Lithium upkeep moves to Mk.5.
+3. The first Gold goes into the Computer Mk.3 and the Fabricator. Lead lies off the landing face, so Gold comes no earlier than stage 2.
+4. No new ore for stage 3's thruster: the Orbital thruster is Aluminum, Zinc and Iron.
+5. Plastic is Resin and Carbon, made in the Alembic. Synthetic resins (phenolic, epoxy) are plastics in chemistry's own terms, and only the Large battery uses Plastic. Oil 🝆 stays a candidate raw if Plastic gains uses.
+6. Iron ore lies on the landing face in smaller fields than Copper ore (one field per field set, 40 to 80); Lead ore on the other faces likewise.
+7. Quartz is stage 1's Power: the Generator is built from Stone, Glass and Ceramic and burns Carbon. The Alembic is the first machine whose cost needs Copper and Glass together. Titanium ore is refused by the Kit, the Furnace, the Refinery, the Foundry and the Alembic.
+8. The Fabricator is the second alchemy tier but a stage 3 block, since it costs the moon's Tungsten and Silver.
 
-1. Its own block, so a crew sees the step in the drawer.
-2. Five. Plan 50's table gains a Mk.5; its Mk.4 Lithium upkeep moves to Mk.5.
-3. The Computer Mk.3 and the Fabricator.
-4. No new ore: the Orbital thruster is Aluminum, Zinc and Iron, the stage 2 materials.
-5. Plastic is Resin and Carbon, made in the Alembic. Synthetic resins (phenolic, epoxy) are plastics in chemistry's own terms, so Resin reads as the feedstock, and no new raw is needed for the one block that uses Plastic (the Large battery). Oil stays a candidate for a later stage if Plastic gains uses.
-6. Iron ore on the landing face in smaller fields than Copper ore (one field per field set, 40 to 80); Lead ore on the other faces likewise.
-7. The Generator keeps Glass in its cost; the Alembic is the first machine that needs Glass. Titanium ore is refused by the Furnace, the Refinery and the Alembic.
+## Coherence pass
+
+Run 2026-11-07 against the tables above with a static model: for each stage, the ores its reach holds, the machines welded by then and the recipes they run; every block of the stage must be payable, the stage's new ores must open only through a thruster payable from the stages before, and stage 1 must have a Power source payable before the Furnace runs. `scripts/check-stages.mjs` is the same check over `sim/catalog.ts`. What the pass found and changed:
+
+| Found | Change |
+|---|---|
+| The rover starts with no Power but the Cockpit's 10 U, the Furnace draws 1 U/s, and the Generator cost a Copper ingot only the Furnace makes: one 10 s batch from a dead stop | The Generator is built from Kit materials (2 Stone, 2 Glass, 1 Ceramic); Quartz is stage 1's Power |
+| The Extractor spilled the planet's primary ore, and the home planet's primary is Zinc ore, a stage 2 ore: an Extractor on the landing face would open stage 2 without leaving it | The Extractor spills the ore of the field nearest it |
+| The sim's surface flight has no levels: `fly` crosses every cell but the face's edge, so "hover" and "flight" did not exist to gate | T1 flight closes range cells; the Flight thruster opens them and the face's edge (Reach) |
+| Lift-off took any thrust, and a ship in a planet's space could land on its moons with any thruster | Lift-off needs a Launch thruster, a moon or orbital base an Orbital or Ion thruster, a target outside the planet's space a Thruster Mk3 |
+| Every stage's blocks | Payable at their stage, 33 of 33, once the two changes above are in |
+
+Not settled by the pass: the climb's time per stage, which needs the rewritten scripted climb; and Lithium, which lies only on exotic bodies (plan 16) that a home sector may not have, so stage 4 may run through the NPC depot's swap rows (plan 49). The climb's six seeds show which.
 
 ## What changes in the code
 
@@ -148,9 +157,9 @@ Stage 2 needs a crossing plan 54 left for later ("the face's edge is a wall unti
 2. `game/sim/cores.ts`: five tiers; `tierOfRung` reads a stage.
 3. `game/sim/surface.ts`: the landing face, other-face (with Lead ore) and home-moon ore lists; Compound renamed Stone, Rock merged into it and `rockYield` removed; `universe.ts` gives the home planet a moon.
 4. The thruster gates and their refusals in the sim's validator (`act`), and the system tier hidden in `view-state.js`.
-5. Face crossing (plan 55).
+5. Face crossing ([plan 55](55-face-crossing.md)).
 6. `RESET_EPOCH` raised, since every home surface is laid again.
-7. `game/scripts/progression-path.mjs` replays the five stages; `npm test` keeps its 2 to 3 hour bound to the first warp.
+7. `game/scripts/check-stages.mjs`, the coherence pass below as a check on the catalog, run by `npm run check`; `game/scripts/progression-path.mjs` replays the five stages; `npm test` keeps its 2 to 3 hour bound to the first warp.
 8. The page, plan 12's tier table, plan 50's tiers, plan 18's home moon and plan 51's path, amended to point here.
 
 ## The scripted climb
@@ -160,16 +169,17 @@ Stage 2 needs a crossing plan 54 left for later ("the face's edge is a wall unti
 ## Depends on
 
 - Plans 35, 46, 47 and 48 for the shape and catalogs; plan 50 for Core tiers.
-- Plan 54 for faces and ranges, and plan 55 (to write) for crossing.
+- Plan 54 for faces and ranges, and plan 55 for crossing.
 - Plan 12 for thruster tiers, plan 13 for fuel, plan 51 for the zoom path.
 - Plan 18 for moons; plan 49 for NPC bases and exotics; plans 33 and 34 for trade and blueprints; plan 40 for hazards.
 
 ## Exit test
 
 - A fresh world's landing face has no Aluminum ore field, and clearing rock yields only Stone. Every other face of the home planet has Aluminum ore, Zinc ore and Lead ore; the home moon has Titanium ore, Tungsten ore and Silver ore.
-- A crew on the landing face welds a base, a Furnace, a Generator and a T1 Thruster from the landing face alone, and a hovering ship is refused a range cell with `NEEDS FLIGHT`.
-- With a Flight thruster, a ship crosses a range to the next face; with a Launch thruster it reaches orbit and is refused a move with `NEEDS AN ORBITAL THRUSTER`.
+- A crew on the landing face welds a base, a Generator, a Furnace and a T1 Thruster from the landing face alone, in that order, and a ship flying on T1 Thrusters is refused a range cell with `NEEDS A FLIGHT THRUSTER`.
+- With a Flight thruster, a ship crosses a range and a face's edge to the next face; without a Launch thruster it is refused lift-off; with one it lifts off and is refused a moon with `NEEDS AN ORBITAL THRUSTER`.
 - A ship with an Orbital thruster reaches the home moon and is refused a planet outside the home planet's space with `HELD BY THE WELL`; its zoom path has no system tier until a crew ship welds a Thruster Mk3.
 - An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold. Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
 - The drawer on a Computer Mk.1 base lists no stage 2 block, and lists the Computer Mk.2; on a ship docked there, the same.
+- `scripts/check-stages.mjs` passes on the catalog (Coherence pass, above).
 - The scripted climb reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds.

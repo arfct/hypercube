@@ -68,6 +68,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 52 | [First session](52-first-session.md) | The goals track: fifteen steps from the first ore on the ground, through the first Thruster and orbit, to the first warp, each with one line of how, completed from the sim's state and shared by a crew per base, in a compact jgs7 panel; a seven-line How to play sheet; no tutorial screens. |
 | 53 | [Agents over MCP](53-agents.md) | An agent plays beside its player over MCP (Streamable HTTP at `/mcp`, stateless) with a key the player makes in Settings, stored hashed; it flies its own `<HANDLE>-AI` ship; every action tool is a socket message through the sim's validators; the tools, the rate and the visibility. |
 | 54 | [Face surfaces](54-face-surfaces.md) | A surface is its body's face at true shape: solids with faces under 4 times apart in area, pole-aligned face coordinates from the area centroid, a mountain range with one pass along every edge, interior rock the builder clears, figures that path round rock, fog of war revealed by ships, figures and bases; shipped with a world reset (`RESET_EPOCH` 3, state v20). |
+| 55 | [Face crossing](55-face-crossing.md) | A ship flying with a Flight thruster that reaches its face's edge comes out on the face across it at the same point of the body, heading turned across the fold; orders to another face cross one edge at a time; a `cross` message for scripts and agents; driving, T1 flight and figures still stop at the edge. |
 
 ## 9x Meta
 
