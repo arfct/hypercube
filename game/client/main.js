@@ -30,13 +30,13 @@ import { stackTopLeft } from "./topleft.js";
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, selName, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, enterBase, selName, fieldName, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1475,7 +1475,10 @@ function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
   if (tierNeeded(id) > shownTier(t, me)) return { reason: `NEEDS A CORE MK.${tierNeeded(id)}`, locked: true, hidden: true };
-  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null);
+  // A piece this grid can never take (a ship's on a base, a base's on a ship, an extractor off a planet) is left out, not greyed.
+  const never = t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null;
+  if (never) return { reason: never, locked: true, hidden: true };
+  const locked = lockReason(state, id);
   if (locked) return { reason: locked, locked: true };
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
@@ -1940,12 +1943,14 @@ function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
   barState = new Map(acts.map((a) => [a.id, a]));
-  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on]));
+  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
   barKey = key;
   for (const a of acts) {
     const b = barButtons.get(a.id);
     b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
+    // Only the menu row's buttons (Edit) are shown by the bar; the strip's are shown by setActions.
+    if (b.closest("#menus")) b.hidden = !!a.hidden;
     b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
     b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = shortLabel(a.id, a.label);
   }
@@ -1985,7 +1990,9 @@ function setEnterButton(me) {
 const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
-const RELEVANCE = ["go", "scoop", "descend", "dock", "enter", "haul", "found", "extractor", "mode"];
+// Go and Haul live in the Navigate menu (buildGoMenu), not here.
+const NAV_ACTIONS = ["go", "haul"];
+const RELEVANCE = ["scoop", "descend", "dock", "enter", "found", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
@@ -2022,7 +2029,7 @@ function buildMoreMenu() {
   if (me && state) {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
-    for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot") row(a.icon, a.label, () => runAction(a.id));
+    for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot" && !NAV_ACTIONS.includes(a.id)) row(a.icon, a.label, () => runAction(a.id));
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
@@ -2124,11 +2131,12 @@ const MINING_BAR_CELLS = 5;
 function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : ""; }
+function targetName(order) { if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? (order.field !== null && order.field !== undefined ? fieldName(state, order.target, order.field, order.face ?? shownFace(planet(order.target))) : planetName(order.target)) : ""; }
 // The target's position now: a planet (or its ore field) for go, build, scoop and return; for a
 // haul, its base (on the ship's own surface) or the base's planet.
 function orderTarget(me, order) {
   if (order.kind === "warp") return warpEdge(state, me, Number(order.target));
+  if (order.kind === "move") return order.cell ? { x: (order.cell[0] + 0.5) * CELL_UNITS, y: (order.cell[1] + 0.5) * CELL_UNITS } : null;
   const base = order.kind === "haul" ? structure(order.target) : null;
   if (base) {
     if (base.plane === "surface" && me.surface === base.planet) return { x: (base.x + N / 2) * CELL_UNITS, y: (base.y + N / 2) * CELL_UNITS };
@@ -2222,7 +2230,28 @@ function groundCellAt(px, py) {
   const f = surfaceFrame(p);
   return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
 }
+// A double-click (two taps within DOUBLE_TAP_MS and TAP_SLOP_PX) on open ground of the surface your
+// ship is on drives it to that cell (the move order); on anything else the second tap does what it did.
+const DOUBLE_TAP_MS = 400;
+let lastTap = null;
+function moveCellAt(px, py) {
+  const me = myShip(), c = groundCellAt(px, py);
+  if (!me || !c || me.surface !== c.id || shownFace(planet(c.id)) !== (me.face ?? homeFace(planet(c.id)))) return null;
+  return c;
+}
 function tap(px, py) {
+  const now = performance.now(), double = !!lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(px - lastTap.x, py - lastTap.y) < TAP_SLOP_PX;
+  lastTap = double ? null : { t: now, x: px, y: py };
+  if (double && !editing && !pick3(px, py)) {
+    const c = moveCellAt(px, py), me = myShip();
+    if (c && me) {
+      const why = canMove(state, me, c.x, c.y);
+      if (why) { toast(why); return; }
+      if (pilotOn) dropStick();
+      net.send({ type: "order", kind: "move", x: c.x, y: c.y });
+      return;
+    }
+  }
   // A second tap within a cell of the selected rock clears it (plan 54), whatever the cell under it.
   if (selection && selection.kind === "rock") {
     const c = groundCellAt(px, py), me = myShip();
@@ -2266,7 +2295,7 @@ function order(hit) {
 // first, kept per world in localStorage; Home (Return, to the home planet's landing site) sits above them.
 const RECENT_KEY = `exo.go.${worldId}`;
 let recentGo = (() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } })();
-function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? `${planetName(hit.id)} FIELD ${hit.field + 1}` : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
+function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? fieldName(state, hit.id, hit.field, hit.face ?? (planet(hit.id) ? shownFace(planet(hit.id)) : undefined)) : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
 function rememberDestination(hit) {
   if (hit.kind === "home") return;
   const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null }, key = JSON.stringify(entry);
@@ -2276,6 +2305,17 @@ function rememberDestination(hit) {
 function buildGoMenu() {
   const rows = [{ kind: "home", home: true }, ...recentGo];
   ui.goMenu.innerHTML = "";
+  // Go to the selection and Haul to base (plan 44's bar actions), first: each when it has a target, greyed with its reason when refused.
+  { const me = myShip(), acts = me && state ? barActions(state, me, barView()) : [];
+    for (const a of acts.filter((x) => NAV_ACTIONS.includes(x.id) && (x.id === "go" ? !!selection : !!haulBase(state, me)))) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "row" + (a.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.act = a.id;
+      b.setAttribute("aria-disabled", String(!!a.reason)); b.title = a.reason ? `${a.label}: ${a.reason}` : a.label;
+      b.innerHTML = `<span class="ms">${a.icon}</span><span class="t"></span>`;
+      b.querySelector(".t").textContent = a.reason ? `${a.label}: ${a.reason}` : a.label;
+      b.addEventListener("click", () => { setMenu(null); runAction(a.id); });
+      ui.goMenu.append(b);
+    }
+    if (ui.goMenu.children.length) { const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep); } }
   for (const r of rows) {
     const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
     b.innerHTML = `<span class="ms">${r.home ? "home" : r.kind === "field" || r.kind === "ore" ? "front_loader" : "navigation"}</span><span class="t"></span>`;

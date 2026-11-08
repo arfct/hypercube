@@ -55,7 +55,8 @@ function editReason(state, ship, view) {
   return s && nearStructure(state, ship, s) ? `ENTER ${up(s.name)} TO EDIT IT` : "ENTER A BASE OR YOUR SHIP TO EDIT";
 }
 
-// The bar: [{ id, label, icon, reason, msg, on }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// hidden: the action can never run at this view, so its button is left out rather than greyed (Edit outside a base or ship view).
 export function barActions(state, ship, view) {
   const sel = view.selection;
   if (!ship) return ACTION_IDS.map((id) => ({ id, label: id, icon: "", reason: "NO SHIP YET", msg: null, on: false }));
@@ -71,7 +72,7 @@ export function barActions(state, ship, view) {
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Scoop", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
     { id: "haul", label: (() => { const b = haulBase(state, ship); return b ? `Haul to ${b.name}` : "Haul to base"; })(), icon: "local_shipping", reason: canHaul(state, ship), msg: { type: "order", kind: "haul" } },
-    { id: "edit", label: "Edit", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing },
+    { id: "edit", label: "Edit", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
     { id: "mode", label: ship.mode === "fly" ? "Drive" : "Fly", icon: ship.mode === "fly" ? "directions_car" : "flight", reason: canMode(ship, ship.mode === "fly" ? "drive" : "fly", state), msg: { type: "mode", mode: ship.mode === "fly" ? "drive" : "fly" } },
     { id: "pilot", label: "Pilot", icon: "rocket_launch", reason: view.pilotOn ? null : canPilot(state, ship), msg: view.pilotOn ? null : { type: "pilot", on: true, turn: 0, thrust: 0 }, on: !!view.pilotOn },
   ];
@@ -84,7 +85,13 @@ export function selName(state, sel) {
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
   const n = bodyName(state, sel.id);
   if (sel.kind === "rock") return `ROCK ON ${n}`;
-  return sel.kind === "field" ? `${n} FIELD ${sel.field + 1}` : sel.kind === "ore" ? `ORE AT ${n}` : n;
+  return sel.kind === "field" ? fieldName(state, sel.id, sel.field, sel.face) : sel.kind === "ore" ? `ORE AT ${n}` : n;
+}
+// A field by its ore and number, then its body: COPPER FIELD 2 ON TERRA. face: the face it is on (the home face when not given).
+export function fieldName(state, bodyId, field, face) {
+  const p = state.sector.planets.find((q) => q.id === bodyId) ?? state.sector.moons?.find((q) => q.id === bodyId);
+  const f = p && Number.isInteger(field) ? layoutOf(state, p, face ?? undefined).fields[field] : null;
+  return `${f ? `${up(f.ore)} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a
