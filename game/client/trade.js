@@ -3,8 +3,8 @@
 // needs; a row that cannot run now is greyed with the sim's reason (canTrade, the string the server
 // refuses with), and a tap on it toasts the reason. Text is drawn through system-ascii (plan 24) in
 // the menus' frame; the icons are Material Symbols Sharp. Built on demand, so index.html is untouched.
-import { textRegion, colsFor } from "./ascii.js";
-import { tradeBase, canTrade, standingOf, rowTakes, exoticLeft, itemOf, totalOf, shipCapacity, isNpcId, npcBaseById, STANDING_MAX, EXOTIC_DAILY } from "./sim/index.js";
+import { textRegion, colsFor, itemRun, itemMark } from "./ascii.js";
+import { tradeBase, canTrade, standingOf, rowTakes, exoticLeft, totalOf, shipCapacity, isNpcId, npcBaseById, STANDING_MAX, EXOTIC_DAILY } from "./sim/index.js";
 
 const CSS = `
 #trade { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.7); z-index:8; }
@@ -22,23 +22,19 @@ const CSS = `
 #trade button:focus-visible { outline:1px solid var(--flag); outline-offset:2px; }
 `;
 
-// A symbol and a count, then the name: 5 🝙 CERAMIC. Raw symbols in lavender, the rest in the text colour.
-function goods(n, name) {
-  const i = itemOf(name);
-  return [[`${n} `, "accent"], [i?.symbol ?? "?", i?.stage === "raw" ? "accent" : "text"], [` ${name.toUpperCase()}`, "accent"]];
-}
+// A count, the symbol's tile, then the name: 5 🜃 CERAMIC.
+const goods = (n, name) => [[`${n} `, "accent"], itemRun(name), [name.toUpperCase(), "accent"]];
 const pad = (k) => k.padStart(8);
 
 // The catalog entry (plan 49) as plain lines, for the sheet's head and the top-left console.
 export function npcEntry(state, id, shipName) {
   const b = npcBaseById(state, id);
   if (!b) return null;
-  const sell = itemOf(b.sells), want = itemOf(b.wants);
-  return [
+    return [
     `${pad("BASE")}: ${b.name}`,
     `${pad("KIND")}: ${b.kind.toUpperCase()} ${b.region.toUpperCase()}`,
-    `${pad("SELLS")}: ${sell.symbol} ${b.sells.toUpperCase()}`,
-    `${pad("WANTS")}: ${want.symbol} ${b.wants.toUpperCase()}`,
+    `${pad("SELLS")}: ${itemMark(b.sells)}${b.sells.toUpperCase()}`,
+    `${pad("WANTS")}: ${itemMark(b.wants)}${b.wants.toUpperCase()}`,
     `${pad("STANDING")}: ${standingOf(state, b.id, shipName)} / ${STANDING_MAX}`,
     `${pad("FACTION")}: ${b.faction}`,
   ];
@@ -109,7 +105,7 @@ export function createTradeSheet({ send, toast }) {
       rows[i].b.setAttribute("aria-label", rows[i].b.title);
     });
     const items = Object.entries(ship.items).filter(([, n]) => n > 0).slice(0, 6);
-    foot.set([[["CARGO ", "dim"], ...items.flatMap(([n, c]) => { const i = itemOf(n); return [[i?.symbol ?? "?", i?.stage === "raw" ? "accent" : "text"], [`${c} `, "accent"]]; }), [`${totalOf(ship.items)}/${shipCapacity(ship.pieces)}`, "dim"]]], { flicker });
+    foot.set([[["CARGO ", "dim"], ...items.flatMap(([n, c]) => [itemRun(n), [`${c} `, "accent"]]), [`${totalOf(ship.items)}/${shipCapacity(ship.pieces)}`, "dim"]]], { flicker });
   }
 
   return {

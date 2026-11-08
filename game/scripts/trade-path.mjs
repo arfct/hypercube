@@ -62,7 +62,7 @@ function docked(seed = "trade") {
   delete npc.items[base.sells];
   const prim = primaryAction(s, ship, { level: "structure", focusId: npc.id, selection: null, editing: false, pilotOn: false });
   check(`docked there, the large button reads ${prim && prim.label}`, prim && prim.id === "trade" && prim.label === `TRADE AT ${base.name}` && !prim.reason);
-  check("at the ship level it stays LEAVE", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false })?.id === "leave");
+  check("at the ship level there is no large act (the View menu is the way out)", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false }) === null);
   check("the base refuses edits", act(s, ship, { type: "place", structure: npc.id, piece: { id: "x1", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", block: "armor" } }) === "NOT YOUR BASE");
 
   const staple = base.rows[0], exoticAt = base.rows.findIndex((r) => r.shape === "Exotic"), ex = base.rows[exoticAt];
@@ -96,7 +96,7 @@ function docked(seed = "trade") {
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
   const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("foundry"), foundedAt: 0, lastPad: {} };
   check(`the Foundry needs an Isotope (${shortfall(ship, owned, "foundry")})`, shortfall(ship, owned, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`so does the Computer Mk.4 (${shortfall(ship, { ...owned, items: without("computer4") }, "computer4")})`, shortfall(ship, { ...owned, items: without("computer4") }, "computer4") === "NEED 1 ISOTOPE, HAVE 0");
+  check(`so does the Computer Mk.5 (${shortfall(ship, { ...owned, items: without("computer5") }, "computer5")})`, shortfall(ship, { ...owned, items: without("computer5") }, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
   check(`and the Warp drive needs two (${shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive")})`, shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive") === "NEED 2 ISOTOPE, HAVE 0");
   ship.items.Isotope = 1;
   check("and is paid for once one is traded for", shortfall(ship, owned, "foundry") === null);

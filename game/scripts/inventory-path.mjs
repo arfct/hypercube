@@ -43,7 +43,7 @@ function holdAt(state, ship, p) {
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Regolith", n: 1, to: "ship" }), "CARGO FULL", "a full cargo refuses");
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Carbon", n: "all", to: "base" }), fuel ? "KEEPING THE FUEL RESERVE" : "NO CARBON ABOARD", "the fuel reserve stays aboard");
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Quartz", n: 1, to: "base" }), "NO QUARTZ ABOARD", "an item not aboard");
-  eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Gold", n: 1, to: "base" }), "NO SUCH ITEM", "an unknown item");
+  eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Unobtainium", n: 1, to: "base" }), "NO SUCH ITEM", "an unknown item");
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Regolith", n: 0, to: "base" }), "BAD AMOUNT", "a zero amount");
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Regolith", n: 2.5, to: "base" }), "BAD AMOUNT", "a fractional amount");
   eq(act(state, ship, { type: "transfer", structure: "nope", item: "Regolith", n: 1, to: "base" }), "NO SUCH BASE", "an unknown base");
@@ -59,14 +59,14 @@ function holdAt(state, ship, p) {
 // Load for a build: the cost less what is aboard, all or nothing.
 {
   const { state, ship, hub } = world();
-  hub.items = { "Aluminum ingot": 10, Ceramic: 2 };
-  ship.items["Aluminum ingot"] = 1;
-  eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "storage", n: 1 }), null, "load for a Storage (2 ingot, 2 ceramic)");
-  eq([ship.items["Aluminum ingot"], ship.items.Ceramic, hub.items["Aluminum ingot"], hub.items.Ceramic], [2, 2, 9, undefined], "1 ingot and the ceramic loaded, the one aboard counted");
+  hub.items = { Stone: 10, Resin: 2 };
+  ship.items.Stone = 1;
+  eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "storage", n: 1 }), null, "load for a Storage (2 Stone, 2 Resin)");
+  eq([ship.items.Stone, ship.items.Resin, hub.items.Stone, hub.items.Resin], [2, 2, 9, undefined], "1 Stone and the Resin loaded, the one aboard counted");
   eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "storage", n: 1 }), "ALREADY ABOARD", "loading again finds it aboard");
-  eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "storage", n: 2 }), `NEED 2 CERAMIC, ${hub.name} HAS 0`, "a base short of the cost refuses, nothing moved");
-  eq(ship.items["Aluminum ingot"], 2, "nothing moved on a refusal");
-  hub.items["Aluminum ingot"] = 99;
+  eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "storage", n: 2 }), `NEED 2 RESIN, ${hub.name} HAS 0`, "a base short of the cost refuses, nothing moved");
+  eq(ship.items.Stone, 2, "nothing moved on a refusal");
+  hub.items.Stone = 99;
   eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "armor", n: 40 }), `NEEDS ROOM FOR 38, CARGO HAS ${shipCap(ship) - totalOf(ship.items)}`, "a load bigger than the cargo refuses");
   eq(act(state, ship, { type: "loadfor", structure: hub.id, block: "rocket", n: 1 }), "NO SUCH BLOCK", "an unknown block");
 }
@@ -125,7 +125,7 @@ function holdAt(state, ship, p) {
   act(state, ship, { type: "found" });
   const base = state.structures.at(-1);
   const piece = (id, block, x) => ({ id, x, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALPHA", block });
-  const furnace = piece("f1", "furnace", 1), lab = piece("l1", "lab", 2);
+  const furnace = piece("f1", "furnace", 1), lab = piece("l1", "alembic", 2);
   base.pieces.push(furnace, lab);
   const core = base.pieces.find((q) => q.block === "computer");
   core.welded = false;
@@ -144,7 +144,7 @@ function holdAt(state, ship, p) {
   for (let i = 0; i < 20; i++) step(state, DT);
   const r = machineStatus(state, base, furnace);
   ok(r.state === "running" && /^MAKING 1 CERAMIC/.test(r.text), `after a second the furnace is making ceramic (${r.text})`);
-  base.items = { Compound: structureCapacity(base) };
+  base.items = { Stone: structureCapacity(base) };
   furnace.batch = { out: "Ceramic", n: 1, left: 0 };
   eq(machineStatus(state, base, furnace).text, "OUTPUT FULL: 1 CERAMIC WAITS", "a finished batch with no room in the pool waits");
   furnace.paused = true;

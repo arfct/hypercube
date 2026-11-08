@@ -2,7 +2,7 @@
 // reach, jettisoning cargo into a planet's space as loose ore, the two shortcuts (unload all, load
 // for a build), and what each machine is waiting on. Validators return the refusal the server
 // sends, or null; the client's sheet greys its buttons with the same strings.
-import { itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, COMPOSITES, LAB_RESERVE, FUEL_ITEM } from "./catalog.js";
+import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE, FUEL_ITEM } from "./catalog.js";
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf } from "./world.js";
 import { planetAt } from "./universe.js";
@@ -228,13 +228,13 @@ export function machineStatus(state, owner, q) {
     if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces })))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
     if (m.kind === "refiner") {
-        const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && (raw !== "Rock" || m.id === "kit"));
+        const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && !ALCHEMY_ONLY.includes(raw));
         const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in]);
         if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k))
             return { state: "full", text: "OUTPUT FULL", needs: [] };
         return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
     }
-    const open = COMPOSITES.filter((c) => countIn(g.reach, c.name) < LAB_RESERVE);
+    const open = RECIPES.filter((c) => c.machines.includes(m.id) && countIn(g.reach, c.name) < LAB_RESERVE);
     if (!open.length)
         return { state: "stocked", text: `STOCKED: ${LAB_RESERVE} OF EACH`, needs: [] };
     const missing = open.map((c) => ({ c, miss: c.inputs.filter((i) => countIn(g.reach, i) < 1) }));

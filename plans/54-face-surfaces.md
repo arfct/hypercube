@@ -1,5 +1,7 @@
 # Face surfaces
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) makes crossing a face stage 2 of the climb, by flight over the range; [plan 55](55-face-crossing.md) sets the crossing: a ship with a Flight thruster flies across the edge, and the edge stays a wall for everything else. Clearing rock yields Stone, the construction raw, instead of Rock for the Kit.
+
 A surface becomes one face of its body at the face's true shape: a triangle on an icosahedron, a pentagon on a dodecahedron, a kite on a deltoidal solid. Every edge carries a mountain range with one pass. The ground starts under fog and is revealed by what goes there. The builder clears interior rock, and the figures path round rock. This changes where rock, fields and bases lie on every surface, so it ships with a world reset. It replaces plan 16's square plane and its fitted-polygon drawing, and plan 18's 128-cell moon surface. Plan 16's flight, driving, figure, ore tables and units stay.
 
 The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `game/scripts/build-face-demo.mjs`). Its numbers are the ones below.
@@ -26,7 +28,7 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 ### Terrain
 
 - **Border range.** Every edge has a range on both sides, deep 7 percent of the radius in cells, clamped to 3 to 20 cells. Its depth and height come from 3D noise sampled at each cell's point on the body, so the two faces of an edge agree.
-- **Passes.** Each edge has one pass, at a point along the edge hashed from its two corners, so both faces put it in the same place. Today the pass is ordinary range ground that a driving ship can cross only where the range is low; it becomes the crossing point when crossing exists.
+- **Passes.** Each edge has one pass, at a point along the edge hashed from its two corners, so both faces put it in the same place. Today the pass is ordinary range ground that a driving ship can cross only where the range is low; it becomes the crossing point when crossing exists. Amended 2026-11-08: the range is unbroken on every edge; the pass is kept only as a point on the edge, and no ground opens there. Leaving a face takes flight (plan 55).
 - **Interior rock.** The same noise at a coarser scale, with the per-type densities of `ROCK_DENSITY` (`game/sim/surface.ts`). On top of it, rock clusters: one pile per 2,500 interior cells (at least 2 a face), each a disc of radius 1.5 to 3.5 cells, stacked from 1 level at its rim to 2 to 5 at its centre, kept 3 cells off every field. Lone rock is 1 level.
 - **Ore fields.** The count follows the face's area. A field's centre stays clear of every edge by the range's widest reach, plus the field's radius, plus 2 cells.
 - **Bases.** Found slides a base inward from the nearest edge until its 12 by 12 cells are on the face and clear. If no clear place exists within reach, Found is refused with `NO ROOM HERE`.

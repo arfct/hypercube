@@ -69,15 +69,8 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   check("the builder is sent to clear it", S.act(state, a, { type: "clear", x: rock[0], y: rock[1] }) === null && a.figure?.task === "clear");
   for (let i = 0; i < 20 * 60 && a.figure; i++) S.step(state, S.DT);
   const levels = L.height[rock[1] * L.side + rock[0]];
-  check(`it comes back with one Rock a level (${levels} levels, ${JSON.stringify(a.items)})`, !a.figure && a.items.Rock === levels);
+  check(`it comes back with one Stone a level (${levels} levels, ${JSON.stringify(a.items)})`, !a.figure && a.items.Stone === levels);
   check("the cell stays cleared", S.groundAt(state, home, a.face)(...rock) === S.CLEAR && state.surfaces[S.surfaceKey(home.id, a.face)].cleared.includes(rock[1] * L.side + rock[0]));
-}
-// The Kit: 10 Rock to 1 universal ore, the same roll on a replay.
-{
-  const roll = (n) => { const st = S.createWorld("rock", 0), sh = S.spawnShip(st, "R"); sh.items = { Rock: 10 * n, Carbon: 5 }; for (let i = 0; i < 20 * 12 * n; i++) S.step(st, S.DT); return sh.items; };
-  const one = roll(3), two = roll(3), ores = Object.keys(one).filter((k) => S.ROCK_ORES.includes(k));
-  check(`30 Rock become 3 universal ore (${JSON.stringify(one)})`, !one.Rock && ores.reduce((n, k) => n + one[k], 0) === 3);
-  check("the same rolls on a replay", JSON.stringify(one) === JSON.stringify(two));
 }
 // Pathing: A* walks round a wall, and a walled-off goal has no path.
 {
@@ -124,7 +117,7 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
     return v;
   };
   const slow = top(false), fast = top(true);
-  check(`Shift raises the top speed by 25% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.25) < 1e-9);
+  check(`Shift raises the top speed by 50% (${slow} to ${fast} a tick)`, slow > 0 && Math.abs(fast / slow - 1.5) < 1e-9);
 }
 // Go to a surface base on the ship's face drives there and sets down on its pad (a Computer and a pad);
 // driving off the pad leaves it. A base is not a pull: a ship driven straight past it keeps its line.

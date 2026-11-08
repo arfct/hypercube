@@ -3,7 +3,7 @@
 // done is replaced JOB_REPOST seconds of sim time later. What a job asks and pays comes from the
 // world seed and the job's number, from templates that follow the climb (plan 36): the first asks
 // for the universal materials and pays in metals a trip away; after a Furnace is welded, metal
-// ingots for rarer ones; after a Chemistry Lab, composites for an exotic. State: state.jobs.
+// ingots for rarer ones; after an Alembic, composites for an exotic. State: state.jobs.
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { hashSeed } from "./rng.js";
 import { addItem, totalOf, shipCapacity, type Items } from "./economy.js";
@@ -21,7 +21,7 @@ type Template = { after: string | null; asks: [string, number][]; pays: Items[] 
 export const JOB_TEMPLATES: Template[] = [
   { after: null, asks: [["Aluminum ingot", 8], ["Ceramic", 6], ["Glass", 6], ["Carbon", 8]], pays: [{ "Copper ingot": 2 }, { "Zinc ingot": 2 }, { "Tungsten ingot": 1 }, { "Iron ingot": 2 }] },
   { after: "furnace", asks: [["Copper ingot", 4], ["Zinc ingot", 4], ["Aluminum ingot", 12], ["Ceramic", 10]], pays: [{ "Tungsten ingot": 2 }, { "Iron ingot": 3 }, { "Titanium ingot": 2 }, { "Lithium ingot": 2 }] },
-  { after: "lab", asks: [["Steel", 3], ["Alloy", 3], ["Carbide", 2], ["Plastic", 3]], pays: [{ Isotope: 1 }, { "Titanium ingot": 3 }, { Carbide: 2 }, { "Iron ingot": 4 }] },
+  { after: "alembic", asks: [["Steel", 3], ["Alloy", 3], ["Carbide", 2], ["Plastic", 3]], pays: [{ Isotope: 1 }, { "Titanium ingot": 3 }, { Carbide: 2 }, { "Iron ingot": 4 }] },
 ];
 
 export function emptyJobs(): JobsState { return { open: [], posted: 0, nextAt: 0, done: 0 }; }

@@ -67,10 +67,10 @@ function inProcess() {
   for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < SHIP_CELLS && !cell; x++) for (let y = 0; y < SHIP_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`)) cell = { x, y, z };
   ship.items = {};
   const before = ship.pieces.length, short = call("build", { structure: "ship", ...cell, block: "armor" });
-  check("build: a weld the cargo cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 ALUMINUM INGOT") && ship.pieces.length === before, short.text);
-  ship.items["Aluminum ingot"] = 2;
+  check("build: a weld the cargo cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 STONE") && ship.pieces.length === before, short.text);
+  ship.items.Stone = 2;
   const b = call("build", { structure: "ship", ...cell, block: "armor" });
-  check("build: a Light armor placed and welded on the ship from its cargo", b.ok && ship.pieces.length === before + 1 && ship.pieces.at(-1).welded && ship.items["Aluminum ingot"] === 1, b.text);
+  check("build: a Light armor placed and welded on the ship from its cargo", b.ok && ship.pieces.length === before + 1 && ship.pieces.at(-1).welded && ship.items.Stone === 1, b.text);
   check("build: an unknown block is refused", call("build", { structure: "ship", ...cell, block: "warp core" }).text === "NO SUCH BLOCK");
   const again = call("build", { structure: "ship", ...cell, block: "armor" });
   check("build: a taken cell is refused with the validator's string", !again.ok && again.text === "CELL TAKEN", again.text);

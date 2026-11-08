@@ -3,7 +3,7 @@
 // the world state, your ship and the view, and returns what main.js draws and what it would send.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, homeFace, tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -23,7 +23,8 @@ export function goMessage(state, ship, sel) {
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
   if (sel.kind === "field") {
     const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
-    if (f && !ship.figure) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
+    // The figure walks only to a field in range that the ship has seen (sendFigure); else the ship drives there.
+    if (f && !ship.figure && seenBy(state, ship, p, ship.face ?? homeFace(p), f.x, f.y)) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
     return { type: "order", kind: "scoop", target: sel.id, field: sel.field };
   }
   return null;
@@ -55,7 +56,8 @@ function editReason(state, ship, view) {
   return s && nearStructure(state, ship, s) ? `ENTER ${up(s.name)} TO EDIT IT` : "ENTER A BASE OR YOUR SHIP TO EDIT";
 }
 
-// The bar: [{ id, label, icon, reason, msg, on }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// hidden: the action can never run at this view, so its button is left out rather than greyed (Edit outside a base or ship view).
 export function barActions(state, ship, view) {
   const sel = view.selection;
   if (!ship) return ACTION_IDS.map((id) => ({ id, label: id, icon: "", reason: "NO SHIP YET", msg: null, on: false }));
@@ -69,9 +71,9 @@ export function barActions(state, ship, view) {
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
     { id: "found", label: "Found base", icon: "foundation", reason: canFound(state, ship), msg: { type: "found" } },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
-    { id: "scoop", label: "Scoop", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
+    { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
     { id: "haul", label: (() => { const b = haulBase(state, ship); return b ? `Haul to ${b.name}` : "Haul to base"; })(), icon: "local_shipping", reason: canHaul(state, ship), msg: { type: "order", kind: "haul" } },
-    { id: "edit", label: "Edit", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing },
+    { id: "edit", label: view.level === "ship" ? "Edit ship" : "Edit base", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
     { id: "mode", label: ship.mode === "fly" ? "Drive" : "Fly", icon: ship.mode === "fly" ? "directions_car" : "flight", reason: canMode(ship, ship.mode === "fly" ? "drive" : "fly", state), msg: { type: "mode", mode: ship.mode === "fly" ? "drive" : "fly" } },
     { id: "pilot", label: "Pilot", icon: "rocket_launch", reason: view.pilotOn ? null : canPilot(state, ship), msg: view.pilotOn ? null : { type: "pilot", on: true, turn: 0, thrust: 0 }, on: !!view.pilotOn },
   ];
@@ -84,7 +86,13 @@ export function selName(state, sel) {
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
   const n = bodyName(state, sel.id);
   if (sel.kind === "rock") return `ROCK ON ${n}`;
-  return sel.kind === "field" ? `${n} FIELD ${sel.field + 1}` : sel.kind === "ore" ? `ORE AT ${n}` : n;
+  return sel.kind === "field" ? fieldName(state, sel.id, sel.field, sel.face) : sel.kind === "ore" ? `ORE AT ${n}` : n;
+}
+// A field by its ore and number, then its body: COPPER FIELD 2 ON TERRA. face: the face it is on (the home face when not given).
+export function fieldName(state, bodyId, field, face) {
+  const p = state.sector.planets.find((q) => q.id === bodyId) ?? state.sector.moons?.find((q) => q.id === bodyId);
+  const f = p && Number.isInteger(field) ? layoutOf(state, p, face ?? undefined).fields[field] : null;
+  return `${f ? `${up(f.ore)} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a
@@ -102,7 +110,7 @@ export function primaryAction(state, ship, view) {
   }
   // Docked at an NPC base (plan 33), the large act is the trade sheet, outside the ship level.
   { const npc = view.level !== "ship" && !ship.warp ? tradeBase(state, ship) : null; if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
-  if (view.level === "structure" || view.level === "ship") return { id: "leave", label: "LEAVE", icon: "logout", reason: null };
+  if (view.level === "structure" || view.level === "ship") return null; // LEAVE button removed: use View menu to exit.
   if (ship.warp) return null;
   const near = enterBase(state, ship, null);
   // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
@@ -114,8 +122,8 @@ export function primaryAction(state, ship, view) {
   if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
   if (ship.surface) {
     const reason = canLaunch(state, ship);
-    // The rover (plan 22): with no thruster the large act is the ship level, where the Thruster is welded.
-    if (reason === "NO THRUSTER") return { id: "editShip", label: "WELD A THRUSTER", icon: "build", reason: null };
+    // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
+    if (reason === "NO THRUSTER") return null;
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
   return null;

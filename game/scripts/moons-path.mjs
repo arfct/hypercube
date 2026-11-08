@@ -3,7 +3,7 @@
 // moons and its orbital bases' pads are destinations; from anywhere else none of them is.
 // Usage: node scripts/moons-path.mjs
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { trackOf, createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, canGo, TYPE_ORES, HOLD_RADII, meanFaceArea, DT } from "../client/sim/index.js";
+import { trackOf, createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, canGo, TYPE_ORES, HOME_MOON_ORES, HOLD_RADII, meanFaceArea, DT } from "../client/sim/index.js";
 import { pathOf } from "../client/view-state.js";
 
 let failures = 0;
@@ -32,7 +32,7 @@ const home = (s) => s.sectors[s.galaxy.home];
   const m = ma[0], L = layoutOf(a, m), ores = new Set(L.fields.map((f) => f.ore));
   // Plan 54: a moon's mean face holds 4,096 to 16,384 cells by its radius.
   const cells = meanFaceArea(m.shape) * L.scale * L.scale;
-  check(`a moon's face holds 4,096 to 16,384 cells (${Math.round(cells)}) with its moon ores and no Resin (${[...ores].join(", ")})`, cells >= 4095 && cells <= 16385 && TYPE_ORES[m.ground].every((o) => ores.has(o)) && !ores.has("Resin"));
+  check(`a moon's face holds 4,096 to 16,384 cells (${Math.round(cells)}) with its moon ores and no Resin (${[...ores].join(", ")})`, cells >= 4095 && cells <= 16385 && (m.homeMoon ? HOME_MOON_ORES : TYPE_ORES[m.ground]).every((o) => ores.has(o)) && !ores.has("Resin"));
 }
 
 // A stored world from before moons: nothing moves, the moons arrive.

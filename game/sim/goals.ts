@@ -9,6 +9,7 @@
 import type { WorldState, Ship, Structure, Piece } from "./world.js";
 import { itemOf, blockOf, type BlockId } from "./catalog.js";
 import { builtTier } from "./cores.js";
+import { reachOfBlock as reach } from "./reach.js";
 import { isNpcId } from "./npc.js";
 
 // tracks: per base id, each step's id with the sim time it was done; of: per ship name, its track.
@@ -32,24 +33,37 @@ const costText = (id: BlockId) => Object.entries(blockOf(id).cost).map(([k, n]) 
 
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS: Goal[] = [
-  { id: "mine", title: "Mine ore", how: "Drive onto a field and Scoop, or tap a deposit to send the figure", done: ({ ship }) => holdsStage(ship.items, "raw") || ship.pieces.some((q) => !!q.batch) },
+  // Stage 1, the landing face (plan 36).
+  { id: "mine", title: "Mine ore", how: "Drive near a field and Collect: the figure carries the ore back", done: ({ ship }) => holdsStage(ship.items, "raw") || ship.pieces.some((q) => !!q.batch) },
   { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", done: ({ ship }) => holdsStage(ship.items, "material") },
   { id: "found", title: "Found a base", how: "On the surface, away from rock: Found base", done: ({ base }) => own(base) },
-  { id: "furnace", title: "Weld a Furnace", how: "Enter the base, Edit, pick Furnace, tap a cell", done: ({ base }) => own(base) && welded(base, "furnace") },
-  { id: "power", title: "Power it", how: `Weld a Solar panel: ${costText("solar")}`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
-  { id: "refine", title: "Refine at the base", how: "Dock or haul ore there; the Furnace runs itself", done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery") && !!q.batch && !q.dark) },
+  { id: "power", title: "Power it", how: `Weld a Generator (${costText("generator")}); it burns Carbon`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
+  { id: "furnace", title: "Weld a Furnace", how: `Enter the base, Edit, pick Furnace (${costText("furnace")}), tap a cell`, done: ({ base }) => own(base) && welded(base, "furnace") },
+  { id: "refine", title: "Refine at the base", how: "Dock or haul ore there; the Furnace runs itself", done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
   { id: "thruster", title: "Weld a Thruster", how: `Edit your ship, pick Thruster (${costText("thruster")}); carry Carbon for fuel`, done: ({ ship }) => ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust) },
-  { id: "orbit", title: "Reach orbit", how: "With Carbon aboard: Launch from the surface", done: ({ ship }) => !ship.surface && !ship.warp },
-  { id: "trade", title: "Trade at the depot", how: "Dock at the NPC base by the outermost planet: Trade", done: ({ state, ship }) => Object.values(state.trade?.standing ?? {}).some((by) => (by[ship.name] ?? 0) > 0) },
-  { id: "drone", title: "Build a drone", how: "More, Computer at the base: Build drone (3 Al ingot, Ceramic, Glass)", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base!.id) },
-  { id: "leave", title: "Leave the home planet", how: "Tungsten is on moons and arid worlds; arid heat needs a Heat Shield", done: ({ state, ship, base }) => {
+  { id: "lab", title: "Weld an Alembic", how: costText("alembic"), done: ({ base }) => own(base) && welded(base, "alembic") },
+  { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base!) >= 2 },
+  // Stage 2, the home planet's faces.
+  { id: "flight", title: "Weld a Flight thruster", how: `Docked at a Mk.2 base: ${costText("flightThruster")}; it flies over the range`, done: ({ ship }) => ship.pieces.some((q) => q.welded && reach(q.block) >= 2) },
+  { id: "cross", title: "Cross to another face", how: "Fly into the face's edge: Aluminum, Zinc and Lead lie past it", done: ({ ship }) => !!ship.crossed },
+  { id: "gold", title: "Make Gold", how: "The Alembic: Vitriol from Glass and Carbon, then Lead ingot and Vitriol", done: ({ ship, base }) => (ship.items.Gold ?? 0) > 0 || (!!base && (base.items.Gold ?? 0) > 0) },
+  { id: "mk3", title: "Computer Mk.3", how: `Place it on the base: ${costText("computer3")}`, done: ({ base }) => own(base) && builtTier(base!) >= 3 },
+  // Stage 3, orbit.
+  { id: "orbit", title: "Reach orbit", how: "Weld a Launch thruster; with Carbon aboard, Launch", done: ({ ship }) => !ship.surface && !ship.warp },
+  { id: "moon", title: "Land on the moon", how: "An Orbital thruster flies the planet's space; Tungsten, Titanium and Silver are on the moon", done: ({ state, ship }) => !!ship.surface && !!bodyOf(state, ship.surface)?.parent },
+  { id: "fabricator", title: "Weld a Fabricator", how: `${costText("fabricator")}; it makes Titanium ingot`, done: ({ base }) => own(base) && welded(base, "fabricator") },
+  { id: "mk4", title: "Computer Mk.4", how: `Place it on the base: ${costText("computer4")}`, done: ({ base }) => own(base) && builtTier(base!) >= 4 },
+  // Stage 4, the system.
+  { id: "leave", title: "Leave the well", how: `A Thruster Mk3 (${costText("thrusterMk3")}) flies out of the planet's space`, done: ({ state, ship, base }) => {
     if (!own(base) || !base!.planet) return false;
     const home = bodyOf(state, base!.planet), space = home?.parent ?? home?.id;
-    return (!!ship.surface && ship.surface !== base!.planet) || (!!ship.holding && ship.holding !== space);
+    const body = bodyOf(state, ship.surface ?? ship.holding);
+    return !!body && (body.parent ?? body.id) !== space;
   } },
-  { id: "lab", title: "Weld a Chemistry Lab", how: costText("lab"), done: ({ base }) => own(base) && welded(base, "lab") },
-  { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base!) >= 2 },
-  { id: "refinery", title: "Reach the Refinery", how: `${costText("refinery")}; Steel: Lab, Iron ingot + Carbon`, done: ({ base }) => own(base) && welded(base, "refinery") },
+  { id: "trade", title: "Trade at the depot", how: "Dock at the NPC base by the outermost planet: Trade", done: ({ state, ship }) => Object.values(state.trade?.standing ?? {}).some((by) => (by[ship.name] ?? 0) > 0) },
+  { id: "drone", title: "Build a drone", how: "More, Computer at the base: Build drone (3 Al ingot, Ceramic, Glass)", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base!.id) },
+  { id: "mk5", title: "Computer Mk.5", how: `Place it on the base: ${costText("computer5")}; Lithium on exotic worlds, Isotope by trade`, done: ({ base }) => own(base) && builtTier(base!) >= 5 },
+  // Stage 5, the galaxy.
   { id: "warp", title: "Warp", how: "Weld a Warp drive (after the Foundry); zoom out to the galaxy, tap a lane, Warp", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 

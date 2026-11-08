@@ -1,52 +1,42 @@
 #!/usr/bin/env python3
 """Extracts alchemical symbols from Noto Sans Symbols (OFL) to SVG files, one per code point,
 and a contact sheet. Usage: alchemy-glyphs.py <font.ttf|woff2> <outdir> [codepoints.txt]
+The game draws weight 600: pass a static 600 instance of the variable font (fontTools.varLib.instancer).
 codepoints.txt lines: HEX;name;caption   (default: the set in SYMBOLS below)."""
 import sys, pathlib
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.boundsPen import BoundsPen
 
-SYMBOLS = """1F745;aluminum;Aluminum, Laterite
-1F759;ceramic;Ceramic, Clay
-1F742;glass;Glass, Quartz
+SYMBOLS = """1F732;aluminum;Aluminum
+1F703;ceramic;Ceramic, Clay
+1F758;glass;Glass, Quartz
 1F757;carbon;Carbon, Graphite
-1F718;compound;Compound
 1F749;resin;Resin
-1F74D;zinc;Zinc, Sphalerite
-2640;copper;Copper, Malachite
-1F751;tungsten;Tungsten, Wolframite
-2642;iron;Iron, Hematite
-1F74F;titanium;Titanium, Titanite
+1F74C;stone;Stone
+2640;copper;Copper
+2642;iron;Iron
+1F74D;zinc;Zinc
+2644;lead;Lead
+1F751;tungsten;Tungsten
+1F71B;silver;Silver
+1F74F;titanium;Titanium
+1F74B;regolith;Regolith
 1F736;lithium;Lithium
-1F703;regolith;Regolith
 1F74E;scrap;Scrap
+1F716;vitriol;Vitriol
+1F71A;gold;Gold
 1F71F;steel;Steel
 1F75B;alloy;Alloy
 1F752;carbide;Carbide
 1F74A;plastic;Plastic
-1F73F;rubber;Rubber (reserved)
-1F766;cockpit;Cockpit and Kit
-1F765;furnace;Furnace
-1F763;refinery;Refinery
-1F76D;lab;Chemistry Lab
-1F702;generator;Generator
-1F70F;reactor;Reactor
-1F71A;solar;Solar panel
-1F753;battery;Battery
-1F75C;storage;Storage
-1F75D;cargo;Cargo
-1F75E;thruster;Thruster
-1F764;extractor;Extractor
-1F74B;drill;Drill
-1F767;foundry;Foundry (planned)
-1F700;isotope;Isotope (planned)
-1F70E;lattice;Lattice (planned)
-1F747;culture;Culture (planned)
-1F71B;silver;Silver (reserved)
+1F700;isotope;Isotope
+1F70E;lattice;Lattice
+1F747;culture;Culture
 2643;tin;Tin (reserved)
-2644;lead;Lead (reserved)
-263F;mercury;Mercury (reserved)"""
+263F;mercury;Mercury (reserved)
+1F73F;rubber;Rubber (reserved)
+1F718;salt;Salt (reserved)"""
 
 def main():
     font_path, out = sys.argv[1], pathlib.Path(sys.argv[2])

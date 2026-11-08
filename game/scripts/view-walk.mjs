@@ -27,8 +27,8 @@ const STEPS = at >= 0 ? Number(args[at + 1]) : 2000;
 const seeds = at >= 0 ? args.filter((_, i) => i !== at && i !== at + 1) : args;
 if (!seeds.length) seeds.push("walk-1", "walk-2", "walk-3");
 
-// The walk's ships have reached orbit, so every tier is on the path; a grounded ship's path is checked apart.
-function orbited(state, ship) { state.goals.tracks[trackOf(state, ship)] = { ...(state.goals.tracks[trackOf(state, ship)] || {}), orbit: 0 }; return ship; }
+// The walk's ships have left the well (plan 36), so every tier is on the path; a held ship's path is checked apart.
+function orbited(state, ship) { state.goals.tracks[trackOf(state, ship)] = { ...(state.goals.tracks[trackOf(state, ship)] || {}), orbit: 0, leave: 0 }; return ship; }
 function rng(seed) {
   let h = 1779033703;
   for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = (h << 13) | (h >>> 19);
@@ -170,8 +170,12 @@ for (const seed of seeds) {
   const path = VS.pathOf(ctx);
   if (!VS.grounded(ctx) || path[0].kind !== "planet") { failures++; console.log(`FAIL a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`); }
   else console.log(`ok   a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`);
-  orbited(state, ship);
-  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL after orbit the path starts at the galaxy"); } else console.log("ok   after orbit the path starts at the galaxy");
+  state.goals.tracks[trackOf(state, ship)] = { orbit: 0 };
+  if (VS.pathOf(ctx)[0].kind !== "planet") { failures++; console.log("FAIL in orbit with no Thruster Mk3 the path still starts at its planet"); } else console.log("ok   in orbit with no Thruster Mk3 the path still starts at its planet");
+  ship.pieces.push({ id: "mk3", x: 0, y: 0, z: 0, kind: "slope", dir: "W", profile: "straight", color: "#fff", welded: true, by: "", block: "thrusterMk3" });
+  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL with a Thruster Mk3 welded the path starts at the galaxy"); } else console.log("ok   with a Thruster Mk3 welded the path starts at the galaxy");
+  ship.pieces.pop(); orbited(state, ship);
+  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL after leaving the well the path starts at the galaxy"); } else console.log("ok   after leaving the well the path starts at the galaxy");
 }
 console.log(failures ? `${failures} walk(s) failed` : `${seeds.length} walk(s), no invariant failed`);
 process.exitCode = failures ? 1 : 0;

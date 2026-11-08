@@ -45,7 +45,8 @@ const layerGlyph = (lit) => [0, 1, 2].map((z) => ({ kind: "box", x: 0, y: 0, z: 
 const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
 const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
 
-// blockState(id) -> { reason, locked }: why a block is greyed (locked ones cannot be picked);
+// blockState(id) -> { reason, locked, hidden }: why a block is greyed (locked ones cannot be picked);
+// hidden ones (above the grid's Core tier, or never on this grid) are left out of the drawer and the recent row;
 // onRefused(reason) shows it on a tap, as the action bar's toast does.
 export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {} } = {}) {
   pick.block ??= "armor";
@@ -110,10 +111,12 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     if (!controls) return;
     controls.innerHTML = "";
     const grp = document.createElement("span"); grp.className = "grp";
-    layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
+    // Layer control hidden: it doesn't work yet.
+    // layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
     colourButton = thumbButton(() => openPop(colourButton, colourItems())); colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
     miterButton = thumbButton(() => openPop(miterButton, miterItems())); miterButton.id = "btnMiter"; miterButton.setAttribute("aria-haspopup", "menu");
-    grp.append(layerButton, colourButton, miterButton);
+    // grp.append(layerButton, colourButton, miterButton);
+    grp.append(colourButton, miterButton);
     controls.append(grp);
     const orient = document.createElement("span"); orient.className = "grp"; orient.setAttribute("role", "group"); orient.setAttribute("aria-label", "Orientation");
     rotateButton = document.createElement("button"); rotateButton.type = "button"; rotateButton.id = "btnRotate"; rotateButton.className = "ib";
@@ -134,8 +137,9 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function refreshControls() {
     if (!controls) return;
     const sides = hasSides(pick.kind);
-    layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
-    layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
+    // Layer control hidden: it doesn't work yet.
+    // layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
+    // layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
     colourButton.querySelector("img").src = thumbOf("cube", "straight", "E", pick.color, "armor");
     colourButton.title = `Colour: ${COLORS.find(([c]) => c === pick.color)?.[1] ?? pick.color}`; colourButton.setAttribute("aria-label", colourButton.title);
     miterButton.querySelector("img").src = thumbOf("slope", pick.profile, sides ? pick.dir : "E", pick.color, "armor");
@@ -180,7 +184,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
 
   function refreshRow() {
     const key = unitKey(current());
-    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
+    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
   }
   function refreshDrawer() {
     if (!drawerOpen) return;
@@ -192,6 +196,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     for (const it of drawerItems) {
       if (!it.block) continue;
       const st = blockState(it.block), name = blockById.get(it.block).name, title = st.reason ? `${name}: ${st.reason}` : name;
+      it.b.hidden = !!st.hidden;
       it.b.classList.toggle("off", !!st.reason); it.b.classList.toggle("locked", st.locked);
       if (it.b.title !== title) { it.b.title = title; it.b.setAttribute("aria-label", title); }
     }

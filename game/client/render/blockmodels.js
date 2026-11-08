@@ -16,11 +16,28 @@ function sphere(cx, cy, cz, r) {
   ];
 }
 const SCREEN = "#6FE3E0";
+// A cylinder of radius r round an axis through (a, b) at height cz, from t0 for len along x ("x") or
+// y ("y"): four quarter-cylinders, each a convex slope; the lower two are mirrored in z and across the
+// axis, a double mirror that keeps the faces' winding (as the sphere's lower corners do).
+const slope = (dir, x, y, z, w, d, h) => ({ kind: "slope", dir, profile: "convex", x, y, z, w, d, h });
+function cylinder(axis, t0, len, b, cz, r) {
+  if (axis === "x") return [slope("S", t0, b, cz, len, r, r), slope("N", t0, b - r, cz, len, r, r), slope("S", t0, b, cz, len, -r, -r), slope("N", t0, b + r, cz, len, -r, -r)];
+  return [slope("E", b, t0, cz, r, len, r), slope("W", b - r, t0, cz, r, len, r), slope("E", b, t0, cz, -r, len, -r), slope("W", b + r, t0, cz, -r, len, -r)];
+}
+// A Wheel (plan 47): an open tyre on its side, its axle across the ship (nose along +x), standing on the floor.
+const WHEEL = [{ kind: "tube", dir: "y", profile: "0.6", x: 0.08, y: 0.3, z: 0, w: 0.84, d: 0.4, h: 0.84 }];
+// A thruster as a turbine: a nacelle along its thrust axis, a screen-coloured intake hub through it
+// and a ring round its middle. The axis follows the piece's facing (E/W along x, N/S along y).
+function turbine(dir) {
+  const axis = /[NS]/.test(dir) && !/[EW]/.test(dir) ? "y" : "x";
+  return [...cylinder(axis, 0.1, 0.8, 0.5, 0.45, 0.36), ...cylinder(axis, 0.42, 0.16, 0.5, 0.45, 0.42), ...cylinder(axis, 0.02, 0.96, 0.5, 0.45, 0.14).map((p) => ({ ...p, color: SCREEN }))];
+}
+const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "orbitalThruster", "ion", "thrusterMk3"]);
 
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
-  // A cab with a raised canopy toward the front.
-  cockpit: [box(0, 0, 0, 1, 1, 0.5), box(0.2, 0.15, 0.5, 0.6, 0.55, 0.35)],
+    // A quarter cylinder: flat floor and back, the windshield one arc from the top at the back down to the nose (+x).
+  cockpit: [slope("E", 0, 0, 0, 1, 1, 1)],
   // A console: a desk and a raised screen at its back.
   // The base Core (plan 50): a sphere between two plates, a screen on the top plate.
   computer: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.24, 0.3, 0.94, 0.52, 0.4, 0.04), color: SCREEN }],
@@ -28,10 +45,11 @@ const PARTS = {
   computer2: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.2, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }, { ...box(0.54, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }],
   computer3: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.14, 0.4, 0.66].map((x) => ({ ...box(x, 0.3, 0.94, 0.2, 0.4, 0.04), color: SCREEN }))],
   computer4: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.12, 0.32, 0.52, 0.72].map((x) => ({ ...box(x, 0.3, 0.94, 0.16, 0.4, 0.04), color: SCREEN }))],
+  computer5: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.1, 0.27, 0.44, 0.61, 0.78].map((x) => ({ ...box(x, 0.3, 0.94, 0.12, 0.4, 0.04), color: SCREEN }))],
   // The Warp drive: a core between two plates, a screen-coloured band round its middle.
   warpDrive: [box(0.1, 0.1, 0, 0.8, 0.8, 0.14), box(0.3, 0.3, 0.14, 0.4, 0.4, 0.72), { ...box(0.18, 0.18, 0.44, 0.64, 0.64, 0.12), color: SCREEN }, box(0.1, 0.1, 0.86, 0.8, 0.8, 0.14)],
-  // Two stacked crates.
-  cargo: [box(0.05, 0.05, 0, 0.9, 0.9, 0.42), box(0.1, 0.1, 0.44, 0.8, 0.8, 0.4)],
+  // A bin: a solid base a third of the height, an open square (one hollow square tube) above it.
+  cargo: [box(0, 0, 0, 1, 1, 1 / 3), { kind: "tube", dir: "z4", profile: "0.84", x: 0, y: 0, z: 1 / 3, w: 1, d: 1, h: 2 / 3 }],
   // Four bins on a plinth.
   storage: [box(0, 0, 0, 1, 1, 0.15), box(0.05, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.05, 0.53, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.53, 0.15, 0.42, 0.42, 0.8)],
   // A panel on a post.
@@ -43,8 +61,10 @@ const PARTS = {
   largeBattery: [box(0, 0, 0, 1, 1, 0.75), box(0.12, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.42, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.72, 0.4, 0.75, 0.16, 0.2, 0.15)],
   // A base with a drum on top.
   generator: [box(0, 0, 0, 1, 1, 0.45), box(0.2, 0.2, 0.45, 0.6, 0.6, 0.45)],
-  // A bench with two flasks.
-  lab: [box(0, 0, 0, 1, 1, 0.4), box(0.18, 0.3, 0.4, 0.22, 0.22, 0.45), box(0.6, 0.45, 0.4, 0.22, 0.22, 0.3)],
+  // The Alembic (plan 36): a bench, a still's round pot and its head, and a receiving flask.
+  alembic: [box(0, 0, 0, 1, 1, 0.3), ...sphere(0.34, 0.5, 0.52, 0.2), box(0.27, 0.43, 0.72, 0.14, 0.14, 0.16), box(0.41, 0.46, 0.8, 0.36, 0.08, 0.06), box(0.68, 0.38, 0.3, 0.22, 0.24, 0.32)],
+  // The Fabricator (plan 36): a heavy bed, a gantry over it and a screen-coloured head.
+  fabricator: [box(0, 0, 0, 1, 1, 0.35), box(0.06, 0.06, 0.35, 0.12, 0.88, 0.55), box(0.82, 0.06, 0.35, 0.12, 0.88, 0.55), box(0.06, 0.4, 0.9, 0.88, 0.2, 0.1), { ...box(0.38, 0.38, 0.62, 0.24, 0.24, 0.28), color: SCREEN }],
   // A housing with a bit.
   drill: [box(0, 0, 0.3, 1, 1, 0.5), box(0.35, 0.35, 0, 0.3, 0.3, 0.3)],
   // A tank and two columns.
@@ -61,7 +81,7 @@ const PARTS = {
 // dir, profile, x, y, z, w, d, h, color, frame). Armor, Heavy armor, the Thruster and the Pad are
 // the base itself; every other block is its parts placed in the base's cell.
 export function blockParts(block, base) {
-  const parts = PARTS[block];
+  const parts = block === "wheels" ? WHEEL : THRUSTERS.has(block) ? turbine(base.dir || "") : PARTS[block];
   if (!parts) return [base];
   return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: p.color ?? base.color, frame: base.frame }));
 }

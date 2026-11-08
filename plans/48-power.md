@@ -1,6 +1,6 @@
 # Power
 
-Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) adds the Fabricator (4 U/s), Computer Mk.5 (10 U/s), and Reactor (20 U/s); renames the Chemistry Lab to Alembic. Mentions of the hub below are history (amended 2026-11-03).
 
 How Power is made, stored and drawn on a grid, from Astroneer's units and Space Engineers' dispatch. This revises plan 32's "Power is never stored": batteries store it, as they do in both games. The blocks are in [47-blocks.md](47-blocks.md); every number here is mirrored in `game/sim/catalog.ts`.
 
@@ -15,7 +15,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 - Dispatch order, as in Space Engineers: solar, then batteries, then generators and reactors in the order they were welded.
 - Fuel burns in proportion to the share of a fuelled producer's output that is drawn, so an idle Generator burns nothing.
 - Short Power darkens consumers newest weld first; a dark consumer pauses its batch and resumes when Power returns (plan 46).
-- Fuel thrusters (Thruster, Thruster Mk2), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
+- Fuel thrusters (Thruster, Flight thruster, Launch thruster, Orbital thruster, Thruster Mk3), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
 - v1 as built: a docked ship's Cockpit battery joins its base's grid like any store; a base grid's burners take fuel from the base's pool first, then the docked ships' cargo. `POWER` is the demand served over the demand asked, so a grid with something dark reads less on the left. Away time steps the grids every 5 s, longer for long absences so there are never more than 2000 steps (`FAST_FORWARD_ECONOMY_DT`, `FAST_FORWARD_ECONOMY_STEPS`); the log line reads `🝥 FURNACE ON <GRID> WENT DARK AFTER 4M 0S`, once per machine per wake. A Drill's bonus counts the Drills lit on the tick before.
 
 ## Producers and stores
@@ -36,14 +36,16 @@ Light is the inverse square of the grid's distance from its sector's star, again
 | Block | Draws while working |
 |---|---|
 | Furnace | 1 U/s |
-| Chemistry Lab | 2 U/s |
+| Alembic | 2 U/s |
+| Fabricator | 4 U/s |
 | Refinery | 4 U/s |
 | Foundry | 8 U/s |
 | Drill | 1 U/s, while the ship mines |
 | Ion thruster | 2 U/s, while the ship thrusts in space |
 | Computer Mk.2 | 2 U/s, while it stands |
 | Computer Mk.3 | 5 U/s, while it stands |
-| Computer Mk.4 | 10 U/s, while it stands |
+| Computer Mk.4 | 8 U/s, while it stands |
+| Computer Mk.5 | 10 U/s, while it stands |
 
 ## The tick
 
@@ -83,6 +85,6 @@ Away time (plan 03) runs the same rule in steps of a few seconds, so a base left
 ## Exit test
 
 - `scripts/check-catalog.mjs` matches these tables against `game/sim/catalog.ts`.
-- A sim run: a base with one Solar panel at light 1 and a Furnace runs the Furnace continuously; with a Chemistry Lab added it is short 2 U/s and the Lab, welded last, goes dark; with a Battery charged to 50 U both run for 25 s and the Lab then goes dark.
+- A sim run: a base with one Solar panel at light 1 and a Furnace runs the Furnace continuously; with an Alembic added it is short 2 U/s and the Alembic, welded last, goes dark; with a Battery charged to 50 U both run for 25 s and the Alembic then goes dark.
 - A Generator with 10 Carbon supplying 2 U/s burns one Carbon a minute and runs dry in 10 minutes.
 - A ship docked at a base with a Solar panel runs its own Furnace on the base's Power.

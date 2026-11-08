@@ -3,8 +3,8 @@
 // what its machines are waiting on. Text is jgs cells through system-ascii (ascii.js); the actions
 // are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
 // string the server refuses with, and a tap on a greyed one says why.
-import { textRegion, colsFor } from "./ascii.js";
-import { ITEMS, itemOf, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
+import { textRegion, colsFor, itemRun } from "./ascii.js";
+import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 export const AMOUNTS = [1, 10, "all"];
@@ -18,11 +18,11 @@ export function capacityBar(used, cap, cells = BAR) {
   const f = cap > 0 ? Math.min(cells, Math.ceil((used / cap) * cells)) : 0, full = used >= cap;
   return [["▌".repeat(f), full ? "alert" : "accent"], ["▌".repeat(cells - f), full ? "alertOff" : "accentOff"], [` ${used}/${cap}`, full ? "alert" : "text"]];
 }
-// An item's line: its symbol (a raw's in lavender, a material's in the text colour), its name, and its count at the right edge.
+// An item's line: its symbol's tile, its name, and its count at the right edge.
 export function itemLine(name, n, cols) {
-  const i = itemOf(name), count = String(n), room = Math.max(1, cols - count.length - 3);
+  const count = String(n), room = Math.max(1, cols - count.length - 4);
   const label = name.length > room ? `${name.slice(0, Math.max(1, room - 1))}…` : name;
-  return [[i?.symbol || "?", i?.stage === "raw" ? "accent" : "text"], [" " + up(label), "accent"], [" ".repeat(Math.max(1, cols - 2 - label.length - count.length)), "accent"], [count, "text"]];
+  return [itemRun(name), [up(label), "accent"], [" ".repeat(Math.max(1, cols - 3 - label.length - count.length)), "accent"], [count, "text"]];
 }
 // A machine's lines: its name and state, then what it waits on as symbols and counts.
 function machineLines(state, owner, pieces) {
@@ -34,8 +34,8 @@ function machineLines(state, owner, pieces) {
     if (!st) continue;
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
     const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : "alert";
-    lines.push([[m.symbol, "text"], [` ${up(m.name)}${many} `, "accent"], [st.text, tone]]);
-    if (st.needs.length) lines.push([["  NEEDS ", "dim"], ...st.needs.flatMap(([n, k], j) => { const i = itemOf(n); return [[(j ? " " : "") + (i?.symbol || "?"), i?.stage === "raw" ? "accent" : "text"], [String(k), "text"]]; })]);
+    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
+    if (st.needs.length) lines.push([["  NEEDS ", "dim"], ...st.needs.flatMap(([n, k], j) => [itemRun(n, j ? " " : ""), [String(k), "text"]])]);
   }
   return lines;
 }

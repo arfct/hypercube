@@ -66,6 +66,28 @@ function solid(top) {
   return faces;
 }
 
+// An open tube: a ring round the unit cell's axis through its centre, along x, y or z (dir's first
+// letter), open through the middle. dir "y" is a Wheel's tyre, TUBE_STEPS facets round, outer
+// radius 0.5; a dir with a count ("z4") has that many flat sides, turned so a square's sides lie on
+// the cell's walls (the Cargo bin's walls). inner: the inner size over the outer. The ends are flat
+// rings, so each draws its two outlines and nothing else.
+const TUBE_STEPS = 16;
+function tubeFaces(dir, inner) {
+  const axisName = dir[0], steps = Number(dir.slice(1)) || TUBE_STEPS, turn = steps === TUBE_STEPS ? 0 : Math.PI / steps;
+  const ro = steps === TUBE_STEPS ? 0.5 : 0.5 / Math.cos(Math.PI / steps), ri = ro * (inner > 0 && inner < 1 ? inner : 0.6), faces = [];
+  const at = (r, a, t) => { const u = 0.5 + r * Math.cos(a), v = 0.5 + r * Math.sin(a); return axisName === "x" ? [t, u, v] : axisName === "z" ? [u, v, t] : [u, t, v]; };
+  const radialOf = (a) => (axisName === "x" ? [0, Math.cos(a), Math.sin(a)] : axisName === "z" ? [Math.cos(a), Math.sin(a), 0] : [Math.cos(a), 0, Math.sin(a)]);
+  const axis = axisName === "x" ? [1, 0, 0] : axisName === "z" ? [0, 0, 1] : [0, 1, 0];
+  for (let k = 0; k < steps; k++) {
+    const a0 = turn + (k / steps) * 2 * Math.PI, a1 = turn + ((k + 1) / steps) * 2 * Math.PI, radial = radialOf((a0 + a1) / 2);
+    faces.push({ pts: [at(ro, a0, 0), at(ro, a1, 0), at(ro, a1, 1), at(ro, a0, 1)], contour: [0, 0, 0, 0], out: radial });
+    faces.push({ pts: [at(ri, a0, 0), at(ri, a0, 1), at(ri, a1, 1), at(ri, a1, 0)], contour: [0, 0, 0, 0], out: radial.map((v) => -v) });
+    faces.push({ pts: [at(ri, a0, 0), at(ro, a0, 0), at(ro, a1, 0), at(ri, a1, 0)], contour: [0, 0, 0, 0], out: axis.map((v) => -v) });
+    faces.push({ pts: [at(ri, a0, 1), at(ri, a1, 1), at(ro, a1, 1), at(ro, a0, 1)], contour: [0, 0, 0, 0], out: axis });
+  }
+  return faces;
+}
+
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function newell(pts) {
   const n = [0, 0, 0];
@@ -103,7 +125,7 @@ export function pieceData(kind, dir, profile) {
   if (cache.has(key)) return cache.get(key);
   if (kind === "pad") { const d = padData(); cache.set(key, d); return d; }
   const tris = [[], [], []], lines = [], contours = [], edges = new Map();
-  for (const f of solid(topSurface(kind, dir, profile))) {
+  for (const f of kind === "tube" ? tubeFaces(dir, Number(profile)) : solid(topSurface(kind, dir, profile))) {
     let n = newell(f.pts); if (!n) continue;
     if (dot(n, f.out) < 0) n = [-n[0], -n[1], -n[2]];
     tris[shadeOf(n)].push(...triangulate(f.pts, n));

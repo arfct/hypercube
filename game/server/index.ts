@@ -34,7 +34,8 @@ const OWNERS_KEY = "owners";
 // its owners, agents, chat and invites. Accounts and agent keys live in D1 and are kept.
 // Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
 // Epoch 3: face surfaces (plan 54): each surface is one face of its body, state v20.
-const RESET_EPOCH = 3, EPOCH_KEY = "epoch";
+// Epoch 4: plan 36 tech tree: Stone replaces Compound, new thruster tiers, ore placement.
+const RESET_EPOCH = 6, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
@@ -84,7 +85,8 @@ export class World extends Server<Env> {
     this.ensureTicking();
     // The pong echoes the client's send time, from which it measures its round trip (docs/netcode.md).
     if (msg.type === "ping") { if (typeof msg.c === "number") conn.send(JSON.stringify({ type: "pong", c: msg.c })); return; }
-    conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
+    // A pose is the client reporting where its ship is (docs/netcode.md), not input: it does not keep an idle socket in.
+    if (msg.type !== "pose") conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     if (msg.type === "hello") {
       const error = (text: string) => conn.send(JSON.stringify({ type: "error", text }));
       const { userId, handle } = conn.state ?? {};
