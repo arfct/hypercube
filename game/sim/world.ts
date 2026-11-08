@@ -12,6 +12,7 @@ import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, FUEL_ITEM, FUEL_RESERVE, type BlockId } from "./catalog.js";
+import { REACH, reachOfPieces, reachRefusal, type Reach } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip, type Wreck } from "./wreck.js";
@@ -189,14 +190,16 @@ const computerPiece = (id: string, x: number, y: number, z: number, by: string):
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
 // foundation), the cockpit and gun cyan on the roof, a convex nose. The starter's blocks (plan 47):
 // the first cyan cube is the Cockpit, the peach slopes Thrusters, one middle cube the Cargo.
-export function defaultHull(shipId: string): Piece[] {
+// `thruster` sets the two thrusters' block (plan 36): a test or a scripted climb may give the hull a
+// later class; the reference ratio for acceleration is the plain Thruster's.
+export function defaultHull(shipId: string, thruster: BlockId = "thruster"): Piece[] {
   const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
   const cells: [number, number][] = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
   const pieces: Piece[] = [];
   const at = (x: number, y: number, z: number, kind: PieceKind, dir: string, profile: Profile, color: string, block: BlockId = "armor") =>
     pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "", block });
   for (const [i, j] of cells) for (const z of [0, 1, 2]) {
-    if (i === 1 && (j === 0 || j === 2)) at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L, z === 0 ? "thruster" : "armor");
+    if (i === 1 && (j === 0 || j === 2)) at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L, z === 0 ? thruster : "armor");
     else at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L, z === 2 && i === 2 && j === 1 ? "cockpit" : z === 1 && i === 3 && j === 1 ? "cargo" : "armor");
   }
   for (const z of [0, 1, 2]) if (z === 1) at(5, 1, z, "cube", "", "straight", L); else at(5, 1, z, "slope", "E", "convex", L);
@@ -304,11 +307,17 @@ export function unload(ship: Ship, s: Structure): number {
 export function cargoToUnload(ship: Ship): number { return cargoOf(ship) - Math.min(ship.items[FUEL_ITEM] || 0, fuelReserve(ship)); }
 export function fuelReserve(ship: Ship): number { return ship.pieces.some((q) => q.welded && blockOf(q.block).burns) ? FUEL_RESERVE : 0; }
 // What blocks a ship on a surface: structures' pieces and the face's edge always; rock and the
-// border range when driving (plans 16, 54). Cleared rock is clear.
-export function blockedAt(state: WorldState, planet: Planet, mode: SurfaceMode, face = homeFace(planet)): (x: number, y: number) => boolean {
+// border range when driving (plans 16, 54); the range in flight too below a Flight thruster's reach
+// (plan 36). Cleared rock is clear.
+export function blockedAt(state: WorldState, planet: Planet, mode: SurfaceMode, face = homeFace(planet), reach: Reach = REACH.system): (x: number, y: number) => boolean {
   const layout = layoutOf(state, planet, face), ground = groundAt(state, planet, face), cells = new Set<number>();
   for (const s of state.structures) if (s.plane === "surface" && s.planet === planet.id && faceOf(s, planet) === face) for (const q of s.pieces) if (q.block !== "pad") cells.add((s.y + q.y) * layout.side + s.x + q.x);
-  return (x, y) => { const g = ground(x, y); return g === OFF || (mode === "drive" && g !== CLEAR) || cells.has(y * layout.side + x); };
+  const lowFlight = mode === "fly" && reach < REACH.flight;
+  return (x, y) => { const g = ground(x, y); return g === OFF || (mode === "drive" && g !== CLEAR) || (lowFlight && g === RANGE) || cells.has(y * layout.side + x); };
+}
+// What blocks this ship where it is, in its mode, at its reach.
+export function shipBlockedAt(state: WorldState, ship: Ship, planet: Planet, face = faceOf(ship, planet)): (x: number, y: number) => boolean {
+  return blockedAt(state, planet, ship.mode, face, ship.mode === "fly" ? shipReach(state, ship) : REACH.system);
 }
 
 export function log(state: WorldState, line: string): void {
@@ -1170,6 +1179,27 @@ function burnFuel(ship: Ship, dt: number): void {
 }
 export function thrustReason(state: WorldState, ship: Ship): string | null { return thrustOf(state, ship).reason; }
 export function hasThruster(ship: Ship): boolean { return ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust); }
+// The ship's reach class now (plan 36, Reach): its best thruster that can fire.
+export function shipReach(state: WorldState, ship: Ship): Reach {
+  const fueled = ship.burn > 1e-9 || (ship.items[FUEL_ITEM] || 0) >= 1;
+  return reachOfPieces(ship.pieces, fueled, thrustOf(state, ship).ion > 0 || ship.pieces.some((q) => q.welded && q.block === "ion" && !q.dark && ship.thrust > 0));
+}
+// The planet whose space a ship is in or on (a moon's surface counts as its planet's space), or null.
+function spaceHere(state: WorldState, ship: Ship): Planet | null {
+  const b = planetById(state, ship.surface ?? ship.holding);
+  return b ? spaceOf(state, b) : null;
+}
+// What reach a flight to `body` (or an orbital base at it, `orbital`) needs from where the ship is (plan 36):
+// out of the planet's space a Thruster Mk3; to a moon, an orbital base or off a moon an Orbital thruster;
+// otherwise down to or up from the planet a Launch thruster.
+export function reachNeeded(state: WorldState, ship: Ship, body: Planet, orbital = false): Reach {
+  const here = spaceHere(state, ship), there = spaceOf(state, body);
+  // Out in open space (past every well, after a warp) no well holds the ship.
+  if (!here) return REACH.face;
+  if (here.id !== there.id) return REACH.system;
+  const onMoon = !!ship.surface && !!planetById(state, ship.surface)?.parent;
+  return orbital || !!body.parent || onMoon ? REACH.orbital : REACH.launch;
+}
 export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): string | null {
   if (ship.warp) return "IN THE LANE";
   // On the ground (plan 22) a field, a base or the body the ship is on is reached by driving, which
@@ -1178,6 +1208,14 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
   const ground = !!ship.surface && (((target?.kind === "field" || target?.kind === "planet") && ship.surface === String(target.id)) || (!!s0 && s0.plane === "surface" && ship.surface === s0.planet));
   { const why = ground ? driveReason(ship) : thrustReason(state, ship); if (why) return why; }
   if (!target || target.kind === "ship") return "SELECT A PLANET, BASE OR FIELD";
+  if (!ground && target.kind !== "sector" && target.kind !== "field") {
+    const s = target.kind === "structure" ? s0 : undefined;
+    const body = target.kind === "home" ? homePlanet(state) : planetById(state, s ? s.planet : String(target.id));
+    if (body && sectorIndexOfPlanet(state, body.id) === ship.sectorIndex && !(ship.surface === body.id && !s)) {
+      const why = reachRefusal(shipReach(state, ship), reachNeeded(state, ship, body, s?.plane === "space"));
+      if (why) return why;
+    }
+  }
   if (target.kind === "sector") {
     const to = Number(target.id), g = galaxy(state);
     if (!Number.isInteger(to) || !g.sectors[to]) return "NO SUCH SECTOR";
@@ -1229,6 +1267,7 @@ export function canLand(state: WorldState, ship: Ship, target: string | null = n
     const at = planetById(state, s.planet);
     if (!at) return "NO SUCH BASE";
     if (here?.id !== at.id) return `FLY INTO ${up(at.name)}'S SPACE TO LAND ON ${up(s.name)}`;
+    { const why = reachRefusal(shipReach(state, ship), REACH.orbital); if (why) return why; }
     if (ship.pad?.structure === s.id) return "ALREADY ON A PAD";
     if (!hasComputer(s)) return "NO COMPUTER";
     { const closed = dockRefusal(s, ship); if (closed) return closed; }
@@ -1237,11 +1276,13 @@ export function canLand(state: WorldState, ship: Ship, target: string | null = n
   const body = planetById(state, target);
   if (!body) return "NO SUCH BODY";
   const space = spaceOf(state, body);
-  return here?.id === space.id ? null : `FLY INTO ${up(space.name)}'S SPACE TO LAND ON ${up(body.name)}`;
+  if (here?.id !== space.id) return `FLY INTO ${up(space.name)}'S SPACE TO LAND ON ${up(body.name)}`;
+  return body.parent ? reachRefusal(shipReach(state, ship), REACH.orbital) : null;
 }
 export function canLaunch(state: WorldState, ship: Ship): string | null {
-  if (!planetById(state, ship.surface)) return "ONLY FROM A SURFACE";
-  return thrustReason(state, ship);
+  const body = planetById(state, ship.surface);
+  if (!body) return "ONLY FROM A SURFACE";
+  return thrustReason(state, ship) ?? reachRefusal(shipReach(state, ship), body.parent ? REACH.orbital : REACH.launch);
 }
 // Where Haul unloads (plan 22, The ground start): the newest base in this sector the ship owns or is
 // crew at, with a Computer, that can take it: a surface base, or an orbit base with a free pad.
@@ -1692,7 +1733,7 @@ function autopilot(state: WorldState, ship: Ship, order: Order, dt: number): voi
       const face = faceOf(ship, planet), layout = layoutOf(state, planet, face), f = layout.fields[i];
       if (fieldAt(layout, ship.x, ship.y) === i) { mine(state, ship, dt); ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 }; ship.thrust = 0; order.exe = "MINING"; return; }
       const cell = (v: number) => Math.floor(v / K.CELL_UNITS);
-      const way = surfaceWaypoint(layout.side, blockedAt(state, planet, ship.mode, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
+      const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
       if (!way) return finish(`${ship.name} found no way to the field on ${planet.name}`);
       drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
       return;
@@ -1719,7 +1760,7 @@ function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finis
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
     if (nearStructure(state, ship, base)) return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
     const cell = (v: number) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
-    const way = surfaceWaypoint(layout.side, blockedAt(state, body, ship.mode, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
+    const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
     if (!way) return finish(`${ship.name} found no way to ${base.name}`);
     drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
     return;
@@ -1737,7 +1778,7 @@ function driveToBase(state: WorldState, ship: Ship, order: Order, base: Structur
   if (!body || base.plane !== "surface" || ship.surface !== body.id || faceOf(ship, body) !== faceOf(base, body)) return finish();
   if (nearStructure(state, ship, base)) return finish(padOnSurface(state, ship, base) ? "" : `${ship.name} reached ${base.name}`);
   const cell = (v: number) => Math.floor(v / K.CELL_UNITS), layout = layoutOf(state, body, faceOf(base, body));
-  const way = surfaceWaypoint(layout.side, blockedAt(state, body, ship.mode, faceOf(base, body)), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
+  const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, faceOf(base, body)), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
   if (!way) return finish(`${ship.name} found no way to ${base.name}`);
   drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
 }
@@ -1873,7 +1914,7 @@ export const headingOf = (brad: number): number => norm((brad / K.BRADS) * 2 * M
 function surfaceTicks(state: WorldState, ship: Ship, dt: number): void {
   const p = planetById(state, ship.surface);
   if (!p) { ship.surface = null; return; }
-  const face = faceOf(ship, p), layout = layoutOf(state, p, face), span = surfaceSpan(layout), blocked = blockedAt(state, p, ship.mode, face), walk = blockedAt(state, p, "drive", face), ground = groundAt(state, p, face);
+  const face = faceOf(ship, p), layout = layoutOf(state, p, face), span = surfaceSpan(layout), blocked = shipBlockedAt(state, ship, p, face), walk = blockedAt(state, p, "drive", face), ground = groundAt(state, p, face);
   const cell = (v: number) => Math.floor(v / K.CELL_UNITS);
   surfaceStateOf(state, p, face); revealAround(state, ship, surfaceKey(p.id, face), layout.side);
   // The tick count comes from the clock, so a 50 ms step runs two ticks then three (the sim's 20 Hz against Bolo's 50).

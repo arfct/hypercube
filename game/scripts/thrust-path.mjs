@@ -3,12 +3,12 @@
 // with no usable thrust is refused with the reason; the autopilot brakes at the same acceleration,
 // so its arrivals still work. Usage: node scripts/thrust-path.mjs [seed]
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX } from "../client/sim/index.js";
+import { defaultHull, createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "thrust";
 let failures = 0;
 const check = (label, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` (${detail})` : ""}`); if (!ok) failures++; };
-const world = () => { const state = createWorld(seed, 0); state.sector = state.sectors[state.galaxy.home]; return { state, ship: spawnFlyer(state, "THRUSTER") }; };
+const world = () => { const state = createWorld(seed, 0); state.sector = state.sectors[state.galaxy.home]; const ship = spawnFlyer(state, "THRUSTER"); ship.pieces = defaultHull(ship.id); return { state, ship }; }; // the plain starter, the reference for acceleration
 // Pieces on the ship's grid: free cells on layer 0 to 2 past the hull, welded.
 let seq = 0;
 const add = (ship, block, n, kind = block === "heavy" || block === "armor" ? "cube" : "slope") => { for (let i = 0; i < n; i++) ship.pieces.push({ id: `x${seq++}`, x: 9 + (seq % 5), y: seq % 7, z: 0, kind, dir: "W", profile: "straight", color: "#B7B7FF", welded: true, by: "T", block }); };

@@ -86,7 +86,8 @@ check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 
 const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));
 check("place a frame", placePiece(state, ship, mine.id, piece("a", 0, free)) === null);
 check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "CELL TAKEN");
-check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 STONE, HAVE 0");
+delete ship.items.Stone; // the figure may have brought Stone from a field
+{ const why = weldPiece(state, ship, mine.id, "a"); check(`weld refused without its cost (${why})`, why === "NEED 1 STONE, HAVE 0"); }
 ship.items.Stone = 1;
 const cargo = cargoOf(ship);
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && cargoOf(ship) === cargo - 1);
@@ -146,7 +147,7 @@ ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
 // The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
-check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Thrusters, holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thruster").length === 2);
+check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Thruster Mk3s (scripts/flyer.mjs), holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thrusterMk3").length === 2);
 check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", 0, 0), z: 1 }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
 check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
 check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "flat", block: "pad", dir: "" }) === "NOT ON A SHIP");
