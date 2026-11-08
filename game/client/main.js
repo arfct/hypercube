@@ -528,10 +528,12 @@ function surfaceObjects(p) {
   return surface;
 }
 // Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
-// cell in the ground colour laid just above the plane; ground nobody has seen stays the background,
+// cell in the ground colour; ground nobody has seen stays the background,
 // and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
 // cells for the surface your ship is on (state.fog); any other face shown is unseen.
-const ROCK_LEVEL = 0.5;
+// The texture lies FOG_DEPTH_CELLS under the plane, between it and the body's face (FACE_DEPTH_CELLS
+// under), so the lines and flat pieces on the plane draw over it.
+const ROCK_LEVEL = 0.5, FOG_DEPTH_CELLS = 0.025;
 const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
 // Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
 // TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
@@ -570,7 +572,7 @@ function makeFog(layout, key) {
       tex.needsUpdate = true;
     }
     mesh.visible = settled;
-    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, 0.002 * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
+    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
   return { draw, seen, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
@@ -694,7 +696,7 @@ function levelPose() {
   let x = c.x + pan.x, y = c.y + pan.y;
   // At the galaxy level the pan stays within the disc, and the camera stands off so the lens is the system level's.
   if (focus.kind === "galaxy") { const g = galaxy(), o = galaxyPos(0), gx = o.x - g.sectors[0].x * LANE_CELLS, gy = o.y - g.sectors[0].y * LANE_CELLS, R = g.radius * LANE_CELLS, d = Math.hypot(x - gx, y - gy); if (d > R) { x = gx + ((x - gx) * R) / d; y = gy + ((y - gy) * R) / d; pan.x = x - c.x; pan.y = y - c.y; } }
-  return { centre: { x, y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH, dist: focus.kind === "galaxy" ? (SKY_DOLLY * halfH) / GALAXY_LENS_RATIO : SKY_DOLLY * extent() };
+  return { centre: { x, y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH, dist: focus.kind === "galaxy" ? (SKY_DOLLY * halfH) / GALAXY_LENS_RATIO : SKY_DOLLY * extent(), span: focus.kind === "galaxy" ? undefined : 2 * extent() };
 }
 // The cockpit: the same camera at the 40 degree lens, following the ship at the ship tier's stops; the sky keeps its pinned camera there (starfield.js).
 function pilotPose(me) {

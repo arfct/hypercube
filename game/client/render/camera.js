@@ -60,7 +60,7 @@ export function createRig(aspect) {
   camera.up.set(0, 0, 1);
   const normalize = (n) => {
     const halfH = n.halfH, lens = n.fov !== undefined || n.dist === undefined, fov = lens ? (n.fov ?? VIEW_FOV) : fovFor(halfH, n.dist);
-    return { centre: new THREE.Vector3(n.centre.x, n.centre.y, n.centre.z || 0), az: n.az, el: n.el, halfH, dist: lens ? distFor(halfH, fov) : n.dist, fov, lens, pinned: !!n.pinned };
+    return { centre: new THREE.Vector3(n.centre.x, n.centre.y, n.centre.z || 0), az: n.az, el: n.el, halfH, dist: lens ? distFor(halfH, fov) : n.dist, fov, lens, pinned: !!n.pinned, span: n.span };
   };
   let pose = normalize({ centre: { x: 0, y: 0, z: 0 }, az: 45, el: COMPASS_ELEVATION, halfH: 10, fov: FLAT_FOV });
   // The pose on screen this frame; a tween starts from it, so an interruption continues from where it was.
@@ -85,11 +85,16 @@ export function createRig(aspect) {
     camera.up.copy(_hint.set(0, 0, 1).lerp(_away, w).normalize());
     camera.lookAt(placed.at);
     camera.aspect = aspect; camera.fov = fovFor(p.halfH, p.dist);
-    camera.near = Math.max(0.02, p.dist * 0.05); camera.far = p.dist * 4; camera.updateProjectionMatrix();
+    // The depth range: with a span (the radius round the centre the scene can occupy), near and far
+    // close in to it. The map levels stand SKY_DOLLY system radii out; at the structure view a 0.05
+    // to 4 times range left a depth step of about 1% of the base's width, and lines on the ground
+    // fought the faces under them.
+    const s = p.span;
+    camera.near = Math.max(0.02, p.dist * 0.05, s ? p.dist - s : 0); camera.far = s ? Math.min(p.dist * 4, p.dist + s) : p.dist * 4; camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.dist = p.dist; shown.fov = camera.fov; shown.pinned = !!p.pinned;
+    shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.dist = p.dist; shown.fov = camera.fov; shown.pinned = !!p.pinned; shown.span = p.span;
   }
-  const snapshot = () => ({ centre: shown.centre.clone(), az: shown.az, el: shown.el, halfH: shown.halfH, dist: shown.dist, pinned: shown.pinned });
+  const snapshot = () => ({ centre: shown.centre.clone(), az: shown.az, el: shown.el, halfH: shown.halfH, dist: shown.dist, pinned: shown.pinned, span: shown.span });
 
   // Sets the pose, tweened over ms (the zoom step's time by default; a turn or a tilt passes
   // TURN_MS, the cockpit MORPH_MS); animate false cuts.
@@ -118,7 +123,7 @@ export function createRig(aspect) {
       // point zoomed to leaves the screen mid-tween.
       const halfH = f.halfH * (pose.halfH / f.halfH) ** e, zoomed = Math.abs(Math.log(pose.halfH / f.halfH)) > 0.01;
       const share = zoomed ? (halfH - f.halfH) / (pose.halfH - f.halfH) : e;
-      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, pinned: pose.pinned };
+      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, pinned: pose.pinned, span: f.span && pose.span ? Math.max(f.span, pose.span) : undefined };
       apply(p);
       if (t >= 1) { tween = null; apply(pose); }
     }
