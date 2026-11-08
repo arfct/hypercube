@@ -16,6 +16,23 @@ function sphere(cx, cy, cz, r) {
   ];
 }
 const SCREEN = "#6FE3E0";
+// A cylinder of radius r round an axis through (a, b) at height cz, from t0 for len along x ("x") or
+// y ("y"): four quarter-cylinders, each a convex slope; the lower two are mirrored in z and across the
+// axis, a double mirror that keeps the faces' winding (as the sphere's lower corners do).
+const slope = (dir, x, y, z, w, d, h) => ({ kind: "slope", dir, profile: "convex", x, y, z, w, d, h });
+function cylinder(axis, t0, len, b, cz, r) {
+  if (axis === "x") return [slope("S", t0, b, cz, len, r, r), slope("N", t0, b - r, cz, len, r, r), slope("S", t0, b, cz, len, -r, -r), slope("N", t0, b + r, cz, len, -r, -r)];
+  return [slope("E", b, t0, cz, r, len, r), slope("W", b - r, t0, cz, r, len, r), slope("E", b, t0, cz, -r, len, -r), slope("W", b + r, t0, cz, -r, len, -r)];
+}
+// A Wheel (plan 47): a tyre on its side, its axle across the ship (nose along +x), and a hub.
+const WHEEL = [...cylinder("y", 0.3, 0.4, 0.5, 0.42, 0.42), ...cylinder("y", 0.24, 0.52, 0.5, 0.42, 0.14)];
+// A thruster as a turbine: a nacelle along its thrust axis, a screen-coloured intake hub through it
+// and a ring round its middle. The axis follows the piece's facing (E/W along x, N/S along y).
+function turbine(dir) {
+  const axis = /[NS]/.test(dir) && !/[EW]/.test(dir) ? "y" : "x";
+  return [...cylinder(axis, 0.1, 0.8, 0.5, 0.45, 0.36), ...cylinder(axis, 0.42, 0.16, 0.5, 0.45, 0.42), ...cylinder(axis, 0.02, 0.96, 0.5, 0.45, 0.14).map((p) => ({ ...p, color: SCREEN }))];
+}
+const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "orbitalThruster", "ion", "thrusterMk3"]);
 
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
@@ -58,15 +75,13 @@ const PARTS = {
   heatShield: [box(0, 0, 0, 1, 1, 0.25), box(0.08, 0.08, 0.25, 0.84, 0.84, 0.2), box(0.16, 0.16, 0.45, 0.68, 0.68, 0.2), box(0.24, 0.24, 0.65, 0.52, 0.52, 0.2)],
   // A pad with a rig over the planet's ground.
   extractor: [box(0, 0, 0, 1, 1, 0.06), box(0.38, 0.38, 0.06, 0.24, 0.24, 0.7), box(0.25, 0.25, 0.76, 0.5, 0.5, 0.08)],
-  // Wheels: a cylinder on its side (two rim discs with a hub between)
-  wheels: [box(0.1, 0.35, 0, 0.8, 0.3, 0.1), box(0.1, 0.65, 0, 0.8, 0.3, 0.1), box(0.25, 0.45, 0, 0.5, 0.1, 0.1)],
 };
 
 // The models for one piece: `base` is the piece's model as the station renderer takes it (kind,
 // dir, profile, x, y, z, w, d, h, color, frame). Armor, Heavy armor, the Thruster and the Pad are
 // the base itself; every other block is its parts placed in the base's cell.
 export function blockParts(block, base) {
-  const parts = PARTS[block];
+  const parts = block === "wheels" ? WHEEL : THRUSTERS.has(block) ? turbine(base.dir || "") : PARTS[block];
   if (!parts) return [base];
   return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: p.color ?? base.color, frame: base.frame }));
 }

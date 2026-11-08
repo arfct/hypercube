@@ -21,14 +21,14 @@ import { blockParts } from "./render/blockmodels.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
-import { textRegion, colsFor, rowsFor, getFontScale, setFontScale } from "./ascii.js";
+import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
-import { tradeBase } from "./sim/index.js";
+import { tradeBase, canAbandon } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, fieldName, ACTION_IDS } from "./actions.js";
@@ -82,7 +82,7 @@ const ui = {
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), drawer: $("drawer"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
-  settings: $("btnSettings"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
+  settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"),
   gate: $("gate"), away: $("away"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
@@ -576,17 +576,20 @@ function makeFog(layout, key) {
   let last, lastField;
   const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
   const inField = (fd, x, y) => Math.hypot(x - fd.x, y - fd.y) <= fd.r;
+  // Each cell's field (or -1), and each field's ore colour: every field is tinted toward its ore's colour, the one you stand in more.
+  const owner = new Int16Array(n * n).fill(-1), oreRgb = layout.fields.map((fd) => new THREE.Color(oreColour(fd.ore)));
+  layout.fields.forEach((fd, i) => { for (let y = Math.max(0, Math.floor(fd.y - fd.r)); y <= Math.min(n - 1, Math.ceil(fd.y + fd.r)); y++) for (let x = Math.max(0, Math.floor(fd.x - fd.r)); x <= Math.min(n - 1, Math.ceil(fd.x + fd.r)); x++) if (inField(fd, x, y)) owner[y * n + x] = i; });
   // field: the index of the field the ship stands in on this face, or -1.
   function draw(f, settled, field = -1) {
     const bits = seenBits(key, n);
     if (bits !== last || field !== lastField) {
       last = bits; lastField = field;
-      const fd = field >= 0 ? layout.fields[field] : null;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y), s = 1 + TILE_SHADE * tileShade(x, y), t = fd && inField(fd, x, y) ? FIELD_TINT : 0;
-        data[o] = Math.min(255, Math.round(255 * s * (SEEN_RGB.r + (FIELD_RGB.r - SEEN_RGB.r) * t)));
-        data[o + 1] = Math.min(255, Math.round(255 * s * (SEEN_RGB.g + (FIELD_RGB.g - SEEN_RGB.g) * t)));
-        data[o + 2] = Math.min(255, Math.round(255 * s * (SEEN_RGB.b + (FIELD_RGB.b - SEEN_RGB.b) * t)));
+        const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y), s = 1 + TILE_SHADE * tileShade(x, y), k = owner[y * n + x];
+        const c = k >= 0 ? oreRgb[k] : FIELD_RGB, t = k < 0 ? 0 : k === field ? FIELD_TINT * 2 : FIELD_TINT;
+        data[o] = Math.min(255, Math.round(255 * s * (SEEN_RGB.r + (c.r - SEEN_RGB.r) * t)));
+        data[o + 1] = Math.min(255, Math.round(255 * s * (SEEN_RGB.g + (c.g - SEEN_RGB.g) * t)));
+        data[o + 2] = Math.min(255, Math.round(255 * s * (SEEN_RGB.b + (c.b - SEEN_RGB.b) * t)));
         data[o + 3] = lit ? 255 : 0;
       }
       tex.needsUpdate = true;
@@ -1169,9 +1172,9 @@ function draw(now) {
     // In space a ship is an orbiter, drawn over the bodies; on a surface it sits among the structures.
     const orbiter = !ship.surface;
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
-    // Hide heading line (o.heading) - removed from overlay setup.
+    // The heading and thrust lines are not drawn (owner's call, 2026-11-08).
     for (const h of [o.station, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
-    // Hide heading line (o.heading) and thrust lines as requested.
+    o.heading.show(false); o.thrust.show(false);
     o.label.show(visible && ship.id === myShipId && !galaxyOn); if (!visible) { o.marker.show(false); continue; }
     const s = ship.surface ? w.k / 3 : shipScale(wppAt(cx, cy));
     rememberTrail(ship, cx, cy);
@@ -1184,8 +1187,6 @@ function draw(now) {
     cx = fly.x; cy = fly.y; const z = fly.z;
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
-    o.heading.set([[cx, cy, z + s * 1.5], [cx + hx, cy + hy, z + s * 1.5]]);
-    o.thrust.show(thrust > 0); if (thrust > 0) o.thrust.set([[cx, cy, z + s * 1.5], [cx - hx * thrust * 0.8, cy - hy * thrust * 0.8, z + s * 1.5]]);
     o.marker.show(false);
     if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
@@ -1302,11 +1303,9 @@ function drawSurface(o, p, settled = true) {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
     const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
     const colour = oreColour(fd.ore);
-    // The field you stand in reads in full below it, clear of your ship's own label above.
-    // Centre the symbol on the field; when standing in it, show ore name and amount below.
-    if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 30, symbol); else o.fields[i].label.place(x, y, 0, "", 0, symbol);
+    // The symbol is centred on the field; the field you stand in also reads its ore and amount, below the centre.
+    if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);
     o.fields[i].label.show(visible);
-    // Colour the field label with the ore colour.
     o.fields[i].label.el.style.color = colour;
   });
 }
@@ -2105,7 +2104,8 @@ function buildComputerMenu() {
     panel.append(b);
   }
   if (g.ship) {
-    // Abandon ship/vehicle: move from overflow menu into the Ship status window.
+    // Abandon (plan 40) lives here, in Ship status, when it can run: a second tap within ABANDON_MS confirms.
+    if (s.id !== myShipId || canAbandon(state, me)) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
     b.innerHTML = `<span class="ms">eject</span><span class="t"></span>`;
     b.querySelector(".t").textContent = me.loaner ? "Send loaner home" : "Abandon ship";
@@ -2590,7 +2590,6 @@ addEventListener("keydown", (e) => {
   if (c === "KeyV") runAction("edit");
   if (c === "KeyM") toggleMode();
   if (c === "KeyP") toggleCrew();
-  if (c === "KeyG") ping();
   if (c === "Slash") { e.preventDefault(); crew.openChat(); }
   // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
@@ -2599,7 +2598,7 @@ addEventListener("keydown", (e) => {
     if (c === "KeyR") picker.rotate(1);
     if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
-    if (c === "Digit1" || c === "Digit2" || c === "Digit3") { pick.layer = Number(c.slice(5)) - 1; picker.refresh(); }
+    // Digits 1-3 picked the layer; the layer control is hidden until it works, so they do nothing.
   }
   if (c === "Equal" || c === "NumpadAdd" || c === "BracketRight") zoomIn(view.width / 2, view.height / 2);
   if (c === "Minus" || c === "NumpadSubtract" || c === "BracketLeft") zoomOut();
@@ -2712,14 +2711,12 @@ ui.dlgSignOut.addEventListener("click", async () => {
 // How to play from Settings.
 ui.dlgHowTo.addEventListener("click", () => { setSettings(false); howto.open(); });
 
-// Font size controls.
-const FONT_SCALES = [1, 1.2, 1.4, 1.6];
-const applyFontScale = (s) => { setFontScale(s); document.documentElement.style.setProperty("--font-scale", String(s)); };
-const currentFontScaleIndex = () => { const s = getFontScale(); const i = FONT_SCALES.findIndex((v) => Math.abs(v - s) < 0.01); return i >= 0 ? i : 1; };
-const updateFontSizeDisplay = () => { const i = currentFontScaleIndex(); ui.dlgFontSizeValV.textContent = `${FONT_SCALES[i]} (${["small", "medium", "large", "x-large"][i] || "?"})`; };
-ui.dlgFontSizeDec.addEventListener("click", () => { const i = Math.max(0, currentFontScaleIndex() - 1); applyFontScale(FONT_SCALES[i]); updateFontSizeDisplay(); });
-ui.dlgFontSizeInc.addEventListener("click", () => { const i = Math.min(FONT_SCALES.length - 1, currentFontScaleIndex() + 1); applyFontScale(FONT_SCALES[i]); updateFontSizeDisplay(); });
-updateFontSizeDisplay();
+// Font size (Settings): steps through FONT_SCALES; the row shows the current size.
+const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
+const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); };
+ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
+ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));
+fontLabel();
 
 // ---- game controllers (plan 38): detection and the flight and drive mapping ----
 // Left stick turns and thrusts, the right trigger thrusts, the left brakes, the bumpers step the

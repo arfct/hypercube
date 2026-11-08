@@ -122,8 +122,8 @@ export function primaryAction(state, ship, view) {
   if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
   if (ship.surface) {
     const reason = canLaunch(state, ship);
-    // The rover (plan 22): with no thruster the large act is the ship level, where the Thruster is welded.
-    if (reason === "NO THRUSTER") return { id: "editShip", label: "EDIT SHIP", icon: "build", reason: null };
+    // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
+    if (reason === "NO THRUSTER") return null;
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
   return null;

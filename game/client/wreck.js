@@ -1,20 +1,15 @@
 // Wrecks on the client (plan 40, sim/wreck.ts): the More menu's rows (Recover, Salvage, Abandon), the
 // ship block's line naming your wreck, and each wreck drawn on its surface as dim dashed pieces.
-import { wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon, planetById } from "./sim/index.js";
+import { wreckInReach, ownWrecks, canRecover, canSalvage, planetById } from "./sim/index.js";
 
 // Rows for the overflow menu, each only when it can run now. Abandon asks for a second tap within
 // ABANDON_MS, since it costs the Cockpit.
-const ABANDON_MS = 4000;
-let abandonAsked = 0;
 export function wreckRows(row, state, me, send, toast) {
   if (!me || !state) return;
   const w = wreckInReach(state, me);
   if (w && !canRecover(state, me, w)) row("build", "Recover wreck", () => send({ type: "recover", id: w.id }));
   if (w && !canSalvage(state, me, w)) row("download", `Salvage ${w.owner === me.name ? "wreck" : `${w.owner}'s wreck`}`, () => send({ type: "salvage", id: w.id }));
-  if (!canAbandon(state, me)) row("eject", me.loaner ? "Send loaner home" : "Abandon ship", () => {
-    if (me.loaner || performance.now() - abandonAsked < ABANDON_MS) { abandonAsked = 0; send({ type: "abandon" }); return; }
-    abandonAsked = performance.now(); toast("ABANDON: THE COCKPIT IS LOST. CHOOSE IT AGAIN TO WRECK THE SHIP HERE");
-  });
+  // Abandon lives in the Ship status window (main.js buildComputerMenu).
 }
 // The ship block's line: where your wreck lies, or what to do beside it.
 export function wreckLine(state, me) {

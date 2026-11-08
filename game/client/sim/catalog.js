@@ -53,12 +53,11 @@ export const ITEMS = [
 ];
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name) { return ITEM_BY_NAME.get(name); }
-// Ore colour mapping for field rendering (matches palette.js ORE_* constants)
+// Each ore's colour on the surface (its field's tint and symbol), distinct across the ores that share a body.
 const ORE_COLOURS = {
-    "Aluminum ore": "#B7B7FF", "Clay": "#6FE3E0", "Quartz": "#FFC79A", "Graphite": "#FFB7D5",
-    "Resin": "#C6FF00", "Stone": "#8A8AA8", "Lead ore": "#B7B7FF", "Silver ore": "#6FE3E0",
-    "Zinc ore": "#FFC79A", "Copper ore": "#FFB7D5", "Tungsten ore": "#C6FF00", "Iron ore": "#8A8AA8",
-    "Titanium ore": "#B7B7FF", "Lithium ore": "#6FE3E0", "Regolith": "#FFC79A", "Scrap": "#FFB7D5",
+    Stone: "#A8A8BC", Quartz: "#F4F4FF", Clay: "#FFC79A", Graphite: "#B7B7FF", Resin: "#C6FF00", "Aluminum ore": "#6FE3E0",
+    "Copper ore": "#FF8A50", "Iron ore": "#FF6F6F", "Lead ore": "#8FA3FF", "Zinc ore": "#9FFFB0", "Silver ore": "#D8F2FF",
+    "Tungsten ore": "#FFE36F", "Titanium ore": "#FFB7D5", "Lithium ore": "#FF6FD8", Regolith: "#C8B89A", Scrap: "#9A9A9A",
 };
 export function oreColour(oreName) { return ORE_COLOURS[oreName] || "#FFC79A"; }
 export const RAW_ORDER = RAW.map(([n]) => n);
