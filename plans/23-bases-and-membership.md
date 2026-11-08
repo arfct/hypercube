@@ -1,5 +1,7 @@
 # Bases and membership
 
+Amended 2026-11-08: [57-crews.md](57-crews.md) makes the crew a record in the state; a base's owner becomes its crew, and per-base members are visitors and guests from other crews.
+
 Amended 2026-11-03: there is no hub. Every base is player-made, founded from a rover on the home planet or later from a ship; the world builds nothing ([22-ships.md](22-ships.md), The ground start). Mentions of the hub below are history: it is no longer a base, a pad or an exception to access.
 
 ## Settled

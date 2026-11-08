@@ -6,7 +6,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Blocks | Shape of the plan |
 |---|---|---|
-| **Tech tree (plans 36, 46 to 48).** R0 to R3 are catalogued in plan 47; the numbers are proposals until the first playthrough. | 36's exit test, which needs a playthrough on two home types | The playthrough log ([../docs/playtest-template.md](../docs/playtest-template.md)) against the staging table; the exotics named; thrust against mass (plan 47). Hazards are plan 40's. |
+| **Tech tree (plans 36, 46 to 48, 56).** The stages and prices are catalogued; the numbers are proposals until the first playthrough. | 36's exit test, which needs a playthrough on two home types | The playthrough log ([../docs/playtest-template.md](../docs/playtest-template.md)) against the staging table; the exotics named; thrust against mass (plan 47). Hazards are plan 40's. |
 | **HUD and map UI.** Plan 20 covers the world view and the chrome, plan 38 the input per level; nothing covers the order palette, the pile readout, the log panel beyond what is built. | S6; every "in the S2 world" exit test that needs a person to give an order | Plan 24: Landroid's `Telemetry` extended; one layout per layer. |
 | **State schema.** Plan 03 names the parts (event log, snapshot, components by hash); spike S5 writes it. No plan lists the entities. | S5; 03's exit test | A reference document, not a plan: `docs/state.md` generated from the schema. |
 

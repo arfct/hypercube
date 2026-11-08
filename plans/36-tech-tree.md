@@ -1,5 +1,7 @@
 # The tech tree
 
+Amended 2026-11-08: inside each stage, blocks past the starter set are learned with Data before welding ([56-research.md](56-research.md)); Settled 9's "unlock by welding" is replaced by that record, and Settled 8's stage gate stays above it.
+
 Rewritten 2026-11-07 as five stages, each a Core tier and a widening of reach: the landing face, the home planet, its orbit, the home system, the galaxy. It replaces the six rungs R0 to R5 of 2026-10-28, which were opened by scarcities spread across planet types; git keeps that draft. The four layers, unlock by welding and the machines are plan 35's and stay. Every cost and ore placement below is a proposal until the catalogs (plans 46, 47) and `game/sim/catalog.ts` change with the code, and until a playthrough.
 
 This plan does not cover mining rates (plan 31), trade tables (plan 33), quest design (plan 34) or the surface layout (plans 16 and 54).
