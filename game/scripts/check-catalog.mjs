@@ -4,6 +4,7 @@
 // Usage: node scripts/check-catalog.mjs (after npm run build:sim)
 import { readFileSync } from "node:fs";
 import { ITEMS, COMPOSITES, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
+import { GLYPHS } from "../client/glyphs.js";
 
 const plan = (n) => readFileSync(new URL(`../../plans/${n}`, import.meta.url), "utf8");
 const P46 = plan("46-materials.md"), P47 = plan("47-blocks.md"), P48 = plan("48-power.md");
@@ -149,6 +150,8 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
   const cut = new Set(decodeURIComponent(page.match(/Noto\+Sans\+Symbols(?::wght@\d+)?&text=([^"&]+)/)[1]));
   const all = [...ITEMS, ...COMPOSITES].map((x) => x.symbol).filter(Boolean);
   for (const s of new Set(all)) { checked++; if (![...s].every((c) => cut.has(c))) { failures++; console.log(`FAIL the symbol font in client/index.html lacks ${s}`); } }
+  // The tiles draw each symbol from its outline; a symbol without one draws an empty tile.
+  for (const s of new Set(all)) { checked++; if (!GLYPHS[s]) { failures++; console.log(`FAIL client/glyphs.js has no outline for ${s} (run scripts/alchemy-glyphs-24.py)`); } }
 }
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);
 process.exitCode = failures ? 1 : 0;
