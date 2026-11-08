@@ -57,6 +57,8 @@ On a phone the bar scrolls sideways as the strip does now; the order is fixed so
 
 Arriving in a planet's space holds, always. Setting down on a pad is the Dock action (and the large button's when a free pad is there), and Undock lifts off it back to holding. The automatic set-down on arrival goes. The pad bias of plan 23 (your last pad, away from another player's) still picks which pad.
 
+Amended (Go to a base): Go with a base as its target is the exception. It ends docked on a free pad of that base the ship may take; with none, it ends at the base's perimeter, within 1 cell of its footprint (`PERIMETER_CELLS`). From another face of the base's body it crosses in flight (plan 55); from elsewhere it flies to the body's space and descends beside the base (an orbital base: docks from its space). `ALREADY AT` applies only at the perimeter with no pad free, and `DOCKED AT` on its pad.
+
 ## One extractor
 
 An extractor is one thing: a piece on a base. Build extractor in the bar places it on your base at that planet (on a free foundation cell nearest the planet's fields), at the cost from the pool; the drawer's Extractor places one where you tap. The planet-flag extractor goes; stored ones become a piece on a base founded for them at load. Because it is a piece on a base, the base is what you land on, dock at and build on.

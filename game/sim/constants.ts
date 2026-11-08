@@ -56,6 +56,8 @@ export const STRUCTURE_LAYERS = 3;
 export const SHIP_CELLS = 5;
 export const SPACE_CELL_UNITS = 210;
 export const STRUCTURE_NEAR_CELLS = 12;
+// Go to a base with no pad for the ship stops within this many cells of the base's footprint.
+export const PERIMETER_CELLS = 1;
 // The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a
 // cell, a 256 by 256 cell map, headings in brads (256 to the circle) drawn at 16 facings. Speeds
 // are units a tick.
