@@ -28,6 +28,7 @@ import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
+import { tradeBase } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, selName, fieldName, ACTION_IDS } from "./actions.js";
@@ -66,6 +67,9 @@ const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGT
 // The fixed elevations the camera control steps through and snaps to; below only in a building mode (plan 20).
 const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 const RECENT_GO = 5;
+// Abandon ship confirmation (plan 40): the same timeout as in wreck.js.
+const ABANDON_MS = 4000;
+let abandonAsked = 0;
 
 const canvas = document.getElementById("map");
 const view = createView(canvas, document.getElementById("labels"));
@@ -1992,7 +1996,7 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", leave: "Leave", warp: "Warp", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
@@ -2038,8 +2042,7 @@ function buildMoreMenu() {
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
-  if (focus.kind === "ship" && myShip()) row("dns", "Computer", () => openComputer(myShipId));
-  row("location_on", "Ping (G)", ping);
+  if (focus.kind === "ship" && myShip()) row("dns", "Ship status", () => openComputer(myShipId));
   row("groups", crew.open ? "Hide crew (P)" : "Crew (P)", toggleCrew);
   row("forum", "Chat (/)", () => setTimeout(() => crew.openChat()));
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
@@ -2054,6 +2057,8 @@ function buildMoreMenu() {
     }
   }
   if (ui.menuActs.childElementCount) { const hr = document.createElement("div"); hr.className = "sep"; ui.menuActs.append(hr); }
+  // Jobs at the depot: only show when docked at an NPC base (the depot).
+  if (me && state) { const npc = tradeBase(state, me); if (npc) row("assignment", "Jobs at the depot", () => setTimeout(() => setMenu("jobs"))); }
 }
 // The Computer's panel (plan 50, v1): the base's name, its owner and its machines with their pause
 // switches; a switch row keeps the sheet open. Opened from the overflow at a base or by tapping
@@ -2089,7 +2094,18 @@ function buildComputerMenu() {
     b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
     panel.append(b);
   }
-  if (g.ship) return;
+  if (g.ship) {
+    // Abandon ship/vehicle: move from overflow menu into the Ship status window.
+    const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
+    b.innerHTML = `<span class="ms">eject</span><span class="t"></span>`;
+    b.querySelector(".t").textContent = me.loaner ? "Send loaner home" : "Abandon ship";
+    b.addEventListener("click", () => {
+      if (me.loaner || performance.now() - abandonAsked < ABANDON_MS) { abandonAsked = 0; net.send({ type: "abandon" }); return; }
+      abandonAsked = performance.now(); toast("ABANDON: THE COCKPIT IS LOST. CHOOSE IT AGAIN TO WRECK THE SHIP HERE");
+    });
+    panel.append(b);
+    return;
+  }
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
@@ -2328,16 +2344,19 @@ function buildGoMenu() {
     b.addEventListener("click", () => { const me = myShip(); if (!me) return; navigateTo({ kind: r.kind, id: r.id, field: r.field }); });
     ui.goMenu.append(b);
   }
-  if (!recentGo.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No destinations yet"; ui.goMenu.append(e); }
   // The Warp section (plan 41): the lane neighbours of your ship's sector, each a warp order.
+  // Only show neighbours whose sector has been visited (state.galaxy.visited).
   const me = myShip(), g = galaxy(), from = me ? me.sectorIndex : viewedIndex;
-  const head = document.createElement("div"); head.className = "empty"; head.textContent = "Warp"; ui.goMenu.append(head);
-  for (const to of neighboursOf(g, from)) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.dataset.warp = String(to);
-    b.innerHTML = `<span class="ms">rocket</span><span class="t"></span>`;
-    b.querySelector(".t").textContent = `Warp to ${g.sectors[to].name}`;
-    b.addEventListener("click", () => { if (warpTo(to) && pilotOn) dropStick(); });
-    ui.goMenu.append(b);
+  const visitedNeighbours = neighboursOf(g, from).filter((i) => state.galaxy.visited.includes(i));
+  if (visitedNeighbours.length) {
+    const head = document.createElement("div"); head.className = "empty"; head.textContent = "Warp"; ui.goMenu.append(head);
+    for (const to of visitedNeighbours) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.dataset.warp = String(to);
+      b.innerHTML = `<span class="ms">rocket</span><span class="t"></span>`;
+      b.querySelector(".t").textContent = `Warp to ${g.sectors[to].name}`;
+      b.addEventListener("click", () => { if (warpTo(to) && pilotOn) dropStick(); });
+      ui.goMenu.append(b);
+    }
   }
   // Last, Pilot: take the stick yourself, or hand it back to the autopilot.
   const a = me && state ? barActions(state, me, barView()).find((x) => x.id === "pilot") : null;
@@ -2499,7 +2518,6 @@ const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMe
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
-$("btnJobs").addEventListener("click", () => setTimeout(() => setMenu("jobs")));
 let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
@@ -2668,7 +2686,7 @@ setFullscreenRow();
 let installPrompt = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; ui.install.hidden = installed(); });
 addEventListener("appinstalled", () => { installPrompt = null; ui.install.hidden = true; setFullscreenRow(); });
-ui.install.addEventListener("click", async () => { setMenu(null); if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; ui.install.hidden = true; });
+ui.install.addEventListener("click", async () => { setSettings(false); if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; ui.install.hidden = true; });
 ui.dlgClose.addEventListener("click", () => setSettings(false));
 ui.dialog.addEventListener("pointerdown", (e) => { if (e.target === ui.dialog) setSettings(false); });
 for (const b of ui.dialog.querySelectorAll("[data-steering]")) b.addEventListener("click", () => setSteering(b.dataset.steering));
