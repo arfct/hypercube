@@ -130,13 +130,19 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
         }
     };
     const universal = UNIVERSAL_ORES.filter((o) => !(type.startsWith("moon") && o === "Resin"));
-    for (let set = 0; set < sets; set++) {
-        lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
-        if (type !== "arid")
-            lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
-        lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 120));
-        for (const ore of [rng.pick(universal), rng.pick(universal)])
-            lay(ore, "universal", 2, rng.int(40, 80));
+    // Plan 36: on the home planet, filter universals per face (landing face has no Aluminum ore).
+    const faceOres = p.home ? homePlanetOres(face, homeFace(p)) : null;
+    const faceUniversal = faceOres ? universal.filter((o) => faceOres.includes(o)) : universal;
+    // Skip TYPE_ORES laying for home planet faces - they get their ores from homePlanetOres instead.
+    if (!p.home) {
+        for (let set = 0; set < sets; set++) {
+            lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
+            if (type !== "arid")
+                lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
+            lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 180));
+            for (const ore of [rng.pick(faceUniversal), rng.pick(faceUniversal)])
+                lay(ore, "universal", 2, rng.int(40, 80));
+        }
     }
     // Plan 36: the home planet's landing face has Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore.
     // Other faces have Aluminum ore, Zinc ore, Lead ore plus the universals. The home moon has Tungsten, Titanium, Silver.

@@ -137,5 +137,41 @@ const seeds = ["home", "climb", "a", "b", "c", "d", "ci", ...Array.from({ length
 const bad = seeds.filter((seed) => { const w = S.createWorld(seed, 0), p = S.homePlanet(w); return S.surfaceType(p) !== "terran" || !!S.hazardOfPlanet(w, p.id); });
 check(`all ${seeds.length} seeds start on a terran planet with no hazard`, bad.length === 0, bad.join(","));
 
+// ---- Plan 36: ore layout verification ----
+const testWorld = S.createWorld("ore-test", Date.now());
+const homePlanet = S.homePlanet(testWorld);
+const landingFace = S.homeFace(homePlanet);
+const landingLayout = S.surfaceLayout("ore-test", homePlanet, landingFace);
+const landingOres = new Set(landingLayout.fields.map(f => f.ore));
+
+check("landing face has Copper ore", landingOres.has("Copper ore"));
+check("landing face has Iron ore (smaller fields)", landingOres.has("Iron ore"));
+check("landing face has no Aluminum ore", !landingOres.has("Aluminum ore"));
+check("landing face has no Zinc ore", !landingOres.has("Zinc ore"));
+check("landing face has Stone, Resin, Clay, Graphite, Quartz", 
+  ["Stone", "Resin", "Clay", "Graphite", "Quartz"].every(o => landingOres.has(o)));
+
+// Check other faces have Aluminum, Zinc, Lead ore
+const allFaces = S.facesOf(homePlanet.shape);
+const otherFaceIdx = allFaces.findIndex((_, i) => i !== landingFace);
+const otherLayout = S.surfaceLayout("ore-test", homePlanet, otherFaceIdx);
+const otherOres = new Set(otherLayout.fields.map(f => f.ore));
+check("other face has Aluminum ore", otherOres.has("Aluminum ore"));
+check("other face has Zinc ore", otherOres.has("Zinc ore"));
+check("other face has Lead ore", otherOres.has("Lead ore"));
+
+// Home planet always has a moon
+const homeMoons = testWorld.sectors[testWorld.galaxy.home].moons.filter(m => m.parent === homePlanet.id);
+check("home planet always has a moon", homeMoons.length >= 1, `${homeMoons.length} moon(s)`);
+
+// Home moon has Tungsten, Titanium, Silver ore
+if (homeMoons.length > 0) {
+  const moonLayout = S.layoutOf(testWorld, homeMoons[0]);
+  const moonOres = new Set(moonLayout.fields.map(f => f.ore));
+  check("home moon has Tungsten ore", moonOres.has("Tungsten ore"));
+  check("home moon has Titanium ore", moonOres.has("Titanium ore"));
+  check("home moon has Silver ore", moonOres.has("Silver ore"));
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nthe ground start holds");
 process.exitCode = failures ? 1 : 0;
