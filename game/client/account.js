@@ -42,7 +42,7 @@ async function mountProviders(onToken, fail) {
   if (config.google) {
     script("https://accounts.google.com/gsi/client").then(() => {
       window.google.accounts.id.initialize({ client_id: config.google, nonce, callback: ({ credential }) => onToken("google", credential, nonce) });
-      window.google.accounts.id.renderButton(document.getElementById("googleButton"), { theme: "filled_black", size: "large", text: "signin_with", width: 242 });
+      window.google.accounts.id.renderButton(document.getElementById("googleButton"), { theme: "outline", size: "large", text: "signin_with", width: 242 });
     }).catch(() => fail("GOOGLE DID NOT LOAD"));
   }
   if (config.apple) {
