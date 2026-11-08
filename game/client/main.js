@@ -37,7 +37,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1497,10 +1497,10 @@ let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 let shots = [], shotQueueEnd = 0; const shotLines = [];
 // A block in the drawer is greyed when locked, refused on this grid, or short of its cost (plan 47),
 // and left out when its tier is above the grid's built Core (plan 50): a base's Computer, or for a
-// ship the Computer of the base it is docked at (a ship's blocks take that tier), else Mk.1. The
+// ship the Computer of the base it is docked at or beside (shipPool; a ship's blocks take that tier), else Mk.1. The
 // built tier, not the powered one, so a dark Core greys its blocks rather than hiding them.
 function shownTier(t, me) {
-  const s = t.kind === "ship" ? dockedStructure(state, me) : structure(t.id);
+  const s = t.kind === "ship" ? shipPool(state, me) : structure(t.id);
   return Math.max(1, s ? builtTier(s) : 1);
 }
 function blockState(id) {
@@ -1515,7 +1515,7 @@ function blockState(id) {
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
   if (tier) return { reason: tier, locked: false };
-  return { reason: costShortfall(buildReach(me, t.kind === "ship" ? dockedStructure(state, me) : structure(t.id)), b.cost), locked: false };
+  return { reason: costShortfall(buildReach(me, t.kind === "ship" ? shipPool(state, me) : structure(t.id)), b.cost), locked: false };
 }
 // The inventory sheet (plan 32): the bottom-left button, the More row and I open it; Escape closes it.
 const inventory = createInventory($("inventory"), {
@@ -1556,7 +1556,7 @@ function editTarget() {
   }
   if (focus.kind === "ship") {
     const me = myShip(); if (!me) return null;
-    const base = dockedStructure(state, me);
+    const base = shipPool(state, me);
     return { kind: "ship", id: me.id, name: me.name, pieces: me.pieces, items: me.items, cap: shipCap(me), power: me.power, structure: base, frame: shipFrame(me), inSpace: !me.surface, near: true };
   }
   return null;

@@ -61,5 +61,7 @@ Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground star
 - The editor: two people place, carve, color and weld pieces on one small-grid ship at once, roof popped, and the result is a component with a URL that a third person can lay as a frame.
 - A base: one person lays a module as frames from a component and another welds it.
 - A ship docked at the hub gains a piece from the hub's pool and the change shows in the second tab; the same ship in flight gains one from its cargo alone.
+
+Amended (building beside a base): a ship need not be docked. Editing its own blocks within reach of a player's base it is crew at (`nearStructure`: on a surface within `STRUCTURE_NEAR_CELLS` of the base, in space holding at its planet) draws on that base's pool after the cargo, and grinding refunds there when the cargo is full. Docked wins; otherwise the nearest such base (`shipPool`).
 - A written cost table replacing proposal 3.
 - FIG. 01 or a new figure showing a ⅓ floor, a centred solar panel, a ⅓ and a ⅔ ramp on the large grid beside a 27-cell small-grid cube, so the subgrid is visible, and the same three on the small grid.

@@ -214,6 +214,21 @@ export function defaultHull(shipId: string, thruster: BlockId = "thruster"): Pie
 export function dockedStructure(state: WorldState, ship: Ship): Structure | null {
   return ship.pad ? structureById(state, ship.pad.structure) ?? null : null;
 }
+// The base whose pool a ship's own edits draw on after its cargo, and refund into: the one it is
+// docked at, else the nearest it is beside (nearStructure: on a surface within STRUCTURE_NEAR_CELLS
+// of it, in space holding at its planet). Only a player's base the ship is crew at (mayTake).
+export function shipPool(state: WorldState, ship: Ship): Structure | null {
+  const ok = (s: Structure | null | undefined): s is Structure => !!s && !isNpcBase(s) && mayTake(s, ship);
+  const d = dockedStructure(state, ship);
+  if (ok(d)) return d;
+  let best: Structure | null = null, bd = Infinity;
+  for (const s of state.structures) {
+    if (!ok(s) || !nearStructure(state, ship, s)) continue;
+    const dist = s.plane === "surface" ? Math.hypot(ship.x / K.CELL_UNITS - (s.x + K.STRUCTURE_CELLS / 2), ship.y / K.CELL_UNITS - (s.y + K.STRUCTURE_CELLS / 2)) : 0;
+    if (dist < bd) { bd = dist; best = s; }
+  }
+  return best;
+}
 
 // ---- landing pads (plan 23, plan 32) ----
 
@@ -703,7 +718,7 @@ function orbitBase(state: WorldState, id: string, by: string, p: Planet, dx: num
 export type EditTarget = { pieces: Piece[]; cells: number; ship: Ship | null; structure: Structure | null };
 export function editable(state: WorldState, ship: Ship, id: string): EditTarget | string {
   // The docked base's pool joins a ship edit only for its crew (plan 23).
-  if (id === ship.id) { const d = dockedStructure(state, ship); return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && !isNpcBase(d) && mayTake(d, ship) ? d : null }; }
+  if (id === ship.id) return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: shipPool(state, ship) };
   const s = structureById(state, id);
   if (!s) return "NO SUCH STRUCTURE";
   if (isNpcBase(s)) return "NOT YOUR BASE";
@@ -834,7 +849,7 @@ function refund(cost: Record<string, number>, ship: Ship | undefined, s: Structu
 // Shots that have landed take their pieces.
 function landShots(state: WorldState): void {
   for (const s of state.structures) for (const piece of s.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t)) takePiece(state, s.pieces, s, piece, findShip(state, piece.removeBy ?? ""));
-  for (const sh of state.ships) for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t)) takePiece(state, sh.pieces, dockedStructure(state, sh), piece, findShip(state, piece.removeBy ?? ""));
+  for (const sh of state.ships) for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t)) takePiece(state, sh.pieces, shipPool(state, sh), piece, findShip(state, piece.removeBy ?? ""));
 }
 
 
@@ -853,7 +868,7 @@ export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: st
 }
 
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
-// pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
+// pool (for the ship's own grid, the base it is docked at or beside: shipPool). A frame already welded (by another figure) costs nothing and refuses nothing.
 // A core frame left from before the move rule (plan 50) still moves the core when welded, at no cost.
 export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: string): string | null {
   const t = editable(state, ship, id);

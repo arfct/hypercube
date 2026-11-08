@@ -160,6 +160,26 @@ export function defaultHull(shipId, thruster = "thruster") {
 export function dockedStructure(state, ship) {
     return ship.pad ? structureById(state, ship.pad.structure) ?? null : null;
 }
+// The base whose pool a ship's own edits draw on after its cargo, and refund into: the one it is
+// docked at, else the nearest it is beside (nearStructure: on a surface within STRUCTURE_NEAR_CELLS
+// of it, in space holding at its planet). Only a player's base the ship is crew at (mayTake).
+export function shipPool(state, ship) {
+    const ok = (s) => !!s && !isNpcBase(s) && mayTake(s, ship);
+    const d = dockedStructure(state, ship);
+    if (ok(d))
+        return d;
+    let best = null, bd = Infinity;
+    for (const s of state.structures) {
+        if (!ok(s) || !nearStructure(state, ship, s))
+            continue;
+        const dist = s.plane === "surface" ? Math.hypot(ship.x / K.CELL_UNITS - (s.x + K.STRUCTURE_CELLS / 2), ship.y / K.CELL_UNITS - (s.y + K.STRUCTURE_CELLS / 2)) : 0;
+        if (dist < bd) {
+            bd = dist;
+            best = s;
+        }
+    }
+    return best;
+}
 // ---- landing pads (plan 23, plan 32) ----
 export function padFree(state, s, pad) {
     return pad.block === "pad" && pad.welded && !state.ships.some((sh) => sh.pad && sh.pad.structure === s.id && sh.pad.piece === pad.id);
@@ -786,10 +806,8 @@ function orbitBase(state, id, by, p, dx, dy) {
 }
 export function editable(state, ship, id) {
     // The docked base's pool joins a ship edit only for its crew (plan 23).
-    if (id === ship.id) {
-        const d = dockedStructure(state, ship);
-        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: d && !isNpcBase(d) && mayTake(d, ship) ? d : null };
-    }
+    if (id === ship.id)
+        return { pieces: ship.pieces, cells: K.SHIP_CELLS, ship, structure: shipPool(state, ship) };
     const s = structureById(state, id);
     if (!s)
         return "NO SUCH STRUCTURE";
@@ -972,7 +990,7 @@ function landShots(state) {
             takePiece(state, s.pieces, s, piece, findShip(state, piece.removeBy ?? ""));
     for (const sh of state.ships)
         for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
-            takePiece(state, sh.pieces, dockedStructure(state, sh), piece, findShip(state, piece.removeBy ?? ""));
+            takePiece(state, sh.pieces, shipPool(state, sh), piece, findShip(state, piece.removeBy ?? ""));
 }
 // Turns a placed slope or corner in place by quarter turns, clockwise for positive; free, like a
 // rotation of the pick, and refused for a piece with no sides.
@@ -991,7 +1009,7 @@ export function turnPiece(state, ship, id, pieceId, quarters) {
     return null;
 }
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
-// pool (the docked one, for the ship's own grid). A frame already welded (by another figure) costs nothing and refuses nothing.
+// pool (for the ship's own grid, the base it is docked at or beside: shipPool). A frame already welded (by another figure) costs nothing and refuses nothing.
 // A core frame left from before the move rule (plan 50) still moves the core when welded, at no cost.
 export function weldPiece(state, ship, id, pieceId) {
     const t = editable(state, ship, id);
