@@ -48,7 +48,7 @@ export type SurfaceMode = "drive" | "fly";
 export type Ship = {
   id: string; name: string; x: number; y: number; vx: number; vy: number; heading: number; thrust: number;
   // items: the cargo by kind (plan 46); power: its grid's Power this tick (plan 48); drilling: it mined this tick.
-  items: Items; power?: PowerReport; drilling?: boolean; landed: string | null; holding: string | null; surface: string | null; face?: number | null; mode: SurfaceMode; mining: number; figure: Figure | null;
+  items: Items; power?: PowerReport; drilling?: boolean; landed: string | null; holding: string | null; surface: string | null; face?: number | null; crossed?: boolean; mode: SurfaceMode; mining: number; figure: Figure | null;
   pad: { structure: string; piece: string } | null;
   speed: number; brad: number; turnTicks: number; drive: { turn: number; accel: number; fast?: boolean };
   launchedAt: number; order: Order | null; pilot: Pilot | null; damping: boolean; online: boolean; lastSeen: number;
@@ -121,6 +121,7 @@ export function createWorld(seed: string, now: number): WorldState {
   markHome(sector, seed);
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
+  { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
   const state: WorldState = { v: 20, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   return state;

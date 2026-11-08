@@ -51,6 +51,8 @@ export type Planet = {
   parent?: string; host?: Circle; ground?: SurfaceType;
   // The world's home planet, where every player starts (plan 22, The ground start); its surface is terran.
   home?: boolean;
+  // The home planet's first moon (plan 36): Tungsten, Titanium and Silver ore.
+  homeMoon?: boolean;
 };
 export type Circle = { orbit: number; speed: number; phase: number };
 // rim: a fixed point outside the outermost orbit. Light is 1 at its distance from the star (plan 48)

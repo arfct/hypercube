@@ -1,194 +1,65 @@
-// Plan 36, Coherence pass: verify the staged tech tree is coherent.
-// For each stage, check that: ores are reachable at that stage's reach, machines are welded by then,
-// recipes are available, every block is payable at its stage, and stage 1 has Power from Kit outputs.
-// Run by `npm run check`; fails if any invariant is broken.
+// Plan 36, Coherence pass: the staged tech tree, checked against the catalog itself (the built sim,
+// so run after `npm run build:sim`, as `npm run check` does). Per stage, from the ores that stage
+// reaches, it grows what the crew can make and weld to a fixpoint: a raw refines in any refiner
+// welded (the Kit always), a recipe runs in an alchemy machine welded, a block is welded once its
+// stage is open, the block it needs is welded and every item of its cost can be made. The next
+// stage's ores open only when its gate thruster is welded. It fails when a block cannot be welded at
+// its own stage, or when stage 1's Power cannot be paid from the Kit's outputs and the raws alone.
+import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, itemOf, blockOf } from "../client/sim/index.js";
 
-import { readFileSync } from "fs";
-import { fileURLToPath } from "url";
-import { dirname, join } from "path";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const catalogPath = join(__dirname, "../sim/catalog.ts");
-
-// Parse catalog.ts to extract stages, blocks, machines, recipes
-const catalogSrc = readFileSync(catalogPath, "utf-8");
-
-// Extract BLOCKS array
-const blocksMatch = catalogSrc.match(/export const BLOCKS: Block\[\] = \[([\s\S]*?)\];/);
-if (!blocksMatch) { console.error("Could not parse BLOCKS"); process.exit(1); }
-
-const blocks = [];
-const blockRegex = /{ id: "([^"]+)", name: "([^"]+)",[^}]*stage: "([^"]+)"(?:, needs: "([^"]+)"|, needs: null)[^}]*cost: \{([^}]*)\}/g;
-let match;
-while ((match = blockRegex.exec(blocksMatch[1])) !== null) {
-  const costStr = match[5];
-  const cost = {};
-  const costRegex = /(\w+): (\d+)/g;
-  let cMatch;
-  while ((cMatch = costRegex.exec(costStr)) !== null) {
-    cost[cMatch[1]] = parseInt(cMatch[2]);
-  }
-  blocks.push({
-    id: match[1],
-    name: match[2],
-    stage: match[3],
-    needs: match[4] || null,
-    cost
-  });
-}
-
-// Extract machines
-const machines = [];
-const machineRegex = /{ id: "([^"]+)", name: "([^"]+)",[^}]*stage: "([^"]+)"(?:, takes: \[([^\]]*)\]|, takes: null)/g;
-while ((match = machineRegex.exec(catalogSrc)) !== null) {
-  machines.push({ id: match[1], name: match[2], stage: match[3], takes: match[4] });
-}
-
-// Extract recipes
-const alembicRecipes = [
-  { name: "Vitriol", inputs: ["Glass", "Carbon"], output: "Vitriol" },
-  { name: "Gold", inputs: ["Lead ingot", "Vitriol"], output: "Gold" },
-  { name: "Steel", inputs: ["Iron ingot", "Carbon"], output: "Steel" },
-  { name: "Alloy", inputs: ["Aluminum ingot", "Copper ingot"], output: "Alloy" },
-  { name: "Carbide", inputs: ["Tungsten ingot", "Carbon"], output: "Carbide" },
-  { name: "Plastic", inputs: ["Resin", "Carbon"], output: "Plastic" },
+// The ores each stage adds (plan 36, Where the ores lie), and the block whose weld opens them.
+const STAGES = [
+  { stage: "S1", gate: null, adds: ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"] },
+  { stage: "S2", gate: "flightThruster", adds: ["Aluminum ore", "Zinc ore", "Lead ore"] },
+  { stage: "S3", gate: "orbitalThruster", adds: ["Tungsten ore", "Titanium ore", "Silver ore", "Regolith"] },
+  { stage: "S4", gate: "thrusterMk3", adds: ["Lithium ore", "Isotope"] },
+  { stage: "S5", gate: null, adds: [] },
 ];
+const stageNo = (s) => Number(String(s).slice(1));
+const kit = MACHINES.find((m) => m.id === "kit");
 
-const fabricatorRecipes = [
-  ...alembicRecipes,
-  { name: "Titanium ingot", inputs: ["Titanium ore", "Vitriol"], output: "Titanium ingot" },
-];
-
-// Stage definitions from plan 36
-const STAGES = {
-  S1: { 
-    name: "Landfall", 
-    reach: "landing face",
-    ores: ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"],
-    machines: ["kit", "furnace", "alembic", "generator"],
-    blocks: ["armor", "pad", "cockpit", "computer", "cargo", "wheels", "storage", "thruster", "furnace", "generator", "extractor", "alembic", "computer2"]
-  },
-  S2: { 
-    name: "The planet", 
-    reach: "every face by flight; orbit by launch",
-    ores: ["Aluminum ore", "Zinc ore", "Lead ore"],
-    machines: [],
-    blocks: ["flightThruster", "launchThruster", "computer3", "battery", "solar"]
-  },
-  S3: { 
-    name: "Orbit", 
-    reach: "planet's space; moon",
-    ores: ["Tungsten ore", "Titanium ore", "Silver ore", "Regolith"],
-    machines: ["fabricator"],
-    blocks: ["orbitalThruster", "ion", "fabricator", "drill", "computer4"]
-  },
-  S4: { 
-    name: "The system", 
-    reach: "home sector; NPC bases",
-    ores: ["Lithium ore"], // from other planets via trade or bodies
-    machines: ["refinery"],
-    blocks: ["thrusterMk3", "heavy", "refinery", "computer5"]
-  },
-  S5: { 
-    name: "The galaxy", 
-    reach: "neighbouring sectors by warp",
-    ores: [], // exotics from NPC bases
-    machines: ["foundry"],
-    blocks: ["reactor", "largeBattery", "foundry", "warpDrive"]
-  }
-};
-
-// Check 1: Every block is payable at its stage (all cost items reachable by then)
-console.log("Checking block payability by stage...");
-let errors = 0;
-
-for (const block of blocks) {
-  const stage = block.stage;
-  if (!STAGES[stage]) { console.error(`Block ${block.id} has unknown stage ${stage}`); errors++; continue; }
-  
-  // Get all items reachable by this stage (cumulative)
-  const reachableItems = new Set();
-  for (const s of ["S1", "S2", "S3", "S4", "S5"]) {
-    for (const ore of STAGES[s].ores) reachableItems.add(ore);
-    if (s === stage) break; // Include current stage's ores
-  }
-  
-  // Add materials that can be made from reachable items
-  // Simplified: assume Furnace makes all ingots from ores, Alembic/Fabricator make composites
-  for (const item of reachableItems) {
-    if (item.endsWith(" ore")) reachableItems.add(item.replace(" ore", " ingot"));
-  }
-  
-  // Check if all cost items are reachable
-  for (const [item, qty] of Object.entries(block.cost)) {
-    if (!reachableItems.has(item)) {
-      // Check if it's a composite that can be made
-      const isComposite = ["Steel", "Alloy", "Carbide", "Plastic"].includes(item);
-      const isMaterial = item.includes(" ingot") || ["Glass", "Carbon", "Ceramic"].includes(item);
-      if (!isComposite && !isMaterial && item !== "Gold" && item !== "Vitriol") {
-        console.error(`Block ${block.id} (${stage}) needs ${item} which is not reachable by stage ${STAGES[stage].name}`);
-        errors++;
-      }
+const items = new Set(), welded = new Set(), at = {};
+const refines = (raw) => itemOf(raw)?.refinesTo ?? null;
+const payable = (id) => Object.keys(blockOf(id).cost).every((k) => items.has(k));
+function grow(open) {
+  for (let changed = true; changed; ) {
+    changed = false;
+    const add = (k) => { if (k && !items.has(k)) { items.add(k); changed = true; } };
+    for (const raw of [...items]) {
+      const out = refines(raw);
+      if (!out || ALCHEMY_ONLY.includes(raw)) continue;
+      const byKit = kit.takes.includes(raw);
+      const byRefiner = MACHINES.some((m) => m.kind === "refiner" && m.id !== "kit" && welded.has(m.block) && (!m.takes || m.takes.includes(raw)));
+      if (byKit || byRefiner) add(out);
+    }
+    for (const r of RECIPES) if (r.machines.some((m) => welded.has(m)) && r.inputs.every((k) => items.has(k))) add(r.name);
+    for (const b of BLOCKS) {
+      if (welded.has(b.id) || stageNo(b.stage) > open || (b.needs && !welded.has(b.needs)) || !payable(b.id)) continue;
+      welded.add(b.id); at[b.id] = open; changed = true;
     }
   }
 }
 
-if (errors === 0) {
-  console.log("✓ All blocks are payable at their stages");
-} else {
-  console.error(`✗ ${errors} block payability errors`);
-  process.exit(1);
+const problems = [];
+// Stage 1's Power before any refiner runs: a Power block paid from the raws and the Kit's outputs.
+{
+  for (const k of STAGES[0].adds) items.add(k);
+  for (const raw of STAGES[0].adds) if (kit.takes.includes(raw) && refines(raw)) items.add(refines(raw));
+  const power = BLOCKS.filter((b) => b.stage === "S1" && b.makes && !b.needs && payable(b.id)).map((b) => b.id);
+  if (!power.length) problems.push("stage 1: no Power block payable from the Kit's outputs and the raws alone; the Furnace cannot start");
+  else console.log(`stage 1 Power from the Kit alone: ${power.join(", ")}`);
 }
-
-// Check 2: Stage 1 has Power source payable from Kit outputs alone
-console.log("Checking stage 1 Power...");
-const kitOutputs = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"]; // From Kit's universal ores
-const generatorCost = blocks.find(b => b.id === "generator")?.cost || {};
-
-let genPayable = true;
-for (const [item, qty] of Object.entries(generatorCost)) {
-  // Stone and Resin are raw from landing face, Glass from Quartz, Ceramic from Clay
-  const canMake = ["Stone", "Resin", "Clay", "Graphite", "Quartz"].includes(item) || 
-                  ["Aluminum ingot", "Ceramic", "Glass", "Carbon"].includes(item);
-  if (!canMake) {
-    console.error(`Generator needs ${item} which is not payable from Kit outputs alone`);
-    genPayable = false;
+for (const [i, s] of STAGES.entries()) {
+  // The stage opens on what the last one reached; its ores come only once its gate is welded.
+  grow(i + 1);
+  if (s.gate && !welded.has(s.gate)) { problems.push(`${s.stage}: its gate ${s.gate} cannot be welded from stage ${i}'s ores`); break; }
+  for (const k of s.adds) items.add(k);
+  grow(i + 1);
+  for (const b of BLOCKS.filter((q) => q.stage === s.stage && !welded.has(q.id))) {
+    const missing = Object.keys(b.cost).filter((k) => !items.has(k));
+    problems.push(`${s.stage}: ${b.id} cannot be welded (${b.needs && !welded.has(b.needs) ? `needs ${b.needs}; ` : ""}missing ${missing.join(", ") || "nothing"})`);
   }
+  console.log(`${s.stage}: ${BLOCKS.filter((b) => at[b.id] === i + 1).map((b) => b.id).join(", ") || "(nothing new)"}`);
 }
-
-if (genPayable) {
-  console.log("✓ Stage 1 has Power source (Generator) payable from Kit outputs");
-} else {
-  console.error("✗ Stage 1 Power source not payable from Kit outputs");
-  process.exit(1);
-}
-
-// Check 3: Stage 1 has no unpayable blocks
-console.log("Checking stage 1 block payability...");
-const s1Blocks = blocks.filter(b => b.stage === "S1");
-let s1Errors = 0;
-
-// Kit outputs + landing face ores
-const s1Reachable = new Set(["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"]);
-s1Reachable.add("Aluminum ingot"); // From Kit
-s1Reachable.add("Ceramic"); s1Reachable.add("Glass"); s1Reachable.add("Carbon");
-s1Reachable.add("Copper ingot"); s1Reachable.add("Iron ingot");
-
-for (const block of s1Blocks) {
-  for (const [item, qty] of Object.entries(block.cost)) {
-    if (!s1Reachable.has(item)) {
-      console.error(`Stage 1 block ${block.id} needs ${item} which is not reachable`);
-      s1Errors++;
-    }
-  }
-}
-
-if (s1Errors === 0) {
-  console.log("✓ All stage 1 blocks are payable");
-} else {
-  console.error(`✗ ${s1Errors} stage 1 block errors`);
-  process.exit(1);
-}
-
-console.log("\n✓ All coherence checks passed");
+if (problems.length) { for (const p of problems) console.log(`FAIL ${p}`); console.log(`${problems.length} stage problems`); process.exit(1); }
+console.log(`the stages are coherent: all ${BLOCKS.length} blocks weldable, each at its own stage`);

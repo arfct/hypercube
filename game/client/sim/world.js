@@ -43,6 +43,11 @@ export function createWorld(seed, now) {
     markHome(sector, seed);
     // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
     sector.moons = generateMoons(seed, sector.planets);
+    {
+        const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id);
+        if (first)
+            first.homeMoon = true;
+    }
     const state = { v: 20, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
     return state;

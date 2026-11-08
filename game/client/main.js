@@ -2781,14 +2781,14 @@ requestAnimationFrame(draw);
 
 // Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
 // __dbg("demo", true): a local-only scene for screenshots, re-applied to every state the server
-// sends: the newest player base carries a Solar panel, a Furnace, a Chemistry Lab, a Battery and a Refinery with a
+// sends: the newest player base carries a Solar panel, a Furnace, an Alembic, a Battery and a Refinery with a
 // pool to work, ticked by the sim's own Power rule, the Furnace unlocked, and your cargo stocked.
 let demo = null;
 function demoScene(st) {
   const base = st.structures.filter((s) => !s.id.startsWith("npc-")).at(-1), me = st.ships.find((s) => s.id === myShipId);
   if (!base) return;
   const at = (block, x, y, kind = "cube", extra = {}) => ({ id: `demo-${block}`, x, y, z: 0, kind, dir: "", profile: "straight", color: C.LAV, welded: true, by: "DEMO", block, weldedAt: x + y, ...extra });
-  base.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("lab", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
+  base.pieces.push(at("solar", 0, 0, "flat"), at("furnace", 1, 0), at("alembic", 2, 0), at("battery", 3, 0, "cube", { charge: 40 }), at("refinery", 4, 0));
   base.items = { "Aluminum ore": 14, Clay: 6, "Iron ingot": 4, Carbon: 3, "Aluminum ingot": 5, Ceramic: 2 };
   st.unlocked = ["furnace"];
   if (me) me.items = { "Aluminum ore": 6, Quartz: 3, "Aluminum ingot": 4, Glass: 2 };

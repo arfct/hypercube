@@ -42,9 +42,13 @@ export const UNIVERSAL_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore
 // Plan 36: ores on the home planet's landing face (homeFace) - no Aluminum ore, no Zinc ore.
 export const LANDING_FACE_ORES = ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"];
 // Plan 36: ores on the home planet's other faces - universal less Aluminum, plus Aluminum, Zinc, Lead.
-export const HOME_OTHER_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Zinc ore", "Lead ore"];
-// Plan 36: ores on the home moon - Tungsten, Titanium, Silver plus moon universals.
-export const HOME_MOON_ORES = ["Tungsten ore", "Titanium ore", "Silver ore", "Resin", "Clay", "Quartz", "Graphite"];
+export const HOME_OTHER_ORES = ["Zinc ore", "Aluminum ore", "Lead ore", "Resin", "Stone", "Clay", "Graphite", "Quartz"];
+// Plan 36: the home moon's type ores. Its terran-moon secondary (Zinc ore) becomes Titanium ore, and
+// Silver ore is laid beside them in every field set; the moon universals stay.
+export const HOME_MOON_ORES: [string, string] = ["Tungsten ore", "Titanium ore"], HOME_MOON_SILVER = "Silver ore";
+// The smaller home fields (plan 36): Iron ore on the landing face, Lead ore past it, and the universals
+// on the other faces, at radius 2 and half a home field's amount.
+export const HOME_SMALL_ORES = ["Iron ore", "Lead ore"], HOME_SMALL_AMOUNT = 150;
 // Rock clusters: one per this many interior cells (at least 2 a face), radius in cells.
 const CLUSTER_CELLS = 2500, CLUSTER_R: [number, number] = [1.5, 3.5], CLUSTER_GAP = 3;
 const ROCK_DENSITY: Record<SurfaceType, number> = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
@@ -110,7 +114,7 @@ export function surfaceLayout(seed: string, p: Planet, face = homeFace(p)): Layo
   const polygon = loop.map(([u, v]) => [ox + u * S, oy + v * S] as [number, number]);
   const P = (x: number, y: number) => faceTo3(F, (x - ox) / S, (y - oy) / S), noise = hashSeed(`${seed}:${p.id}`) % 100000;
   // A field set (plan 16) per 16,384 cells of the face, two to four; a moon has two (plan 18).
-  const moon = !!p.parent, type = surfaceType(p), rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
+  const moon = !!p.parent, type = surfaceType(p), rng = makeRng(hashSeed(key)), ores = p.homeMoon ? HOME_MOON_ORES : TYPE_ORES[type];
   const cells = F.area * S * S, sets = moon ? FIELD_SETS / 2 : Math.max(2, Math.min(FIELD_SETS, Math.round(cells / 16384)));
   // Each edge's pass: a point along it hashed from its two corners, the same from both faces.
   const passT = loop.map((_, k) => { const e = edgeKey(F, k); return { t: 0.25 + (hashSeed(`${seed}:${p.id}:${e}`) % 1000) / 2000, flip: e.split("|")[0] !== F.loop[k].map((x) => x.toFixed(4)).join(",") }; });
@@ -137,14 +141,21 @@ export function surfaceLayout(seed: string, p: Planet, face = homeFace(p)): Layo
       lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
       if (type !== "arid") lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
       lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 180));
+      if (p.homeMoon) lay(HOME_MOON_SILVER, "secondary", 2, rng.int(60, 120));
       for (const ore of [rng.pick(faceUniversal), rng.pick(faceUniversal)]) lay(ore, "universal", 2, rng.int(40, 80));
     }
   }
   // Plan 36: the home planet's landing face has Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore.
   // Other faces have Aluminum ore, Zinc ore, Lead ore plus the universals. The home moon has Tungsten, Titanium, Silver.
   if (p.home) {
-    const ores = homePlanetOres(face, homeFace(p));
-    for (let k = 0; k < HOME_FIELDS; k++) for (const ore of ores) lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
+    const landing = face === homeFace(p), ores = homePlanetOres(face, homeFace(p));
+    // The landing face lays its ores as home fields, Iron ore smaller. Past it Zinc ore (the terran
+    // primary), Aluminum ore and Lead ore are laid first; the universals there are smaller.
+    for (let k = 0; k < HOME_FIELDS; k++) for (const ore of ores) {
+      if (ore === "Quartz") continue;
+      const small = HOME_SMALL_ORES.includes(ore) || (!landing && !["Zinc ore", "Aluminum ore"].includes(ore));
+      lay(ore, ore === "Zinc ore" ? "primary" : "universal", small ? 2 : 3, small ? HOME_SMALL_AMOUNT : HOME_FIELD_AMOUNT);
+    }
     for (const ore of HOME_LATE_ORES) {
       for (let k = 0; k < HOME_FIELDS; k++) lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
       // A small or crowded face may have no room for a 3-cell field: a smaller one then, drawn harder, so the ore is still there.
