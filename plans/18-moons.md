@@ -1,6 +1,6 @@
 # Moons
 
-Amended 2026-11-07: the home planet always has a moon, and its first moon holds Tungsten ore and Titanium ore for stage 3 of [36-tech-tree.md](36-tech-tree.md).
+Amended 2026-11-07: the home planet always has a moon, and its first moon holds Tungsten ore, Titanium ore and Silver ore for stage 3 of [36-tech-tree.md](36-tech-tree.md).
 
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 
