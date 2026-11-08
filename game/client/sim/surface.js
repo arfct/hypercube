@@ -16,12 +16,18 @@ export const TYPE_ORES = {
     terran: ["Zinc ore", "Copper ore"], arid: ["Copper ore", "Tungsten ore"], tundra: ["Titanium ore", "Iron ore"], exotic: ["Lithium ore", "Titanium ore"],
     "moon terran": ["Tungsten ore", "Zinc ore"], "moon exotic": ["Iron ore", "Lithium ore"],
 };
-// The ores every home planet has, HOME_FIELDS fields each of HOME_FIELD_AMOUNT (plan 22). Quartz
+// The ores on the home planet's landing face (plan 36). Quartz
 // (Glass, for the Computer, the Cockpit and Solar panels) is laid after the first three, so the
 // fields of worlds made before it keep their places and indices.
-export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
+export const HOME_ORES = ["Stone", "Resin", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
 export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
-export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+export const UNIVERSAL_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+// Plan 36: ores on the home planet's landing face (homeFace) - no Aluminum ore, no Zinc ore.
+export const LANDING_FACE_ORES = ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"];
+// Plan 36: ores on the home planet's other faces - universal less Aluminum, plus Aluminum, Zinc, Lead.
+export const HOME_OTHER_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Zinc ore", "Lead ore"];
+// Plan 36: ores on the home moon - Tungsten, Titanium, Silver plus moon universals.
+export const HOME_MOON_ORES = ["Tungsten ore", "Titanium ore", "Silver ore", "Resin", "Clay", "Quartz", "Graphite"];
 // Rock clusters: one per this many interior cells (at least 2 a face), radius in cells.
 const CLUSTER_CELLS = 2500, CLUSTER_R = [1.5, 3.5], CLUSTER_GAP = 3;
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
@@ -86,6 +92,10 @@ export function insidePolygon(px, py, poly) {
 // face): the face the prime meridian at the equator passes through, the point a ship approaching
 // along +x at mid depth comes down on (plan 54, Decided 4).
 export function homeFace(p) { return faceAlong(p.shape, [1, 0, 0]).face; }
+// Plan 36: which universal/home ores to lay on this face of the home planet.
+function homePlanetOres(face, homeFace) {
+    return face === homeFace ? LANDING_FACE_ORES : HOME_OTHER_ORES;
+}
 const layouts = new Map();
 export function surfaceLayout(seed, p, face = homeFace(p)) {
     const key = `${seed}:${p.id}:f${face}`;
@@ -128,13 +138,13 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
         for (const ore of [rng.pick(universal), rng.pick(universal)])
             lay(ore, "universal", 2, rng.int(40, 80));
     }
-    // The home planet (plan 22) always has the first Thruster's ores and its fuel's, a large field
-    // each of Aluminum ore, Clay and Graphite twice over, since every new player's rover mines there.
-    if (p.home)
+    // Plan 36: the home planet's landing face has Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore.
+    // Other faces have Aluminum ore, Zinc ore, Lead ore plus the universals. The home moon has Tungsten, Titanium, Silver.
+    if (p.home) {
+        const ores = homePlanetOres(face, homeFace(p));
         for (let k = 0; k < HOME_FIELDS; k++)
-            for (const ore of HOME_ORES)
+            for (const ore of ores)
                 lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
-    if (p.home)
         for (const ore of HOME_LATE_ORES) {
             for (let k = 0; k < HOME_FIELDS; k++)
                 lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
@@ -143,6 +153,7 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
                 if (!fields.some((f) => f.ore === ore))
                     lay(ore, "universal", r, HOME_FIELD_AMOUNT, 400);
         }
+    }
     const cellRng = (x, y) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
     const rock = new Uint8Array(side * side).fill(OFF), inner = [], rough = new Float32Array(side * side);
     for (let y = 0; y < side; y++)

@@ -100,9 +100,9 @@ export function generateSector(seed: string, idPrefix = ""): Sector {
 
 // Moons (plan 18) come from their own generator per planet, seeded by the sector's seed and the
 // planet's id, so the planets' draws are untouched and a world made before moons gets the same ones.
-// The outermost planet, the one nearest the rim, has at least one.
+// The outermost planet and the home planet each have at least one moon (plan 36).
 export function generateMoons(seed: string, planets: Planet[]): Planet[] {
-  return planets.flatMap((p, i) => moonsOf(seed, p, i === planets.length - 1));
+  return planets.flatMap((p, i) => moonsOf(seed, p, i === planets.length - 1 || !!p.home));
 }
 export function moonCount(radius: number, u: number): number {
   if (radius < 600) return u < 0.7 ? 0 : 1;

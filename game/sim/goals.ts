@@ -47,7 +47,7 @@ export const GOALS: Goal[] = [
     const home = bodyOf(state, base!.planet), space = home?.parent ?? home?.id;
     return (!!ship.surface && ship.surface !== base!.planet) || (!!ship.holding && ship.holding !== space);
   } },
-  { id: "lab", title: "Weld a Chemistry Lab", how: costText("lab"), done: ({ base }) => own(base) && welded(base, "lab") },
+  { id: "lab", title: "Weld an Alembic", how: costText("alembic"), done: ({ base }) => own(base) && welded(base, "alembic") },
   { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base!) >= 2 },
   { id: "refinery", title: "Reach the Refinery", how: `${costText("refinery")}; Steel: Lab, Iron ingot + Carbon`, done: ({ base }) => own(base) && welded(base, "refinery") },
   { id: "warp", title: "Warp", how: "Weld a Warp drive (after the Foundry); zoom out to the galaxy, tap a lane, Warp", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },

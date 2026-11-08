@@ -5,7 +5,7 @@
 import { blockOf, type BlockId } from "./catalog.js";
 
 // The base Cores by tier, Mk.1 first.
-export const BASE_CORES: BlockId[] = ["computer", "computer2", "computer3", "computer4"];
+export const BASE_CORES: BlockId[] = ["computer", "computer2", "computer3", "computer4", "computer5"];
 export const TOP_TIER = BASE_CORES.length;
 
 export function isBaseCore(block: string | undefined): boolean { return BASE_CORES.includes(block as BlockId); }
@@ -14,10 +14,12 @@ export function isCore(block: string | undefined): boolean { return block === "c
 export function isCoreFor(block: string | undefined, onShip: boolean): boolean { return onShip ? block === "cockpit" : isBaseCore(block); }
 // A Core block's tier (1 for the Cockpit and anything that is not a base Core).
 export function tierOfCore(block: string | undefined): number { const i = BASE_CORES.indexOf(block as BlockId); return i < 0 ? 1 : i + 1; }
-// The tier a rung needs: R0 and R1 Mk.1, R2 Mk.2, R3 Mk.3, R4 and above Mk.4.
-export function tierOfRung(rung: string): number { const n = Number(String(rung).replace(/^R/, "")) || 0; return Math.min(TOP_TIER, Math.max(1, n)); }
+// The tier a stage needs: S1 Mk.1, S2 Mk.2, S3 Mk.3, S4 Mk.4, S5 Mk.5.
+export function tierOfStage(stage: string): number { const n = Number(String(stage).replace(/^S/, "")) || 0; return Math.min(TOP_TIER, Math.max(1, n)); }
+// For backward compatibility with any remaining rung references.
+export function tierOfRung(rung: string): number { return tierOfStage(String(rung).replace(/^R/, "S")); }
 // The Core tier a block needs on its grid before it can be welded.
-export function tierNeeded(block: string | undefined): number { return tierOfRung(blockOf(block).rung); }
+export function tierNeeded(block: string | undefined): number { return tierOfStage(blockOf(block).stage); }
 export function tierName(tier: number): string { return `MK.${tier}`; }
 
 type Gridish = { pieces: { block: BlockId; welded: boolean; dark?: boolean }[] };
