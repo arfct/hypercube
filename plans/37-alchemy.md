@@ -1,5 +1,7 @@
 # Alchemy: the symbols
 
+Amended 2026-11-08, later: the tile draws each symbol from a 24 px outline, visually centred, filling the tile instead of a font glyph at 75% of it.
+
 Amended 2026-11-08: one symbol per family, drawn in a square tile of the family's colour (the Palette, below), in Noto Sans Symbols at weight 600. Aluminum takes Regulus 🜲 (Alum dropped), Clay and Ceramic take Earth 🜃 (Brick freed), Quartz and Glass take Pot ashes 🝘 (Borax freed), Regolith takes Powder 🝋. The tile's colour replaces the lavender-raw, white-material cue. Reservations for later materials are listed below; the working board is the Figma file's Alchemy page.
 
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md), Alchemy, adds Lead ♄ (Saturn, reserved here for it), Silver 🜛 (reserved here), Stone 🝌 (Rock's Calx, Compound's Rock salt freed), Vitriol 🜖 and Gold 🜚 (taken from the Solar panel's reserved row), renames the Chemistry Lab the Alembic and adds the Fabricator, neither with a symbol.
@@ -12,7 +14,8 @@ Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The 
 
 - Symbols mark items only (ores, materials, composites, exotics). Blocks, machines included, carry no symbol anywhere: not in the picker, the telemetry, the inventory or the away log. Each block is drawn as its own simple model (plan 47) and named in words.
 - Every item has a modern name (plans 46 and 47) and one symbol. An ore and its ingot, a raw and its material, share the symbol and the colour. The symbol sits to the left of the name wherever the name appears. A symbol is never shown alone except as a field's mark on a surface (plan 54).
-- The symbol is drawn as a tile: a square two cells wide, centred on the line, in the family's colour, with the symbol knocked out in the world colour at 75% of the side. In the consoles, `client/ascii.js` paints it over the system's canvas (`itemRun`, `itemMark`).
+- The symbol is drawn as a tile: a square two cells wide, centred on the line, in the family's colour, with the symbol's outline in the world colour. The outline sits in a 24 px box the same size as the tile, and the two scale together; the box's 2 px margin (a 20 px live area) is the tile's padding. In the consoles, `client/ascii.js` paints it over the system's canvas (`itemRun`, `itemMark`).
+- The outlines are `game/client/glyphs.js` and `plans/img/alchemy/24/`, made by `scripts/alchemy-glyphs-24.py` from the 600 instance: overlapping contours merged into one path, every glyph at one scale (22.5 px per em) so stroke weights match, and each visually centred, its ink centroid on the box centre, kept 1 px inside the box. Gold, Isotope and Culture are wider than the live area at that scale and are reduced to fit (97%, 83%, 66%). The Figma file's Glyphs 24 page holds them as components (`glyph/<name>`).
 - Symbols come from Unicode's Alchemical Symbols block (U+1F700 to U+1F77F) and the planet signs in Miscellaneous Symbols, so every symbol is a character. The font is Noto Sans Symbols (SIL Open Font License 1.1) at weight 600, which holds up at the 15 px line better than the default 400; it has every symbol here. `scripts/alchemy-glyphs.py` extracts the glyphs in its `SYMBOLS` list to `plans/img/alchemy/` as SVGs with `currentColor` fill, plus the contact sheet above, and reports any code point the font lacks.
 - Quantities are plain counts. Power is in U and U/s (plan 48).
 - No magic. The symbols are a style; every recipe is deterministic and every rate a number.
