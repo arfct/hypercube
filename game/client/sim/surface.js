@@ -16,12 +16,22 @@ export const TYPE_ORES = {
     terran: ["Zinc ore", "Copper ore"], arid: ["Copper ore", "Tungsten ore"], tundra: ["Titanium ore", "Iron ore"], exotic: ["Lithium ore", "Titanium ore"],
     "moon terran": ["Tungsten ore", "Zinc ore"], "moon exotic": ["Iron ore", "Lithium ore"],
 };
-// The ores every home planet has, HOME_FIELDS fields each of HOME_FIELD_AMOUNT (plan 22). Quartz
+// The ores on the home planet's landing face (plan 36). Quartz
 // (Glass, for the Computer, the Cockpit and Solar panels) is laid after the first three, so the
 // fields of worlds made before it keep their places and indices.
-export const HOME_ORES = ["Aluminum ore", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
+export const HOME_ORES = ["Stone", "Resin", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
 export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
-export const UNIVERSAL_ORES = ["Compound", "Resin", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+export const UNIVERSAL_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+// Plan 36: ores on the home planet's landing face (homeFace) - no Aluminum ore, no Zinc ore.
+export const LANDING_FACE_ORES = ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"];
+// Plan 36: ores on the home planet's other faces - universal less Aluminum, plus Aluminum, Zinc, Lead.
+export const HOME_OTHER_ORES = ["Zinc ore", "Aluminum ore", "Lead ore", "Resin", "Stone", "Clay", "Graphite", "Quartz"];
+// Plan 36: the home moon's type ores. Its terran-moon secondary (Zinc ore) becomes Titanium ore, and
+// Silver ore is laid beside them in every field set; the moon universals stay.
+export const HOME_MOON_ORES = ["Tungsten ore", "Titanium ore"], HOME_MOON_SILVER = "Silver ore";
+// The smaller home fields (plan 36): Iron ore on the landing face, Lead ore past it, and the universals
+// on the other faces, at radius 2 and half a home field's amount.
+export const HOME_SMALL_ORES = ["Iron ore", "Lead ore"], HOME_SMALL_AMOUNT = 150;
 // Rock clusters: one per this many interior cells (at least 2 a face), radius in cells.
 const CLUSTER_CELLS = 2500, CLUSTER_R = [1.5, 3.5], CLUSTER_GAP = 3;
 const ROCK_DENSITY = { terran: 0.16, arid: 0.04, tundra: 0, exotic: 0, "moon terran": 0.1, "moon exotic": 0.1 };
@@ -86,6 +96,10 @@ export function insidePolygon(px, py, poly) {
 // face): the face the prime meridian at the equator passes through, the point a ship approaching
 // along +x at mid depth comes down on (plan 54, Decided 4).
 export function homeFace(p) { return faceAlong(p.shape, [1, 0, 0]).face; }
+// Plan 36: which universal/home ores to lay on this face of the home planet.
+function homePlanetOres(face, homeFace) {
+    return face === homeFace ? LANDING_FACE_ORES : HOME_OTHER_ORES;
+}
 const layouts = new Map();
 export function surfaceLayout(seed, p, face = homeFace(p)) {
     const key = `${seed}:${p.id}:f${face}`;
@@ -98,7 +112,7 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
     const polygon = loop.map(([u, v]) => [ox + u * S, oy + v * S]);
     const P = (x, y) => faceTo3(F, (x - ox) / S, (y - oy) / S), noise = hashSeed(`${seed}:${p.id}`) % 100000;
     // A field set (plan 16) per 16,384 cells of the face, two to four; a moon has two (plan 18).
-    const moon = !!p.parent, type = surfaceType(p), rng = makeRng(hashSeed(key)), ores = TYPE_ORES[type];
+    const moon = !!p.parent, type = surfaceType(p), rng = makeRng(hashSeed(key)), ores = p.homeMoon ? HOME_MOON_ORES : TYPE_ORES[type];
     const cells = F.area * S * S, sets = moon ? FIELD_SETS / 2 : Math.max(2, Math.min(FIELD_SETS, Math.round(cells / 16384)));
     // Each edge's pass: a point along it hashed from its two corners, the same from both faces.
     const passT = loop.map((_, k) => { const e = edgeKey(F, k); return { t: 0.25 + (hashSeed(`${seed}:${p.id}:${e}`) % 1000) / 2000, flip: e.split("|")[0] !== F.loop[k].map((x) => x.toFixed(4)).join(",") }; });
@@ -120,21 +134,35 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
         }
     };
     const universal = UNIVERSAL_ORES.filter((o) => !(type.startsWith("moon") && o === "Resin"));
-    for (let set = 0; set < sets; set++) {
-        lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
-        if (type !== "arid")
-            lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
-        lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 120));
-        for (const ore of [rng.pick(universal), rng.pick(universal)])
-            lay(ore, "universal", 2, rng.int(40, 80));
+    // Plan 36: on the home planet, filter universals per face (landing face has no Aluminum ore).
+    const faceOres = p.home ? homePlanetOres(face, homeFace(p)) : null;
+    const faceUniversal = faceOres ? universal.filter((o) => faceOres.includes(o)) : universal;
+    // Skip TYPE_ORES laying for home planet faces - they get their ores from homePlanetOres instead.
+    if (!p.home) {
+        for (let set = 0; set < sets; set++) {
+            lay(ores[0], "primary", rng.int(3, 4), type === "arid" ? 240 : rng.int(120, 180));
+            if (type !== "arid")
+                lay(ores[0], "primary", rng.int(2, 3), rng.int(60, 120));
+            lay(ores[1], "secondary", rng.int(2, 3), rng.int(60, 180));
+            if (p.homeMoon)
+                lay(HOME_MOON_SILVER, "secondary", 2, rng.int(60, 120));
+            for (const ore of [rng.pick(faceUniversal), rng.pick(faceUniversal)])
+                lay(ore, "universal", 2, rng.int(40, 80));
+        }
     }
-    // The home planet (plan 22) always has the first Thruster's ores and its fuel's, a large field
-    // each of Aluminum ore, Clay and Graphite twice over, since every new player's rover mines there.
-    if (p.home)
+    // Plan 36: the home planet's landing face has Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore.
+    // Other faces have Aluminum ore, Zinc ore, Lead ore plus the universals. The home moon has Tungsten, Titanium, Silver.
+    if (p.home) {
+        const landing = face === homeFace(p), ores = homePlanetOres(face, homeFace(p));
+        // The landing face lays its ores as home fields, Iron ore smaller. Past it Zinc ore (the terran
+        // primary), Aluminum ore and Lead ore are laid first; the universals there are smaller.
         for (let k = 0; k < HOME_FIELDS; k++)
-            for (const ore of HOME_ORES)
-                lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
-    if (p.home)
+            for (const ore of ores) {
+                if (ore === "Quartz")
+                    continue;
+                const small = HOME_SMALL_ORES.includes(ore) || (!landing && !["Zinc ore", "Aluminum ore"].includes(ore));
+                lay(ore, ore === "Zinc ore" ? "primary" : "universal", small ? 2 : 3, small ? HOME_SMALL_AMOUNT : HOME_FIELD_AMOUNT);
+            }
         for (const ore of HOME_LATE_ORES) {
             for (let k = 0; k < HOME_FIELDS; k++)
                 lay(ore, "universal", 3, HOME_FIELD_AMOUNT);
@@ -143,6 +171,7 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
                 if (!fields.some((f) => f.ore === ore))
                     lay(ore, "universal", r, HOME_FIELD_AMOUNT, 400);
         }
+    }
     const cellRng = (x, y) => makeRng(hashSeed(key) ^ Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)).next();
     const rock = new Uint8Array(side * side).fill(OFF), inner = [], rough = new Float32Array(side * side);
     for (let y = 0; y < side; y++)
@@ -242,6 +271,65 @@ export function cellDirection(p, layout, x, y) {
 export function faceCellAlong(seed, p, d) {
     const hit = faceAlong(p.shape, d), layout = surfaceLayout(seed, p, hit.face);
     return { face: hit.face, layout, x: layout.origin[0] + hit.u * layout.scale, y: layout.origin[1] + hit.v * layout.scale };
+}
+// Face crossing (plan 55). The edge of a face's polygon nearest a point in cells: its index k (the
+// edge from loop[k] to loop[k + 1], across which lies across[k]) and the distance in cells.
+export function edgeNear(layout, x, y) {
+    let best = { k: 0, d: Infinity, t: 0 };
+    for (let k = 0; k < layout.polygon.length; k++) {
+        const r = segDist(x, y, layout.polygon[k], layout.polygon[(k + 1) % layout.polygon.length]);
+        if (r.d < best.d)
+            best = { k, d: r.d, t: r.t };
+    }
+    return best;
+}
+// A point of edge k at its fraction t, moved `inset` cells into the face (negative: out past it).
+export function edgePoint(layout, k, t, inset) {
+    const a = layout.polygon[k], b = layout.polygon[(k + 1) % layout.polygon.length], [cx, cy] = layout.origin;
+    const px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t, ex = b[0] - a[0], ey = b[1] - a[1], n = Math.hypot(ex, ey) || 1;
+    let nx = -ey / n, ny = ex / n;
+    if ((cx - px) * nx + (cy - py) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+    }
+    return [px + nx * inset, py + ny * inset];
+}
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a) => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+// Across edge k: the point (x, y) in cells, just past the edge on this face's plane, seen from the
+// body's centre on the face across it (its cells), and a heading turned about the shared edge so the
+// angle to the edge is kept across the fold.
+export function acrossEdge(seed, p, layout, k, x, y, heading) {
+    const faces = facesOf(p.shape), F = faces[layout.face], to = F.across[k], G = faces[to];
+    const P = faceTo3(F, (x - layout.origin[0]) / layout.scale, (y - layout.origin[1]) / layout.scale);
+    const t = dot3(G.n, G.c) / dot3(G.n, P), Q = sub3([P[0] * t, P[1] * t, P[2] * t], G.c);
+    const L = surfaceLayout(seed, p, to), u = dot3(Q, G.east), v = dot3(Q, G.north);
+    const A = F.loop[k], B = F.loop[(k + 1) % F.loop.length], e = unit3(sub3(B, A));
+    let out = unit3(cross3(e, F.n));
+    if (dot3(out, sub3(A, F.c)) < 0)
+        out = [-out[0], -out[1], -out[2]];
+    let inn = unit3(cross3(e, G.n));
+    if (dot3(inn, sub3(G.c, A)) < 0)
+        inn = [-inn[0], -inn[1], -inn[2]];
+    const h = [F.east[0] * Math.cos(heading) + F.north[0] * Math.sin(heading), F.east[1] * Math.cos(heading) + F.north[1] * Math.sin(heading), F.east[2] * Math.cos(heading) + F.north[2] * Math.sin(heading)];
+    const along = dot3(h, e), across = dot3(h, out), h2 = [e[0] * along + inn[0] * across, e[1] * along + inn[1] * across, e[2] * along + inn[2] * across];
+    return { face: to, layout: L, x: L.origin[0] + u * L.scale, y: L.origin[1] + v * L.scale, heading: Math.atan2(dot3(h2, G.north), dot3(h2, G.east)) };
+}
+// The next face on the way from one face of a body to another: the target if it is across an edge,
+// else the face across an edge whose centroid is nearest the target's. Returns the edge to cross.
+export function nextFaceEdge(p, from, to) {
+    const faces = facesOf(p.shape), F = faces[from], goal = faces[to].c;
+    const direct = F.across.indexOf(to);
+    if (direct >= 0)
+        return direct;
+    let best = 0, bd = Infinity;
+    F.across.forEach((f, k) => { const d = Math.hypot(...sub3(faces[f].c, goal)); if (d < bd) {
+        bd = d;
+        best = k;
+    } });
+    return best;
 }
 export const surfaceSpan = (layout) => layout.side * K.CELL_UNITS;
 export const fieldAt = (layout, x, y) => layout.fields.findIndex((f) => Math.hypot(x / K.CELL_UNITS - f.x - 0.5, y / K.CELL_UNITS - f.y - 0.5) <= f.r);
