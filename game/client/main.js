@@ -532,7 +532,7 @@ function surfaceObjects(p) {
     const g = layout.ground(x, y);
     // A rock pile stacks one ROCK_LEVEL box a level (rock clusters, 2 to 5 levels).
     if (g === ROCK && !cleared.has(y * layout.side + x)) for (let l = 0; l < Math.max(1, layout.height[y * layout.side + x]); l++) rock.push({ kind: "box", x, y, z: l * ROCK_LEVEL, w: 1, d: 1, h: ROCK_LEVEL, color: C.EIGENGRAU3 });
-    else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: 1.5, color: C.DIM });
+    else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: RANGE_HEIGHT, color: C.DIM });
   }
   // The lattice is drawn every 16 cells (a Bolo map is 256 a side); the cockpit's sub-grid shows the cells.
   const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
@@ -553,7 +553,14 @@ function surfaceObjects(p) {
 // cells for the surface your ship is on (state.fog); any other face shown is unseen.
 // The texture lies FOG_DEPTH_CELLS under the plane, between it and the body's face (FACE_DEPTH_CELLS
 // under), so the lines and flat pieces on the plane draw over it.
-const ROCK_LEVEL = 0.5, FOG_DEPTH_CELLS = 0.025;
+const ROCK_LEVEL = 0.5, FOG_DEPTH_CELLS = 0.025, RANGE_HEIGHT = 1.5, HOVER_TAU = 0.12;
+// The ground's top at a surface cell, in cells: a rock pile's levels (none once cleared), the range's crest, else 0.
+function groundTop(p, x, y) {
+  const layout = layoutOf(p), g = layout.ground(Math.floor(x), Math.floor(y)), i = Math.floor(y) * layout.side + Math.floor(x);
+  if (g === RANGE) return RANGE_HEIGHT;
+  if (g !== ROCK || (state.surfaces[surfaceKeyOf(p)]?.cleared ?? []).includes(i)) return 0;
+  return Math.max(1, layout.height[i]) * ROCK_LEVEL;
+}
 const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
 // Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
 // TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
@@ -1183,8 +1190,11 @@ function draw(now) {
     if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
     // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
     const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
+    // On a surface a flying ship off a pad floats one rock level above the ground under it (a pile's
+    // top, the range's crest), easing between heights; a driving or padded ship sits on the ground.
+    if (ship.surface && !galaxyOn) { const want = ship.mode === "fly" && !ship.pad ? (groundTop(planet(ship.surface), cell(pose.x), cell(pose.y)) + ROCK_LEVEL) * w.k : 0; o.hover = o.hover === undefined ? want : o.hover + (want - o.hover) * (1 - Math.exp(-dt / HOVER_TAU)); }
     const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
-    cx = fly.x; cy = fly.y; const z = fly.z;
+    cx = fly.x; cy = fly.y; const z = fly.z + (ship.surface && !galaxyOn ? o.hover : 0);
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.marker.show(false);
@@ -1223,8 +1233,9 @@ function hoverZ(x, y, bases) {
   }
   return z;
 }
-// On a surface (ground) there is no hover: the ship is drawn where it is, and a dock slides it along
-// the ground from where it was seen onto the pad, which the server put it on at once.
+// On a surface (ground) there is no base hover: the ship is drawn where it is (draw adds the fly
+// height over the ground), and a dock slides it along the ground from where it was seen onto the
+// pad, which the server put it on at once.
 function flightPose(ship, x, y, bases, now, ground = false) {
   const f = flights.get(ship.id) || { pad: null, last: null, anim: null };
   const padKey = ship.pad ? `${ship.pad.structure}:${ship.pad.piece}` : null;
