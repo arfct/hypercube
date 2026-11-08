@@ -6,16 +6,30 @@
 import { Grid, cellSize, motionDuration, panel, play, prefersReducedMotion, render, themes, wrap } from "@arfct/system-ascii";
 
 export const FACE = "jgs-vector";
-export const SCALE = 1;
 const THEME = themes.landroid;
 // The item symbols of plan 37 are not in jgs; the renderer draws them as text in this family.
 const FALLBACK = '"Noto Sans Symbols"';
 const FLICKER_MS = motionDuration({ w: 1, h: 1, pattern: "flicker" });
 
+// The text size (Settings, Font size): one of FONT_SCALES, kept in localStorage. It scales the
+// consoles' cells here and the page's HTML text through --font-scale (index.html: zoom on menus,
+// dialogs and labels). The default is one step above the old 1.
+export const FONT_SCALES = [1, 1.25, 1.5, 1.75];
+const FONT_KEY = "exo.fontScale";
+let scale = (() => { const s = parseFloat(localStorage.getItem(FONT_KEY) ?? ""); return FONT_SCALES.includes(s) ? s : FONT_SCALES[1]; })();
+document.documentElement.style.setProperty("--font-scale", String(scale));
+export function getFontScale() { return scale; }
+export function setFontScale(s) {
+  scale = s; localStorage.setItem(FONT_KEY, String(s)); document.documentElement.style.setProperty("--font-scale", String(s));
+  for (const r of regions) r.redraw();
+  dispatchEvent(new Event("resize"));
+}
+
 let ready = false;
 const regions = new Set();
 document.fonts.load(`14px ${FACE}`).then(() => { ready = true; for (const r of regions) r.redraw(); });
 addEventListener("resize", () => { for (const r of regions) r.redraw(); });
+
 
 /** A line: a string, or runs [[text, role], ...] with roles from the Landroid theme. */
 const runsOf = (line, fg) => (typeof line === "string" ? [[line, fg]] : line);
@@ -67,7 +81,7 @@ export function textRegion(host, o) {
       if (ys.length) g.flicker(0, ys[0] + top, g.cols, ys.at(-1) - ys[0] + 1, { start: m.start });
     }
     if (o.frame && motions.some((m) => m.lines === null)) g.flicker(0, 0, g.cols, g.rows, { start: motions[0].start });
-    render(canvas, g, { face: FACE, scale: SCALE, theme: THEME, now, fallback: FALLBACK });
+    render(canvas, g, { face: FACE, scale, theme: THEME, now, fallback: FALLBACK });
     last = g;
     return g;
   }
@@ -113,6 +127,6 @@ export function textRegion(host, o) {
 }
 
 /** Columns that fit `px` CSS pixels. */
-export function colsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, SCALE).w)); }
+export function colsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale).w)); }
 /** Rows that fit `px` CSS pixels. */
-export function rowsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, SCALE).h)); }
+export function rowsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale).h)); }

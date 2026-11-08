@@ -73,7 +73,7 @@ export function barActions(state, ship, view) {
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Scoop", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
     { id: "haul", label: (() => { const b = haulBase(state, ship); return b ? `Haul to ${b.name}` : "Haul to base"; })(), icon: "local_shipping", reason: canHaul(state, ship), msg: { type: "order", kind: "haul" } },
-    { id: "edit", label: "Edit", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
+    { id: "edit", label: view.level === "ship" ? "Edit ship" : "Edit base", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
     { id: "mode", label: ship.mode === "fly" ? "Drive" : "Fly", icon: ship.mode === "fly" ? "directions_car" : "flight", reason: canMode(ship, ship.mode === "fly" ? "drive" : "fly", state), msg: { type: "mode", mode: ship.mode === "fly" ? "drive" : "fly" } },
     { id: "pilot", label: "Pilot", icon: "rocket_launch", reason: view.pilotOn ? null : canPilot(state, ship), msg: view.pilotOn ? null : { type: "pilot", on: true, turn: 0, thrust: 0 }, on: !!view.pilotOn },
   ];
@@ -110,7 +110,7 @@ export function primaryAction(state, ship, view) {
   }
   // Docked at an NPC base (plan 33), the large act is the trade sheet, outside the ship level.
   { const npc = view.level !== "ship" && !ship.warp ? tradeBase(state, ship) : null; if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
-  if (view.level === "structure" || view.level === "ship") return { id: "leave", label: "LEAVE", icon: "logout", reason: null };
+  if (view.level === "structure" || view.level === "ship") return null; // LEAVE button removed: use View menu to exit.
   if (ship.warp) return null;
   const near = enterBase(state, ship, null);
   // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
@@ -122,8 +122,8 @@ export function primaryAction(state, ship, view) {
   if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
   if (ship.surface) {
     const reason = canLaunch(state, ship);
-    // The rover (plan 22): with no thruster the large act is the ship level, where the Thruster is welded.
-    if (reason === "NO THRUSTER") return { id: "editShip", label: "WELD A THRUSTER", icon: "build", reason: null };
+    // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
+    if (reason === "NO THRUSTER") return null;
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
   return null;

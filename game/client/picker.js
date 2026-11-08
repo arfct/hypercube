@@ -111,10 +111,12 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     if (!controls) return;
     controls.innerHTML = "";
     const grp = document.createElement("span"); grp.className = "grp";
-    layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
+    // Layer control hidden: it doesn't work yet.
+    // layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
     colourButton = thumbButton(() => openPop(colourButton, colourItems())); colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
     miterButton = thumbButton(() => openPop(miterButton, miterItems())); miterButton.id = "btnMiter"; miterButton.setAttribute("aria-haspopup", "menu");
-    grp.append(layerButton, colourButton, miterButton);
+    // grp.append(layerButton, colourButton, miterButton);
+    grp.append(colourButton, miterButton);
     controls.append(grp);
     const orient = document.createElement("span"); orient.className = "grp"; orient.setAttribute("role", "group"); orient.setAttribute("aria-label", "Orientation");
     rotateButton = document.createElement("button"); rotateButton.type = "button"; rotateButton.id = "btnRotate"; rotateButton.className = "ib";
@@ -135,8 +137,9 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function refreshControls() {
     if (!controls) return;
     const sides = hasSides(pick.kind);
-    layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
-    layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
+    // Layer control hidden: it doesn't work yet.
+    // layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
+    // layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
     colourButton.querySelector("img").src = thumbOf("cube", "straight", "E", pick.color, "armor");
     colourButton.title = `Colour: ${COLORS.find(([c]) => c === pick.color)?.[1] ?? pick.color}`; colourButton.setAttribute("aria-label", colourButton.title);
     miterButton.querySelector("img").src = thumbOf("slope", pick.profile, sides ? pick.dir : "E", pick.color, "armor");

@@ -46,7 +46,7 @@ export function spacedOrbits(rng, count, lo, hi) {
 function sectorHead(seed) {
     const rng = makeRng(hashSeed(seed));
     const namer = new Namer();
-    const name = namer.nameSystem(rng);
+    const name = namer.nameSystem(rng, makeRng(hashSeed(`${seed}/name`)));
     const cls = rng.pick(["O", "B", "A", "F", "G", "K", "M"]);
     return { rng, namer, name, cls };
 }
