@@ -132,6 +132,25 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("a ship docked at a base with a Solar panel runs its own Furnace on the base's Power", ship.items["Aluminum ingot"] === 1 && !ship.items["Aluminum ore"], JSON.stringify(ship.items));
 }
 
+// Building the ship beside a base (not docked) draws on the base's pool after the cargo.
+{
+  const state = createWorld("beside", Date.now()), ship = spawnFlyer(state, "BESIDE");
+  const cube = (id, x, y, block) => ({ id, x, y, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block });
+  const [p, q] = state.sectors[state.galaxy.home].planets;
+  holdAt(state, ship, p); ship.items = {};
+  check("a base is founded where the ship holds", found(state, ship) === null);
+  const base = state.structures.at(-1); base.items = { Stone: 1 };
+  const free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).filter(([x, y]) => !ship.pieces.some((r) => r.x === x && r.y === y && r.z === 0) && ship.pieces.some((r) => Math.abs(r.x - x) + Math.abs(r.y - y) === 1 && r.z === 0));
+  check("the ship is not docked", !ship.pad);
+  check("a Light armor frame goes on the ship", placePiece(state, ship, ship.id, cube("bf1", free[0][0], free[0][1], "armor")) === null);
+  check("its weld is paid from the base beside it", weldPiece(state, ship, ship.id, "bf1") === null && !totalOf(base.items) && ship.pieces.find((r) => r.id === "bf1").welded, JSON.stringify(base.items));
+  check("grinding it refunds the cargo first", removePiece(state, ship, ship.id, "bf1") === null && ship.items.Stone === 1, JSON.stringify(ship.items));
+  ship.items = {}; base.items = { Stone: 1 };
+  holdAt(state, ship, q);
+  check("away from the base, a Light armor frame still goes on", placePiece(state, ship, ship.id, cube("bf2", free[0][0], free[0][1], "armor")) === null);
+  check("away from the base, its weld is refused for want of materials", weldPiece(state, ship, ship.id, "bf2")?.startsWith("NEED") && base.items.Stone === 1);
+}
+
 // Plan 47: costs, unlocks, grinding, capacity, the Cockpit and Thruster rules.
 {
   const state = createWorld("blocks", Date.now()), ship = spawnShip(state, "BUILDER");
