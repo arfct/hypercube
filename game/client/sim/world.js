@@ -1847,8 +1847,15 @@ export function canHaul(state, ship) {
         return "IN THE LANE";
     const base = haulBase(state, ship);
     // A surface base on the surface the ship is on is driven to; anywhere else is a flight.
+    const body = base ? planetById(state, base.planet) : undefined, otherFace = !!base && !!body && base.plane === "surface" && ship.surface === base.planet && faceOf(ship, body) !== faceOf(base, body);
     {
-        const why = base && base.plane === "surface" && ship.surface === base.planet ? driveReason(ship) : thrustReason(state, ship);
+        const why = base && base.plane === "surface" && ship.surface === base.planet && !otherFace ? driveReason(ship) : thrustReason(state, ship);
+        if (why)
+            return why;
+    }
+    // From another face of the base's body, the haul crosses (plan 55): a Flight thruster or above.
+    if (otherFace) {
+        const why = reachRefusal(shipReach(state, ship), REACH.flight);
         if (why)
             return why;
     }
@@ -1933,7 +1940,7 @@ function migrateExtractors(state) {
 const idOf = (s) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state, ship, msg) {
     switch (msg.type) {
-        case "order": return giveOrder(state, ship, { kind: msg.kind, target: msg.target, field: msg.field });
+        case "order": return giveOrder(state, ship, { kind: msg.kind, target: msg.target, field: msg.field, face: msg.face });
         case "pilot": {
             if (typeof msg.damping === "boolean")
                 setDamping(ship, msg.damping);
@@ -2279,29 +2286,8 @@ function autopilot(state, ship, order, dt) {
             return finish();
         if (cargoRoom(ship) <= 0)
             return finish(`${ship.name} cargo full at ${planet.name}`);
-        if (ship.surface === planet.id && order.face != null && order.face !== faceOf(ship, planet)) {
-            // On another face (plan 55): fly to the edge toward it and cross, one face at a time.
-            if (ship.mode !== "fly" && setMode(ship, "fly", state))
-                return finish(`${ship.name} cannot fly to another face`);
-            const from = faceOf(ship, planet), layout = layoutOf(state, planet, from), k = nextFaceEdge(planet, from, order.face);
-            const cell = (v) => v / K.CELL_UNITS, here = edgeNear(layout, cell(ship.x), cell(ship.y));
-            const a = layout.polygon[k], b = layout.polygon[(k + 1) % layout.polygon.length];
-            const tx = cell(ship.x), ty = cell(ship.y), ex = b[0] - a[0], ey = b[1] - a[1];
-            const t = Math.max(0.1, Math.min(0.9, ((tx - a[0]) * ex + (ty - a[1]) * ey) / (ex * ex + ey * ey || 1)));
-            if (here.k === k && here.d <= 2) {
-                const why = crossEdge(state, ship, k);
-                if (why)
-                    return finish(`${ship.name} could not cross: ${why}`);
-                return;
-            }
-            const [px, py] = edgePoint(layout, k, t, 1);
-            const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, from), [Math.floor(tx), Math.floor(ty)], [Math.floor(px), Math.floor(py)]);
-            if (!way)
-                return finish(`${ship.name} found no way to the edge of the face`);
-            drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
-            order.exe = "CROSSING";
-            return;
-        }
+        if (ship.surface === planet.id && order.face != null && order.face !== faceOf(ship, planet))
+            return crossToward(state, ship, order, planet, order.face, finish);
         if (ship.surface === planet.id) {
             if (order.face != null)
                 order.face = null;
@@ -2330,6 +2316,29 @@ function autopilot(state, ship, order, dt) {
         steer(state, ship, order, at.pos, at.vel, K.SCOOP_RADIUS * 0.5, dt, true);
     }
 }
+// On another face of the body the ship is on (plan 55): fly to the edge toward `face` and cross it,
+// one face at a time. Scoop and Haul call this each tick until the ship is on that face.
+function crossToward(state, ship, order, planet, face, finish) {
+    if (ship.mode !== "fly" && setMode(ship, "fly", state))
+        return finish(`${ship.name} cannot fly to another face`);
+    const from = faceOf(ship, planet), layout = layoutOf(state, planet, from), k = nextFaceEdge(planet, from, face);
+    const cell = (v) => v / K.CELL_UNITS, here = edgeNear(layout, cell(ship.x), cell(ship.y));
+    const a = layout.polygon[k], b = layout.polygon[(k + 1) % layout.polygon.length];
+    const tx = cell(ship.x), ty = cell(ship.y), ex = b[0] - a[0], ey = b[1] - a[1];
+    const t = Math.max(0.1, Math.min(0.9, ((tx - a[0]) * ex + (ty - a[1]) * ey) / (ex * ex + ey * ey || 1)));
+    if (here.k === k && here.d <= 2) {
+        const why = crossEdge(state, ship, k);
+        if (why)
+            finish(`${ship.name} could not cross: ${why}`);
+        return;
+    }
+    const [px, py] = edgePoint(layout, k, t, 1);
+    const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, from), [Math.floor(tx), Math.floor(ty)], [Math.floor(px), Math.floor(py)]);
+    if (!way)
+        return finish(`${ship.name} found no way to the edge of the face`);
+    drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+    order.exe = "CROSSING";
+}
 // Haul and Return (plan 22, The ground start): fly to the space of the base's body (Haul) or of the
 // home planet (Return), then set down: on a free pad of an orbit base, beside a surface base, or at
 // the home landing site. A surface base on the surface the ship is on is driven to.
@@ -2345,6 +2354,9 @@ function homeward(state, ship, order, dt, finish) {
         return finish();
     if (!base && ship.surface === body.id)
         return finish(`${ship.name} is home on ${body.name}`);
+    // A surface base on another face of the body the ship is on: cross to it in flight (plan 55).
+    if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) !== faceOf(base, body))
+        return crossToward(state, ship, order, body, faceOf(base, body), finish);
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
         if (nearStructure(state, ship, base))
             return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
