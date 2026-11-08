@@ -93,7 +93,7 @@ export function doingOf(state, ship) {
   if (ship.warp) return "WARPING";
   if (typeof ship.builtAt === "number" && state.t - ship.builtAt < BUILDING_FOR) return "BUILDING";
   if (ship.figure || ship.drilling || (ship.pilot && ship.pilot.scoop) || (ship.order && ship.order.kind === "scoop")) return "MINING";
-  if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING" }[ship.order.kind] || "FLYING";
+  if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING", move: "DRIVING" }[ship.order.kind] || "FLYING";
   if (ship.pilot) return ship.surface && ship.mode === "drive" ? "DRIVING" : "FLYING";
   if (ship.pad) return "DOCKED";
   if (ship.holding) return "HOLDING";
