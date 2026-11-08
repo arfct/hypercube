@@ -85,7 +85,7 @@ The Alchemic fabricator replaces the Chemistry Lab: the same machine role (two i
 | Gold | 🜚 | 1F71A | Alchemical symbol for gold | 1 Lead ingot, 1 Vitriol | Alchemic fabricator | Computer Mk.3, Alchemic fabricator Mk.2 |
 | Titanium ingot | 🝏 | 1F74F | (unchanged) | 1 Titanium ore, 1 Vitriol | Alchemic fabricator Mk.2 only | Computer Mk.4, Thruster Mk3 |
 
-The composites (Steel, Alloy, Carbide, Plastic) move to the Alchemic fabricator unchanged; Carbide still waits for the moon's Tungsten. Lead takes Saturn, which plan 37 reserved for it. Gold takes the alchemical sign for gold, which the Solar panel holds as a reserved block row; blocks show no symbol (plan 37), so the row gives it up. The Alchemic fabricator keeps the Lab's Retort 🝭 (1F76D) and the Mk.2 takes the Alembic 🝪 (1F76A). All six code points are in Noto Sans Symbols' cmap, checked against the font Google serves for them.
+The composites (Steel, Alloy, Carbide, Plastic) move to the Alchemic fabricator unchanged; Carbide still waits for the moon's Tungsten. Lead takes Saturn, which plan 37 reserved for it, and Gold the alchemical sign for gold, freed when blocks lost their symbols (PR "Symbols on items only"). The fabricators, like every block, have none. All four code points are in Noto Sans Symbols' cmap, checked against the font Google serves for them.
 
 ## Where the ores lie
 
