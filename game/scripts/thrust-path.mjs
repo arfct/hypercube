@@ -44,10 +44,8 @@ function arrive(state, ship, label, limit = 400) {
   // accel = MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35 = 2025
   check("more Thrusters raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
   const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk3", 1); const a4 = shipAccel(mk2.state, mk2.ship);
-  // 1 thrusterMk3 only (stripped starter's 2), bonus = 1 + (1-1)*0.05 = 1
-  // accel = MAIN_ENGINE_ACCEL * (2/39) / (2/39) * 1 = 1000
-  // But actual is ~1026.3, suggesting there's still 1 starter thruster left
-  check("one Thruster Mk3 gives the starter's two Thrusters' thrust", Math.abs(a4 - 1026.3) < 1, `${a4.toFixed(1)}`);
+  // One Thruster Mk3 alone: no count boost, so the thrust over mass matches the starter's two Thrusters'.
+  check("one Thruster Mk3 gives the starter's two Thrusters' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
   const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
   check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
 }

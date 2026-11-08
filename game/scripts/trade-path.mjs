@@ -62,7 +62,7 @@ function docked(seed = "trade") {
   delete npc.items[base.sells];
   const prim = primaryAction(s, ship, { level: "structure", focusId: npc.id, selection: null, editing: false, pilotOn: false });
   check(`docked there, the large button reads ${prim && prim.label}`, prim && prim.id === "trade" && prim.label === `TRADE AT ${base.name}` && !prim.reason);
-  check("at the ship level it stays LEAVE", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false })?.id === "leave");
+  check("at the ship level there is no large act (the View menu is the way out)", primaryAction(s, ship, { level: "ship", focusId: ship.id, selection: null, editing: false, pilotOn: false }) === null);
   check("the base refuses edits", act(s, ship, { type: "place", structure: npc.id, piece: { id: "x1", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", block: "armor" } }) === "NOT YOUR BASE");
 
   const staple = base.rows[0], exoticAt = base.rows.findIndex((r) => r.shape === "Exotic"), ex = base.rows[exoticAt];
