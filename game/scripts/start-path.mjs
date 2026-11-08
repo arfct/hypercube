@@ -54,13 +54,15 @@ function mineFor(ship, ore, n, limit = 900) {
   return (ship.items[ore] || 0) >= n ? null : `only ${ship.items[ore] || 0} ${ore}`;
 }
 const t0 = state.t;
-check("the rover mines Aluminum ore by driving to a field", mineFor(a, "Aluminum ore", 7) === null, JSON.stringify(a.items));
+check("the rover mines Clay by driving to a field", mineFor(a, "Clay", 7) === null, JSON.stringify(a.items));
 run(state, 1);
 const goal = (ship, id) => !!state.goals.tracks[S.trackOf(state, ship)]?.[id];
 check("goal: mine ore", goal(a, "mine"));
 const waitFor = (fn, limit) => { const t1 = state.t; while (!fn() && state.t - t1 < limit) run(state, 1); return fn(); };
-check("the Kit smelts it on its own", waitFor(() => (a.items["Aluminum ingot"] || 0) >= 2, 120) && goal(a, "smelt"), JSON.stringify(a.items));
-check("then Clay for Ceramic", mineFor(a, "Clay", 3) === null && waitFor(() => (a.items.Ceramic || 0) >= 1, 120), JSON.stringify(a.items));
+check("the Kit smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 2, 120) && goal(a, "smelt"), JSON.stringify(a.items));
+check("the Kit leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
+a.items["Copper ingot"] = 1; delete a.items["Copper ore"]; // a Furnace's ingot, given here: the base comes later in this script
+check("Resin from its field, used as it is", mineFor(a, "Resin", 2) === null, JSON.stringify(a.items));
 const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0; y < S.SHIP_CELLS; y++) if (!a.pieces.some((q) => q.x === x && q.y === y)) return [x, y]; return null; };
 const [tx, ty] = slopeCell();
 const thruster = { id: "t1", x: tx, y: ty, z: 0, kind: "slope", dir: "W", profile: "straight", color: S.PIECE_COLORS[2], block: "thruster" };
@@ -69,7 +71,17 @@ run(state, 1.1);
 check("goal: weld a Thruster", goal(a, "thruster"));
 check("with no Carbon it still cannot fly: NO FUEL", S.canLaunch(state, a) === "NO FUEL");
 check("Graphite through the Kit makes the Carbon", mineFor(a, "Graphite", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
+check("with a T1 Thruster and Carbon it flies its face", S.canMode(a, "fly", state) === null);
+check("but cannot lift off: NEEDS A LAUNCH THRUSTER", S.canLaunch(state, a) === "NEEDS A LAUNCH THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NEEDS A LAUNCH THRUSTER");
+{ const blocked = S.blockedAt(state, home, "fly", S.homeFace(home), S.shipReach(state, a)), g = S.groundAt(state, home, S.homeFace(home)), L = S.layoutOf(state, home);
+  let range = null; for (let y = 0; y < L.side && !range; y++) for (let x = 0; x < L.side; x++) if (g(x, y) === S.RANGE) { range = [x, y]; break; }
+  check("in flight the range is solid below a Flight thruster", !!range && blocked(...range) && !S.blockedAt(state, home, "fly", S.homeFace(home), S.REACH.flight)(...range)); }
+// The Launch thruster is stage 2 (plan 36); the climb reaches it later. Here it is given to test the launch.
+a.pieces.find((q) => q.id === "t1").block = "launchThruster";
 check("now it launches and holds in the home planet's space", S.act(state, a, { type: "land", on: false }) === null && a.holding === home.id && !a.surface);
+check("from there another planet is held by the well", S.canGo(state, a, { kind: "planet", id: other.id }) === "HELD BY THE WELL");
+{ const moon = state.sectors[state.galaxy.home].moons.find((m) => m.parent === home.id);
+  check("and the moon needs an Orbital thruster", !!moon && S.canLand(state, a, moon.id) === "NEEDS AN ORBITAL THRUSTER" && S.canGo(state, a, { kind: "planet", id: moon.id }) === "NEEDS AN ORBITAL THRUSTER"); }
 run(state, 1.1);
 console.log(`     the first rover flew after ${Math.round(state.t - t0)} s of sim time, one ship mining alone`);
 check("goal: reach orbit", goal(a, "orbit"));
@@ -81,20 +93,20 @@ run(state, 1.1);
 check("goal: found a base, on the founder's own track copied to the base", goal(b, "found") && S.trackOf(state, b) === base.id);
 // Out of the base's reach (a drive's length away), with ore aboard.
 { const [cx, cy] = layout.clearCell(Math.min(layout.side - 2, base.x + 6 + 26), base.y + 6); b.x = (cx + 0.5) * S.CELL_UNITS; b.y = (cy + 0.5) * S.CELL_UNITS; b.speed = 0; }
-b.items = { "Aluminum ore": 5 };
+b.items = { "Copper ore": 5 };
 const near = S.nearStructure(state, b, base);
 check("Haul names the base and drives to it on the same surface", S.haulBase(state, b)?.id === base.id && S.canHaul(state, b) === (near ? `AT ${base.name}: UNLOAD HERE` : null), S.canHaul(state, b) ?? "null");
 check("it starts out of reach", !near);
 {
   check("the haul order is taken by a rover", S.act(state, b, { type: "order", kind: "haul" }) === null && b.order?.target === base.id);
   if (process.env.DBG) { waitFor(() => !b.order, 300); console.log("DBG", b.order, b.exe, b.x / S.CELL_UNITS, b.y / S.CELL_UNITS, base.x, base.y, state.log.slice(-4)); }
-  check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Aluminum ore"] || 0) + (base.items["Aluminum ingot"] || 0) > 0, JSON.stringify(base.items));
+  check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Copper ore"] || 0) + (base.items["Copper ingot"] || 0) > 0, JSON.stringify(base.items));
 }
 check("with no base a haul is refused", S.canHaul(state, ships[2]) === "NO THRUSTER" || S.canHaul(state, ships[2]) === "FOUND A BASE TO HAUL TO");
 
 // ---- Return comes home ----
 const flyer = ships[3];
-flyer.pieces = S.defaultHull(flyer.id); flyer.items = { Carbon: 6 };
+flyer.pieces = S.defaultHull(flyer.id, "thrusterMk3"); flyer.items = { Carbon: 6 };
 check("a ship that flies may go to another planet", S.act(state, flyer, { type: "order", kind: "go", target: other.id }) === null);
 check("and arrives there", waitFor(() => flyer.holding === other.id, 600), flyer.holding ?? "");
 check("Return comes home: the order is taken", S.act(state, flyer, { type: "order", kind: "return" }) === null && flyer.order?.target === home.id);
@@ -136,6 +148,42 @@ check("and the migration is idempotent", JSON.stringify(old) === once);
 const seeds = ["home", "climb", "a", "b", "c", "d", "ci", ...Array.from({ length: 40 }, (_, i) => `seed${i}`)];
 const bad = seeds.filter((seed) => { const w = S.createWorld(seed, 0), p = S.homePlanet(w); return S.surfaceType(p) !== "terran" || !!S.hazardOfPlanet(w, p.id); });
 check(`all ${seeds.length} seeds start on a terran planet with no hazard`, bad.length === 0, bad.join(","));
+
+// ---- Plan 36: ore layout verification ----
+const testWorld = S.createWorld("ore-test", Date.now());
+const homePlanet = S.homePlanet(testWorld);
+const landingFace = S.homeFace(homePlanet);
+const landingLayout = S.surfaceLayout("ore-test", homePlanet, landingFace);
+const landingOres = new Set(landingLayout.fields.map(f => f.ore));
+
+check("landing face has Copper ore", landingOres.has("Copper ore"));
+check("landing face has Iron ore (smaller fields)", landingOres.has("Iron ore"));
+check("landing face has no Aluminum ore", !landingOres.has("Aluminum ore"));
+check("landing face has no Zinc ore", !landingOres.has("Zinc ore"));
+check("landing face has Stone, Resin, Clay, Graphite, Quartz", 
+  ["Stone", "Resin", "Clay", "Graphite", "Quartz"].every(o => landingOres.has(o)));
+
+// Check other faces have Aluminum, Zinc, Lead ore
+const allFaces = S.facesOf(homePlanet.shape);
+const otherFaceIdx = allFaces.findIndex((_, i) => i !== landingFace);
+const otherLayout = S.surfaceLayout("ore-test", homePlanet, otherFaceIdx);
+const otherOres = new Set(otherLayout.fields.map(f => f.ore));
+check("other face has Aluminum ore", otherOres.has("Aluminum ore"));
+check("other face has Zinc ore", otherOres.has("Zinc ore"));
+check("other face has Lead ore", otherOres.has("Lead ore"));
+
+// Home planet always has a moon
+const homeMoons = testWorld.sectors[testWorld.galaxy.home].moons.filter(m => m.parent === homePlanet.id);
+check("home planet always has a moon", homeMoons.length >= 1, `${homeMoons.length} moon(s)`);
+
+// Home moon has Tungsten, Titanium, Silver ore
+if (homeMoons.length > 0) {
+  const moonLayout = S.layoutOf(testWorld, homeMoons[0]);
+  const moonOres = new Set(moonLayout.fields.map(f => f.ore));
+  check("home moon has Tungsten ore", moonOres.has("Tungsten ore"));
+  check("home moon has Titanium ore", moonOres.has("Titanium ore"));
+  check("home moon has Silver ore", moonOres.has("Silver ore"));
+}
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nthe ground start holds");
 process.exitCode = failures ? 1 : 0;

@@ -50,9 +50,9 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("a Furnace with Power turns 20 Aluminum ore into 10 Aluminum ingot in 100 s", base.items["Aluminum ingot"] === 10 && !base.items["Aluminum ore"] && early === 9, `${early} at 99.9 s`);
 }
 {
-  // A Refinery is R2, so its base needs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Refinery's 4.
-  const { state, base } = world(["solar", "solar", "solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
-  machine(base, "computer").block = "computer2";
+  // A Refinery is stage 4, so its base needs a Computer Mk.4 (plan 36), which draws 8 U/s beside the Refinery's 4.
+  const { state, base } = world(["solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
+  machine(base, "computer").block = "computer4";
   run(state, 41.9);
   const early = base.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
@@ -87,9 +87,9 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("with its fuel reserve aboard the Kit leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
 }
 {
-  const { state, base } = world(["solar", "solar", "storage", "lab"], { "Iron ingot": 12, Carbon: 12 });
+  const { state, base } = world(["solar", "solar", "storage", "alembic"], { "Iron ingot": 12, Carbon: 12 });
   run(state, 200);
-  check("a Chemistry Lab with 12 Iron ingot and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items["Iron ingot"] === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
+  check("an Alembic with 12 Iron ingot and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items["Iron ingot"] === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
 }
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 4 });
@@ -104,15 +104,15 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
 // Plan 48: dispatch, darkness, batteries, fuel.
 {
-  const { state, base } = world(["solar", "storage", "furnace", "lab"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
+  const { state, base } = world(["solar", "storage", "furnace", "alembic"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
   run(state, 22);
-  const furnace = machine(base, "furnace"), lab = machine(base, "lab");
-  check("Solar 1 runs the Furnace; the Lab, welded last, is dark", !furnace.dark && lab.dark && base.items["Aluminum ingot"] === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);
+  const furnace = machine(base, "furnace"), lab = machine(base, "alembic");
+  check("Solar 1 runs the Furnace; the Alembic, welded last, is dark", !furnace.dark && lab.dark && base.items["Aluminum ingot"] === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);
   base.pieces.push(piece("battery", 9, "cube", { charge: 50 }));
   run(state, 24.5);
   check("with a Battery at 50 U both run for 25 s", !furnace.dark && !lab.dark, `stored ${base.power.stored.toFixed(1)}`);
   run(state, 1);
-  check("then the Lab goes dark", lab.dark && !furnace.dark && base.power.stored < 0.5);
+  check("then the Alembic goes dark", lab.dark && !furnace.dark && base.power.stored < 0.5);
 }
 {
   const fuel = { Carbon: 10 }, gen = piece("generator", 0), drills = [piece("drill", 1), piece("drill", 2)];
@@ -142,12 +142,12 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("a new base holds 20", !!b && structureCapacity(b) === 20);
   check("a Battery is locked until a Furnace is welded", placePiece(state, ship, id, cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
   check("a Furnace frame is placed for free", placePiece(state, ship, id, cube("f1", 0, "furnace")) === null);
-  ship.items = { "Aluminum ingot": 3 };
+  ship.items = { Stone: 3 };
   check("the weld names the first missing material", weldPiece(state, ship, id, "f1") === "NEED 2 CERAMIC, HAVE 0");
-  ship.items = { "Aluminum ingot": 3, Ceramic: 2 };
+  ship.items = { Stone: 3, Ceramic: 2 };
   check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
   check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
-  check("grinding the Furnace returns 3 Aluminum ingot and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items["Aluminum ingot"] === 3 && ship.items.Ceramic === 2);
+  check("grinding the Furnace returns 3 Stone and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items.Stone === 3 && ship.items.Ceramic === 2);
   check("a Cockpit is refused on a base", placePiece(state, ship, id, cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
   ship.pieces = (await import("../client/sim/index.js")).defaultHull(ship.id);
   check("a Storage is refused on a ship", placePiece(state, ship, ship.id, { ...cube("s1", 0, "storage"), y: 0, z: 2 }) === "NOT ON A SHIP");

@@ -1,5 +1,7 @@
 # Face surfaces
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) makes crossing a face stage 2 of the climb, by flight over the range; [plan 55](55-face-crossing.md) sets the crossing: a ship with a Flight thruster flies across the edge, and the edge stays a wall for everything else. Clearing rock yields Stone, the construction raw, instead of Rock for the Kit.
+
 A surface becomes one face of its body at the face's true shape: a triangle on an icosahedron, a pentagon on a dodecahedron, a kite on a deltoidal solid. Every edge carries a mountain range with one pass. The ground starts under fog and is revealed by what goes there. The builder clears interior rock, and the figures path round rock. This changes where rock, fields and bases lie on every surface, so it ships with a world reset. It replaces plan 16's square plane and its fitted-polygon drawing, and plan 18's 128-cell moon surface. Plan 16's flight, driving, figure, ore tables and units stay.
 
 The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `game/scripts/build-face-demo.mjs`). Its numbers are the ones below.

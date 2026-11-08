@@ -26,20 +26,6 @@ SYMBOLS = """1F745;aluminum;Aluminum, Laterite
 1F752;carbide;Carbide
 1F74A;plastic;Plastic
 1F73F;rubber;Rubber (reserved)
-1F766;cockpit;Cockpit and Kit
-1F765;furnace;Furnace
-1F763;refinery;Refinery
-1F76D;lab;Chemistry Lab
-1F702;generator;Generator
-1F70F;reactor;Reactor
-1F71A;solar;Solar panel
-1F753;battery;Battery
-1F75C;storage;Storage
-1F75D;cargo;Cargo
-1F75E;thruster;Thruster
-1F764;extractor;Extractor
-1F74B;drill;Drill
-1F767;foundry;Foundry (planned)
 1F700;isotope;Isotope (planned)
 1F70E;lattice;Lattice (planned)
 1F747;culture;Culture (planned)

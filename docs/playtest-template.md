@@ -30,11 +30,13 @@ WORLD:         /w/<id>
 HOME:          terran (moon: terran moon)
 PLAYERS:       2 (1 new)
 
-RUNG TIMES (minutes from first connect)
-  R1 FURNACE:        
-  R2 CHEMISTRY LAB:  
-  R3 REFINERY:       
-  REACTOR:           
+STAGE TIMES (minutes from first connect; plan 36)
+  S1 FURNACE:          
+  S2 COMPUTER MK.2:    
+  S3 COMPUTER MK.3:    
+  S4 COMPUTER MK.4:    
+  S5 COMPUTER MK.5:    
+  WARP:                
 
 ORE MINED (by hand / by Extractor)
   ALUMINUM ORE:   /
@@ -71,21 +73,22 @@ A real session that welds the Furnace at 4 minutes says the margin is wide and t
 
 ## A worked example: the scripted climb to the first warp
 
-`game/scripts/progression-path.mjs` plays the whole climb headless with a crew of three (plan 36, The scripted climb) and prints each rung's sim time; `npm run climb` in `game/` runs six seeds. It is a bot, so it never hesitates, misreads the picker or explores; a human crew's log is compared against it to see where people spend the time the bot does not. Seed ci, at the commit that added the Warp drive:
+`game/scripts/progression-path.mjs` plays the whole climb headless with a crew of three (plan 36, The scripted climb) and prints each stage's sim time; `npm run climb` in `game/` runs six seeds. It is a bot, so it never hesitates, misreads the picker or explores; a human crew's log is compared against it to see where people spend the time the bot does not. Seed ci, on plan 36's five stages:
 
-| Field | The scripted crew (seed ci, tundra home) | How it is reached |
+| Field | The scripted crew (seed ci, 6-face home) | How it is reached |
 |---|---|---|
-| Base founded | 0h00m42s | the leader holds in the home planet's orbit and founds |
-| R1 Furnace | 0h02m41s | after a Storage, from the Kits' ingots |
-| R2 Chemistry Lab | 0h30m57s | 30 Tungsten ingot and 30 Zinc ingot from a moon and the home type's ores |
-| Computer Mk.2 | 0h50m48s | 40 Copper ingot, 40 Zinc ingot |
-| R3 Refinery | 1h10m42s | 12 Steel (Lab: Iron ingot + Carbon), 40 Copper, 40 Tungsten |
-| Computer Mk.3, Reactor, Mk.4 | 1h27m, 1h47m, 1h59m | Titanium and Lithium from other planets; the first Isotope traded at the home Depot |
-| R4 Foundry | 2h13m05s | the second Isotope |
-| Warp drive, then the warp | 2h21m38s, 2h22m38s | two more Isotopes; the lane to the nearest neighbour |
-| The six seeds | warp at 2h16m (b), 2h17m (a), 2h20m (d), 2h23m (ci), 2h24m (c), 2h31m (climb) | plan 36's target is 2 to 3 hours |
+| Base founded | 0h00m01s | the leader founds on the landing face as a rover |
+| S1 Furnace, Thrusters, Alembic | 0h04m06s, 0h08m15s, 0h08m23s | Stone, Resin, Copper and Quartz from the landing face, refined by the Kits |
+| S2 Computer Mk.2 | 0h16m05s | Gold from the Alembic |
+| S2 Flight, Launch thrusters | 0h18m08s, 0h22m04s | Aluminum, Zinc and Lead ore across the face edges (plan 55) |
+| S3 Computer Mk.3, Orbital thrusters, Fabricator | 0h39m53s, 0h44m56s, 0h50m57s | Tungsten, Titanium and Silver ore from the home moon |
+| S4 Computer Mk.4, Thrusters Mk3 | 1h06m47s, 1h09m52s | the Fabricator's Titanium ingot |
+| First exotic, S5 Computer Mk.5 | 1h12m24s, 1h22m26s | Lithium ore from another planet; Isotope traded at the home Depot |
+| S5 Reactor, Foundry | 1h29m32s, 1h50m12s | |
+| Warp drive, then the warp | 2h09m02s, 2h10m06s | the lane to the nearest neighbour |
+| The six seeds | warp at 2h06m (c), 2h10m (ci), 2h12m (a), 2h14m (b), 2h33m (climb), 2h55m (d) | plan 36's target is 2 to 3 hours |
 
-A human crew that warps at 4 hours with the same rungs spaced like these has the climb's shape right and its numbers long; one stuck on a rung the bot passed in minutes points at a missing explanation, not a cost.
+A human crew that warps at 4 hours with the same stages spaced like these has the climb's shape right and its numbers long; one stuck on a stage the bot passed in minutes points at a missing explanation, not a cost.
 
 ## How a tuned number goes back
 

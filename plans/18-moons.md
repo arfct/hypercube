@@ -1,5 +1,7 @@
 # Moons
 
+Amended 2026-11-07: the home planet always has a moon, and its first moon holds Tungsten ore, Titanium ore and Silver ore for stage 3 of [36-tech-tree.md](36-tech-tree.md).
+
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 
 Plan 10 names moons as bodies ("planets, moons and stars are polyhedra") and plans 16 and 36 lean on them (two moon surface types; a terran crew's first trip off its planet is to its moon for Tungsten ore), but the generator makes none. This plan says which planets get moons and what a moon is, and settles where a ship can land from a planet's space: the planet, its moons and the pads of its orbital bases. It is a new plan rather than a section of plan 10 because it also changes the action bar (plan 44) and the zoom path (plan 51).

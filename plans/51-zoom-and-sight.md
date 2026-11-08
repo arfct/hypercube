@@ -1,5 +1,7 @@
 # Zoom and sight
 
+Amended 2026-11-07: a ship held by the home planet's gravity well has no system tier on its path until its crew welds a Thruster Mk3 ([36-tech-tree.md](36-tech-tree.md), Reach).
+
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 
 The zoom path was a ladder of levels, one tween per rung, with gaps between the rungs: the planet level framed three radii, the next step down was a surface or a base, and the ship level and the cockpit framed only a few cells round the ship. Any planet, base or system could be looked at from anywhere by selecting it. This plan replaces the ladder with a continuum of framings in five tiers, settles what the player may look at (where the ship is, and that place's parents), adds a base tier for any base, and makes a landing a camera move that keeps the ship in frame.

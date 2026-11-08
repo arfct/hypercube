@@ -48,9 +48,9 @@ check("then a new job is posted", state.jobs.open.length === JOBS_OPEN && state.
   if (carbon) { ship.items = { Carbon: 6 + carbon.n - 1 }; check("a fuel ship keeps its reserve out of a Carbon job", canDeliver(state, ship, carbon.id) === `NEED ${carbon.n} CARBON, HAVE ${carbon.n - 1}`); }
 }
 
-// The templates follow the climb: after a Chemistry Lab, composites for an exotic appear.
+// The templates follow the climb: after an Alembic, composites for an exotic appear.
 {
-  state.unlocked.push("furnace", "lab");
+  state.unlocked.push("furnace", "alembic");
   const seen = new Set();
   for (let k = 0; k < 40; k++) {
     const j = state.jobs.open[0];
@@ -61,7 +61,7 @@ check("then a new job is posted", state.jobs.open.length === JOBS_OPEN && state.
     run(state, JOB_REPOST + 1);
   }
   const top = JOB_TEMPLATES[2].asks.map(([i]) => i);
-  check("after a Chemistry Lab most jobs ask for composites", [...seen].some((i) => top.includes(i)), [...seen].join(", "));
+  check("after an Alembic most jobs ask for composites", [...seen].some((i) => top.includes(i)), [...seen].join(", "));
   check("and an Isotope is among the pays a job can give", JOB_TEMPLATES[2].pays.some((p) => p.Isotope));
 }
 

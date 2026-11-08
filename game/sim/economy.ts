@@ -1,7 +1,7 @@
 // Inventories by kind, capacity, costs, the machines that refine on their own and the Power that
 // runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
 // the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
-import { blockOf, machineOf, itemOf, COMPOSITES, FIXED_BATCHES, ROCK_ITEM, ROCK_YIELD, rockYield, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT, type Machine, type BlockId } from "./catalog.js";
+import { blockOf, machineOf, itemOf, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT, type Machine, type BlockId } from "./catalog.js";
 import type { Piece } from "./world.js";
 import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 
@@ -69,16 +69,15 @@ export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = 
   if (!best && m.kind === "refiner") {
     for (const raw of RAW_ORDER) {
       const mat = itemOf(raw)!.refinesTo;
-      if (!mat || (m.takes && !m.takes.includes(raw))) continue;
+      if (!mat || ALCHEMY_ONLY.includes(raw) || (m.takes && !m.takes.includes(raw))) continue;
       const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
       if (countIn(reach, raw) < b.in) continue;
-      // Rock's ore is rolled when the batch starts (plan 54); it goes after every raw with a material.
-      if (raw === ROCK_ITEM) { if (!best && m.id === "kit") best = { take: [[raw, b.in]], out: ROCK_YIELD, n: b.out }; continue; }
       const have = countIn(reach, mat);
       if (have < bestCount) { bestCount = have; best = { take: [[raw, b.in]], out: mat, n: b.out }; }
     }
   } else {
-    for (const c of COMPOSITES) {
+    for (const c of RECIPES) {
+      if (!c.machines.includes(m.id)) continue;
       const have = countIn(reach, c.name);
       if (have >= LAB_RESERVE || c.inputs.some((i) => countIn(reach, i) < 1)) continue;
       if (have < bestCount) { bestCount = have; best = { take: c.inputs.map((i) => [i, m.batchIn] as [string, number]), out: c.name, n: m.batchOut }; }
@@ -109,7 +108,7 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
     if (!q.batch) {
       const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem)), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
       if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
-      if (plan.out === ROCK_YIELD) { q.rocks = (q.rocks ?? 0) + 1; plan.out = rockYield(q.id, q.rocks); }
+      if (plan.out === "Stone") { q.rocks = (q.rocks ?? 0) + 1; plan.out = "Stone"; }
       q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
     }
     const use = Math.min(time, q.batch.left);
