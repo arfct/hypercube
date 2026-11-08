@@ -16,8 +16,9 @@ export function goMessage(state, ship, sel) {
   if (!sel || !ship) return null;
   if (sel.kind === "sector") return { type: "order", kind: "warp", target: String(sel.id) };
   if (sel.kind === "home") return { type: "order", kind: "return" };
-  // A base in reach sends nothing: Go is greyed with canGo's ALREADY AT, which the planet's order would word differently.
-  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); if (!s || nearStructure(state, ship, s)) return null; return { type: "order", kind: "go", target: s.plane === "surface" && ship.surface === s.planet ? s.id : s.planet }; }
+  // Go to a base targets the base wherever it is: the order ends docked on a free pad, else at its
+  // perimeter (sim goToBase). Where canGo refuses, Go is greyed with its reason.
+  if (sel.kind === "structure") { const s = state.structures.find((q) => q.id === sel.id); return s ? { type: "order", kind: "go", target: s.id } : null; }
   if (sel.kind === "planet") return { type: "order", kind: "go", target: sel.id };
   if (sel.kind === "ore") return { type: "order", kind: "scoop", target: sel.id };
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };

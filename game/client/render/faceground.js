@@ -73,10 +73,12 @@ export function facePose(shape, cx, cy, half, depth) {
 // geometrically and the turn by slerp, so the zoom into the face is one continuous solid.
 const _q0 = new THREE.Quaternion();
 export function blendPose(stand, face, b) {
-  if (b <= 0) return { x: stand.x, y: stand.y, z: stand.r, r: stand.r, q: _q0.setFromAxisAngle(Z, stand.a).clone() };
+  // stand.z: the body's centre height (default its radius: standing on its bottom vertex at z 0).
+  const z0 = stand.z ?? stand.r;
+  if (b <= 0) return { x: stand.x, y: stand.y, z: z0, r: stand.r, q: _q0.setFromAxisAngle(Z, stand.a).clone() };
   const q = new THREE.Quaternion().setFromAxisAngle(Z, stand.a).slerp(face.q, b);
   const r = stand.r * Math.pow(face.r / stand.r, b);
-  return { x: stand.x + (face.x - stand.x) * b, y: stand.y + (face.y - stand.y) * b, z: stand.r + (face.z - stand.r) * b, r, q };
+  return { x: stand.x + (face.x - stand.x) * b, y: stand.y + (face.y - stand.y) * b, z: z0 + (face.z - z0) * b, r, q };
 }
 
 // How far into the face the view is, from the frame's half-height: 0 at or above `far` (the
