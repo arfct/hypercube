@@ -46,7 +46,7 @@ const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "s
 const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
 
 // blockState(id) -> { reason, locked, hidden }: why a block is greyed (locked ones cannot be picked);
-// hidden ones (above the grid's Core tier) are left out of the drawer;
+// hidden ones (above the grid's Core tier, or never on this grid) are left out of the drawer and the recent row;
 // onRefused(reason) shows it on a tap, as the action bar's toast does.
 export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {} } = {}) {
   pick.block ??= "armor";
@@ -181,7 +181,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
 
   function refreshRow() {
     const key = unitKey(current());
-    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
+    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
   }
   function refreshDrawer() {
     if (!drawerOpen) return;
