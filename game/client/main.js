@@ -1803,7 +1803,7 @@ function buildBench() {
 
 // ---- telemetry, Landroid's catalog format ----
 
-// Items and machines carry their symbol (plan 37): a raw's in lavender, a material's or a
+// Items carry their symbol (plan 37; blocks and machines have none): a raw's in lavender, a material's or a
 // composite's in the text colour. A symbol rides in a line as \u0001 + r|t + glyph + \u0002 and
 // becomes a span when the console is written. The renderer draws a glyph jgs lacks wider than its
 // cell, so a space follows each symbol to keep it off the next letter.

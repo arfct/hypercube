@@ -43,12 +43,11 @@ for (const r of matRows) {
 const compRows = table(P46, "Composite", "Symbol", "Inputs", "First uses");
 same("46 Composites: rows", compRows.map((r) => r.Composite), COMPOSITES.map((c) => c.name));
 for (const r of compRows) { const c = COMPOSITES.find((x) => x.name === r.Composite) ?? {}; same(`46 Composite ${r.Composite}: symbol`, r.Symbol, c.symbol); same(`46 Composite ${r.Composite}: inputs`, list(r.Inputs), c.inputs); }
-const machRows = table(P46, "Machine", "Symbol", "Grid", "Takes", "Batch", "Time", "Power", "Rung");
+const machRows = table(P46, "Machine", "Grid", "Takes", "Batch", "Time", "Power", "Rung");
 same("46 Machines: rows", machRows.map((r) => r.Machine.replace(/\s*\(.*\)/, "")), MACHINES.map((m) => m.name));
 for (const r of machRows) {
   const m = MACHINES.find((x) => x.name === r.Machine.replace(/\s*\(.*\)/, "")) ?? {};
   const batch = r.Batch.match(/^(\d+)(?: raw| \+ \d+)? to (\d+)$/);
-  same(`46 Machine ${m.name}: symbol`, r.Symbol, m.symbol);
   same(`46 Machine ${m.name}: grid`, r.Grid, m.grid);
   same(`46 Machine ${m.name}: takes`, r.Takes === "every raw that refines" ? null : r.Takes === "two materials or Compound" ? "lab" : list(r.Takes), m.kind === "lab" ? "lab" : m.takes);
   same(`46 Machine ${m.name}: batch`, batch ? [Number(batch[1]), Number(batch[2])] : r.Batch, [m.batchIn, m.batchOut]);
@@ -61,12 +60,11 @@ same("46 Regolith and Scrap batches", fixed && fixed.slice(1).map(Number), [FIXE
 same("46 the Lab's reserve", num(P46.match(/reserve of \d+/)?.[0] ?? ""), LAB_RESERVE);
 
 // Plan 47.
-const blockRows = table(P47, "Block", "Symbol", "Grid", "Shape", "Cost", "Power", "Does", "Needs", "Rung");
+const blockRows = table(P47, "Block", "Grid", "Shape", "Cost", "Power", "Does", "Needs", "Rung");
 same("47 Blocks: rows", blockRows.map((r) => r.Block), BLOCKS.map((b) => b.name));
 const powerOf = (b) => (b.solar ? `+${b.makes} × light` : b.makes ? `+${b.makes}` : b.draws ? `-${b.draws}` : b.rate && b.id !== "cockpit" ? `±${b.rate}` : "");
 for (const r of blockRows) {
   const b = BLOCKS.find((x) => x.name === r.Block) ?? { cost: {} };
-  same(`47 ${r.Block}: symbol`, r.Symbol, b.symbol);
   same(`47 ${r.Block}: grid`, r.Grid, b.grid);
   same(`47 ${r.Block}: shape`, r.Shape, b.shape);
   same(`47 ${r.Block}: cost`, costOf(r.Cost), Object.entries(b.cost));
@@ -105,7 +103,7 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
 {
   const page = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
   const cut = new Set(decodeURIComponent(page.match(/Noto\+Sans\+Symbols&text=([^"&]+)/)[1]));
-  const all = [...ITEMS, ...COMPOSITES, ...MACHINES, ...BLOCKS].map((x) => x.symbol).filter(Boolean);
+  const all = [...ITEMS, ...COMPOSITES].map((x) => x.symbol).filter(Boolean);
   for (const s of new Set(all)) { checked++; if (![...s].every((c) => cut.has(c))) { failures++; console.log(`FAIL the symbol font in client/index.html lacks ${s}`); } }
 }
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);

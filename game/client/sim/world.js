@@ -1972,7 +1972,7 @@ function tickEconomy(state, dt) {
             continue;
         }
         const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch.has(q.id))
-            darkWatch.set(q.id, { line: `${blockOf(q.block).symbol} ${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
+            darkWatch.set(q.id, { line: `${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
         if (structure)
             structure.power = report;
         for (const sh of ships)
