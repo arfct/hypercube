@@ -85,7 +85,13 @@ export function selName(state, sel) {
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
   const n = bodyName(state, sel.id);
   if (sel.kind === "rock") return `ROCK ON ${n}`;
-  return sel.kind === "field" ? `${n} FIELD ${sel.field + 1}` : sel.kind === "ore" ? `ORE AT ${n}` : n;
+  return sel.kind === "field" ? fieldName(state, sel.id, sel.field, sel.face) : sel.kind === "ore" ? `ORE AT ${n}` : n;
+}
+// A field by its ore and number, then its body: COPPER FIELD 2 ON TERRA. face: the face it is on (the home face when not given).
+export function fieldName(state, bodyId, field, face) {
+  const p = state.sector.planets.find((q) => q.id === bodyId) ?? state.sector.moons?.find((q) => q.id === bodyId);
+  const f = p && Number.isInteger(field) ? layoutOf(state, p, face ?? undefined).fields[field] : null;
+  return `${f ? `${up(f.ore)} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a
