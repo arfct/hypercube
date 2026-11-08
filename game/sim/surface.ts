@@ -238,6 +238,50 @@ export function faceCellAlong(seed: string, p: Planet, d: V3): { face: number; l
   return { face: hit.face, layout, x: layout.origin[0] + hit.u * layout.scale, y: layout.origin[1] + hit.v * layout.scale };
 }
 
+// Face crossing (plan 55). The edge of a face's polygon nearest a point in cells: its index k (the
+// edge from loop[k] to loop[k + 1], across which lies across[k]) and the distance in cells.
+export function edgeNear(layout: Layout, x: number, y: number): { k: number; d: number; t: number } {
+  let best = { k: 0, d: Infinity, t: 0 };
+  for (let k = 0; k < layout.polygon.length; k++) { const r = segDist(x, y, layout.polygon[k], layout.polygon[(k + 1) % layout.polygon.length]); if (r.d < best.d) best = { k, d: r.d, t: r.t }; }
+  return best;
+}
+// A point of edge k at its fraction t, moved `inset` cells into the face (negative: out past it).
+export function edgePoint(layout: Layout, k: number, t: number, inset: number): [number, number] {
+  const a = layout.polygon[k], b = layout.polygon[(k + 1) % layout.polygon.length], [cx, cy] = layout.origin;
+  const px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t, ex = b[0] - a[0], ey = b[1] - a[1], n = Math.hypot(ex, ey) || 1;
+  let nx = -ey / n, ny = ex / n;
+  if ((cx - px) * nx + (cy - py) * ny < 0) { nx = -nx; ny = -ny; }
+  return [px + nx * inset, py + ny * inset];
+}
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a: V3): V3 => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+// Across edge k: the point (x, y) in cells, just past the edge on this face's plane, seen from the
+// body's centre on the face across it (its cells), and a heading turned about the shared edge so the
+// angle to the edge is kept across the fold.
+export function acrossEdge(seed: string, p: Planet, layout: Layout, k: number, x: number, y: number, heading: number): { face: number; layout: Layout; x: number; y: number; heading: number } {
+  const faces = facesOf(p.shape), F = faces[layout.face], to = F.across[k], G = faces[to];
+  const P = faceTo3(F, (x - layout.origin[0]) / layout.scale, (y - layout.origin[1]) / layout.scale);
+  const t = dot3(G.n, G.c) / dot3(G.n, P), Q = sub3([P[0] * t, P[1] * t, P[2] * t], G.c);
+  const L = surfaceLayout(seed, p, to), u = dot3(Q, G.east), v = dot3(Q, G.north);
+  const A = F.loop[k], B = F.loop[(k + 1) % F.loop.length], e = unit3(sub3(B, A));
+  let out = unit3(cross3(e, F.n)); if (dot3(out, sub3(A, F.c)) < 0) out = [-out[0], -out[1], -out[2]];
+  let inn = unit3(cross3(e, G.n)); if (dot3(inn, sub3(G.c, A)) < 0) inn = [-inn[0], -inn[1], -inn[2]];
+  const h: V3 = [F.east[0] * Math.cos(heading) + F.north[0] * Math.sin(heading), F.east[1] * Math.cos(heading) + F.north[1] * Math.sin(heading), F.east[2] * Math.cos(heading) + F.north[2] * Math.sin(heading)];
+  const along = dot3(h, e), across = dot3(h, out), h2: V3 = [e[0] * along + inn[0] * across, e[1] * along + inn[1] * across, e[2] * along + inn[2] * across];
+  return { face: to, layout: L, x: L.origin[0] + u * L.scale, y: L.origin[1] + v * L.scale, heading: Math.atan2(dot3(h2, G.north), dot3(h2, G.east)) };
+}
+// The next face on the way from one face of a body to another: the target if it is across an edge,
+// else the face across an edge whose centroid is nearest the target's. Returns the edge to cross.
+export function nextFaceEdge(p: Planet, from: number, to: number): number {
+  const faces = facesOf(p.shape), F = faces[from], goal = faces[to].c;
+  const direct = F.across.indexOf(to);
+  if (direct >= 0) return direct;
+  let best = 0, bd = Infinity;
+  F.across.forEach((f, k) => { const d = Math.hypot(...sub3(faces[f].c, goal)); if (d < bd) { bd = d; best = k; } });
+  return best;
+}
 export const surfaceSpan = (layout: Layout) => layout.side * K.CELL_UNITS;
 export const fieldAt = (layout: Layout, x: number, y: number): number => layout.fields.findIndex((f) => Math.hypot(x / K.CELL_UNITS - f.x - 0.5, y / K.CELL_UNITS - f.y - 0.5) <= f.r);
 export const fieldCentre = (f: Field) => ({ x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS });
