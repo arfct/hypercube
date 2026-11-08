@@ -36,7 +36,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
+import { accessOf, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -2113,11 +2113,12 @@ const MINING_BAR_CELLS = 5;
 function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : ""; }
+function targetName(order) { if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? planetName(order.target) + (order.field !== null && order.field !== undefined ? ` FIELD ${order.field + 1}` : "") : ""; }
 // The target's position now: a planet (or its ore field) for go, build, scoop and return; for a
 // haul, its base (on the ship's own surface) or the base's planet.
 function orderTarget(me, order) {
   if (order.kind === "warp") return warpEdge(state, me, Number(order.target));
+  if (order.kind === "move") return order.cell ? { x: (order.cell[0] + 0.5) * CELL_UNITS, y: (order.cell[1] + 0.5) * CELL_UNITS } : null;
   const base = order.kind === "haul" ? structure(order.target) : null;
   if (base) {
     if (base.plane === "surface" && me.surface === base.planet) return { x: (base.x + N / 2) * CELL_UNITS, y: (base.y + N / 2) * CELL_UNITS };
@@ -2211,7 +2212,28 @@ function groundCellAt(px, py) {
   const f = surfaceFrame(p);
   return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
 }
+// A double-click (two taps within DOUBLE_TAP_MS and TAP_SLOP_PX) on open ground of the surface your
+// ship is on drives it to that cell (the move order); on anything else the second tap does what it did.
+const DOUBLE_TAP_MS = 400;
+let lastTap = null;
+function moveCellAt(px, py) {
+  const me = myShip(), c = groundCellAt(px, py);
+  if (!me || !c || me.surface !== c.id || shownFace(planet(c.id)) !== (me.face ?? homeFace(planet(c.id)))) return null;
+  return c;
+}
 function tap(px, py) {
+  const now = performance.now(), double = !!lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(px - lastTap.x, py - lastTap.y) < TAP_SLOP_PX;
+  lastTap = double ? null : { t: now, x: px, y: py };
+  if (double && !editing && !pick3(px, py)) {
+    const c = moveCellAt(px, py), me = myShip();
+    if (c && me) {
+      const why = canMove(state, me, c.x, c.y);
+      if (why) { toast(why); return; }
+      if (pilotOn) dropStick();
+      net.send({ type: "order", kind: "move", x: c.x, y: c.y });
+      return;
+    }
+  }
   // A second tap within a cell of the selected rock clears it (plan 54), whatever the cell under it.
   if (selection && selection.kind === "rock") {
     const c = groundCellAt(px, py), me = myShip();
