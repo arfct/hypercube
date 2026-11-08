@@ -48,8 +48,8 @@ const PARTS = {
   computer5: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.1, 0.27, 0.44, 0.61, 0.78].map((x) => ({ ...box(x, 0.3, 0.94, 0.12, 0.4, 0.04), color: SCREEN }))],
   // The Warp drive: a core between two plates, a screen-coloured band round its middle.
   warpDrive: [box(0.1, 0.1, 0, 0.8, 0.8, 0.14), box(0.3, 0.3, 0.14, 0.4, 0.4, 0.72), { ...box(0.18, 0.18, 0.44, 0.64, 0.64, 0.12), color: SCREEN }, box(0.1, 0.1, 0.86, 0.8, 0.8, 0.14)],
-  // An open-topped bin: a full cube's floor and four walls, hollow from the top.
-  cargo: [box(0, 0, 0, 1, 1, 0.08), box(0, 0, 0.08, 0.08, 1, 0.92), box(0.92, 0, 0.08, 0.08, 1, 0.92), box(0.08, 0, 0.08, 0.84, 0.08, 0.92), box(0.08, 0.92, 0.08, 0.84, 0.08, 0.92)],
+  // A bin: a solid base a third of the height, an open square (one hollow square tube) above it.
+  cargo: [box(0, 0, 0, 1, 1, 1 / 3), { kind: "tube", dir: "z4", profile: "0.84", x: 0, y: 0, z: 1 / 3, w: 1, d: 1, h: 2 / 3 }],
   // Four bins on a plinth.
   storage: [box(0, 0, 0, 1, 1, 0.15), box(0.05, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.05, 0.53, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.53, 0.15, 0.42, 0.42, 0.8)],
   // A panel on a post.

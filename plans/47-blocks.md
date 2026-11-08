@@ -22,7 +22,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Cockpit | S | cube | Stone 4, Glass 2 | the Kit (plan 46); holds 10; a 10 U battery | — | S1 |
 | Computer | B | cube | Stone 2, Glass 1 | the base core (plan 50) | — | S1 |
 | Cargo | S | cube | Resin 2 | holds 10 | — | S1 |
-| Wheels | S | flat | Resin 1 | drives on a surface; no flight; each carries 3 load (see Wheels and thrusters below) | — | S1 |
+| Wheels | S | flat | Resin 1 | drives on a surface; no flight | — | S1 |
 | Storage | B | cube | Stone 2, Resin 2 | holds 50 | — | S1 |
 | Thruster | S | slope | Resin 2, Copper ingot 1, Ceramic 1 | thrust 1; flies its face, not over a range | — | S1 |
 | Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | — | S1 |

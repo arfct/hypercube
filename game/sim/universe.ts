@@ -66,7 +66,7 @@ export type Vec = { x: number; y: number };
 function sectorHead(seed: string) {
   const rng = makeRng(hashSeed(seed));
   const namer = new Namer();
-  const name = namer.nameSystem(rng);
+  const name = namer.nameSystem(rng, makeRng(hashSeed(`${seed}/name`)));
   const cls = rng.pick(["O", "B", "A", "F", "G", "K", "M"] as StarClass[]);
   return { rng, namer, name, cls };
 }
