@@ -71,7 +71,7 @@ export function barActions(state, ship, view) {
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
     { id: "found", label: "Found base", icon: "foundation", reason: canFound(state, ship), msg: { type: "found" } },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
-    { id: "scoop", label: "Scoop", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
+    { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
     { id: "haul", label: (() => { const b = haulBase(state, ship); return b ? `Haul to ${b.name}` : "Haul to base"; })(), icon: "local_shipping", reason: canHaul(state, ship), msg: { type: "order", kind: "haul" } },
     { id: "edit", label: view.level === "ship" ? "Edit ship" : "Edit base", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
     { id: "mode", label: ship.mode === "fly" ? "Drive" : "Fly", icon: ship.mode === "fly" ? "directions_car" : "flight", reason: canMode(ship, ship.mode === "fly" ? "drive" : "fly", state), msg: { type: "mode", mode: ship.mode === "fly" ? "drive" : "fly" } },

@@ -92,7 +92,8 @@ export function doingOf(state, ship) {
   if (!ship.online) return "AWAY";
   if (ship.warp) return "WARPING";
   if (typeof ship.builtAt === "number" && state.t - ship.builtAt < BUILDING_FOR) return "BUILDING";
-  if (ship.figure || ship.drilling || (ship.pilot && ship.pilot.scoop) || (ship.order && ship.order.kind === "scoop")) return "MINING";
+  if (ship.figure || (ship.order && ship.order.kind === "scoop" && ship.surface)) return "COLLECTING";
+  if (ship.order && ship.order.kind === "scoop") return "SCOOPING";
   if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING", move: "DRIVING" }[ship.order.kind] || "FLYING";
   if (ship.pilot) return ship.surface && ship.mode === "drive" ? "DRIVING" : "FLYING";
   if (ship.pad) return "DOCKED";
@@ -148,6 +149,8 @@ export function capRows(crewRows, chatRows, max) {
 // in view, toggled by P and the overflow's Crew row; the choice is kept per browser. Below the crew,
 // the world chat's newest lines; / opens the line to type in (Enter sends, Escape closes).
 const CREW_KEY = "exo.crew";
+// The crew's text lines up with the checklist's, after its two-column gutter (client/goals.js).
+const GUTTER = 2;
 export function createCrew(host, below, textRegion, colsFor, { input, send, toast, rowsFor } = {}) {
   const width = () => Math.min(420, narrow() ? innerWidth - 24 : innerWidth * 0.5);
   // A phone shows the panel as one line (the count online and the newest chat) until a tap expands it.
@@ -169,7 +172,7 @@ export function createCrew(host, below, textRegion, colsFor, { input, send, toas
       const top = Math.round(typeof below === "function" ? below() : below.getBoundingClientRect().bottom);
       host.style.top = `${top}px`;
       host.classList.toggle("tap", narrow() && api.open);
-      const lines = !api.open ? [] : narrow() && !expanded ? crewLine(state, chat) : capRows(crewLines(state, meId, viewSector), chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1)] : [[["CHAT: / TO TALK", "dim"]]], rowsFor ? rowsFor(innerHeight - top - BOTTOM_ROOM) : Infinity);
+      const lines = !api.open ? [] : narrow() && !expanded ? crewLine(state, chat) : capRows(crewLines(state, meId, viewSector), chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1 - GUTTER)] : [[["CHAT: / TO TALK", "dim"]]], rowsFor ? rowsFor(innerHeight - top - BOTTOM_ROOM) : Infinity).map((row) => [[" ".repeat(GUTTER), "dim"], ...row]);
       const k = JSON.stringify(lines);
       if (k !== key) { key = k; region.set(lines, { flicker: false }); }
     },

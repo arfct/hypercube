@@ -37,7 +37,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -119,7 +119,7 @@ let state = null, receivedAt = 0, myShipId = null, cockpit = false;
 const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
 let selection = null;
-let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
+let pilotOn = false, keys = { left: false, right: false, thrust: false, brake: false }, boost = null;
 let steering = loadSteering();
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 // The compass view (azimuth 45 + 90 k) and the elevation off the level's own: null is the level's
@@ -1899,15 +1899,13 @@ function drawTelemetry(me) {
     if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.paused ? "PAUSED" : q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
     const chosen = selectedPlanet(me);
-    const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
     if (chosen) {
-      const p = chosen, { pos } = planetAt(p, state.t), d = from ? Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius) : null;
+      const p = chosen;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
-      lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
-      // The hazard is named before landing (plan 40); it takes RICH's line, which joins DIST's.
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o.replace(/ ore$/, "")}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      // The hazard is named before landing (plan 40).
       const hz = p.explored ? planetHazardLine(p, pad) : null;
-      if (hz) { const ri = lines.findIndex((l) => l.startsWith(pad("RICH"))), di = lines.length - 1; if (ri > 0) { lines[di] = `${lines[di]} ${lines[ri].replace(/^\s*RICH: /, "RICH ")}`; lines[ri] = hz; } }
+      if (hz) lines.push(hz);
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   }
@@ -1922,13 +1920,8 @@ function drawTelemetry(me) {
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
-  else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
-  s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
-  // THR names its source only when it is not plain fuel, and the reason when nothing can thrust (plan 47).
-  const thr = me.warp ? null : thrustOf(state, me), src = !thr ? "" : thr.reason ? ` ${thr.reason}` : thr.ion > 0 ? (thr.fuel > 0 ? " FUEL+ION" : " ION") : "";
-  if (!me.landed && !me.pad && !me.warp) s.push(`THR ${thr.reason ? "" : `${(me.thrust * 100) | 0}%`}${src} VEL ${Math.hypot(me.vx, me.vy) | 0}`.replace("THR  ", "THR "));
-  else if (thr && thr.reason) s.push(`THR${src}`);
+  { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
@@ -1968,13 +1961,12 @@ function runAction(id) {
   if (id === "enter") { const s = enterBase(state, me, selection); if (s) goToStructure(s); return; }
   if (id === "edit") { go({ type: "edit", on: !editing }); return; }
   if (id === "pilot") { setPilot(!pilotOn); return; }
-  if (id === "scoop" && pilotOn && me.surface) return; // held while piloting on a surface
   if (!a.msg) return;
   if (a.msg.type === "order" && pilotOn) dropStick();
   net.send(a.msg);
   if (id === "go") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
 }
-function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; }
+function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null; }
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
@@ -1990,7 +1982,7 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
@@ -2489,10 +2481,6 @@ canvas.addEventListener("wheel", (e) => {
 let wheelAcc = 0;
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
-// Scoop held while piloting on a surface mines the field under the ship (plan 16).
-const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
-const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
-ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
 $("btnGoals").addEventListener("click", () => goals.show(true));
 
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
@@ -2536,14 +2524,14 @@ addEventListener("pointerdown", (e) => {
 function setPilot(on) {
   if (on && !setCockpit(true)) return;
   pilotOn = on; ui.pilot.classList.toggle("on", on);
-  keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null;
+  keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null;
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
   if (!on) setCockpit(false);
 }
 function toggleDamping() {
   const me = myShip(); if (!me) return;
   const stick = steering === "direct" ? directMessage() : { turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0 };
-  net.send({ type: "pilot", on: pilotOn, ...stick, scoop: keys.scoop, damping: !damping(me) });
+  net.send({ type: "pilot", on: pilotOn, ...stick, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
   if (account) putSettings({ damping: !damping(me) });
 }
@@ -2552,15 +2540,17 @@ function toggleDamping() {
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
-// S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop", ShiftLeft: "fast", ShiftRight: "fast" };
+// S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct. C (Collect) is an action, not the stick.
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
   if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
-  else if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  else if (k && !editing) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  // C sends Collect (plan 16): the figure mines the nearest field it can reach.
+  if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
@@ -2596,10 +2586,10 @@ function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
   const fast = !!keys.fast;
-  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop, fast }); return; }
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop, fast });
-  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop, fast });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, fast });
+  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), fast }); return; }
+  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, fast });
+  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, fast });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, fast });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 

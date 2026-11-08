@@ -34,7 +34,7 @@ const costText = (id: BlockId) => Object.entries(blockOf(id).cost).map(([k, n]) 
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS: Goal[] = [
   // Stage 1, the landing face (plan 36).
-  { id: "mine", title: "Mine ore", how: "Drive onto a field and Scoop, or tap a deposit to send the figure", done: ({ ship }) => holdsStage(ship.items, "raw") || ship.pieces.some((q) => !!q.batch) },
+  { id: "mine", title: "Mine ore", how: "Drive near a field and Collect: the figure carries the ore back", done: ({ ship }) => holdsStage(ship.items, "raw") || ship.pieces.some((q) => !!q.batch) },
   { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", done: ({ ship }) => holdsStage(ship.items, "material") },
   { id: "found", title: "Found a base", how: "On the surface, away from rock: Found base", done: ({ base }) => own(base) },
   { id: "power", title: "Power it", how: `Weld a Generator (${costText("generator")}); it burns Carbon`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
