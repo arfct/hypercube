@@ -101,7 +101,7 @@ As the system table, plus:
 | Brake | Release (damping) | Down arrow, S in Turn steering; in Direct they are the down direction | LT, analog |
 | Damping | Settings, Damping | F | LS |
 | Mode (drive or fly) | More, Fly or Drive | M | X |
-| Scoop (hold over a field) | Hold Scoop in the strip | C held | X held |
+| Collect (the figure mines the nearest field; amended, plan 16) | Collect in the bar | C | none |
 | Figure send (tap a deposit within range) | Tap the field with nothing selected | Click the field | none; the field nearest the ship is the Scoop order's target, the figure's trip needs a pointer (cursor next) |
 | Launch | The large button | Enter | A |
 | Enter a structure (near one) | The large button | Enter | A |

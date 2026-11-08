@@ -627,6 +627,8 @@ function tickFigure(state, ship, p, blocked) {
         fig.legTicks = path ? legTicksOf(path) : legTicks(fig.x, fig.y, ship);
     };
     if (fig.phase === "working") {
+        if (fig.task === "mine")
+            ship.drilling = true;
         if (++fig.ticks < K.FIGURE_WORK_TICKS)
             return;
         if (fig.task === "clear" && fig.cell !== undefined) {
@@ -653,7 +655,7 @@ function tickFigure(state, ship, p, blocked) {
         if (fig.phase === "going") {
             if (fig.task === "mine") {
                 const left = fieldsLeft(state, p, face);
-                fig.load = Math.min(K.FIGURE_LOAD, left[fig.field] ?? 0);
+                fig.load = Math.min(fig.collect ? 1 : K.FIGURE_LOAD, left[fig.field] ?? 0, Math.max(0, cargoRoom(ship)));
                 if (left[fig.field] !== undefined)
                     left[fig.field] -= fig.load;
             }
@@ -2231,8 +2233,6 @@ function controlShip(state, ship, dt) {
                 log(state, `${ship.name} drove off a pad at ${s ? s.name : "a base"}`);
             }
             ship.thrust = Math.max(0, ship.pilot.thrust);
-            if (ship.pilot.scoop)
-                mine(state, ship, dt);
             return;
         }
         ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
@@ -2287,27 +2287,6 @@ function holdIfArrived(state, ship) {
 // Hand mining (plan 16): a ship over a field takes one ore per HAND_SCOOP_PERIOD while scooping,
 // half again as fast per lit Drill, two at most (plan 47).
 export function drillBonus(ship) { return 1 + DRILL_BONUS * Math.min(DRILLS_MAX, ship.pieces.filter((q) => q.block === "drill" && q.welded && !q.dark).length); }
-function mine(state, ship, dt) {
-    const p = planetById(state, ship.surface);
-    if (!p || cargoRoom(ship) <= 0)
-        return false;
-    const face = faceOf(ship, p), layout = layoutOf(state, p, face), i = fieldAt(layout, ship.x, ship.y);
-    if (i < 0) {
-        ship.mining = 0;
-        return false;
-    }
-    const left = fieldsLeft(state, p, face);
-    if (left[i] <= 0)
-        return false;
-    ship.drilling = true;
-    ship.mining += (dt / K.HAND_SCOOP_PERIOD) * drillBonus(ship);
-    while (ship.mining >= 1 && left[i] > 0 && cargoRoom(ship) > 0) {
-        ship.mining -= 1;
-        left[i]--;
-        addToHold(ship, layout.fields[i].ore);
-    }
-    return true;
-}
 // A straight line that crosses the star's well is bent round it: the target for direction
 // becomes a waypoint beside the star, while braking still measures the real distance.
 function avoidStar(state, ship, target) {
@@ -2397,14 +2376,25 @@ function autopilot(state, ship, order, dt) {
             if (i < 0)
                 return finish(`${ship.name} found no ore left on ${planet.name}`);
             const face = faceOf(ship, planet), layout = layoutOf(state, planet, face), f = layout.fields[i];
-            if (fieldAt(layout, ship.x, ship.y) === i) {
-                mine(state, ship, dt);
+            const cell = (v) => Math.floor(v / K.CELL_UNITS);
+            // Collect: park within COLLECT_CELLS of the field and send the figure back and forth, a unit a
+            // trip, until the cargo is full or the field is spent. A walk the figure cannot make drives closer.
+            if (fieldAt(layout, ship.x, ship.y) === i || Math.hypot(f.x - cell(ship.x), f.y - cell(ship.y)) <= K.COLLECT_CELLS) {
                 ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 };
                 ship.thrust = 0;
-                order.exe = "MINING";
-                return;
+                order.exe = "COLLECTING";
+                // A trip at most every HAND_SCOOP_PERIOD over the Drills, the rate a ship scooping its field had.
+                if (ship.figure || ship.speed > 0 || state.t < (order.next ?? 0))
+                    return;
+                const why = sendFigure(state, ship, i);
+                if (!why) {
+                    ship.figure.collect = true;
+                    order.next = state.t + K.HAND_SCOOP_PERIOD / drillBonus(ship);
+                    return;
+                }
+                if (fieldAt(layout, ship.x, ship.y) === i)
+                    return finish(`${ship.name} can't collect on ${planet.name}: ${why}`);
             }
-            const cell = (v) => Math.floor(v / K.CELL_UNITS);
             const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
             if (!way)
                 return finish(`${ship.name} found no way to the field on ${planet.name}`);
