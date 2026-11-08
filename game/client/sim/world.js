@@ -710,6 +710,21 @@ export function nearStructure(state, ship, s) {
         return false;
     return ship.holding === s.planet;
 }
+// On the face of a surface base's body that the base stands on.
+function sameFaceAs(state, ship, s) {
+    const p = ship.surface === s.planet ? planetById(state, s.planet) : undefined;
+    return !!p && faceOf(ship, p) === faceOf(s, p);
+}
+// At a surface base's perimeter: within PERIMETER_CELLS of its footprint, on its face. Go to a base
+// that has no pad for the ship ends here.
+export function atPerimeter(state, ship, s) {
+    if (s.plane !== "surface" || !sameFaceAs(state, ship, s))
+        return false;
+    const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS), m = K.PERIMETER_CELLS;
+    return cx >= s.x - m && cx < s.x + K.STRUCTURE_CELLS + m && cy >= s.y - m && cy < s.y + K.STRUCTURE_CELLS + m;
+}
+// The pad Go would set the ship down on: the base's Computer, the ship allowed, a pad free.
+function choosePadFor(state, ship, s) { return hasComputer(s) && mayDock(s, ship) ? choosePad(state, ship, s) : null; }
 export function nearbyStructures(state, ship) { return state.structures.filter((s) => nearStructure(state, ship, s)); }
 // A structure's grid origin in the plane's units, and a ship's position in its grid cells.
 export function structureOrigin(state, s, t = state.t) {
@@ -1621,7 +1636,7 @@ export function canGo(state, ship, target) {
     // On the ground (plan 22) a field, a base or the body the ship is on is reached by driving, which
     // takes Wheels or a thruster; every other target flies and takes usable thrust.
     const s0 = target?.kind === "structure" ? structureById(state, String(target.id)) : undefined;
-    const ground = !!ship.surface && (((target?.kind === "field" || target?.kind === "planet") && ship.surface === String(target.id)) || (!!s0 && s0.plane === "surface" && ship.surface === s0.planet));
+    const ground = !!ship.surface && (((target?.kind === "field" || target?.kind === "planet") && ship.surface === String(target.id)) || (!!s0 && s0.plane === "surface" && ship.surface === s0.planet && sameFaceAs(state, ship, s0)));
     {
         const why = ground ? driveReason(ship) : thrustReason(state, ship);
         if (why)
@@ -1658,13 +1673,25 @@ export function canGo(state, ship, target) {
         const s = structureById(state, String(target.id));
         if (!s)
             return "NO SUCH BASE";
-        if (nearStructure(state, ship, s))
+        // Go ends docked on a free pad, else at the base's perimeter (goToBase); already there is a refusal.
+        if (ship.pad?.structure === s.id)
+            return `DOCKED AT ${up(s.name)}`;
+        const dockable = !!choosePadFor(state, ship, s);
+        if (s.plane === "surface" && atPerimeter(state, ship, s) && !dockable)
             return `ALREADY AT ${up(s.name)}`;
+        if (s.plane === "space" && !ship.surface && ship.holding === s.planet && !dockable)
+            return `ALREADY AT ${up(s.name)}: NO FREE PAD`;
         if (s.plane === "surface" && ship.surface === s.planet) {
-            const body = planetById(state, s.planet);
-            return body && faceOf(ship, body) === faceOf(s, body) ? null : `DRIVE TO ${up(s.name)}`;
+            if (sameFaceAs(state, ship, s))
+                return null;
+            // On another face of the base's body: cross in flight (plan 55).
+            return thrustReason(state, ship) ?? reachRefusal(shipReach(state, ship), REACH.flight);
         }
-        return canGo(state, ship, { kind: "planet", id: s.planet });
+        if (s.plane === "space" && !ship.surface && ship.holding === s.planet)
+            return null;
+        const why = canGo(state, ship, { kind: "planet", id: s.planet });
+        // Holding at the body already: Go descends to the base (or docks at an orbital one).
+        return why && why.startsWith("ALREADY") ? null : why;
     }
     const p = planetById(state, String(target.id));
     if (!p)
@@ -2345,7 +2372,7 @@ function autopilot(state, ship, order, dt) {
     }
     const planet = planetById(state, order.target);
     if (order.kind === "go" && !planet && structureById(state, order.target)) {
-        driveToBase(state, ship, order, structureById(state, order.target), finish);
+        goToBase(state, ship, order, structureById(state, order.target), dt, finish);
         return;
     }
     if (order.kind === "go") {
@@ -2469,19 +2496,59 @@ function homeward(state, ship, order, dt, finish) {
     }
     steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
 }
-// Go to a base on the surface the ship is on: drive to its door, then set down on a free pad if it
-// has one the ship may take, else stop beside it.
-function driveToBase(state, ship, order, base, finish) {
+// Go to a base: on its face, drive to its door and stop at the perimeter; from another face, cross in
+// flight (plan 55); from elsewhere, fly to its body's space and descend beside it (an orbital base:
+// hold in its space). There, set down on a free pad the ship may take; else stop at the perimeter.
+function goToBase(state, ship, order, base, dt, finish) {
     const body = planetById(state, base.planet);
-    if (!body || base.plane !== "surface" || ship.surface !== body.id || faceOf(ship, body) !== faceOf(base, body))
+    if (!body)
         return finish();
-    if (nearStructure(state, ship, base))
-        return finish(padOnSurface(state, ship, base) ? "" : `${ship.name} reached ${base.name}`);
-    const cell = (v) => Math.floor(v / K.CELL_UNITS), layout = layoutOf(state, body, faceOf(base, body));
-    const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, faceOf(base, body)), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
-    if (!way)
-        return finish(`${ship.name} found no way to ${base.name}`);
-    drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+    if (ship.pad) {
+        if (ship.pad.structure === base.id)
+            return finish();
+        undock(state, ship);
+    }
+    if (base.plane === "surface" && ship.surface === body.id) {
+        if (!sameFaceAs(state, ship, base))
+            return crossToward(state, ship, order, body, faceOf(base, body), finish);
+        if (atPerimeter(state, ship, base))
+            return finish(padOnSurface(state, ship, base) ? `${ship.name} docked at ${base.name}` : `${ship.name} reached ${base.name}`);
+        const cell = (v) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
+        const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
+        if (!way)
+            return finish(`${ship.name} found no way to ${base.name}`);
+        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+        return;
+    }
+    if (ship.surface && ship.surface !== body.id) {
+        liftOff(state, ship);
+        return;
+    }
+    const space = base.plane === "space" ? body : spaceOf(state, body);
+    if (!ship.surface && ship.holding === space.id) {
+        if (base.plane === "space") {
+            const pad = choosePadFor(state, ship, base);
+            if (!pad)
+                return finish(`${ship.name} found no free pad at ${base.name}`);
+            ship.thrust = 0;
+            setDown(state, ship, base, pad);
+            return finish(`${ship.name} docked at ${base.name}`);
+        }
+        if (canLand(state, ship, body.id))
+            return finish(`${ship.name} cannot land on ${body.name}`);
+        descend(state, ship, body.id);
+        const face = faceOf(base, body), [cx, cy] = baseDoor(state, body, base);
+        ship.x = (cx + 0.5) * K.CELL_UNITS;
+        ship.y = (cy + 0.5) * K.CELL_UNITS;
+        ship.face = face;
+        return finish(padOnSurface(state, ship, base) ? `${ship.name} docked at ${base.name}` : `${ship.name} reached ${base.name}`);
+    }
+    const { pos, vel } = planetAt(space, state.t);
+    if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) {
+        hold(state, ship, space);
+        return;
+    }
+    steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
 }
 // Move (a double-click on the ground): drive to a cell of the face the ship is on, round what blocks it.
 // Refused off a surface, without Wheels or a thruster, off the face's grid, on a cell the ship cannot
@@ -2530,7 +2597,7 @@ function driveToCell(state, ship, order, finish) {
 }
 // A ship beside a surface base sets down on a free pad there when the base has a Computer and lets it dock.
 function padOnSurface(state, ship, base) {
-    const pad = hasComputer(base) && mayDock(base, ship) ? choosePad(state, ship, base) : null;
+    const pad = choosePadFor(state, ship, base);
     if (!pad)
         return false;
     setDown(state, ship, base, pad);
