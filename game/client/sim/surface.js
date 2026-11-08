@@ -179,17 +179,15 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
             const cx = x + 0.5, cy = y + 0.5;
             if (!insidePolygon(cx, cy, polygon))
                 continue;
-            // The border range: on every edge, deep W cells give or take the noise, low at the pass.
+            // The border range: on every edge, deep W cells give or take the noise, unbroken, so leaving the
+            // face takes flight (plan 55). The pass points are kept as places on the edge (both faces agree on them).
             const Q = P(cx, cy);
             let h = 0;
             for (let k = 0; k < polygon.length; k++) {
-                const a = polygon[k], b = polygon[(k + 1) % polygon.length], { d, t } = segDist(cx, cy, a, b), w = W * (0.55 + 0.9 * fbm(Q, S / 16, noise + 7));
-                let hk = 1 - d / w;
+                const a = polygon[k], b = polygon[(k + 1) % polygon.length], { d } = segDist(cx, cy, a, b), w = W * (0.55 + 0.9 * fbm(Q, S / 16, noise + 7));
+                const hk = 1 - d / w;
                 if (hk <= 0)
                     continue;
-                const len = Math.hypot(b[0] - a[0], b[1] - a[1]), tp = passT[k].flip ? 1 - passT[k].t : passT[k].t, gap = Math.abs(t - tp) * len, pw = Math.max(2.5, W * 0.7);
-                if (gap < pw)
-                    hk *= (gap / pw) ** 3;
                 h = Math.max(h, hk * (0.75 + 0.5 * fbm(Q, S / 6, noise + 3)));
             }
             if (h > 0.2) {

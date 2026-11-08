@@ -1050,7 +1050,7 @@ function draw(now) {
     // pose there so a pad landing starts from where the ship was seen, not from an old mark.
     const w = shipWorld(me);
     if (focus.kind === "ship" && !following() && !me.surface) { const fl = flights.get(myShipId) || { pad: me.pad ? `${me.pad.structure}:${me.pad.piece}` : null, last: null, anim: null }; fl.last = { x: w.x, y: w.y, z: 0 }; flights.set(myShipId, fl); }
-    const fl = flights.get(myShipId); lastShipDrawn = fl && fl.last && !me.surface ? { x: fl.last.x, y: fl.last.y } : { x: w.x, y: w.y };
+    const fl = flights.get(myShipId); lastShipDrawn = fl && fl.last ? { x: fl.last.x, y: fl.last.y } : { x: w.x, y: w.y };
   }
   // Pixel sizes are taken at the point's own depth: under the lens a near thing gets fewer world units a pixel than a far one.
   const wpp = view.worldPerPixel, wppAt = (x, y, z = 0) => view.worldPerPixelAt(x, y, z), minPx = (px, x, y, z = 0) => px * wppAt(x, y, z), shown = view.rig.shown;
@@ -1170,7 +1170,7 @@ function draw(now) {
     if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
     // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
     const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
-    const fly = ship.surface || galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now);
+    const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
     cx = fly.x; cy = fly.y; const z = fly.z;
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
@@ -1212,14 +1212,19 @@ function hoverZ(x, y, bases) {
   }
   return z;
 }
-function flightPose(ship, x, y, bases, now) {
+// On a surface (ground) there is no hover: the ship is drawn where it is, and a dock slides it along
+// the ground from where it was seen onto the pad, which the server put it on at once.
+function flightPose(ship, x, y, bases, now, ground = false) {
   const f = flights.get(ship.id) || { pad: null, last: null, anim: null };
   const padKey = ship.pad ? `${ship.pad.structure}:${ship.pad.piece}` : null;
-  let goal = { x, y, z: hoverZ(x, y, bases) }, hover = null;
-  if (ship.pad) {
+  let goal = { x, y, z: ground ? 0 : hoverZ(x, y, bases) }, hover = ground && ship.pad ? 0 : null;
+  if (ship.pad && !ground) {
     const b = bases.get(ship.pad.structure), q = b && b.s.pieces.find((p) => p.id === ship.pad.piece);
     if (b && q) { goal = { x: b.cx + (q.x + 0.5 - N / 2) * b.step, y: b.cy + (q.y + 0.5 - N / 2) * b.step, z: 0.2 * b.step }; hover = HOVER_LEVEL * b.step; }
   }
+  // A move between planes (space and a surface, or two surfaces) starts afresh: the last pose was in another frame.
+  const plane = ship.surface ?? "";
+  if (f.plane !== plane) { f.plane = plane; f.last = null; f.anim = null; }
   if (padKey !== f.pad && f.last) f.anim = padKey ? { kind: "land", from: f.last, t0: now } : { kind: "lift", from: f.last, t0: now };
   f.pad = padKey;
   let pose = goal;

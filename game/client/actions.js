@@ -3,7 +3,7 @@
 // the world state, your ship and the view, and returns what main.js draws and what it would send.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, homeFace, tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -23,7 +23,8 @@ export function goMessage(state, ship, sel) {
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
   if (sel.kind === "field") {
     const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
-    if (f && !ship.figure) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
+    // The figure walks only to a field in range that the ship has seen (sendFigure); else the ship drives there.
+    if (f && !ship.figure && seenBy(state, ship, p, ship.face ?? homeFace(p), f.x, f.y)) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
     return { type: "order", kind: "scoop", target: sel.id, field: sel.field };
   }
   return null;
