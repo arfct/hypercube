@@ -110,7 +110,7 @@ export const BLOCKS: Block[] = [
   { id: "thruster", name: "Thruster", grid: "S", shape: "slope", cost: { Resin: 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; flies its face, not over a range", needs: null, stage: "S1" },
   { id: "furnace", name: "Furnace", grid: "both", shape: "cube", cost: { Stone: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, stage: "S1" },
   { id: "generator", name: "Generator", grid: "both", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: null, stage: "S1" },
-  { id: "extractor", name: "Extractor", grid: "B, at a planet", shape: "flat", cost: { Stone: 4, Ceramic: 2 }, does: "spills the ore of the field nearest it", needs: "furnace", stage: "S1" },
+  { id: "extractor", name: "Extractor", grid: "B, at a planet", shape: "flat", cost: { Stone: 4, Ceramic: 2 }, does: "spills its planet's primary ore; Copper ore on the home planet", needs: "furnace", stage: "S1" },
   { id: "alembic", name: "Alembic", grid: "B", shape: "cube", cost: { Stone: 4, Glass: 6, "Copper ingot": 4 }, draws: 2, does: "Vitriol, Gold and the composites (Alchemy)", needs: "furnace", stage: "S1" },
   { id: "computer2", name: "Computer Mk.2", grid: "B", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, draws: 2, does: "the base core at Mk.2: stage 2 blocks", needs: "furnace", stage: "S1" },
   { id: "solar", name: "Solar panel", grid: "both", shape: "flat", cost: { "Aluminum ingot": 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", needs: null, stage: "S2" },

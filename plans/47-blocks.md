@@ -26,8 +26,8 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Storage | B | cube | Stone 2, Resin 2 | holds 50 | — | S1 |
 | Thruster | S | slope | Resin 2, Copper ingot 1, Ceramic 1 | thrust 1; flies its face, not over a range | — | S1 |
 | Furnace | both | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | — | S1 |
-| Generator | both | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Carbon per 30 s at full draw; makes 4 U/s | furnace | S1 |
-| Extractor | B, at a planet | flat | Stone 4, Ceramic 2 | spills the ore of the field nearest it | furnace | S1 |
+| Generator | both | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Carbon per 30 s at full draw; makes 4 U/s | — | S1 |
+| Extractor | B, at a planet | flat | Stone 4, Ceramic 2 | spills its planet's primary ore; Copper ore on the home planet | furnace | S1 |
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold and the composites (Alchemy); draws 2 U/s | furnace | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: stage 2 blocks; draws 2 U/s | furnace | S1 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | — | S2 |
@@ -43,8 +43,8 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Thruster Mk3 | S | slope | Titanium ingot 2, Carbide 1, Ceramic 1 | thrust 2; leaves the well for the system | orbitalThruster | S4 |
 | Heavy armor | both | any | Steel 1 | hull, three times the mass | alembic | S4 |
 | Refinery | B | cube | Steel 12, Copper ingot 40, Tungsten ingot 40, Glass 6 | refines every raw, 3 to 2; draws 4 U/s | fabricator | S4 |
-| Heat Shield | S | cube | Ceramic 2, Aluminum ingot 1 | the ship ignores heat (plan 40) | furnace | S1 |
-| Titanium armor | both | any | Titanium ingot 1 | hull, 20 hit points; ignores burn | furnace | S1 |
+| Heat Shield | S | cube | Ceramic 2, Aluminum ingot 1 | the ship ignores heat (plan 40) | furnace | S4 |
+| Titanium armor | both | any | Titanium ingot 1 | hull, 20 hit points; ignores burn | fabricator | S4 |
 | Computer Mk.5 | B | cube | Steel 20, Lithium ingot 40, Isotope 1 | the base core at Mk.5: stage 5 blocks; draws 10 U/s | computer4 | S4 |
 | Reactor | B | cube | Titanium ingot 30, Carbide 12, Lithium ingot 20 | burns 1 Lithium ingot per 600 s at full draw; makes 20 U/s | computer4 | S5 |
 | Large battery | B | cube | Alloy 2, Plastic 1, Lithium ingot 2 | stores 500 U; rate 25 U/s | computer4 | S5 |

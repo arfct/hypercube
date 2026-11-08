@@ -47,7 +47,7 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Storage | 2 Stone, 2 Resin | holds 50 |
 | 1 | Furnace | 3 Stone, 2 Ceramic | refines every raw, 2 to 1 |
 | 1 | Generator | 2 Stone, 2 Glass, 1 Ceramic | +4 U/s, burns 1 Carbon per 30 s |
-| 1 | Extractor | 4 Stone, 2 Ceramic | spills the ore of the field nearest it |
+| 1 | Extractor | 4 Stone, 2 Ceramic | spills its planet's primary ore; Copper ore on the home planet |
 | 1 | Thruster (T1) | 2 Resin, 1 Copper ingot, 1 Ceramic | thrust 1; flies its face, not over a range |
 | 1 | Alembic | 4 Stone, 6 Glass, 4 Copper ingot | −2 U/s; Vitriol, Gold and the composites (Alchemy) |
 | 1 | Computer Mk.2 | 6 Stone, 20 Copper ingot, 20 Iron ingot, 4 Glass | −2 U/s; stage 2 blocks |
@@ -144,7 +144,7 @@ Run 2026-11-07 against the tables above with a static model: for each stage, the
 | Found | Change |
 |---|---|
 | The rover starts with no Power but the Cockpit's 10 U, the Furnace draws 1 U/s, and the Generator cost a Copper ingot only the Furnace makes: one 10 s batch from a dead stop | The Generator is built from Kit materials (2 Stone, 2 Glass, 1 Ceramic); Quartz is stage 1's Power |
-| The Extractor spilled the planet's primary ore, and the home planet's primary is Zinc ore, a stage 2 ore: an Extractor on the landing face would open stage 2 without leaving it | The Extractor spills the ore of the field nearest it |
+| The Extractor spilled the planet's primary ore, and the home planet's primary is Zinc ore, a stage 2 ore: an Extractor on the landing face would open stage 2 without leaving it | The home planet's Extractor spills Copper ore, the landing face's metal. The Extractor spills from orbit, not from a field, so "nearest field" has no meaning in the sim |
 | The sim's surface flight has no levels: `fly` crosses every cell but the face's edge, so "hover" and "flight" did not exist to gate | T1 flight closes range cells; the Flight thruster opens them and the face's edge (Reach) |
 | Lift-off took any thrust, and a ship in a planet's space could land on its moons with any thruster | Lift-off needs a Launch thruster, a moon or orbital base an Orbital or Ion thruster, a target outside the planet's space a Thruster Mk3 |
 | Every stage's blocks | Payable at their stage, 33 of 33, once the two changes above are in |
