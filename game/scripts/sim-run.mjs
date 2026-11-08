@@ -1,7 +1,7 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
 import { flyer } from "./flyer.mjs";
-import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
+import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, extractorOre, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -86,11 +86,11 @@ check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 
 const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));
 check("place a frame", placePiece(state, ship, mine.id, piece("a", 0, free)) === null);
 check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "CELL TAKEN");
-check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 ALUMINUM INGOT, HAVE 0");
-ship.items["Aluminum ingot"] = 1;
+check("weld refused without its cost", weldPiece(state, ship, mine.id, "a") === "NEED 1 STONE, HAVE 0");
+ship.items.Stone = 1;
 const cargo = cargoOf(ship);
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && cargoOf(ship) === cargo - 1);
-check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items["Aluminum ingot"] === 1 && !mine.pieces.some((q) => q.id === "a"));
+check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items.Stone === 1 && !mine.pieces.some((q) => q.id === "a"));
 // The delete shot (plan 21): a remove with a delay leaves the piece until the sim reaches that time.
 check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 1, free)) === null);
 const tShot = state.t;
@@ -159,9 +159,9 @@ check("a second base in the same orbit refused", found(state, ship) === `YOU ALR
 const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
 check("Build extractor is locked until a Furnace is welded", buildExtractor(state, ship) === "WELD A FURNACE FIRST");
 state.unlocked.push("furnace"); ship.items = {};
-check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 ALUMINUM INGOT, HAVE 0");
-ship.items["Aluminum ingot"] = 4; ship.items.Ceramic = 2;
-{ const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Aluminum ingot and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }
+check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 STONE, HAVE 0");
+ship.items.Stone = 4; ship.items.Ceramic = 2;
+{ const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Stone and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }
 check("a second extractor refused", buildExtractor(state, ship) === `${planet.name.toUpperCase()} HAS AN EXTRACTOR`);
 check("no pad: Dock refused", canDock(state, ship) === "NO BASE WITH A FREE PAD HERE");
 orbit.pieces.push({ id: "opad", x: 0, y: 0, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
@@ -170,15 +170,15 @@ check("Undock returns to holding", undock(state, ship) === null && ship.pad === 
 // A stored planet-flag extractor becomes a piece on a base founded for it.
 { const other = state.sector.planets[1]; other.extractor = { by: "OLDTIMER", builtAt: 0, acc: 0.5 }; upgradeState(state); const ex = extractorAt(state, other.id); check("a stored flag extractor migrates to a piece on a founded base", !("extractor" in other) && ex && ex.structure.by === "OLDTIMER" && ex.piece.acc === 0.5); }
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
-check(`spilled chunks are the planet's primary ore (${TYPE_ORES[layout.type][0]})`, state.ore.every((o) => o.kind === TYPE_ORES[layout.type][0]));
+check(`spilled chunks are the planet's primary ore (${extractorOre(planet)})`, state.ore.every((o) => o.kind === extractorOre(planet)));
 ship.items = { Carbon: 6 }; // the fuel reserve (plan 47) stays aboard
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && cargoOf(ship) >= 3, 300);
-check("the scooped chunks keep their kind", (ship.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3);
+check("the scooped chunks keep their kind", (ship.items[extractorOre(planet)] ?? 0) >= 3);
 giveOrder(state, ship, { kind: "haul" });
 const hauledTo = state.structures.find((q) => q.id === ship.order?.target);
 runUntil("haul", () => ship.order === null && cargoToUnload(ship) === 0);
-check(`hauled to ${hauledTo?.name}, the newest base, with the cargo unloaded by kind and the fuel reserve kept`, !!hauledTo && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hauledTo.items[TYPE_ORES[layout.type][0]] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
+check(`hauled to ${hauledTo?.name}, the newest base, with the cargo unloaded by kind and the fuel reserve kept`, !!hauledTo && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hauledTo.items[extractorOre(planet)] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];

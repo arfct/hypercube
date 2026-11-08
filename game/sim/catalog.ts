@@ -39,6 +39,18 @@ export const COMPOSITES: { name: string; symbol: string; inputs: [string, string
   { name: "Plastic", symbol: "🝊", inputs: ["Resin", "Carbon"] },
 ];
 
+// Plan 36, Alchemy: every two-input recipe and the machines that make it. The composites run in
+// both alchemy machines; Vitriol and Gold too; Titanium ingot only in the Fabricator.
+export type Recipe = { name: string; inputs: [string, string]; machines: string[] };
+export const RECIPES: Recipe[] = [
+  { name: "Vitriol", inputs: ["Glass", "Carbon"], machines: ["alembic", "fabricator"] },
+  { name: "Gold", inputs: ["Lead ingot", "Vitriol"], machines: ["alembic", "fabricator"] },
+  ...COMPOSITES.map((c) => ({ name: c.name, inputs: c.inputs, machines: ["alembic", "fabricator"] })),
+  { name: "Titanium ingot", inputs: ["Titanium ore", "Vitriol"], machines: ["fabricator"] },
+];
+// Raws no refiner takes: only an alchemy recipe turns them into their material (plan 36).
+export const ALCHEMY_ONLY = ["Titanium ore"];
+
 // Plan 46, Exotics (plans 36 and 49): no ore, no refining; only NPC stock has them.
 export const EXOTICS: { name: string; symbol: string }[] = [
   { name: "Isotope", symbol: "🜀" }, { name: "Lattice", symbol: "🜎" }, { name: "Culture", symbol: "🝇" },
@@ -70,7 +82,7 @@ export const MACHINES: Machine[] = [
   { id: "refinery", block: "refinery", name: "Refinery", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 6, power: 4, stage: "S4" },
   { id: "foundry", block: "foundry", name: "Foundry", grid: "base", kind: "refiner", takes: null, batchIn: 1, batchOut: 1, seconds: 2, power: 8, stage: "S5" },
   { id: "alembic", block: "alembic", name: "Alembic", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 20, power: 2, stage: "S1" },
-  { id: "fabricator", block: "fabricator", name: "Fabricator", grid: "base", kind: "lab", takes: ["Titanium ore"], batchIn: 1, batchOut: 1, seconds: 20, power: 4, stage: "S3" },
+  { id: "fabricator", block: "fabricator", name: "Fabricator", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 20, power: 4, stage: "S3" },
 ];
 export function machineOf(block: string): Machine | undefined { return MACHINES.find((m) => m.block === block); }
 
@@ -97,7 +109,7 @@ export const BLOCKS: Block[] = [
   { id: "storage", name: "Storage", grid: "B", shape: "cube", cost: { Stone: 2, Resin: 2 }, holds: 50, does: "holds 50", needs: null, stage: "S1" },
   { id: "thruster", name: "Thruster", grid: "S", shape: "slope", cost: { Resin: 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; flies its face, not over a range", needs: null, stage: "S1" },
   { id: "furnace", name: "Furnace", grid: "both", shape: "cube", cost: { Stone: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", needs: null, stage: "S1" },
-  { id: "generator", name: "Generator", grid: "both", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: "furnace", stage: "S1" },
+  { id: "generator", name: "Generator", grid: "both", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Carbon", seconds: 30 }, does: "burns 1 Carbon per 30 s at full draw", needs: null, stage: "S1" },
   { id: "extractor", name: "Extractor", grid: "B, at a planet", shape: "flat", cost: { Stone: 4, Ceramic: 2 }, does: "spills the ore of the field nearest it", needs: "furnace", stage: "S1" },
   { id: "alembic", name: "Alembic", grid: "B", shape: "cube", cost: { Stone: 4, Glass: 6, "Copper ingot": 4 }, draws: 2, does: "Vitriol, Gold and the composites (Alchemy)", needs: "furnace", stage: "S1" },
   { id: "computer2", name: "Computer Mk.2", grid: "B", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, draws: 2, does: "the base core at Mk.2: stage 2 blocks", needs: "furnace", stage: "S1" },
@@ -114,8 +126,8 @@ export const BLOCKS: Block[] = [
   { id: "thrusterMk3", name: "Thruster Mk3", grid: "S", shape: "slope", cost: { "Titanium ingot": 2, Carbide: 1, Ceramic: 1 }, thrust: 2, burns: { item: "Carbon", seconds: 40 }, does: "thrust 2; leaves the well for the system", needs: "orbitalThruster", stage: "S4" },
   { id: "heavy", name: "Heavy armor", grid: "both", shape: "any", cost: { Steel: 1 }, does: "hull, three times the mass", needs: "alembic", stage: "S4" },
   { id: "refinery", name: "Refinery", grid: "B", shape: "cube", cost: { Steel: 12, "Copper ingot": 40, "Tungsten ingot": 40, Glass: 6 }, draws: 4, does: "refines every raw, 3 to 2", needs: "fabricator", stage: "S4" },
-  { id: "heatShield", name: "Heat Shield", grid: "S", shape: "cube", cost: { Ceramic: 2, "Aluminum ingot": 1 }, does: "the ship ignores heat (plan 40)", needs: "furnace", stage: "S1" },
-  { id: "titanium", name: "Titanium armor", grid: "both", shape: "any", cost: { "Titanium ingot": 1 }, does: "hull, 20 hit points; ignores burn", needs: "furnace", stage: "S1" },
+  { id: "heatShield", name: "Heat Shield", grid: "S", shape: "cube", cost: { Ceramic: 2, "Aluminum ingot": 1 }, does: "the ship ignores heat (plan 40)", needs: "furnace", stage: "S4" },
+  { id: "titanium", name: "Titanium armor", grid: "both", shape: "any", cost: { "Titanium ingot": 1 }, does: "hull, 20 hit points; ignores burn", needs: "fabricator", stage: "S4" },
   { id: "computer5", name: "Computer Mk.5", grid: "B", shape: "cube", cost: { Steel: 20, "Lithium ingot": 40, Isotope: 1 }, draws: 10, does: "the base core at Mk.5: stage 5 blocks", needs: "computer4", stage: "S4" },
   { id: "reactor", name: "Reactor", grid: "B", shape: "cube", cost: { "Titanium ingot": 30, Carbide: 12, "Lithium ingot": 20 }, makes: 20, fuel: { item: "Lithium ingot", seconds: 600 }, does: "burns 1 Lithium ingot per 600 s at full draw", needs: "computer4", stage: "S5" },
   { id: "largeBattery", name: "Large battery", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", needs: "computer4", stage: "S5" },
@@ -149,17 +161,3 @@ export const HEAVY_MASS = 3;
 export const FUEL_ITEM = "Carbon";
 export const FUEL_RESERVE = 6;
 
-// Plan 36, Alchemy: recipes for the Alembic and Fabricator (two inputs to one output, 20 s).
-export type Recipe = { name: string; inputs: [string, string]; output: string };
-export const ALEMBIC_RECIPES: Recipe[] = [
-  { name: "Vitriol", inputs: ["Glass", "Carbon"], output: "Vitriol" },
-  { name: "Gold", inputs: ["Lead ingot", "Vitriol"], output: "Gold" },
-  { name: "Steel", inputs: ["Iron ingot", "Carbon"], output: "Steel" },
-  { name: "Alloy", inputs: ["Aluminum ingot", "Copper ingot"], output: "Alloy" },
-  { name: "Carbide", inputs: ["Tungsten ingot", "Carbon"], output: "Carbide" },
-  { name: "Plastic", inputs: ["Resin", "Carbon"], output: "Plastic" },
-];
-export const FABRICATOR_RECIPES: Recipe[] = [
-  ...ALEMBIC_RECIPES,
-  { name: "Titanium ingot", inputs: ["Titanium ore", "Vitriol"], output: "Titanium ingot" },
-];

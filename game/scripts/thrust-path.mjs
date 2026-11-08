@@ -39,8 +39,8 @@ function arrive(state, ship, label, limit = 400) {
   check("a very heavy ship is clamped at half", Math.abs(a2 - MAIN_ENGINE_ACCEL * ACCEL_MIN) < 1e-6, `${a2}`);
   const light = world(); add(light.ship, "thruster", 6); const a3 = shipAccel(light.state, light.ship);
   check("more Thrusters raise it, clamped at one and a half", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX) < 1e-6, `${a3}`);
-  const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk2", 1); const a4 = shipAccel(mk2.state, mk2.ship);
-  check("one Thruster Mk2 gives the starter's two Thrusters' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
+  const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk3", 1); const a4 = shipAccel(mk2.state, mk2.ship);
+  check("one Thruster Mk3 gives the starter's two Thrusters' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
   const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
   check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
 }

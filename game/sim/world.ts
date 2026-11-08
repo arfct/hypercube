@@ -38,7 +38,7 @@ export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: b
 // four, a pause, back to wherever the ship is. Position in the surface's units; ticks counts the
 // pause. The welding trips stay on the client.
 // leg and legTicks ease each leg: the tick into the leg and the leg's length at the pace of a straight walk.
-// task "clear" (plan 54) walks to a rock cell (`cell`, y * side + x) and clears it for one Rock.
+// task "clear" (plan 54) walks to a rock cell (`cell`, y * side + x) and clears it for one Stone a level (plan 36).
 // path: the cells of the walk (y * side + x), planned round rock and structures; at: the next one.
 export type Figure = { task: "mine" | "clear"; field: number; cell?: number; phase: "going" | "working" | "return"; x: number; y: number; ticks: number; load: number; ore: string; leg: number; legTicks: number; path?: number[]; at?: number };
 export type SurfaceMode = "drive" | "fly";
@@ -118,6 +118,8 @@ export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
   // The home planet is marked before anything builds a surface layout, since the mark sets its type (plan 22).
   markHome(sector, seed);
+  // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
+  sector.moons = generateMoons(seed, sector.planets);
   const state: WorldState = { v: 20, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   return state;
@@ -477,7 +479,7 @@ export function sendFigure(state: WorldState, ship: Ship, field: number): string
   return null;
 }
 // Clearing rock (plan 54): a tap on interior rock in reach sends the figure; it walks there, works,
-// clears the cell for good (state.surfaces[...].cleared) and brings back one Rock. The border range
+// clears the cell for good (state.surfaces[...].cleared) and brings back one Stone a level (plan 36). The border range
 // never clears.
 export function clearRock(state: WorldState, ship: Ship, x: number, y: number): string | null {
   const p = planetById(state, ship.surface);
@@ -1910,12 +1912,16 @@ function surfaceTicks(state: WorldState, ship: Ship, dt: number): void {
 
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
 // outward at a constant rate, so their position is a function of time (plan 31, drift).
+// What an Extractor spills (plan 36): its planet's primary ore, except on the home planet, whose
+// primary (Zinc ore) is a stage 2 ore; there it spills Copper ore, the landing face's metal.
+export const HOME_EXTRACTOR_ORE = "Copper ore";
+export function extractorOre(p: Planet): string { return p.home ? HOME_EXTRACTOR_ORE : TYPE_ORES[surfaceType(p)][0]; }
 function spillOre(state: WorldState, elapsed: number, bulk: boolean): string[] {
   const lines: string[] = [];
   for (const p of allPlanets(state)) {
     const ex = extractorAt(state, p.id)?.piece;
     if (!ex || !ex.welded) continue;
-    const kind = TYPE_ORES[surfaceType(p)][0];
+    const kind = extractorOre(p);
     ex.acc = (ex.acc ?? 0) + p.richness * K.ORE_PER_RICHNESS_PER_SECOND * elapsed;
     const n = Math.floor(ex.acc);
     if (n <= 0) continue;
