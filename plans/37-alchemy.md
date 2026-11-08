@@ -1,5 +1,7 @@
 # Alchemy: the symbols
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md), Alchemy, adds Lead ♄ (Saturn, reserved here for it), Vitriol 🜖 and Gold 🜚 (taken from the Solar panel's reserved row), renames the Chemistry Lab the Alchemic fabricator (Retort 🝭) and adds its Mk.2 (Alembic 🝪). The set below changes with the code.
+
 Revised 2026-10-28: names are modern, and the alchemy is the symbols alone. The earlier draft gave every raw ore an archaic name (Alum earth, Blende, Bloodstone), counted in drams and ounces, and marked machines with zodiac signs; all three are dropped as too whimsical for a game whose names players will say aloud. One assignment was wrong for its meaning (Glass and Quartz had U+1F755, the symbol for urine), and the rest are reassigned to fit the modern names. What stays is one alchemical symbol beside each material, composite and machine, from Unicode, drawn in Noto Sans Symbols.
 
 ![Fig. A1. The symbol set, from Noto Sans Symbols](img/alchemy/sheet.svg)
