@@ -12,10 +12,28 @@ const THEME = themes.landroid;
 const FALLBACK = '"Noto Sans Symbols"';
 const FLICKER_MS = motionDuration({ w: 1, h: 1, pattern: "flicker" });
 
+// Font scale from CSS variable --font-scale (persisted in localStorage).
+const getFontScale = () => {
+  const stored = localStorage.getItem("exo.fontScale");
+  return stored ? parseFloat(stored) : 1.2; // Default one step larger than 1.0
+};
+const setFontScale = (s) => { localStorage.setItem("exo.fontScale", String(s)); };
+
 let ready = false;
 const regions = new Set();
+// Apply font scale from CSS variable --font-scale.
+const applyFontScale = () => {
+  const s = getComputedStyle(document.documentElement).getPropertyValue("--font-scale").trim() || "1";
+  const scale = parseFloat(s) || 1;
+  document.documentElement.style.fontSize = `${16 * scale}px`;
+};
+applyFontScale();
+window.addEventListener("resize", applyFontScale);
 document.fonts.load(`14px ${FACE}`).then(() => { ready = true; for (const r of regions) r.redraw(); });
 addEventListener("resize", () => { for (const r of regions) r.redraw(); });
+
+// Export font scale functions for Settings.
+export { getFontScale, setFontScale };
 
 /** A line: a string, or runs [[text, role], ...] with roles from the Landroid theme. */
 const runsOf = (line, fg) => (typeof line === "string" ? [[line, fg]] : line);

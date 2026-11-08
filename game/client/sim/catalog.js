@@ -49,10 +49,18 @@ export const ITEMS = [
     ...RAW.map(([name, symbol, where, refinesTo]) => ({ name, symbol, stage: "raw", refinesTo, where })),
     ...MATERIALS.map(([name, symbol]) => ({ name, symbol, stage: "material", refinesTo: null })),
     ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, stage: "composite", refinesTo: null })),
-    ...EXOTICS.map(({ name, symbol }) => ({ name, symbol, stage: "exotic", refinesTo: null })),
+    ...EXOTICS.map((e) => ({ name: e.name, symbol: e.symbol, stage: "exotic", refinesTo: null })),
 ];
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name) { return ITEM_BY_NAME.get(name); }
+// Ore colour mapping for field rendering (matches palette.js ORE_* constants)
+const ORE_COLOURS = {
+    "Aluminum ore": "#B7B7FF", "Clay": "#6FE3E0", "Quartz": "#FFC79A", "Graphite": "#FFB7D5",
+    "Resin": "#C6FF00", "Stone": "#8A8AA8", "Lead ore": "#B7B7FF", "Silver ore": "#6FE3E0",
+    "Zinc ore": "#FFC79A", "Copper ore": "#FFB7D5", "Tungsten ore": "#C6FF00", "Iron ore": "#8A8AA8",
+    "Titanium ore": "#B7B7FF", "Lithium ore": "#6FE3E0", "Regolith": "#FFC79A", "Scrap": "#FFB7D5",
+};
+export function oreColour(oreName) { return ORE_COLOURS[oreName] || "#FFC79A"; }
 export const RAW_ORDER = RAW.map(([n]) => n);
 // Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them.
 export const FIXED_BATCHES = { Regolith: { in: 4, out: 1 }, Scrap: { in: 1, out: 1 } };

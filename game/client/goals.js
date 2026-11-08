@@ -14,27 +14,28 @@ const HOW = [
   ["MINE", "drive over a field and Scoop (C), or tap a deposit; the Kit refines on its own"],
   ["BUILD", "at a base Edit (V), pick a block in the drawer, tap a cell; right-click or two fingers delete"],
   ["POWER", "Solar panels feed machines; a grey block names what it needs"],
-  ["JOBS", "the depot posts carry jobs: dock there, bring the goods, take the pay; More, Jobs"],
+  ["JOBS", "the depot posts carry jobs: dock there, bring the goods, take the pay; More > Jobs"],
+  ["NAVIGATE", "Go and Haul live in the Navigate menu on the left; double-click the ground to drive there"],
   ["CREW", "you all start on one planet; bases and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
 ];
 
 export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
   let mode = localStorage.getItem(KEY) || "open", key = "";
-  const region = textRegion(textHost, { align: "left", cols: () => colsFor(Math.min(innerWidth - 60, 420)) });
+  const region = textRegion(textHost, { align: "left", cols: () => colsFor(Math.min(innerWidth - 60, 420)), wrap: true });
   const set = (m) => { mode = m; localStorage.setItem(KEY, m); key = ""; };
   textHost.addEventListener("click", () => { if (mode !== "hidden") { set(mode === "full" ? "open" : "full"); update(last.state, last.ship, true); } });
   closeBtn.addEventListener("click", () => { set("hidden"); update(last.state, last.ship, true); });
   let last = { state: null, ship: null };
   function lines(v) {
-    const head = [[`GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
-    if (v.next < 0) return [head, [["ALL DONE: THE GALAXY IS OPEN", "accent"]]];
+    const head = [[`GOALS ${v.count}/${v.total}`, "flag"], [`${v.base}`, "dim"]];
+    if (v.next < 0) return [head, [["> ALL DONE: THE GALAXY IS OPEN", "accent"]]];
     // The full list shows the steps done and the next one; later steps stay hidden until they are next.
-    if (mode === "full") return [head, ...v.steps.flatMap((s, i) => s.done || i === v.next ? [[[`${s.done ? "[x]" : "[>]"} ${s.title.toUpperCase()}`, s.done ? "dim" : "accent"]]] : []), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
+    if (mode === "full") return [head, ...v.steps.flatMap((s, i) => s.done || i === v.next ? [[[`${s.done ? "[x]" : ">" } ${s.title.toUpperCase()}`, s.done ? "dim" : "accent"]]] : []), [[`${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
     const s = v.steps[v.next];
     // A phone: one line, the count and the step; a tap shows every step.
     if (narrow()) return [[[`GOALS ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
-    const hint = v.count === 0 ? [[["  TAP FOR EVERY STEP; H: HOW TO PLAY", "dim"]]] : [];
-    return [head, [[`> ${s.title.toUpperCase()}`, "accent"]], [[`  ${s.how.toUpperCase()}`, "dim"]], ...hint];
+    const hint = v.count === 0 ? [[[ "TAP FOR EVERY STEP; H: HOW TO PLAY", "dim"]]] : [];
+    return [head, [[`> ${s.title.toUpperCase()}`, "accent"]], [[`${s.how.toUpperCase()}`, "dim"]], ...hint];
   }
   /** Redraws from the state when what it shows changed; returns the panel's text. */
   function update(state, ship, force = false) {
@@ -60,7 +61,8 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
 
 export function createHowTo(host) {
   const region = textRegion(host, { frame: true, left: true, wrap: true, cols: () => colsFor(Math.min(innerWidth - 20, 560)) });
-  const open = () => { host.hidden = false; region.set([[["HOW TO PLAY", "flag"]], "", ...HOW.map(([k, t]) => `${(k + ":").padEnd(7)}${t.toUpperCase()}`), "", "TAP TO CLOSE"], { flicker: true }); };
-  host.addEventListener("click", () => { host.hidden = true; });
-  return { open, close() { host.hidden = true; }, toggle() { if (host.hidden) open(); else host.hidden = true; }, get isOpen() { return !host.hidden; }, text: () => region.text() };
+  const open = () => { host.hidden = false; region.set([[[ "HOW TO PLAY", "flag"]], "", ...HOW.map(([k, t]) => `${(k + ":").padEnd(10)}${t.toUpperCase()}`), "", "TAP TO CLOSE"], { flicker: true }); };
+  const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); };
+  host.addEventListener("click", () => { close(); });
+  return { open, close, toggle() { if (host.hidden) open(); else close(); }, get isOpen() { return !host.hidden; }, text: () => region.text() };
 }

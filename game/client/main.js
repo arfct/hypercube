@@ -21,7 +21,7 @@ import { blockParts } from "./render/blockmodels.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
-import { textRegion, colsFor, rowsFor } from "./ascii.js";
+import { textRegion, colsFor, rowsFor, getFontScale, setFontScale } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
@@ -37,7 +37,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -155,7 +155,10 @@ const net = connect(worldId, {
       const idx = sectorIndexShown();
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
-      if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false }); }
+      if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false });
+        // Show How to play on first load (first-time user).
+        if (!localStorage.getItem("exo.howtoSeen")) howto.open();
+      }
       const switched = !first && idx !== viewedIndex, from = viewedIndex;
       if (switched) switchSector(idx);
       if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
@@ -536,6 +539,7 @@ function surfaceObjects(p) {
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
   // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
+  // Labels are created without colour here; drawSurface colours each label by ore type.
   const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
@@ -1164,8 +1168,10 @@ function draw(now) {
     const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface && onShownFace(planet(ship.surface), ship)) : true) && !asGrid;
     // In space a ship is an orbiter, drawn over the bodies; on a surface it sits among the structures.
     const orbiter = !ship.surface;
-    if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.heading, o.thrust, o.trail, o.marker]) view.overlay(h, orbiter); }
-    for (const h of [o.station, o.heading, o.thrust, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
+    if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
+    // Hide heading line (o.heading) - removed from overlay setup.
+    for (const h of [o.station, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
+    // Hide heading line (o.heading) and thrust lines as requested.
     o.label.show(visible && ship.id === myShipId && !galaxyOn); if (!visible) { o.marker.show(false); continue; }
     const s = ship.surface ? w.k / 3 : shipScale(wppAt(cx, cy));
     rememberTrail(ship, cx, cy);
@@ -1295,9 +1301,13 @@ function drawSurface(o, p, settled = true) {
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
     const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
+    const colour = oreColour(fd.ore);
     // The field you stand in reads in full below it, clear of your ship's own label above.
+    // Centre the symbol on the field; when standing in it, show ore name and amount below.
     if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 30, symbol); else o.fields[i].label.place(x, y, 0, "", 0, symbol);
     o.fields[i].label.show(visible);
+    // Colour the field label with the ore colour.
+    o.fields[i].label.el.style.color = colour;
   });
 }
 // The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
@@ -2499,7 +2509,7 @@ const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilot
 const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
 ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
 $("btnGoals").addEventListener("click", () => goals.show(true));
-$("btnHowTo").addEventListener("click", () => howto.open());
+
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn(view.width / 2, view.height / 2));
@@ -2698,6 +2708,18 @@ ui.dlgSignOut.addEventListener("click", async () => {
   account = null; steering = loadSteering(); setSettings(false);
   who = null; myShipId = null; net.reconnect(); gate.show("email");
 });
+
+// How to play from Settings.
+ui.dlgHowTo.addEventListener("click", () => { setSettings(false); howto.open(); });
+
+// Font size controls.
+const FONT_SCALES = [1, 1.2, 1.4, 1.6];
+const applyFontScale = (s) => { setFontScale(s); document.documentElement.style.setProperty("--font-scale", String(s)); };
+const currentFontScaleIndex = () => { const s = getFontScale(); const i = FONT_SCALES.findIndex((v) => Math.abs(v - s) < 0.01); return i >= 0 ? i : 1; };
+const updateFontSizeDisplay = () => { const i = currentFontScaleIndex(); ui.dlgFontSizeValV.textContent = `${FONT_SCALES[i]} (${["small", "medium", "large", "x-large"][i] || "?"})`; };
+ui.dlgFontSizeDec.addEventListener("click", () => { const i = Math.max(0, currentFontScaleIndex() - 1); applyFontScale(FONT_SCALES[i]); updateFontSizeDisplay(); });
+ui.dlgFontSizeInc.addEventListener("click", () => { const i = Math.min(FONT_SCALES.length - 1, currentFontScaleIndex() + 1); applyFontScale(FONT_SCALES[i]); updateFontSizeDisplay(); });
+updateFontSizeDisplay();
 
 // ---- game controllers (plan 38): detection and the flight and drive mapping ----
 // Left stick turns and thrusts, the right trigger thrusts, the left brakes, the bumpers step the
