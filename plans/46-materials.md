@@ -1,6 +1,6 @@
 # Materials
 
-Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves Aluminum ore off the landing face, lays Copper ore and Iron ore on it, renames Compound to Stone and merges Rock into it, adds Lead ore on the home planet's other faces and Silver ore on the home moon, renames the Chemistry Lab the Alchemic fabricator (Vitriol, Gold), refines Titanium ore only in its Mk.2 and drops Aluminum ore from Rock's yield. The tables here change with the code.
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves Aluminum ore off the landing face, lays Copper ore and Iron ore on it, renames Compound to Stone and merges Rock into it, adds Lead ore on the home planet's other faces and Silver ore on the home moon, renames the Chemistry Lab the Alembic (Vitriol, Gold) and adds the Fabricator, the only machine that refines Titanium ore and drops Aluminum ore from Rock's yield. The tables here change with the code.
 
 The catalog of everything a crew mines, refines and combines: raw ores, materials, composites, and the machines that turn one into the next, with yields and rates. Blocks are [47-blocks.md](47-blocks.md); power is [48-power.md](48-power.md); the shape these fill is [35-tech-progression.md](35-tech-progression.md). Every table here is mirrored in `game/sim/catalog.ts`; change both together.
 
