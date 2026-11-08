@@ -1,7 +1,7 @@
 // The client's side of the netcode (docs/netcode.md): the clock everything is drawn at, the
 // prediction of your own ship from your stick and the shared sim step, and the smoothing that
 // eases every ship from where it was drawn to where a new server state puts it.
-import { stepShip, setPilot, setDamping, planetById, planetAt, DT } from "./sim/index.js";
+import { stepShip, setPilot, setDamping, planetById, planetAt, poseOwned, poseSlack, facesOf, homeFace, DT } from "./sim/index.js";
 
 // The client clock: the server time at which a message sent now takes effect, so your own ship and
 // the bodies are drawn where your input will meet them. The server's sim clock need not run at the
@@ -49,14 +49,18 @@ export function createClock() {
   };
 }
 
-// Your own ship, predicted: the last server state of it replayed on a scratch copy of the world
-// with the sim's own step, applying each stick message you sent after that state at the clock
-// time it was sent (when the server will apply it), then stepped every frame. Inputs older than
-// the state are already in it. An order hands the ship to the server's autopilot, so pending stick
-// inputs are dropped and the replay follows the state.
+// Your own ship, stepped here: under your hand (poseOwned: no order, pad, hold or lane) its
+// position is the client's (docs/netcode.md). It is stepped every frame with the sim's own step
+// and your stick, and a new server state replaces everything about it but where it is and how it
+// moves; the client sends that pose (main.js) and the server takes it. The server's position is
+// taken back when the ship leaves your hand, changes frame (sector, surface, face) on the server's
+// side, or the two differ by more than the slack the server accepts (poseSlack), as after a refused
+// pose. Otherwise the last server state is replayed as before: applying each stick message sent
+// after it at the clock time it was sent, then stepped every frame. An order hands the ship to the
+// server's autopilot, so pending stick inputs are dropped and the replay follows the state.
 const MAX_STEPS = 40, EXTRAPOLATE_S = 0.25;
 export function createOwnShip() {
-  let inputs = [], scratch = null, ship = null, applied = null;
+  let inputs = [], scratch = null, ship = null, applied = null, lastFace = null;
   const scratchWorld = (state, own) => ({
     ...state, ships: state.ships.map((s) => (s.id === own.id ? own : s)), log: [], ore: state.ore.slice(),
     surfaces: structuredClone(state.surfaces), sectors: { ...state.sectors }, galaxy: { ...state.galaxy, visited: state.galaxy.visited.slice() },
@@ -85,9 +89,19 @@ export function createOwnShip() {
     rebase(state, serverShip, t) {
       if (!serverShip || serverShip.warp) { ship = null; return; }
       inputs = inputs.filter((i) => i.at > state.t);
-      ship = structuredClone(serverShip); scratch = scratchWorld(state, ship); scratch.t = state.t; applied = null;
+      const mine = ship && keepOwn(state, ship, serverShip, lastFace) ? ship : null, at = scratch ? scratch.t : state.t;
+      lastFace = serverShip.face ?? null;
+      ship = structuredClone(serverShip); scratch = scratchWorld(state, ship);
+      if (mine) {
+        // Your ship stays where you have it: its kinematics carry over, everything else is the server's.
+        for (const k of OWN_KEYS) ship[k] = mine[k];
+        scratch.t = Math.max(at, state.t);
+        if (ship.pilot && mine.pilot) ship.pilot = { ...ship.pilot, ...mine.pilot };
+      } else { scratch.t = state.t; applied = null; }
       advance(t);
     },
+    // The pose to send: your ship as stepped here, while it is under your hand.
+    owned: () => !!ship && poseOwned(ship),
     clear() { ship = null; },
     pose(t) {
       if (!ship) return null;
@@ -96,6 +110,20 @@ export function createOwnShip() {
     },
     ship: () => ship,
   };
+}
+
+// The fields of your ship that are the client's while it is under your hand.
+const OWN_KEYS = ["x", "y", "vx", "vy", "heading", "thrust", "brad", "speed", "turnTicks", "drive", "face"];
+function keepOwn(state, mine, server, lastFace) {
+  if (!poseOwned(server) || !poseOwned(mine)) return false;
+  if (server.sectorIndex !== mine.sectorIndex || (server.surface ?? null) !== (mine.surface ?? null)) return false;
+  // Another face is yours when you crossed here and the server's ship is still on the face it was
+  // on (lastFace, the previous state's), across an edge from yours; a move of the server's own wins.
+  if ((server.face ?? null) !== (mine.face ?? null)) {
+    const body = planetById(state, server.surface);
+    return !!body && (server.face ?? null) === lastFace && facesOf(body.shape)[server.face ?? homeFace(body)]?.across.includes(mine.face);
+  }
+  return Math.hypot(server.x - mine.x, server.y - mine.y) <= poseSlack(server);
 }
 
 // Where a ship's state carries it dt seconds on: still when docked or in a lane, riding its planet
