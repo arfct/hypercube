@@ -16,7 +16,7 @@ A ship flying with a Flight thruster (or any thruster above it) that reaches its
 6. **The message.** `{ type: "cross", edge: k }` crosses edge k when the ship is a crossing ship in `fly` mode within 2 cells of that edge; otherwise it is refused with `NEEDS A FLIGHT THRUSTER`, `ONLY WHILE FLYING` or `NOT AT THE EDGE`. Flying into the edge under manual control sends nothing: the tick crosses. The message exists for scripts, agents (plan 53) and the autopilot.
 7. **What a crossing touches.** `ship.face`, `ship.x`, `ship.y`, `ship.heading` and its Bolo-tank state (`brad`, `speed`). Fog is revealed on the new face by the usual band. A log line, `<SHIP> crossed to face <n> of <BODY>`, only the first time a crew reaches a face.
 8. **Bases and fields** stay where they are. Found works on any face as it does on the landing face (plan 54's spacing applies per surface).
-9. **Passes** (plan 54) stay low range ground. They do not open the edge: a driving ship can reach the edge through a pass and still stops there.
+9. **Passes** (plan 54) are closed: the range is unbroken on every edge (amended 2026-11-08), so a driving ship never reaches the edge and only flight crosses.
 
 ## Depends on
 
@@ -27,7 +27,7 @@ A ship flying with a Flight thruster (or any thruster above it) that reaches its
 ## Exit test
 
 - On a seed's home planet, a ship with a Flight thruster flying straight at an edge comes out on `across[k]`, inside the polygon, within one cell of the point the mapping gives, with its heading continuous across the fold (the angle to the edge's normal the same on both sides).
-- A ship with T1 Thrusters is refused the range with `NEEDS A FLIGHT THRUSTER`; a ship on Wheels stops at the edge at a pass.
+- A ship with T1 Thrusters is refused the range with `NEEDS A FLIGHT THRUSTER`; a ship on Wheels stops at the range.
 - `cross` from 10 cells inside the edge is refused with `NOT AT THE EDGE`; from 1 cell it crosses.
 - An order to a Lead ore field two faces away arrives with a crossing ship and is refused for a T1 ship.
 - `scripts/crossing-path.mjs` runs these and is in `npm test`.
