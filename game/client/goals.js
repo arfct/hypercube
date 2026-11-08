@@ -19,7 +19,7 @@ const HOW = [
     ["NAVIGATE", "the menu on the left: Go to what is selected, Haul to your base, Home"],
   ]],
   ["GATHER", [
-    ["C", "held, mines the field you are on; the Kit in your cockpit refines what you carry"],
+    ["C", "Collect: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
     ["I", "inventory"],
   ]],
   ["BUILD", [

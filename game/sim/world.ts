@@ -34,7 +34,7 @@ export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp" | "move";
 // face: the face of the target body a field order is for, when it is not the ship's (plan 55).
 export type Order = { kind: OrderKind; target: string | null; field: number | null; face?: number | null; issuedAt: number; exe: string; cell?: [number, number] | null; next?: number };
 // aim: a heading the stick asks for directly (a drag on a touch screen, plan 12); null means turn by rate.
-// scoop: the Scoop button held, which mines a field the ship is over (plan 16).
+// scoop: no longer read; mining is the figure's (Collect, plan 16). Kept so older clients' messages parse.
 export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: boolean; at: number; fast?: boolean };
 // The figure out on a trip (plan 14, plan 16, Bolo's man): from the ship to a deposit, a load of
 // four, a pause, back to wherever the ship is. Position in the surface's units; ticks counts the
@@ -585,6 +585,7 @@ function tickFigure(state: WorldState, ship: Ship, p: Planet, blocked: (x: numbe
     fig.phase = "return"; fig.leg = 0; fig.path = path ? path.map(([x, y]) => y * side + x) : [cell(ship.y) * side + cell(ship.x)]; fig.at = 1; fig.legTicks = path ? legTicksOf(path) : legTicks(fig.x, fig.y, ship);
   };
   if (fig.phase === "working") {
+    if (fig.task === "mine") ship.drilling = true;
     if (++fig.ticks < K.FIGURE_WORK_TICKS) return;
     if (fig.task === "clear" && fig.cell !== undefined) { const st = surfaceStateOf(state, p, face); (st.cleared ??= []).includes(fig.cell) || st.cleared.push(fig.cell); fig.load = Math.max(1, layoutOf(state, p, face).height[fig.cell] ?? 1); }
     goHome(); return;
@@ -1757,7 +1758,6 @@ function controlShip(state: WorldState, ship: Ship, dt: number): void {
       // Driving off a surface pad leaves it.
       if (ship.pad && ship.drive.accel !== 0) { const s = structureById(state, ship.pad.structure); leavePad(ship); log(state, `${ship.name} drove off a pad at ${s ? s.name : "a base"}`); }
       ship.thrust = Math.max(0, ship.pilot.thrust);
-      if (ship.pilot.scoop) mine(state, ship, dt);
       return;
     }
     ship.heading = ship.pilot.aim !== null ? ship.pilot.aim : norm(ship.heading + ship.pilot.turn * K.TURN_RATE * dt);
@@ -1797,18 +1797,6 @@ function holdIfArrived(state: WorldState, ship: Ship): void {
 // Hand mining (plan 16): a ship over a field takes one ore per HAND_SCOOP_PERIOD while scooping,
 // half again as fast per lit Drill, two at most (plan 47).
 export function drillBonus(ship: Ship): number { return 1 + DRILL_BONUS * Math.min(DRILLS_MAX, ship.pieces.filter((q) => q.block === "drill" && q.welded && !q.dark).length); }
-function mine(state: WorldState, ship: Ship, dt: number): boolean {
-  const p = planetById(state, ship.surface);
-  if (!p || cargoRoom(ship) <= 0) return false;
-  const face = faceOf(ship, p), layout = layoutOf(state, p, face), i = fieldAt(layout, ship.x, ship.y);
-  if (i < 0) { ship.mining = 0; return false; }
-  const left = fieldsLeft(state, p, face);
-  if (left[i] <= 0) return false;
-  ship.drilling = true;
-  ship.mining += (dt / K.HAND_SCOOP_PERIOD) * drillBonus(ship);
-  while (ship.mining >= 1 && left[i] > 0 && cargoRoom(ship) > 0) { ship.mining -= 1; left[i]--; addToHold(ship, layout.fields[i].ore); }
-  return true;
-}
 
 // A straight line that crosses the star's well is bent round it: the target for direction
 // becomes a waypoint beside the star, while braking still measures the real distance.

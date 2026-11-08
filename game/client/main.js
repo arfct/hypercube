@@ -119,7 +119,7 @@ let state = null, receivedAt = 0, myShipId = null, cockpit = false;
 const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
 let selection = null;
-let pilotOn = false, keys = { left: false, right: false, thrust: false, scoop: false, brake: false }, boost = null;
+let pilotOn = false, keys = { left: false, right: false, thrust: false, brake: false }, boost = null;
 let steering = loadSteering();
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 // The compass view (azimuth 45 + 90 k) and the elevation off the level's own: null is the level's
@@ -1920,7 +1920,6 @@ function drawTelemetry(me) {
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
-  else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
   { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
   if (near) s.push(`NEAR: ${near.name}`);
@@ -1962,13 +1961,12 @@ function runAction(id) {
   if (id === "enter") { const s = enterBase(state, me, selection); if (s) goToStructure(s); return; }
   if (id === "edit") { go({ type: "edit", on: !editing }); return; }
   if (id === "pilot") { setPilot(!pilotOn); return; }
-  if (id === "scoop" && pilotOn && me.surface) return; // held while piloting on a surface
   if (!a.msg) return;
   if (a.msg.type === "order" && pilotOn) dropStick();
   net.send(a.msg);
   if (id === "go") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
 }
-function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null; }
+function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null; }
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
@@ -2483,10 +2481,6 @@ canvas.addEventListener("wheel", (e) => {
 let wheelAcc = 0;
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
-// Scoop held while piloting on a surface mines the field under the ship (plan 16).
-const scoopDown = (e) => { const me = myShip(); if (!me || !me.surface || !pilotOn) return; e.preventDefault(); keys.scoop = true; sendStick(); };
-const scoopUp = () => { if (!keys.scoop) return; keys.scoop = false; sendStick(); };
-ui.scoop.addEventListener("pointerdown", scoopDown); ui.scoop.addEventListener("pointerup", scoopUp); ui.scoop.addEventListener("pointercancel", scoopUp); ui.scoop.addEventListener("pointerleave", scoopUp);
 $("btnGoals").addEventListener("click", () => goals.show(true));
 
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
@@ -2530,14 +2524,14 @@ addEventListener("pointerdown", (e) => {
 function setPilot(on) {
   if (on && !setCockpit(true)) return;
   pilotOn = on; ui.pilot.classList.toggle("on", on);
-  keys = { left: false, right: false, thrust: false, scoop: false, brake: false }; boost = null; padStick = null;
+  keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null;
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
   if (!on) setCockpit(false);
 }
 function toggleDamping() {
   const me = myShip(); if (!me) return;
   const stick = steering === "direct" ? directMessage() : { turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0 };
-  net.send({ type: "pilot", on: pilotOn, ...stick, scoop: keys.scoop, damping: !damping(me) });
+  net.send({ type: "pilot", on: pilotOn, ...stick, damping: !damping(me) });
   toast(`DAMPING ${damping(me) ? "OFF" : "ON"}`);
   if (account) putSettings({ damping: !damping(me) });
 }
@@ -2546,15 +2540,17 @@ function toggleDamping() {
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
 // the stick keys are off and Z is Undo.
-// S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct; scoop, held on a surface, is C.
-const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", KeyC: "scoop", ShiftLeft: "fast", ShiftRight: "fast" };
+// S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct. C (Collect) is an action, not the stick.
+const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
   if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
-  else if (k && !editing) { e.preventDefault(); if (k === "scoop" && !(myShip() && myShip().surface)) return; if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  else if (k && !editing) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
+  // C sends Collect (plan 16): the figure mines the nearest field it can reach.
+  if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
   if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
@@ -2590,10 +2586,10 @@ function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
   const fast = !!keys.fast;
-  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), scoop: keys.scoop, fast }); return; }
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, scoop: keys.scoop, fast });
-  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, scoop: keys.scoop, fast });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, scoop: keys.scoop, fast });
+  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), fast }); return; }
+  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, fast });
+  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, fast });
+  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, fast });
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 
