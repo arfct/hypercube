@@ -653,7 +653,7 @@ function tickFigure(state, ship, p, blocked) {
         if (fig.phase === "going") {
             if (fig.task === "mine") {
                 const left = fieldsLeft(state, p, face);
-                fig.load = Math.min(K.FIGURE_LOAD, left[fig.field] ?? 0);
+                fig.load = Math.min(fig.collect ? 1 : K.FIGURE_LOAD, left[fig.field] ?? 0, Math.max(0, cargoRoom(ship)));
                 if (left[fig.field] !== undefined)
                     left[fig.field] -= fig.load;
             }
@@ -2397,14 +2397,25 @@ function autopilot(state, ship, order, dt) {
             if (i < 0)
                 return finish(`${ship.name} found no ore left on ${planet.name}`);
             const face = faceOf(ship, planet), layout = layoutOf(state, planet, face), f = layout.fields[i];
-            if (fieldAt(layout, ship.x, ship.y) === i) {
-                mine(state, ship, dt);
+            const cell = (v) => Math.floor(v / K.CELL_UNITS);
+            // Collect: park within COLLECT_CELLS of the field and send the figure back and forth, a unit a
+            // trip, until the cargo is full or the field is spent. A walk the figure cannot make drives closer.
+            if (fieldAt(layout, ship.x, ship.y) === i || Math.hypot(f.x - cell(ship.x), f.y - cell(ship.y)) <= K.COLLECT_CELLS) {
                 ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 };
                 ship.thrust = 0;
-                order.exe = "MINING";
-                return;
+                order.exe = "COLLECTING";
+                // A trip at most every HAND_SCOOP_PERIOD over the Drills, the rate a ship scooping its field had.
+                if (ship.figure || ship.speed > 0 || state.t < (order.next ?? 0))
+                    return;
+                const why = sendFigure(state, ship, i);
+                if (!why) {
+                    ship.figure.collect = true;
+                    order.next = state.t + K.HAND_SCOOP_PERIOD / drillBonus(ship);
+                    return;
+                }
+                if (fieldAt(layout, ship.x, ship.y) === i)
+                    return finish(`${ship.name} can't collect on ${planet.name}: ${why}`);
             }
-            const cell = (v) => Math.floor(v / K.CELL_UNITS);
             const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
             if (!way)
                 return finish(`${ship.name} found no way to the field on ${planet.name}`);

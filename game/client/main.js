@@ -37,7 +37,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1899,15 +1899,13 @@ function drawTelemetry(me) {
     if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.paused ? "PAUSED" : q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
     const chosen = selectedPlanet(me);
-    const from = me ? (me.surface ? planetAt(planet(me.surface), state.t).pos : me) : null;
     if (chosen) {
-      const p = chosen, { pos } = planetAt(p, state.t), d = from ? Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius) : null;
+      const p = chosen;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
-      lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
-      // The hazard is named before landing (plan 40); it takes RICH's line, which joins DIST's.
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o.replace(/ ore$/, "")}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      // The hazard is named before landing (plan 40).
       const hz = p.explored ? planetHazardLine(p, pad) : null;
-      if (hz) { const ri = lines.findIndex((l) => l.startsWith(pad("RICH"))), di = lines.length - 1; if (ri > 0) { lines[di] = `${lines[di]} ${lines[ri].replace(/^\s*RICH: /, "RICH ")}`; lines[ri] = hz; } }
+      if (hz) lines.push(hz);
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
   }
@@ -1924,11 +1922,7 @@ function drawTelemetry(me) {
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
   else if (me.pilot && me.pilot.scoop && me.surface) s.push(`MINING ${miningBar(me)}`);
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
-  s.push(`${itemsInline(me.items)} CAP ${cargoOf(me)}/${shipCap(me)}`.trim());
-  // THR names its source only when it is not plain fuel, and the reason when nothing can thrust (plan 47).
-  const thr = me.warp ? null : thrustOf(state, me), src = !thr ? "" : thr.reason ? ` ${thr.reason}` : thr.ion > 0 ? (thr.fuel > 0 ? " FUEL+ION" : " ION") : "";
-  if (!me.landed && !me.pad && !me.warp) s.push(`THR ${thr.reason ? "" : `${(me.thrust * 100) | 0}%`}${src} VEL ${Math.hypot(me.vx, me.vy) | 0}`.replace("THR  ", "THR "));
-  else if (thr && thr.reason) s.push(`THR${src}`);
+  { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
@@ -1990,7 +1984,7 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Scoop", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.

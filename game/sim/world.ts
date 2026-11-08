@@ -32,7 +32,7 @@ import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./hom
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp" | "move";
 // face: the face of the target body a field order is for, when it is not the ship's (plan 55).
-export type Order = { kind: OrderKind; target: string | null; field: number | null; face?: number | null; issuedAt: number; exe: string; cell?: [number, number] | null };
+export type Order = { kind: OrderKind; target: string | null; field: number | null; face?: number | null; issuedAt: number; exe: string; cell?: [number, number] | null; next?: number };
 // aim: a heading the stick asks for directly (a drag on a touch screen, plan 12); null means turn by rate.
 // scoop: the Scoop button held, which mines a field the ship is over (plan 16).
 export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: boolean; at: number; fast?: boolean };
@@ -42,7 +42,7 @@ export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: b
 // leg and legTicks ease each leg: the tick into the leg and the leg's length at the pace of a straight walk.
 // task "clear" (plan 54) walks to a rock cell (`cell`, y * side + x) and clears it for one Stone a level (plan 36).
 // path: the cells of the walk (y * side + x), planned round rock and structures; at: the next one.
-export type Figure = { task: "mine" | "clear"; field: number; cell?: number; phase: "going" | "working" | "return"; x: number; y: number; ticks: number; load: number; ore: string; leg: number; legTicks: number; path?: number[]; at?: number };
+export type Figure = { task: "mine" | "clear"; collect?: boolean; field: number; cell?: number; phase: "going" | "working" | "return"; x: number; y: number; ticks: number; load: number; ore: string; leg: number; legTicks: number; path?: number[]; at?: number };
 export type SurfaceMode = "drive" | "fly";
 // On a surface a ship is Bolo's tank: speed in units a tick, heading in brads, turnTicks the
 // length of the turn so far (the first ten run at half rate), drive the inputs for the next ticks.
@@ -598,7 +598,7 @@ function tickFigure(state: WorldState, ship: Ship, p: Planet, blocked: (x: numbe
   const goal = fig.phase === "return" ? { x: ship.x, y: ship.y } : centre(last);
   if (at === path.length - 1 && Math.hypot(goal.x - fig.x, goal.y - fig.y) <= K.FIGURE_GOAL) {
     if (fig.phase === "going") {
-      if (fig.task === "mine") { const left = fieldsLeft(state, p, face); fig.load = Math.min(K.FIGURE_LOAD, left[fig.field] ?? 0); if (left[fig.field] !== undefined) left[fig.field] -= fig.load; }
+      if (fig.task === "mine") { const left = fieldsLeft(state, p, face); fig.load = Math.min(fig.collect ? 1 : K.FIGURE_LOAD, left[fig.field] ?? 0, Math.max(0, cargoRoom(ship))); if (left[fig.field] !== undefined) left[fig.field] -= fig.load; }
       fig.phase = "working"; fig.ticks = 0; return;
     }
     goHome(); return; // the ship moved on: walk on to where it is now
@@ -1872,8 +1872,17 @@ function autopilot(state: WorldState, ship: Ship, order: Order, dt: number): voi
       const i = targetField(state, ship, planet, order);
       if (i < 0) return finish(`${ship.name} found no ore left on ${planet.name}`);
       const face = faceOf(ship, planet), layout = layoutOf(state, planet, face), f = layout.fields[i];
-      if (fieldAt(layout, ship.x, ship.y) === i) { mine(state, ship, dt); ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 }; ship.thrust = 0; order.exe = "MINING"; return; }
       const cell = (v: number) => Math.floor(v / K.CELL_UNITS);
+      // Collect: park within COLLECT_CELLS of the field and send the figure back and forth, a unit a
+      // trip, until the cargo is full or the field is spent. A walk the figure cannot make drives closer.
+      if (fieldAt(layout, ship.x, ship.y) === i || Math.hypot(f.x - cell(ship.x), f.y - cell(ship.y)) <= K.COLLECT_CELLS) {
+        ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 }; ship.thrust = 0; order.exe = "COLLECTING";
+        // A trip at most every HAND_SCOOP_PERIOD over the Drills, the rate a ship scooping its field had.
+        if (ship.figure || ship.speed > 0 || state.t < (order.next ?? 0)) return;
+        const why = sendFigure(state, ship, i);
+        if (!why) { ship.figure!.collect = true; order.next = state.t + K.HAND_SCOOP_PERIOD / drillBonus(ship); return; }
+        if (fieldAt(layout, ship.x, ship.y) === i) return finish(`${ship.name} can't collect on ${planet.name}: ${why}`);
+      }
       const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
       if (!way) return finish(`${ship.name} found no way to the field on ${planet.name}`);
       drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });

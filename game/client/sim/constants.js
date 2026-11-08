@@ -86,6 +86,8 @@ export const FIGURE_GOAL = 16;
 export const FIGURE_WORK_TICKS = 20;
 export const FIGURE_LOAD = 4;
 export const FIGURE_RANGE_CELLS = 24;
+// Collect parks the ship this many cells from the field's centre and sends the figure from there.
+export const COLLECT_CELLS = 2;
 // The hand scoop rate over a field.
 export const HAND_SCOOP_PERIOD = 2;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;

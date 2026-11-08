@@ -67,6 +67,7 @@ The six types map onto Landroid's planet descriptions by a table in the sim (pla
 5. Closed: no structure is founded for anyone; every base is a player's.
 6. A ship descends to the point its approach maps to; both ships are drawn, and labels name them; each client's camera follows its own ship.
 7. By hand: one ore per 2 s at the deposit, four per trip, the figure runs 4 cells a second and will go 24 cells from the ship; the Scoop takes one per 2 s over a field without leaving the ship; the Extractor runs on the day clock (plan 31). The driving ship turns at a third of the flight rate and accelerates at twice it.
+   Amended (Collect): the Scoop order is called Collect. The ship parks within 2 cells of the field and the figure walks back and forth, one ore a trip, a trip at most every 2 s over the Drills, so the rate is the Scoop's. Holding C while piloting still scoops the field under the ship.
 8. Three structures, founded from the ship's pool as one-cell frames and grown with the edit tool: a Refinery (ore in, cleaned ore out, the chain's first step as on the page), a Smelter (one ore in, its metal out, by the table above, 10 s a unit), a Constructor (metals and stock in, blocks and parts out, by a short recipe table: a frame of 2 Aluminum ingot, a Solar of 1 Glass and 1 Copper ingot, an Extractor head of 2 Tungsten ingot, a Thruster of 2 Titanium ingot and 1 Lithium ingot). Each costs 4 Aluminum ingot and 2 Compound to found; the hub starts with enough for one of each.
 
 ## Depends on

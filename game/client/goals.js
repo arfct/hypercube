@@ -11,7 +11,7 @@ const KEY = "exo.goals";
 // column KEY_COLS wide and each row's text wraps under its own start, not under the keys.
 const HOW = [
   ["THE GOAL", [
-    ["", "Climb from a rover on the home planet to a warp drive, as a crew. Goals (J) names the next step."],
+    ["", "Climb from a rover on the home planet to a warp drive, as a crew. The checklist (J) names the next step."],
   ]],
   ["DRIVE", [
     ["WASD", "drive; Shift drives fast"],
@@ -19,7 +19,7 @@ const HOW = [
     ["NAVIGATE", "the menu on the left: Go to what is selected, Haul to your base, Home"],
   ]],
   ["GATHER", [
-    ["C", "scoop the field you are on; the Kit in your cockpit refines what you carry"],
+    ["C", "held, mines the field you are on; the Kit in your cockpit refines what you carry"],
     ["I", "inventory"],
   ]],
   ["BUILD", [
@@ -57,13 +57,13 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
   };
   const hang = (mark, text, role) => wrapTo(text, Math.max(8, cols() - GUTTER)).map((t, i) => [[`${(i ? "" : mark).padEnd(GUTTER)}${t}`, role]]);
   function lines(v) {
-    const head = [[`${"".padEnd(GUTTER)}GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
+    const head = [[`${"".padEnd(GUTTER)}CHECKLIST ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
     if (v.next < 0) return [head, ...hang(">", "ALL DONE: THE GALAXY IS OPEN", "accent")];
     const s = v.steps[v.next];
     // The full list shows the steps done and the next one; later steps stay hidden until they are next.
     if (mode === "full") return [head, ...v.steps.flatMap((st, i) => (st.done ? hang("x", st.title.toUpperCase(), "dim") : i === v.next ? hang(">", st.title.toUpperCase(), "accent") : [])), ...hang("", s.how.toUpperCase(), "dim")];
     // A phone: one line, the count and the step; a tap shows every step.
-    if (narrow()) return [[[`GOALS ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
+    if (narrow()) return [[[`CHECKLIST ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
     const hint = v.count === 0 ? hang("", "TAP FOR EVERY STEP; H: HOW TO PLAY", "dim") : [];
     return [head, ...hang(">", s.title.toUpperCase(), "accent"), ...hang("", s.how.toUpperCase(), "dim"), ...hint];
   }
