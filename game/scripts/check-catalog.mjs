@@ -146,7 +146,7 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
 // The page loads Noto Sans Symbols cut to the catalog's symbols; a symbol missing from that cut falls back to a system font.
 {
   const page = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
-  const cut = new Set(decodeURIComponent(page.match(/Noto\+Sans\+Symbols&text=([^"&]+)/)[1]));
+  const cut = new Set(decodeURIComponent(page.match(/Noto\+Sans\+Symbols(?::wght@\d+)?&text=([^"&]+)/)[1]));
   const all = [...ITEMS, ...COMPOSITES].map((x) => x.symbol).filter(Boolean);
   for (const s of new Set(all)) { checked++; if (![...s].every((c) => cut.has(c))) { failures++; console.log(`FAIL the symbol font in client/index.html lacks ${s}`); } }
 }

@@ -21,7 +21,7 @@ import { blockParts } from "./render/blockmodels.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
-import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES } from "./ascii.js";
+import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
@@ -1850,27 +1850,12 @@ function buildBench() {
 
 // ---- telemetry, Landroid's catalog format ----
 
-// Items carry their symbol (plan 37; blocks and machines have none): a raw's in lavender, a material's or a
-// composite's in the text colour. A symbol rides in a line as \u0001 + r|t + glyph + \u0002 and
-// becomes a span when the console is written. The renderer draws a glyph jgs lacks wider than its
-// cell, so a space follows each symbol to keep it off the next letter.
+// Items carry their symbol (plan 37; blocks and machines have none), drawn as a tile in the family's
+// colour. A symbol rides in a line as an item mark (ascii.js) and becomes its tile when the console is written.
 const ITEM_ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
-const sym = (glyph, raw) => (glyph ? `\u0001${raw ? "r" : "t"}${glyph} \u0002` : "");
-// A line as runs for the system's grid: text in lavender, a raw's symbol in lavender, a material's
-// in the text colour. The region clips each line with an ellipsis instead of running into the other corner.
-function consoleLines(lines) {
-  return lines.map((l) => {
-    const runs = [], re = /\u0001([rt])(.*?)\u0002/gu;
-    let at = 0;
-    for (const m of l.matchAll(re)) {
-      if (m.index > at) runs.push([l.slice(at, m.index).toUpperCase(), "accent"]);
-      runs.push([m[2], m[1] === "r" ? "accent" : "text"]);
-      at = m.index + m[0].length;
-    }
-    if (at < l.length) runs.push([l.slice(at).toUpperCase(), "accent"]);
-    return runs.length ? runs : " ";
-  });
-}
+// A line as runs for the system's grid: text in lavender, upper-cased, each item mark as its tile. The
+// region clips each line with an ellipsis instead of running into the other corner.
+const consoleLines = (lines) => lines.map((l) => markedRuns(l, "accent", true));
 const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
 
 function viewName() {
@@ -1888,7 +1873,7 @@ function viewName() {
 const TELEMETRY_LINES = 5;
 function itemsInline(items, max = 4) {
   return Object.entries(items || {}).filter(([, n]) => n > 0).sort(([a], [b]) => (ITEM_ORDER.get(a) ?? 99) - (ITEM_ORDER.get(b) ?? 99))
-    .slice(0, max).map(([n, c]) => { const i = itemOf(n); return `${sym(i?.symbol ?? "?", i?.stage === "raw")}${c}`; }).join(" ");
+    .slice(0, max).map(([n, c]) => `${itemMark(n)}${c}`).join(" ");
 }
 function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(6);
@@ -1918,7 +1903,7 @@ function drawTelemetry(me) {
     if (chosen) {
       const p = chosen, { pos } = planetAt(p, state.t), d = from ? Math.max(0, Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius) : null;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${sym(itemOf(o)?.symbol ?? "", true)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o}`).join(" ")}`, `${pad("RICH")}: ${p.richness}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
       lines.push(`${pad("DIST")}: ${d === null ? "-" : d.toFixed(0)}`);
       // The hazard is named before landing (plan 40); it takes RICH's line, which joins DIST's.
       const hz = p.explored ? planetHazardLine(p, pad) : null;
