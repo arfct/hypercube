@@ -66,6 +66,25 @@ function solid(top) {
   return faces;
 }
 
+// An open tube (a Wheel's tyre): a ring round the unit cell's axis through its centre, along y (dir
+// "y") or x, outer radius 0.5 and inner radius `inner` x 0.5, open through the middle. TUBE_STEPS
+// facets round; the ends are flat rings, so each end draws its two circles and nothing else.
+const TUBE_STEPS = 16;
+function tubeFaces(dir, inner) {
+  const ri = 0.5 * (inner > 0 && inner < 1 ? inner : 0.6), faces = [];
+  const at = (r, a, t) => { const u = 0.5 + r * Math.cos(a), v = 0.5 + r * Math.sin(a); return dir === "x" ? [t, u, v] : [u, t, v]; };
+  const axis = dir === "x" ? [1, 0, 0] : [0, 1, 0];
+  for (let k = 0; k < TUBE_STEPS; k++) {
+    const a0 = (k / TUBE_STEPS) * 2 * Math.PI, a1 = ((k + 1) / TUBE_STEPS) * 2 * Math.PI, am = (a0 + a1) / 2;
+    const radial = dir === "x" ? [0, Math.cos(am), Math.sin(am)] : [Math.cos(am), 0, Math.sin(am)];
+    faces.push({ pts: [at(0.5, a0, 0), at(0.5, a1, 0), at(0.5, a1, 1), at(0.5, a0, 1)], contour: [0, 0, 0, 0], out: radial });
+    faces.push({ pts: [at(ri, a0, 0), at(ri, a0, 1), at(ri, a1, 1), at(ri, a1, 0)], contour: [0, 0, 0, 0], out: radial.map((v) => -v) });
+    faces.push({ pts: [at(ri, a0, 0), at(0.5, a0, 0), at(0.5, a1, 0), at(ri, a1, 0)], contour: [0, 0, 0, 0], out: axis.map((v) => -v) });
+    faces.push({ pts: [at(ri, a0, 1), at(ri, a1, 1), at(0.5, a1, 1), at(0.5, a0, 1)], contour: [0, 0, 0, 0], out: axis });
+  }
+  return faces;
+}
+
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function newell(pts) {
   const n = [0, 0, 0];
@@ -103,7 +122,7 @@ export function pieceData(kind, dir, profile) {
   if (cache.has(key)) return cache.get(key);
   if (kind === "pad") { const d = padData(); cache.set(key, d); return d; }
   const tris = [[], [], []], lines = [], contours = [], edges = new Map();
-  for (const f of solid(topSurface(kind, dir, profile))) {
+  for (const f of kind === "tube" ? tubeFaces(dir, Number(profile)) : solid(topSurface(kind, dir, profile))) {
     let n = newell(f.pts); if (!n) continue;
     if (dot(n, f.out) < 0) n = [-n[0], -n[1], -n[2]];
     tris[shadeOf(n)].push(...triangulate(f.pts, n));

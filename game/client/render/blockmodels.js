@@ -24,8 +24,8 @@ function cylinder(axis, t0, len, b, cz, r) {
   if (axis === "x") return [slope("S", t0, b, cz, len, r, r), slope("N", t0, b - r, cz, len, r, r), slope("S", t0, b, cz, len, -r, -r), slope("N", t0, b + r, cz, len, -r, -r)];
   return [slope("E", b, t0, cz, r, len, r), slope("W", b - r, t0, cz, r, len, r), slope("E", b, t0, cz, -r, len, -r), slope("W", b + r, t0, cz, -r, len, -r)];
 }
-// A Wheel (plan 47): a tyre on its side, its axle across the ship (nose along +x), and a hub.
-const WHEEL = [...cylinder("y", 0.3, 0.4, 0.5, 0.42, 0.42), ...cylinder("y", 0.24, 0.52, 0.5, 0.42, 0.14)];
+// A Wheel (plan 47): an open tyre on its side, its axle across the ship (nose along +x), standing on the floor.
+const WHEEL = [{ kind: "tube", dir: "y", profile: "0.6", x: 0.08, y: 0.3, z: 0, w: 0.84, d: 0.4, h: 0.84 }];
 // A thruster as a turbine: a nacelle along its thrust axis, a screen-coloured intake hub through it
 // and a ring round its middle. The axis follows the piece's facing (E/W along x, N/S along y).
 function turbine(dir) {
@@ -36,8 +36,8 @@ const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "orbi
 
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
-  // A cab with a raised canopy toward the front.
-  cockpit: [box(0, 0, 0, 1, 1, 0.5), box(0.2, 0.15, 0.5, 0.6, 0.55, 0.35)],
+    // A quarter cylinder: flat floor and back, the windshield one arc from the top at the back down to the nose (+x).
+  cockpit: [slope("E", 0, 0, 0, 1, 1, 1)],
   // A console: a desk and a raised screen at its back.
   // The base Core (plan 50): a sphere between two plates, a screen on the top plate.
   computer: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.24, 0.3, 0.94, 0.52, 0.4, 0.04), color: SCREEN }],
