@@ -179,6 +179,7 @@
   #gate button.quiet { border-color:transparent; background:none; color:var(--dim); }
   #gate .err { min-height:14px; font-size:11px; letter-spacing:.06em; color:var(--pink); text-transform:uppercase; }
   #gate.hidden { display:none; }
+  #gateWordmark { display:block; width:242px; height:auto; margin-bottom:14px; }
   /* Google's and Apple's own buttons, in their own colours (each provider's rule), 242px like the forms. */
   #gateProviders { display:flex; flex-direction:column; gap:10px; width:242px; }
   #gateProviders[hidden], #appleButton[hidden] { display:none; }
@@ -325,15 +326,16 @@
 <div id="tip" hidden role="tooltip"></div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
 <div id="gate" class="hidden">
-  <div id="gateProviders" hidden>
-    <div id="googleButton"></div>
-    <button type="button" id="appleButton" hidden><svg viewBox="0 0 14 17" aria-hidden="true"><path d="M11.6 9c0-2 1.7-3 1.8-3.1-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.8-2.8-.7C3 4.3 1.7 5.1 1 6.4c-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.5 2.2 2.6 2.1 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2.1.8-1.2 1.1-2.3 1.1-2.4 0 0-2.1-.8-2.1-3.4zM9.6 3c.6-.7 1-1.7.9-2.7-.8 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6.9.1 1.9-.5 2.5-1.2z"/></svg>Sign in with Apple</button>
-  </div>
+  <img id="gateWordmark" src="/brand/wordmark.svg" alt="exo*space" width="242" height="30">
   <form id="gateEmail">
     <label for="emailInput">EMAIL:</label>
     <input id="emailInput" type="email" autocomplete="email" autocapitalize="off" spellcheck="false">
     <button type="submit">Send code</button>
   </form>
+  <div id="gateProviders" hidden>
+    <div id="googleButton"></div>
+    <button type="button" id="appleButton" hidden><svg viewBox="0 0 14 17" aria-hidden="true"><path d="M11.6 9c0-2 1.7-3 1.8-3.1-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.8-2.8-.7C3 4.3 1.7 5.1 1 6.4c-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.5 2.2 2.6 2.1 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2.1.8-1.2 1.1-2.3 1.1-2.4 0 0-2.1-.8-2.1-3.4zM9.6 3c.6-.7 1-1.7.9-2.7-.8 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6.9.1 1.9-.5 2.5-1.2z"/></svg>Sign in with Apple</button>
+  </div>
   <form id="gateCode" hidden>
     <label for="codeInput">CODE:</label>
     <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
