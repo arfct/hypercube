@@ -84,7 +84,7 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 | Machine | Grid | Takes | Batch | Time | Power | Stage |
 |---|---|---|---|---|---|---|
 | Kit (in every Cockpit) | ship | Aluminum ore, Clay, Quartz, Graphite, Regolith, Scrap | 3 raw to 1 | 10 s | none | S1 |
-| Furnace | ship or base | every raw that refines (not Titanium ore) | 2 raw to 1 | 10 s | 1 U/s | S1 |
+| Furnace | base | every raw that refines (not Titanium ore) | 2 raw to 1 | 10 s | 1 U/s | S1 |
 | Refinery | base | every raw that refines (not Titanium ore) | 3 raw to 2 | 6 s | 4 U/s | S4 |
 | Foundry | base | every raw that refines (not Titanium ore) | 1 raw to 1 | 2 s | 8 U/s | S5 |
 | Alembic | base | two materials or Compound | 1 + 1 to 1 | 20 s | 2 U/s | S1 |

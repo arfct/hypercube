@@ -7,41 +7,72 @@ import { goalsFor } from "./sim/index.js";
 import { narrow } from "./topleft.js";
 
 const KEY = "exo.goals";
+// How to play: short sections, each a heading over [keys, what they do] rows. The keys sit in a
+// column KEY_COLS wide and each row's text wraps under its own start, not under the keys.
 const HOW = [
-  ["GOAL", "climb from a rover on the home planet to a warp drive, as a crew"],
-  ["MOVE", "your rover drives (WASD, drag to drive); weld a Thruster and carry Carbon to fly"],
-  ["ZOOM", "wheel, pinch, - and =; tap your ship or a base to step in; Esc steps out"],
-  ["MINE", "drive over a field and Scoop (C), or tap a deposit; the Kit refines on its own"],
-  ["BUILD", "at a base Edit (V), pick a block in the drawer, tap a cell; right-click or two fingers delete"],
-  ["POWER", "Solar panels feed machines; a grey block names what it needs"],
-  ["JOBS", "the depot posts carry jobs: dock there, bring the goods, take the pay; More, Jobs"],
-  ["CREW", "you all start on one planet; bases and unlocks are shared; More (...) lists every action; J goals, H this sheet"],
+  ["THE GOAL", [
+    ["", "Climb from a rover on the home planet to a warp drive, as a crew. Goals (J) names the next step."],
+  ]],
+  ["DRIVE", [
+    ["WASD", "drive; Shift drives fast"],
+    ["DOUBLE-CLICK", "the ground: drive there"],
+    ["NAVIGATE", "the menu on the left: Go to what is selected, Haul to your base, Home"],
+  ]],
+  ["GATHER", [
+    ["C", "scoop the field you are on; the Kit in your cockpit refines what you carry"],
+    ["I", "inventory"],
+  ]],
+  ["BUILD", [
+    ["FOUND", "lay a base on open ground"],
+    ["V", "edit the base or ship you are in: pick a block, tap a cell; X deletes, Z undoes"],
+    ["ZOOM", "wheel, pinch, - and =; tap a ship or base to step in; Esc steps out"],
+  ]],
+  ["CLIMB", [
+    ["", "Copper and Quartz build the first base. Iron and a Flight thruster cross the mountains to other faces. A Launch thruster reaches orbit; the moon's Titanium makes a Thruster Mk3 for the system; traders and other planets make the warp drive."],
+  ]],
+  ["MORE", [
+    ["...", "every action that can run here"],
+    ["P  /", "crew, chat"],
+    ["H", "this sheet; also in Settings"],
+  ]],
 ];
+const KEY_COLS = 14;
+
 
 export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
   let mode = localStorage.getItem(KEY) || "open", key = "";
-  const region = textRegion(textHost, { align: "left", cols: () => colsFor(Math.min(innerWidth - 60, 420)) });
+  const cols = () => colsFor(Math.min(innerWidth - 60, 420)), region = textRegion(textHost, { align: "left", cols });
   const set = (m) => { mode = m; localStorage.setItem(KEY, m); key = ""; };
   textHost.addEventListener("click", () => { if (mode !== "hidden") { set(mode === "full" ? "open" : "full"); update(last.state, last.ship, true); } });
   closeBtn.addEventListener("click", () => { set("hidden"); update(last.state, last.ship, true); });
   let last = { state: null, ship: null };
+  // Every line has a two-column gutter: a step's "> " (or a done step's "x ") hangs in it and the rest of
+  // the text, wrapped lines included, lines up on one left edge after it.
+  const GUTTER = 2;
+  const wrapTo = (text, cols) => {
+    const out = []; let line = "";
+    for (const word of text.split(" ")) { if (line && line.length + 1 + word.length > cols) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word; }
+    if (line) out.push(line);
+    return out;
+  };
+  const hang = (mark, text, role) => wrapTo(text, Math.max(8, cols() - GUTTER)).map((t, i) => [[`${(i ? "" : mark).padEnd(GUTTER)}${t}`, role]]);
   function lines(v) {
-    const head = [[`GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
-    if (v.next < 0) return [head, [["ALL DONE: THE GALAXY IS OPEN", "accent"]]];
-    // The full list shows the steps done and the next one; later steps stay hidden until they are next.
-    if (mode === "full") return [head, ...v.steps.flatMap((s, i) => s.done || i === v.next ? [[[`${s.done ? "[x]" : "[>]"} ${s.title.toUpperCase()}`, s.done ? "dim" : "accent"]]] : []), [[`    ${v.steps[v.next].how.toUpperCase()}`, "dim"]]];
+    const head = [[`${"".padEnd(GUTTER)}GOALS ${v.count}/${v.total}`, "flag"], [` ${v.base}`, "dim"]];
+    if (v.next < 0) return [head, ...hang(">", "ALL DONE: THE GALAXY IS OPEN", "accent")];
     const s = v.steps[v.next];
+    // The full list shows the steps done and the next one; later steps stay hidden until they are next.
+    if (mode === "full") return [head, ...v.steps.flatMap((st, i) => (st.done ? hang("x", st.title.toUpperCase(), "dim") : i === v.next ? hang(">", st.title.toUpperCase(), "accent") : [])), ...hang("", s.how.toUpperCase(), "dim")];
     // A phone: one line, the count and the step; a tap shows every step.
     if (narrow()) return [[[`GOALS ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
-    const hint = v.count === 0 ? [[["  TAP FOR EVERY STEP; H: HOW TO PLAY", "dim"]]] : [];
-    return [head, [[`> ${s.title.toUpperCase()}`, "accent"]], [[`  ${s.how.toUpperCase()}`, "dim"]], ...hint];
+    const hint = v.count === 0 ? hang("", "TAP FOR EVERY STEP; H: HOW TO PLAY", "dim") : [];
+    return [head, ...hang(">", s.title.toUpperCase(), "accent"), ...hang("", s.how.toUpperCase(), "dim"), ...hint];
   }
   /** Redraws from the state when what it shows changed; returns the panel's text. */
   function update(state, ship, force = false) {
     last = { state, ship };
     host.hidden = mode === "hidden" || !state || !ship;
     if (host.hidden) { if (force) onChange(); return ""; }
-    const v = goalsFor(state, ship), k = `${mode}|${narrow()}|${v.base}|${v.steps.map((s) => +s.done).join("")}`;
+    const v = goalsFor(state, ship), k = `${mode}|${narrow()}|${v.base}|${v.steps.map((s) => +s.done).join("")}|${cols()}`;
     if (k === key && !force) return region.text();
     const fresh = key !== "" && key.split("|")[0] === mode && key.split("|")[1] === String(narrow()) && key !== k;
     key = k;
@@ -59,8 +90,23 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
 }
 
 export function createHowTo(host) {
-  const region = textRegion(host, { frame: true, left: true, wrap: true, cols: () => colsFor(Math.min(innerWidth - 20, 560)) });
-  const open = () => { host.hidden = false; region.set([[["HOW TO PLAY", "flag"]], "", ...HOW.map(([k, t]) => `${(k + ":").padEnd(7)}${t.toUpperCase()}`), "", "TAP TO CLOSE"], { flicker: true }); };
-  host.addEventListener("click", () => { host.hidden = true; });
-  return { open, close() { host.hidden = true; }, toggle() { if (host.hidden) open(); else host.hidden = true; }, get isOpen() { return !host.hidden; }, text: () => region.text() };
+  const cols = () => colsFor(Math.min(innerWidth - 20, 560)) - 4;
+  const region = textRegion(host, { frame: true, left: true, cols: () => cols() + 4 });
+  const wrapTo = (text, n) => { const out = []; let line = ""; for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } if (line) out.push(line); return out; };
+  const sheet = () => {
+    const out = [[["HOW TO PLAY", "flag"]]];
+    for (const [head, rows] of HOW) {
+      out.push("", [[head, "accent"]]);
+      for (const [k, t] of rows) {
+        const indent = k ? KEY_COLS : 0, text = wrapTo(t.toUpperCase(), Math.max(10, cols() - indent));
+        text.forEach((l, i) => out.push(k ? [[i ? "".padEnd(indent) : k.padEnd(indent), "flag"], [l, "dim"]] : [[l, "dim"]]));
+      }
+    }
+    out.push("", [["TAP TO CLOSE", "accent"]]);
+    return out;
+  };
+  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); };
+  const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); };
+  host.addEventListener("click", () => { close(); });
+  return { open, close, toggle() { if (host.hidden) open(); else close(); }, get isOpen() { return !host.hidden; }, text: () => region.text() };
 }
