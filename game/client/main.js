@@ -36,7 +36,7 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
+import { accessOf, poseOf, planetAt, spinAt, orePos, flightEta, shipAccel, thrustOf, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -171,6 +171,18 @@ const net = connect(worldId, {
 // the prediction replays it there.
 const sendNow = net.send;
 net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
+
+// Your ship's pose (docs/netcode.md): while it is under your hand the client's position is the
+// ship's, sent every POSE_MS while it changes, and once more when it comes to rest.
+const POSE_MS = 100;
+let poseSentAt = 0, poseSentKey = "";
+function sendPose(now) {
+  if (!state || !own.owned() || now - poseSentAt < POSE_MS) return;
+  const pose = poseOf(own.ship()), key = [pose.x, pose.y, pose.vx, pose.vy, pose.heading, pose.face, pose.brad, pose.speed].map((v) => (typeof v === "number" ? Math.round(v * 100) : v)).join();
+  if (key === poseSentKey) return;
+  poseSentAt = now; poseSentKey = key;
+  sendNow({ type: "pose", ...pose });
+}
 
 // Idle: with no input for CLIENT_IDLE_MS, or the tab hidden for HIDDEN_MS, the client leaves the
 // world (the server would cut it at its own limit anyway) and shows a rejoin; any input rejoins.
@@ -631,9 +643,12 @@ const poseFrame = (ship) => `${ship.sectorIndex}|${ship.surface ?? ""}|${ship.wa
 // Poses are taken at the frame's clock (drawTime), so everything in a frame is drawn at one instant.
 function predicted(ship, t = drawTime()) { return smoother.apply(ship.id, poseFrame(ship), modelPose(ship, t), performance.now()); }
 function drawnPoses(t) { return state ? new Map(state.ships.map((s) => [s.id, predicted(s, t)])) : new Map(); }
+// corrections: while the track is on, how far each server state moves your ship's model from where it was drawn, in sim units.
+let corrections = null;
 function rebasePoses(before, t) {
   const now = performance.now(), me = myShip();
   if (me) own.rebase(state, me, t); else own.clear();
+  if (corrections && me && before.get(me.id) && before.get(me.id).frame === poseFrame(me)) { const b = before.get(me.id), m = modelPose(me, t); corrections.push(Math.hypot(b.x - m.x, b.y - m.y)); }
   for (const ship of state.ships) smoother.rebase(ship.id, poseFrame(ship), before.get(ship.id), modelPose(ship, t), now);
 }
 function focusCentre() {
@@ -1176,6 +1191,7 @@ function draw(now) {
   selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
+  sendPose(now);
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   inventory.update();
@@ -2801,6 +2817,7 @@ window.__dbg = (what, arg) => {
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
   if (what === "clock") return { t: simNow(), server: state && state.t, rtt: clock.rtt(), rate: clock.rate(), lead: clock.lead(performance.now()) };
   if (what === "track") { const out = track; track = arg ? [] : null; return out; }
+  if (what === "corrections") { const out = corrections; corrections = arg ? [] : null; return out; }
   if (what === "demo") { demo = arg ? demoScene : null; return !!demo; }
   if (what === "rotate") { rotate(arg); return compass; }
   if (what === "tilt") { setElevation(arg ? TILT_ELEVATION : COMPASS_ELEVATION); return elev; }

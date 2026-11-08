@@ -51,6 +51,8 @@ export type Ship = {
   // items: the cargo by kind (plan 46); power: its grid's Power this tick (plan 48); drilling: it mined this tick.
   items: Items; power?: PowerReport; drilling?: boolean; landed: string | null; holding: string | null; surface: string | null; face?: number | null; crossed?: boolean; mode: SurfaceMode; mining: number; figure: Figure | null;
   pad: { structure: string; piece: string } | null;
+  // The last pose taken from the ship's client (docs/netcode.md), against which the next is paced.
+  posed?: { x: number; y: number; t: number; sector: number; surface: string | null; face: number | null };
   speed: number; brad: number; turnTicks: number; drive: { turn: number; accel: number; fast?: boolean };
   launchedAt: number; order: Order | null; pilot: Pilot | null; damping: boolean; online: boolean; lastSeen: number;
   // The sector the ship is in, and the warp in flight (plan 41): from and to are sector indices, t0 and t1 sim times.
@@ -1487,6 +1489,7 @@ function migrateExtractors(state: WorldState): void {
 export type ShipMessage =
   | { type: "order"; kind: OrderKind; target?: string; field?: number; face?: number }
   | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean; fast?: boolean }
+  | ({ type: "pose" } & Pose)
   | { type: "land"; on: boolean; target?: string; face?: number }
   | { type: "dock" } | { type: "undock" } | { type: "found" } | { type: "extractor" }
   | { type: "mode"; mode: string }
@@ -1518,6 +1521,8 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
       const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop, !!msg.fast);
       return was ? null : why;
     }
+    // Your client's position of your ship (docs/netcode.md): taken when plausible, ignored quietly otherwise.
+    case "pose": acceptPose(state, ship, msg); return null;
     case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
     case "dock": return dock(state, ship);
     case "undock": return undock(state, ship);
@@ -1599,6 +1604,66 @@ export function step(state: WorldState, dt: number): void {
 // One ship's control and motion over one step, the part of step() a client runs to predict its
 // own ship between server states (docs/netcode.md). Run it on a scratch copy of the world: the
 // controls can log, launch, hold and mine as the server's step does.
+// ---- the client's pose (docs/netcode.md) ----
+
+// Your ship's position is your client's while you fly it by hand: the client steps it with the
+// sim's own step and sends where it is, and the server takes that in place of its own step's. The
+// server still steps the ship between poses (the other clients see it move), and keeps everything
+// that is not a free flight: docking, holding, lanes, landing, orders and the face a ship is on are
+// its events. A pose is refused when the ship is not under free flight, the frame (sector, surface,
+// face) is not the ship's or a face across one of its edges, the numbers are not finite, it lies
+// off the surface or in a cell the ship cannot enter, it is further from the server's position
+// than POSE_SLACK_S of the ship's top speed, or further from the last pose taken than the top speed
+// covers in the sim time since (plus POSE_LEEWAY_S), so a run of poses cannot outpace the ship. The client takes the server's position back whenever
+// they differ by more than that (predict.js), so a refused pose ends in one correction.
+export type Pose = { x: number; y: number; vx: number; vy: number; heading: number; sector: number; surface: string | null; face?: number | null; brad?: number; speed?: number; turnTicks?: number };
+export const POSE_SLACK_S = 1.5, POSE_LEEWAY_S = 0.5;
+export function poseOwned(ship: Ship): boolean { return !ship.warp && !ship.holding && !ship.pad && !ship.landed && !ship.order; }
+const topSpeed = (ship: Ship): number => (ship.surface ? (K.CAP_FLIGHT * K.FAST_CAP) / K.SURFACE_TICK : K.CRAFT_SPEED_LIMIT);
+export function poseSlack(ship: Ship): number { return POSE_SLACK_S * topSpeed(ship); }
+// Further from the last pose taken (in the same frame) than the ship could have gone since.
+function outpaces(state: WorldState, ship: Ship, pose: Pose, face: number | null): boolean {
+  const last = ship.posed;
+  if (!last || last.sector !== ship.sectorIndex || last.surface !== (ship.surface ?? null) || last.face !== face) return false;
+  return Math.hypot(pose.x - last.x, pose.y - last.y) > topSpeed(ship) * (Math.max(0, state.t - last.t) + POSE_LEEWAY_S);
+}
+const notePose = (state: WorldState, ship: Ship): void => { ship.posed = { x: ship.x, y: ship.y, t: state.t, sector: ship.sectorIndex, surface: ship.surface ?? null, face: ship.surface ? ship.face ?? null : null }; };
+export function acceptPose(state: WorldState, ship: Ship, pose: Pose): string | null {
+  if (!poseOwned(ship)) return "NOT UNDER YOUR HAND";
+  const nums = [pose.x, pose.y, pose.vx, pose.vy, pose.heading];
+  if (nums.some((v) => typeof v !== "number" || !Number.isFinite(v))) return "BAD POSE";
+  if (pose.sector !== ship.sectorIndex || (pose.surface ?? null) !== (ship.surface ?? null)) return "ANOTHER FRAME";
+  if (!ship.surface) {
+    if (Math.hypot(pose.x - ship.x, pose.y - ship.y) > poseSlack(ship) || outpaces(state, ship, pose, null)) return "TOO FAR";
+    const v = Math.hypot(pose.vx, pose.vy), k = v > K.CRAFT_SPEED_LIMIT ? K.CRAFT_SPEED_LIMIT / v : 1;
+    ship.x = pose.x; ship.y = pose.y; ship.vx = pose.vx * k; ship.vy = pose.vy * k; ship.heading = norm(pose.heading);
+    notePose(state, ship);
+    return null;
+  }
+  const p = planetById(state, ship.surface);
+  if (!p) return "ANOTHER FRAME";
+  const from = faceOf(ship, p), face = typeof pose.face === "number" ? pose.face : from;
+  // Another face only across an edge, by a ship that may cross (plan 55).
+  if (face !== from && (!facesOf(p.shape)[from]?.across.includes(face) || ship.mode !== "fly" || shipReach(state, ship) < REACH.flight)) return "ANOTHER FRAME";
+  const layout = layoutOf(state, p, face), span = surfaceSpan(layout), cell = (v: number) => Math.floor(v / K.CELL_UNITS);
+  if (pose.x < 0 || pose.y < 0 || pose.x >= span || pose.y >= span) return "OFF THE SURFACE";
+  if (face === from && (Math.hypot(pose.x - ship.x, pose.y - ship.y) > poseSlack(ship) || outpaces(state, ship, pose, face))) return "TOO FAR";
+  if (shipBlockedAt(state, ship, p, face)(cell(pose.x), cell(pose.y))) return "BLOCKED";
+  const brad = typeof pose.brad === "number" && Number.isFinite(pose.brad) ? ((Math.round(pose.brad) % K.BRADS) + K.BRADS) % K.BRADS : bradOf(pose.heading);
+  const cap = K.CAP_FLIGHT * K.FAST_CAP, speed = typeof pose.speed === "number" && Number.isFinite(pose.speed) ? clamp(pose.speed, 0, cap) : Math.min(cap, Math.hypot(pose.vx, pose.vy) * K.SURFACE_TICK);
+  if (face !== from) { ship.face = face; ship.crossed = true; surfaceStateOf(state, p, face); revealAround(state, ship, surfaceKey(p.id, face), layout.side); }
+  ship.x = Math.round(pose.x); ship.y = Math.round(pose.y); ship.brad = brad; ship.heading = headingOf(brad); ship.speed = speed;
+  if (typeof pose.turnTicks === "number" && Number.isFinite(pose.turnTicks)) ship.turnTicks = Math.max(0, Math.floor(pose.turnTicks));
+  const perSecond = speed / K.SURFACE_TICK;
+  ship.vx = Math.cos(ship.heading) * perSecond; ship.vy = Math.sin(ship.heading) * perSecond;
+  notePose(state, ship);
+  return null;
+}
+// The pose of a ship as its client sends it.
+export function poseOf(ship: Ship): Pose {
+  return { x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, heading: ship.heading, sector: ship.sectorIndex, surface: ship.surface, face: ship.face ?? null, brad: ship.brad, speed: ship.speed, turnTicks: ship.turnTicks };
+}
+
 export function stepShip(state: WorldState, ship: Ship, dt: number): void {
   controlShip(state, ship, dt);
   moveShip(state, ship, dt);

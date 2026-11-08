@@ -85,7 +85,8 @@ export class World extends Server<Env> {
     this.ensureTicking();
     // The pong echoes the client's send time, from which it measures its round trip (docs/netcode.md).
     if (msg.type === "ping") { if (typeof msg.c === "number") conn.send(JSON.stringify({ type: "pong", c: msg.c })); return; }
-    conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
+    // A pose is the client reporting where its ship is (docs/netcode.md), not input: it does not keep an idle socket in.
+    if (msg.type !== "pose") conn.setState({ ...(conn.state ?? {}), lastInput: Date.now() });
     if (msg.type === "hello") {
       const error = (text: string) => conn.send(JSON.stringify({ type: "error", text }));
       const { userId, handle } = conn.state ?? {};
