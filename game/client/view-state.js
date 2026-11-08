@@ -68,7 +68,8 @@ export function pathOf(ctx) {
   const out = [{ kind: "galaxy", id: null, lo: WIDE }, { kind: "system", id: null, lo: WIDE }], { me } = ctx;
   if (!me || me.warp) return out;
   const p = shipPlanet(ctx), b = shipBase(ctx);
-  // Until the ship's crew has reached orbit (the goals' orbit step), the view stops at the planet's orbit.
+  // Sight follows reach (plan 36): until the ship's crew has left the well (the goals' leave step) or the
+  // ship has a Thruster Mk3 welded, the view stops at the planet's orbit.
   if (p && grounded(ctx)) out.length = 0;
   if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
   // A moon has no tier of its own (plan 18): its surface sits under its planet's orbit.
@@ -77,13 +78,15 @@ export function pathOf(ctx) {
   out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
   return out;
 }
-// A ship whose track has not reached orbit yet (plan 52's orbit step): it has never left the planet.
+// A ship held by its planet's well (plan 36, Sight follows reach): no Thruster Mk3 welded on it, and
+// its track has not left the well (plan 52's leave step). The system and the galaxy are off its path.
 export function grounded(ctx) {
   const { me, state } = ctx;
   if (!me || !state || !state.goals) return false;
-  return !goalsFor(state, me).steps.find((s) => s.id === "orbit")?.done;
+  if (me.pieces?.some((q) => q.welded && q.block === "thrusterMk3")) return false;
+  return !goalsFor(state, me).steps.find((s) => s.id === "leave")?.done;
 }
-const OUT_OF_REACH = "REACH ORBIT TO ZOOM OUT";
+const OUT_OF_REACH = "A THRUSTER MK3 SEES PAST THE WELL";
 const indexOn = (path, v) => path.findIndex((t) => t.kind === v.kind && t.id === (v.id ?? null));
 export function onPath(ctx, focus) { return indexOn(pathOf(ctx), focus) >= 0; }
 

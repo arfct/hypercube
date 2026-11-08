@@ -28,6 +28,7 @@ const PARTS = {
   computer2: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), { ...box(0.2, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }, { ...box(0.54, 0.3, 0.94, 0.26, 0.4, 0.04), color: SCREEN }],
   computer3: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.14, 0.4, 0.66].map((x) => ({ ...box(x, 0.3, 0.94, 0.2, 0.4, 0.04), color: SCREEN }))],
   computer4: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.12, 0.32, 0.52, 0.72].map((x) => ({ ...box(x, 0.3, 0.94, 0.16, 0.4, 0.04), color: SCREEN }))],
+  computer5: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.1, 0.27, 0.44, 0.61, 0.78].map((x) => ({ ...box(x, 0.3, 0.94, 0.12, 0.4, 0.04), color: SCREEN }))],
   // The Warp drive: a core between two plates, a screen-coloured band round its middle.
   warpDrive: [box(0.1, 0.1, 0, 0.8, 0.8, 0.14), box(0.3, 0.3, 0.14, 0.4, 0.4, 0.72), { ...box(0.18, 0.18, 0.44, 0.64, 0.64, 0.12), color: SCREEN }, box(0.1, 0.1, 0.86, 0.8, 0.8, 0.14)],
   // Two stacked crates.
@@ -43,8 +44,10 @@ const PARTS = {
   largeBattery: [box(0, 0, 0, 1, 1, 0.75), box(0.12, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.42, 0.4, 0.75, 0.16, 0.2, 0.15), box(0.72, 0.4, 0.75, 0.16, 0.2, 0.15)],
   // A base with a drum on top.
   generator: [box(0, 0, 0, 1, 1, 0.45), box(0.2, 0.2, 0.45, 0.6, 0.6, 0.45)],
-  // A bench with two flasks.
-  lab: [box(0, 0, 0, 1, 1, 0.4), box(0.18, 0.3, 0.4, 0.22, 0.22, 0.45), box(0.6, 0.45, 0.4, 0.22, 0.22, 0.3)],
+  // The Alembic (plan 36): a bench, a still's round pot and its head, and a receiving flask.
+  alembic: [box(0, 0, 0, 1, 1, 0.3), ...sphere(0.34, 0.5, 0.52, 0.2), box(0.27, 0.43, 0.72, 0.14, 0.14, 0.16), box(0.41, 0.46, 0.8, 0.36, 0.08, 0.06), box(0.68, 0.38, 0.3, 0.22, 0.24, 0.32)],
+  // The Fabricator (plan 36): a heavy bed, a gantry over it and a screen-coloured head.
+  fabricator: [box(0, 0, 0, 1, 1, 0.35), box(0.06, 0.06, 0.35, 0.12, 0.88, 0.55), box(0.82, 0.06, 0.35, 0.12, 0.88, 0.55), box(0.06, 0.4, 0.9, 0.88, 0.2, 0.1), { ...box(0.38, 0.38, 0.62, 0.24, 0.24, 0.28), color: SCREEN }],
   // A housing with a bit.
   drill: [box(0, 0, 0.3, 1, 1, 0.5), box(0.35, 0.35, 0, 0.3, 0.3, 0.3)],
   // A tank and two columns.
