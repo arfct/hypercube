@@ -1,154 +1,158 @@
 # The tech tree
 
-Redrawn 2026-10-28 on the materials and blocks of plans 46 and 47 (Astroneer's ores and composites, Space Engineers' refining tiers and unlock by welding). The six rungs, the idea that each is opened by a different scarcity, the access by place and the staging rule are kept; the machines, recipes and thruster spine are restated in the new materials. Plan 35 is the shape; this plan is the climb.
+Rewritten 2026-11-07 as five stages, each a Core tier and a widening of reach: the landing face, the home planet, its orbit, the home system, the galaxy. It replaces the six rungs R0 to R5 of 2026-10-28, which were opened by scarcities spread across planet types; git keeps that draft. The four layers, unlock by welding and the machines are plan 35's and stay. Every cost and ore placement below is a proposal until the catalogs (plans 46, 47) and `game/sim/catalog.ts` change with the code, and until a playthrough.
 
-This plan does not cover mining rates (plan 31), trade tables (plan 33), quest design (plan 34) or the surface layout (plan 16).
+This plan does not cover mining rates (plan 31), trade tables (plan 33), quest design (plan 34) or the surface layout (plans 16 and 54).
 
 ## Summary
 
-The tree has six rungs, R0 to R5. A rung opens when a crew welds the block that unlocks it (plan 35), and each unlocking block needs a material the rung below could not reach: the universal ores, then the home planet's own, then a second body's, then the system's, then other people's, then a far region's. The axes climb together: what a crew can **make** (machines), what it can **reach** (thrusters and the places they open), and what it can **withstand** (armor, Power, later hazards).
+The climb starts on one face of the home planet and widens one place at a time. Each stage is the band of blocks one Computer tier allows, and each stage's next Computer needs a material that only the place the stage reaches holds. A crew founds a base and hovers on the landing face; flies over the ranges to the planet's other faces and launches to orbit; flies the planet's space as far as its moon; leaves the gravity well for the rest of the system; and climbs to the Warp drive on what other planets and traders hold.
 
 ## Settled
 
-- Raw, material, composite, block (plan 35); the catalogs in plans 46, 47 and 48.
-- Unlock by welding the prerequisite, per world in v1 (plan 35).
-- The ores by planet type (plan 16, `TYPE_ORES`): terran Zinc ore and Copper ore; arid Copper ore and Tungsten ore; tundra Titanium ore and Iron ore; exotic Lithium ingot and Titanium ore; terran moons Tungsten ore and Zinc ore; exotic moons Iron ore and Lithium ingot; Aluminum ore, Clay, Quartz, Graphite, Compound and Resin everywhere (no Resin on moons).
-- Nothing is bought or researched; everything is mined, made, traded for or earned.
+1. **Compound and Resin are the basic construction materials.** Hull, Pads, Cargo, Storage, the Computer and Wheels are made from them, used raw as plan 35 has it. The request that set this named a third material after them and was cut off before it; Open 1.
+2. **Stage 1 is the landing face.** Its ores are enough for a base and T1 thrusters: Copper, Quartz for Power, and an ore for smelting. T1 thrusters do not leave the face.
+3. **Stage 2 is the home planet.** Air flight needs Iron, and flight crosses the mountain ranges (plan 54) to the planet's other faces. Those faces hold two more materials, Aluminum one of them, for Solar panels and T2 thrusters, which launch to orbit.
+4. **Stage 3 is the home planet's space.** Thrusters upgraded for space flight move in orbit and nowhere else: the gravity well holds the ship, and the rest of the system is not shown.
+5. **Stage 4 is the home system.** The home planet's moon holds the materials for the Chemistry Lab and Titanium ore. Titanium ingot is made with the Lab, and T3 thrusters need it; T3 thrusters leave the well for the system's other bodies.
+6. **Stage 5 is the galaxy.** Other planets and NPC bases (traders, plan 49) hold what the Warp drive needs.
+7. **The picker lists what the grid's Computer allows.** A block whose stage needs a higher Computer than the grid has built is left out of the picker's drawer. A ship's blocks use the Computer of the base it is docked at, else Mk.1. The built tier counts, not the powered one, so a dark Core greys its blocks (`NEEDS A CORE MK.3`) and does not hide them. Built in the PR "Leave blocks above the grid's Core tier out of the picker drawer".
+8. Unlock by welding (plan 35) stays inside a stage: a block shown in the drawer can still be greyed for its prerequisite or its cost.
 
-## The rungs
+## The stages
 
-| Rung | Name | Opened by welding | Which needs | What it lets a crew make | What it lets a crew reach |
-|---|---|---|---|---|---|
-| R0 | Landfall | nothing | | the Kit's refining; Light armor, Wheels, Pad, Cockpit, Cargo, Storage, Thruster, Solar panel, Furnace | the home planet's surface by rover; orbit, the depot and the system once a Thruster and Carbon are aboard |
-| R1 | Furnace | a Furnace | Aluminum ingot and Ceramic, from the universal ores | every ore refined; Battery, Generator, Extractor, Chemistry Lab | Power stored; passive mining |
-| R2 | Chemistry | a Chemistry Lab | Tungsten ingot | composites; Heavy armor, Drill, Refinery | faster mining; the better yield |
-| R3 | Reactor | a Refinery | Steel, so Iron ingot | Reactor, Large battery, Thruster Mk2 | the system at speed |
-| R4 | Foundry | a Foundry | an exotic, traded or earned (plan 33) | quality 2 and 3; Warp drive | the neighbouring sectors |
-| R5 | Region | a Dock or Beacon | a blueprint from a far NPC base (plan 34) | region recipes | the region beyond the neighbours |
+| Stage | Core | Reach | New ores, and where | What opens the next stage |
+|---|---|---|---|---|
+| 1 Landfall | Computer (Mk.1) | the landing face, driving and hover | Compound, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore, all on the landing face | Computer Mk.2, from Iron ingot |
+| 2 The planet | Computer Mk.2 | every face of the home planet by flight; orbit by launch | Aluminum ore and Zinc ore, on every face but the landing face | Computer Mk.3, from Aluminum ingot and Zinc ingot |
+| 3 Orbit | Computer Mk.3 | the home planet's space: orbit, orbital bases, its moon | Tungsten ore and Titanium ore, on the home moon; Regolith loose in orbit | Computer Mk.4, from Titanium ingot and Carbide |
+| 4 The system | Computer Mk.4 | every body in the home sector and its NPC bases | the other planets' type ores (plan 16): Lithium ore and the rest | Computer Mk.5, from Lithium ingot and an Isotope (trade) |
+| 5 The galaxy | Computer Mk.5 | neighbouring sectors by warp | exotics from NPC bases (plan 49) | the end of the climb |
 
-R0 to R3 are in the game (plan 47), and the Foundry of R4: its Isotope comes only from an NPC base's Exotic row (plan 49), so trade is the climb's fourth verb. In v1 the Foundry refines every raw 1 to 1 in 2 s for 8 U/s, standing in for quality, which is not in the sim. The rest of R4 and R5 are planned blocks, listed below, built once exotics and blueprints exist. A rung is not a switch: a crew on R2 keeps everything below, and the away log reports a rung when its unlocking block is first welded.
+A block's stage sets the Core it needs, as plan 50's rung did. Each Computer is a block of the stage below it, so it is in the drawer before its tier is.
 
-## Why these scarcities
+## The blocks by stage
 
-| Step | Scarcity | What it teaches |
-|---|---|---|
-| To R1 | **Time**: Aluminum ore and Clay lie on every surface; the Kit is slow and wasteful | the mine, refine, weld loop |
-| Within R1 | **The home planet's own ores**: a Battery needs Zinc ingot and Copper ingot, a Generator Copper ingot | the surface, and which hand the home type dealt |
-| To R2 | **A second body**: the Lab needs Tungsten ingot, which only arid planets and terran moons have | leaving home for the nearest body that has it |
-| To R3 | **The system**: the Refinery's Steel needs Iron ingot (tundra, exotic moons); the Reactor needs Titanium ingot and Lithium ingot (exotic worlds) | reading the map for a planet type |
-| To R4 | **Other people**: the Foundry's exotic is only in NPC stock or a quest reward | trade and standing |
-| To R5 | **Distance**: the blueprint is held a warp or two away | the galaxy map |
+Proposed costs. Everything in a stage is welded on a grid whose Computer is that stage's tier or higher.
 
-## Hands dealt by the home type
-
-| Home | Easy | Needs a trip for |
-|---|---|---|
-| Terran | Battery (Zinc ingot, Copper ingot), Generator | Tungsten ingot (its moon), Iron ingot, Titanium ingot, Lithium ingot |
-| Arid | Generator, Chemistry Lab (Tungsten ingot at home) | Zinc ingot for the Battery; Iron ingot |
-| Tundra | Iron ingot, so Steel once a Lab exists; Titanium ingot | Copper ingot and Zinc ingot for Power; Tungsten ingot |
-| Exotic | Lithium ingot and Titanium ingot for the Reactor | almost everything below it |
-
-Two crews on different home types climb the same tree in different orders, and a trade between them is worth more than one with an NPC base.
-
-## Planned blocks for R3 to R5
-
-| Block | Grid | Cost | Power | Does | Needs | Rung |
-|---|---|---|---|---|---|---|
-| Thruster Mk2 | S | 2 Titanium ingot, 1 Carbide, 1 Ceramic | | system speed (plan 12's T5): thrust 2, burns Carbon | Refinery | R3 |
-| Foundry | B | plan 47's row (built) | −8 | quality 2 and 3 metals | Reactor | R4 |
-| Warp drive | S | plan 47's row (built; no Power draw yet) | −10 while jumping | a jump to a neighbour (T6) | Foundry | R4 |
-| Drone core | drone | 2 Alloy, 1 Glass, 1 Culture | −1 | a drone that runs a standing order ([17-drones-and-standing-orders.md](17-drones-and-standing-orders.md)) | Refinery | R4 |
-| Dock | B | 8 Steel, 4 Titanium ingot, a blueprint | | trade by table with other crews | Foundry | R5 |
-| Beacon | B | 4 Copper ingot, 4 Glass, 1 Lattice, a blueprint | −2 | reads a region's tables from afar | Foundry | R5 |
-
-Fuel for flight (formerly Open 3) is settled by plan 47's Thrust and mass: Carbon for the Thruster and Thruster Mk2, Power for the Ion thruster. Thruster Mk2 is built with plan 47's thrust and mass (the catalog row there is the rule): a fuel thruster, not a Power draw, so Power on a ship stays the Ion thruster's choice (R2, after the Battery). The Foundry and the Warp drive are built too: a ship with no welded Warp drive is refused every warp with `NO WARP DRIVE`, so the first jump ends the climb. The rest of this table is not built.
-
-## The thruster spine
-
-Plan 12's six tiers collapse in v1: Wheels are T1 (driving only, the starter rover's), the R0 Thruster covers T2 to T4 (hover, flight, orbit), Thruster Mk2 is T5 and the Warp drive T6. Hover (and Rubber for wheels, plan 46) come back if surface travel needs more of its own climb. The hinge moves from T4 to T5: the first thruster a crew builds beyond the starter's needs Titanium ingot and Carbide, which no home type has both of.
-
-## Access: planets, the system, regions
-
-- **The home surface** at R0, by rover: every player starts on the home planet with no way off it (plan 22, The ground start).
-- **Orbit, the depot and the home system** at R0 too, but earned: the first Thruster (2 Aluminum ingot, 1 Ceramic) welded onto the rover and Carbon for it. Those are the climb's first rungs: mine, smelt in the Kit, found a base, a Furnace, then a Thruster, orbit and the depot.
-- **The nearest other body** for R2's Tungsten ingot, by the starter Thruster.
-- **Other planets in the system** for R3's Iron ingot, Titanium ingot and Lithium ingot. Hazards cost something to withstand (plan 40): arid heat (a Ceramic shield block), tundra cold (a Battery aboard), volcanic burn (Titanium armor), moons nothing. Hazards are blocks a ship carries, so a far world asks for a refit first.
-- **Neighbouring sectors** with the Warp drive at R4.
-- **Regions** two or more jumps out at R5, with NPC bases holding blueprints and exotics the near sectors do not.
-
-## Staging: what each rung feels like
-
-| Rung | The hour | The ask | The pace change |
+| Stage | Block | Cost | Does |
 |---|---|---|---|
-| R0 | mine Aluminum ore and Clay by hand, let the Kit refine, weld the Furnace | learn mine, dock, weld | the Kit's 3 to 1 gives way to the Furnace's 2 to 1 |
-| R1 | Solar panel and Battery, an Extractor, the Lab's cost gathered | find the home type's ores | refining needs no person; mining becomes passive |
-| R2 | the trip for Tungsten ingot, the Lab, Steel, the Refinery | leave the planet | composites; the Refinery's yield; Drills |
-| R3 | Iron ingot and Lithium ingot from the system, the Reactor | read the map | Power stops being the limit |
-| R4 | trade for the exotic, the Foundry, the Warp drive | talk to an NPC base | quality; the first jump |
-| R5 | the region's blueprint, a Dock or Beacon | a quest chain | other crews can visit |
+| 1 | Light armor | 1 Compound | hull |
+| 1 | Pad | 2 Compound | a ship sets down on it |
+| 1 | Cockpit | 4 Compound, 2 Glass | the Kit; holds 10; a 10 U battery |
+| 1 | Computer | 2 Compound, 1 Glass | the base core |
+| 1 | Cargo | 2 Resin | holds 10 |
+| 1 | Wheels | 1 Resin | drives on a surface |
+| 1 | Storage | 2 Compound, 2 Resin | holds 50 |
+| 1 | Furnace | 3 Compound, 2 Ceramic | refines every raw, 2 to 1 |
+| 1 | Generator | 2 Compound, 1 Copper ingot, 1 Glass | +4 U/s, burns 1 Carbon per 30 s |
+| 1 | Extractor | 4 Compound, 2 Ceramic | spills the face's primary ore |
+| 1 | Thruster (T1) | 2 Resin, 1 Copper ingot, 1 Ceramic | hover (level 1) on its face |
+| 1 | Computer Mk.2 | 6 Compound, 20 Copper ingot, 20 Iron ingot, 4 Glass | stage 2 blocks |
+| 2 | Flight thruster | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | flight (level 4); crosses a range to the next face |
+| 2 | Solar panel | 1 Aluminum ingot, 2 Glass | Power from the star |
+| 2 | Battery | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | stores 50 U |
+| 2 | Launch thruster (T2) | 2 Aluminum ingot, 1 Iron ingot, 1 Ceramic | launch to orbit and descend; holds in orbit |
+| 2 | Computer Mk.3 | 6 Aluminum ingot, 40 Zinc ingot, 40 Iron ingot | stage 3 blocks |
+| 3 | Orbital thruster | 2 Aluminum ingot, 2 Zinc ingot, 1 Iron ingot | space flight inside the planet's space; burns Carbon |
+| 3 | Ion thruster | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | thrust 0.5 on Power, inside the planet's space |
+| 3 | Chemistry Lab | 6 Ceramic, 30 Tungsten ingot, 6 Glass | composites; Titanium ingot |
+| 3 | Drill | 1 Aluminum ingot, 1 Carbide | hand mining half again as fast |
+| 3 | Computer Mk.4 | 16 Titanium ingot, 12 Carbide, 40 Zinc ingot | stage 4 blocks |
+| 4 | Thruster Mk3 (T3) | 2 Titanium ingot, 1 Carbide, 1 Ceramic | leaves the well: the system |
+| 4 | Heavy armor | 1 Steel | hull, three times the mass |
+| 4 | Refinery | 12 Steel, 40 Copper ingot, 40 Tungsten ingot, 6 Glass | refines every raw, 3 to 2 |
+| 4 | Heat Shield | 2 Ceramic, 1 Aluminum ingot | ignores heat (plan 40) |
+| 4 | Titanium armor | 1 Titanium ingot | ignores burn (plan 40) |
+| 4 | Computer Mk.5 | 20 Steel, 40 Lithium ingot, 1 Isotope | stage 5 blocks |
+| 5 | Reactor | 30 Titanium ingot, 12 Carbide, 20 Lithium ingot | +20 U/s, burns Lithium ingot |
+| 5 | Large battery | 2 Alloy, 1 Plastic, 2 Lithium ingot | stores 500 U |
+| 5 | Foundry | 20 Steel, 12 Ceramic, 160 Tungsten ingot, 1 Isotope | refines every raw, 1 to 1 |
+| 5 | Warp drive | 40 Titanium ingot, 16 Alloy, 120 Copper ingot, 100 Iron ingot, 2 Isotope | a jump to a neighbouring sector |
 
-Each rung's ask is a different verb and each pace change removes a chore from the rung before (the Kit's waste, hand mining, the wait for Power, the trip home). The rule for adding a rung later: a new scarcity, a new verb, a chore removed.
+Stage 1 is made from the landing face alone: Compound and Resin raw, Ceramic, Carbon and Glass from the Kit, Copper and Iron ingot from the Furnace. The Kit keeps taking only the universal ores, so the Furnace is the first build that matters, and Clay (Ceramic) is the ore for smelting.
 
-## What makes it interesting
+## Where the ores lie
 
-1. **The missing input is always named.** The picker's grey rows name the prerequisite or the shortfall, and the map shows which bodies have the ore.
-2. **Every rung costs a trip and a build.** No rung opens by stockpiling at home past R1.
-3. **Planet types are a hand of cards** (the table above).
-4. **Machines run without a person.** A crew's base keeps refining while it is away, as long as the Power holds; Power is the thing that needs feeding.
-5. **Blueprints are the only thing that cannot be mined**, so quests have a reason to exist.
-6. **Nothing is hidden that a visit would show.** No research screen, no percentages: the picker, the map and the log.
+| Place | Ores | Change from today |
+|---|---|---|
+| Landing face | Compound, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore (smaller fields) | Aluminum ore leaves it; Copper ore and Iron ore are laid on it; Zinc ore, the terran primary, moves off it |
+| The home planet's other faces | the universal ores less Aluminum, plus Aluminum ore and Zinc ore | today every face is laid the same |
+| The home moon | Tungsten ore, Titanium ore, the moon universals | a terran moon's Zinc ore becomes Titanium ore on the home moon only |
+| Orbit | Regolith (refines to Aluminum ingot at 4 to 1) | unchanged; reached at stage 3 |
+| Other planets and moons | plan 16's type ores, unchanged | Aluminum ore stays universal there |
+
+Rock (plan 54) stops yielding Aluminum ore, or clearing the landing face would open stage 2 without leaving it. The home planet always has a moon: the generator gives it one if its draws gave none (plan 18 amended).
+
+## Reach: thrusters as gates
+
+Plan 12's tiers become gates. A ship's reach is its best welded thruster that has fuel or Power:
+
+| Best thruster | Reach | Refused beyond it |
+|---|---|---|
+| Wheels | drive on the face | `NO THRUSTER` for hover and flight |
+| Thruster (T1) | hover, level 1, on the face | a range cell: `NEEDS FLIGHT` |
+| Flight thruster | flight, level 4; crosses ranges to the next face | Launch: `NEEDS A LAUNCH THRUSTER` |
+| Launch thruster (T2) | launch, hold in orbit, descend to any face | a move in orbit: `NEEDS AN ORBITAL THRUSTER` |
+| Orbital thruster | the planet's space: orbital bases, its moons | anything outside it: `HELD BY THE WELL` |
+| Thruster Mk3 (T3) | the home system | a warp: `NO WARP DRIVE` |
+| Warp drive | neighbouring sectors | |
+
+**Sight follows reach.** A ship held by the well has no system tier on its zoom path (plan 51): the path is galaxy, then the planet's orbit, then the surface. The system tier and the system's other bodies appear once a ship of the crew has welded a Thruster Mk3. The galaxy tier stays, showing only the home sector.
+
+## Crossing a face
+
+Stage 2 needs a crossing plan 54 left for later ("the face's edge is a wall until crossing exists"). Proposed shape, for its own plan (55): a ship flying at level 4 that reaches its face's edge passes to the face across that edge, at the matching point along the shared edge, and lands on the far side of that face's range. Driving and hover stop at the range. Fog, bases, fields and spawn are already filed per face (`<body>:<face>`), so crossing adds surfaces to a ship's reach and moves nothing.
 
 ## Open
 
-1. The exotics: how many, their names, which rung each gates. Placeholders: the Isotope (Foundry, Warp drive), the Lattice (Beacon).
-2. Hazards as blocks (proposed) or ratings.
-3. R5 quest chains: how many steps; whether blueprints trade.
-4. The first-hour pacing numbers.
+1. The third basic construction material: the request reads "Compound and Resin and" and stops.
+2. Iron ore's place: on the landing face, so stage 1 can reach flight without leaving it, or behind something.
+3. The second material on the other faces besides Aluminum.
+4. Stage 3's materials: which ones upgrade thrusters for flight inside the well, and what the moon holds besides Titanium ore ("additional materials (?)").
+5. What Quartz powers at stage 1, before Solar panels.
+6. Air flight as its own block (the Flight thruster) or the T1 Thruster rebuilt with Iron.
+7. Computer tiers: five (one per stage) or plan 50's four.
 
 ## Proposed
 
-1. Three: the Isotope, the Lattice, the Culture (drone cores, a quest reward only). Each region adds one. Sources, rows and gates are in [49-npc-bases.md](49-npc-bases.md): the Isotope from rim Depots, the Lattice from middle Works.
-2. Blocks: a Heat Shield (Ceramic), a Battery aboard for cold, Titanium armor for burn. Specified in [40-threat.md](40-threat.md), with costs and the damage each answers.
-3. Three steps; blueprints are per crew and not tradable. The Dock and Beacon chains are in plan 34.
-4. Hand mining 1 ore per 2 s, the Kit at 3 to 1: the Furnace's 3 Aluminum ingot and 2 Ceramic take 15 raw, about 30 s of mining and 50 s of refining, so R1 comes inside the first ten minutes; R2 within the first hour; the first warp between 2 and 3 hours for a crew of three. The scripted climb below measures this for a bot crew; the numbers are a proposal until a human session.
+1. Not guessed: Compound and Resin carry stage 1 until it is named.
+2. On the landing face, in smaller fields than Copper ore (one field per field set, 40 to 80).
+3. Zinc ore, for the Battery and the Computer Mk.3.
+4. No new ore for stage 3: the Orbital thruster is Aluminum, Zinc and Iron, the stage 2 materials. The moon holds Tungsten ore, which the Chemistry Lab needs, beside Titanium ore.
+5. Glass in the Generator, which burns Carbon from the landing face's Graphite, and in the Cockpit and the Computer. Solar panels arrive with Aluminum at stage 2.
+6. Its own block, so a crew sees the step in the drawer.
+7. Five. Plan 50's table gains a Mk.5; its Mk.4 Lithium upkeep moves to Mk.5.
+8. Titanium ore refines only in the Chemistry Lab, 1 Titanium ore and 1 Carbon to 1 Titanium ingot, 20 s, as a composite batch. The Furnace and the Refinery refuse it.
+
+## What changes in the code
+
+1. `game/sim/catalog.ts`: costs and stages above; rungs become stages 1 to 5 (`S1` to `S5`); Computer Mk.5; the Flight, Launch and Orbital thrusters and Thruster Mk3 (the current Thruster Mk2 renamed); the Lab takes Titanium ore. Plans 46, 47 and 48's tables in the same change, so `check-catalog.mjs` passes.
+2. `game/sim/cores.ts`: five tiers; `tierOfRung` reads a stage.
+3. `game/sim/surface.ts`: the landing face, other-face and home-moon ore lists; `ROCK_ORES` without Aluminum ore; `universe.ts` gives the home planet a moon.
+4. The thruster gates and their refusals in the sim's validator (`act`), and the system tier hidden in `view-state.js`.
+5. Face crossing (plan 55).
+6. `RESET_EPOCH` raised, since every home surface is laid again.
+7. `game/scripts/progression-path.mjs` replays the five stages; `npm test` keeps its 2 to 3 hour bound to the first warp.
+8. The page, plan 12's tier table, plan 50's tiers, plan 18's home moon and plan 51's path, amended to point here.
 
 ## The scripted climb
 
-`game/scripts/progression-path.mjs` plays a new world headless: a crew of three starts as rovers at the home planet's landing site, mines the universal ores by driving, smelts in the Kits, welds a Thruster and takes on Carbon on the ground, lifts off and founds a base in the home planet's orbit (the driver's haul loop runs on pads; a surface base is the goals track's way and is not what the driver plays), mines by hand, lets the machines refine, trades at the home NPC base, and welds plan 47's blocks in order up to a Warp drive, then warps. Every action is a ship message through the sim's validator (`act`) and time passes only through `step()`; nothing is put in a pool by hand. Two simplifications: welding costs 8 s per figure load of the welding ship's time instead of the figure's walk, and a ship that must wait simply waits. `npm test` runs seeds ci and climb and fails outside 2 to 3 hours; `npm run climb` runs all six.
-
-Sim time each rung was first welded, at the commit that added the Warp drive:
-
-| Seed (home) | R1 Furnace | R2 Lab | Mk.2 | R3 Refinery | Mk.3 | Reactor | Mk.4 | R4 Foundry | Warp drive | Warp |
-|---|---|---|---|---|---|---|---|---|---|---|
-| ci (tundra) | 0h03 | 0h31 | 0h51 | 1h11 | 1h27 | 1h47 | 1h59 | 2h13 | 2h22 | 2h23 |
-| b (tundra) | 0h02 | 0h33 | 0h48 | 0h55 | 1h18 | 1h39 | 1h52 | 2h07 | 2h15 | 2h16 |
-| d (terran) | 0h02 | 0h32 | 0h50 | 0h56 | 1h21 | 1h34 | 1h56 | 2h11 | 2h19 | 2h20 |
-| climb (arid) | 0h05 | 0h38 | 1h01 | 1h10 | 1h32 | 1h43 | 2h08 | 2h22 | 2h30 | 2h31 |
-| a (terran) | 0h03 | 0h28 | 0h48 | 1h08 | 1h17 | 1h34 | 1h51 | 2h06 | 2h17 | 2h17 |
-| c (tundra) | 0h02 | 0h34 | 0h52 | 1h12 | 1h27 | 1h46 | 2h01 | 2h15 | 2h23 | 2h24 |
-
-What the first runs found, and the rules changed so a human crew is not stuck either:
-
-- **A home sector can run out of a starter material or never have a later metal.** Seed climb's Graphite ran out before the Refinery (no Carbon for Steel or fuel), seed d's Aluminum ore before Computer Mk.3, and seed a has no Titanium ore at all. The home NPC base now adds Supply rows after its five, each 4 of the sector's commonest metal for 3: Carbon and Aluminum ingot always, Titanium ingot and Iron ingot when the home sector has no ore of them (plan 49).
-- **A ship can run dry away from home.** Seed c's crew was stranded with NO FUEL and holds full of ore. The Kit now makes Carbon first while its ship holds under 2, from Graphite or else from the raw it holds most of (plan 46).
-- **The climb was too short once possible**: about 1h35m with the earlier costs. Computer Mk.3, the Reactor, Computer Mk.4, the Foundry and the Warp drive were raised (plan 47) to bring the first warp to about 2h15m to 2h30m.
+`game/scripts/progression-path.mjs` plays a new world headless from the rover start to the first warp; `npm test` runs seeds ci and climb and fails outside 2 to 3 hours, and `npm run climb` runs all six. Its times per rung for the R0 to R5 tree are in this file's history at the commit before this rewrite. It is rewritten for the five stages with the code, and the new times go here.
 
 ## Depends on
 
-- Plan 50 for Core tiers: a block's rung sets the Core tier its grid needs.
-
-- Plans 35, 46, 47 and 48 for the shape and catalogs; plan 37 for the symbols.
-- Plan 16 for ores by planet type; plan 12 for thruster tiers; plan 13 for fuel.
-- Plan 10 and 41 for the sector graph; plan 49 for NPC bases and exotics; plans 33 and 34 for trade and blueprints.
-- Plan 40 for hazards and damage.
+- Plans 35, 46, 47 and 48 for the shape and catalogs; plan 50 for Core tiers.
+- Plan 54 for faces and ranges, and plan 55 (to write) for crossing.
+- Plan 12 for thruster tiers, plan 13 for fuel, plan 51 for the zoom path.
+- Plan 18 for moons; plan 49 for NPC bases and exotics; plans 33 and 34 for trade and blueprints; plan 40 for hazards.
 
 ## Exit test
 
-Each playthrough below is recorded with [../docs/playtest-template.md](../docs/playtest-template.md), whose worked example is proposal 5's Furnace.
-
-- A crew starting as rovers on the terran home planet welds a Furnace in under ten minutes from the home surface alone, a Thruster on each rover after that, and a Battery without leaving the planet.
-- The same crew's first trip off the planet is to its moon, for Tungsten ore, and its Chemistry Lab is built from it. Which planets have moons, and the terran planet's terran first moon, are [18-moons.md](18-moons.md).
-- A crew on a tundra home climbs by a different order (Steel before Power) and both reach R3 with the same blocks welded.
-- Every greyed block in the picker names its prerequisite or its shortfall at every rung.
-- A base left for 24 hours of away time with a Generator burns the Carbon plan 48 says and the log reports the hour it went dark.
-- The scripted climb (`game/scripts/progression-path.mjs`, above) reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds.
+- A fresh world's landing face has no Aluminum ore field, and Rock never yields it. Every other face of the home planet has Aluminum ore and Zinc ore; the home moon has Titanium ore and Tungsten ore.
+- A crew on the landing face welds a base, a Furnace, a Generator and a T1 Thruster from the landing face alone, and a hovering ship is refused a range cell with `NEEDS FLIGHT`.
+- With a Flight thruster, a ship crosses a range to the next face; with a Launch thruster it reaches orbit and is refused a move with `NEEDS AN ORBITAL THRUSTER`.
+- A ship with an Orbital thruster reaches the home moon and is refused a planet outside the home planet's space with `HELD BY THE WELL`; its zoom path has no system tier until a crew ship welds a Thruster Mk3.
+- Titanium ore in a Furnace's reach stays raw; in a Chemistry Lab's, with Carbon, it becomes Titanium ingot.
+- The drawer on a Computer Mk.1 base lists no stage 2 block, and lists the Computer Mk.2; on a ship docked there, the same.
+- The scripted climb reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds.

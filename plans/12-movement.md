@@ -1,5 +1,7 @@
 # Movement
 
+Amended 2026-11-07: plan 36's five stages make the thruster tiers gates, with their own blocks (Thruster T1 hover, Flight thruster, Launch thruster, Orbital thruster, Thruster Mk3, Warp drive) and refusals; [36-tech-tree.md](36-tech-tree.md), Reach.
+
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 
 ## Summary

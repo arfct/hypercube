@@ -1,5 +1,7 @@
 # Blocks
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) restates every cost in five stages (Compound and Resin for stage 1) and adds four thruster blocks. The catalog here changes with the code.
+
 The catalog of blocks a crew welds on ships and bases: what each costs, which grid takes it, what it does, the Power it makes or draws, and the block that unlocks it. Materials are [46-materials.md](46-materials.md), Power [48-power.md](48-power.md), the rungs [36-tech-tree.md](36-tech-tree.md). Every table here is mirrored in `game/sim/catalog.ts`; change both together.
 
 ## Settled

@@ -1,5 +1,7 @@
 # Cores
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) proposes five tiers, one per stage, with a Computer Mk.5; a block's stage replaces its rung. The picker already leaves blocks above the grid's built tier out of the drawer.
+
 Every grid has one Core: a base's Computer, a ship's Cockpit. The Core is the grid's AI. It runs the grid's automation, holds the grid's settings (trade prices, drone behaviour, later scripts), decides who may use and edit the grid, and is the one place an agent connecting over MCP talks to. Cores come in tiers: the Mk.1 Core is cheap and powers itself, and each higher tier draws Power (and may take other resources) and allows the next band of technology on its grid. This plan adds the Computer block, makes the Core unique on every grid, sets the tiers, and replaces the hub's flag.
 
 "Core" is the generic name; Computer and Cockpit are the base and ship Cores.

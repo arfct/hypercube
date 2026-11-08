@@ -1,5 +1,7 @@
 # Materials
 
+Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves Aluminum ore off the landing face, lays Copper ore and Iron ore on it, refines Titanium ore only in the Chemistry Lab and drops Aluminum ore from Rock's yield. The tables here change with the code.
+
 The catalog of everything a crew mines, refines and combines: raw ores, materials, composites, and the machines that turn one into the next, with yields and rates. Blocks are [47-blocks.md](47-blocks.md); power is [48-power.md](48-power.md); the shape these fill is [35-tech-progression.md](35-tech-progression.md). Every table here is mirrored in `game/sim/catalog.ts`; change both together.
 
 Names are modern. Each item has one alchemical symbol (plan 37), shown beside its name. A raw ore shows its material's symbol in the lavender line colour; the material shows it in the text colour.
