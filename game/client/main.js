@@ -1459,7 +1459,10 @@ function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
   if (tierNeeded(id) > shownTier(t, me)) return { reason: `NEEDS A CORE MK.${tierNeeded(id)}`, locked: true, hidden: true };
-  const locked = lockReason(state, id) ?? (t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null);
+  // A piece this grid can never take (a ship's on a base, a base's on a ship, an extractor off a planet) is left out, not greyed.
+  const never = t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null;
+  if (never) return { reason: never, locked: true, hidden: true };
+  const locked = lockReason(state, id);
   if (locked) return { reason: locked, locked: true };
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
@@ -1924,12 +1927,14 @@ function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
   barState = new Map(acts.map((a) => [a.id, a]));
-  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on]));
+  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
   barKey = key;
   for (const a of acts) {
     const b = barButtons.get(a.id);
     b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
+    // Only the menu row's buttons (Edit) are shown by the bar; the strip's are shown by setActions.
+    if (b.closest("#menus")) b.hidden = !!a.hidden;
     b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
     b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = shortLabel(a.id, a.label);
   }
