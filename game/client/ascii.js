@@ -4,6 +4,7 @@
 // canvas from the same lines. A region flickers with the system's motion (the old .console.loaded
 // keyframes, spec/motion.json `flicker`); under reduced motion it draws at rest.
 import { Grid, cellSize, motionDuration, panel, play, prefersReducedMotion, render, themes, wrap } from "@arfct/system-ascii";
+import { GLYPHS, GLYPH_BOX } from "./glyphs.js";
 import { itemOf } from "./sim/index.js";
 
 export const FACE = "jgs-vector";
@@ -12,8 +13,8 @@ const THEME = themes.landroid;
 const FALLBACK = '"Noto Sans Symbols"';
 const SYMBOL_WEIGHT = 600;
 
-// Plan 37: an item's symbol is a square tile in its family's colour with the symbol knocked out in
-// the world colour. The tile is two cells wide and a third cell keeps it off the next letter, so a run
+// Plan 37: an item's symbol is a square tile in its family's colour with the symbol's outline
+// (glyphs.js) in the world colour. The tile is two cells wide and a third cell keeps it off the next letter, so a run
 // carries the symbol and two spaces under the role TILE + colour; the region hides those cells and paints the tile.
 const TILE = "tile:";
 /** An item's symbol as a run, `lead` before it: [lead + symbol + "  ", TILE + colour], three columns. */
@@ -71,23 +72,28 @@ function takeTiles(g) {
   });
   return tiles;
 }
-// A square of two cells' width, centred on the row, with the symbol at 75% of its side.
+const glyphPaths = new Map();
+const glyphPath = (ch) => {
+  if (!glyphPaths.has(ch)) glyphPaths.set(ch, GLYPHS[ch] ? new Path2D(GLYPHS[ch]) : null);
+  return glyphPaths.get(ch);
+};
+// A square of two cells' width, centred on the row, with the symbol's 24 px outline scaled to fill it:
+// the outline's own padding (a 20 px live area) is the tile's margin.
 function paintTiles(canvas, g, tiles) {
   if (!tiles.length) return;
   const ctx = canvas.getContext("2d"), cw = canvas.width / g.cols, ch = canvas.height / g.rows;
-  const side = Math.min(2 * cw, ch), r = cw / 7;
-  ctx.save();
-  ctx.font = `${SYMBOL_WEIGHT} ${Math.round(side * 0.75)}px ${FALLBACK}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+  const side = Math.round(Math.min(2 * cw, ch)), r = cw / 7;
   for (const t of tiles) {
     const x = Math.round((t.i % g.cols) * cw), y = Math.round(Math.floor(t.i / g.cols) * ch + (ch - side) / 2);
     ctx.fillStyle = t.colour;
-    ctx.beginPath(); ctx.roundRect(x, y, Math.round(side), Math.round(side), r); ctx.fill();
-    ctx.fillStyle = THEME.ink;
-    ctx.fillText(t.ch, x + side / 2, y + side / 2);
+    ctx.beginPath(); ctx.roundRect(x, y, side, side, r); ctx.fill();
+    const path = glyphPath(t.ch);
+    if (!path) continue;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(side / GLYPH_BOX, side / GLYPH_BOX);
+    ctx.fillStyle = THEME.ink; ctx.fill(path);
+    ctx.restore();
   }
-  ctx.restore();
 }
 const plain = (line) => runsOf(line, "").map(([t]) => t).join("");
 const width = (line) => [...plain(line)].length;
