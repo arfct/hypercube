@@ -580,7 +580,7 @@ function makeFog(layout, key) {
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   mesh.frustumCulled = false; mesh.renderOrder = -1; view.scene.add(mesh);
-  let last, lastField;
+  let last, lastField, hidden = false;
   const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
   const inField = (fd, x, y) => Math.hypot(x - fd.x, y - fd.y) <= fd.r;
   // Each cell's field (or -1), and each field's ore colour: every field is tinted toward its ore's colour, the one you stand in more.
@@ -601,10 +601,10 @@ function makeFog(layout, key) {
       }
       tex.needsUpdate = true;
     }
-    mesh.visible = settled;
+    mesh.visible = settled && !hidden;
     mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
-  return { draw, seen, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
+  return { draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
 // A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
 // focused one); frames are dashed chartreuse until welded.
@@ -776,6 +776,8 @@ function setFocus(next, { animate = true, back = false } = {}) { go({ type: "foc
 // The view from below and the lattice exist only where something is built: a base at its mid and
 // close stops, the ship at its close stop (plan 51).
 function buildingMode() { return VS.editStop(viewRecord()); }
+// The camera below the ground plane: a building mode at a negative elevation.
+function underground() { return buildingMode() && levelElevationShown() < 0; }
 let lastStep = 0;
 function stepAllowed() { const now = performance.now(); if (now - lastStep < STEP_COOLDOWN_MS) return false; lastStep = now; return true; }
 function levelOf() { return VS.levelOf(viewCtx()); }
@@ -1101,7 +1103,8 @@ function draw(now) {
     drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
     if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: R, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
-    o.body.group.visible = hiddenBody !== p.id && !systemOff;
+    // Below ground in a building mode, the ground's body is hidden with the other ground planes.
+    o.body.group.visible = hiddenBody !== p.id && !systemOff && !(underground() && face.id === p.id && face.b > 0);
     o.body.place(cx, cy, 0, R); o.body.spin(spinAt(p, sim));
     const fb = face.id === p.id ? face.b : 0;
     poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
@@ -1162,7 +1165,10 @@ function draw(now) {
   if (menuOpen === "computer") tickDroneSheet(state, sim);
   // The world and surface lattices show only in a building mode (structure or ship level); the
   // map levels and the cockpit read the orbits, the bodies and the sky instead.
-  ground.show(buildingMode()); if (surface) surface.grid.show(buildingMode() && surface.settled !== false);
+  // With the camera below ground (a building mode's negative stops) every ground plane hides: the
+  // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
+  const under = underground();
+  ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
   const target = editTarget();
   if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
