@@ -1,5 +1,7 @@
 # Quests
 
+Amended 2026-11-08: a blueprint is a block written into the crew's research record for free ([56-research.md](56-research.md)), the same flag the chains set below.
+
 Revised 2026-10-31: offerers are the NPC bases of [49-npc-bases.md](49-npc-bases.md); generated jobs, standing and the two R5 blueprint chains of three steps are given numbers below.
 
 ## Summary

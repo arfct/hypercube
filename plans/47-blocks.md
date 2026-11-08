@@ -1,5 +1,7 @@
 # Blocks
 
+Amended 2026-11-08: the "what unlocks it" column (`needs`) is replaced by a Data price per block, learned per crew ([56-research.md](56-research.md)); the catalog change lands with that plan's code.
+
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves to five stages (S1–S5), replaces Compound with Stone, merges Rock into Stone, adds new thrusters (flightThruster, launchThruster, orbitalThruster, thrusterMk3), renames the Chemistry Lab to Alembic and adds a Fabricator, changes block costs to use Stone/Resin instead of Aluminum ingot for early blocks. The tables here change with the code.
 
 The catalog of every buildable piece: hull, core, capacity, Power, thrusters and machines. Every table here is mirrored in `game/sim/catalog.ts`; change both together.

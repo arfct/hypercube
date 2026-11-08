@@ -69,6 +69,8 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | 53 | [Agents over MCP](53-agents.md) | An agent plays beside its player over MCP (Streamable HTTP at `/mcp`, stateless) with a key the player makes in Settings, stored hashed; it flies its own `<HANDLE>-AI` ship; every action tool is a socket message through the sim's validators; the tools, the rate and the visibility. |
 | 54 | [Face surfaces](54-face-surfaces.md) | A surface is its body's face at true shape: solids with faces under 4 times apart in area, pole-aligned face coordinates from the area centroid, a mountain range with one pass along every edge, interior rock the builder clears, figures that path round rock, fog of war revealed by ships, figures and bases; shipped with a world reset (`RESET_EPOCH` 3, state v20). |
 | 55 | [Face crossing](55-face-crossing.md) | A ship flying with a Flight thruster that reaches its face's edge comes out on the face across it at the same point of the body, heading turned across the fold; orders to another face cross one edge at a time; a `cross` message for scripts and agents; driving, T1 flight and figures still stop at the edge. |
+| 56 | [Research](56-research.md) | Data per player, pooled across a crew, from firsts, surface samples that regrow, and Records from wrecks, ruins and Archives; a block past the starter set is learned in the picker at a price by stage; replaces the weld-once unlock and blueprints; no research screen or machine. |
+| 57 | [Crews](57-crews.md) | A crew is a record in the state with a starter planet of its own; a ship arriving by invite joins that crew and planet, without one the world's default crew (for now the only one); bases, Data, known blocks, standing, fog and visited sectors live on the crew, goals stay per player; replaces the per-base owner and the crewmates joined at read time. |
 
 ## 9x Meta
 
@@ -90,6 +92,7 @@ Each plan is written as if the proposal is taken; these are the ones that change
 | Vehicles are in | 12, 22 | Nothing on the page; reverses an earlier proposal. |
 | No hub: every player starts as a ground rover on one home planet, and every base is player-made | 22, 23, 36, 52 | The page's station card and FIG. 01 caption ("the hub and its two Pads"), the away-log sample line, and the v0 step that docks ships at the hub. |
 | A name for the fabricated class ("Parts" is the placeholder) | 30 | Plans 33 to 35. |
+| Reopen "Research and artifacts" from the cut list: blocks learned with Data per crew (taken, decision 18; the page edit lands with the code) | 56 | Page section 09 and the lede's loop line; plan 35's Settled unlock rule; plan 47's unlock column. |
 
 ## Figures
 

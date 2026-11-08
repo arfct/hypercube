@@ -1,5 +1,7 @@
 # Tech progression
 
+Amended 2026-11-08: [56-research.md](56-research.md) replaces unlock by welding with blocks learned per crew for Data; "nothing in this game is researched" below is history, and Open 2 and 3 are answered there (per crew; the whole catalog shown with prices).
+
 Rewritten 2026-10-28 on Astroneer's and Space Engineers' models. The earlier shape (materials with quality, parts in block slots, blueprints as flags) is kept as later layers. What changed is the base of the climb: four layers of material, blocks printed from them, refining machines in three yield tiers, and blocks unlocked by welding the block before them. The catalogs this plan points at are [46-materials.md](46-materials.md), [47-blocks.md](47-blocks.md) and [48-power.md](48-power.md); the rungs are [36-tech-tree.md](36-tech-tree.md); the symbols are [37-alchemy.md](37-alchemy.md).
 
 ## Summary
