@@ -4,13 +4,13 @@
 
 export type Stage = "raw" | "material" | "composite" | "exotic";
 // refinesTo: the material a raw becomes, or null for a raw used as it is.
-export type Item = { name: string; symbol: string; stage: Stage; refinesTo: string | null; where?: string };
+export type Item = { name: string; symbol: string; colour: string; stage: Stage; refinesTo: string | null; where?: string };
 
 // Plan 46, Raw, in the table's order (the order breaks a machine's ties).
 const RAW: [string, string, string, string | null][] = [
-  ["Aluminum ore", "🝅", "every surface", "Aluminum ingot"],
-  ["Clay", "🝙", "every surface", "Ceramic"],
-  ["Quartz", "🝂", "every surface", "Glass"],
+  ["Aluminum ore", "🜲", "every surface", "Aluminum ingot"],
+  ["Clay", "🜃", "every surface", "Ceramic"],
+  ["Quartz", "🝘", "every surface", "Glass"],
   ["Graphite", "🝗", "every surface", "Carbon"],
   ["Resin", "🝉", "every surface but moons", null],
   ["Stone", "🝌", "clearing rock, landing face", null],
@@ -22,12 +22,12 @@ const RAW: [string, string, string, string | null][] = [
   ["Iron ore", "♂", "tundra, exotic moon", "Iron ingot"],
   ["Titanium ore", "🝏", "tundra, exotic", "Titanium ingot"],
   ["Lithium ore", "🜶", "exotic, exotic moon", "Lithium ingot"],
-  ["Regolith", "🜃", "loose in space, spilled by Extractors", "Aluminum ingot"],
+  ["Regolith", "🝋", "loose in space, spilled by Extractors", "Aluminum ingot"],
   ["Scrap", "🝎", "old worlds' grinding", "Aluminum ingot"],
 ];
 // Plan 46, Materials.
 const MATERIALS: [string, string][] = [
-  ["Aluminum ingot", "🝅"], ["Ceramic", "🝙"], ["Glass", "🝂"], ["Carbon", "🝗"], ["Zinc ingot", "🝍"],
+  ["Aluminum ingot", "🜲"], ["Ceramic", "🜃"], ["Glass", "🝘"], ["Carbon", "🝗"], ["Zinc ingot", "🝍"],
   ["Copper ingot", "♀"], ["Tungsten ingot", "🝑"], ["Iron ingot", "♂"], ["Titanium ingot", "🝏"], ["Lithium ingot", "🜶"],
   ["Lead ingot", "♄"], ["Silver ingot", "🜛"], ["Vitriol", "🜖"], ["Gold", "🜚"],
 ];
@@ -56,11 +56,25 @@ export const EXOTICS: { name: string; symbol: string }[] = [
   { name: "Isotope", symbol: "🜀" }, { name: "Lattice", symbol: "🜎" }, { name: "Culture", symbol: "🝇" },
 ];
 
+// Plan 37, each family's colour: the tile its symbol is drawn on. An ore and its ingot, a raw and its
+// material, share one. OKLCH L 0.72 to 0.92, chroma 0.12 at most; grays on stone's warm hue or slate's cool one.
+const FAMILY_COLOURS: [string[], string][] = [
+  [["Aluminum ore", "Aluminum ingot"], "#D2D8DF"], [["Clay", "Ceramic"], "#E5B099"], [["Quartz", "Glass"], "#8DDFDE"],
+  [["Graphite", "Carbon"], "#B0A9A5"], [["Resin"], "#F1C17F"], [["Stone"], "#CAC3B9"], [["Copper ore", "Copper ingot"], "#F5B488"],
+  [["Iron ore", "Iron ingot"], "#D4A498"], [["Zinc ore", "Zinc ingot"], "#B0C9D3"], [["Lead ore", "Lead ingot"], "#A9B1C5"],
+  [["Tungsten ore", "Tungsten ingot"], "#C1B5A9"], [["Silver ore", "Silver ingot"], "#D9DFE5"], [["Titanium ore", "Titanium ingot"], "#BDBAD3"],
+  [["Regolith"], "#C7BCAA"], [["Lithium ore", "Lithium ingot"], "#EFAFC7"], [["Scrap"], "#9EA6AB"], [["Vitriol"], "#A6DBA7"],
+  [["Gold"], "#F0D777"], [["Steel"], "#ACC1D3"], [["Alloy"], "#D5B89D"], [["Carbide"], "#A5AAB9"], [["Plastic"], "#C3BBFB"],
+  [["Isotope"], "#85E9B6"], [["Lattice"], "#CEACF7"], [["Culture"], "#F1A9E0"],
+];
+const COLOUR_OF = new Map(FAMILY_COLOURS.flatMap(([names, c]) => names.map((n) => [n, c] as [string, string])));
+const colourOf = (name: string) => COLOUR_OF.get(name) ?? "#8A8AA8";
+
 export const ITEMS: Item[] = [
-  ...RAW.map(([name, symbol, where, refinesTo]) => ({ name, symbol, stage: "raw" as Stage, refinesTo, where })),
-  ...MATERIALS.map(([name, symbol]) => ({ name, symbol, stage: "material" as Stage, refinesTo: null })),
-  ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, stage: "composite" as Stage, refinesTo: null })),
-  ...EXOTICS.map((e) => ({ name: e.name, symbol: e.symbol, stage: "exotic" as Stage, refinesTo: null })),
+  ...RAW.map(([name, symbol, where, refinesTo]) => ({ name, symbol, colour: colourOf(name), stage: "raw" as Stage, refinesTo, where })),
+  ...MATERIALS.map(([name, symbol]) => ({ name, symbol, colour: colourOf(name), stage: "material" as Stage, refinesTo: null })),
+  ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, colour: colourOf(name), stage: "composite" as Stage, refinesTo: null })),
+  ...EXOTICS.map((e) => ({ name: e.name, symbol: e.symbol, colour: colourOf(e.name), stage: "exotic" as Stage, refinesTo: null })),
 ];
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name: string): Item | undefined { return ITEM_BY_NAME.get(name); }

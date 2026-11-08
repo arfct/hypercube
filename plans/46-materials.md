@@ -4,7 +4,7 @@ Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves Aluminum ore off th
 
 The catalog of everything a crew mines, refines and combines: raw ores, materials, composites, and the machines that turn one into the next, with yields and rates. Blocks are [47-blocks.md](47-blocks.md); power is [48-power.md](48-power.md); the shape these fill is [35-tech-progression.md](35-tech-progression.md). Every table here is mirrored in `game/sim/catalog.ts`; change both together.
 
-Names are modern. Each item has one alchemical symbol (plan 37), shown beside its name. A raw ore shows its material's symbol in the lavender line colour; the material shows it in the text colour.
+Names are modern. Each item has one alchemical symbol (plan 37), shown beside its name in a square tile of its family's colour. An ore and its ingot, a raw and its material, share the symbol and the colour.
 
 ## Settled
 
@@ -20,9 +20,9 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 
 | Raw | Symbol | Where | Becomes |
 |---|---|---|---|
-| Aluminum ore | 🝅 | every surface | Aluminum ingot |
-| Clay | 🝙 | every surface | Ceramic |
-| Quartz | 🝂 | every surface | Glass |
+| Aluminum ore | 🜲 | every surface | Aluminum ingot |
+| Clay | 🜃 | every surface | Ceramic |
+| Quartz | 🝘 | every surface | Glass |
 | Graphite | 🝗 | every surface | Carbon |
 | Resin | 🝉 | every surface but moons | used raw |
 | Stone | 🝌 | clearing rock, landing face | used raw |
@@ -34,16 +34,16 @@ Names are modern. Each item has one alchemical symbol (plan 37), shown beside it
 | Iron ore | ♂ | tundra, exotic moon | Iron ingot |
 | Titanium ore | 🝏 | tundra, exotic | Titanium ingot |
 | Lithium ore | 🜶 | exotic, exotic moon | Lithium ingot |
-| Regolith | 🜃 | loose in space, spilled by Extractors | Aluminum ingot, at a fixed poor yield |
+| Regolith | 🝋 | loose in space, spilled by Extractors | Aluminum ingot, at a fixed poor yield |
 | Scrap | 🝎 | old worlds' grinding | Aluminum ingot, one for one |
 
 ## Materials
 
 | Material | Symbol | From | First uses (plan 47) |
 |---|---|---|---|
-| Aluminum ingot | 🝅 | Aluminum ore, Regolith, Scrap | Light armor, Cockpit, Cargo, Storage, Thruster, Furnace |
-| Ceramic | 🝙 | Clay | Furnace, Storage, Thruster nozzles, Alembic |
-| Glass | 🝂 | Quartz | Solar panel, Cockpit, Alembic, Refinery |
+| Aluminum ingot | 🜲 | Aluminum ore, Regolith, Scrap | Light armor, Cockpit, Cargo, Storage, Thruster, Furnace |
+| Ceramic | 🜃 | Clay | Furnace, Storage, Thruster nozzles, Alembic |
+| Glass | 🝘 | Quartz | Solar panel, Cockpit, Alembic, Refinery |
 | Carbon | 🝗 | Graphite | Generator fuel, Steel, Carbide, Plastic |
 | Zinc ingot | 🝍 | Zinc ore | Battery |
 | Copper ingot | ♀ | Copper ore | Battery, Generator, Refinery, Alloy |
