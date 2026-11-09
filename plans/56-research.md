@@ -1,5 +1,11 @@
 # Research
 
+Amended 2026-11-08, after that day's playtest thread (thruster names, [36-tech-tree.md](36-tech-tree.md)):
+
+- The thrusters are renamed and folded, ids and prices unchanged: Flight engine (was Thruster, 150), Flight engine Mk2 (was Flight thruster, 300), Launch thrusters (was Launch thruster, 600), Launch thrusters Mk2 (was Thruster Mk3, 1,200), Warp core (was Warp drive, 5,000). The Orbital thruster (600) is gone; Launch thrusters take its reach, so stage 3's spine is the Fabricator and the Computer Mk.4 (3,200, was 3,800) and the spine to the first warp is 16,150 Data. The Condenser is new at stage 4, 800 Data; the climb learns it for the Warp core's Argon, off the spine the check counts.
+- New firsts: Propellant (a composite, 300) at stage 2; Argon, Methane and Hydrogen (gases, 300 each, stage 4's raw worth); Quintessence (1,000, stage 5). `check-research.mjs` counts the gases among stage 4's firsts (2,100, was 1,200).
+- The climb, 3 players, after these changes (`progression-path.mjs <seed> 3 3 --min=2`): seed ci reaches Launch thrusters at 0h32m41s, Launch thrusters Mk2 at 1h15m54s, the Condenser at 1h53m12s, the Warp core at 2h08m17s and warps at 2h09m21s; seed climb at 0h54m06s, 1h47m49s, 2h09m40s, 2h28m24s and 2h29m32s. Seeds a, b and d warp at 2h03m13s, 2h02m48s and 2h23m43s; seed c at 1h49m53s, under the 2 h floor, as it was before these changes (1h57m13s). The climb draws Argon from a Condenser on the home base and buys its Hydrogen at the home base's Import row: the home sector may hold no exotic world, and the trade is quicker than a second base.
+
 Amended 2026-11-08, after that day's playtest (issue 190):
 
 - Prices and stages: the Extractor moves from stage 1 (150) to stage 3 (500); the Alembic from stage 1 (250) to stage 2 (300), where the Lead it turns into Gold lies; the Sensor is new at stage 2 (200); the Warp drive goes from 4,000 to 5,000. The spine is now Thruster and Computer Mk.2 at stage 1; Flight and Launch thrusters, the Alembic and the Computer Mk.3 at stage 2. Staging below is recomputed (`check-research.mjs`).
@@ -62,31 +68,31 @@ Everything in the catalog not in Settled 4, by stage. The spine is the set a cre
 
 | Stage | Block | Price | Spine |
 |---|---|---|---|
-| 1 | Thruster (T1) | 150 | yes |
+| 1 | Flight engine | 150 | yes |
 | 1 | Computer Mk.2 | 400 | yes |
 | 2 | Sensor | 200 | |
-| 2 | Alembic | 300 | yes (Gold for the Orbital thruster) |
+| 2 | Alembic | 300 | yes (Propellant for Launch thrusters) |
 | 2 | Solar panel | 300 | |
 | 2 | Battery | 300 | |
-| 2 | Flight thruster | 300 | yes |
-| 2 | Launch thruster (T2) | 600 | yes |
+| 2 | Flight engine Mk2 | 300 | yes |
+| 2 | Launch thrusters | 600 | yes |
 | 2 | Computer Mk.3 | 1,000 | yes |
-| 3 | Orbital thruster | 600 | yes |
 | 3 | Ion thruster | 600 | |
 | 3 | Drill | 500 | |
 | 3 | Extractor | 500 | |
 | 3 | Fabricator | 1,200 | yes (Titanium for the Mk.4) |
 | 3 | Computer Mk.4 | 2,000 | yes |
-| 4 | Thruster Mk3 (T3) | 1,200 | yes |
+| 4 | Launch thrusters Mk2 | 1,200 | yes |
 | 4 | Heavy armor | 600 | |
 | 4 | Heat Shield | 800 | |
 | 4 | Titanium armor | 1,000 | |
 | 4 | Refinery | 1,500 | |
+| 4 | Condenser | 800 | (Argon for the Warp core's Quintessence; a crew may trade for the gas instead) |
 | 4 | Computer Mk.5 | 4,000 | yes |
 | 5 | Large battery | 1,500 | |
 | 5 | Reactor | 2,500 | |
 | 5 | Foundry | 2,000 | |
-| 5 | Warp drive | 5,000 | yes |
+| 5 | Warp core | 5,000 | yes |
 
 Blocks other plans add take a price in their stage's band: the Turret (plan 40, 600 at stage 2), the Drone core (plan 17, 800 at stage 2). Plan 34's two chains give the Dock and the Beacon, which have no price.
 
@@ -97,12 +103,12 @@ Per stage: the spine's price against what the stage's reach yields on its own, w
 | Stage | Spine | All | Firsts | Samples, first pass | Records | Yield / spine |
 |---|---|---|---|---|---|---|
 | 1 | 550 | 550 | 850 | 300 | 0 | 2.09 |
-| 2 | 2,200 | 3,000 | 2,200 | 3,000 | 0 | 2.36 |
-| 3 | 3,800 | 5,400 | 2,500 | 1,200 | 1,000 | 1.24 |
-| 4 | 5,200 | 9,100 | 1,200 | 12,800 | 1,000 | 2.88 |
-| 5 | 5,000 | 11,000 | 3,000 | 6,400 | 2,000 | 2.28 |
+| 2 | 2,200 | 3,000 | 2,500 | 3,000 | 0 | 2.50 |
+| 3 | 3,200 | 4,800 | 2,500 | 1,200 | 1,000 | 1.47 |
+| 4 | 5,200 | 9,900 | 2,100 | 12,800 | 1,000 | 3.06 |
+| 5 | 5,000 | 11,000 | 4,000 | 6,400 | 2,000 | 2.48 |
 
-The spine to the first warp is 16,750 Data. The figures are `check-research.mjs`'s, from the catalog and the surface layout; it fails a stage whose yield is under 1.2 times its spine.
+The spine to the first warp is 16,150 Data. The figures are `check-research.mjs`'s, from the catalog and the surface layout; it fails a stage whose yield is under 1.2 times its spine.
 
 The asks each stage adds: stage 1 is paid by refining alone, so the first session is unchanged until the Thruster, which costs the first 150 Data a crew earns after its Furnace; stage 2 asks the crew to walk the other faces, which the Flight thruster was already for; stage 3 is the tight one and asks for the moon and the wrecks; stage 4 and 5 ask for distance. The rule plan 36 set holds: a new stage changes the verb (refine, walk, fly, cross, trade), and research never asks for a chore the stage did not already have. Where the yield ratio falls under 1.2, the fix is the sample count or the price, never a Data source from stock.
 

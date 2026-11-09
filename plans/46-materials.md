@@ -1,5 +1,7 @@
 # Materials
 
+Amended 2026-11-08, after that day's playtest thread (thruster names): Propellant is a new composite (🝈, Resin + Carbon, in the Alembic or Fabricator, 20 s) that Launch thrusters and Launch thrusters Mk2 burn; the Flight engines keep Carbon. Gases are new (Gases, below): a stage 4 Condenser at a planet draws its planet's gas, 1 per 60 s while lit: Argon (🝣) on terran and tundra, Methane (🝬) on arid, Hydrogen (🜂) on exotic worlds, none on a moon. Quintessence (🜉) is a Fabricator-only composite of Hydrogen + Argon, 20 s, and the Warp core's fuel, 1 a jump. Gold is no longer needed before stage 5: the Orbital thruster is gone and the Fabricator takes Lead ingot 10 in its place; the Warp core costs Gold 10 and Lattice 2. Isotope is back on the Foundry.
+
 Amended 2026-11-08 (issue 190): the Graphite raw is renamed Coal and keeps the alchemical sign for ashes; the Generator burns Coal as mined, Carbon only when the grid holds no Coal (Coal, below). The Alembic moves to stage 2 with the Gold it makes, which the Orbital thruster now asks for instead of the Computer Mk.3. Old worlds rename Graphite to Coal on load (state v22).
 
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) moves Aluminum ore off the landing face, lays Copper ore and Iron ore on it, renames Compound to Stone and merges Rock into it, adds Lead ore on the home planet's other faces and Silver ore on the home moon, renames the Chemistry Lab the Alembic (Vitriol, Gold) and adds the Fabricator, the only machine that refines Titanium ore and drops Aluminum ore from Rock's yield. The tables here change with the code.
@@ -54,17 +56,17 @@ Coal is the fuel a crew finds first and burns as it comes out of the ground: the
 | Aluminum ingot | 🜲 | Aluminum ore, Regolith, Scrap | Light armor, Cockpit, Cargo, Storage, Thruster, Furnace |
 | Ceramic | 🜃 | Clay | Furnace, Storage, Thruster nozzles, Alembic |
 | Glass | 🝘 | Quartz | Solar panel, Cockpit, Alembic, Refinery |
-| Carbon | 🝗 | Coal | Thruster fuel, Generator fuel when there is no Coal, Vitriol, Steel, Carbide, Plastic |
+| Carbon | 🝗 | Coal | Flight engine fuel, Generator fuel when there is no Coal, Vitriol, Steel, Carbide, Plastic, Propellant |
 | Zinc ingot | 🝍 | Zinc ore | Battery |
 | Copper ingot | ♀ | Copper ore | Battery, Generator, Refinery, Alloy |
 | Tungsten ingot | 🝑 | Tungsten ore | Carbide |
 | Iron ingot | ♂ | Iron ore | Steel |
 | Titanium ingot | 🝏 | Titanium ore | Fabricator, Reactor |
 | Lithium ingot | 🜶 | Lithium ore | Reactor fuel, Large battery |
-| Lead ingot | ♄ | Lead ore | Computer Mk.3, Gold (Alchemy) |
+| Lead ingot | ♄ | Lead ore | Computer Mk.3, Fabricator, Gold (Alchemy) |
 | Silver ingot | 🜛 | Silver ore | Fabricator |
 | Vitriol | 🜖 | Glass + Carbon (Alchemy) | Gold, Titanium ingot |
-| Gold | 🜚 | Lead ingot + Vitriol (Alchemy) | Orbital thruster, Fabricator |
+| Gold | 🜚 | Lead ingot + Vitriol (Alchemy) | Warp core |
 
 ## Exotics
 
@@ -73,9 +75,19 @@ No ore, no refining, no quality: only NPC stock has them (plan 49), and later jo
 | Exotic | Symbol | Sold by | First uses |
 |---|---|---|---|
 | Isotope | 🜀 | rim Depots | Foundry (plan 36) |
-| Lattice | 🜎 | middle Works | Beacon (planned) |
+| Lattice | 🜎 | middle Works; the home base imports it | Warp core |
 | Culture | 🝇 | core Archives | Drone core (plan 17) |
 | Record | 🝮 | wrecks, core Archives | Read by a base's Computer for Data (plan 56) |
+
+## Gases
+
+No field and no refining: a Condenser (plan 47, stage 4) at a planet draws its planet's atmosphere into its base's pool, 1 unit per 60 s while lit, by the planet's kind. A moon has no atmosphere and gives none (`NO ATMOSPHERE HERE`). The home base imports Hydrogen (plan 49), since a home sector may have no exotic world. Symbols from the alchemical block, free elsewhere in this plan.
+
+| Gas | Symbol | Where | First uses |
+|---|---|---|---|
+| Argon | 🝣 | terran, tundra | Quintessence |
+| Methane | 🝬 | arid | none yet |
+| Hydrogen | 🜂 | exotic | Quintessence |
 
 ## Composites
 
@@ -87,8 +99,10 @@ Made in an Alembic or Fabricator (Astroneer's), one of each input to one output,
 | Alloy | 🝛 | Aluminum ingot, Copper ingot | Large battery |
 | Carbide | 🝒 | Tungsten ingot, Carbon | Drill, Reactor |
 | Plastic | 🝊 | Resin, Carbon | Large battery |
+| Propellant | 🝈 | Resin, Carbon | Launch thrusters' fuel |
+| Quintessence | 🜉 | Hydrogen, Argon | the Warp core's fuel, 1 a jump; the Fabricator alone makes it |
 
-Astroneer's Steel also takes Argon, and its other composites take gases; with no atmosphere mining in v1 those inputs are dropped. Rubber (Resin and Compound) is reserved for wheels (plan 12's T1) and is not made in v1.
+Astroneer's Steel also takes Argon, and its other composites take gases; those inputs stay dropped, and only Quintessence takes gases. Rubber (Resin and Compound) is reserved for wheels (plan 12's T1) and is not made in v1.
 
 ## Refining machines
 
@@ -103,7 +117,7 @@ Astroneer's Steel also takes Argon, and its other composites take gases; with no
 
 Regolith refines at 4 to 1 and Scrap at 1 to 1 in every machine that takes them, whatever its yield. The Fabricator alone refines Titanium ore at 2 to 1 with Vitriol into Titanium ingot; every other refiner refuses it.
 
-The Kit is Space Engineers' Survival Kit: poor and slow, but on every ship from the start, so the first Furnace can be built from the home surface alone. Emergency fuel: while its ship holds under 2 Carbon and has a fuel-burning Thruster, the Kit makes Carbon first, from 3 Coal, or with none from 3 of whatever raw the ship holds most of, so a ship that runs dry with ore aboard can still get home (machine times doubled and this rule added with the scripted climb, plan 36). The Furnace is the Basic Refinery and Astroneer's Smelting Furnace; the Refinery yields a third more (2 for 3 against 1 for 2), as Space Engineers' Refinery does over its Basic Refinery.
+The Kit is Space Engineers' Survival Kit: poor and slow, but on every ship from the start, so the first Furnace can be built from the home surface alone. Emergency fuel: while its ship holds under 2 Carbon and has a Flight engine (the thrusters that burn Carbon), the Kit makes Carbon first, from 3 Coal, or with none from 3 of whatever raw the ship holds most of, so a ship that runs dry with ore aboard can still get home (machine times doubled and this rule added with the scripted climb, plan 36). The Furnace is the Basic Refinery and Astroneer's Smelting Furnace; the Refinery yields a third more (2 for 3 against 1 for 2), as Space Engineers' Refinery does over its Basic Refinery.
 
 ## The selection rule
 

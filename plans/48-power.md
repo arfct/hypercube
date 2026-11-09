@@ -18,7 +18,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 - Fuel burns in proportion to the share of a fuelled producer's output that is drawn, so an idle Generator burns nothing.
 - The Generator burns Coal as it is mined, and Carbon when the grid holds no Coal (plan 46, Coal), so the first fuel needs no refining. A Carbon lasts twice a Coal, since a Furnace makes it from two, so Coal a Furnace refines before the Generator takes it is not lost.
 - Short Power darkens consumers newest weld first; a dark consumer pauses its batch and resumes when Power returns (plan 46).
-- Fuel thrusters (Thruster, Flight thruster, Launch thruster, Orbital thruster, Thruster Mk3), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
+- Fuel thrusters (Flight engine, Flight engine Mk2, Launch thrusters, Launch thrusters Mk2), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
 - v1 as built: a docked ship's Cockpit battery joins its base's grid like any store; a base grid's burners take fuel from the base's pool first, then the docked ships' cargo. `POWER` is the demand served over the demand asked, so a grid with something dark reads less on the left. Away time steps the grids every 5 s, longer for long absences so there are never more than 2000 steps (`FAST_FORWARD_ECONOMY_DT`, `FAST_FORWARD_ECONOMY_STEPS`); the log line reads `🝥 FURNACE ON <GRID> WENT DARK AFTER 4M 0S`, once per machine per wake. A Drill's bonus counts the Drills lit on the tick before.
 
 ## Producers and stores
@@ -41,6 +41,7 @@ Light is the inverse square of the grid's distance from its sector's star, again
 | Furnace | 1 U/s |
 | Alembic | 2 U/s |
 | Fabricator | 4 U/s |
+| Condenser | 1 U/s, while it draws gas |
 | Refinery | 4 U/s |
 | Foundry | 8 U/s |
 | Drill | 1 U/s, while the ship mines |
