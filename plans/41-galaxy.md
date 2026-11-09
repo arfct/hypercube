@@ -8,6 +8,8 @@ This plan covers the layout, the lanes, the view, the warp, what the server stor
 
 > Amended by [51-zoom-and-sight.md](51-zoom-and-sight.md): the galaxy's continuous pinch becomes three stops (wide, mid, close) like every tier; only your ship's own system is viewable below the galaxy, so zooming in on another sector orders the warp and never shows that system from afar.
 
+> Proposed by [11-lore.md](11-lore.md), Proposed 10, not adopted: a warp burns the Isotope (quintessence) by the lane's length instead of Carbon, because in the setting nothing else crosses between stars. The rate is open.
+
 ## Settled
 
 - The zoom path has a sixth, outermost level, galaxy, above system: galaxy, system, planet, surface, structure, ship. The View menu lists it; + and − step to it; a pinch out at the system level reaches it. Projection overhead (elevation 90, north up), perspective like every level ([20-style-and-rendering.md](20-style-and-rendering.md)).

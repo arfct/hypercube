@@ -15,7 +15,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | # | Plan | What it settles |
 |---|---|---|
 | 10 | [Sectors and bodies](10-sectors-and-bodies.md) | Generation from a seed; planets, moons and stars as spinning polyhedra from the seed on circular orbits, every face a build surface; the sector graph and warp. |
-| 11 | [Lore](11-lore.md) | Where names come from: real astronomy and Landroid's catalog as the spine; open settings as style only; a public-domain fiction list. |
+| 11 | [Lore and worldbuilding](11-lore.md) | The setting, proposed: the Library of Alexandria never burned, the Art is true and never became chemistry, the Earth is a solid of 1002 faces that passes for a sphere, quintessence is the only fuel between stars, the age of exploration went to the sky from 1488, and Foundings are thrown to the rim of a region of stars (name open) whose centre glows with the Athanor; what each plan's rule means in the world; seven foundation steps; the licensing survey. The lore and its figures are in [`lore/`](../lore/README.md). |
 | 12 | [Movement](12-movement.md) | A 2D plane with levels 0, 1, 4, orbit, system and warp set by thruster tiers T1 to T6; mass sets mobility; collide with fixed grids, pass through moving ones; a damping setting per ship; drag to boost, two fingers to pan, tap to navigate. |
 | 13 | [Flight and the two clocks](13-flight-and-clocks.md) | Autopilot as the command layer, piloting as the zoom, how sim time and wall clock meet, fuel and range; a navigation target flown at full speed with a brake and an ETA. |
 | 14 | [The player is a builder](14-player-builder.md) | Bolo's builder transposed: the ship is the player; a jetpack figure goes out to build, fetch and repair; light movement without a ship. |
@@ -94,6 +94,7 @@ Each plan is written as if the proposal is taken; these are the ones that change
 | No hub: every player starts as a ground rover on one home planet, and every base is player-made | 22, 23, 36, 52 | The page's station card and FIG. 01 caption ("the hub and its two Pads"), the away-log sample line, and the v0 step that docks ships at the hub. |
 | A name for the fabricated class ("Parts" is the placeholder) | 30 | Plans 33 to 35. |
 | Reopen "Research and artifacts" from the cut list: blocks learned with Data per crew (taken, decision 18; the page edit lands with the code) | 56 | Page section 09 and the lede's loop line; plan 35's Settled unlock rule; plan 47's unlock column. |
+| The setting: the unburned Library, the true Art, the faceted Earth, the voyages and the Athanor | 11 | The page's setting block (section 10) stops being a proposal and the lede gains a clause; the Isotope becomes Quintessence in plans 37, 46, 49 and the catalog; the Namer gains culture bags. |
 
 ## Figures
 

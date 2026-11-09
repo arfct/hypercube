@@ -37,11 +37,12 @@ import * as VS from "./view-state.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
+import { createConsole } from "./console.js";
 // Sound and music (plan 25).
 import * as sound from "./sound.js";
-import { cuesOf, uiCue } from "./cues.js";
+import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -116,6 +117,8 @@ function updateGoals() { goals.update(state, myShip()); crew.redraw(); }
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
+// The debug console (issue #195, client/console.js): the back-tick key drops it from the top.
+const devConsole = createConsole({ host: $("console"), send: (m) => net.send(m), state: () => state, me: () => myShip() });
 let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
@@ -175,6 +178,7 @@ const net = connect(worldId, {
     } else if (msg.type === "mark") pings.add(msg);
     else if (msg.type === "chat") crew.addChat(msg.line);
     else if (msg.type === "chatlog") crew.setChat(msg.lines);
+    else if (msg.type === "console") devConsole.receive(msg);
     else if (invites.onMessage(msg)) { /* an invite reply (client/coop.js) */ }
     else if (msg.type === "you") { invites.afterHello(); myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); sound.cue("refuse"); if (approach && approach.instant) endApproach(); }
@@ -233,12 +237,15 @@ setInterval(() => {
   const activity = 1; // not derived yet
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
   const base = VS.shipBase({ state, me });
-  const machines = base ? base.pieces.filter((q) => q.welded && machineOf(q.block) && q.batch && !q.dark).length : 0;
+  // Only machines that are processing count: a batch with time left and Power. A finished batch waiting for room is silent.
+  const machines = base ? base.pieces.filter((q) => q.welded && machineOf(q.block) && q.batch && q.batch.left > 1e-9 && !q.dark).length : 0;
   // Crew: other ships in this sector.
   const crew = state.ships.filter((s) => s.id !== me.id && s.sectorIndex === me.sectorIndex).length;
   // Distance to the base: 1 on its pad, 0.6 within reach of it, else 0 (machinery fades with distance^1.5).
   const distance = !base ? 0 : me.pad ? 1 : nearStructure(state, me, base) ? 0.6 : 0;
-  window.exoSound = { ...window.exoSound, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
+  // The drone follows the ship's speed (0..1 of the craft limit) and its thruster kind: ion, fuel, or none.
+  const speed = Math.min(1, Math.max(Math.abs(me.speed ?? 0), Math.hypot(me.vx ?? 0, me.vy ?? 0)) / CRAFT_SPEED_LIMIT), thruster = me.pieces.some((q) => q.welded && q.block === "ion") ? "ion" : me.pieces.some((q) => q.welded && blockOf(q.block)?.burns && blockOf(q.block)?.thrust) ? "fuel" : "none";
+  window.exoSound = { ...window.exoSound, speed, thruster, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
 }, 200);
 ui.away.addEventListener("click", rejoin);
 
@@ -431,12 +438,22 @@ function soundOnState(prev, next, type) {
   if (!prev || type === "sync" || !myShipId) return;
   const me = next.ships.find((s) => s.id === myShipId), was = prev.ships.find((s) => s.id === myShipId);
   const sit = VS.situationOf(next, me), old = VS.situationOf(prev, was);
-  for (const c of cuesOf(prev, next, myShipId)) sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
+  for (const c of cuesOf(prev, next, myShipId)) {
+    if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, sound.nextEighth(), { level: 0.6, pan: panTo(me, s) }); }
+    else sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
+  }
+  // Products made in this sector: each item's tone pair on the next beat; another player's base is softer and panned.
+  for (const p of productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex)) {
+    const g = next.structures.find((x) => x.id === p.owner) ?? next.ships.find((x) => x.id === p.owner);
+    sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? {} : { level: 0.6, pan: panTo(me, g) });
+  }
   if (sit.place === old.place && sit.at === old.at && sit.sector === old.sector) return;
   if (sit.place === "pad") { const s = next.structures.find((x) => x.id === sit.at); sound.arrive("base", s?.name ?? String(sit.at), s?.tune ?? null); }
   else if (sit.place === "surface" && old.place !== "surface") sound.arrive("planet", planet(sit.at)?.name ?? String(sit.at));
   else if (old.place === "warp" && sit.place !== "warp") sound.arrive("system", next.sectors[sit.sector]?.name ?? String(sit.sector));
 }
+// Left or right of the player, for another grid's sounds: -1..1 from the sign and size of the x difference.
+function panTo(me, g) { if (!me || !g || me.x == null || g.x == null) return 0; return Math.max(-1, Math.min(1, (g.x - me.x) / 20000)); }
 function arriveFromWarp(from) {
   clearTimeout(warpArrival);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { applyView({ ...VS.initialView() }, { animate: false }); return; }
@@ -2656,6 +2673,8 @@ const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "ri
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
+  // The back-tick drops the debug console (issue #195); its field keeps every key while it is open.
+  if (c === "Backquote") { e.preventDefault(); devConsole.toggle(); return; }
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
   if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
@@ -2758,8 +2777,8 @@ function refreshSettings() {
   ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
   ui.dlgHandleV.textContent = (account && account.handle) || "";
   // Sound and Music sliders.
-  const soundVol = localStorage.getItem("exo.sound") ?? "70";
-  const musicVol = localStorage.getItem("exo.music") ?? "40";
+  const soundVol = localStorage.getItem("exo.sound") ?? "50";
+  const musicVol = localStorage.getItem("exo.music") ?? "50";
   ui.dlgSoundVol.value = soundVol; ui.dlgSoundVolV.textContent = soundVol;
   ui.dlgMusicVol.value = musicVol; ui.dlgMusicVolV.textContent = musicVol;
   const amb = localStorage.getItem("exo.ambience") ?? "50"; ui.dlgAmbience.value = amb; ui.dlgAmbienceV.textContent = amb;
@@ -3096,6 +3115,8 @@ window.__dbg = (what, arg) => {
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
+  // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
+  if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
   if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }

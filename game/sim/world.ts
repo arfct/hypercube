@@ -2237,7 +2237,7 @@ function moveShip(state: WorldState, ship: Ship, dt: number): void {
 // none unless the damping toggle (Bolo's auto-slowdown) is on, a turn of 1 brad a tick at half
 // rate for its first ten ticks, movement checked per axis 64 units ahead: a blocked axis stops, the
 // other slides, fully blocked sheds 1 unit a tick. Positions are integers.
-function nearestFree(side: number, blocked: (x: number, y: number) => boolean, x: number, y: number): [number, number] {
+export function nearestFree(side: number, blocked: (x: number, y: number) => boolean, x: number, y: number): [number, number] {
   for (let ring = 1; ring < side; ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
     const cx = x + dx, cy = y + dy;

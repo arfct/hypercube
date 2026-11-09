@@ -82,8 +82,8 @@ export function playChip(ctx, prog, at, P, pos, outBus, WAVES, pan = 0, level = 
 // Cue programs (the plan's table, as data).
 export const CUES = [
   ["select", "Select", { ch: "p2", duty: 0.125, notes: ["5+2"], env: [8, -1, 1], len: 40 }, "ui"],
-  ["accept", "Accept", { ch: "p1", duty: 0.25, notes: ["1", "5"], env: [12, -1, 3], len: 55 }, "ui"],
-  ["refuse", "Refuse", { ch: "p1", duty: 0.5, notes: ["5", "b5"], env: [9, -1, 4], len: 90 }, "ui"],
+  ["accept", "Accept", { ch: "tri", notes: ["1", "5"], env: [9, -1, 2], len: 45 }, "ui"],
+  ["refuse", "Refuse", { ch: "tri", notes: ["5-1", "b5-1"], env: [8, -1, 3], len: 70 }, "ui"],
   ["toast", "Toast flicker", { ch: "noise", mode: 7, clock: 0.6, notes: ["1", "1", "1"], env: [8, -1, 1], len: 16 }, "ui"],
   ["zoomin", "Zoom in", { ch: "p2", duty: 0.125, notes: ["1"], sweep: 12, env: [6, -1, 6], len: 500 }, "ui"],
   ["zoomout", "Zoom out", { ch: "p2", duty: 0.125, notes: ["1+1"], sweep: -12, env: [6, -1, 6], len: 500 }, "ui"],
@@ -103,19 +103,21 @@ export const CUES = [
   ["goal", "Goal", { ch: "p1", duty: 0.25, notes: ["m1", "m2", "m3", "m4"], env: [12, -1, 5], len: 200 }, "ui", true],
   ["log", "Log", { ch: "noise", mode: 7, clock: 0.6, notes: ["1", "1"], env: [4, -1, 1], len: 16 }, "ui"],
   ["chat", "Chat / Ping", { ch: "p2", duty: 0.5, notes: ["2+1"], env: [9, -1, 3], len: 90 }, "ui"],
+  ["pickup", "Pickup", { ch: "tri", notes: ["1", "3", "5"], env: [9, -1, 2], len: 40 }, "world", true],
+  ["drop", "Drop", { ch: "noise", mode: 15, clock: 0.4, lp: 700, notes: ["1"], env: [11, -1, 1.5], len: 60 }, "world", true],
   ["linklost", "Link lost", { ch: "p1", duty: 0.5, notes: ["5-1", "b5-1"], env: [9, -1, 4], len: 120 }, "ui"],
 ];
 
 export const programs = Object.fromEntries(CUES.map(([id, , p]) => [id, structuredClone(p)]));
 
-export function playCue(ctx, id, when, P, pos, bus, WAVES) {
+export function playCue(ctx, id, when, P, pos, bus, WAVES, pan = 0, level = 1) {
   if (when == null) when = ctx.currentTime + 0.01;
   const prog = programs[id], outBus = CUES.find((c) => c[0] === id)[3] === "ui" ? bus.ui : bus.world;
   if (prog.chord) { // Found: three channels at once
-    playChip(ctx, { ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-    playChip(ctx, { ...prog, ch: "p2", notes: [prog.notes[1]], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-    playChip(ctx, { ...prog, ch: "tri", notes: [prog.notes[2] + "-1"], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-  } else playChip(ctx, prog, when, P, pos, outBus, WAVES);
+    playChip(ctx, { ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+    playChip(ctx, { ...prog, ch: "p2", notes: [prog.notes[1]], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+    playChip(ctx, { ...prog, ch: "tri", notes: [prog.notes[2] + "-1"], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+  } else playChip(ctx, prog, when, P, pos, outBus, WAVES, pan, level);
   // Cues duck the music 3 dB for 150 ms.
   const g = bus.duck.gain; g.cancelScheduledValues(when); g.setValueAtTime(g.value, when); g.linearRampToValueAtTime(0.707, when + 0.01); g.linearRampToValueAtTime(1, when + 0.16);
 }

@@ -14,6 +14,8 @@ export type Env = {
   ADMIN_SECRET: string;
   SEND_FROM_EMAIL: string;
   SITE_NAME: string;
+  /** "off" keeps the debug console's cheats (tp, give, time, ...) out of every world on this deploy; unset or "on" allows them (issue #195). */
+  CONSOLE_CHEATS?: string;
   /** Local development only: log sign-in codes instead of sending mail. Never set in production. */
   DEV_LOG_OTP?: string;
   /** Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): this game's Google web client and the shared Apple Services ID. */

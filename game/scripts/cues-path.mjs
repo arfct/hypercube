@@ -1,6 +1,6 @@
 // Test cues.js: cuesOf over synthetic prev/next states.
 
-import { cuesOf, uiCue } from "../client/cues.js";
+import { cuesOf, uiCue, productsOf } from "../client/cues.js";
 import assert from "assert/strict";
 
 // Helper to create a minimal state.
@@ -101,4 +101,37 @@ console.log(`  - fifty welds yield one Weld`);
   assert.doesNotThrow(() => cuesOf(at({}), at({}), "ship1"), "the sim's goals shape does not throw");
   assert(cuesOf(at({ mine: 1 }), at({ mine: 1, found: 2 }), "ship1").some((c) => c.cue === "goal"), "a step done yields the goal cue");
   console.log("ok   goals cue reads { tracks, of }");
+}
+
+// Another player's dock in my sector is heard, marked other; one in a different sector is not.
+{
+  const me = { id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, pad: null, surface: null };
+  const them = (pad, sectorIndex = 0) => ({ id: "them", name: "THEM", sectorIndex, pieces: [], damage: 0, pad: pad == null ? null : { structure: pad }, surface: null });
+  const at = (t) => ({ ships: [me, t], structures: [{ id: 7, name: "B" }], log: [], crew: [], galaxy: { home: 0 } });
+  const heard = cuesOf(at(them(null)), at(them(7)), "me").filter((c) => c.source === "other");
+  assert(heard.length === 1 && heard[0].cue === "dock" && heard[0].ship === "them", "another player's dock is heard");
+  assert(cuesOf(at(them(null, 1)), at(them(7, 1)), "me").every((c) => c.source !== "other"), "a dock in another sector is not");
+  console.log("ok   other players' docks are heard in the sector");
+}
+
+// A batch that ends yields its product; one still running does not; a base by another name is not mine.
+{
+  const me = { id: "me", name: "ME", sectorIndex: 0, pieces: [] };
+  const base = (left, out = "Iron ingot") => ({ id: 3, by: "OTHER", pieces: [{ block: "smelter", welded: true, batch: left == null ? null : { out, left } }] });
+  const at = (b) => ({ ships: [me], structures: [b] });
+  const made = productsOf(at(base(0.2)), at(base(null)), "me");
+  assert(made.length === 1 && made[0].item === "Iron ingot" && made[0].mine === false, "a cleared batch yields its product, not mine");
+  assert(productsOf(at(base(5)), at(base(4)), "me").length === 0, "a running batch yields none");
+  assert(productsOf(at(base(0.2)), at(base(30, "Copper ingot")), "me")[0].item === "Iron ingot", "a replaced batch yields the one that ended");
+  console.log("ok   products come from batches that end");
+}
+
+// The mining trip: the load coming onto the figure's back is a pickup, the figure home with it a drop.
+{
+  const ship = (figure) => ({ id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, figure });
+  const at = (f) => ({ ships: [ship(f)], log: [], crew: [], galaxy: { home: 0 } });
+  assert(cuesOf(at({ phase: "working", load: 0 }), at({ phase: "return", load: 1 }), "me").some((c) => c.cue === "pickup"), "load on the back is a pickup");
+  assert(cuesOf(at({ phase: "return", load: 1 }), at(null), "me").some((c) => c.cue === "drop"), "the figure home is a drop");
+  assert(!cuesOf(at({ phase: "going", load: 0 }), at(null), "me").some((c) => c.cue === "drop"), "a trip abandoned empty is no drop");
+  console.log("ok   mining pickup and drop");
 }

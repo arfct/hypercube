@@ -62,11 +62,47 @@ export function cuesOf(prev, next, myShipId) {
     out.push({ cue: "log", source: "log" });
   }
   
+  // The mining trip (plan 54): the figure's load comes onto its back when its phase turns to return (pickup), and
+  // the figure goes home with its ore into the hold (drop).
+  const pf = prevShip?.figure, nf = nextShip?.figure;
+  if (pf && nf && pf.phase !== "return" && nf.phase === "return" && nf.load > 0) out.push({ cue: "pickup", source: "figure" });
+  if (pf && pf.phase === "return" && pf.load > 0 && !nf) out.push({ cue: "drop", source: "figure" });
+
   // Chat/crew lines.
   if (next.crew && next.crew.length > (prev.crew?.length ?? 0)) {
     out.push({ cue: "chat", source: "crew" });
   }
-  
+
+  // Other players in the same sector: their docks, launches, landings and warps are heard, marked `other` so the
+  // caller plays them softer and panned.
+  const sector = nextShip?.sectorIndex;
+  for (const s of next.ships) {
+    if (s.id === myShipId || s.sectorIndex !== sector) continue;
+    const was = prev.ships.find((p) => p.id === s.id); if (!was) continue;
+    const a = situationOf(prev, was), b = situationOf(next, s);
+    if (a.place === b.place) continue;
+    const cue = b.place === "warp" ? "warpout" : a.place === "warp" ? "warpin" : b.place === "pad" ? "dock" : b.place === "surface" ? "land" : (a.place === "pad" || a.place === "surface") ? "launch" : null;
+    if (cue) out.push({ cue, source: "other", ship: s.id });
+  }
+
+  return out;
+}
+
+// Products finished between two states: a machine piece whose batch ended (gone, or replaced by a new one).
+// Returns { item, owner: structure or ship id, mine } for every structure `inSector` admits and every ship in the
+// player's sector, so another player's base is heard making things too.
+export function productsOf(prev, next, myShipId, inSector = () => true) {
+  const out = [];
+  const me = next.ships?.find((s) => s.id === myShipId), sector = me?.sectorIndex;
+  const grids = [...(next.structures ?? []).filter((s) => inSector(s)), ...(next.ships ?? []).filter((s) => s.sectorIndex === sector)];
+  for (const g of grids) {
+    const was = (prev.structures ?? []).find((s) => s.id === g.id) ?? (prev.ships ?? []).find((s) => s.id === g.id); if (!was) continue;
+    g.pieces?.forEach((q, i) => {
+      const p = was.pieces?.[i]; if (!p?.batch) return;
+      // A batch ends by being cleared or replaced; either way its product was made.
+      if (!q.batch || q.batch.left > p.batch.left || q.batch.out !== p.batch.out) out.push({ item: p.batch.out, owner: g.id, mine: g.id === myShipId || (!!me?.name && g.by === me.name) });
+    });
+  }
   return out;
 }
 
