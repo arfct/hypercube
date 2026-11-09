@@ -1,6 +1,6 @@
 # Input
 
-Amended 2026-11-09: the picker's layout (the recent row, the drawer, Colour and Miter under the row) is replaced by [58-build-menu.md](58-build-menu.md). The picker rows of the tables below follow it; the drag that lays a run is Shift-drag since #175.
+Amended 2026-11-09: the picker's layout (the recent row, the drawer, Colour and Miter under the row) is replaced by the build and catalog window, [58-build-menu.md](58-build-menu.md). The picker rows of the tables below follow it; the drag that lays a run is Shift-drag since #175.
 
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 

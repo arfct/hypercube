@@ -1,5 +1,5 @@
-// Draws plan 58's figure: the build row closed, the menu open on Structure, the menu open on
-// Thrusters, and the rules that join them. Run: node plans/img/buildmenu.mjs
+// Draws plan 58's figure: the build row closed, the window in Build mode on Structure and on
+// Motion, and in Catalog mode on Refinement. Run: node plans/img/buildmenu.mjs
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,119 +67,98 @@ function buildRow(x0, menuOpen, first = ["slope", "convex", C.LAV]) {
   return { mx, firstRecent: mx + B + GAP * 2 + 2, end: x };
 }
 
-const W = 1320, H = 980;
+const PW = 410, W = 24 + 4 * (PW + 20), H = 850, TOP = 104, FRAME_H = H - TOP - 24;
 out.push(`<rect width="${W}" height="${H}" fill="${C.BG}"/>`);
-text(24, 34, "PLAN 58: THE BUILD MENU", { c: C.LAV, size: 15, weight: 600 });
-text(24, 54, "Bottom up: base toolbar, build row, then the modifiers (closed) or the tabs and their variants (open).", { size: 11 });
-
-// 1. Closed.
-const X1 = 24, PW = 410;
-text(X1, 92, "1  CLOSED: THE BUILD ROW", { c: C.FLAG, size: 12, weight: 600 });
-rect(X1, 104, PW, H - 104 - 150, { stroke: C.GRID, fill: "none", dash: "2 4" });
-baseBar(X1 + 10, PW - 20);
-const r1 = buildRow(X1 + 10, false);
-// The modifiers, stacked above the row over the current block: colour (a sphere), then orientation.
-const modX = r1.firstRecent;
-rect(modX, ROW_Y - B - 8, B, B); sphere(modX + B / 2, ROW_Y - B / 2 - 8, 13, C.LAV);
-rect(modX, ROW_Y - 2 * B - 16, B, B); rotateIcon(modX + B / 2, ROW_Y - 1.5 * B - 16, C.LAV);
-text(modX + B + 10, ROW_Y - B / 2 - 4, "COLOUR: a sphere, current colour", { size: 10 });
-text(modX + B + 10, ROW_Y - 1.5 * B - 12, "ORIENTATION: rotate, low side tag", { size: 10 });
-text(X1 + 10, ROW_Y + B + 22 - 300, "", {});
-const labY = ROW_Y - 2 * B - 60;
-text(X1 + 10, labY, "SELECT", { c: C.LAV, size: 10 }); arrow(X1 + 30, labY + 6, X1 + 32, ROW_Y - 4, C.MUTED);
-text(X1 + 66, labY - 18, "MENU (9 GRID)", { c: C.LAV, size: 10 }); arrow(r1.mx + 22, labY - 12, r1.mx + 22, ROW_Y - 4, C.MUTED);
-text(r1.firstRecent, ROW_Y + B + 18 - 0, "", {});
-text(X1 + 10, 130, "Select: tap a placed block to turn or recolour it", { size: 10 });
-text(X1 + 10, 146, "(the selection tool of #183).", { size: 10 });
-text(X1 + 10, 170, "Menu: opens the tabs above the row.", { size: 10 });
-text(X1 + 10, 194, "Recents: the current block first, outlined in", { size: 10 });
-text(X1 + 10, 210, "chartreuse; the rest trail right, newest first.", { size: 10 });
-text(X1 + 10, 234, "Modifiers sit over the current block and act on it.", { size: 10 });
-text(X1 + 10, 250, "Miter leaves the modifiers: it is a row of the", { size: 10 });
-text(X1 + 10, 266, "Structure grid.", { size: 10 });
-text(r1.firstRecent + B / 2 + 8, ROW_Y + B + 34, "", {});
-
-// 2. Open on Structure.
-const X2 = X1 + PW + 20;
-text(X2, 92, "2  OPEN: STRUCTURE IS A GRID", { c: C.FLAG, size: 12, weight: 600 });
-rect(X2, 104, PW, H - 104 - 150, { stroke: C.GRID, fill: "none", dash: "2 4" });
-baseBar(X2 + 10, PW - 20);
-buildRow(X2 + 10, true);
-const TABS = ["STRUCTURE", "THRUSTERS", "POWER", "MACHINES", "STORAGE", "CORE"];
-function tabs(x0, on) {
-  const y = ROW_Y - 38, w = (PW - 20) / TABS.length;
+text(24, 34, "PLAN 58: THE BUILD AND CATALOG WINDOW", { c: C.LAV, size: 15, weight: 600 });
+const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS"];
+function panel(i, title) { const x = 24 + i * (PW + 20); text(x, 76, title, { c: C.FLAG, size: 12, weight: 600 }); rect(x, 88, PW, H - 88 - 16, { stroke: C.GRID, fill: "none", dash: "2 4" }); baseBar(x + 10, PW - 20); return x + 10; }
+// The tab row: the window's bottom edge. Catalog mode adds Materials.
+function tabs(x0, y, on, list = TABS) {
+  const w = (PW - 20) / list.length;
   rect(x0, y, PW - 20, 32, { stroke: C.LAV, fill: C.BG });
-  TABS.forEach((t, i) => { if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
-    text(x0 + i * w + w / 2, y + 20, t, { c: i === on ? C.BG : C.MUTED, size: 8.5, anchor: "middle", weight: i === on ? 600 : 400 }); });
+  list.forEach((t, i) => { if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
+    text(x0 + i * w + w / 2, y + 20, t, { c: i === on ? C.BG : C.MUTED, size: list.length > 6 ? 7.2 : 8.2, anchor: "middle", weight: i === on ? 600 : 400 }); });
+}
+// The window's head: the mode switch, the same window in both.
+function modes(x0, y, mode, buildOff = false) {
+  [["BUILD", "build"], ["CATALOG", "catalog"]].forEach(([m, id], i) => { const w = 92, x = x0 + 10 + i * (w + 4), on = id === mode;
+    rect(x, y, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(x + w / 2, y + 16, m, { c: on ? C.FLAG : buildOff && id === "build" ? C.DIM : C.MUTED, size: 9, anchor: "middle", weight: on ? 600 : 400 }); });
+  out.push(`<g>`); text(x0 + PW - 34, y + 16, "×", { c: C.MUTED, size: 14, anchor: "middle" }); out.push(`</g>`);
+}
+function windowFrame(x0, top, bottom) { rect(x0, top, PW - 20, bottom - top, { stroke: C.LAV, fill: C.FILL }); line(x0, top + 34, x0 + PW - 20, top + 34, C.LINE); }
+function listRows(x0, top, rows, RH = 46) {
+  let y = top;
+  for (const r of rows) {
+    const h = r.open ? RH + 58 : RH, grey = r.s === "learn" || r.s === "locked", on = r.s === "on";
+    if (on || r.open) rect(x0 + 4, y, PW - 28, h - 4, { stroke: on ? C.FLAG : C.LAV, fill: C.FILL2, sw: on ? 2 : 1 });
+    thumb(x0 + 30, y + 8, r.k ?? "cube", "straight", grey ? C.DIM : r.c ?? C.LAV, 11);
+    text(x0 + 60, y + 18, r.n.toUpperCase(), { c: grey ? C.DIM : on ? C.FLAG : C.LAV, size: 10.5 });
+    text(x0 + 60, y + 33, r.d, { c: grey ? C.DIM : C.MUTED, size: 9 });
+    text(x0 + PW - 34, y + 18, r.tag, { c: r.s === "learn" ? C.PEACH : r.s === "known" ? C.CYAN : C.DIM, size: 9, anchor: "end" });
+    if (r.open) {
+      text(x0 + 60, y + 54, r.cost, { c: C.MUTED, size: 9 }); text(x0 + 60, y + 70, r.makes, { c: C.MUTED, size: 9 });
+      rect(x0 + 60, y + 78, 150, 20, { stroke: C.PEACH, fill: C.BG }); text(x0 + 135, y + 92, r.act, { c: C.PEACH, size: 9, anchor: "middle" });
+    }
+    y += h;
+  }
   return y;
 }
-const t2 = tabs(X2 + 10, 0);
-// The variants panel above the tabs.
-const gx = X2 + 10, gTop = 330;
-rect(gx, gTop, PW - 20, t2 - gTop - 4, { stroke: C.LAV, fill: C.FILL });
-// Material as the panel's own segment (proposed).
-const MATS = [["LIGHT", true], ["HEAVY", false], ["TITANIUM", false]];
-MATS.forEach(([m, on], i) => { const w = 80, x = gx + 92 + i * (w + 4); rect(x, gTop + 10, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(x + w / 2, gTop + 26, m, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
-text(gx + 10, gTop + 26, "ARMOR", { c: C.DIM, size: 9 });
-const KINDS = ["cube", "slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"];
-const cw = 66, ch = 66, gx0 = gx + 92, gy0 = gTop + 64;
-KINDS.forEach((k, i) => text(gx0 + i * cw + cw / 2 - 3, gy0 - 8, k.toUpperCase(), { size: 9, anchor: "middle" }));
-PROFS.forEach((p, j) => {
-  text(gx + 10, gy0 + j * ch + ch / 2 + 2, p.toUpperCase(), { size: 9 });
-  KINDS.forEach((k, i) => { const x = gx0 + i * cw, y = gy0 + j * ch;
-    if (k === "cube" && j > 0) { rect(x, y, cw - 6, ch - 6, { stroke: C.GRID, fill: C.BG, dash: "2 3" }); return; }
-    const on = k === "slope" && p === "convex";
-    rect(x, y, cw - 6, ch - 6, { stroke: on ? C.FLAG : C.LINE, sw: on ? 2 : 1 }); thumb(x + (cw - 6) / 2, y + 16, k, p, C.LAV, 15); });
-});
-text(gx + 10, gy0 + 3 * ch + 14, "Columns are the kind, rows the miter; a cube has one.", { size: 9.5 });
-arrow(gx0 + cw * 1.5 - 3, gy0 + ch * 2 - 6, X2 + 10 + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
-text(X2 + 10, 130, "Tabs sit in the bottom row of the menu.", { size: 10 });
-text(X2 + 10, 146, "Above them, the selected tab's variants.", { size: 10 });
-text(X2 + 10, 170, "Structure (today's armor) shows every shape", { size: 10 });
-text(X2 + 10, 186, "at once: kind by miter, in the material chosen", { size: 10 });
-text(X2 + 10, 202, "at the top. A pick becomes the current block,", { size: 10 });
-text(X2 + 10, 218, "first in recents, and the menu closes.", { size: 10 });
-text(X2 + 10, 242, "The modifiers hide while the menu is open.", { size: 10 });
-text(X2 + 10, 258, "Colour still applies: thumbs draw in it.", { size: 10 });
 
-// 3. Open on Thrusters.
-const X3 = X2 + PW + 20;
-text(X3, 92, "3  OPEN: OTHER TABS ARE A LIST", { c: C.FLAG, size: 12, weight: 600 });
-rect(X3, 104, PW, H - 104 - 150, { stroke: C.GRID, fill: "none", dash: "2 4" });
-baseBar(X3 + 10, PW - 20);
-buildRow(X3 + 10, true, ["slope", "straight", C.LAV]);
-const t3 = tabs(X3 + 10, 1);
-const THR = [["Flight engine", "S1", "thrust 1, Carbon", "ok"], ["Flight engine Mk2", "S2", "over ranges and face edges", "on"], ["Launch thrusters", "S2", "to the planet's space", "ok"],
-  ["Ion thruster", "S3", "thrust 0.5 on Power", "learn"], ["Launch thrusters Mk2", "S4", "leaves the well", "locked"], ["Wheels", "S1", "drives; no flight", "ok"]];
-const RH = 46, lTop = t3 - 4 - THR.length * RH - 8;
-rect(X3 + 10, lTop, PW - 20, THR.length * RH + 8, { stroke: C.LAV, fill: C.FILL });
-THR.forEach(([n, st, does, s], i) => { const y = lTop + 4 + i * RH, on = s === "on", grey = s === "learn" || s === "locked";
-  if (on) rect(X3 + 14, y, PW - 28, RH - 4, { stroke: C.FLAG, fill: C.FILL2, sw: 2 });
-  thumb(X3 + 40, y + 8, n === "Wheels" ? "cube" : "slope", "straight", grey ? C.DIM : C.LAV, 11);
-  text(X3 + 70, y + 18, n.toUpperCase(), { c: grey ? C.DIM : on ? C.FLAG : C.LAV, size: 10.5 });
-  text(X3 + 70, y + 33, does + (s === "learn" ? ": LEARN, 40 DATA" : s === "locked" ? ": NEEDS S4" : ""), { c: grey ? C.DIM : C.MUTED, size: 9 });
-  text(X3 + PW - 26, y + 18, st, { c: C.DIM, size: 9, anchor: "end" }); });
-arrow(X3 + 120, lTop + 4 + RH + RH - 6, X3 + 10 + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
-text(X3 + 10, 130, "Every other tab lists its blocks one per row,", { size: 10 });
-text(X3 + 10, 146, "with the name and what it does, so the labels", { size: 10 });
-text(X3 + 10, 162, "read. Thrusters nest every engine, by stage.", { size: 10 });
-text(X3 + 10, 186, "A block the crew has not learned or cannot", { size: 10 });
-text(X3 + 10, 202, "place is grey with its reason; a tap on an", { size: 10 });
-text(X3 + 10, 218, "unlearned one learns it (plan 56).", { size: 10 });
-text(X3 + 10, 242, "A tab with nothing placeable on this grid hides.", { size: 10 });
+// 1. Closed: the build row and its modifiers.
+let x = panel(0, "1  EDITING, WINDOW CLOSED");
+const r1 = buildRow(x, false), modX = r1.firstRecent;
+rect(modX, ROW_Y - B - 8, B, B); sphere(modX + B / 2, ROW_Y - B / 2 - 8, 13, C.LAV);
+rect(modX, ROW_Y - 2 * B - 16, B, B); rotateIcon(modX + B / 2, ROW_Y - 1.5 * B - 16, C.LAV);
+const lab = (lx, ly, s, tx, ty) => { text(lx, ly, s, { c: C.MUTED, size: 9.5 }); arrow(lx + 10, ly + 6, tx, ty, C.DIM); };
+lab(x, ROW_Y - 150, "SELECT", x + B / 2, ROW_Y - 4);
+lab(x + 52, ROW_Y - 182, "WINDOW", r1.mx + B / 2, ROW_Y - 4);
+text(modX + B + 10, ROW_Y - B / 2 - 4, "COLOUR", { size: 9.5 });
+text(modX + B + 10, ROW_Y - 1.5 * B - 12, "ORIENTATION", { size: 9.5 });
+text(modX + B * 2 + 70, ROW_Y + B + 2 - B - 22, "", {});
+text(r1.firstRecent, ROW_Y - 2 * B - 30, "CURRENT, THEN RECENTS →", { size: 9.5 });
 
-// The rules strip.
-const RY = H - 130;
-text(24, RY, "THE RULES", { c: C.LAV, size: 12, weight: 600 });
-const RULES = [
-  "1  One current block. Picking from recents or the menu makes it current and moves it to the head of recents (max 5).",
-  "2  Menu button toggles the menu; a pick, Escape, Select, or a tap on the world closes it. Inventory and menu never stack (#173).",
-  "3  Tabs: Structure, Thrusters, Power, Machines, Storage, Core. Structure is a kind-by-miter grid; the rest are labelled lists.",
-  "4  Modifiers act on the current block: colour (sphere) and orientation (rotate; later yaw and roll, #183). They hide while the menu is open.",
-  "5  Select is a tool, not a block: with it on, a tap picks a placed block and the modifiers act on that block instead.",
-];
-RULES.forEach((r, i) => text(24, RY + 22 + i * 19, r, { size: 10.5, c: i % 2 ? C.MUTED : C.LAV }));
+// 2. Build mode, Structure: every shape of the chosen material at once.
+x = panel(1, "2  BUILD MODE: STRUCTURE");
+buildRow(x, true);
+const tY = ROW_Y - 38, wTop2 = 330;
+windowFrame(x, wTop2, tY + 32); modes(x, wTop2 + 5, "build"); tabs(x, tY, 0);
+[["LIGHT", true], ["HEAVY", false], ["TITANIUM", false]].forEach(([m, on], i) => { const w = 84, bx = x + 10 + i * (w + 4); rect(bx, wTop2 + 46, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, wTop2 + 62, m, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
+const KINDS = ["cube", "slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"], cw = 70, ch = 64, gx0 = x + 10, gy0 = wTop2 + 82;
+PROFS.forEach((p, j) => KINDS.forEach((k, i) => { const cx = gx0 + i * cw, cy = gy0 + j * ch;
+  if (k === "cube" && j > 0) return;
+  const on = k === "slope" && p === "convex";
+  rect(cx, cy, cw - 6, ch - 6, { stroke: on ? C.FLAG : C.LINE, sw: on ? 2 : 1 }); thumb(cx + (cw - 6) / 2, cy + 15, k, p, C.LAV, 15); }));
+arrow(gx0 + cw * 1.5 - 3, gy0 + ch - 6, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
+
+// 3. Build mode, Motion: a labelled list, wheels to warp.
+x = panel(2, "3  BUILD MODE: MOTION");
+buildRow(x, true, ["slope", "straight", C.LAV]);
+const MOTION = [
+  { n: "Wheels", d: "drives on a surface", tag: "S1" },
+  { n: "Flight engine", k: "slope", d: "thrust 1, burns Carbon", tag: "S1" },
+  { n: "Flight engine Mk2", k: "slope", d: "over ranges and face edges", tag: "S2", s: "on" },
+  { n: "Launch thrusters", k: "slope", d: "to the planet's space", tag: "S2" },
+  { n: "Ion thruster", k: "slope", d: "thrust 0.5 on Power", tag: "LEARN 600", s: "learn" },
+  { n: "Launch thrusters Mk2", k: "slope", d: "leaves the well", tag: "S4", s: "locked" },
+  { n: "Warp core", d: "jumps a lane", tag: "S5", s: "locked" }];
+const wTop3 = tY - 36 - MOTION.length * 46 - 8;
+windowFrame(x, wTop3, tY + 32); modes(x, wTop3 + 5, "build"); tabs(x, tY, 1);
+listRows(x, wTop3 + 40, MOTION);
+arrow(x + 150, wTop3 + 40 + 2 * 46 + 40, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
+
+// 4. Catalog mode, Refinement: the same window, outside editing; rows open to cost and recipe.
+x = panel(3, "4  CATALOG MODE: REFINEMENT");
+const tY4 = BAR_Y - 42, CT = [...TABS, "MATERIALS"];
+const REF = [
+  { n: "Furnace", d: "every raw, 2 to 1", tag: "KNOWN", s: "known" },
+  { n: "Alembic", d: "Vitriol, Gold, Propellant", tag: "KNOWN", s: "known" },
+  { n: "Fabricator", d: "Titanium ingot, Quintessence", tag: "LEARN 1,200", s: "learn" },
+  { n: "Refinery", d: "every raw, 3 to 2", tag: "LEARN 1,500", s: "learn", open: true, cost: "STEEL 12  COPPER INGOT 40  TUNGSTEN INGOT 40  GLASS 6", makes: "DRAWS 4  ·  STAGE 4", act: "LEARN: 1,500 DATA" },
+  { n: "Foundry", d: "every raw, 1 to 1", tag: "S5", s: "locked" }];
+const wTop4 = tY4 - 36 - REF.length * 46 - 58 - 8;
+windowFrame(x, wTop4, tY4 + 32); modes(x, wTop4 + 5, "catalog", true); tabs(x, tY4, 3, CT);
+listRows(x, wTop4 + 40, REF);
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${out.join("")}</svg>\n`;
 writeFileSync(join(OUT, "build-menu.svg"), svg);
-console.log("wrote plans/img/build-menu.svg");
+console.log("wrote plans/img/build-menu.svg", W, H);
