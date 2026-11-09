@@ -31,7 +31,8 @@ export function piece(seed, cls) {
   const contour = (len) => Array.from({ length: len }, () => Math.floor(r() * 4));   // index into chord tones across an octave: 0..3 = root,3rd,5th,root+8
   const cells = [{ len: 5, grid: 2, shape: contour(9) }, { len: 7, grid: 2, shape: contour(9) }, { len: 8, grid: 3, shape: contour(10) }];
   const motif = shuffle(r, [0, 2, 4, 1]); // four scale degrees
-  const voices = { cell: r() < 0.5 ? "piano" : "marimba", second: r() < 0.5 ? "vibes" : "organ" };
+  // The periodic voices are bowed or sung, never struck: bells, glockenspiel and chimes are reserved for arrivals.
+  const voices = r() < 0.5 ? { cell: "theremin", second: "strings" } : { cell: "strings", second: "theremin" };
   // The machinery riff: eight eighths, stepwise from the chord root within a fifth, one chromatic passing tone, the root on the downbeat.
   const riff = [{ d: 0 }]; let d = 0;
   for (let k = 1; k < 8; k++) { d = Math.max(0, Math.min(4, d + (r() < 0.5 ? 1 : -1) * (r() < 0.8 ? 1 : 2))); riff.push({ d, flat: false }); }
@@ -93,7 +94,7 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         const toneIdx = cell.shape[k];
         let m = scaleMidi(P, tones[toneIdx], ci === 2 ? 5 : 4);
         if (unit(P.seed, "oct" + ci, i) < 1 / 40) m += 12;                      // one note an octave up
-        const inst = ci === 0 ? P.voices.cell : ci === 1 ? P.voices.second : (P.voices.second === "vibes" ? "vibes" : "marimba");
+        const inst = ci === 0 ? P.voices.cell : ci === 1 ? P.voices.second : "strings";
         out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.9 : 0.6, layer: ci });
       });
       // Crew: one voice per crewmate present, the first cell's contour shifted a chord tone up per mate, sparse, panned to where they are.

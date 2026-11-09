@@ -120,11 +120,13 @@ The music never stops and never restarts. It is one piece whose arguments change
 |---|---|---|
 | Galaxy | Drone: root and fifth | Pads, plus the wine-glass sample held |
 | System | Chord pad on the cycle | Pads |
-| Planet | Arpeggio cells | Piano or marimba, by seed |
-| Base | A second cell voice, the 3:2 | Vibraphone or organ, by seed |
+| Planet | Arpeggio cells | Theremin or strings, by seed (synthesized) |
+| Base | A second cell voice, the 3:2 | The other of theremin and strings |
 | Ship | A soft pulse on the eighths while editing | A pulse channel at 12.5 %, low-passed, quiet |
 
 **Tone.** Nothing in the music is bright. The pads are a 16-partial wave whose partials fall off as e^(−k/2.5), through a low-pass at 1.6× the fundamental swept ±0.6× by a 20 to 40 s LFO. The samples get a 30 ms attack ramp so the hammer is rounded. The chip in the music passes through a speaker filter, 120 Hz to 3.2 kHz at its most open, which is roughly what a television did to the NES. The whole music bus passes a low-pass at 3.2 kHz before the duck. The compressor is a leveller, not an effect: threshold −18 dB, knee 18, ratio 2.5:1, 20 ms attack. The sample build peak-normalizes every note to −3 dBFS before the instrument's balance gain, because the VCSL recordings sit at very different levels (the marimba's C4 at −30 dBFS, the piano's near −6); the first demo skipped this, and its cells were 30 dB under the pads, so everything measured and rendered before the fix heard the pads, the drone and the chip with the sampled voices nearly absent.
+
+**Voices.** Bells, glockenspiel and chimes are reserved for arrivals; nothing periodic is struck. The cells and the product tones are two synthesized voices, chosen per seed for the first and second cell and swapped for the third: a theremin (a sine with a little second harmonic, 5.5 Hz vibrato that deepens over the note, a 90 ms rise, a slide in from a semitone below) and strings (three detuned saws through a low-pass at 2.5x the fundamental, a 180 ms bow-in, a 4.5 Hz vibrato, a 0.9 s release). The piano, marimba and vibraphone samples stay only for owner-written base tunes. The pipe organ samples are gone.
 
 **Distance.** `distance` is 1 at a base or body and 0 in open space; it is a mix parameter, not a score input. The machinery's level follows distance^1.5 from silence in open space to full at the base, most of the change in the last half of the approach, and the chip's low-pass opens from 400 Hz to 3.2 kHz, so an approaching base is heard first as a muffled thud under the music and then as a rhythm. Machinery sounds from the planet tier for this reason, not only at the base.
 
