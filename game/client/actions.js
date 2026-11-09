@@ -35,14 +35,16 @@ function bodyOf(state, id) { return planetById(state, id); }
 // Why the figure cannot fetch the selected sample (plan 56), or null: the sim's fetchSample checks in
 // its order, so the bar greys what the server would refuse. The message names a cell on the face the
 // ship stands on, so a sample on another body or face is not there for it. The walk's own refusals
-// (no path within range) come back from the server.
-export function sampleReason(state, ship, sel) {
+// (no path within range) come back from the server. seen(x, y): the crew's seen cells as the client
+// holds them (the server keeps the revealed sets and sends the crew's as fog bits); without it the
+// sim's seenBy answers from the state, which on a client knows only the ship's own surroundings.
+export function sampleReason(state, ship, sel, seen = null) {
   const p = ship.surface ? bodyOf(state, ship.surface) : null;
   if (!p || ship.warp) return "NOT ON A SURFACE";
   const face = ship.face ?? homeFace(p);
   if (!sel || sel.id !== p.id || (sel.face ?? face) !== face || !sampleAt(state, p, face, sel.x, sel.y)) return "NO SAMPLE THERE";
   if (Math.hypot(sel.x - Math.floor(ship.x / CELL_UNITS), sel.y - Math.floor(ship.y / CELL_UNITS)) > FIGURE_RANGE_CELLS) return "OUT OF RANGE";
-  if (!seenBy(state, ship, p, face, sel.x, sel.y)) return "NOT SEEN";
+  if (!(seen ? seen(sel.x, sel.y) : seenBy(state, ship, p, face, sel.x, sel.y))) return "NOT SEEN";
   if (ship.figure) return "THE FIGURE IS OUT";
   return null;
 }
@@ -80,7 +82,7 @@ function editReason(state, ship, view) {
   return s && nearStructure(state, ship, s) ? `ENTER ${up(s.name)} TO EDIT IT` : "ENTER A BASE OR YOUR SHIP TO EDIT";
 }
 
-// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn, seen }.
 // hidden: the action can never run at this view, so its button is left out rather than greyed (Edit outside a base or ship view).
 export function barActions(state, ship, view) {
   const sel = view.selection;
@@ -88,7 +90,7 @@ export function barActions(state, ship, view) {
   const surface = !!ship.surface, pad = !!ship.pad, scoopAt = scoopTarget(state, ship), base = extractorBase(state, ship);
   return [
     sel && sel.kind === "sample"
-      ? { id: "go", label: `${selName(state, sel)}, ${SAMPLE_RULE}`, icon: "near_me", reason: sampleReason(state, ship, sel), msg: goMessage(state, ship, sel) }
+      ? { id: "go", label: `${selName(state, sel)}, ${SAMPLE_RULE}`, icon: "near_me", reason: sampleReason(state, ship, sel, view.seen), msg: goMessage(state, ship, sel) }
       : { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
     surface ? { id: "descend", label: "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false } }
       : landAction(state, ship, sel),

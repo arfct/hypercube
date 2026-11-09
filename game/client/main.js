@@ -1352,7 +1352,8 @@ function drawShipFigure(ship, on, dt) {
   if (Math.hypot(dx, dy) > 0.5) o.at.facing = Math.atan2(dy, dx);
   if (!o.walk) o.walk = { phase: 0, pose: 0 };
   walkFigure(o.body, o.walk, Math.hypot(dx, dy) / CELL_UNITS / 3, dt);
-  if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.task === "clear" ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
+  // A walk to a cell (clearing rock, fetching a sample) faces the cell; a mining trip faces its field.
+  if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.cell !== undefined && fig.field < 0 ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
   o.at.shown = turnToward(o.at.shown, o.at.facing, dt);
   const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(o.at.x) * f.k, y = f.oy + cell(o.at.y) * f.k;
   // Three times its size at the surface framing, where a cell is a dozen pixels; true size in structure view.
@@ -1994,7 +1995,7 @@ function drawTelemetry(me) {
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
     // A sample states the figure's range rule, or the sim's reason the figure cannot go now.
-    if (selection && selection.kind === "sample" && me) lines.splice(1, 0, `${pad("FETCH")}: ${sampleReason(state, me, selection) ?? SAMPLE_RULE}`);
+    if (selection && selection.kind === "sample" && me) lines.splice(1, 0, `${pad("FETCH")}: ${sampleReason(state, me, selection, seenShown) ?? SAMPLE_RULE}`);
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   updateGoals();
@@ -2021,7 +2022,9 @@ function drawTelemetry(me) {
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
-function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn }; }
+// seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
+const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
+function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn, seen: seenShown }; }
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
