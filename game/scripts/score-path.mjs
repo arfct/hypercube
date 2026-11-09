@@ -36,7 +36,7 @@ for (const n of notes1) {
 }
 
 // No bells/glock/chimes in music() output.
-const FORBIDDEN = ["bells", "glock", "chimes"];
+const FORBIDDEN = ["bells", "glock", "chimes", "piano", "marimba", "vibes", "organ"]; // struck voices are for arrivals and owner tunes only
 for (const n of notes1) {
   assert(!FORBIDDEN.includes(n.inst), `music() should not use ${n.inst}`);
 }
@@ -72,4 +72,11 @@ console.log(`  - no bells/glock/chimes`);
   const pairs = ["Iron ore", "Copper ore", "Stone", "Glass", "Ceramic", "Resin", "Carbon", "Zinc ingot"].map((i) => productTune(P, i).notes.length);
   assert(pairs.filter((n) => n === 2).length >= pairs.length / 2, "usually a pair");
   console.log("ok   product tunes: deterministic, usually a pair");
+}
+
+// Every pitched periodic note is a theremin or strings, for every star class.
+{
+  for (const cls of ["O", "B", "A", "F", "G", "K", "M"]) for (const n of music(piece("VEGA", cls), 0, 1800, 3, 1, 0, 2)) if (n.inst !== "chip") assert(n.inst === "theremin" || n.inst === "strings", `${cls}: ${n.inst}`);
+  const pt = productTune(P, "Iron ingot"); assert(pt.inst === "theremin" || pt.inst === "strings", "product tones use the periodic voices");
+  console.log("ok   periodic voices are theremin or strings");
 }

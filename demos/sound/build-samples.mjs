@@ -14,14 +14,10 @@ const FFMPEG = process.env.FFMPEG || "ffmpeg";
 
 // instrument -> { dir, files: { note: filename }, seconds (trim), gain (dB) }
 const SET = {
-  piano: { dir: "Chordophones/Zithers/Grand Piano, Steinway B/Sus", seconds: 7, gain: 0,
-    files: Object.fromEntries(["C2", "E2", "G#2", "C3", "E3", "G#3", "C4", "E4", "G#4", "C5", "E5", "G#5", "C6"].map((n) => [n, `JHPiano_Sus_Close_${n}_vl2_rr1.wav`])) },
   marimba: { dir: "Idiophones/Struck Idiophones/Marimba", seconds: 3, gain: -3,
     files: { C2: "Marimba_hit_Outrigger_C2_med_01.wav", G2: "Marimba_hit_Outrigger_G2_med_01.wav", F3: "Marimba_hit_Outrigger_F3_med_01.wav", C4: "Marimba_hit_Outrigger_C4_med_01.wav", G4: "Marimba_hit_Outrigger_G4_med_01.wav", F5: "Marimba_hit_Outrigger_F5_med_01.wav", C6: "Marimba_hit_Outrigger_C6_med_01.wav" } },
   vibes: { dir: "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets", seconds: 5, gain: -2,
     files: { F2: "Vibes_soft_F2_v1_rr1_Main.wav", A2: "Vibes_soft_A2_v1_rr1_Main.wav", C3: "Vibes_soft_C3_v1_rr2_Main.wav", E3: "Vibes_soft_E3_v1_rr2_Main.wav", G3: "Vibes_soft_G3_v1_rr1_Main.wav", B3: "Vibes_soft_B3_v1_rr1_Main.wav", D4: "Vibes_soft_D4_v1_rr1_Main.wav", F4: "Vibes_soft_F4_v1_rr1_Main.wav", A4: "Vibes_soft_A4_v1_rr1_Main.wav", C5: "Vibes_soft_C5_v1_rr1_Main.wav", E5: "Vibes_soft_E5_v1_rr1_Main.wav" } },
-  organ: { dir: "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet", seconds: 6, gain: -4, loop: true,
-    files: Object.fromEntries(["C2", "D#2", "F#2", "A2", "C3", "D#3", "F#3", "A3", "C4", "D#4", "F#4", "A4", "C5"].map((n) => [n, `NT5_Man3Quiet_${n}_rr1.wav`])) },
   glass: { dir: "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow", seconds: 8, gain: -6, loop: true,
     files: { "D#4": "glass1_D#4_Slow_1_Main.wav", "F#4": "glass2_F#4_Slow_1_Main.wav", "A#4": "glass3_A#4_Slow_1_Main.wav", D5: "glass4_D5_Slow_2_Main.wav" } },
   glock: { dir: "Idiophones/Struck Idiophones/Glockenspiel", seconds: 4, gain: -8,
