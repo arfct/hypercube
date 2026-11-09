@@ -54,8 +54,8 @@ const mulberry = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.i
 // Set volumes from localStorage.
 export function setVolumes() {
   if (!ctx) return;
-  const soundVol = +(localStorage.getItem("exo.sound") ?? 70);
-  const musicVol = +(localStorage.getItem("exo.music") ?? 40);
+  const soundVol = +(localStorage.getItem("exo.sound") ?? 50);
+  const musicVol = +(localStorage.getItem("exo.music") ?? 50);
   const dbToGain = (v) => v <= 0 ? 0 : (v / 100) ** 2;
   const ui = dbToGain(soundVol), mu = dbToGain(musicVol);
   bus.ui.gain.value = ui; bus.world.gain.value = ui; bus.music.gain.value = mu * 0.9;
@@ -188,7 +188,7 @@ export function setPlaying(on) {
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).
 export function cue(id, when = null, { pan = 0, level = 1 } = {}) {
   if (!ctx || ctx.state !== "running" || !(id in programs)) return;
-  if (+(localStorage.getItem("exo.sound") ?? 70) <= 0) return;
+  if (+(localStorage.getItem("exo.sound") ?? 50) <= 0) return;
   const P = currentPiece();
   playCue(ctx, id, when, P, position(P, simTime(when ?? ctx.currentTime)), bus, WAVES, pan, level);
 }

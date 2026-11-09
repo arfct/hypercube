@@ -125,3 +125,13 @@ console.log(`  - fifty welds yield one Weld`);
   assert(productsOf(at(base(0.2)), at(base(30, "Copper ingot")), "me")[0].item === "Iron ingot", "a replaced batch yields the one that ended");
   console.log("ok   products come from batches that end");
 }
+
+// The mining trip: the load coming onto the figure's back is a pickup, the figure home with it a drop.
+{
+  const ship = (figure) => ({ id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, figure });
+  const at = (f) => ({ ships: [ship(f)], log: [], crew: [], galaxy: { home: 0 } });
+  assert(cuesOf(at({ phase: "working", load: 0 }), at({ phase: "return", load: 1 }), "me").some((c) => c.cue === "pickup"), "load on the back is a pickup");
+  assert(cuesOf(at({ phase: "return", load: 1 }), at(null), "me").some((c) => c.cue === "drop"), "the figure home is a drop");
+  assert(!cuesOf(at({ phase: "going", load: 0 }), at(null), "me").some((c) => c.cue === "drop"), "a trip abandoned empty is no drop");
+  console.log("ok   mining pickup and drop");
+}
