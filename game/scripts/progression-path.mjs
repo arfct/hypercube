@@ -2,9 +2,9 @@
 // only the game's rules: every action is a ship message through the sim's own validator (act), time
 // passes only through step(), and nothing is placed in a pool by hand. A crew of three starts as
 // rovers on the home planet's landing face (plan 22), founds a base there, and welds the plan's blocks
-// in order: a Generator and a Furnace, T1 Thrusters, the Alembic and a Computer Mk.2 from the landing
-// face (stage 1); Flight thrusters across the face edges for Aluminum, Zinc and Lead, Gold, Launch
-// thrusters and a Mk.3 (stage 2); Orbital thrusters to the moon for Tungsten, Titanium and Silver, the
+// in order: a Generator and a Furnace, T1 Thrusters and a Computer Mk.2 from the landing face (stage
+// 1); a Sensor, Flight thrusters across the face edges for Aluminum, Zinc and Lead, Launch thrusters,
+// the Alembic and a Mk.3 (stage 2); Orbital thrusters, which take Gold, to the moon for Tungsten, Titanium and Silver, the
 // Fabricator and a Mk.4 (stage 3); Thrusters Mk3 out of the well for Lithium and the depot's Isotope,
 // a Mk.5 (stage 4); a Reactor, the Foundry and a Warp drive (stage 5), and warps.
 // It prints the sim time each milestone is reached at and fails past the limit (plan 36's staging).
@@ -39,13 +39,13 @@ const mark = (what) => { if (!milestones.some((m) => m.what === what)) { milesto
 
 // ---- the plan: blocks in order. "all" welds one on every ship (docked at the base), "lead" on the leader. ----
 const PLAN = [
-  ["storage"], ["generator"], ["furnace"], ["pad"], ["pad"], ["pad"], ["thruster", "all"], ["alembic"], ["storage"], ["cargo", "all"], ["cargo", "all"], ["computer2"],
-  ["flightThruster", "all"], ["launchThruster", "all"], ["cargo", "lead"], ["cargo", "lead"], ["computer3"],
+  ["storage"], ["generator"], ["furnace"], ["pad"], ["pad"], ["pad"], ["thruster", "all"], ["storage"], ["cargo", "all"], ["cargo", "all"], ["computer2"],
+  ["sensor"], ["flightThruster", "all"], ["launchThruster", "all"], ["alembic"], ["cargo", "lead"], ["cargo", "lead"], ["computer3"],
   ["orbitalThruster", "all"], ["fabricator"], ["cargo", "lead"], ["cargo", "lead"], ["computer4"],
   ["thrusterMk3", "all"], ["computer5"],
   ["reactor"], ["foundry"], ["warpDrive", "lead"],
 ];
-const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 THRUSTERS", alembic: "S1 ALEMBIC", computer2: "S2 COMPUTER MK.2", flightThruster: "S2 FLIGHT THRUSTERS", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", orbitalThruster: "S3 ORBITAL THRUSTERS", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 THRUSTERS MK3", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP DRIVE" };
+const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 THRUSTERS", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT THRUSTERS", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", orbitalThruster: "S3 ORBITAL THRUSTERS", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 THRUSTERS MK3", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP DRIVE" };
 let step = 0, done = new Set(); // done: ship ids that have the current "all" entry
 
 const welded = (block, on = base) => !!on && on.pieces.some((q) => q.welded && q.block === block);
@@ -97,8 +97,10 @@ function needs(lookahead = 2) {
   const have = pool(), out = {}, trade = {};
   const next = nextEntry(), ahead = [next, ...PLAN.slice(step, step + lookahead)].filter((e, i, a) => e && (i === 0 || e !== a[0]));
   for (const e of ahead) for (const [k, n] of Object.entries(entryCost(e))) rawNeeds(k, n, out, have);
-  // Fuel: Carbon for the burners and the thrusters, and Lithium for a Reactor.
-  rawNeeds("Carbon", 10 + 4 * count("generator"), out, have);
+  // Fuel: Carbon for the thrusters, Coal for the Generators, and Lithium for a Reactor.
+  rawNeeds("Carbon", 10, out, have);
+  // Coal only for the share of the draw that the Sun and a fuelled Reactor do not cover.
+  rawNeeds("Coal", 4 * Math.ceil(Math.max(0, demand() - freeSupply()) / 4), out, have);
   if (welded("reactor")) rawNeeds("Lithium ingot", 4, out, have);
   for (const k of Object.keys(out)) {
     const it = S.itemOf(k);
@@ -121,6 +123,12 @@ function supply() {
   const light = S.structureLight(state, base);
   return base.pieces.reduce((a, q) => a + (q.welded && S.blockOf(q.block).makes ? S.blockOf(q.block).makes * (S.blockOf(q.block).solar ? light : 1) : 0), 0);
 }
+// The Power that burns no Coal: solar at the base's light, and a Reactor while it has Lithium.
+function freeSupply() {
+  if (!base) return 0;
+  const light = S.structureLight(state, base), lithium = (items()["Lithium ingot"] || 0) > 0;
+  return base.pieces.reduce((a, q) => a + (!q.welded ? 0 : q.block === "solar" ? S.blockOf("solar").makes * light : q.block === "reactor" && (lithium || (q.fuelLeft ?? 0) > 0) ? S.blockOf("reactor").makes : 0), 0);
+}
 function demand() { return base ? base.pieces.filter((q) => q.welded && S.blockOf(q.block).draws).reduce((a, q) => a + S.blockOf(q.block).draws, 0) : 0; }
 function nextEntry() {
   const entry = PLAN[step];
@@ -128,13 +136,18 @@ function nextEntry() {
   if (welded("furnace") && S.totalOf(items()) > S.structureCapacity(base) - 60) return ["storage"];
   // Another Furnace while raw ore backs up in the pool (the Furnace is the bottleneck while hands mine).
   const raws = Object.entries(items()).reduce((a, [k, n]) => a + (S.itemOf(k)?.stage === "raw" && S.itemOf(k).refinesTo && k !== "Titanium ore" ? n : 0), 0);
-  if (welded("alembic") && raws > 50 && count("furnace") < 4) return ["furnace"];
+  if (PLAN.slice(0, step).some(([b]) => b === "thruster") && raws > 50 && count("furnace") < 4) return ["furnace"];
   const draw = entry[1] ? 0 : drawOf(entry[0]);
-  if (welded("generator") && draw && supply() < demand() + draw + 1) return [S.lockReason(state, "solar") || S.tierNeeded("solar") > S.builtTier(base) || !(pool()["Aluminum ingot"] > 0 || placeFor("Aluminum ore")) ? "generator" : "solar"];
+  // Power for the next block: a Solar panel once Aluminum is to hand and the crew knows it, or can
+  // learn it and still pay for the block it is for (plan 56), else a Generator.
+  const solarOk = (S.isKnown(state, lead, "solar") || S.dataOf(state, lead) >= S.priceOf("solar") + (S.isKnown(state, lead, entry[0]) ? 0 : S.priceOf(entry[0]))) && (pool()["Aluminum ingot"] > 0 || placeFor("Aluminum ore"));
+  if (welded("generator") && draw && supply() < demand() + draw + 1) return [solarOk ? "solar" : "generator"];
   return entry;
 }
 
 // ---- trading at the depot (plan 33) ----
+// Standing and the exotic row's daily cap are kept per crew (plan 57), keyed by the crew's id.
+const crewKey = (ship) => ship.crew?.crewId ?? "unknown";
 function rowFor(give) {
   const opts = rows.map((r, i) => i).filter((i) => rows[i].give === give);
   return opts.sort((a, b) => rows[a].takeN - rows[b].takeN)[0] ?? -1;
@@ -142,21 +155,25 @@ function rowFor(give) {
 // The ship to trade for an item: one with an exotic left today, highest standing first.
 function traderFor(give) {
   const exotic = S.itemOf(give).stage === "exotic";
-  return ships.filter((sh) => !exotic || S.exoticLeft(state, npc.id, sh.name) > 0).sort((a, b) => S.standingOf(state, npc.id, b.name) - S.standingOf(state, npc.id, a.name))[0] ?? null;
+  return ships.filter((sh) => !exotic || S.exoticLeft(state, npc.id, crewKey(sh)) > 0).sort((a, b) => S.standingOf(state, npc.id, crewKey(b)) - S.standingOf(state, npc.id, crewKey(a)))[0] ?? null;
 }
 function tradePlan(ship, give, want) {
   const w = rowFor(give), plan = [];
   if (w < 0) return plan;
-  let st = S.standingOf(state, npc.id, ship.name);
-  // The standing-raising row: the one whose take the crew holds most of, per unit taken.
-  const have = pool(), pre = rows.map((r, i) => i).filter((i) => rows[i].standing === 0 && S.itemOf(rows[i].take)?.stage !== "exotic" && rows[i].give !== give).sort((a, b) => (have[rows[b].take] || 0) / rows[b].takeN - (have[rows[a].take] || 0) / rows[a].takeN);
+  let st = S.standingOf(state, npc.id, crewKey(ship));
+  // The standing-raising row: the one whose take the crew holds most of, per unit taken, leaving out
+  // what the next blocks are made of (selling the Foundry's Tungsten ingot for Zinc stalled the climb).
+  const kept = new Set();
+  for (const e of [nextEntry(), ...PLAN.slice(step, step + 3)]) if (e) for (const k of Object.keys(S.blockOf(e[0]).cost)) { kept.add(k); for (const i of COMP[k] ?? []) kept.add(i); }
+  const have = pool(), open = rows.map((r, i) => i).filter((i) => rows[i].standing === 0 && S.itemOf(rows[i].take)?.stage !== "exotic" && rows[i].give !== give);
+  const spare = open.filter((i) => !kept.has(rows[i].take)), pre = (spare.length ? spare : open).sort((a, b) => (have[rows[b].take] || 0) / rows[b].takeN - (have[rows[a].take] || 0) / rows[a].takeN);
   while (st < rows[w].standing && pre.length) { plan.push(pre[0]); st++; }
-  const n = S.itemOf(give).stage === "exotic" ? Math.min(want, S.exoticLeft(state, npc.id, ship.name)) : want;
+  const n = S.itemOf(give).stage === "exotic" ? Math.min(want, S.exoticLeft(state, npc.id, crewKey(ship))) : want;
   for (let k = 0; k < n; k++) plan.push(w);
   return plan;
 }
 function planTakes(plan, ship) {
-  const out = {}; let st = S.standingOf(state, npc.id, ship.name);
+  const out = {}; let st = S.standingOf(state, npc.id, crewKey(ship));
   for (const i of plan) { out[rows[i].take] = (out[rows[i].take] || 0) + S.rowTakes(rows[i], st); st = Math.min(10, st + 1); }
   return out;
 }
@@ -230,7 +247,10 @@ function assign(ship) {
     const plan = tradePlan(ship, give, Math.ceil(trade[give] / (rows[rowFor(give)]?.giveN ?? 1)));
     if (plan.length && !S.costShortfall([pool()], planTakes(plan, ship))) return { kind: "trade", give, plan, phase: "load" };
   }
-  { const e = nextEntry(); if (ship !== lead && e && !S.isKnown(state, lead, e[0]) && S.dataOf(state, lead) < S.priceOf(e[0]) && sampleFace(ship) && [...task.values()].filter((q) => q?.kind === "sample").length < 1) return { kind: "sample", ore: "samples", phase: "go" }; }
+  // Sampling (plan 56): a ship other than the leader goes for samples while the crew's Data is short
+  // of the next block it does not know; from stage 3, where prices climb, of the next two, so the Data
+  // is read in before the leader stands waiting.
+  if (ship !== lead && S.dataOf(state, lead) < dataAhead(welded("computer3") ? 2 : 1) && sampleFace(ship) && [...task.values()].filter((q) => q?.kind === "sample").length < 1) return { kind: "sample", ore: "samples", phase: "go" };
   if (S.cargoRoom(ship) < 6) return null;
   const room = Math.max(4, S.cargoRoom(ship) - 2);
   for (const [ore, n] of Object.entries(mine).sort((a, b) => (placeFor(a[0], reach)?.reach ?? 9) - (placeFor(b[0], reach)?.reach ?? 9) || b[1] - a[1])) {
@@ -249,6 +269,18 @@ function fieldOn(ship, t) {
 // Research (plan 56): short of Data for the next block, a ship drives to the nearest sample standing on
 // its face and sends the figure for it (the sim's own rule, act); its worth is read when it next sets
 // down at the base. Samples on a face already walked are left once the Data is there.
+// The Data the next n distinct blocks the crew does not know yet cost (plan 56), from the next step on;
+// for one block, only the next step's.
+function dataAhead(n) {
+  const e = nextEntry(), seen = new Set();
+  let sum = 0;
+  for (const [b] of (n > 1 ? [e, ...PLAN.slice(step + 1)] : [e]).filter(Boolean)) {
+    if (seen.size >= n) break;
+    if (seen.has(b) || S.isKnown(state, lead, b)) continue;
+    seen.add(b); sum += S.priceOf(b);
+  }
+  return sum;
+}
 function nearestSample(ship) {
   const body = S.planetById(state, ship.surface);
   if (!body) return null;
@@ -353,7 +385,7 @@ function runTrade(ship, t) {
   }
   if (t.phase === "trade") {
     for (const i of t.plan) if (send(ship, { type: "trade", row: i })) break;
-    say(`${ship.name} traded: standing ${S.standingOf(state, npc.id, ship.name)}, cargo ${JSON.stringify(ship.items)}`);
+    say(`${ship.name} traded: standing ${S.standingOf(state, npc.id, crewKey(ship))}, cargo ${JSON.stringify(ship.items)}`);
     if (Object.keys(ship.items).some((k) => S.itemOf(k)?.stage === "exotic")) mark("FIRST TRADE FOR AN EXOTIC");
     send(ship, { type: "undock" }); t.phase = "home";
   }
@@ -402,9 +434,9 @@ function build() {
     const todo = where === "lead" ? [lead] : ships.filter((s) => !done.has(s.id));
     const s = todo.find((x) => S.nearStructure(state, x, base));
     if (!s) return;
-    // A ship's blocks above stage 1 are welded docked, at the base's Core tier (plan 36).
-    // A ship's edit draws on the base's pool only docked (plan 23), and its blocks above stage 1 take the base's Core tier.
-    if (s.pad?.structure !== base.id) { if (!s.order) send(s, { type: "dock" }); return; }
+    // A ship's blocks are welded docked: a ship's edit draws on the base's pool only docked (plan 23).
+    // Docking unloads the cargo, the leader's stash with it, so a ship docks only once the crew holds the cost.
+    if (s.pad?.structure !== base.id) { if (!s.order && !S.costShortfall([pool()], b.cost)) send(s, { type: "dock" }); return; }
     if (S.costShortfall(S.buildReach(s, base), b.cost)) { if (state.t % 300 < 1) say(`${block} on ${s.name}: ${S.costShortfall(S.buildReach(s, base), b.cost)}`); return; }
     if (!weld(s, s, block)) return;
     done.add(s.id);
