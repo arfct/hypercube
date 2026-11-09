@@ -3,7 +3,7 @@
 // the world state, your ship and the view, and returns what main.js draws and what it would send.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { seenBy, homeFace, tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -22,6 +22,7 @@ export function goMessage(state, ship, sel) {
   if (sel.kind === "planet") return { type: "order", kind: "go", target: sel.id };
   if (sel.kind === "ore") return { type: "order", kind: "scoop", target: sel.id };
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
+  if (sel.kind === "sample") return { type: "sample", x: sel.x, y: sel.y };
   if (sel.kind === "field") {
     const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
     // The figure walks only to a field in range that the ship has seen (sendFigure); else the ship drives there.
@@ -30,6 +31,30 @@ export function goMessage(state, ship, sel) {
   }
   return null;
 }
+function bodyOf(state, id) { return planetById(state, id); }
+// Why the figure cannot fetch the selected sample (plan 56), or null: the sim's fetchSample checks in
+// its order, so the bar greys what the server would refuse. The message names a cell on the face the
+// ship stands on, so a sample on another body or face is not there for it. The walk's own refusals
+// (no path within range) come back from the server. seen(x, y): the crew's seen cells as the client
+// holds them (the server keeps the revealed sets and sends the crew's as fog bits); without it the
+// sim's seenBy answers from the state, which on a client knows only the ship's own surroundings.
+export function sampleReason(state, ship, sel, seen = null) {
+  const p = ship.surface ? bodyOf(state, ship.surface) : null;
+  if (!p || ship.warp) return "NOT ON A SURFACE";
+  const face = ship.face ?? homeFace(p);
+  if (!sel || sel.id !== p.id || (sel.face ?? face) !== face || !sampleAt(state, p, face, sel.x, sel.y)) return "NO SAMPLE THERE";
+  if (Math.hypot(sel.x - Math.floor(ship.x / CELL_UNITS), sel.y - Math.floor(ship.y / CELL_UNITS)) > FIGURE_RANGE_CELLS) return "OUT OF RANGE";
+  if (!(seen ? seen(sel.x, sel.y) : seenBy(state, ship, p, face, sel.x, sel.y))) return "NOT SEEN";
+  if (ship.figure) return "THE FIGURE IS OUT";
+  return null;
+}
+// What a sample on this body's face is worth in Data.
+export function sampleValue(state, sel) {
+  const p = sel && bodyOf(state, sel.id);
+  return p ? sampleWorth(state, p, sel.face ?? homeFace(p)) : 0;
+}
+// The range rule a selected sample's action states: the figure walks to it from the ship.
+export const SAMPLE_RULE = `FIGURE WITHIN ${FIGURE_RANGE_CELLS} CELLS`;
 // What Land acts on (plan 18): the selection when it is a body or a base, else the planet held at.
 export function landTarget(state, ship, sel) {
   if (sel && (sel.kind === "planet" || sel.kind === "structure")) return sel.id;
@@ -57,14 +82,16 @@ function editReason(state, ship, view) {
   return s && nearStructure(state, ship, s) ? `ENTER ${up(s.name)} TO EDIT IT` : "ENTER A BASE OR YOUR SHIP TO EDIT";
 }
 
-// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn }.
+// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn, seen }.
 // hidden: the action can never run at this view, so its button is left out rather than greyed (Edit outside a base or ship view).
 export function barActions(state, ship, view) {
   const sel = view.selection;
   if (!ship) return ACTION_IDS.map((id) => ({ id, label: id, icon: "", reason: "NO SHIP YET", msg: null, on: false }));
   const surface = !!ship.surface, pad = !!ship.pad, scoopAt = scoopTarget(state, ship), base = extractorBase(state, ship);
   return [
-    { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
+    sel && sel.kind === "sample"
+      ? { id: "go", label: `${selName(state, sel)}, ${SAMPLE_RULE}`, icon: "near_me", reason: sampleReason(state, ship, sel, view.seen), msg: goMessage(state, ship, sel) }
+      : { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
     surface ? { id: "descend", label: "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false } }
       : landAction(state, ship, sel),
     pad ? { id: "dock", label: "Undock", icon: "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
@@ -85,6 +112,7 @@ export function selName(state, sel) {
   if (sel.kind === "home") return homePlanet(state)?.name ?? "HOME";
   if (sel.kind === "structure") return state.structures.find((s) => s.id === sel.id)?.name ?? "";
   if (sel.kind === "ship") return state.ships.find((s) => s.id === sel.id)?.name ?? "";
+  if (sel.kind === "sample") return `SAMPLE: ${sampleValue(state, sel)} DATA`;
   const n = bodyName(state, sel.id);
   if (sel.kind === "rock") return `ROCK ON ${n}`;
   return sel.kind === "field" ? fieldName(state, sel.id, sel.field, sel.face) : sel.kind === "ore" ? `ORE AT ${n}` : n;
@@ -124,7 +152,7 @@ export function primaryAction(state, ship, view) {
   if (ship.surface) {
     const reason = canLaunch(state, ship);
     // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
-    if (reason === "NO THRUSTER") return null;
+    if (reason === "NO FLIGHT ENGINE") return null;
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
   return null;

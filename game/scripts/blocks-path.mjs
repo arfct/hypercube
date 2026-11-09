@@ -2,6 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
+import { learn, defaultHull } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
@@ -78,6 +79,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state } = world([]);
   const ship = spawnFlyer(state, "DRY");
+  // Flight engines, which burn Carbon: the Kit makes no Propellant, so a Launch-thruster ship would wait.
+  ship.pieces = defaultHull(ship.id, "flightThruster");
   ship.x += 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
   run(state, 20.1);
   check("a Kit whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));
@@ -87,7 +90,9 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("with its fuel reserve aboard the Kit leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
 }
 {
-  const { state, base } = world(["solar", "solar", "storage", "alembic"], { "Iron ingot": 12, Carbon: 12 });
+  // The Alembic is stage 2, so its base runs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Alembic's 2.
+  const { state, base } = world(["solar", "solar", "solar", "solar", "storage", "alembic"], { "Iron ingot": 12, Carbon: 12 });
+  machine(base, "computer").block = "computer2";
   run(state, 200);
   check("an Alembic with 12 Iron ingot and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items["Iron ingot"] === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
 }
@@ -104,7 +109,9 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
 // Plan 48: dispatch, darkness, batteries, fuel.
 {
-  const { state, base } = world(["solar", "storage", "furnace", "alembic"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
+  // A Computer Mk.2 (2 U/s) for the stage 2 Alembic, on two more panels, so the Furnace and Alembic still share one.
+  const { state, base } = world(["solar", "solar", "solar", "storage", "furnace", "alembic"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
+  machine(base, "computer").block = "computer2";
   run(state, 22);
   const furnace = machine(base, "furnace"), lab = machine(base, "alembic");
   check("Solar 1 runs the Furnace; the Alembic, welded last, is dark", !furnace.dark && lab.dark && base.items["Aluminum ingot"] === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);
@@ -115,11 +122,19 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("then the Alembic goes dark", lab.dark && !furnace.dark && base.power.stored < 0.5);
 }
 {
-  const fuel = { Carbon: 10 }, gen = piece("generator", 0), drills = [piece("drill", 1), piece("drill", 2)];
+  const fuel = { Coal: 10 }, gen = piece("generator", 0), drills = [piece("drill", 1), piece("drill", 2)];
   const grid = { light: 0, members: [{ pieces: [gen, ...drills], reach: [], outs: [], mining: true, name: "G" }], fuel: [fuel] };
   let minute = null, lastLit = 0;
-  for (let t = 1; t <= 620; t++) { tickGrid(grid, 1); if (t === 61) minute = fuel.Carbon ?? 0; if (!drills[0].dark) lastLit = t; }
-  check("a Generator supplying 2 U/s burns one Carbon a minute and runs dry in 10 minutes", minute === 8 && lastLit === 600 && !fuel.Carbon, `carbon ${minute} at 61 s, last lit at ${lastLit} s`);
+  for (let t = 1; t <= 1220; t++) { tickGrid(grid, 1); if (t === 121) minute = fuel.Coal ?? 0; if (!drills[0].dark) lastLit = t; }
+  check("a Generator supplying 2 U/s burns one Coal every two minutes and runs dry in 20 minutes", minute === 8 && lastLit === 1200 && !fuel.Coal, `coal ${minute} at 121 s, last lit at ${lastLit} s`);
+}
+{
+  // Plan 46, Coal: the Generator takes Coal before Carbon, and a Carbon lasts twice a Coal.
+  const fuel = { Coal: 1, Carbon: 1 }, gen = piece("generator", 0), drills = [piece("drill", 1), piece("drill", 2)];
+  const grid = { light: 0, members: [{ pieces: [gen, ...drills], reach: [], outs: [], mining: true, name: "G" }], fuel: [fuel] };
+  let first = null, lastLit = 0;
+  for (let t = 1; t <= 400; t++) { tickGrid(grid, 1); if (t === 1) first = { ...fuel }; if (!drills[0].dark) lastLit = t; }
+  check("a Generator burns its Coal first, then its Carbon for twice as long", !first.Coal && first.Carbon === 1 && lastLit === 360 && !fuel.Carbon, `${JSON.stringify(first)} last lit at ${lastLit} s`);
 }
 {
   const { state, base } = world(["solar"]);
@@ -159,13 +174,15 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   holdAt(state, ship, state.sectors[state.galaxy.home].planets[0]); ship.items = {};
   const b = found(state, ship) === null ? state.structures.at(-1) : null, id = b?.id;
   check("a new base holds 20", !!b && structureCapacity(b) === 20);
-  check("a Battery is locked until a Furnace is welded", placePiece(state, ship, id, cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
+  check("a Battery is locked until learned", placePiece(state, ship, id, cube("b1", 0, "battery")) === "LEARN BATTERY: 300 DATA");
   check("a Furnace frame is placed for free", placePiece(state, ship, id, cube("f1", 0, "furnace")) === null);
   ship.items = { Stone: 3 };
   check("the weld names the first missing material", weldPiece(state, ship, id, "f1") === "NEED 2 CERAMIC, HAVE 0");
   ship.items = { Stone: 3, Ceramic: 2 };
-  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
-  check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0);
+  state.crews[0].data = 300;
+  check("learning the Battery spends 300 Data and opens it", learn(state, ship, "battery") === null && state.crews[0].data === 0 && placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("learning it again is refused", learn(state, ship, "battery") === "ALREADY KNOWN" && learn(state, ship, "alembic") === "NEEDS 300 DATA" && learn(state, ship, "nope") === "UNKNOWN BLOCK");
   check("grinding the Furnace returns 3 Stone and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items.Stone === 3 && ship.items.Ceramic === 2);
   check("a Cockpit is refused on a base", placePiece(state, ship, id, cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
   ship.pieces = (await import("../client/sim/index.js")).defaultHull(ship.id);
@@ -175,8 +192,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("the ship's last Cockpit cannot be ground", removePiece(state, ship, ship.id, cockpit.id) === "THE COCKPIT STAYS" && ship.pieces.includes(cockpit));
   for (const q of ship.pieces.filter((q) => q.block === "thruster")) removePiece(state, ship, ship.id, q.id);
   const p = state.sectors[state.galaxy.home].planets[0];
-  check("a ship whose Thrusters are all ground is refused Go with NO THRUSTER", act(state, ship, { type: "order", kind: "go", target: p.id }) === "NO THRUSTER");
-  check("and the stick", act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }) === "NO THRUSTER");
+  check("a ship whose Thrusters are all ground is refused Go with NO FLIGHT ENGINE", act(state, ship, { type: "order", kind: "go", target: p.id }) === "NO FLIGHT ENGINE");
+  check("and the stick", act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }) === "NO FLIGHT ENGINE");
   ship.items = {};
   const base = { id: "tb2", name: "STORE", planet: null, plane: "space", x: 0, y: 0, by: "", pieces: [piece("storage", 0)], items: {}, foundedAt: 0, lastPad: {} };
   check("a Storage raises a base's capacity by 50", structureCapacity(base) === 70);
@@ -188,7 +205,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   act(state, ship, { type: "order", kind: "go", target: p.id });
   run(state, 5);
   const v4 = structuredClone(state);
-  v4.v = 4; delete v4.unlocked;
+  v4.v = 4; delete v4.unlocked; delete v4.crews; delete v4.defaultCrew; for (const q of v4.ships) delete q.crew;
   const old = v4.ships[0];
   old.cargo = 6; old.hold = { Ore: 3, Lithium: 2, Scrap: 1 }; delete old.items;
   for (const q of old.pieces) delete q.block;
@@ -197,7 +214,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   v4.ore.push({ id: "o1", planet: p.id, angle: 0, r0: p.radius * 1.5, born: v4.t });
   upgradeState(v4);
   const s = v4.ships[0], before = { x: s.x, y: s.y };
-  check("the state is current with nothing unlocked by the world", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
+  check("the state is current with the default crew knowing the starter set only", v4.v === CURRENT_V && v4.unlocked === undefined && v4.crews.length === 1 && !v4.crews[0].known.includes("battery"), `${v4.unlocked} ${v4.crews?.length}`);
   check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays, and the starter fuel added", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && s.items.Carbon === 6 && totalOf(s.items) === 12);
   check("a base's pool is Regolith", v4.structures.find((q) => q.id === "t99").items.Regolith === 4);
   check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);
@@ -211,10 +228,10 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 
 // Away time: machines and fuel over an hour, and the log names the machine that went dark.
 {
-  const { state, base } = world(["generator", "storage", "storage", "furnace"], { Carbon: 2, "Aluminum ore": 100 });
+  const { state, base } = world(["generator", "storage", "storage", "furnace"], { Coal: 1, "Aluminum ore": 100 });
   const lines = fastForward(state, 3600);
   const dark = lines.find((l) => l.includes("WENT DARK"));
-  check("an hour away burns the Carbon and names the Furnace that went dark", !base.items.Carbon && base.items["Aluminum ingot"] === 24 && !!dark, dark);
+  check("an hour away burns the Coal and names the Furnace that went dark", !base.items.Coal && base.items["Aluminum ingot"] === 24 && !!dark, dark);
 }
 
 {

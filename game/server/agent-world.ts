@@ -51,7 +51,8 @@ async function agentShip(w: AgentHost, userId: string, handle: string): Promise<
   const name = agentShipName(handle);
   let ship = w.agents[userId] ? w.state.ships.find((s) => s.id === w.agents[userId]) : undefined;
   if (!ship) {
-    ship = spawnShip(w.state, name, w.state.ships.find((s) => s.id === w.owners[userId]) ?? null);
+    const player = w.state.ships.find((s) => s.id === w.owners[userId]) ?? null;
+    ship = spawnShip(w.state, name, player, player?.crew?.crewId ?? null);
     w.agents[userId] = ship.id;
     await w.worldStorage.put(AGENTS_KEY, w.agents);
   }

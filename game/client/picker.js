@@ -47,8 +47,9 @@ const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (
 
 // blockState(id) -> { reason, locked, hidden }: why a block is greyed (locked ones cannot be picked);
 // hidden ones (above the grid's Core tier, or never on this grid) are left out of the drawer and the recent row;
-// onRefused(reason) shows it on a tap, as the action bar's toast does.
-export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {} } = {}) {
+// onRefused(reason) shows it on a tap, as the action bar's toast does; onLearn(block) is a tap on a block the crew
+// has not learned (plan 56; its reason starts with LEARN), which sends the learn message instead.
+export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -156,7 +157,7 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   function buildDrawer() {
     drawer.innerHTML = ""; drawerItems.length = 0;
     const choose = (kind, block) => () => {
-      if (block) { const st = blockState(block); if (st.reason) onRefused(st.reason); if (st.locked) return; }
+      if (block) { const st = blockState(block); if (st.locked && st.learn) { onLearn(block); return; } if (st.reason) onRefused(st.reason); if (st.locked) return; }
       const b = block ?? (blockById.get(pick.block)?.shape === "any" ? pick.block : "armor");
       pick.block = b; pick.kind = shapeKind(b, kind ?? pick.kind);
       remember(); refresh(); setDrawer(false); onChange?.("piece", current());

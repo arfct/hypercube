@@ -3,7 +3,7 @@
 // each sent through act() as the server would, with every refusal checked.
 // Usage: node scripts/inventory-path.mjs [seed]
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { createWorld, spawnShip, found, dock, act, step, planetAt, HOLD_RADII, DT, takeItem, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
+import { newCrew, defaultCrew, createWorld, spawnShip, found, dock, act, step, planetAt, HOLD_RADII, DT, takeItem, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "inventory";
 let failures = 0;
@@ -32,7 +32,7 @@ function holdAt(state, ship, p) {
 {
   const { state, ship, hub } = world();
   eq(basesInReach(state, ship).map((s) => s.id), [hub.id], "on a pad at a base, the base is in reach");
-  const cap = shipCap(ship), fuel = ship.items.Carbon || 0;
+  const cap = shipCap(ship), fuel = ship.items.Carbon || 0, propellant = ship.items.Propellant || 0;
   hub.items = { Regolith: 20, "Aluminum ingot": 5 };
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Aluminum ingot", n: 1, to: "ship" }), null, "move 1 ingot to the ship");
   eq([ship.items["Aluminum ingot"], hub.items["Aluminum ingot"]], [1, 4], "one moved");
@@ -48,7 +48,7 @@ function holdAt(state, ship, p) {
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Regolith", n: 2.5, to: "base" }), "BAD AMOUNT", "a fractional amount");
   eq(act(state, ship, { type: "transfer", structure: "nope", item: "Regolith", n: 1, to: "base" }), "NO SUCH BASE", "an unknown base");
   eq(act(state, ship, { type: "unloadall", structure: hub.id }), null, "unload all at the hub");
-  eq(ship.items, fuel ? { Carbon: fuel } : {}, "only the fuel reserve left aboard");
+  eq(ship.items, { ...(fuel ? { Carbon: fuel } : {}), ...(propellant ? { Propellant: propellant } : {}) }, "only the fuel reserves left aboard");
   eq(act(state, ship, { type: "unloadall", structure: hub.id }), "CARGO EMPTY", "unload all with nothing to unload");
   hub.items = { Regolith: structureCapacity(hub) };
   ship.items.Quartz = 2;
@@ -84,7 +84,9 @@ function holdAt(state, ship, p) {
   eq(act(state, ship, { type: "transfer", structure: base.id, item: "Clay", n: 10, to: "base" }), null, "move 10 clay to the base (5 aboard)");
   eq([ship.items.Clay, base.items.Clay], [undefined, 5], "the 5 moved");
   // Access (plan 23): another player's ship gives to the base but only crew take from it.
+  // Plan 57: ships of one crew own each other's bases, so the stranger here is of another crew.
   const other = spawnFlyer(state, "BRAVO");
+  newCrew(state, "crew-b", "BRAVOS", { ...defaultCrew(state).home }, other);
   holdAt(state, other, p);
   other.items.Clay = 3;
   eq(act(state, ship, { type: "open", structure: base.id, on: false }), null, "the owner closes the base");

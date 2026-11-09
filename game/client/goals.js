@@ -28,7 +28,7 @@ const HOW = [
     ["ZOOM", "wheel, pinch, - and =; tap a ship or base to step in; Esc steps out"],
   ]],
   ["CLIMB", [
-    ["", "Copper and Quartz build the first base. Iron and a Flight thruster cross the mountains to other faces. A Launch thruster reaches orbit; the moon's Titanium makes a Thruster Mk3 for the system; traders and other planets make the warp drive."],
+    ["", "Copper and Quartz build the first base. Iron and a Flight engine Mk2 cross the mountains to other faces. Launch thrusters burn Propellant to orbit and the moon; the moon's Titanium makes Launch thrusters Mk2 for the system; traders and other planets make the Warp core, and a Condenser's gases its Quintessence."],
   ]],
   ["MORE", [
     ["...", "every action that can run here"],

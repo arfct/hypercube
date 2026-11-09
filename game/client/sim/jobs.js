@@ -7,7 +7,7 @@
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { hashSeed } from "./rng.js";
 import { addItem, totalOf, shipCapacity } from "./economy.js";
-import { FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { KIT_FUEL, FUEL_RESERVE, reserveOf } from "./catalog.js";
 import { npcIdOf } from "./npc.js";
 export const JOBS_OPEN = 3;
 export const JOB_REPOST = 120;
@@ -18,11 +18,13 @@ export const JOB_TEMPLATES = [
     { after: "alembic", asks: [["Steel", 3], ["Alloy", 3], ["Carbide", 2], ["Plastic", 3]], pays: [{ Isotope: 1 }, { "Titanium ingot": 3 }, { Carbide: 2 }, { "Iron ingot": 4 }] },
 ];
 export function emptyJobs() { return { open: [], posted: 0, nextAt: 0, done: 0 }; }
+// A template opens once its block has been welded somewhere in the world (plan 34).
+const weldedAnywhere = (state, block) => state.structures.some((s) => s.pieces.some((q) => q.welded && q.block === block)) || state.ships.some((s) => s.pieces.some((q) => q.welded && q.block === block));
 const up = (s) => s.toUpperCase();
 export const paysText = (pays) => Object.entries(pays).map(([k, n]) => `${n} ${k}`).join(", ");
 // The job numbered k: the highest template the world has opened weighs most, the rest stay possible.
 function makeJob(state, k) {
-    const open = JOB_TEMPLATES.filter((t) => !t.after || state.unlocked.includes(t.after));
+    const open = JOB_TEMPLATES.filter((t) => !t.after || weldedAnywhere(state, t.after));
     const h = (what) => hashSeed(`${state.seed}:job:${k}:${what}`);
     const tpl = open[h("tier") % 3 === 0 ? h("any") % open.length : open.length - 1];
     const taken = new Set(state.jobs?.open.map((j) => j.item));
@@ -45,8 +47,9 @@ export function tickJobs(state) {
 export function depotId(state) { return npcIdOf(state.galaxy.home); }
 export function depotName(state) { return up(state.structures.find((s) => s.id === depotId(state))?.name ?? "THE DEPOT"); }
 function atDepot(state, ship) { return !ship.warp && ship.pad?.structure === depotId(state); }
-// What a delivery draws from: the ship's cargo, less its fuel reserve (the depot's pool never joins a ship's, plan 49).
-function have(ship, item) { return Math.max(0, (ship.items[item] || 0) - (item === FUEL_ITEM ? FUEL_RESERVE : 0)); }
+// What a delivery draws from: the ship's cargo, less its fuel reserves (Carbon's always; the depot's
+// pool never joins a ship's, plan 49).
+function have(ship, item) { return Math.max(0, (ship.items[item] || 0) - Math.max(item === KIT_FUEL ? FUEL_RESERVE : 0, reserveOf(ship.pieces, item))); }
 const payRoom = (ship, job) => shipCapacity(ship.pieces) - totalOf(ship.items) + job.n - totalOf(job.pays);
 // Why a job cannot be delivered now, or null: the bar and the sheet grey with it, the server refuses with it.
 export function canDeliver(state, ship, id) {

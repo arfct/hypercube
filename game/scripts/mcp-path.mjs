@@ -8,14 +8,14 @@
 //     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): signs
 //     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
 //     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
-import { createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
 import { flyer } from "./flyer.mjs";
 import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
 import { galaxyOf } from "../client/sim/galaxy.js";
-// A welded Warp drive (plan 36's last rung) in the ship's first free cell, as a crew that built one has.
-const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); return; } };
+// A welded Warp core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
+const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); sh.items.Quintessence = (sh.items.Quintessence || 0) + 4; return; } };
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 let failed = 0;
@@ -40,10 +40,10 @@ function inProcess() {
   check("look: land is greyed with the validator's reason", l.actions.land === canDescend(state, ship), l.actions.land);
   const refused = call("land");
   check("a refused land returns the same string as the validator", !refused.ok && refused.text === canDescend(state, ship), refused.text);
-  check("launch is refused: no Thruster", call("launch").text === "NO THRUSTER");
+  check("launch is refused: no Thruster", call("launch").text === "NO FLIGHT ENGINE");
   check("fly_to an unknown place is refused", !call("fly_to", { target: "nowhere" }).ok);
   const away = l.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
-  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO THRUSTER");
+  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO FLIGHT ENGINE");
   const m = call("map").data;
   check("map: bodies, lanes and the home landing site", m.bodies.length > 0 && m.lanes.length > 0 && m.home?.planet === homeP.id, `${m.bodies.length} bodies, ${m.lanes.length} lanes`);
 
@@ -71,7 +71,7 @@ function inProcess() {
   ship.items.Stone = 2;
   const b = call("build", { structure: "ship", ...cell, block: "armor" });
   check("build: a Light armor placed and welded on the ship from its cargo", b.ok && ship.pieces.length === before + 1 && ship.pieces.at(-1).welded && ship.items.Stone === 1, b.text);
-  check("build: an unknown block is refused", call("build", { structure: "ship", ...cell, block: "warp core" }).text === "NO SUCH BLOCK");
+  check("build: an unknown block is refused", call("build", { structure: "ship", ...cell, block: "warp drive" }).text === "NO SUCH BLOCK");
   const again = call("build", { structure: "ship", ...cell, block: "armor" });
   check("build: a taken cell is refused with the validator's string", !again.ok && again.text === "CELL TAKEN", again.text);
 
@@ -98,8 +98,8 @@ function inProcess() {
   check("transfer with no base in reach is refused", call("transfer", { item: "Resin", to: "base" }).text === "NO BASE IN REACH");
   const fb = call("found_base");
   const base = state.structures.at(-1);
-  check("found_base founds a base the agent owns", fb.ok && base.access?.owner?.id === ship.id, fb.text);
-  const ore = Object.keys(ship.items).find((k) => k !== "Carbon"), had = ship.items[ore];
+  check("found_base founds a base the agent's crew owns", fb.ok && base.access?.crew === ship.crew?.crewId && roleOf(base, ship) === "owner", fb.text);
+  const ore = Object.keys(ship.items).find((k) => k !== "Carbon" && k !== "Propellant"), had = ship.items[ore];
   const tr = call("transfer", { item: ore.toLowerCase(), n: 1, to: "base" });
   check("transfer moves one into the base's pool", tr.ok && base.items[ore] === 1 && ship.items[ore] === had - 1, tr.text);
   const ua = call("transfer", { item: "all", to: "base" });
@@ -161,13 +161,16 @@ function inProcess() {
   check("say returns the relay's refusal", runTool(state, ship, "say", { text: "x" }, { say: () => "SLOW DOWN: FIVE LINES IN TEN SECONDS" }).text.startsWith("SLOW DOWN"));
 
   // Access (plan 23): the agent mirrors its player's role at each base.
+  // Plan 57: a base of the agent's own crew is the agent's already; the mirror is for bases of other crews.
   const human = spawnShip(state, "ACE");
-  base.access.owner = { id: human.id, name: human.name };
+  check("the agent is crew at its player's base", roleOf(base, ship) === "owner");
+  base.access.crew = "crew-other"; base.access.open = false; base.access.members[human.id] = { name: human.name, role: "crew" };
   mirrorAccess(state, human.id, ship);
-  check("the agent is crew at its player's base", base.access.members[ship.id]?.role === "crew");
-  base.access.owner = { id: "nobody", name: "NOBODY" };
+  check("at another crew's base it mirrors its player's role", base.access.members[ship.id]?.role === "crew");
+  delete base.access.members[human.id];
   mirrorAccess(state, human.id, ship);
   check("and leaves it when its player is no longer a member", !base.access.members[ship.id]);
+  base.access.crew = ship.crew.crewId; base.access.open = true;
 
   // Trade (plan 33): warp to the NPC base a lane from home, land on its pad, read the rows, take one or be refused.
   const g = galaxyOf(state.seed, state.galaxy.count), npc = [...npcSectors(g)];
@@ -175,7 +178,7 @@ function inProcess() {
   check("a lane from home leads to a sector with an NPC base", !!lane, lane?.name);
   call("launch");
   const nod = call("fly_to", { target: lane.name });
-  check("fly_to another sector without a Warp drive is refused", !nod.ok && /NO WARP DRIVE/.test(nod.text), nod.text);
+  check("fly_to another sector without a Warp core is refused", !nod.ok && /NO WARP CORE/.test(nod.text), nod.text);
   giveDrive(ship);
   const w = call("fly_to", { target: lane.name });
   check("fly_to a sector by name orders the warp", w.ok && ship.order?.kind === "warp", w.text);

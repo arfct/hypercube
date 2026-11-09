@@ -68,7 +68,7 @@ Order {
 - **Threshold.** The default is the drone's capacity, so a drone never flies half empty; a crew lowers it to keep a base fed (a Generator's Carbon).
 - **Chaining.** A standing order is its own chain of legs; there is no list of orders. A crew that wants two routes builds two drones.
 - **What ends one.** A Cancel from any crew member, a new standing order (which replaces it), the job finishing, or the drone being ground. Nothing else ends it; a blocked order waits.
-- **Blocked.** The order waits with a reason and resumes by itself when the reason clears: `SOURCE SHORT 12/20`, `DEST FULL`, `NO FREE PAD AT <BASE>`, `DARK`, `NO THRUSTER`, `DRONE LOST`.
+- **Blocked.** The order waits with a reason and resumes by itself when the reason clears: `SOURCE SHORT 12/20`, `DEST FULL`, `NO FREE PAD AT <BASE>`, `DARK`, `NO FLIGHT ENGINE`, `DRONE LOST`.
 - **Ships.** A ship can be given a standing Haul too, run by its Autopilot while the owner is away. It ends when the owner takes the stick or gives any other order.
 - **One sector.** Both ends of a standing order are in the drone's sector in v1. Routes across lanes wait on fuel (plan 13) and a per-sector hub (plan 41's Open 4).
 

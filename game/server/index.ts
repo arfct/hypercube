@@ -37,7 +37,7 @@ const OWNERS_KEY = "owners";
 // Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
 // Epoch 3: face surfaces (plan 54): each surface is one face of its body, state v20.
 // Epoch 4: plan 36 tech tree: Stone replaces Compound, new thruster tiers, ore placement.
-const RESET_EPOCH = 6, EPOCH_KEY = "epoch";
+const RESET_EPOCH = 7, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };
@@ -229,7 +229,7 @@ export class World extends Server<Env> {
     const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
     // Fog (plan 54): every ship's seen cells stay on the server; the viewer gets its crew's, merged,
     // for the surface its ship is on, as fog: { key, bits }.
-    const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed ? { fields: s.fields, cleared: s.cleared } : s]));
+    const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed ? { fields: s.fields, cleared: s.cleared, samples: s.samples } : s]));
     const ship = viewer ? this.state.ships.find((s) => s.id === viewer) : undefined, body = ship?.surface ? planetById(this.state, ship.surface) : undefined;
     const fog = ship && body ? (() => { const face = faceOf(ship, body), key = surfaceKey(body.id, face); return { key, bits: revealedFor(this.state, ship, key, layoutOf(this.state, body, face).side) }; })() : null;
     return { ...this.state, ships, surfaces, fog } as WorldState;

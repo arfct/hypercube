@@ -30,6 +30,11 @@ SYMBOLS = """1F732;aluminum;Aluminum
 1F75B;alloy;Alloy
 1F752;carbide;Carbide
 1F74A;plastic;Plastic
+1F748;propellant;Propellant
+1F709;quintessence;Quintessence
+1F763;argon;Argon
+1F76C;methane;Methane
+1F702;hydrogen;Hydrogen
 1F700;isotope;Isotope
 1F70E;lattice;Lattice
 1F747;culture;Culture

@@ -3,7 +3,7 @@
 // prose. A number changes in the plan and in sim/catalog.ts together, or this fails.
 // Usage: node scripts/check-catalog.mjs (after npm run build:sim)
 import { readFileSync } from "node:fs";
-import { ITEMS, COMPOSITES, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
+import { ITEMS, COMPOSITES, GASES, GAS_OF_KIND, CONDENSER_SECONDS, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
 import { GLYPHS } from "../client/glyphs.js";
 
 const plan = (n) => readFileSync(new URL(`../../plans/${n}`, import.meta.url), "utf8");
@@ -76,6 +76,14 @@ for (const r of matRows) {
     same(`46 Material ${r.Material}: from`, list(r.From).sort(), raws.filter((i) => i.refinesTo === r.Material).map((i) => i.name).sort());
   }
 }
+const gasRows = table(P46, "Gas", "Symbol", "Where", "First uses");
+same("46 Gases: rows", gasRows.map((r) => r.Gas), GASES.map((g) => g.name));
+for (const r of gasRows) {
+  const g = GASES.find((x) => x.name === r.Gas) ?? {};
+  same(`46 Gas ${r.Gas}: symbol`, r.Symbol, g.symbol);
+  same(`46 Gas ${r.Gas}: where`, list(r.Where).sort(), Object.keys(GAS_OF_KIND).filter((k) => GAS_OF_KIND[k] === r.Gas).sort());
+}
+same("46 the Condenser's rate", num(P46.match(/1 unit per (\d+) s while lit/)?.[1] ?? ""), CONDENSER_SECONDS);
 const compRows = table(P46, "Composite", "Symbol", "Inputs", "First uses");
 same("46 Composites: rows", compRows.map((r) => r.Composite), COMPOSITES.map((c) => c.name));
 for (const r of compRows) { const c = COMPOSITES.find((x) => x.name === r.Composite) ?? {}; same(`46 Composite ${r.Composite}: symbol`, r.Symbol, c.symbol); same(`46 Composite ${r.Composite}: inputs`, list(r.Inputs), c.inputs); }
@@ -96,7 +104,7 @@ same("46 Regolith and Scrap batches", fixed && fixed.slice(1).map(Number), [FIXE
 same("46 the Lab's reserve", num(P46.match(/reserve of \d+/)?.[0] ?? ""), LAB_RESERVE);
 
 // Plan 47.
-const blockRows = table(P47, "Block", "Grid", "Shape", "Cost", "Does", "Needs", "Stage");
+const blockRows = table(P47, "Block", "Grid", "Shape", "Cost", "Does", "Price", "Stage");
 same("47 Blocks: rows", blockRows.map((r) => r.Block), BLOCKS.map((b) => b.name));
 const powerOf = (b) => (b.solar ? `+${b.makes} × light` : b.makes ? `+${b.makes}` : b.draws ? `-${b.draws}` : b.rate && b.id !== "cockpit" ? `±${b.rate}` : "");
 for (const r of blockRows) {
@@ -105,9 +113,7 @@ for (const r of blockRows) {
   same(`47 ${r.Block}: shape`, r.Shape, b.shape);
   same(`47 ${r.Block}: cost`, costOf(r.Cost), Object.entries(b.cost));
   same(`47 ${r.Block}: does`, normalizeDoes(r.Does), b.does);
-  // Normalize needs: plan uses full names, catalog uses ids (preserve case after first char)
-  const planNeeds = r.Needs && r.Needs !== "—" ? nameToId(r.Needs) : null;
-  same(`47 ${r.Block}: needs`, planNeeds, b.needs);
+  same(`47 ${r.Block}: price`, Number(r.Price), b.price ?? 0);
   same(`47 ${r.Block}: stage`, r.Stage, b.stage);
   const holds = r.Does.match(/holds (\d+)/), stores = r.Does.match(/stores (\d+) U|a (\d+) U battery/);
   same(`47 ${r.Block}: holds`, holds ? Number(holds[1]) : undefined, b.holds);
@@ -135,8 +141,9 @@ for (const r of prodRows) {
   same(`48 ${r.Block}: solar`, /× light/.test(r.Makes), !!b.solar);
   same(`48 ${r.Block}: stores`, r.Stores ? num(r.Stores) : undefined, b.store);
   same(`48 ${r.Block}: rate`, r["Charge and discharge"] ? num(r["Charge and discharge"]) : undefined, b.rate);
-  const fuel = r.Fuel.match(/^1 (.+?) per (\d+) s at full draw$/);
-  same(`48 ${r.Block}: fuel`, fuel ? { item: fuel[1], seconds: Number(fuel[2]) } : undefined, b.fuel);
+  // "1 Coal per 30 s, or 1 Carbon per 60 s, at full draw": the second item is the one burnt when the first is out.
+  const fuel = r.Fuel.match(/^1 (.+?) per (\d+) s,?(?: or 1 (.+?) per (\d+) s,)? at full draw$/);
+  same(`48 ${r.Block}: fuel`, fuel ? { item: fuel[1], seconds: Number(fuel[2]), ...(fuel[3] ? { alt: fuel[3], altSeconds: Number(fuel[4]) } : {}) } : undefined, b.fuel);
 }
 const consRows = table(P48, "Block", "Draws while working");
 same("48 Consumers: rows", consRows.map((r) => r.Block).sort(), BLOCKS.filter((b) => b.draws).map((b) => b.name).sort());
@@ -148,7 +155,7 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
 {
   const page = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
   const cut = new Set(decodeURIComponent(page.match(/Noto\+Sans\+Symbols(?::wght@\d+)?&text=([^"&]+)/)[1]));
-  const all = [...ITEMS, ...COMPOSITES].map((x) => x.symbol).filter(Boolean);
+  const all = [...ITEMS, ...COMPOSITES, ...GASES].map((x) => x.symbol).filter(Boolean);
   for (const s of new Set(all)) { checked++; if (![...s].every((c) => cut.has(c))) { failures++; console.log(`FAIL the symbol font in client/index.html lacks ${s}`); } }
   // The tiles draw each symbol from its outline; a symbol without one draws an empty tile.
   for (const s of new Set(all)) { checked++; if (!GLYPHS[s]) { failures++; console.log(`FAIL client/glyphs.js has no outline for ${s} (run scripts/alchemy-glyphs-24.py)`); } }
