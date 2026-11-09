@@ -2168,7 +2168,7 @@ function buildComputerMenu() {
   if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
   else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); kv("Power", powerLine(s)); }
   // Research (plan 56): the crew's Data, pooled across its members, and what this ship has read but not yet brought home.
-  if (me) { const c = crewOf(state, me); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
+  if (me) { const c = crewOf(state, me.id); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
