@@ -3,10 +3,14 @@
 // passes only through step(), and nothing is placed in a pool by hand. A crew of three starts as
 // rovers on the home planet's landing face (plan 22), founds a base there, and welds the plan's blocks
 // in order: a Generator and a Furnace, T1 Thrusters and a Computer Mk.2 from the landing face (stage
-// 1); a Sensor, Flight thrusters across the face edges for Aluminum, Zinc and Lead, Launch thrusters,
-// the Alembic and a Mk.3 (stage 2); Orbital thrusters, which take Gold, to the moon for Tungsten, Titanium and Silver, the
-// Fabricator and a Mk.4 (stage 3); Thrusters Mk3 out of the well for Lithium and the depot's Isotope,
-// a Mk.5 (stage 4); a Reactor, the Foundry and a Warp drive (stage 5), and warps.
+// 1); a Sensor, Flight engines Mk2 across the face edges for Aluminum, Zinc and Lead, the Alembic for
+// Propellant, Launch thrusters, and a Mk.3 (stage 2); on Launch thrusters to the moon for Tungsten,
+// Titanium and Silver, the Fabricator and a Mk.4 (stage 3); Launch thrusters Mk2 out of the well for
+// Lithium and the depot's Isotope, and a Mk.5 (stage 4); a Reactor, the Foundry, a Condenser on the
+// home base for Argon (paused once the jump's Argon is in, so the gas does not fill the pool) and a
+// Warp core, whose Gold the Alembic makes and whose Lattice the depot's Import row sells (stage 5);
+// then Quintessence for the jump, from the Condenser's Argon and Hydrogen bought at the depot (the
+// home sector may hold no exotic world to draw it from), and warps.
 // It prints the sim time each milestone is reached at and fails past the limit (plan 36's staging).
 // Usage: node scripts/progression-path.mjs [seed=climb] [players=3] [limitHours=3] [--min=hours] [--verbose]
 // npm test runs two seeds with --min=2; npm run climb runs all six.
@@ -40,18 +44,24 @@ const mark = (what) => { if (!milestones.some((m) => m.what === what)) { milesto
 // ---- the plan: blocks in order. "all" welds one on every ship (docked at the base), "lead" on the leader. ----
 const PLAN = [
   ["storage"], ["generator"], ["furnace"], ["pad"], ["pad"], ["pad"], ["thruster", "all"], ["storage"], ["cargo", "all"], ["cargo", "all"], ["computer2"],
-  ["sensor"], ["flightThruster", "all"], ["launchThruster", "all"], ["alembic"], ["cargo", "lead"], ["cargo", "lead"], ["computer3"],
-  ["orbitalThruster", "all"], ["fabricator"], ["cargo", "lead"], ["cargo", "lead"], ["computer4"],
+  ["sensor"], ["flightThruster", "all"], ["alembic"], ["launchThruster", "all"], ["cargo", "lead"], ["cargo", "lead"], ["computer3"],
+  ["fabricator"], ["cargo", "lead"], ["cargo", "lead"], ["computer4"],
   ["thrusterMk3", "all"], ["computer5"],
-  ["reactor"], ["foundry"], ["warpDrive", "lead"],
+  ["reactor"], ["foundry"], ["condenser"], ["warpDrive", "lead"],
 ];
-const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 THRUSTERS", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT THRUSTERS", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", orbitalThruster: "S3 ORBITAL THRUSTERS", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 THRUSTERS MK3", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP DRIVE" };
+const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 FLIGHT ENGINES", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT ENGINES MK2", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 LAUNCH THRUSTERS MK2", condenser: "S4 CONDENSER", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP CORE" };
 let step = 0, done = new Set(); // done: ship ids that have the current "all" entry
 
 const welded = (block, on = base) => !!on && on.pieces.some((q) => q.welded && q.block === block);
 const count = (block, on = base) => (on ? on.pieces.filter((q) => q.welded && q.block === block).length : 0);
 const items = () => base?.items ?? {};
-const pool = () => { const p = { ...items() }; for (const s of ships) for (const [k, n] of Object.entries(s.items)) if (k !== "Carbon" || n > S.FUEL_RESERVE) p[k] = (p[k] || 0) + (k === "Carbon" ? n - S.FUEL_RESERVE : n); return p; };
+// What a ship keeps of an item: the Carbon reserve always (the Kit's fuel), and the reserve of each fuel it burns.
+const keepOf = (s, k) => Math.max(k === "Carbon" ? S.FUEL_RESERVE : 0, S.fuelReserve(s, k));
+const pool = () => { const p = { ...items() }; for (const s of ships) for (const [k, n] of Object.entries(s.items)) if (n > keepOf(s, k)) p[k] = (p[k] || 0) + n - keepOf(s, k); return p; };
+// The Launch thrusters' fuel, once any ship has them welded.
+const FUEL2 = "Propellant", burnsFuel2 = () => ships.some((s) => S.fuelsOf(s.pieces).includes(FUEL2));
+// What the Warp core burns a jump, and the gas the home base's Condenser draws.
+const JUMP = S.blockOf("warpDrive").jump, HOME_GAS = S.GAS_OF_KIND[S.surfaceType(homeP)];
 
 // ---- where things come from ----
 const RAW_FOR = {}; for (const it of S.ITEMS) if (it.stage === "raw" && it.refinesTo && !["Regolith", "Scrap"].includes(it.name) && !RAW_FOR[it.refinesTo]) RAW_FOR[it.refinesTo] = it.name;
@@ -60,7 +70,7 @@ const KIT = S.MACHINES.find((m) => m.id === "kit").takes;
 // The reach a body and face asks of a ship (plan 36's stages).
 function reachFor(b, face) {
   if (b.id === homeP.id) return face === landing ? S.REACH.none : S.REACH.flight;
-  if (spaceOf(b).id === homeP.id) return S.REACH.orbital;
+  if (spaceOf(b).id === homeP.id) return S.REACH.launch;
   return S.REACH.system;
 }
 // The places a raw lies with ore left: [body, face, reach], nearest stage first, hazards last.
@@ -97,14 +107,19 @@ function needs(lookahead = 2) {
   const have = pool(), out = {}, trade = {};
   const next = nextEntry(), ahead = [next, ...PLAN.slice(step, step + lookahead)].filter((e, i, a) => e && (i === 0 || e !== a[0]));
   for (const e of ahead) for (const [k, n] of Object.entries(entryCost(e))) rawNeeds(k, n, out, have);
-  // Fuel: Carbon for the thrusters, Coal for the Generators, and Lithium for a Reactor.
+  // Fuel: Carbon for the Flight engines, Propellant for the Launch thrusters, Coal for the Generators,
+  // Lithium for a Reactor, and the Warp core's Quintessence once it is next.
   rawNeeds("Carbon", 10, out, have);
+  if (burnsFuel2()) rawNeeds(FUEL2, 10, out, have);
+  if (ahead.some(([b]) => b === "warpDrive") || welded("warpDrive", lead)) rawNeeds(JUMP.item, JUMP.n, out, have);
   // Coal only for the share of the draw that the Sun and a fuelled Reactor do not cover.
   rawNeeds("Coal", 4 * Math.ceil(Math.max(0, demand() - freeSupply()) / 4), out, have);
   if (welded("reactor")) rawNeeds("Lithium ingot", 4, out, have);
   for (const k of Object.keys(out)) {
     const it = S.itemOf(k);
-    if (it.stage === "exotic" || !placesOf(k).length) { trade[k] = (trade[k] || 0) + out[k]; delete out[k]; }
+    // The home base's Condenser draws its gas; nothing mines it.
+    if (k === HOME_GAS && welded("condenser")) { delete out[k]; continue; }
+    if (it.stage === "exotic" || it.stage === "gas" || !placesOf(k).length) { trade[k] = (trade[k] || 0) + out[k]; delete out[k]; }
   }
   // A trade's takes, standing-raising rows first, from the ship that would make it.
   for (const [give, n] of Object.entries(trade)) {
@@ -152,9 +167,11 @@ function rowFor(give) {
   const opts = rows.map((r, i) => i).filter((i) => rows[i].give === give);
   return opts.sort((a, b) => rows[a].takeN - rows[b].takeN)[0] ?? -1;
 }
-// The ship to trade for an item: one with an exotic left today, highest standing first.
+// The ship to trade for an item: one with an exotic left today, highest standing first. Only the
+// Exotic row is capped by the day; an Import row is not.
+const capped = (give) => rows[rowFor(give)]?.shape === "Exotic";
 function traderFor(give) {
-  const exotic = S.itemOf(give).stage === "exotic";
+  const exotic = capped(give);
   return ships.filter((sh) => !exotic || S.exoticLeft(state, npc.id, crewKey(sh)) > 0).sort((a, b) => S.standingOf(state, npc.id, crewKey(b)) - S.standingOf(state, npc.id, crewKey(a)))[0] ?? null;
 }
 function tradePlan(ship, give, want) {
@@ -168,7 +185,7 @@ function tradePlan(ship, give, want) {
   const have = pool(), open = rows.map((r, i) => i).filter((i) => rows[i].standing === 0 && S.itemOf(rows[i].take)?.stage !== "exotic" && rows[i].give !== give);
   const spare = open.filter((i) => !kept.has(rows[i].take)), pre = (spare.length ? spare : open).sort((a, b) => (have[rows[b].take] || 0) / rows[b].takeN - (have[rows[a].take] || 0) / rows[a].takeN);
   while (st < rows[w].standing && pre.length) { plan.push(pre[0]); st++; }
-  const n = S.itemOf(give).stage === "exotic" ? Math.min(want, S.exoticLeft(state, npc.id, crewKey(ship))) : want;
+  const n = capped(give) ? Math.min(want, S.exoticLeft(state, npc.id, crewKey(ship))) : want;
   for (let k = 0; k < n; k++) plan.push(w);
   return plan;
 }
@@ -210,7 +227,7 @@ function unload(ship) {
     if (n <= 0 || (ship === lead && stashed.has(k))) continue;
     // Before the Furnace only the Kits refine, and a Kit takes only from its own cargo.
     if (!welded("furnace") && KIT.includes(k)) continue;
-    const keep = k === "Carbon" ? S.FUEL_RESERVE + 2 : 0, give = Math.min(n - keep, room());
+    const keep = k === "Carbon" ? S.FUEL_RESERVE + 2 : S.fuelReserve(ship, k), give = Math.min(n - keep, room());
     if (give > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: give, to: "base" });
   }
 }
@@ -228,13 +245,17 @@ function relieve(ship) {
   for (const [c, m] of Object.entries(ship.items)) if (cost[c] && m > 0) { const room = S.structureCapacity(base) - S.totalOf(items()); if (room > 0) send(ship, { type: "transfer", structure: base.id, item: c, n: Math.min(m, room, cost[c] - (items()[c] || 0)), to: "base" }); }
   if (S.cargoRoom(ship) > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: Math.min(n, S.cargoRoom(ship), over + 4), to: "ship" });
   else if (ship.pad) send(ship, { type: "undock" });
-  else send(ship, { type: "jettison", item: Object.entries(ship.items).filter(([c]) => !cost[c] && c !== "Carbon").sort((a, b) => b[1] - a[1])[0]?.[0] ?? k, n: 2 });
+  else send(ship, { type: "jettison", item: Object.entries(ship.items).filter(([c]) => !cost[c] && c !== "Carbon" && !S.fuelReserve(ship, c)).sort((a, b) => b[1] - a[1])[0]?.[0] ?? k, n: 2 });
   for (const [c, m] of Object.entries(ship.items)) if (cost[c] && m > 0) { const room = S.structureCapacity(base) - S.totalOf(items()); if (room > 0) send(ship, { type: "transfer", structure: base.id, item: c, n: Math.min(m, room, cost[c] - (items()[c] || 0)), to: "base" }); }
 }
+// Each fuel the ship burns topped up from the pool: Carbon always, Propellant once it has Launch
+// thrusters, the Warp core's Quintessence once it has one.
 function refuel(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
-  const want = S.FUEL_RESERVE + 4 - (ship.items.Carbon || 0);
-  if (want > 0 && (items().Carbon || 0) > 0) send(ship, { type: "transfer", structure: base.id, item: "Carbon", n: Math.min(want, items().Carbon, Math.max(0, S.cargoRoom(ship))), to: "ship" });
+  for (const [k, want] of [["Carbon", S.FUEL_RESERVE + 4], [FUEL2, S.fuelReserve(ship, FUEL2) ? S.FUEL_RESERVE + 4 : 0], [JUMP.item, S.fuelReserve(ship, JUMP.item)]]) {
+    const more = want - (ship.items[k] || 0);
+    if (more > 0 && (items()[k] || 0) > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: Math.min(more, items()[k], Math.max(0, S.cargoRoom(ship))), to: "ship" });
+  }
 }
 
 // ---- tasks ----
@@ -356,7 +377,7 @@ function runMine(ship, t) {
     // A field the last scoop found no way to is left for this mode and reach (rock cuts some off from wheels).
     if (t.field != null && state.log.slice(state.log.lastIndexOf(t.logTail) + 1).some((l) => l.startsWith(`${ship.name} FOUND NO WAY`))) (t.bad ??= new Set()).add(t.field);
     t.field = null;
-    // Flight over rock (and the ranges, from a Flight thruster), once a thruster allows it.
+    // Flight over rock (and the ranges, from a Flight engine Mk2), once a thruster allows it.
     if (ship.mode !== "fly" && S.shipReach(state, ship) >= S.REACH.face && (ship.items.Carbon || 0) > 2) send(ship, { type: "mode", mode: "fly" });
     const i = fieldOn(ship, t);
     if (i < 0) { t.phase = "home"; return; }
@@ -452,8 +473,11 @@ function build() {
 // refines at 2 to 1, except on a ship short of fuel.
 function tend(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
-  const { mine, trade } = needs(), wantAny = Object.keys(COMP).some((c) => [nextEntry(), ...PLAN.slice(step, step + 2)].some((e) => e && entryCost(e)[c] > (pool()[c] || 0))) || Object.keys(trade).length > 0;
+  const fuelLow = (burnsFuel2() && (pool()[FUEL2] || 0) < 10) || ((welded("warpDrive", lead) || PLAN[step]?.[0] === "warpDrive") && (pool()[JUMP.item] || 0) < JUMP.n);
+  const { mine, trade } = needs(), wantAny = fuelLow || Object.keys(COMP).some((c) => [nextEntry(), ...PLAN.slice(step, step + 2)].some((e) => e && entryCost(e)[c] > (pool()[c] || 0))) || Object.keys(trade).length > 0;
   for (const q of base.pieces.filter((p) => p.welded && (p.block === "alembic" || p.block === "fabricator"))) if (!!q.paused === wantAny) send(ship, { type: "pause", structure: base.id, id: q.id, on: !wantAny });
+  const gasDone = (pool()[HOME_GAS] || 0) + (pool()[JUMP.item] || 0) >= 2 * JUMP.n;
+  for (const q of base.pieces.filter((p) => p.welded && p.block === "condenser")) if (!!q.paused !== gasDone) send(ship, { type: "pause", structure: base.id, id: q.id, on: gasDone });
   void mine;
 }
 function kits(ship) {
@@ -492,7 +516,7 @@ while (state.t < LIMIT && !warped) {
       // A ship the next entry needs at the base waits there; the rest take a task.
       const entry = nextEntry(), learnable = (e) => !e || S.isKnown(state, lead, e[0]) || S.dataOf(state, lead) >= S.priceOf(e[0]);
       const wanted = entry?.[1] && (entry[1] === "lead" ? ship === lead : !done.has(ship.id)) && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry);
-      const laden = S.cargoToUnload(ship) > 0 && Object.entries(ship.items).some(([k, n]) => n > 0 && k !== "Carbon" && (welded("furnace") || !KIT.includes(k)));
+      const laden = S.cargoToUnload(ship) > 0 && Object.entries(ship.items).some(([k, n]) => n > keepOf(ship, k) && k !== "Carbon" && (welded("furnace") || !KIT.includes(k)));
       if (ship === lead || wanted || laden) { if (!goHome(ship)) continue; }
       if (!(ship === lead && entry && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry))) { t = assign(ship); if (t) { t.started = state.t; task.set(ship, t); say(`${ship.name} -> ${t.kind} ${t.ore ?? t.give}${t.body ? ` on ${t.body.name} face ${t.face}` : ""}`); } }
     }
@@ -503,11 +527,12 @@ while (state.t < LIMIT && !warped) {
     kits(ship);
   }
   build();
-  // The warp: the ship with the drive takes the first lane.
+  // The warp: the ship with the core takes the first lane, once it holds a jump's Quintessence.
   const ready = ships.find((s) => welded("warpDrive", s));
   if (ready && !ready.warp && ready.sectorIndex === state.galaxy.home) {
     const [to] = S.neighboursOf(S.galaxy(state), state.galaxy.home);
-    if (ready.pad) send(ready, { type: "undock" });
+    if ((ready.items[JUMP.item] || 0) < JUMP.n) { if (S.nearStructure(state, ready, base)) { refuel(ready); tend(ready); } else goHome(ready); }
+    else if (ready.pad) send(ready, { type: "undock" });
     else if (ready.surface && !ready.order) send(ready, { type: "land", on: false });
     else if (!ready.order) send(ready, { type: "order", kind: "warp", target: String(to) });
   }

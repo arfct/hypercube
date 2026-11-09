@@ -42,12 +42,24 @@ function arrive(state, ship, label, limit = 400) {
   const light = world(); add(light.ship, "thruster", 6); const a3 = shipAccel(light.state, light.ship);
   // 8 thrusters total (2 starter + 6 added), thrusterBonus = 1 + (8-1)*0.05 = 1.35, ratio clamped at ACCEL_MAX
   // accel = MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35 = 2025
-  check("more Thrusters raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
+  check("more Flight engines raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
   const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk3", 1); const a4 = shipAccel(mk2.state, mk2.ship);
-  // One Thruster Mk3 alone: no count boost, so the thrust over mass matches the starter's two Thrusters'.
-  check("one Thruster Mk3 gives the starter's two Thrusters' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
+  // One Launch thrusters Mk2 alone: no count boost, so the thrust over mass matches the starter's two Thrusters'.
+  check("one Launch thrusters Mk2 gives the starter's two Flight engines' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
   const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
   check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
+}
+
+// 2b. Each fuel thruster burns its own fuel: Flight engines Carbon, Launch thrusters Propellant.
+{
+  const { state, ship } = world(); add(ship, "launchThruster", 2);
+  ship.items = { Carbon: 6, Propellant: 6 };
+  thrustFor(state, ship, 10);
+  check("a ship with both kinds burns Carbon and Propellant, each its own", ship.items.Carbon === 5 && ship.items.Propellant === 5 && ship.burn.Carbon > 0 && ship.burn.Propellant > 0, `${JSON.stringify(ship.items)} burn ${JSON.stringify(ship.burn)}`);
+  const lt = world(); strip(lt.ship, "thruster"); add(lt.ship, "launchThruster", 2); lt.ship.items = { Carbon: 6 }; lt.ship.burn = {};
+  check("Launch thrusters with only Carbon aboard read NO PROPELLANT", thrustOf(lt.state, lt.ship).thrust === 0 && thrustOf(lt.state, lt.ship).reason === "NO PROPELLANT", thrustOf(lt.state, lt.ship).reason);
+  const mix = world(); add(mix.ship, "launchThruster", 2); mix.ship.items = { Carbon: 6 }; mix.ship.burn = {};
+  check("with Carbon only, the Flight engines still fire and the Launch thrusters do not", thrustOf(mix.state, mix.ship).fuel === 2, `${thrustOf(mix.state, mix.ship).fuel}`);
 }
 
 // 2. Fuel thrust stops without fuel, with the reason.
@@ -55,12 +67,12 @@ function arrive(state, ship, label, limit = 400) {
   const { state, ship } = world();
   const carbon0 = ship.items.Carbon;
   thrustFor(state, ship, 10);
-  check("the starter carries fuel and burns it under thrust", carbon0 === 6 && ship.items.Carbon === 5 && ship.burn > 0, `Carbon ${carbon0} -> ${ship.items.Carbon}, burn ${ship.burn.toFixed(2)}`);
-  ship.items.Carbon = 0; ship.burn = 0.01;
+  check("the starter carries fuel and burns it under thrust", carbon0 === 6 && ship.items.Carbon === 5 && ship.burn.Carbon > 0, `Carbon ${carbon0} -> ${ship.items.Carbon}, burn ${JSON.stringify(ship.burn)}`);
+  ship.items.Carbon = 0; ship.burn = { Carbon: 0.01 };
   thrustFor(state, ship, 2);
   const v = Math.hypot(ship.vx, ship.vy);
-  check("out of fuel, the thrust stops and the reason is NO FUEL", thrustOf(state, ship).thrust === 0 && ship.thrust === 0 && thrustOf(state, ship).reason === "NO FUEL", `v ${v.toFixed(0)}`);
-  check("Go and the stick are refused with NO FUEL", canGo(state, ship, { kind: "planet", id: state.sector.planets[0].id }) === "NO FUEL" && canPilot(state, ship) === "NO FUEL");
+  check("out of fuel, the thrust stops and the reason names it: NO CARBON", thrustOf(state, ship).thrust === 0 && ship.thrust === 0 && thrustOf(state, ship).reason === "NO CARBON", `v ${v.toFixed(0)}`);
+  check("Go and the stick are refused with NO CARBON", canGo(state, ship, { kind: "planet", id: state.sector.planets[0].id }) === "NO CARBON" && canPilot(state, ship) === "NO CARBON");
   const none = world(); strip(none.ship, "thruster");
   check("no thruster at all reads NO THRUSTER", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO THRUSTER");
 }
@@ -87,9 +99,9 @@ function arrive(state, ship, label, limit = 400) {
   const h = world(); add(h.ship, "heavy", 40); h.ship.landed = null; arrive(h.state, h.ship, "a heavy ship (half acceleration) still arrives");
   const i = world(); strip(i.ship, "thruster"); add(i.ship, "ion", 2); add(i.ship, "solar", 4, "flat"); add(i.ship, "battery", 2, "cube"); for (const q of i.ship.pieces) if (q.block === "battery") q.charge = 50;
   i.ship.landed = null; arrive(i.state, i.ship, "an Ion ship on solar and batteries arrives");
-  const dry = world(); dry.ship.landed = null; giveOrder(dry.state, dry.ship, { kind: "go", target: dry.state.sector.planets[0].id }); dry.ship.items.Carbon = 0; dry.ship.burn = 0;
+  const dry = world(); dry.ship.landed = null; giveOrder(dry.state, dry.ship, { kind: "go", target: dry.state.sector.planets[0].id }); dry.ship.items.Carbon = 0; dry.ship.burn = {};
   for (let t = 0; t < 60 && dry.ship.order; t += DT) step(dry.state, DT);
-  check("an order that runs dry ends with the reason in the log", dry.ship.order === null && dry.state.log.at(-1).includes("NO FUEL"), dry.state.log.at(-1));
+  check("an order that runs dry ends with the reason in the log", dry.ship.order === null && dry.state.log.at(-1).includes("NO CARBON"), dry.state.log.at(-1));
 }
 
 // 5. Old worlds: ships get the starter fuel, so none is stranded.
@@ -97,7 +109,7 @@ function arrive(state, ship, label, limit = 400) {
   const { state, ship } = world();
   const old = structuredClone(state); old.v = 7; const s = old.ships[0]; delete s.items.Carbon; delete s.burn;
   upgradeState(old);
-  check("a v7 ship loads with 6 Carbon and flies", old.ships[0].items.Carbon === 6 && old.ships[0].burn === 0 && thrustOf(old, old.ships[0]).reason === null, JSON.stringify(old.ships[0].items));
+  check("a v7 ship loads with 6 Carbon and flies", old.ships[0].items.Carbon === 6 && Object.keys(old.ships[0].burn).length === 0 && thrustOf(old, old.ships[0]).reason === null, JSON.stringify(old.ships[0].items));
   void ship;
 }
 

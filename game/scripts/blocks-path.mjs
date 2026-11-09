@@ -2,7 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
-import { learn } from "../client/sim/index.js";
+import { learn, defaultHull } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
@@ -79,6 +79,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state } = world([]);
   const ship = spawnFlyer(state, "DRY");
+  // Flight engines, which burn Carbon: the Kit makes no Propellant, so a Launch-thruster ship would wait.
+  ship.pieces = defaultHull(ship.id, "flightThruster");
   ship.x += 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
   run(state, 20.1);
   check("a Kit whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));

@@ -5,7 +5,7 @@
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
+import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, HOME_IMPORTS, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
 import { primaryAction } from "../client/actions.js";
 
@@ -25,9 +25,11 @@ const home = (s) => s.sectors[s.galaxy.home];
     if (JSON.stringify(b) !== JSON.stringify(b2)) same = false;
     if ((b.region === "rim" && b.sells !== "Isotope") || (b.region === "middle" && b.sells !== "Lattice")) kindsOk = false;
     if (b.rows.length < 5 || b.rows[3].take !== b.rows[2].give) kindsOk = false;
-    // The home base's Supply rows follow the five: Carbon and Aluminum ingot always, a later metal the sector has no ore of.
-    const supply = b.rows.slice(5);
+    // The home base's Supply rows follow the five: Carbon and Aluminum ingot always, a later metal the sector has no ore of;
+    // then its Import rows, one for each of HOME_IMPORTS, at the Exotic row's standing, taking what that row takes.
+    const supply = b.rows.slice(5).filter((r) => r.shape !== "Import"), imports = b.rows.slice(5 + supply.length);
     if (!supply.every((r) => r.shape === "Supply" && HOME_SUPPLY.includes(r.give) && r.standing === 0 && r.take !== r.give) || !["Carbon", "Aluminum ingot"].every((g) => supply.some((r) => r.give === g))) supplyOk = false;
+    if (imports.map((r) => r.give).join() !== HOME_IMPORTS.join() || !imports.every((r) => { const ex = b.rows.find((x) => x.shape === "Exotic"); return r.shape === "Import" && r.take === ex?.take && r.standing === ex?.standing; })) supplyOk = false;
   }
   const share = withBase / others;
   check("every world has an NPC base in its home sector", homeOk);
@@ -35,7 +37,7 @@ const home = (s) => s.sectors[s.galaxy.home];
   check(`about a third of the other sectors hold one (${(share * 100).toFixed(0)}%)`, share > 0.25 && share < 0.45);
   check("a seed gives the same base and table every time", same);
   check("rim bases sell the Isotope, middle the Lattice; the Composite row gives what the Exotic row takes", kindsOk);
-  check("every home base adds Supply rows for Carbon and Aluminum ingot (and a later metal its sector lacks) after the five", supplyOk);
+  check("every home base adds Supply rows for Carbon and Aluminum ingot (and a later metal its sector lacks) after the five, then Import rows for Lattice and Hydrogen", supplyOk);
 }
 
 // A world, a ship holding at the home NPC base's planet, docked on its pad.
@@ -91,13 +93,14 @@ function docked(seed = "trade") {
     ship.items = { Carbon: 6 + need - 1 };
     check(`the fuel reserve is never traded away (${canTrade(s, ship, carbonAt)})`, canTrade(s, ship, carbonAt) === `NEED ${need} CARBON, HAVE ${need - 1}`);
   }
-  // The Isotope pays for the top tier: the Computer Mk.5's and the Warp drive's costs name it, one each.
+  // The Isotope pays for the top tier: the Computer Mk.5's and the Foundry's costs name it, one each;
+  // the Warp core takes Gold and the Lattice the home base imports instead.
   ship.items = { Carbon: 6 };
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
   const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("computer5"), foundedAt: 0, lastPad: {} };
   check(`the Computer Mk.5 needs an Isotope (${shortfall(ship, owned, "computer5")})`, shortfall(ship, owned, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`so does the Warp drive (${shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive")})`, shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive") === "NEED 1 ISOTOPE, HAVE 0");
-  check("the Foundry takes none", !("Isotope" in blockOf("foundry").cost));
+  check(`so does the Foundry (${shortfall(ship, { ...owned, items: without("foundry") }, "foundry")})`, shortfall(ship, { ...owned, items: without("foundry") }, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
+  check("the Warp core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
   ship.items.Isotope = 1;
   check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 

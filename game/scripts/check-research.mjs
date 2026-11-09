@@ -4,7 +4,7 @@
 // Usage: node scripts/check-research.mjs
 import { BLOCKS, ITEMS, firstWorth, stageOfItem, SAMPLE_WORTH, RECORD_WORTH, SAMPLES_HOME, SAMPLES_ELSEWHERE } from "../client/sim/index.js";
 
-const SPINE = { 1: ["thruster", "computer2"], 2: ["flightThruster", "launchThruster", "alembic", "computer3"], 3: ["orbitalThruster", "fabricator", "computer4"], 4: ["thrusterMk3", "computer5"], 5: ["warpDrive"] };
+const SPINE = { 1: ["thruster", "computer2"], 2: ["flightThruster", "launchThruster", "alembic", "computer3"], 3: ["fabricator", "computer4"], 4: ["thrusterMk3", "computer5"], 5: ["warpDrive"] };
 // Samples a stage's reach adds, first pass, six faces assumed (plan 56): the landing face, the home
 // planet's five other faces, one moon face, two faces of two planets, one far face.
 const SAMPLES = { 1: SAMPLES_HOME * SAMPLE_WORTH.landing, 2: 5 * SAMPLES_HOME * SAMPLE_WORTH.face, 3: SAMPLES_HOME * SAMPLE_WORTH.moon, 4: 4 * SAMPLES_ELSEWHERE * SAMPLE_WORTH.system, 5: SAMPLES_ELSEWHERE * SAMPLE_WORTH.far };

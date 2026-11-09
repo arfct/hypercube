@@ -1,4 +1,4 @@
-// Face crossing (plan 55) and the reach gates (plan 36), headless: a ship with a Flight thruster
+// Face crossing (plan 55) and the reach gates (plan 36), headless: a ship with a Flight engine Mk2
 // flying straight at its face's edge comes out on the face across it, inside the polygon, near the
 // mapped point, with its angle to the edge kept; T1 flight is refused the range; driving stops at
 // the edge; the cross message is refused away from the edge and crosses at it; an order to a field
@@ -59,7 +59,7 @@ function angleToNormal(L, k, heading) {
   const face = S.faceOf(ship, home), L = S.layoutOf(state, home, face), g = S.groundAt(state, home, face);
   let range = null; for (let y = 0; y < L.side && !range; y++) for (let x = 0; x < L.side; x++) if (g(x, y) === S.RANGE) { range = [x, y]; break; }
   check("a T1 ship's flight treats the range as solid", !!range && S.shipBlockedAt(state, ship, home, face) && (S.setMode(ship, "fly", state), S.shipBlockedAt(state, ship, home, face)(...range)));
-  check("a T1 ship may not cross: NEEDS A FLIGHT THRUSTER", S.canCross(state, ship, 0) === "NEEDS A FLIGHT THRUSTER");
+  check("a Flight engine ship may not cross: NEEDS A FLIGHT ENGINE MK2", S.canCross(state, ship, 0) === "NEEDS A FLIGHT ENGINE MK2");
   atEdge(state, home, ship, 0, 4);
   S.act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }); run(state, 8);
   check("flown at the edge, it stays on its face", S.faceOf(ship, home) === face);
@@ -86,7 +86,7 @@ function angleToNormal(L, k, heading) {
   const two = faces.map((_, i) => i).find((i) => !near.has(i) && faces[from].across.some((j) => faces[j].across.includes(i)) && S.layoutOf(state, home, i).fields.some((f) => f.ore === "Lead ore"));
   const field = S.layoutOf(state, home, two).fields.findIndex((f) => f.ore === "Lead ore");
   const t1 = S.spawnShip(state, "SLOW"); t1.pieces = S.defaultHull(t1.id, "thruster"); t1.items = { Carbon: 8 };
-  check("a T1 ship's order to it is refused: NEEDS A FLIGHT THRUSTER", S.giveOrder(state, t1, { kind: "scoop", target: home.id, field, face: two }) === "NEEDS A FLIGHT THRUSTER");
+  check("a Flight engine ship's order to it is refused: NEEDS A FLIGHT ENGINE MK2", S.giveOrder(state, t1, { kind: "scoop", target: home.id, field, face: two }) === "NEEDS A FLIGHT ENGINE MK2");
   { const why = S.giveOrder(state, ship, { kind: "scoop", target: home.id, field, face: two }); check(`a crossing ship's order to it (face ${two}) is taken`, why === null, why ?? ""); }
   const t0 = state.t;
   while (state.t - t0 < 900 && !(S.faceOf(ship, home) === two && (ship.items["Lead ore"] || 0) > 0) && ship.order) run(state, 1);

@@ -3,16 +3,18 @@
 // reaches, it grows what the crew can make and weld to a fixpoint: a raw refines in any refiner
 // welded (the Kit always), a recipe runs in an alchemy machine welded, a block is welded once its
 // stage is open, the block it needs is welded and every item of its cost can be made. The next
-// stage's ores open only when its gate thruster is welded. It fails when a block cannot be welded at
-// its own stage, or when stage 1's Power cannot be paid from the Kit's outputs and the raws alone.
-import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, itemOf, blockOf } from "../client/sim/index.js";
+// stage's ores open only when its gate thruster is welded; the gases once a Condenser is (the climb
+// reaches terran and exotic worlds by then). It fails when a block cannot be welded at its own
+// stage, when a thruster's fuel or the Warp core's cannot be made at its stage, or when stage 1's
+// Power cannot be paid from the Kit's outputs and the raws alone.
+import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, GASES, itemOf, blockOf } from "../client/sim/index.js";
 
 // The ores each stage adds (plan 36, Where the ores lie), and the block whose weld opens them.
 const STAGES = [
   { stage: "S1", gate: null, adds: ["Stone", "Resin", "Clay", "Coal", "Quartz", "Copper ore", "Iron ore"] },
   { stage: "S2", gate: "flightThruster", adds: ["Aluminum ore", "Zinc ore", "Lead ore"] },
-  { stage: "S3", gate: "orbitalThruster", adds: ["Tungsten ore", "Titanium ore", "Silver ore", "Regolith"] },
-  { stage: "S4", gate: "thrusterMk3", adds: ["Lithium ore", "Isotope"] },
+  { stage: "S3", gate: "launchThruster", adds: ["Tungsten ore", "Titanium ore", "Silver ore", "Regolith"] },
+  { stage: "S4", gate: "thrusterMk3", adds: ["Lithium ore", "Isotope", "Lattice"] },
   { stage: "S5", gate: null, adds: [] },
 ];
 const stageNo = (s) => Number(String(s).slice(1));
@@ -32,6 +34,7 @@ function grow(open) {
       const byRefiner = MACHINES.some((m) => m.kind === "refiner" && m.id !== "kit" && welded.has(m.block) && (!m.takes || m.takes.includes(raw)));
       if (byKit || byRefiner) add(out);
     }
+    if (welded.has("condenser")) for (const g of GASES) add(g.name);
     for (const r of RECIPES) if (r.machines.some((m) => welded.has(m)) && r.inputs.every((k) => items.has(k))) add(r.name);
     for (const b of BLOCKS) {
       if (welded.has(b.id) || stageNo(b.stage) > open || (b.needs && !welded.has(b.needs)) || !payable(b.id)) continue;
@@ -58,6 +61,10 @@ for (const [i, s] of STAGES.entries()) {
   for (const b of BLOCKS.filter((q) => q.stage === s.stage && !welded.has(q.id))) {
     const missing = Object.keys(b.cost).filter((k) => !items.has(k));
     problems.push(`${s.stage}: ${b.id} cannot be welded (${b.needs && !welded.has(b.needs) ? `needs ${b.needs}; ` : ""}missing ${missing.join(", ") || "nothing"})`);
+  }
+  for (const b of BLOCKS.filter((q) => q.stage === s.stage && welded.has(q.id))) {
+    const fuel = b.burns?.item ?? b.jump?.item;
+    if (fuel && !items.has(fuel)) problems.push(`${s.stage}: ${b.id} burns ${fuel}, which cannot be made at its stage`);
   }
   console.log(`${s.stage}: ${BLOCKS.filter((b) => at[b.id] === i + 1).map((b) => b.id).join(", ") || "(nothing new)"}`);
 }

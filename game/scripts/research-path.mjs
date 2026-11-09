@@ -29,12 +29,12 @@ delete a.items.Record;
 // Learning: refused by name, then spent.
 check("an unknown block is refused", S.learn(s, a, "nope") === "UNKNOWN BLOCK");
 check("a starter block is already known", S.learn(s, a, "furnace") === "ALREADY KNOWN");
-check(`the Thruster needs ${S.priceOf("thruster")}`, S.learn(s, a, "computer2") === "NEEDS 400 DATA" && S.lockReason(s, a, "thruster") === "LEARN THRUSTER: 150 DATA");
+check(`the Flight engine needs ${S.priceOf("thruster")}`, S.learn(s, a, "computer2") === "NEEDS 400 DATA" && S.lockReason(s, a, "thruster") === "LEARN FLIGHT ENGINE: 150 DATA");
 check("learning the Thruster spends the Data", S.act(s, a, { type: "learn", block: "thruster" }) === null && crew.data === 0 && crew.known.includes("thruster") && S.lockReason(s, a, "thruster") === null);
 check("a crewmate may weld it", S.lockReason(s, b, "thruster") === null, S.lockReason(s, b, "thruster"));
 const visitor = S.spawnShip(s, "VISITOR");
 S.newCrew(s, "crew-v", "VISITORS", { ...crew.home }, visitor);
-check("a ship of another crew may not", S.lockReason(s, visitor, "thruster") === "LEARN THRUSTER: 150 DATA");
+check("a ship of another crew may not", S.lockReason(s, visitor, "thruster") === "LEARN FLIGHT ENGINE: 150 DATA");
 check("the goals ladder has a Learn step before the Thruster, naming the price", S.GOALS.findIndex((g) => g.id === "learn") === S.GOALS.findIndex((g) => g.id === "thruster") - 1 && /150 Data/.test(S.GOALS.find((g) => g.id === "learn").how));
 
 // Samples: laid by the seed, fetched by the figure, read on setting down at a base with a Computer.
@@ -116,6 +116,25 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   S.upgradeState(old);
   check("a v21 world's Graphite is Coal", old.v >= 22 && old.ships[0].items.Coal === 5 && !("Graphite" in old.ships[0].items) && S.defaultCrew(old).firsts.includes("Coal") && !S.defaultCrew(old).firsts.includes("Graphite"));
   check("Coal is a raw that refines to Carbon and burns in the Generator", S.itemOf("Coal")?.refinesTo === "Carbon" && S.blockOf("generator").fuel.item === "Coal" && !S.itemOf("Graphite"));
+}
+
+// v22 to v23: the Orbital thruster is Launch thrusters, on ships, bases and in what a crew knows; a
+// ship with them gets the Propellant reserve once; a ship's burn is kept per fuel; twice without change.
+{
+  const w = S.createWorld("fold", 0), sh = S.spawnShip(w, "FOLD");
+  run(w, 1);
+  const old = structuredClone(w); old.v = 22;
+  const os = old.ships[0];
+  os.pieces.push(piece("orbitalThruster", 9, 9)); os.burn = 0.5; S.defaultCrew(old).known.push("orbitalThruster", "launchThruster");
+  S.upgradeState(old);
+  const crew = S.defaultCrew(old);
+  check("a v22 Orbital thruster loads as Launch thrusters", old.v === 23 && !os.pieces.some((q) => q.block === "orbitalThruster") && os.pieces.some((q) => q.block === "launchThruster" && q.welded));
+  check("the crew that knew it knows Launch thrusters, once", !crew.known.includes("orbitalThruster") && crew.known.filter((b) => b === "launchThruster").length === 1);
+  check("the ship gets the Propellant reserve and keeps its Carbon burn", os.items.Propellant === S.FUEL_RESERVE && os.burn.Carbon === 0.5, JSON.stringify({ items: os.items, burn: os.burn }));
+  const once = JSON.stringify(old); S.upgradeState(old);
+  check("a second load changes nothing", JSON.stringify(old) === once);
+  check("Launch thrusters reach the moon (the Orbital thruster's reach)", S.reachOfBlock("launchThruster") === S.REACH.launch && !("orbital" in S.REACH));
+  void sh;
 }
 
 if (failures) { console.log(`${failures} research check(s) failed`); process.exit(1); }

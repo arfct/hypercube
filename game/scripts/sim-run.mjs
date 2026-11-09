@@ -58,15 +58,15 @@ check("place on another base refused from the surface", placePiece(state, ship, 
 // Mine: the scoop order flies to a field and takes one ore per 2 s.
 const left0 = fieldsLeft(state, planet, ship.face).slice();
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
-// The fuel reserve (plan 47) rides in the cargo; what was mined is the rest.
-const mined0 = () => cargoOf(ship) - (ship.items.Carbon || 0);
+// The fuel reserves (plan 47) ride in the cargo; what was mined is the rest.
+const mined0 = () => cargoOf(ship) - (ship.items.Carbon || 0) - (ship.items.Propellant || 0);
 runUntil("fly to a field and mine 4", () => mined0() >= 4, 300);
 // The Kit's emergency fuel (plan 46) may have turned 3 of the ore at a time into Carbon, since burned.
-{ const taken = left0.reduce((a, b) => a + b, 0) - fieldsLeft(state, planet, ship.face).reduce((a, b) => a + b, 0), aboard = cargoOf(ship) - (ship.items.Carbon || 0);
+{ const taken = left0.reduce((a, b) => a + b, 0) - fieldsLeft(state, planet, ship.face).reduce((a, b) => a + b, 0), aboard = cargoOf(ship) - (ship.items.Carbon || 0) - (ship.items.Propellant || 0);
   check(`the field went down by what was taken (${taken} taken, ${aboard} aboard)`, taken >= aboard && (taken - aboard) % 3 === 0); }
 check("still on the surface", ship.surface === planet.id);
 setPilot(state, ship, true, 0, 0, null, false); setPilot(state, ship, false, 0, 0);
-const mined = Object.keys(ship.items).filter((k) => k !== "Carbon");
+const mined = Object.keys(ship.items).filter((k) => k !== "Carbon" && k !== "Propellant");
 check(`the hold names the ore (${mined.join(", ")}), one of the type's table (${TYPE_ORES[layout.type].join(", ")}) or a universal deposit`, mined.length === 1 && layout.fields.some((f) => f.ore === mined[0]));
 
 // The figure: a tap on a deposit in range sends it out and back with a load of four.
@@ -148,7 +148,7 @@ ship.damping = true;
 check("lift off", setLanded(state, ship, false) === null && ship.holding === planet.id && ship.surface === null && distTo(planet) < spaceRadius(planet) && distTo(planet) > planet.radius);
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
 // The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
-check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Thruster Mk3s (scripts/flyer.mjs), holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thrusterMk3").length === 2);
+check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Launch thrusters Mk2 (scripts/flyer.mjs), holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thrusterMk3").length === 2);
 check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", 0, 0), z: 1 }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
 check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
 check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "flat", block: "pad", dir: "" }) === "NOT ON A SHIP");
@@ -173,14 +173,14 @@ check("Undock returns to holding", undock(state, ship) === null && ship.pad === 
 { const other = state.sector.planets[1]; other.extractor = { by: "OLDTIMER", builtAt: 0, acc: 0.5 }; upgradeState(state); const ex = extractorAt(state, other.id); check("a stored flag extractor migrates to a piece on a founded base", !("extractor" in other) && ex && ex.structure.by === "OLDTIMER" && ex.piece.acc === 0.5); }
 runUntil("ore spilled", () => state.ore.length >= 3, 400);
 check(`spilled chunks are the planet's primary ore (${extractorOre(planet)})`, state.ore.every((o) => o.kind === extractorOre(planet)));
-ship.items = { Carbon: 6 }; // the fuel reserve (plan 47) stays aboard
+ship.items = { Carbon: 6, Propellant: 6 }; // the fuel reserves (plan 47) stay aboard
 giveOrder(state, ship, { kind: "scoop", target: planet.id });
 runUntil("scoop in space", () => ship.order === null && cargoOf(ship) >= 3, 300);
 check("the scooped chunks keep their kind", (ship.items[extractorOre(planet)] ?? 0) >= 3);
 giveOrder(state, ship, { kind: "haul" });
 const hauledTo = state.structures.find((q) => q.id === ship.order?.target);
 runUntil("haul", () => ship.order === null && cargoToUnload(ship) === 0);
-check(`hauled to ${hauledTo?.name}, the newest base, with the cargo unloaded by kind and the fuel reserve kept`, !!hauledTo && cargoToUnload(ship) === 0 && ship.items.Carbon > 0 && (hauledTo.items[extractorOre(planet)] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
+check(`hauled to ${hauledTo?.name}, the newest base, with the cargo unloaded by kind and the fuel reserve kept`, !!hauledTo && cargoToUnload(ship) === 0 && ship.items.Propellant > 0 && (hauledTo.items[extractorOre(planet)] ?? 0) >= 3 && state.log.some((l) => l.includes("UNLOADED")));
 
 // go to the farthest planet, then leave for three hours
 const far = state.sector.planets[state.sector.planets.length - 1];
@@ -195,7 +195,7 @@ console.log(`${rides ? "ok " : "FAIL"} ship holds in its planet's space after fa
 if (!rides) process.exitCode = 1;
 
 // A surface scoop order left running through an absence mines in closed form.
-setLanded(state, ship, true); ship.items = { Carbon: 6 }; // the fuel reserve (plan 47) stays aboard
+setLanded(state, ship, true); ship.items = { Carbon: 6, Propellant: 6 }; // the fuel reserves (plan 47) stay aboard
 giveOrder(state, ship, { kind: "scoop", target: far.id });
 const away = fastForward(state, 600);
 check(`fast-forward mines on the surface (${away.find((l) => l.includes("MINED"))})`, cargoToUnload(ship) > 0 && cargoOf(ship) <= shipCap(ship));

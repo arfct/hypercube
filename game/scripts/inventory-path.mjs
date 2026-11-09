@@ -32,7 +32,7 @@ function holdAt(state, ship, p) {
 {
   const { state, ship, hub } = world();
   eq(basesInReach(state, ship).map((s) => s.id), [hub.id], "on a pad at a base, the base is in reach");
-  const cap = shipCap(ship), fuel = ship.items.Carbon || 0;
+  const cap = shipCap(ship), fuel = ship.items.Carbon || 0, propellant = ship.items.Propellant || 0;
   hub.items = { Regolith: 20, "Aluminum ingot": 5 };
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Aluminum ingot", n: 1, to: "ship" }), null, "move 1 ingot to the ship");
   eq([ship.items["Aluminum ingot"], hub.items["Aluminum ingot"]], [1, 4], "one moved");
@@ -48,7 +48,7 @@ function holdAt(state, ship, p) {
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Regolith", n: 2.5, to: "base" }), "BAD AMOUNT", "a fractional amount");
   eq(act(state, ship, { type: "transfer", structure: "nope", item: "Regolith", n: 1, to: "base" }), "NO SUCH BASE", "an unknown base");
   eq(act(state, ship, { type: "unloadall", structure: hub.id }), null, "unload all at the hub");
-  eq(ship.items, fuel ? { Carbon: fuel } : {}, "only the fuel reserve left aboard");
+  eq(ship.items, { ...(fuel ? { Carbon: fuel } : {}), ...(propellant ? { Propellant: propellant } : {}) }, "only the fuel reserves left aboard");
   eq(act(state, ship, { type: "unloadall", structure: hub.id }), "CARGO EMPTY", "unload all with nothing to unload");
   hub.items = { Regolith: structureCapacity(hub) };
   ship.items.Quartz = 2;
