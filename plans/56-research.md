@@ -108,6 +108,10 @@ What stays unmeasured: the time the figure spends walking to twelve samples on a
 
 Plan 37's rule: one symbol per item, reserved marks for the things that carry the meaning. The hour sign is free in the set (plans 37 and 36 use neither it nor its neighbours) and reads as a mark of time kept. Checked against Noto Sans Symbols' cmap with `scripts/alchemy-glyphs.py` before the catalog change; unverified until then.
 
+## The world clock
+
+Machines, Record reading and sample regrowth run on the world's clock, the server's, and not on any player's presence (issue 186). While anyone is connected or an agent's lease runs, the server steps the sim every `TICK_MS` (one `DT`): a furnace runs its batches whenever its base has input and Power, whoever stands at it; a base's Computer reads one Record from its pool every `RECORD_READ_SECONDS`; and a taken sample stands again once the clock is `SAMPLE_DAY_SECONDS` past the time it was taken. With nobody connected and no lease, the world stops ticking and stores itself, and the next connection runs the time away (`fastForward`) before anyone sees the world: up to `FAST_FORWARD_TICK_LIMIT` seconds in whole steps, past that machines and Power in at most `FAST_FORWARD_ECONOMY_STEPS` steps, and the clock moves by the whole absence, so samples regrow over it. Records are the exception: the long catch-up does not read them, so a pool's Records are read from the wake on, one every `RECORD_READ_SECONDS`.
+
 ## What changes in the code
 
 1. `game/sim/research.ts`: the record (`{ data, known: BlockId[], firsts: string[] }` per ship id), `poolOf(ship)` (self plus `crewmatesOf`), `knownFor(ship)`, `learn`, `credit`, the three source hooks and the log lines; `state.research` at the next state version, `state.unlocked` and `needs` dropped, an old world's `unlocked` set seeded as known on every ship that exists at load and the starter set on every record.
