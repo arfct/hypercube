@@ -34,8 +34,8 @@ export function firstWorth(name: string): number {
   return COMPOSITE_WORTH[name] ?? 0;
 }
 // What a sample is worth by the surface it lies on (plan 56): the home planet's landing face 25,
-// its other faces 50, its moon 100, other bodies of the home sector 200, elsewhere 400.
-export const SAMPLE_WORTH = { landing: 25, face: 50, moon: 100, system: 200, far: 400 } as const;
+// its other faces 50, its moon 100, other bodies of the home sector 400, elsewhere 800.
+export const SAMPLE_WORTH = { landing: 25, face: 50, moon: 100, system: 400, far: 800 } as const;
 export const RECORD_WORTH = 500;
 export const RECORD_READ_SECONDS = 10;
 

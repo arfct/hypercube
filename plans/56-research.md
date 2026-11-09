@@ -61,7 +61,7 @@ Everything in the catalog not in Settled 4, by stage. The spine is the set a cre
 | 1 | Computer Mk.2 | 400 | yes |
 | 2 | Solar panel | 300 | |
 | 2 | Battery | 300 | |
-| 2 | Flight thruster | 400 | yes |
+| 2 | Flight thruster | 300 | yes |
 | 2 | Launch thruster (T2) | 600 | yes |
 | 2 | Computer Mk.3 | 1,000 | yes |
 | 3 | Orbital thruster | 600 | yes |
@@ -77,8 +77,8 @@ Everything in the catalog not in Settled 4, by stage. The spine is the set a cre
 | 4 | Computer Mk.5 | 4,000 | yes |
 | 5 | Large battery | 1,500 | |
 | 5 | Reactor | 2,500 | |
-| 5 | Foundry | 3,000 | |
-| 5 | Warp drive | 6,000 | yes |
+| 5 | Foundry | 2,000 | |
+| 5 | Warp drive | 4,000 | yes |
 
 Blocks other plans add take a price in their stage's band: the Turret (plan 40, 600 at stage 2), the Drone core (plan 17, 800 at stage 2). Plan 34's two chains give the Dock and the Beacon, which have no price.
 

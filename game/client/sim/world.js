@@ -1842,7 +1842,7 @@ export function canLaunch(state, ship) {
 // Where Haul unloads (plan 22, The ground start): the newest base in this sector the ship owns or is
 // crew at, with a Computer, that can take it: a surface base, or an orbit base with a free pad.
 export function haulBase(state, ship) {
-    return state.structures.filter((s) => !isNpcBase(s) && hasComputer(s) && sectorIndexOfStructure(state, s) === ship.sectorIndex && (s.by === ship.name || s.access?.members?.[ship.id]?.role === "crew"))
+    return state.structures.filter((s) => !isNpcBase(s) && hasComputer(s) && sectorIndexOfStructure(state, s) === ship.sectorIndex && mayTake(s, ship))
         .filter((s) => s.plane === "surface" || !!choosePad(state, ship, s) || ship.pad?.structure === s.id)
         .sort((a, b) => b.foundedAt - a.foundedAt)[0] ?? null;
 }

@@ -1,0 +1,88 @@
+// Research (plan 56): Data per crew from firsts (credited once), samples a figure fetches and the
+// ship reads on setting down at a base with a Computer (regrown a day later), and Records a base's
+// Computer reads from the pool; learning spends Data and is refused by name; a crewmate welds what
+// the founder learned, a visitor from another crew is refused; the migration runs twice.
+// Usage: node scripts/research-path.mjs
+import * as S from "../client/sim/index.js";
+
+let failures = 0;
+const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
+const run = (state, seconds) => { for (let n = Math.round(seconds / S.DT); n > 0; n--) S.step(state, S.DT); };
+let seq = 0;
+const piece = (block, x, y = 0) => ({ id: `r${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: S.PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: 0 });
+
+const s = S.createWorld("research", 0), home = S.homePlanet(s), crew = S.defaultCrew(s);
+const a = S.spawnShip(s, "ALPHA"), b = S.spawnShip(s, "BRAVO");
+run(s, 1);
+check("a new crew starts with no Data and no firsts", crew.data === 0 && crew.firsts.length === 0);
+
+// Firsts: the first time the crew holds an item, once.
+a.items["Copper ore"] = 3; run(s, 1);
+check(`the first Copper ore is worth ${S.firstWorth("Copper ore")} Data and is logged`, crew.data === 50 && crew.firsts.includes("Copper ore") && s.log.some((l) => l === "FIRST COPPER ORE: +50 DATA"));
+b.items["Copper ore"] = 3; run(s, 1);
+check("a crewmate holding the same raw adds nothing", crew.data === 50 && crew.firsts.length === 1);
+a.items["Copper ingot"] = 1; run(s, 1);
+check("a Copper ingot is a first at the material's worth", crew.firsts.includes("Copper ingot") && crew.data === 150, `${crew.data} ${crew.firsts}`);
+check("a Record is no first", (a.items.Record = 1, run(s, 1), crew.data === 150 && !crew.firsts.includes("Record")));
+delete a.items.Record;
+
+// Learning: refused by name, then spent.
+check("an unknown block is refused", S.learn(s, a, "nope") === "UNKNOWN BLOCK");
+check("a starter block is already known", S.learn(s, a, "furnace") === "ALREADY KNOWN");
+check(`the Thruster needs ${S.priceOf("thruster")}`, S.learn(s, a, "computer2") === "NEEDS 400 DATA" && S.lockReason(s, a, "thruster") === "LEARN THRUSTER: 150 DATA");
+check("learning the Thruster spends the Data", S.act(s, a, { type: "learn", block: "thruster" }) === null && crew.data === 0 && crew.known.includes("thruster") && S.lockReason(s, a, "thruster") === null);
+check("a crewmate may weld it", S.lockReason(s, b, "thruster") === null, S.lockReason(s, b, "thruster"));
+const visitor = S.spawnShip(s, "VISITOR");
+S.newCrew(s, "crew-v", "VISITORS", { ...crew.home }, visitor);
+check("a ship of another crew may not", S.lockReason(s, visitor, "thruster") === "LEARN THRUSTER: 150 DATA");
+check("the goals ladder has a Learn step before the Thruster, naming the price", S.GOALS.findIndex((g) => g.id === "learn") === S.GOALS.findIndex((g) => g.id === "thruster") - 1 && /150 Data/.test(S.GOALS.find((g) => g.id === "learn").how));
+
+// Samples: laid by the seed, fetched by the figure, read on setting down at a base with a Computer.
+const face = a.face, cells = S.sampleCells(s, home, face), layout = S.layoutOf(s, home, face), side = layout.side;
+check(`the home face has ${S.SAMPLES_HOME} samples on clear ground, apart from each other`, cells.length === S.SAMPLES_HOME && cells.every((i) => layout.ground(i % side, Math.floor(i / side)) === S.CLEAR));
+check("the same seed lays the same samples", S.sampleCells(S.createWorld("research", 0), home, face).join() === cells.join());
+check("the landing face's samples are worth 25, the moon's 100", S.sampleWorth(s, home, face) === 25 && S.sampleWorth(s, home, (face + 1) % 6) === 50);
+const cell = cells[0], sx = cell % side, sy = Math.floor(cell / side);
+S.act(s, a, { type: "found" }); const base = s.structures.at(-1); base.pieces.push(piece("pad", 5, 5));
+a.x = (sx + 2.5) * S.CELL_UNITS; a.y = (sy + 0.5) * S.CELL_UNITS; S.surfaceStateOf(s, home, face); S.revealCircle(s, S.surfaceKey(home.id, face), crew.id, side, sx, sy, 2);
+check("the figure is sent to a sample in sight", S.act(s, a, { type: "sample", x: sx, y: sy }) === null && a.figure?.task === "sample", s.log.at(-1));
+run(s, 60);
+check(`he brings back its worth unread (${a.unread})`, !a.figure && a.unread === 25 && crew.data === 0, `${crew.data} ${crew.firsts}`);
+check("the sample is gone from the cell", !S.sampleAt(s, home, face, sx, sy) && S.samplesFor(s, home, face).find((q) => q.x === sx && q.y === sy)?.up === false);
+check("the figure is refused an empty cell", S.act(s, a, { type: "sample", x: sx, y: sy }) === "NO SAMPLE THERE");
+a.items = {}; a.x = (base.x + 2) * S.CELL_UNITS; a.y = (base.y - 1) * S.CELL_UNITS; a.speed = 0;
+check(`the ship docks at its base (${S.canDock(s, a)})`, S.dock(s, a) === null && a.pad?.structure === base.id);
+check("setting down at a base with a Computer reads it into the crew's Data", a.unread === 0 && crew.data === 25 && s.log.some((l) => l === "SAMPLES READ: +25 DATA"));
+s.t += S.SAMPLE_DAY_SECONDS;
+check("a day later the sample has regrown", S.sampleAt(s, home, face, sx, sy));
+
+// Records: a wreck carries one; a base's Computer reads one every 10 s from the pool.
+base.items.Record = 2; crew.data = 0;
+run(s, S.RECORD_READ_SECONDS + 1.1);
+check(`the Computer reads a Record for ${S.RECORD_WORTH} Data`, base.items.Record === 1 && crew.data === 500 && s.log.some((l) => l === "RECORD READ: +500 DATA"), `${base.items.Record} ${crew.data}`);
+run(s, S.RECORD_READ_SECONDS);
+check("and the next ten seconds later", !base.items.Record && crew.data === 1000);
+check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "🝮");
+{
+  const w = S.createWorld("wreck", 0), v = S.spawnShip(w, "V");
+  v.pieces = S.defaultHull(v.id, "thruster");
+  const wreck = S.wreckShip(w, v, "test");
+  check("a wreck carries a Record", wreck?.items.Record === 1 && v.unread === 0);
+}
+{
+  const archive = s.structures.find((q) => S.isNpcBase(q) && q.npc?.kind === "Archive") ?? null;
+  check("an Archive sells Records on a sixth row", !archive || archive.npc.rows.some((r) => r.give === "Record"), archive ? archive.npc.rows.map((r) => r.give).join() : "no Archive in the home sector");
+}
+
+// The migration: the welded-once set is what the crew knows; twice without change.
+{
+  const w = S.createWorld("old", 0); S.spawnShip(w, "P");
+  const old = structuredClone(w); old.v = 20; delete old.crews; delete old.defaultCrew; for (const sh of old.ships) delete sh.crew; old.unlocked = ["alembic"];
+  S.upgradeState(old);
+  check("a v20 world's welded-once blocks are known to its crew", S.defaultCrew(old).known.includes("alembic") && old.unlocked === undefined);
+  const once = JSON.stringify(old); S.upgradeState(old);
+  check("a second load changes nothing", JSON.stringify(old) === once);
+}
+
+if (failures) { console.log(`${failures} research check(s) failed`); process.exit(1); }
+console.log("all research checks passed");

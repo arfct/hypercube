@@ -40,7 +40,7 @@ import * as coop from "./coop.js";
 import * as sound from "./sound.js";
 import { cuesOf, uiCue } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -1562,8 +1562,9 @@ function blockState(id) {
   // A piece this grid can never take (a ship's on a base, a base's on a ship, an extractor off a planet) is left out, not greyed.
   const never = t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null;
   if (never) return { reason: never, locked: true, hidden: true };
-  const locked = lockReason(state, id);
-  if (locked) return { reason: locked, locked: true };
+  // Research (plan 56): an unlearned block is greyed with its price; a tap on it sends learn (the server refuses by name).
+  const locked = lockReason(state, me, id);
+  if (locked) return { reason: locked, locked: true, learn: locked.startsWith("LEARN ") };
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
   if (tier) return { reason: tier, locked: false };
@@ -1576,7 +1577,7 @@ const inventory = createInventory($("inventory"), {
 });
 $("btnInv").addEventListener("click", () => inventory.toggle());
 $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
-const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
+const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }), onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
@@ -2136,6 +2137,8 @@ function buildComputerMenu() {
   if (mine) nameRow(panel, g.ship ? "Ship" : "Base", s.name, (name) => (g.ship ? renameShip(name) : renameStructure(s, name)));
   if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
   else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
+  // Research (plan 56): the crew's Data, pooled across its members, and what this ship has read but not yet brought home.
+  if (me) { const c = crewOf(state, me); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }

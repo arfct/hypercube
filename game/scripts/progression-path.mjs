@@ -230,6 +230,7 @@ function assign(ship) {
     const plan = tradePlan(ship, give, Math.ceil(trade[give] / (rows[rowFor(give)]?.giveN ?? 1)));
     if (plan.length && !S.costShortfall([pool()], planTakes(plan, ship))) return { kind: "trade", give, plan, phase: "load" };
   }
+  { const e = nextEntry(); if (ship !== lead && e && !S.isKnown(state, lead, e[0]) && S.dataOf(state, lead) < S.priceOf(e[0]) && sampleFace(ship) && [...task.values()].filter((q) => q?.kind === "sample").length < 1) return { kind: "sample", ore: "samples", phase: "go" }; }
   if (S.cargoRoom(ship) < 6) return null;
   const room = Math.max(4, S.cargoRoom(ship) - 2);
   for (const [ore, n] of Object.entries(mine).sort((a, b) => (placeFor(a[0], reach)?.reach ?? 9) - (placeFor(b[0], reach)?.reach ?? 9) || b[1] - a[1])) {
@@ -244,6 +245,71 @@ function fieldOn(ship, t) {
   let best = -1, bd = Infinity;
   lay.fields.forEach((f, i) => { if (f.ore !== t.ore || left[i] <= 0 || t.bad?.has(`${t.face}:${i}:${ship.mode}:${S.shipReach(state, ship)}`)) return; const d = ship.face === t.face ? Math.hypot(f.x * S.CELL_UNITS - ship.x, f.y * S.CELL_UNITS - ship.y) : i; if (d < bd) { bd = d; best = i; } });
   return best;
+}
+// Research (plan 56): short of Data for the next block, a ship drives to the nearest sample standing on
+// its face and sends the figure for it (the sim's own rule, act); its worth is read when it next sets
+// down at the base. Samples on a face already walked are left once the Data is there.
+function nearestSample(ship) {
+  const body = S.planetById(state, ship.surface);
+  if (!body) return null;
+  const face = S.faceOf(ship, body), side = S.layoutOf(state, body, face).side, cx = ship.x / S.CELL_UNITS, cy = ship.y / S.CELL_UNITS;
+  let best = null, bd = Infinity;
+  for (const i of S.sampleCells(state, body, face)) {
+    const x = i % side, y = Math.floor(i / side), d = Math.hypot(x - cx, y - cy);
+    if (d < bd && S.sampleAt(state, body, face, x, y) && !badSamples.has(`${body.id}:${face}:${i}`)) { best = { body, face, x, y, i }; bd = d; }
+  }
+  return best;
+}
+const badSamples = new Set();
+// A face within the crew's reach with a sample standing, the ship's own first: [body, face] or null.
+function sampleFace(ship) {
+  const reach = S.shipReach(state, ship), here = S.planetById(state, ship.surface);
+  const faces = [];
+  for (const b of bodies) S.facesOf(b.shape).forEach((_, k) => { if (reachFor(b, k) <= reach && !hazardous(b)) faces.push({ body: b, face: k, reach: reachFor(b, k), here: b === here && k === S.faceOf(ship, b) }); });
+  // The face whose samples are worth most within reach first (plan 56's worth by distance), the ship's own face among equals.
+  faces.sort((a, b) => S.sampleWorth(state, b.body, b.face) - S.sampleWorth(state, a.body, a.face) || Number(b.here) - Number(a.here) || a.reach - b.reach);
+  for (const f of faces) {
+    const side = S.layoutOf(state, f.body, f.face).side;
+    if (S.sampleCells(state, f.body, f.face).some((i) => S.sampleAt(state, f.body, f.face, i % side, Math.floor(i / side)) && !badSamples.has(`${f.body.id}:${f.face}:${i}`))) return f;
+  }
+  return null;
+}
+function runSample(ship, t) {
+  if (t.phase === "go") {
+    if (ship.pad) { send(ship, { type: "undock" }); return; }
+    if (ship.order) return;
+    if (!t.body || !nearestSample(ship)) { const f = sampleFace(ship); if (!f) { t.phase = "home"; return; } t.body = f.body; t.face = f.face; }
+    if (!goTo(ship, t.body, t.face)) return;
+    // Another face of this body: cross to it the sim's way (plan 55), a scoop order on a field there.
+    if (S.faceOf(ship, t.body) !== t.face) {
+      if (ship.mode !== "fly" && S.shipReach(state, ship) >= S.REACH.face && (ship.items.Carbon || 0) > 2) send(ship, { type: "mode", mode: "fly" });
+      const lay = S.layoutOf(state, t.body, t.face), i = lay.fields.findIndex(() => true);
+      if (i < 0 || send(ship, { type: "order", kind: "scoop", target: t.body.id, field: i, face: t.face })) { t.phase = "home"; }
+      t.crossing = true;
+      return;
+    }
+    if (t.crossing) { t.crossing = false; ship.order = null; }
+    const at = nearestSample(ship);
+    if (!at) { t.phase = "home"; return; }
+    t.at = at;
+    const d = Math.hypot(at.x - ship.x / S.CELL_UNITS, at.y - ship.y / S.CELL_UNITS);
+    if (d > S.FIGURE_RANGE_CELLS - 4) {
+      if (ship.mode !== "fly" && S.shipReach(state, ship) >= S.REACH.face && (ship.items.Carbon || 0) > 2) send(ship, { type: "mode", mode: "fly" });
+      const why = send(ship, { type: "order", kind: "move", x: at.x, y: at.y });
+      if (why) { badSamples.add(`${at.body.id}:${at.face}:${at.i}`); }
+      return;
+    }
+    const why = send(ship, { type: "sample", x: at.x, y: at.y });
+    if (why) { badSamples.add(`${at.body.id}:${at.face}:${at.i}`); return; }
+    say(`${ship.name} sent the figure to a sample at ${at.x},${at.y} on ${at.body.name} face ${at.face}`);
+    t.phase = "fetch";
+    return;
+  }
+  if (t.phase === "fetch") { if (!ship.figure) { t.phase = (ship.unread || 0) >= 2000 || !sampleFace(ship) ? "home" : "go"; } return; }
+  if (t.phase === "home" && goHome(ship)) {
+    if (!ship.pad && !ship.order) { const why = send(ship, { type: "dock" }); if (why) say(`${ship.name} dock to read samples: ${why}`); }
+    if (ship.pad) { say(`${ship.name} read its samples: ${S.dataOf(state, ship)} Data`); unload(ship); t.phase = "done"; }
+  }
 }
 function runMine(ship, t) {
   if (t.phase === "go") {
@@ -308,6 +374,8 @@ function freeCell(pieces, side, layers, flat) {
 function weld(ship, onto, block) {
   const b = S.blockOf(block), onShip = onto !== base, id = onto.id;
   const flat = b.shape === "flat", kind = b.shape === "any" || b.shape === "cube" ? "cube" : b.shape;
+  // Research (plan 56): learn the block from the crew's Data first; short of Data, wait for firsts.
+  if (!S.isKnown(state, ship, block)) { const why = S.learn(state, ship, block); if (why) { say(`${block}: ${why} (have ${S.dataOf(state, ship)})`); return false; } say(`${ship.name} learned ${b.name} (${S.dataOf(state, ship)} Data left)`); }
   const at = freeCell(onto.pieces, onShip ? S.SHIP_CELLS : S.STRUCTURE_CELLS, 3, flat);
   if (!at) { say(`${block}: no free cell`); return false; }
   const piece = { id: `c${++cellSeq}`, x: at[0], y: at[1], z: at[2], kind, dir: kind === "slope" ? "E" : kind === "corner" ? "NE" : "", profile: "straight", color: S.PIECE_COLORS[0], block };
@@ -390,12 +458,14 @@ while (state.t < LIMIT && !warped) {
     if (t?.phase === "done" || (t && state.t - t.started > TASK_LIMIT)) { if (t.phase !== "done") say(`${ship.name} gave up ${t.kind} ${t.ore ?? t.give} at ${t.phase}`); task.delete(ship); t = null; ship.order = null; }
     if (!t) {
       // A ship the next entry needs at the base waits there; the rest take a task.
-      const entry = nextEntry(), wanted = entry?.[1] && (entry[1] === "lead" ? ship === lead : !done.has(ship.id)) && !S.costShortfall([pool()], entryCost(entry));
+      const entry = nextEntry(), learnable = (e) => !e || S.isKnown(state, lead, e[0]) || S.dataOf(state, lead) >= S.priceOf(e[0]);
+      const wanted = entry?.[1] && (entry[1] === "lead" ? ship === lead : !done.has(ship.id)) && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry);
       const laden = S.cargoToUnload(ship) > 0 && Object.entries(ship.items).some(([k, n]) => n > 0 && k !== "Carbon" && (welded("furnace") || !KIT.includes(k)));
       if (ship === lead || wanted || laden) { if (!goHome(ship)) continue; }
-      if (!(ship === lead && entry && !S.costShortfall([pool()], entryCost(entry)))) { t = assign(ship); if (t) { t.started = state.t; task.set(ship, t); say(`${ship.name} -> ${t.kind} ${t.ore ?? t.give}${t.body ? ` on ${t.body.name} face ${t.face}` : ""}`); } }
+      if (!(ship === lead && entry && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry))) { t = assign(ship); if (t) { t.started = state.t; task.set(ship, t); say(`${ship.name} -> ${t.kind} ${t.ore ?? t.give}${t.body ? ` on ${t.body.name} face ${t.face}` : ""}`); } }
     }
     if (t?.kind === "mine") runMine(ship, t);
+    if (t?.kind === "sample") runSample(ship, t);
     else if (t?.kind === "trade") runTrade(ship, t);
     if (S.nearStructure(state, ship, base)) { unload(ship); relieve(ship); refuel(ship); tend(ship); }
     kits(ship);

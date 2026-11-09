@@ -34,7 +34,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: stage 2 blocks; draws 2 U/s | 400 | S1 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | 300 | S2 |
 | Battery | both | cube | Aluminum ingot 1, Zinc ingot 1, Copper ingot 1 | stores 50 U; rate 5 U/s | 300 | S2 |
-| Flight thruster | S | slope | Iron ingot 2, Copper ingot 1, Ceramic 1 | thrust 1; flies over ranges and across a face's edge | 400 | S2 |
+| Flight thruster | S | slope | Iron ingot 2, Copper ingot 1, Ceramic 1 | thrust 1; flies over ranges and across a face's edge | 300 | S2 |
 | Launch thruster | S | slope | Aluminum ingot 2, Iron ingot 1, Ceramic 1 | thrust 1.5; lifts off to the planet's space and descends to any face | 600 | S2 |
 | Computer Mk.3 | B | cube | Gold 10, Aluminum ingot 6, Zinc ingot 40, Iron ingot 40 | the base core at Mk.3: stage 3 blocks; draws 5 U/s | 1000 | S2 |
 | Orbital thruster | S | slope | Aluminum ingot 2, Zinc ingot 2, Iron ingot 1 | thrust 1.5; flies the planet's space: its moons and orbital bases | 600 | S3 |
@@ -50,8 +50,8 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Computer Mk.5 | B | cube | Steel 20, Lithium ingot 40, Isotope 1 | the base core at Mk.5: stage 5 blocks; draws 10 U/s | 4000 | S4 |
 | Reactor | B | cube | Titanium ingot 30, Carbide 12, Lithium ingot 20 | burns 1 Lithium ingot per 600 s at full draw; makes 20 U/s | 2500 | S5 |
 | Large battery | B | cube | Alloy 2, Plastic 1, Lithium ingot 2 | stores 500 U; rate 25 U/s | 1500 | S5 |
-| Foundry | B | cube | Steel 20, Ceramic 12, Tungsten ingot 160, Isotope 1 | refines every raw, 1 to 1; draws 8 U/s | 3000 | S5 |
-| Warp drive | S | cube | Titanium ingot 40, Alloy 16, Copper ingot 120, Iron ingot 100, Isotope 2 | a jump to a neighbouring sector along a lane (plan 41) | 6000 | S5 |
+| Foundry | B | cube | Steel 20, Ceramic 12, Tungsten ingot 160, Isotope 1 | refines every raw, 1 to 1; draws 8 U/s | 2000 | S5 |
+| Warp drive | S | cube | Titanium ingot 40, Alloy 16, Copper ingot 120, Iron ingot 100, Isotope 2 | a jump to a neighbouring sector along a lane (plan 41) | 4000 | S5 |
 
 ## Grid and shape
 
