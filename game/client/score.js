@@ -1,4 +1,4 @@
-// Pure music score: piece(seed, cls), music(P, t0, t1, tier, activity, machines, crew), signature(P, kind, place), parseTune(text, P)
+// Pure music score: piece(seed, cls), music(P, t0, t1, tier, activity, machines, crew), signature(P, kind, place), parseTune(text, P), productTune(P, item, stage)
 // No AudioContext, no DOM - importable by node tests.
 
 const hash32 = (s) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -59,15 +59,10 @@ export function position(P, t) {
 export const cellLen = (P, ci, cycle) => { const step = Math.floor(cycle / 2); const d = step === 0 ? 0 : Math.floor(unit(P.seed, "add" + ci, step) * 5) - 2; return Math.max(3, Math.min(P.cells[ci].shape.length, P.cells[ci].len + d)); };
 
 // The notes due in [t0, t1): { t, inst, midi, dur, gain, layer }. Pure.
+// Machinery is percussion only, and only while a machine is processing (the caller counts those): no pitch, so
+// the melodic register stays free for the product tones.
 function machinery(P, i, pos, tones, step, machines) {
   const out = [], t = i * step, k8 = ((i % 8) + 8) % 8, beat = k8 % 2 === 0, dbl = P.machDouble;
-  const sub = dbl ? [0, 1] : [0];
-  for (const h of sub) {
-    const tt = t + h * step / 2, k = dbl ? ((2 * i + h) % 8 + 8) % 8 : k8, riff = P.riff[k], len = dbl ? step / 2 : step;
-    const deg = tones[0] + riff.d, m = scaleMidi(P, deg, 3);
-    if (!riff.rest && (machines >= 2 || k % 2 === 0)) out.push({ t: tt, inst: "chip", prog: { ch: "tri", notes: [], midi: m, env: [15, -1, dbl ? 2.5 : 4], len: len * 0.9 * 1000 }, gain: 1.4, layer: 10 });
-    if (machines >= 4 && !riff.rest) out.push({ t: tt, inst: "marimba", midi: m + 12, dur: len * 0.5, gain: 0.55, layer: 10 });
-  }
   // Percussion on the eighth grid: kick on 1 and 3 from one machine; anvil on 1, 3 and the and of 4 from two; hat from three (off-beats, or every eighth at double time).
   if (k8 === 0 || k8 === 4) out.push({ t, inst: "chip", prog: { ch: "noise", slot: "kick", mode: 15, clock: 0.12, lp: 320, notes: ["1"], env: [15, -1, 1.2], len: 70 }, gain: 1.3, layer: 10 });
   if (machines >= 2 && (k8 === 0 || k8 === 4 || k8 === 7)) out.push({ t, inst: "chip", prog: { ch: "noise", slot: "anvil", mode: 15, clock: 0.45, lp: 1800, notes: ["1"], env: [15, -1, 1.5], len: 90 }, gain: 1.2, layer: 10 });
@@ -92,7 +87,7 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         const len = cellLen(P, ci, pos.cycle);
         const k = ((i % len) + len) % len;
         const rep = Math.floor(i / len);
-        if (unit(P.seed, "rest" + ci, rep) < 1 / 5) return;                    // a cell silent for one repeat
+        if (unit(P.seed, "say" + ci, rep) > 1 / 6) return;                     // a cell speaks one repeat in six and is silent the rest: long silences are the rule
         if (unit(P.seed, "gate" + ci, i) > P.density * (ci === 0 ? 1 : 0.7)) return;  // most steps are rests: the cell is a contour the ear completes
         if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) return;  // one bar in six, every cell rests together
         const toneIdx = cell.shape[k];
@@ -104,6 +99,7 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
       // Crew: one voice per crewmate present, the first cell's contour shifted a chord tone up per mate, sparse, panned to where they are.
       if (g === 2 && tier >= 2) for (let c = 1; c <= Math.min(3, crew); c++) {
         const len = cellLen(P, 0, pos.cycle), k = ((i % len) + len) % len;
+        if (unit(P.seed, "crewSay" + c, Math.floor(i / len)) > 1 / 4) continue;  // a crewmate's voice, one repeat in four
         if (unit(P.seed, "crew" + c, i) > P.density * 0.5) continue;
         if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) continue;
         out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 4), dur: step * 0.95, gain: 0.55, pan: P.crewPan[c - 1], layer: 20 + c });
@@ -115,6 +111,18 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
     }
   }
   return out;
+}
+
+// A product made by a machine: each item has a tone, usually a pair. The first note is the item's own scale degree
+// (its name hashed), the second follows at the next eighth: a third up for raw, a fifth for a material, an octave for a
+// composite, and one item in four is a single note. Resolved against the chord playing when it sounds.
+export function productTune(P, item, stage = "material", t = 0) {
+  const u = (k) => unit("item", item, k), deg = Math.floor(u(1) * 7), oct = stage === "composite" ? 5 : 4;
+  const up = stage === "raw" ? 2 : stage === "composite" ? 7 : 4, single = u(2) < 1 / 4;
+  const inst = u(3) < 0.5 ? P.voices.cell : P.voices.second;
+  const notes = [{ t, midi: scaleMidi(P, deg, oct), dur: P.eighth * 3 }];
+  if (!single) notes.push({ t: t + P.eighth, midi: scaleMidi(P, deg + up, oct), dur: P.eighth * 3 });
+  return { inst, gain: 0.8, notes };
 }
 
 // Chord changes in [t0, t1) for the pads: { t, chord, until }.

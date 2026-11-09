@@ -1,6 +1,6 @@
 // Sound engine: AudioContext, buses, scheduler, unlock, visibility, volumes.
 import { buildWaves, playChip, playCue, programs, channels, musicChannels, CUES } from "./chip.js";
-import { piece, position, chordChanges, music, chordTones, scaleMidi, unit, signature, parseTune } from "./score.js";
+import { piece, position, chordChanges, music, chordTones, scaleMidi, unit, signature, parseTune, productTune } from "./score.js";
 
 let ctx = null, bus = {}, reverb, comp, analyser, WAVES = {};
 let samples = {}, manifest = null, codec = null;
@@ -26,6 +26,13 @@ export function buildGraph(ctx) {
   bus.chip.connect(hp).connect(bus.chipLp).connect(bus.music);
   // Ambience: the pads, the drone and the glass, under their own slider (0 to 100, 50 is the demo's level).
   bus.ambience = ctx.createGain(); bus.ambience.connect(bus.music);
+  // The drone has its own path inside the ambience: a low-pass that opens with the ship's speed, a gain that rises with it,
+  // and a tremolo whose depth a fuel thruster sets (an ion drive is steady). setDrive moves them.
+  bus.droneLp = ctx.createBiquadFilter(); bus.droneLp.type = "lowpass"; bus.droneLp.frequency.value = 300; bus.droneLp.Q.value = 0.7;
+  bus.drone = ctx.createGain(); bus.droneTrem = ctx.createGain(); bus.droneTrem.gain.value = 1;
+  const trem = ctx.createOscillator(), tremG = ctx.createGain(); trem.frequency.value = 5.5; tremG.gain.value = 0; trem.connect(tremG).connect(bus.droneTrem.gain); trem.start();
+  bus.tremDepth = tremG;
+  bus.drone.connect(bus.droneLp).connect(bus.droneTrem).connect(bus.ambience);
   // Reverb.
   reverb = ctx.createConvolver(); reverb.buffer = syntheticIR(ctx, 3.0); const rg = ctx.createGain(); rg.gain.value = 0.35; reverb.connect(rg).connect(comp);
   bus.world.connect(reverb); bus.music.connect(reverb);
@@ -72,7 +79,7 @@ export async function unlockAudio() {
   if (ctx) { if (ctx.state !== "running") ctx.resume(); return ctx.state === "running"; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
   // Read-only state for scripts (shot.mjs reads it through the page).
-  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive }) });
+  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive, product, setDrive, droneLp: bus.droneLp?.frequency.value, droneGain: bus.drone?.gain.value, trem: bus.tremDepth?.gain.value }) });
   if (navigator.audioSession) { try { navigator.audioSession.type = localStorage.getItem("exo.silent") === "true" ? "playback" : "ambient"; } catch {} }
   buildGraph(ctx);
   setVolumes();
@@ -149,8 +156,9 @@ function scheduleMusic(P, from, to, tier, activity, machines = 0, crew = 0, dist
   if (live.droneUntil < s0) {
     const span = P.cycleEighths * P.eighth / 4, seg = Math.floor(s0 / span), until = (seg + 1) * span;
     const pick = unit(P.seed, "droneDeg", seg), deg = pick < 0.5 ? 0 : pick < 0.8 ? 4 : chordTones(P, position(P, s0).chord)[0];
-    const oct = unit(P.seed, "droneOct", seg) < 0.7 ? 2 : 3, lvl = 0.012 * (0.33 + 0.67 * unit(P.seed, "droneLvl", seg));
-    if (unit(P.seed, "droneRest", seg) >= 0.2) playPadNote(scaleMidi(P, deg, oct), from, until - s0, lvl, bus.ambience, live.droneUntil !== 0);
+    // An ion drive lifts the drone an octave; a fuel thruster keeps it low.
+    const oct = (drive.thruster === "ion" ? 3 : unit(P.seed, "droneOct", seg) < 0.7 ? 2 : 3), lvl = 0.012 * (0.33 + 0.67 * unit(P.seed, "droneLvl", seg));
+    if (unit(P.seed, "droneRest", seg) >= 0.2) playPadNote(scaleMidi(P, deg, oct), from, until - s0, lvl, bus.drone, live.droneUntil !== 0);
     if (tier <= 1 && unit(P.seed, "glass", seg) < 0.5) playSample("glass", scaleMidi(P, deg === 4 ? 0 : 4, 4), from, until - s0, 0.05, bus.ambience);
     live.droneUntil = until;
   }
@@ -163,6 +171,7 @@ function tick() {
   const now = ctx.currentTime, from = Math.max(schedUntil, now), to = now + LOOKAHEAD;
   if (to <= from) return;
   const P = currentPiece();
+  setDrive(window.exoSound?.speed ?? 0, window.exoSound?.thruster ?? "none");
   scheduleMusic(P, from, to, tier, activity, machines, crew, distance);
   schedUntil = to;
 }
@@ -177,11 +186,31 @@ export function setPlaying(on) {
 }
 
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).
-export function cue(id, when = null) {
+export function cue(id, when = null, { pan = 0, level = 1 } = {}) {
   if (!ctx || ctx.state !== "running" || !(id in programs)) return;
   if (+(localStorage.getItem("exo.sound") ?? 70) <= 0) return;
   const P = currentPiece();
-  playCue(ctx, id, when, P, position(P, simTime(when ?? ctx.currentTime)), bus, WAVES);
+  playCue(ctx, id, when, P, position(P, simTime(when ?? ctx.currentTime)), bus, WAVES, pan, level);
+}
+
+// The drone follows the ship: speed 0..1 opens the low-pass from 300 Hz to 2.4 kHz and lifts the level to 1.8x; a
+// fuel thruster adds a tremolo whose depth grows with speed; an ion drive has none.
+const drive = { speed: 0, thruster: "none" };
+export function setDrive(speed, thruster) {
+  if (!ctx) return;
+  speed = Math.max(0, Math.min(1, speed || 0)); drive.speed = speed; drive.thruster = thruster;
+  const t = ctx.currentTime;
+  bus.droneLp.frequency.setTargetAtTime(300 + 2100 * speed, t, 0.8);
+  bus.drone.gain.setTargetAtTime(1 + 0.8 * speed, t, 0.8);
+  bus.tremDepth.gain.setTargetAtTime(thruster === "fuel" ? 0.35 * speed : 0, t, 0.8);
+}
+
+// A product made by a machine (plan 25): its tone pair on the next beat, in the music's voices, panned and scaled for
+// another player's base. Quiet by the music volume, like the cells.
+export function product(item, stage = "material", { pan = 0, level = 1 } = {}) {
+  if (!ctx || ctx.state !== "running" || !playing) return;
+  const P = currentPiece(), at = nextBeat(P), tune = productTune(P, item, stage);
+  for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain * level, bus.music, pan);
 }
 // The next eighth of the music's grid, as an audio time (world cues wait for it).
 export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = simTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }

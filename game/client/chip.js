@@ -108,14 +108,14 @@ export const CUES = [
 
 export const programs = Object.fromEntries(CUES.map(([id, , p]) => [id, structuredClone(p)]));
 
-export function playCue(ctx, id, when, P, pos, bus, WAVES) {
+export function playCue(ctx, id, when, P, pos, bus, WAVES, pan = 0, level = 1) {
   if (when == null) when = ctx.currentTime + 0.01;
   const prog = programs[id], outBus = CUES.find((c) => c[0] === id)[3] === "ui" ? bus.ui : bus.world;
   if (prog.chord) { // Found: three channels at once
-    playChip(ctx, { ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-    playChip(ctx, { ...prog, ch: "p2", notes: [prog.notes[1]], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-    playChip(ctx, { ...prog, ch: "tri", notes: [prog.notes[2] + "-1"], len: prog.len * 3 }, when, P, pos, outBus, WAVES);
-  } else playChip(ctx, prog, when, P, pos, outBus, WAVES);
+    playChip(ctx, { ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+    playChip(ctx, { ...prog, ch: "p2", notes: [prog.notes[1]], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+    playChip(ctx, { ...prog, ch: "tri", notes: [prog.notes[2] + "-1"], len: prog.len * 3 }, when, P, pos, outBus, WAVES, pan, level);
+  } else playChip(ctx, prog, when, P, pos, outBus, WAVES, pan, level);
   // Cues duck the music 3 dB for 150 ms.
   const g = bus.duck.gain; g.cancelScheduledValues(when); g.setValueAtTime(g.value, when); g.linearRampToValueAtTime(0.707, when + 0.01); g.linearRampToValueAtTime(1, when + 0.16);
 }

@@ -39,9 +39,9 @@ import * as coop from "./coop.js";
 import { createConsole } from "./console.js";
 // Sound and music (plan 25).
 import * as sound from "./sound.js";
-import { cuesOf, uiCue } from "./cues.js";
+import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CRAFT_SPEED_LIMIT, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -235,12 +235,15 @@ setInterval(() => {
   const activity = 1; // not derived yet
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
   const base = VS.shipBase({ state, me });
-  const machines = base ? base.pieces.filter((q) => q.welded && machineOf(q.block) && q.batch && !q.dark).length : 0;
+  // Only machines that are processing count: a batch with time left and Power. A finished batch waiting for room is silent.
+  const machines = base ? base.pieces.filter((q) => q.welded && machineOf(q.block) && q.batch && q.batch.left > 1e-9 && !q.dark).length : 0;
   // Crew: other ships in this sector.
   const crew = state.ships.filter((s) => s.id !== me.id && s.sectorIndex === me.sectorIndex).length;
   // Distance to the base: 1 on its pad, 0.6 within reach of it, else 0 (machinery fades with distance^1.5).
   const distance = !base ? 0 : me.pad ? 1 : nearStructure(state, me, base) ? 0.6 : 0;
-  window.exoSound = { ...window.exoSound, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
+  // The drone follows the ship's speed (0..1 of the craft limit) and its thruster kind: ion, fuel, or none.
+  const speed = Math.min(1, Math.max(Math.abs(me.speed ?? 0), Math.hypot(me.vx ?? 0, me.vy ?? 0)) / CRAFT_SPEED_LIMIT), thruster = me.pieces.some((q) => q.welded && q.block === "ion") ? "ion" : me.pieces.some((q) => q.welded && blockOf(q.block)?.burns && blockOf(q.block)?.thrust) ? "fuel" : "none";
+  window.exoSound = { ...window.exoSound, speed, thruster, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
 }, 200);
 ui.away.addEventListener("click", rejoin);
 
@@ -433,12 +436,22 @@ function soundOnState(prev, next, type) {
   if (!prev || type === "sync" || !myShipId) return;
   const me = next.ships.find((s) => s.id === myShipId), was = prev.ships.find((s) => s.id === myShipId);
   const sit = VS.situationOf(next, me), old = VS.situationOf(prev, was);
-  for (const c of cuesOf(prev, next, myShipId)) sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
+  for (const c of cuesOf(prev, next, myShipId)) {
+    if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, sound.nextEighth(), { level: 0.6, pan: panTo(me, s) }); }
+    else sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
+  }
+  // Products made in this sector: each item's tone pair on the next beat; another player's base is softer and panned.
+  for (const p of productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex)) {
+    const g = next.structures.find((x) => x.id === p.owner) ?? next.ships.find((x) => x.id === p.owner);
+    sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? {} : { level: 0.6, pan: panTo(me, g) });
+  }
   if (sit.place === old.place && sit.at === old.at && sit.sector === old.sector) return;
   if (sit.place === "pad") { const s = next.structures.find((x) => x.id === sit.at); sound.arrive("base", s?.name ?? String(sit.at), s?.tune ?? null); }
   else if (sit.place === "surface" && old.place !== "surface") sound.arrive("planet", planet(sit.at)?.name ?? String(sit.at));
   else if (old.place === "warp" && sit.place !== "warp") sound.arrive("system", next.sectors[sit.sector]?.name ?? String(sit.sector));
 }
+// Left or right of the player, for another grid's sounds: -1..1 from the sign and size of the x difference.
+function panTo(me, g) { if (!me || !g || me.x == null || g.x == null) return 0; return Math.max(-1, Math.min(1, (g.x - me.x) / 20000)); }
 function arriveFromWarp(from) {
   clearTimeout(warpArrival);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { applyView({ ...VS.initialView() }, { animate: false }); return; }
