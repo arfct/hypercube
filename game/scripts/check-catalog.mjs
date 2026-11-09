@@ -3,11 +3,11 @@
 // prose. A number changes in the plan and in sim/catalog.ts together, or this fails.
 // Usage: node scripts/check-catalog.mjs (after npm run build:sim)
 import { readFileSync } from "node:fs";
-import { ITEMS, COMPOSITES, GASES, GAS_OF_KIND, CONDENSER_SECONDS, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
+import { ITEMS, TABS, COMPOSITES, GASES, GAS_OF_KIND, CONDENSER_SECONDS, MACHINES, BLOCKS, FIXED_BATCHES, LAB_RESERVE, LIGHT_MIN, LIGHT_MAX, SHIP_HOLDS_PER_COCKPIT, SHIP_HOLDS_PER_CARGO, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, DRILL_BONUS, DRILLS_MAX } from "../client/sim/catalog.js";
 import { GLYPHS } from "../client/glyphs.js";
 
 const plan = (n) => readFileSync(new URL(`../../plans/${n}`, import.meta.url), "utf8");
-const P46 = plan("46-materials.md"), P47 = plan("47-blocks.md"), P48 = plan("48-power.md");
+const P46 = plan("46-materials.md"), P47 = plan("47-blocks.md"), P48 = plan("48-power.md"), P58 = plan("58-build-menu.md");
 let failures = 0, checked = 0;
 const same = (where, got, want) => { checked++; if (JSON.stringify(got) !== JSON.stringify(want)) { failures++; console.log(`FAIL ${where}: plan ${JSON.stringify(got)}, catalog ${JSON.stringify(want)}`); } };
 
@@ -150,6 +150,23 @@ same("48 Consumers: rows", consRows.map((r) => r.Block).sort(), BLOCKS.filter((b
 for (const r of consRows) same(`48 ${r.Block}: draws`, num(r["Draws while working"]), BLOCKS.find((x) => x.name === r.Block)?.draws);
 const light = P48.match(/clamped to ([\d.]+) to ([\d.]+)/);
 same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN, LIGHT_MAX]);
+
+// Plan 58: every block has exactly one tab and a riddle (the plan's Riddles table, verbatim); every item has a riddle
+// with no number in it; the tabs are the plan's icons in the plan's order, and each icon is in the page's icon subset.
+{
+  const ids = TABS.map((t) => t.id), blockTabs = ids.filter((t) => t !== "materials");
+  for (const b of BLOCKS) { same(`58 ${b.name}: one tab of ${blockTabs.join(", ")}`, blockTabs.includes(b.tab), true); same(`58 ${b.name}: a riddle`, typeof b.hint === "string" && b.hint.length > 0, true); }
+  for (const t of blockTabs) same(`58 tab ${t}: has a block`, BLOCKS.some((b) => b.tab === t), true);
+  const riddles = table(P58, "Block", "Riddle");
+  same("58 Riddles: rows", riddles.map((r) => r.Block), BLOCKS.map((b) => b.name).sort((a, b) => riddles.findIndex((r) => r.Block === a) - riddles.findIndex((r) => r.Block === b)));
+  for (const r of riddles) same(`58 Riddle ${r.Block}`, r.Riddle, BLOCKS.find((b) => b.name === r.Block)?.hint);
+  const icons = [...P58.matchAll(/^   - \*\*(\w+)\*\* \(`(\w+)`\)/gm)].map((m) => [m[1], m[2]]);
+  same("58 Tabs: names and icons, in order", icons, TABS.map((t) => [t.name, t.icon]));
+  for (const i of ITEMS) { same(`58 item ${i.name}: a riddle`, typeof i.hint === "string" && i.hint.length > 0, true); same(`58 item ${i.name}: no number in its riddle`, /\d/.test(i.hint), false); }
+  const page = readFileSync(new URL("../client/index.html", import.meta.url), "utf8"), names = page.match(/icon_names=([^&"]+)/)[1].split(",");
+  same("client/index.html icon_names is sorted", names, [...names].sort());
+  for (const t of TABS) same(`58 tab icon ${t.icon} is in index.html's icon_names`, names.includes(t.icon), true);
+}
 
 // The page loads Noto Sans Symbols cut to the catalog's symbols; a symbol missing from that cut falls back to a system font.
 {
