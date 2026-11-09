@@ -77,7 +77,7 @@ export function resyncSim() { simBase = (Date.now() / 1000) % 86400 + offset - c
 export function simTime(audioAt) { return simBase + audioAt; }
 // The song's clock is sim time, shared: every player in a sector is at the same bar. Only the lead-in and the lead-out
 // (the wrap) are local to a player.
-const songTime = simTime;
+const songTime = (audioAt) => simTime(audioAt);
 
 // Create/resume context on first gesture.
 export async function unlockAudio() {

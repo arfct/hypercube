@@ -171,7 +171,9 @@ function piece(seed, cls) {
   // The machinery riff: eight eighths, stepwise from the chord root within a fifth, one chromatic passing tone, the root on the downbeat.
   const riff = [{ d: 0 }]; let d = 0;
   for (let k = 1; k < 8; k++) { d = Math.max(0, Math.min(4, d + (r() < 0.5 ? 1 : -1) * (r() < 0.8 ? 1 : 2))); riff.push({ d, flat: false }); }
-  riff[3 + Math.floor(r() * 3)].flat = true;
+  // Use mode degrees instead of chromatic passing tones to stay in key.
+  const flatIdx = 3 + Math.floor(r() * 3);
+  riff[flatIdx].d = (riff[flatIdx - 1]?.d ?? 0) + 1; // step up within mode
   // One to three of the eight steps rest (never the downbeat), so a statement is five to seven notes; a block states it once, one in four twice.
   for (let n = 1 + Math.floor(r() * 3), guard = 0; n > 0 && guard < 20; guard++) { const k = 1 + Math.floor(r() * 7); if (!riff[k].rest) { riff[k].rest = true; n--; } }
   const machDouble = r() < 0.6;
@@ -602,7 +604,7 @@ let playing = false, schedUntil = 0, timer = null;
 const LOOKAHEAD = 0.12, TICK = 25;
 let offset = 0;  // sim time = wall clock seconds (+ offset)
 // The song's clock is sim time, shared between tabs: only the lead-in and the wrap are local.
-const songTime = simTime;
+const songTime = (audioAt) => simTime(audioAt);
 // Stand-in for sim time: seconds since midnight UTC, so two tabs agree and the cycle count stays small.
 // simBase maps the audio clock onto it; an offline render sets its own.
 let simBase = 0;
@@ -726,7 +728,7 @@ $("dist").oninput = () => { const d = +$("dist").value; $("distN").textContent =
 // Transitions as cover: the cue plays, and the change lands at the cue's loudest point, so the shift in the music is heard as part of the event.
 async function transition(cueId, change, delayMs) {
   if (!started) await start(); if (!playing) setPlaying(true);
-  playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); }, delayMs);
+  playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); writeUrl(); }, delayMs);
 }
 const PRODUCTS = [["Iron ore", "raw"], ["Copper ore", "raw"], ["Stone", "raw"], ["Carbon", "raw"], ["Iron ingot", "material"], ["Copper ingot", "material"], ["Glass", "material"], ["Ceramic", "material"], ["Resin", "material"], ["Zinc ingot", "material"], ["Steel plate", "composite"], ["Circuit", "composite"], ["Carbide", "composite"]];
 const playProduct = async (item, stage) => { if (!started) await start(); const P = currentPiece(), at = nextBeat(P), tune = productTune(P, item, stage); for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain, bus.music); $("prodText").textContent = `${item}: ${tune.inst}, ${tune.notes.length === 1 ? "one note" : "a pair"}`; };
@@ -740,7 +742,22 @@ $("tunePlay").onclick = async () => { if (!started) await start(); if (!playing)
 $("tuneFrom").onclick = () => { const P = currentPiece(); $("tune").value = tuneOf(signature(P, "base", $("place").value.trim().toUpperCase() || "KEPLER-7"), P); $("tuneErr").textContent = ""; };
 $("tune").oninput = () => { try { parseTune($("tune").value, currentPiece()); $("tuneErr").textContent = ""; } catch (e) { $("tuneErr").textContent = e.message; } };
 for (const k of ["system", "planet", "base", "field"]) $("ar" + k[0].toUpperCase() + k.slice(1)).onclick = () => arrive(k, $("place").value.trim().toUpperCase() || "KEPLER-7");
-$("reseed").onclick = () => { const names = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"]; $("seed").value = names[(names.indexOf($("seed").value.toUpperCase()) + 1) % names.length]; $("seed").dispatchEvent(new Event("change")); };
+// The demo's state lives in its URL, so a link reproduces it: every control below, written on change, read on load. Given
+// the same seed and star class as a sector, the demo and the game are at the same bar: both clocks are seconds since midnight UTC.
+const URL_STATE = ["cls", "seed", "tier", "act", "mach", "dist", "speed", "thr", "crew", "quant", "volUi", "volMusic", "volAmb", "place", "tune"];
+const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, $(id).type === "checkbox" ? String($(id).checked) : $(id).value]));
+function writeUrl() {
+  const q = new URLSearchParams();
+  for (const id of URL_STATE) { const v = $(id).type === "checkbox" ? String($(id).checked) : $(id).value; if (v !== DEFAULTS[id]) q.set(id, v); }
+  const qs = q.toString(); history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+}
+function readUrl() {
+  const q = new URLSearchParams(location.search); let any = false;
+  for (const id of URL_STATE) { if (!q.has(id)) continue; any = true; const el = $(id); if (el.type === "checkbox") el.checked = q.get(id) === "true"; else el.value = q.get(id); }
+  if (any) for (const id of URL_STATE) { $(id).dispatchEvent(new Event("input")); $(id).dispatchEvent(new Event("change")); }
+}
+document.addEventListener("input", writeUrl); document.addEventListener("change", writeUrl);
+$("reseed").onclick = () => { const names = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"]; $("seed").value = names[(names.indexOf($("seed").value.toUpperCase()) + 1) % names.length]; $("seed").dispatchEvent(new Event("change"));  writeUrl(); };
 
 // ---------- cue buttons and the program editor ----------
 const cuesEl = $("cues");
@@ -783,6 +800,7 @@ function drawMeter() {
 drawMeter(); setInterval(readout, 100);
 document.addEventListener("visibilitychange", () => { if (!ctx) return; if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; } if (document.hidden) wrapSong(true); else if (wrap) unwrapSong(); });
 window.exoSound = { piece, music, position, programs, cellLen, renderOffline, signature, parseTune, tuneOf, unit, get ctx() { return ctx; }, get comp() { return comp; } };
+readUrl();
 </script>
 </body>
 </html>
