@@ -12,11 +12,13 @@ import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HE
 // Agents over MCP (plan 53): the /mcp endpoint and agent keys, and the world's side of a tool call.
 import { handleMcp } from "./mcp.js";
 import { agentCall, agentsAwake, agentShipIds, loadAgents, type AgentCall } from "./agent-world.js";
+// The debug console (issue #195): a line typed at the back-tick terminal, run by sim/console.ts.
+import { runConsole, CONSOLE_LINE_MAX } from "../sim/console.js";
 
 // A connection's identity: the ship it flies, and for a signed-in socket the account the Worker
 // verified (userId, handle) before routing here. A socket without one is refused at hello.
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
-type Inbound = { type: "hello"; name: string } | { type: "handle" } | { type: "ping"; c?: number } | ShipMessage;
+type Inbound = { type: "hello"; name: string } | { type: "handle" } | { type: "ping"; c?: number } | { type: "console"; line: string } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
 const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
 
@@ -122,6 +124,16 @@ export class World extends Server<Env> {
     if (this.coop.handle(conn, msg as { type: string })) return;
     const ship = this.shipOf(conn);
     if (!ship) return;
+    // A console line: the output goes back to this socket only; a cheat's log line reaches everyone
+    // with the next broadcast. CONSOLE_CHEATS=off (wrangler.jsonc) keeps the cheats out of a world.
+    if (msg.type === "console") {
+      const line = typeof msg.line === "string" ? msg.line.slice(0, CONSOLE_LINE_MAX) : "";
+      const owned = this.ownedIds(), mates = crewmatesOf(this.state, ship.id);
+      const r = runConsole(this.state, ship, line, { cheats: this.env.CONSOLE_CHEATS !== "off", sees: (o) => canSee(ship.id, o, owned.has(o.id), mates.has(o.id)), say: (t) => this.agentSay(ship.id, t), ping: (kind, id) => this.agentPing(ship.id, kind, id) });
+      conn.send(JSON.stringify({ type: "console", ok: r.ok, lines: r.lines }));
+      if (r.changed) this.broadcastState();
+      return;
+    }
     // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).
     const refusal = act(this.state, ship, msg);
     if (refusal) conn.send(JSON.stringify({ type: "error", text: refusal }));
