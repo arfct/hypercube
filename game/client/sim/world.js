@@ -2775,7 +2775,7 @@ function moveShip(state, ship, dt) {
 // none unless the damping toggle (Bolo's auto-slowdown) is on, a turn of 1 brad a tick at half
 // rate for its first ten ticks, movement checked per axis 64 units ahead: a blocked axis stops, the
 // other slides, fully blocked sheds 1 unit a tick. Positions are integers.
-function nearestFree(side, blocked, x, y) {
+export function nearestFree(side, blocked, x, y) {
     for (let ring = 1; ring < side; ring++)
         for (let dy = -ring; dy <= ring; dy++)
             for (let dx = -ring; dx <= ring; dx++) {
