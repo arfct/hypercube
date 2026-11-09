@@ -72,7 +72,7 @@ function buildRow(x0, menuOpen, first = ["slope", "convex", C.LAV]) {
 const PW = 410, NP = 5, W = 24 + NP * (PW + 20), H = 860;
 out.push(`<rect width="${W}" height="${H}" fill="${C.BG}"/>`);
 text(24, 34, "PLAN 58: THE BUILD AND CATALOG WINDOW", { c: C.LAV, size: 15, weight: 600 });
-const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS"];
+const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS", "MATERIALS"];
 const byId = new Map(BLOCKS.map((b) => [b.id, b]));
 // Plan 58's riddles for unlearned blocks, until the catalog carries them as `hint`.
 const HINTS = { computer3: "A third tongue for the reader of the house.", computer4: "The fourth tongue, the Library's own.", computer5: "A reader that remembers the stars.",
@@ -172,7 +172,7 @@ rows(x, wTop4 + 38, SYS);
 
 // 5. Outside editing (K): the same window, no build row; Materials holds the items.
 x = panel(4, "5  NOT EDITING (K): MATERIALS");
-const tY5 = BAR_Y - 42, CT = [...TABS, "MATERIALS"], itemOf = (n) => ITEMS.find((i) => i.name === n);
+const tY5 = BAR_Y - 42, CT = TABS, itemOf = (n) => ITEMS.find((i) => i.name === n);
 const MAT = [
   ["Copper ore", ["FOUND ON TERRAN, ARID", "REFINES TO COPPER INGOT"]],
   ["Copper ingot", ["FROM COPPER ORE", "FURNACE 2:1 · REFINERY 3:2 · FOUNDRY 1:1"]],
