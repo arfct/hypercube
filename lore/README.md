@@ -1,6 +1,6 @@
 # Lore
 
-First pass, 2026-11-08, revised the same day. The setting of exo*space, proposed in [plans/11-lore.md](../plans/11-lore.md) and not taken by the group yet. Where a file here and a plan disagree on a rule or a number, the plan wins and the lore is edited. "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
+First pass, 2026-11-08, revised the same day; second pass, 2026-11-09, with the Chronicle, the Art, the Firmament and the powers rewritten in the voice of [voice.md](voice.md), each with a section For writers at the end for what is out of world. The setting of exo*space, proposed in [plans/11-lore.md](../plans/11-lore.md) and not taken by the group yet. Where a file here and a plan disagree on a rule or a number, the plan wins and the lore is edited. "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
 
 ## The premise
 
