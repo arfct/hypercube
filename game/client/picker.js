@@ -1,19 +1,21 @@
-// The piece picker: a row of the last five pieces used (kind, profile, low side and colour as one
-// unit), most recent first, each a rendered thumbnail (render/thumbs.js), plus a drawer button
-// that opens the full set as a panel: the kinds (one thumbnail
-// each, drawn with the current profile and low side) and every block of the catalog (plan 47) as
-// a thumbnail of its model, greyed with the reason when locked or short of its cost. Under the
-// row: Layer, Colour and Miter, one button each with a picker above it, and the
-// orientation (a rotate button that steps the low side N, E, S, W; a flip where a kind has one).
-// Placing a piece puts it at the head of the recent five, which persist in localStorage.
-// Thumbnails are drawn from the current compass view with the low side turned as the world will
-// place it, so what you see is what you get (plan 21). Shared by the map's Edit tool and the
-// standalone builder.
+// The build row and the build window (plan 58). While editing, one row sits above the base toolbar: the Select
+// tool, the window button, then the last five pieces used (kind, profile, low side and colour as one unit) with the
+// current one first, each a rendered thumbnail (render/thumbs.js). Colour (a sphere in the current colour) and
+// Orientation (a rotate button that steps the low side N, E, S, W) stack above the row; they hide while the window
+// is open. The window is one panel: the tab's rows above, the tabs along the bottom as icons with no labels, the All
+// switch and Data in its head. Structure shows the Light, Heavy and Titanium switch, the cube as its own row and the
+// slope, corner and inner corner grid in every miter; every other tab is a list whose rows say what a block provides
+// and what it takes to build, or, for a block not yet learned, its price and a riddle. Materials lists items.
+// What a tab lists is client/buildmenu.js; this file draws it and handles the taps.
+// Placing or picking a piece puts it at the head of the recent five, which persist in localStorage. Thumbnails are
+// drawn from the current compass view with the low side turned as the world will place it, so what you see is what
+// you get (plan 21). Shared by the map's Edit tool and the standalone builder.
 import { C } from "./render/palette.js";
 import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
 import { blockParts } from "./render/blockmodels.js";
+import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText } from "./buildmenu.js";
 
 // The kinds are armor's shapes; a functional block has its own (plan 47).
 export const KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"], DIRS = ["N", "E", "S", "W"];
@@ -25,6 +27,7 @@ export const FLIPS = [];
 export const LAYERS = 3;
 export const RECENT_MAX = 5;
 const KIND_NAMES = { cube: "Cube", slope: "Slope", corner: "Corner", inner: "Inner corner", flat: "Flat" };
+const SHAPE_KINDS = ["slope", "corner", "inner"];
 const DEFAULT_RECENT = [{ kind: "cube", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "slope", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "corner", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "inner", profile: "straight", dir: "E", color: C.LAV, block: "armor" }, { kind: "flat", profile: "straight", dir: "E", color: C.LAV, block: "pad" }];
 // A unit stored before blocks: a pad or extractor kind becomes that block, flat; anything else armor.
 const upgradeUnit = (u) => (u.kind === "pad" || u.kind === "extractor" ? { ...u, kind: "flat", block: u.kind } : blockById.has(u.block) ? u : { ...u, block: "armor" });
@@ -41,15 +44,24 @@ export const hasSides = (kind) => kind === "slope" || kind === "corner" || kind 
 
 // A flat block draws as the pad's outline, an extractor's in cyan whatever the picked colour.
 const piece = (kind, profile, dir, color, view, block) => ({ kind: kind === "cube" ? "box" : kind === "flat" ? "pad" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: block === "extractor" ? C.CYAN : color });
-const layerGlyph = (lit) => [0, 1, 2].map((z) => ({ kind: "box", x: 0, y: 0, z: z * 0.55, w: 1, d: 1, h: 0.18, color: z === lit ? C.FLAG : C.DIM, frame: z !== lit }));
 const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
-const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${COLORS.find(([c]) => c === u.color)?.[1] ?? u.color}`;
+const colourName = (c) => COLORS.find(([k]) => k === c)?.[1] ?? c;
+const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${colourName(u.color)}`;
+const up = (s) => String(s).toUpperCase();
 
-// blockState(id) -> { reason, locked, hidden }: why a block is greyed (locked ones cannot be picked);
-// hidden ones (above the grid's Core tier, or never on this grid) are left out of the drawer and the recent row;
-// onRefused(reason) shows it on a tap, as the action bar's toast does; onLearn(block) is a tap on a block the crew
-// has not learned (plan 56; its reason starts with LEARN), which sends the learn message instead.
-export function createPicker(container, drawer, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {} } = {}) {
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function icon(name) { return el("span", "ms", name); }
+function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c", colour); return s; }
+
+/**
+ * container: the row (Select, window button, recents). win: the window's element. pick: the shared pick record.
+ * opts: onChange(what, value); storageKey; controls (the modifiers' element); blockState(id) -> { reason, locked, learn,
+ * hidden } for the grid being edited; onRefused(reason); onLearn(block) (a tap on an unlearned block, plan 56);
+ * onTool(tool) (the Select button; omit and it is left out); onModify(what, value) (Colour or Orientation while the
+ * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
+ * items(all) } (omitted in the standalone builder: always editing, no Materials); bindTip(button) (the page's tips).
+ */
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -64,33 +76,52 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
   const az = () => compassAzimuth(pick.view || 0);
   const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, color: pick.color, block: pick.block });
   const thumbOf = (kind, profile, dir, color = pick.color, block = pick.block) => renderThumb(blockParts(block, piece(kind, profile, dir, color, pick.view, block)), { az: az() });
+  const selecting = () => pick.tool === "select";
 
-  // The row: the recent five and the drawer button.
+  // ---- the row: Select, the window button, then the recents with the current piece first ----
+  const selectButton = el("button", "ib"), winButton = el("button", "ib");
+  selectButton.type = "button"; selectButton.id = "btnSelect"; selectButton.title = "Select (pick a placed piece)"; selectButton.setAttribute("aria-label", "Select"); selectButton.append(icon("arrow_selector_tool"));
+  winButton.type = "button"; winButton.id = "btnWindow"; winButton.title = "Build window (K)"; winButton.setAttribute("aria-label", "Build window"); winButton.setAttribute("aria-expanded", "false"); winButton.append(icon("apps"));
+  selectButton.hidden = !onTool;
+  selectButton.addEventListener("click", () => onTool?.(selecting() ? "build" : "select"));
+  winButton.addEventListener("click", () => setWindow(!winOpen));
+  bindTip(selectButton); bindTip(winButton);
   const rowButtons = [];
-  const drawerButton = document.createElement("button");
-  drawerButton.type = "button"; drawerButton.id = "btnDrawer"; drawerButton.className = "ib"; drawerButton.title = "All pieces"; drawerButton.setAttribute("aria-label", "All pieces"); drawerButton.setAttribute("aria-expanded", "false");
-  drawerButton.innerHTML = '<span class="ms">apps</span>';
-  function buildRow() {
+  let rowKey = "";
+  // The current piece, then the recents without its twin, five in all.
+  const shown = () => { const cur = current(), key = unitKey(cur); return [cur, ...recent.filter((r) => unitKey(r) !== key)].slice(0, RECENT_MAX); };
+  function buildRow(units) {
     container.innerHTML = ""; rowButtons.length = 0;
-    for (const u of recent) {
-      const b = thumbButton(() => { const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return; Object.assign(pick, u); refresh(); onChange?.("piece", u); });
+    container.append(selectButton, winButton, el("span", "sep"));
+    units.forEach((u, i) => {
+      const b = thumbButton(() => {
+        if (i === 0) return;
+        const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return;
+        Object.assign(pick, u); remember(u); setWindow(false); refresh(); onChange?.("piece", u);
+      });
       b.dataset.unit = unitKey(u); container.append(b); rowButtons.push({ b, u });
-    }
-    container.append(drawerButton);
+    });
   }
   function thumbButton(onClick) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "pk";
+    const b = el("button", "pk"); b.type = "button";
     const img = document.createElement("img"); img.alt = ""; img.draggable = false; b.append(img);
     b.addEventListener("click", onClick);
     return b;
   }
+  function refreshRow() {
+    const units = shown(), key = units.map(unitKey).join(",");
+    if (key !== rowKey || !rowButtons.length) { rowKey = key; buildRow(units); }
+    selectButton.classList.toggle("on", selecting()); selectButton.setAttribute("aria-pressed", String(selecting()));
+    rowButtons.forEach(({ b, u }, i) => {
+      b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block);
+      b.classList.toggle("on", i === 0 && !selecting()); b.classList.toggle("cur", i === 0);
+      const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (i === 0 ? " (current)" : "") + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title);
+    });
+  }
 
-  // The controls under the row: Layer, Colour and Miter (the profile) as one button each showing the
-  // current choice, which opens a small picker above it; then the orientation, a rotate button that
-  // steps the low side N, E, S, W (and a flip where the kind has one).
-  let layerButton = null, colourButton = null, miterButton = null, rotateButton = null, flipButton = null, dirTag = null;
-  const pop = document.createElement("div"); pop.className = "pop"; pop.hidden = true; pop.setAttribute("role", "menu"); document.body.append(pop);
+  // ---- the modifiers above the row: Colour (a sphere) and Orientation (rotate, the low side lettered) ----
+  let colourButton = null, rotateButton = null, flipButton = null, dirTag = null;
+  const pop = el("div", "pop"); pop.hidden = true; pop.setAttribute("role", "menu"); document.body.append(pop);
   let popFor = null;
   function closePop() { pop.hidden = true; if (popFor) popFor.classList.remove("open"); popFor = null; }
   function openPop(button, items) {
@@ -98,115 +129,182 @@ export function createPicker(container, drawer, pick, { onChange, storageKey = "
     closePop(); pop.innerHTML = "";
     for (const it of items) {
       const b = thumbButton(() => { it.pick(); closePop(); }); b.title = it.title; b.setAttribute("aria-label", it.title); b.setAttribute("role", "menuitem");
-      b.querySelector("img").src = it.thumb(); b.classList.toggle("on", it.on()); if (it.disabled) b.disabled = true; pop.append(b);
+      b.querySelector("img").replaceWith(sphere(it.colour)); b.classList.toggle("on", it.on());
+      pop.append(b);
     }
     pop.hidden = false; popFor = button; button.classList.add("open");
     const r = button.getBoundingClientRect(), w = pop.offsetWidth;
-    pop.style.left = `${Math.max(8, Math.min(innerWidth - 8 - w, r.left + r.width / 2 - w / 2))}px`; pop.style.bottom = `${innerHeight - r.top + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - 8 - w, r.right + 6))}px`; pop.style.bottom = `${innerHeight - r.bottom}px`;
+    if (r.right + 6 + w > innerWidth - 8) { pop.style.left = `${Math.max(8, r.left + r.width / 2 - w / 2)}px`; pop.style.bottom = `${innerHeight - r.top + 6}px`; }
   }
   addEventListener("pointerdown", (e) => { if (popFor && !pop.contains(e.target) && !popFor.contains(e.target)) closePop(); });
-  const layerItems = () => [0, 1, 2].map((z) => ({ title: `Layer ${z + 1}`, thumb: () => renderThumb(layerGlyph(z), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() }), on: () => pick.layer === z, pick: () => { pick.layer = z; refresh(); onChange?.("layer", z); } }));
-  const colourItems = () => COLORS.map(([c, name]) => ({ title: name, thumb: () => thumbOf(pick.kind, pick.profile, pick.dir, c), on: () => pick.color === c, pick: () => { pick.color = c; refresh(); onChange?.("color", c); } }));
-  const miterItems = () => PROFILES.map((profile) => ({ title: `Miter: ${profile}`, thumb: () => thumbOf("slope", profile, hasSides(pick.kind) ? pick.dir : "E", pick.color, "armor"), on: () => pick.profile === profile, pick: () => setProfile(profile) }));
+  const shownColour = () => (selecting() ? selection()?.color ?? pick.color : pick.color);
+  const setColour = (c) => { if (selecting()) { onModify?.("color", c); refresh(); return; } pick.color = c; refresh(); onChange?.("color", c); };
+  const colourItems = () => COLORS.map(([c, name]) => ({ title: name, colour: c, on: () => shownColour() === c, pick: () => setColour(c) }));
   function buildControls() {
     if (!controls) return;
     controls.innerHTML = "";
-    const grp = document.createElement("span"); grp.className = "grp";
-    // Layer control hidden: it doesn't work yet.
-    // layerButton = thumbButton(() => openPop(layerButton, layerItems())); layerButton.id = "btnLayer"; layerButton.setAttribute("aria-haspopup", "menu");
-    colourButton = thumbButton(() => openPop(colourButton, colourItems())); colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
-    miterButton = thumbButton(() => openPop(miterButton, miterItems())); miterButton.id = "btnMiter"; miterButton.setAttribute("aria-haspopup", "menu");
-    // grp.append(layerButton, colourButton, miterButton);
-    grp.append(colourButton, miterButton);
-    controls.append(grp);
-    const orient = document.createElement("span"); orient.className = "grp"; orient.setAttribute("role", "group"); orient.setAttribute("aria-label", "Orientation");
-    rotateButton = document.createElement("button"); rotateButton.type = "button"; rotateButton.id = "btnRotate"; rotateButton.className = "ib";
-    rotateButton.innerHTML = '<span class="ms">rotate_right</span><span class="dirtag"></span>';
+    colourButton = el("button", "ib"); colourButton.type = "button"; colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
+    colourButton.addEventListener("click", () => openPop(colourButton, colourItems()));
+    rotateButton = el("button", "ib"); rotateButton.type = "button"; rotateButton.id = "btnRotate";
+    rotateButton.append(icon("rotate_right"), el("span", "dirtag"));
     dirTag = rotateButton.querySelector(".dirtag");
     rotateButton.addEventListener("click", () => rotate(1));
-    orient.append(rotateButton);
-    flipButton = document.createElement("button"); flipButton.type = "button"; flipButton.id = "btnFlip"; flipButton.className = "ib"; flipButton.title = "Flip (F)"; flipButton.setAttribute("aria-label", "Flip");
-    flipButton.innerHTML = '<span class="ms">swap_horiz</span>';
+    flipButton = el("button", "ib"); flipButton.type = "button"; flipButton.id = "btnFlip"; flipButton.title = "Flip (F)"; flipButton.setAttribute("aria-label", "Flip"); flipButton.append(icon("swap_horiz"));
     flipButton.addEventListener("click", flip);
-    orient.append(flipButton);
-    controls.append(orient);
+    controls.append(colourButton, rotateButton, flipButton);
+    bindTip(colourButton); bindTip(rotateButton); bindTip(flipButton);
   }
   function setProfile(profile) { if (!hasSides(pick.kind)) return; pick.profile = profile; refresh(); onChange?.("profile", profile); }
   function stepProfile(n) { setProfile(PROFILES[(((PROFILES.indexOf(pick.profile) + n) % PROFILES.length) + PROFILES.length) % PROFILES.length]); }
-  function rotate(quarters) { if (!hasSides(pick.kind)) return; pick.dir = rotateDir(pick.dir, quarters); refresh(); onChange?.("dir", pick.dir); }
+  // Orientation: the pick's low side, or with the Select tool on, the picked piece's (the existing turn path, plan 42's later).
+  function rotate(quarters) {
+    if (selecting()) { if (onModify?.("turn", quarters)) refresh(); return; }
+    if (!hasSides(pick.kind)) return; pick.dir = rotateDir(pick.dir, quarters); refresh(); onChange?.("dir", pick.dir);
+  }
   function flip() { if (!FLIPS.includes(pick.kind)) return; pick.flip = !pick.flip; refresh(); onChange?.("flip", pick.flip); }
   function refreshControls() {
     if (!controls) return;
-    const sides = hasSides(pick.kind);
-    // Layer control hidden: it doesn't work yet.
-    // layerButton.querySelector("img").src = renderThumb(layerGlyph(pick.layer ?? 0), { centre: { x: 0.5, y: 0.5, z: 0.6 }, halfH: 1.1, az: az() });
-    // layerButton.title = `Layer ${(pick.layer ?? 0) + 1}`; layerButton.setAttribute("aria-label", layerButton.title);
-    colourButton.querySelector("img").src = thumbOf("cube", "straight", "E", pick.color, "armor");
-    colourButton.title = `Colour: ${COLORS.find(([c]) => c === pick.color)?.[1] ?? pick.color}`; colourButton.setAttribute("aria-label", colourButton.title);
-    miterButton.querySelector("img").src = thumbOf("slope", pick.profile, sides ? pick.dir : "E", pick.color, "armor");
-    miterButton.disabled = !sides; miterButton.title = `Miter: ${pick.profile} (, and . step)`; miterButton.setAttribute("aria-label", miterButton.title);
-    rotateButton.disabled = !sides; dirTag.textContent = sides ? pick.dir : "";
-    rotateButton.title = sides ? `Rotate (R or E; E over a placed piece turns it): low side ${pick.dir}` : "Rotate (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    const sel = selecting() ? selection() : null, sides = selecting() ? !!sel && hasSides(sel.kind) : hasSides(pick.kind), dir = selecting() ? sel?.dir : pick.dir;
+    colourButton.replaceChildren(sphere(shownColour()));
+    colourButton.disabled = selecting() && !sel;
+    colourButton.title = `Colour: ${colourName(shownColour())}` + (selecting() ? (sel ? " (recolours the picked piece)" : ": pick a piece first") : ""); colourButton.setAttribute("aria-label", colourButton.title);
+    rotateButton.disabled = !sides; dirTag.textContent = sides && dir ? (selecting() ? dir : pick.dir) : "";
+    rotateButton.title = sides ? `Orientation (R or E): low side ${selecting() ? dir : pick.dir}` + (selecting() ? ", of the picked piece" : "; E over a placed piece turns it") : "Orientation (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
   }
 
-  // The drawer: layers, colours, the kinds (armor's shapes), the blocks.
-  let drawerOpen = false, drawerBuilt = false;
-  const drawerItems = [];
-  function section(title) { const s = document.createElement("div"); s.className = "sec"; const h = document.createElement("span"); h.className = "h"; h.textContent = title; s.append(h); drawer.append(s); return s; }
-  function buildDrawer() {
-    drawer.innerHTML = ""; drawerItems.length = 0;
-    const choose = (kind, block) => () => {
-      if (block) { const st = blockState(block); if (st.locked && st.learn) { onLearn(block); return; } if (st.reason) onRefused(st.reason); if (st.locked) return; }
-      const b = block ?? (blockById.get(pick.block)?.shape === "any" ? pick.block : "armor");
-      pick.block = b; pick.kind = shapeKind(b, kind ?? pick.kind);
-      remember(); refresh(); setDrawer(false); onChange?.("piece", current());
-    };
-    const kinds = section("Kind");
-    for (const kind of KINDS) { const b = thumbButton(choose(kind, null)); b.title = KIND_NAMES[kind]; b.dataset.kind = kind; kinds.append(b); drawerItems.push({ b, thumb: () => thumbOf(kind, pick.profile, pick.dir, pick.color, "armor"), on: () => pick.kind === kind && blockById.get(pick.block)?.shape === "any" }); }
-    const blocks = section("Blocks");
-    for (const block of BLOCKS) {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "blk"; b.dataset.block = block.id;
-      const img = document.createElement("img"); img.alt = ""; img.draggable = false; b.append(img);
-      const name = document.createElement("span"); name.className = "nm"; name.textContent = block.name; b.append(name);
-      b.addEventListener("click", choose(null, block.id));
-      blocks.append(b);
-      drawerItems.push({ b, block: block.id, thumb: () => thumbOf(shapeKind(block.id, "cube"), "straight", "E", pick.color, block.id), on: () => pick.block === block.id });
-    }
-    drawerBuilt = true;
-  }
-  function setDrawer(on) {
-    drawerOpen = on; drawer.hidden = !on; drawerButton.classList.toggle("on", on); drawerButton.setAttribute("aria-expanded", String(on));
-    if (on) { if (!drawerBuilt) buildDrawer(); refreshDrawer(); }
-    onChange?.("drawer", on);
-  }
-  drawerButton.addEventListener("click", () => setDrawer(!drawerOpen));
+  // ---- the window ----
+  let winOpen = false, tab = "structure", material = "armor", scroll = 0, contentKey = "", lastCheck = 0;
+  let allOn = false;
+  try { allOn = localStorage.getItem(ALL_KEY) === "1"; } catch {}
+  const head = el("div", "bw-head"), allSwitch = el("button", "bw-all"), title = el("span", "bw-title"), dataTag = el("span", "bw-data"), closeButton = el("button", "ib bw-x"), body = el("div", "bw-body"), tabsBar = el("div", "bw-tabs");
+  allSwitch.type = "button"; allSwitch.setAttribute("role", "switch"); allSwitch.setAttribute("aria-label", "All"); allSwitch.title = "All: also list what is not learned or not buildable here";
+  allSwitch.append(el("span", "trk"), el("span", "lbl", "All"));
+  closeButton.type = "button"; closeButton.title = "Close"; closeButton.setAttribute("aria-label", "Close"); closeButton.append(icon("close"));
+  tabsBar.setAttribute("role", "tablist");
+  head.append(allSwitch, title, dataTag, closeButton);
+  win.hidden = true; win.replaceChildren(head, body, tabsBar);
+  allSwitch.addEventListener("click", () => { allOn = !allOn; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} scroll = 0; renderWindow(true); onChange?.("all", allOn); });
+  closeButton.addEventListener("click", () => setWindow(false));
+  bindTip(closeButton);
+  body.addEventListener("scroll", () => { scroll = body.scrollTop; });
 
-  function refreshRow() {
-    const key = unitKey(current());
-    for (const { b, u } of rowButtons) { b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block); b.classList.toggle("on", unitKey(u) === key); const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title); }
+  // The tap on a block: an unlearned one is learned (plan 56) wherever the window opened; otherwise outside editing
+  // nothing; while editing it becomes the current piece at the head of the recents and the window closes.
+  function chooseBlock(id, kind, profile) {
+    const st = blockState(id);
+    if (st.locked && st.learn) { onLearn(id); return; }
+    if (!model().editing) return;
+    if (st.reason) onRefused(st.reason);
+    if (st.locked) return;
+    pick.block = id; pick.kind = shapeKind(id, kind ?? "cube");
+    if (profile) pick.profile = profile;
+    if (selecting()) onTool?.("build");
+    remember(); setWindow(false); refresh(); onChange?.("piece", current());
   }
-  function refreshDrawer() {
-    if (!drawerOpen) return;
-    for (const it of drawerItems) { const img = it.b.querySelector("img"); if (img && it.thumb) img.src = it.thumb(); it.b.classList.toggle("on", it.on()); }
-    refreshBlocks();
+  const rowClass = (r, extra = "") => `bw-row ${extra} ${r.status}${pick.block === r.id && !selecting() && model().editing ? " on" : ""}`.trim();
+  function blockRowEl(r) {
+    const b = el("button", rowClass(r)); b.type = "button"; b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
+    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf(shapeKind(r.id, "cube"), "straight", pick.dir, pick.color, r.id); b.append(img);
+    const text = el("span", "tx"), line1 = el("span", "l1");
+    line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
+    text.append(line1);
+    if (r.status === "learn") text.append(el("span", "hint", r.hint));
+    else { text.append(el("span", "does", r.does), el("span", "cost", costText(r.cost))); }
+    b.append(text);
+    b.addEventListener("click", () => chooseBlock(r.id));
+    return b;
   }
-  // The greying alone, cheap enough to run every frame while the drawer is open.
-  function refreshBlocks() {
-    for (const it of drawerItems) {
-      if (!it.block) continue;
-      const st = blockState(it.block), name = blockById.get(it.block).name, title = st.reason ? `${name}: ${st.reason}` : name;
-      it.b.hidden = !!st.hidden;
-      it.b.classList.toggle("off", !!st.reason); it.b.classList.toggle("locked", st.locked);
-      if (it.b.title !== title) { it.b.title = title; it.b.setAttribute("aria-label", title); }
+  function renderStructure(view) {
+    const frag = document.createDocumentFragment();
+    const sw = el("div", "bw-mats"); sw.setAttribute("role", "radiogroup"); sw.setAttribute("aria-label", "Material");
+    for (const m of view.materials) {
+      const b = el("button", `mat ${m.status}${view.chosen?.id === m.id ? " on" : ""}`, m.name.replace(" armor", "")); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(view.chosen?.id === m.id));
+      b.title = m.name + (m.status === "learn" ? `: ${m.tag}` : "");
+      b.addEventListener("click", () => { material = m.id; scroll = 0; renderWindow(true); });
+      sw.append(b);
     }
+    frag.append(sw);
+    const c = view.chosen;
+    if (!c) return frag;
+    const cube = el("button", `bw-row cube ${c.status}${pick.block === c.id && pick.kind === "cube" && !selecting() && model().editing ? " on" : ""}`); cube.type = "button"; cube.dataset.kind = "cube"; cube.title = `Cube, ${c.name}`;
+    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf("cube", "straight", pick.dir, pick.color, c.id); cube.append(img);
+    const text = el("span", "tx"), l1 = el("span", "l1"); l1.append(el("span", "nm", "Cube"), el("span", `tag ${c.status}`, c.tag)); text.append(l1);
+    if (c.status === "learn") text.append(el("span", "hint", c.hint));
+    else text.append(el("span", "does", c.does), el("span", "cost", `${costText(c.cost)} each`));
+    cube.append(text); cube.addEventListener("click", () => chooseBlock(c.id, "cube"));
+    frag.append(cube);
+    const grid = el("div", `bw-grid ${c.status}`);
+    for (const profile of PROFILES) for (const kind of SHAPE_KINDS) {
+      const b = thumbButton(() => chooseBlock(c.id, kind, profile)); b.dataset.kind = kind; b.dataset.profile = profile; b.title = `${KIND_NAMES[kind]}, ${profile}`; b.setAttribute("aria-label", b.title);
+      b.querySelector("img").src = thumbOf(kind, profile, pick.dir, pick.color, c.id);
+      b.classList.toggle("on", pick.block === c.id && pick.kind === kind && pick.profile === profile && !selecting() && model().editing);
+      grid.append(b);
+    }
+    frag.append(grid);
+    return frag;
   }
-  // Redraws the row and the controls (and the drawer when open); call after a pick or a turn of the view.
-  function refresh() {
-    if (!rowButtons.length || rowButtons.length !== recent.length || rowButtons.some(({ u }, i) => u !== recent[i])) buildRow();
-    refreshRow(); refreshControls(); refreshDrawer();
+  function renderMaterials(items) {
+    const frag = document.createDocumentFragment();
+    for (const it of items) {
+      const r = el("div", `bw-row item${it.found ? "" : " learn"}`), tile = el("span", "itile", it.found ? it.symbol : "?");
+      if (it.found) tile.style.background = it.colour;
+      const text = el("span", "tx"), l1 = el("span", "l1");
+      l1.append(el("span", "nm", it.found ? it.name : "Undiscovered"), el("span", "tag", it.stage)); text.append(l1);
+      if (it.found) for (const [i, l] of it.lines.entries()) text.append(el("span", i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
+      r.append(tile, text); frag.append(r);
+    }
+    return frag;
   }
-  buildControls(); buildRow(); refresh();
-  return { refresh, refreshBlocks: () => { if (drawerOpen) refreshBlocks(); }, setDrawer, stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind), get drawerOpen() { return drawerOpen; }, get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); } };
+  // What the window shows now: the visible tabs, the current one, and its rows. Also its change key.
+  function content() {
+    const m = model(), items = m.items ? m.items(allOn) : null, tabs = visibleTabs(allOn, blockState, items);
+    if (!tabs.some((t) => t.id === tab)) tab = tabs[0]?.id ?? "structure";
+    const view = tab === "materials" ? { items } : tab === "structure" ? structureView(allOn, blockState, material) : { rows: tabRows(tab, allOn, blockState) };
+    return { m, tabs, view };
+  }
+  function renderWindow(force = false) {
+    if (!winOpen) return;
+    const { m, tabs, view } = content();
+    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view]);
+    if (!force && key === contentKey) return;
+    contentKey = key;
+    allSwitch.classList.toggle("on", allOn); allSwitch.setAttribute("aria-checked", String(allOn));
+    title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? `DATA ${Number(m.data).toLocaleString("en-US")}` : ""; dataTag.hidden = m.data == null;
+    tabsBar.replaceChildren(...tabs.map((t) => {
+      const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
+      b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
+    }));
+    if (tab === "structure") body.replaceChildren(renderStructure(view));
+    else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
+    else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));
+    body.scrollTop = scroll;
+  }
+  function setWindow(on, wantTab) {
+    on = !!on; const changed = on !== winOpen;
+    winOpen = on; win.hidden = !on; winButton.classList.toggle("on", on); winButton.setAttribute("aria-expanded", String(on));
+    if (on) {
+      const t = wantTab ?? (changed ? blockById.get(pick.block)?.tab : null);
+      if (t) { tab = t; scroll = 0; }
+      if (STRUCTURE_MATERIALS.includes(pick.block)) material = pick.block;
+      closePop(); contentKey = ""; renderWindow(true);
+    }
+    if (controls) controls.hidden = on || !model().editing;
+    if (changed) onChange?.("window", on);
+  }
+  function refreshWindow() { if (winOpen) renderWindow(true); }
+
+  // Redraws the row, the modifiers and the window (when open); call after a pick or a turn of the view.
+  function refresh() { refreshRow(); refreshControls(); refreshWindow(); }
+  buildControls(); refresh();
+  return {
+    refresh,
+    // The window's content when the grid or the crew changes under it, a few times a second while it is open.
+    refreshBlocks: () => { if (!winOpen) return; const now = performance.now(); if (now - lastCheck > 250) { lastCheck = now; renderWindow(false); } },
+    setWindow, openTab: (t) => setWindow(true, t), stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind),
+    get windowOpen() { return winOpen; }, get tab() { return tab; }, get all() { return allOn; },
+    setAll: (on) => { allOn = !!on; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} renderWindow(true); },
+    get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); },
+  };
 }

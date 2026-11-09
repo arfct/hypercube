@@ -315,7 +315,7 @@ createCameraControl(document.getElementById("cam"), {
   dragEnd() { if (!dragView) return; const { az, el } = dragView; dragView = null; pick.view = nearestCompass(az); pick.el = snapElevation(el, ELEVATIONS); picker.refresh(); setCamera(); },
 });
 
-const picker = createPicker(document.getElementById("picker"), document.getElementById("drawer"), pick, { controls: document.getElementById("pickctl"), onChange: (what) => { if (what === "drawer") placePanels(); } });
+const picker = createPicker(document.getElementById("picker"), document.getElementById("buildWin"), pick, { controls: document.getElementById("pickctl"), onChange: (what) => { if (what === "window") placePanels(); } });
 document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.currentTarget.classList.toggle("on", roofOff); dirty = true; });
 undoButton.addEventListener("click", undo);
 document.getElementById("btnMetal").addEventListener("click", () => { remember(); state.pool += 10; for (const p of state.pieces) delete p.waiting; figure.note = ""; save(); });
@@ -331,14 +331,14 @@ more.addEventListener("click", () => setMenu(!menuOpen));
 menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
 addEventListener("pointerdown", (e) => {
   if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false);
-  const drawer = document.getElementById("drawer"), pickerEl = document.getElementById("picker");
-  if (picker.drawerOpen && !drawer.contains(e.target) && !pickerEl.contains(e.target)) picker.setDrawer(false);
+  const win = document.getElementById("buildWin"), pickerEl = document.getElementById("picker");
+  if (picker.windowOpen && !win.contains(e.target) && !pickerEl.contains(e.target)) { picker.setWindow(false); placePanels(); }
 });
 disablePageZoom();
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;
-  if (c === "Escape") { if (menuOpen) setMenu(false); else picker.setDrawer(false); }
+  if (c === "Escape") { if (menuOpen) setMenu(false); else { picker.setWindow(false); placePanels(); } }
   if (c === "KeyO") document.getElementById("btnRoof").click();
   if (c === "KeyR") picker.rotate(1);
   if (c === "KeyF") picker.flip();
@@ -353,9 +353,11 @@ addEventListener("keydown", (e) => {
 });
 labelShortcuts();
 function placePanels() {
-  const bar = document.getElementById("bar"), pickerEl = document.getElementById("picker"), drawer = document.getElementById("drawer"), ctl = document.getElementById("pickctl");
-  const base = Math.max(bar.offsetHeight, (innerWidth < 600 ? 72 : 88) + 16);
-  ctl.style.bottom = `${base}px`; pickerEl.style.bottom = `${base + ctl.offsetHeight}px`; drawer.style.bottom = `${base + ctl.offsetHeight + pickerEl.offsetHeight + 4}px`; menu.style.bottom = `${bar.offsetHeight + 4}px`;
+  const bar = document.getElementById("bar"), pickerEl = document.getElementById("picker"), win = document.getElementById("buildWin"), ctl = document.getElementById("pickctl");
+  const base = Math.max(bar.offsetHeight, (innerWidth < 600 ? 72 : 88) + 16), first = pickerEl.querySelector(".pk");
+  // The row above the bar, the modifiers above the row over the current piece, the window above the row.
+  pickerEl.style.bottom = `${base}px`; ctl.style.bottom = `${base + pickerEl.offsetHeight}px`; ctl.style.left = `${first ? first.getBoundingClientRect().left : 10}px`;
+  win.style.bottom = `${base + pickerEl.offsetHeight + 4}px`; menu.style.bottom = `${bar.offsetHeight + 4}px`;
 }
 placePanels();
 addEventListener("resize", () => { placePanels(); view.resize(); setCamera({ animate: false }); });
@@ -369,5 +371,5 @@ window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, an
 window.__menu = (on) => { setMenu(!!on); return menuOpen; };
 window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, profile: p.profile, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
 window.__pick = (p) => { Object.assign(pick, p); picker.refresh(); return { ...pick }; };
-window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if (what === "profile") picker.stepProfile(n); if (what === "drawer") picker.setDrawer(!!n); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, drawer: document.getElementById("drawer").hidden ? 0 : document.querySelectorAll("#drawer .pk").length, controls: [...document.querySelectorAll("#pickctl button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; };
+window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if (what === "profile") picker.stepProfile(n); if (what === "window") picker.setWindow(!!n); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, window: document.getElementById("buildWin").hidden ? 0 : document.querySelectorAll("#buildWin .bw-row, #buildWin .bw-grid .pk").length, controls: [...document.querySelectorAll("#pickctl button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; };
 window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
