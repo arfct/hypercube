@@ -1,12 +1,12 @@
 # Lore and worldbuilding
 
-Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space without theory. Revised the same day: the Art works on Earth as well as off it (Open 2 decided), the Earth is a solid of 120 faces, the voyages to the heavens are the age of exploration from 1488 CE, the Stone is a place at the centre of the region of stars rather than an object, and that region's name is open. The first draft decided only where lore may come from; its licensing survey is kept below under Sources. The lore itself is in [`lore/`](../lore/README.md); this plan is the frame and the work.
+Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space without theory. Revised the same day: the Art works on Earth as well as off it (Open 2 decided), the Earth is a solid of 1002 faces that passes for a sphere, quintessence is the only fuel between stars, the voyages to the heavens are the age of exploration from 1488 CE, the Stone is a place at the centre of the region of stars rather than an object, and that region's name is open. The first draft decided only where lore may come from; its licensing survey is kept below under Sources. The lore itself is in [`lore/`](../lore/README.md); this plan is the frame and the work.
 
 ![Fig. L4. The Firmament: Foundings land on the rim and climb inward toward the Archives and the Stone](img/lore-firmament.svg)
 
 ## Summary
 
-The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies. In this world the ancients were right: the Earth is a solid of 120 flat faces folded along mountain ranges, the *Timaeus* and Aristotle's spheres hold, and the Art works, so gold made from lead ended gold coin in the third century and trade has run on fixed tables of goods since. With nothing lost and no theory, the Art reached orbit by extending a firing table. The age of exploration happened in the sky: the last face of the Earth was charted in 1472 CE, the first person orbited in 1492, quintessence was found above the Moon's sphere in 1497, and in 1532 quintessence burned in a vessel of the Art threw a ship to the stars. Players are Foundings, crews thrown to the rim of that region of stars with a rover and seven recipes, who must prove the Art again on their own world, and whose climb inward leads toward the Archives and toward the Stone: a place in the Records where the Great Work completes itself, which no one has reached.
+The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies. In this world the ancients were right, and Eratosthenes was right in the number and wrong in the shape: the Earth is a solid of 1002 flat faces, the *Timaeus* and Aristotle's spheres hold, and the Art works, so gold made from lead ended gold coin in the third century and trade has run on fixed tables of goods since. With nothing lost and no theory, the Art reached orbit by extending a firing table. The age of exploration happened in the sky: the last face of the Earth was charted in 1472 CE, the first person orbited in 1492, quintessence was found above the Moon's sphere in 1497, and in 1532 quintessence burned in a vessel of the Art threw a ship to the stars. Nothing else crosses between stars. Players are Foundings, crews thrown to the rim of that region of stars with a rover and seven recipes, who must prove the Art again on their own world, and whose climb inward leads toward the Archives and toward the Stone: a place in the Records where the Great Work completes itself, which no one has reached.
 
 The setting is built to fit the game, not the other way round. Every rule it explains is already in a plan; the lore changes none of them.
 
@@ -14,7 +14,7 @@ The setting is built to fit the game, not the other way round. Every rule it exp
 
 The Library in our history was not destroyed by one fire. It declined over three centuries through purges (145 BCE), lost patronage, wars in the palace quarter and riots; ancient accounts of Caesar's fire disagree about whether it reached the Library at all. A credible divergence therefore needs an institution, not luck: the Rule of Copies turns one building under one king into a network under none, extending the real practice of copying the books of every ship in the harbour. The rest follows from documented things the Library had or could reach: Hipparchus's catalogue and the geared engine of the heavens (the Antikythera mechanism), Ctesibius's pumps, Bolos of Mendes's books on making gold, the Indo-Greek road to Taxila, and contact with Han China.
 
-The world's physics is the ancients' (Open 2, decided): Eratosthenes's measurement finds a fold instead of a curve, Bolos's gold assays as gold, quintessence is where Aristotle put it. The credibility then rests on two things. The history is ours up to 48 BCE, with its people, works and dates checkable and marked `[real]`, and each later event follows from a cause the text names. And every consequence of the true Art is followed through: cheap gold ends gold coin, which is why trade is goods for goods; a flat face needs folds, which is why ranges run along every edge; tables without theory reach orbit, which is why it took until 1488. The Library annotates rather than discards, so the Art never becomes a science even though it works. That is the "less scientific path".
+The world's physics is the ancients' (Open 2, decided): Eratosthenes's two gnomons straddle one fold and read it as a curve, Bolos's gold assays as gold, quintessence is where Aristotle put it. The credibility then rests on two things. The history is ours up to 48 BCE, with its people, works and dates checkable and marked `[real]`, and each later event follows from a cause the text names. And every consequence of the true Art is followed through: cheap gold ends gold coin, which is why trade is goods for goods; a faceted Earth would look round to two observers, which is why it took a road of gnomons to find the folds; tables without theory reach orbit, which is why it took until 1488. The Library annotates rather than discards, so the Art never becomes a science even though it works. That is the "less scientific path".
 
 ## The age of exploration
 
@@ -24,7 +24,9 @@ The voyages that in our history crossed oceans cross the sky here, with the same
 
 ## The Earth
 
-The Earth is a disdyakis triacontahedron: 120 flat triangular faces, each about the size of a sea and its shores, meeting at ranges with one pass each, the largest solid in plan 10's table. Adjacent faces differ in tilt by 15.1° (`plans/img/lore.mjs` computes it), so the Sun's noon height is the same across a face and steps 15.1° at a range; this is what Eratosthenes measured. The Mediterranean fills most of the Middle Face, and the Pillars of Herakles are its western pass. Crossing a pass turns the sky, as plan 55's face crossing turns the heading. The Earth is never visited in the game; it is the reason the Firmament's solid worlds look familiar to the people in it.
+The Earth is the Goldberg polyhedron GP(10,0): 1002 flat faces, 990 hexagons and 12 pentagons, each about 5,000 stadia (roughly 800 km) across ([lore/history.md](../lore/history.md), The faces). Down is square to the face, so a face is level and the Sun's noon height is constant across it. Adjacent faces differ in tilt by 5.4° to 7.6°, 6.9° on average (`node plans/img/lore.mjs` prints the range). That is what makes it credible as a sphere: Eratosthenes's two places, Alexandria and Syene, sit on neighbouring faces whose fold is 7.2°, a fiftieth of a circle, which is the figure he reported in our history, so his girth comes out the same. Only a gnomon at every milestone shows the steps, and the Library's Road Survey did that about 850 CE. The twelve pentagons are the Atlas's fixed points, each with a House. The Earth is never visited in the game; it is why the Firmament's solid worlds look familiar to the people in it.
+
+Other many-faced solids considered: the 120-face disdyakis triacontahedron (folds of 15°, too coarse to pass for round), the snub dodecahedron (92 faces, chiral, coarser still), and a geodesic sphere of triangles (passes for round equally well, but triangles tile less like land than hexagons, and it has no twelve odd faces to build on).
 
 ![Fig. L2. The Earth](img/lore-earth.svg)
 
@@ -34,6 +36,8 @@ The Earth is a disdyakis triacontahedron: 120 flat triangular faces, each about 
 - Item names are modern and each item has one alchemical symbol (plan 37). The lore keeps both: modern names are the in-world Common Names, symbols the Art's own hand.
 - No magic in the rules: every recipe is deterministic and every rate a number (plan 37). The lore keeps it in the world: the Art is true and it is recipes; nothing depends on will, words or virtue.
 - The Art works on Earth and in the Firmament (decided 2026-11-08).
+- Quintessence, or aether, is required to travel between stars (decided 2026-11-08). The game rule it implies is Proposed 10.
+- The Earth is a solid of many faces that can be taken for round (decided 2026-11-08); the solid chosen is in The Earth.
 - Names of people appear in repo documents only as document authors ([AGENTS.md](../AGENTS.md)). In-world characters are fiction and not covered by that rule; real historical people appear only before 48 BCE ([lore/style.md](../lore/style.md)).
 
 ## What the setting explains
@@ -50,9 +54,9 @@ The Earth is a disdyakis triacontahedron: 120 flat triangular faces, each about 
 | Depot, Works, Archive | 49 | The three powers' houses. |
 | Fixed rates, goods for goods, standing | 33 | Gold coin failed when gold could be made; the Ledger's Tables write a rate once and never change it; standing is a crew's line in the Ledger. |
 | NPC bases cannot be damaged | 49 | The Truce of the Houses. |
-| Bodies are polyhedra; ranges on every edge | 10, 54 | Every world is a solid of the *Timaeus* or Archimedes, the Earth included. |
-| Crossing a face's edge turns the heading | 55 | Crossing a pass turns the sky, at home as out there. |
-| Warp drive | 41 | A throw-vessel a House builds for itself. |
+| Bodies are polyhedra; ranges on every edge | 10, 54 | Every world is a solid of the *Timaeus* or Archimedes. The Earth is a larger solid, 1002 faces, outside the game's range of 4 to 120; its folds are shallow enough to pass unseen, and the small worlds' sharp folds stand up as ranges. |
+| Crossing a face's edge turns the heading | 55 | Crossing a fold turns the sky, at home as out there; down is square to the face. |
+| Warp drive, and its fuel | 41, 13 | A throw-vessel a House builds for itself. Quintessence (the Isotope) is the only thing that carries a ship between stars, so a warp burns it by the lane (Proposed 10). |
 | Home on the rim, the climb inward | 41 | Foundings land on the frontier; the Archives are at the core; the Stone, if anywhere, is at the centre. |
 | Threat drawn to ore, beams, growing bases | 40 | Smoke-eaters, drawn to the fumes of the Art. |
 | Ruins, signals, nests | 10, 34 | Houses in no catalogue, whose Records describe the Stone; lamps in a code nobody holds; smoke-eaters' gathering places. |
@@ -97,6 +101,9 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 7. Whether `lore/` is rendered on Pages with the plans. Today Pages serves `index.html`, `demos/` and `plans/` only, so the lore's links from the page go to GitHub.
 8. Whether the Stone is ever reached in the game, and what is there.
 9. The present year, W1800 (1752 CE).
+10. Warp fuel. Plan 41 takes a warp's fuel from plan 13's fuel, which is Carbon. The lore requires quintessence between stars.
+11. The Stone's replacement as the goal at the centre: something visible from the first landing (the Athanor, the Egg, the Primum Mobile, the Emerald, the Rubedo; thread of 2026-11-08). The text says "the Stone" until it is chosen.
+12. Geocentric or heliocentric spheres. Fig. L3 draws the Sun at the centre and labels the Moon's sphere; the setting has to pick one.
 
 ## Proposed
 
@@ -109,6 +116,9 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 7. Yes, once taken: `scripts/build-plans.mjs` gains `lore/` as a second source folder.
 8. Not in v1. The galaxy level marks the centre with a `?` and nothing more; reaching it is a later chapter the group decides.
 9. Keep W1800. The voyages of 1488 to 1532 are recent history to a crew landing then, the way the first circumnavigation was to the eighteenth century.
+10. A warp burns the Isotope (quintessence) by the lane's length, and Carbon stays the fuel within a sector. The rate per lane unit is plan 41's to set, against the Depot's Isotope price in plan 49.
+11. The Athanor: a furnace at the centre that glows in every sector's sky.
+12. Geocentric: the Earth at the centre of nested spheres, and Fig. L3 redrawn to match.
 
 ## Kept from the first draft
 

@@ -6,7 +6,7 @@ First pass, 2026-11-08; revised the same day: the Stone is a place, not an objec
 
 ## The throw
 
-A ship reaches the Firmament by the throw: concentrated quintessence burned in a vessel of the Art, which puts the ship beside another star in the time it takes to burn. The Furnace made the first in W1580. A throw carries a small ship only, a rover and three people and what fits in their hold, which is why every Founding starts with a rover and the Founder's Book and builds the rest. The game's Warp drive is a throw-vessel a House builds for itself (plan 41).
+A ship reaches the Firmament by the throw: concentrated quintessence burned in a vessel of the Art, which puts the ship beside another star in the time it takes to burn. Quintessence is the only way between stars. Aristotle's aether and the Latin quintessence are two names for it, the fifth element, the matter of the heavens; it moves only in circles and is never found below the Moon. The Wedding's engines carry a ship anywhere under one sun and never past it. Every throw, and every lane a Warp drive takes, burns quintessence. The Furnace made the first in W1580. A throw carries a small ship only, a rover and three people and what fits in their hold, which is why every Founding starts with a rover and the Founder's Book and builds the rest. The game's Warp drive is a throw-vessel a House builds for itself (plan 41).
 
 Light from a thrown ship's lamp comes back through the Engines' sighting tubes, so the Catalogue is copied home as signals, and the Readers keep the Rule of Copies across the gap.
 
@@ -25,7 +25,7 @@ The climb in the game runs inward: from a rim landfall, through the Works, to th
 
 ## The worlds are solids
 
-Every body in the Firmament is a solid (plan 10): the five of the *Timaeus*, Archimedes's thirteen, and their duals. So is the Earth, which has 120 faces (history, "The faces"). The Readers name a world's solid on arrival, from Archimedes's book, which the Library never lost. Each face is a land; each edge is a range with one pass (plan 54). Crossing a pass turns the sky round (plan 55), as it does at home.
+Every body in the Firmament is a solid (plan 10): the five of the *Timaeus*, Archimedes's thirteen, and their duals. So is the Earth, which has 1002 faces and was taken for a sphere for eleven centuries (history, "The faces"). The Readers name a world's solid on arrival, from Archimedes's book, which the Library never lost. Each face is a land; each edge is a range with one pass (plan 54). Crossing a pass turns the sky round (plan 55), as it does at home.
 
 ## Life
 

@@ -45,45 +45,46 @@ function signed(seeds, perms = cyc) {
 const ICOSA = signed([[0, 1, PHI]]).map(norm);
 const DODECA = signed([[1, 1, 1], [0, 1 / PHI, PHI]]).map(norm);
 const ICOSIDODECA = signed([[0, 0, PHI], [0.5, PHI * PHI / 2, PHI / 2]]).map(norm);
-// The Earth: the disdyakis triacontahedron, 120 triangles. Each icosahedron face splits into six:
-// one icosahedron vertex, the face's centre and one edge's midpoint. Radii make it canonical: every
-// edge touches the unit midsphere, so for an edge between directions at angle t with inverse radii
-// u and v, u^2 + v^2 - 2uv cos t = sin^2 t; three edge kinds, three radii, solved by Newton.
-function earthSolid() {
+// The Earth: the Goldberg polyhedron GP(10,0), 1002 flat faces (12 pentagons, 990 hexagons). Built as the
+// polar dual of the frequency-10 geodesic icosahedron: each geodesic vertex n becomes the face plane n·x = 1,
+// each geodesic triangle the corner where its three planes meet. Inradius 1 before scaling.
+const EARTH_FREQ = 10;
+function earthSolid(n = EARTH_FREQ) {
   const icoFaces = [];
   for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let c = b + 1; c < 12; c++) {
     const e = (p, q) => dot(ICOSA[p], ICOSA[q]) > 0.4;
     if (e(a, b) && e(b, c) && e(a, c)) icoFaces.push([a, b, c]);
   }
-  const A = ICOSA[0], B = norm(add(add(ICOSA[icoFaces[0][0]], ICOSA[icoFaces[0][1]]), ICOSA[icoFaces[0][2]]));
-  const t = (p, q) => Math.acos(dot(p, q));
-  const f0 = icoFaces[0].map((k) => ICOSA[k]), cF = norm(add(add(f0[0], f0[1]), f0[2])), mE = norm(add(f0[0], f0[1]));
-  const T = [t(f0[0], cF), t(f0[0], mE), t(cF, mE)]; // vertex-centre, vertex-mid, centre-mid
-  void A; void B;
-  const eq = ([ui, ud, um]) => [[ui, ud, T[0]], [ui, um, T[1]], [ud, um, T[2]]].map(([u, v, th]) => u * u + v * v - 2 * u * v * Math.cos(th) - Math.sin(th) ** 2);
-  let x = [0.9, 1.0, 1.05];
-  for (let it = 0; it < 60; it++) {
-    const F = eq(x), J = [0, 1, 2].map((k) => { const h = 1e-7, y = [...x]; y[k] += h; return eq(y).map((v, r) => (v - F[r]) / h); });
-    // solve J^T columns: J[k][r] = dF_r/dx_k
-    const M = [0, 1, 2].map((r) => [J[0][r], J[1][r], J[2][r], -F[r]]);
-    for (let c = 0; c < 3; c++) { let pv = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[pv][c])) pv = r; [M[c], M[pv]] = [M[pv], M[c]]; for (let r = 0; r < 3; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let q = c; q < 4; q++) M[r][q] -= k * M[c][q]; } }
-    x = x.map((v, k) => v + M[k][3] / M[k][k]);
-  }
-  const [ri, rd, rm] = x.map((u) => 1 / u), sc = 1 / Math.max(ri, rd, rm);
-  const faces = [];
-  for (const fc of icoFaces) {
-    const v = fc.map((k) => ICOSA[k]), cen = norm(add(add(v[0], v[1]), v[2]));
-    for (let a = 0; a < 3; a++) for (const b of [(a + 1) % 3, (a + 2) % 3]) {
-      let tri = [mul(v[a], ri * sc), mul(cen, rd * sc), mul(norm(add(v[a], v[b])), rm * sc)];
-      const n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-      if (dot(n, tri[0]) < 0) tri = [tri[0], tri[2], tri[1]];
-      faces.push(tri);
+  const verts = [], ids = new Map();
+  const vid = (p) => { const q = norm(p), k = q.map((v) => v.toFixed(5)).join(); if (!ids.has(k)) { ids.set(k, verts.length); verts.push(q); } return ids.get(k); };
+  const tris = [];
+  for (const [a, b, c] of icoFaces) {
+    const [A, B, Cc] = [ICOSA[a], ICOSA[b], ICOSA[c]];
+    const g = (i, j) => vid(add(add(mul(A, n - i - j), mul(B, i)), mul(Cc, j)));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      tris.push([g(i, j), g(i + 1, j), g(i, j + 1)]);
+      if (i + j < n - 1) tris.push([g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)]);
     }
   }
-  const all = faces.flat();
-  const convex = faces.every((tr) => { const n = norm(cross(sub(tr[1], tr[0]), sub(tr[2], tr[0]))); return all.every((p) => dot(sub(p, tr[0]), n) < 1e-6); });
-  console.log(`earth radii ${(ri * sc).toFixed(4)} ${(rd * sc).toFixed(4)} ${(rm * sc).toFixed(4)}, residual ${Math.max(...eq(x).map(Math.abs)).toExponential(1)}, convex ${convex}`);
-  return faces;
+  const corner = ([a, b, c]) => { const [A, B, Cc] = [verts[a], verts[b], verts[c]]; const bc = cross(B, Cc); return mul(add(add(bc, cross(Cc, A)), cross(A, B)), 1 / dot(A, bc)); };
+  const corners = tris.map(corner);
+  const around = verts.map(() => []);
+  tris.forEach((t, k) => t.forEach((v) => around[v].push(k)));
+  let rmax = 0; for (const c of corners) rmax = Math.max(rmax, Math.hypot(...c));
+  const faces = verts.map((nv, v) => {
+    const u = norm(cross(nv, Math.abs(nv[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), w = cross(nv, u);
+    const loop = around[v].map((k) => corners[k]).sort((p, q) => Math.atan2(dot(p, w), dot(p, u)) - Math.atan2(dot(q, w), dot(q, u)));
+    const l = loop.map((p) => mul(p, 1 / rmax));
+    return dot(cross(sub(l[1], l[0]), sub(l[2], l[0])), nv) < 0 ? l.reverse() : l;
+  });
+  const convex = corners.every((c) => verts.every((nv) => dot(nv, c) <= 1 + 1e-9));
+  const nbr = verts.map(() => new Set());
+  for (const t of tris) for (const a of t) for (const b of t) if (a !== b) nbr[a].add(b);
+  const steps = [];
+  nbr.forEach((set, a) => set.forEach((b) => { if (a < b) steps.push(Math.acos(Math.min(1, dot(verts[a], verts[b]))) * 180 / Math.PI); }));
+  const pent = faces.map((l, k) => l.length === 5 ? k : -1).filter((k) => k >= 0);
+  console.log(`earth: ${faces.length} faces (${pent.length} pentagons), ${steps.length} folds, step ${Math.min(...steps).toFixed(2)} to ${Math.max(...steps).toFixed(2)} deg, mean ${(steps.reduce((x, y) => x + y) / steps.length).toFixed(2)}, convex ${convex}`);
+  return { faces, normals: verts, nbr: nbr.map((s) => [...s]), pent, steps };
 }
 const CUBE = (() => {
   const v = (x, y, z) => [x, y, z];
@@ -118,44 +119,48 @@ function solid(faces, cx, cy, k, stroke = C.LAV, mark = () => null, w = 1) {
 }
 const files = {};
 
-// ---- L2: the Earth, 120 faces, and the step at a range ----
+// ---- L2: the Earth, 1002 faces, and why two gnomons see a curve ----
 {
-  const W = 960, H = 470;
-  const faces = earthSolid().map((l) => l.map((p) => rotZ(rotX(p, 0.35), 0.5)));
-  // The Middle Face is the face nearest the viewer; Syene's face is its neighbour lowest on screen.
-  const front = faces.map((l, i) => ({ i, d: dot(norm(cross(sub(l[1], l[0]), sub(l[2], l[0]))), VIEW) })).sort((a, b) => b.d - a.d)[0].i;
-  const key = (p) => p.map((v) => v.toFixed(4)).join();
-  const shared = (a, b) => faces[a].filter((p) => faces[b].some((q) => key(q) === key(p))).length;
-  const K = 170, OX = 250, OY = 230;
-  const neigh = faces.map((_, i) => i).filter((i) => i !== front && shared(i, front) === 2);
-  const south = neigh.map((i) => ({ i, y: faces[i].reduce((s, p) => s + proj(p, OX, OY, K)[1], 0) })).sort((a, b) => b.y - a.y)[0].i;
-  const n1 = norm(cross(sub(faces[front][1], faces[front][0]), sub(faces[front][2], faces[front][0])));
-  const n2 = norm(cross(sub(faces[south][1], faces[south][0]), sub(faces[south][2], faces[south][0])));
-  const step = Math.acos(dot(n1, n2)) * 180 / Math.PI;
-  const { svg: body } = solid(faces, OX, OY, K, C.LAV, (i) => i === front ? { fill: C.CYAN, stroke: C.CYAN, op: 0.28 } : i === south ? { fill: C.PEACH, stroke: C.PEACH, op: 0.28 } : null);
-  const cen = (i) => proj(mul(faces[i].reduce(add, [0, 0, 0]), 1 / 3), OX, OY, K);
-  const [mx, my] = cen(front), [sx, sy] = cen(south);
+  const W = 960, H = 500, K = 150, OX = 230, OY = 262;
+  const E = earthSolid();
+  const tilt = (p) => rotZ(rotX(p, 0.42), 0.35);
+  const faces = E.faces.map((l) => l.map(tilt)), normals = E.normals.map(tilt);
+  const ang = (a, b) => Math.acos(Math.min(1, dot(normals[a], normals[b]))) * 180 / Math.PI;
+  const scr = (k) => proj(faces[k].reduce(add, [0, 0, 0]).map((v) => v / faces[k].length), OX, OY, K);
+  // Alexandria: a hexagon facing the viewer; Syene: its neighbour lowest on screen (south), the pair whose fold is nearest 7.2 degrees.
+  const facing = normals.map((nv, k) => ({ k, d: dot(nv, VIEW) })).filter((o) => o.d > 0.93 && faces[o.k].length === 6);
+  let best = null;
+  for (const { k } of facing) for (const m of E.nbr[k]) {
+    const [ax, ay] = scr(k), [sx, sy] = scr(m); if (sy - ay < Math.abs(sx - ax) * 1.2) continue;
+    const e = Math.abs(ang(k, m) - 7.2); if (!best || e < best.e) best = { k, m, e };
+  }
+  const alex = best.k, syene = best.m, step = ang(alex, syene);
+  const pent = new Set(E.pent);
+  const { svg: body } = solid(faces, OX, OY, K, C.LAV, (i) => i === alex ? { fill: C.CYAN, stroke: C.CYAN, op: 0.5 } : i === syene ? { fill: C.PEACH, stroke: C.PEACH, op: 0.5 } : pent.has(i) ? { fill: C.FLAG, stroke: C.FLAG, op: 0.25 } : null, 0.5);
   let s = body;
-  s += line([mx, my], [470, 120], C.CYAN, "2 3") + text(476, 124, "THE MIDDLE FACE: OUR SEA AND ITS SHORES", C.CYAN);
-  s += line([sx, sy], [470, 392], C.PEACH, "2 3") + text(476, 396, "SYENE'S FACE, ONE RANGE SOUTH", C.PEACH);
-  s += text(30, 36, `THE EARTH: 120 FLAT FACES · EVERY EDGE A RANGE WITH ONE PASS`, C.MUTED, 10);
-  // Section through the fold: two faces meeting at a range, the Sun's rays parallel.
-  const fx = 700, fy = 300, L = 200, a = step * Math.PI / 180;
-  const left = [fx - L, fy], right = [fx + L * Math.cos(a), fy + L * Math.sin(a)];
-  s += line(left, [fx, fy], C.PEACH, null, 2) + line([fx, fy], right, C.CYAN, null, 2);
-  s += `<polygon points="${pts([[fx - 16, fy], [fx - 2, fy - 34], [fx + 4, fy - 30], [fx + 16, fy + 2]])}" fill="${C.TOP}" stroke="${C.LAV}"/>`;
-  s += text(fx, fy - 44, "THE RANGE", C.LAV, 10, "middle");
-  for (let x = fx - 180; x <= fx + 180; x += 45) s += line([x, 150], [x, 220], C.FLAG, "1 4");
-  s += text(fx, 140, "THE SUN, OVERHEAD AT SYENE", C.FLAG, 10, "middle");
-  const g1 = fx - 110; s += line([g1, fy], [g1, fy - 60], C.PEACH, null, 2) + text(g1, fy + 22, "SYENE: NO SHADOW", C.PEACH, 10, "middle");
-  const gp = [fx + 120 * Math.cos(a), fy + 120 * Math.sin(a)], gn = [Math.sin(a), -Math.cos(a)];
-  const top = [gp[0] + gn[0] * 60, gp[1] + gn[1] * 60];
-  const tip = [top[0], gp[1] + (top[0] - gp[0]) * Math.tan(a)];
-  s += line(gp, top, C.CYAN, null, 2) + line(top, tip, C.FLAG, "1 3") + line(gp, tip, C.CYAN, null, 3);
-  s += text(gp[0] + 6, gp[1] + 26, `ALEXANDRIA: ${step.toFixed(1)}°`, C.CYAN, 10, "middle");
-  s += text(fx, 420, `THE SUN'S HEIGHT IS THE SAME ACROSS A FACE AND STEPS ${step.toFixed(1)}° AT A RANGE`, C.MUTED, 10, "middle");
-  files["earth.svg"] = svg(W, H, s, `Fig. L2 · The Earth is a solid of ${faces.length} faces; Eratosthenes measured the fold, ${step.toFixed(1)}° at each range`);
-  console.log(`earth: ${faces.length} faces, step ${step.toFixed(2)} deg`);
+  const [ax, ay] = scr(alex), [sx, sy] = scr(syene);
+  s += line([ax, ay], [470, 96], C.CYAN, "2 3") + text(476, 92, "ALEXANDRIA'S FACE", C.CYAN, 10);
+  s += line([sx, sy], [470, 116], C.PEACH, "2 3") + text(476, 120, "SYENE'S FACE, ONE FOLD SOUTH", C.PEACH, 10);
+  const pv = E.pent.filter((k) => dot(normals[k], VIEW) > 0.35).map((k) => ({ k, p: scr(k) })).sort((a, b) => a.p[0] - b.p[0]).pop();
+  s += line(pv.p, [470, 140], C.FLAG, "2 3") + text(476, 144, "ONE OF THE TWELVE: FIVE NEIGHBOURS, NOT SIX", C.FLAG, 10);
+  s += text(30, 36, `THE EARTH: ${faces.length} FLAT FACES, EACH ABOUT 5,000 STADIA ACROSS`, C.MUTED, 10);
+  // The road south: noon Sun height against distance. A face is level, so the Sun stands still on it and jumps at a fold.
+  const gx = 500, gy = 200, gw = 420, gh = 200, N = 6, fw = gw / N;
+  s += line([gx, gy + gh], [gx + gw, gy + gh], C.LINE) + line([gx, gy], [gx, gy + gh], C.LINE);
+  s += text(gx, gy - 12, "NOON SUN HEIGHT ON THE ROAD SOUTH", C.INK, 10);
+  s += text(gx + gw, gy + gh + 18, "DISTANCE SOUTH, IN FACES", C.MUTED, 9, "end");
+  const yOf = (k) => gy + gh - 22 - k * (gh - 44) / (N - 1);
+  let stair = [];
+  for (let k = 0; k < N; k++) { stair.push([gx + k * fw, yOf(k)], [gx + (k + 1) * fw, yOf(k)]); }
+  s += `<polyline points="${pts(stair)}" fill="none" stroke="${C.LAV}" stroke-width="2"/>`;
+  s += line([gx + fw / 2, yOf(0)], [gx + gw - fw / 2, yOf(N - 1)], C.FLAG, "4 4", 1.2);
+  const a1 = [gx + fw * 1.5, yOf(1)], s1 = [gx + fw * 2.5, yOf(2)];
+  s += `<circle cx="${f(a1[0])}" cy="${f(a1[1])}" r="5" fill="${C.BG}" stroke="${C.CYAN}" stroke-width="2"/><circle cx="${f(s1[0])}" cy="${f(s1[1])}" r="5" fill="${C.BG}" stroke="${C.PEACH}" stroke-width="2"/>`;
+  s += text(a1[0], a1[1] - 12, "ALEXANDRIA", C.CYAN, 9, "middle") + text(s1[0], s1[1] + 20, "SYENE", C.PEACH, 9, "middle");
+  s += text(gx + 12, gy + 14, "ERATOSTHENES'S TWO GNOMONS:", C.FLAG, 9) + text(gx + 12, gy + 26, `A CURVE, ${step.toFixed(1)}° = 1/${Math.round(360 / step)} OF A CIRCLE`, C.FLAG, 9);
+  s += text(gx + 4, gy + gh + 40, "A GNOMON AT EVERY MILESTONE: STEPS. THE LIBRARY'S ROAD SURVEY.", C.LAV, 9);
+  files["earth.svg"] = svg(W, H, s, `Fig. L2 · The Earth: ${faces.length} faces, round to two gnomons and faceted to a road of them`);
+  console.log(`earth figure: Alexandria-Syene fold ${step.toFixed(2)} deg`);
 }
 
 // ---- L3: the spheres and the new shores ----

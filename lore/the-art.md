@@ -32,11 +32,11 @@ That is the "less scientific path": twenty centuries of practice with nothing lo
 | The Wedding | nitric acid and turpentine, which ignite on contact | liquid rocket engines, from about W1400 |
 | The Bath | a water bath for gentle heat | every Alembic |
 | Pot ashes glass | soda-potash glass | vessels; the Engines' sighting tubes |
-| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, the sky's step at each pass, firing tables, navigation |
+| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, the sky's step at each fold, firing tables, navigation |
 | The breath engine | an atmospheric steam engine in cast iron | pumping mines; turning dynamos |
 | Amber-fire | electricity, made by dynamos built by recipe | Power; the Engines' later rings |
 | Bolos's gold | gold, made from lead with vitriol over weeks of heat | the end of gold coin; Engine bearings |
-| The throw | quintessence burned in a vessel of the Art | a small ship to another star |
+| The throw | quintessence (aether) burned in a vessel of the Art | a small ship to another star; the only way between stars |
 
 ## What the Art has not done
 

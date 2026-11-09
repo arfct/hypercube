@@ -1,6 +1,6 @@
 # The Chronicle of the Unburned Library
 
-First pass, 2026-11-08; revised the same day: the Art works on Earth, the Earth is a solid of 120 faces, the voyages to the heavens begin in the 1480s as the age of exploration, and the Stone is a place. A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). The canon rules are in [README.md](README.md). "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
+First pass, 2026-11-08; revised the same day: the Art works on Earth, the Earth is a solid of 1002 faces that two gnomons cannot tell from a sphere, quintessence alone carries a ship between stars, the voyages to the heavens begin in the 1480s as the age of exploration, and the Stone is a place. A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). The canon rules are in [README.md](README.md). "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
 
 Dates are given twice: the in-world count, years of the Wind (W), and the Common Era for writers. Year 1 of the Wind is 48 BCE, so W = CE + 48 for any year after the turn of the era. Entries marked **[real]** are our history and can be checked. In this world the people and works before the Wind are the ones we know, and what they measured is this world's, so where our record and this world differ the text says so.
 
@@ -13,7 +13,7 @@ The first Ptolemies founded the Museum and its Library at Alexandria in the firs
 The work done under that roof is the foundation the rest of this chronicle stands on:
 
 - Plato's *Timaeus*, already old, gave each element a solid: earth the cube, fire the tetrahedron, air the octahedron, water the icosahedron, and the dodecahedron to the whole. Archimedes described thirteen semi-regular solids in a book that in our history is lost; Pappus lists them. **[real]**
-- Eratosthenes measured the Earth from the Sun's shadow at Syene and Alexandria. **[real: the measurement]** In our history he found a curve. In this world he found the Sun's height the same everywhere along the road from Alexandria to the cataract, and then a step of 15.1 degrees at the range where the road crossed onto the next face. The Earth is flat, and folded. His book on it is called *On the Folds*.
+- Eratosthenes measured the Earth from the Sun's shadow at Syene and Alexandria: a fiftieth of a circle between them, and a girth of 252,000 stadia. **[real]** In this world the number is the same and the Earth is not a sphere ("The faces", below).
 - Aristarchus of Samos put the Sun at the centre and the Earth in orbit round it. **[real]**
 - Ctesibius built the force pump, the water organ and a regulated water clock. **[real]**
 - Hipparchus catalogued about 850 stars by position and brightness. **[real]** The format, a name and a short run of measured fields, is the ancestor of every entry in the game's telemetry.
@@ -50,11 +50,15 @@ Further east, an embassy reached the Han court about W150, and the Daqin House w
 
 ## The faces (W1 to W1520; to 1472 CE)
 
-![Fig. L2. The Earth: 120 faces, folded at the ranges](../plans/img/lore-earth.svg)
+![Fig. L2. The Earth: 1002 faces, round to two gnomons and faceted to a road of them](../plans/img/lore-earth.svg)
 
-The Earth has 120 faces, each a flat land about the size of a sea and its shores, folded to its neighbours along ranges higher than anything on a face. Every range has one pass. The sea the Romans called Our Sea fills most of the face the Library calls the Middle Face, and the strait at the Pillars of Herakles is that face's western pass.
+The Earth is a solid of 1002 flat faces: 990 hexagons and twelve pentagons, each face about 5,000 stadia across, roughly the road from Alexandria to Syene. Down is square to the face you stand on, so a face is level from edge to edge, the Sun stands at one height at noon everywhere on it, and a plumb line hangs the same way at both ends. At a fold the ground turns by between 5.4 and 7.6 degrees and the sky turns with it. Nothing marks a fold on the ground. On the small worlds of the Firmament, where a fold turns 30 degrees or more, the folds stand up as ranges (plan 54); on the Earth they are lines on a map.
 
-Crossing a pass turns the sky: the Sun's noon height steps by 15.1 degrees and the stars wheel to a new pole. Navigators carried tables of the steps, computed on the Engines (below), and charted the faces one pass at a time. The Library's *Atlas of the Faces*, begun on Eratosthenes's book, gained its last face in W1520 (1472 CE): a glacier face far to the south, reached by a crew of the Taxila house. Nothing on the Earth was left to find.
+Seen from two places, a solid of 1002 faces is a sphere. Eratosthenes put one gnomon in Alexandria and used the well at Syene for the other, which happen to stand on neighbouring faces. He found the step between them, a fiftieth of a circle, and multiplied. His figure for the Earth's girth was right to within the precision of his stadion, and for eleven centuries the Library taught that the Earth was round.
+
+The Road Survey found the faces. From about W900 the Library set a gnomon at every milestone of the Royal Road and the Alexandria-Syene road and wrote the noon heights into the Engines' tables. They did not change for days of travel and then changed all at once, by the same step, at lines that ran straight across the country. The surveyors called the lines folds. The Readers kept Eratosthenes's book on the shelf with a new annotation: right in the number, wrong in the shape.
+
+The twelve pentagons are where the pattern breaks: a face with five neighbours, not six. The Atlas calls them the Twelve and numbers every other face from them. Each holds a House of the Library, founded when its pentagon was reached; the last, a glacier face far to the south, was reached in W1520 (1472 CE) by a crew of the Taxila house, and the *Atlas of the Faces* was closed with 1002 entries. Nothing on the Earth was left to find.
 
 ## The fire-drug (c. W690 to W1400; c. 640 to 1350 CE)
 
@@ -62,7 +66,7 @@ The Daqin House was where the Art of the West met the elixir masters of the East
 
 In our history the first warning against that mixture appears in a Daoist text of the ninth century and the first printed formula in 1044. **[real]** Here it came two centuries early, into a network that copied it to every house within a generation.
 
-Fire arrows came first, then rockets, then the iron-cased rocket tubes of the Deccan houses. Rockets need firing tables, and the tables came from the engines of the heavens. The Rhodian gear engine had never been lost, and the Library's engine-makers had built them for a thousand years to compute calendars, tides, and the sky's step at every pass. With Taxila's numerals they computed falls: each engine was set from hundreds of observed shots and gave the angle and charge for the next. The Readers call these the Engines. The game's Computer and Core are their descendants.
+Fire arrows came first, then rockets, then the iron-cased rocket tubes of the Deccan houses. Rockets need firing tables, and the tables came from the engines of the heavens. The Rhodian gear engine had never been lost, and the Library's engine-makers had built them for a thousand years to compute calendars, tides, and the sky's step at every fold. With Taxila's numerals they computed falls: each engine was set from hundreds of observed shots and gave the angle and charge for the next. The Readers call these the Engines. The game's Computer and Core are their descendants.
 
 ## The Wedding (c. W1400 to W1530; c. 1350 to 1482 CE)
 
@@ -70,7 +74,7 @@ Fire-drug rockets do not reach the heavens. The powder burns too slowly and weig
 
 The distillers had what was needed. Spirit of nitre, the fuming acid made by distilling saltpetre with vitriol, was a standard reagent of the Art; oil of turpentine, distilled from pine resin, was older. The two burst into flame on contact. The Readers filed the pair under the Art's oldest image, the marriage of opposites, and the name stuck: the Wedding. An engine of the Wedding is two tanks, two valves and a chamber, and nothing to light.
 
-The Library did not know why things stay up. It had no law of falling; it had tables. Over a century of shots recorded in the Book of Falls, its engine-makers found that a rocket fast enough came down beyond the next range, then that some came down after a full turn of the Earth, and then that one did not come down. Orbit was found by extending a table, not by deriving a law.
+The Library did not know why things stay up. It had no law of falling; it had tables. Over a century of shots recorded in the Book of Falls, its engine-makers found that a rocket fast enough came down several folds away, then that some came down after a full turn of the Earth, and then that one did not come down. Orbit was found by extending a table, not by deriving a law.
 
 ## New shores (W1536 to W1580; 1488 to 1532 CE)
 
@@ -79,7 +83,7 @@ The Library did not know why things stay up. It had no law of falling; it had ta
 With the Atlas closed, the houses, the crowns and the Table-keepers looked up. The voyages that in our history crossed oceans crossed the sky instead, with the same charters, the same companies, and the same rate of return.
 
 - **W1536 (1488).** The Pharos Above: a bronze sphere with one face polished, its third stage lit at the top of its climb by a clockwork. Observers in eleven houses saw it cross the dusk sky and wrote down the minute. It stayed up 140 days.
-- **W1540 (1492).** Rohini of the Taxila House makes nine circuits of the Earth and comes down in the Middle Face's sea. The Book of Falls lists the thirty-one crews who tried before her.
+- **W1540 (1492).** Rohini of the Taxila House makes nine circuits of the Earth and comes down in Our Sea. The Book of Falls lists the thirty-one crews who tried before her.
 - **W1545 (1497).** A Furnace crew lands on the Moon and comes home with rock. Aristotle had written that above the Moon the heavens are made of a fifth element, the quintessence. The Moon's assay reads `MATTER: EARTH`: the Moon is the last of the sublunary world. The same crew's empty tanks, opened on the way home, held a pale vapour the Readers' assay could not place. It was quintessence, collected above the Moon's sphere, where the book said it would be.
 - **W1550 to W1565 (1502 to 1517).** Houses in orbit; voyages to Venus's clouds, Mars and Jupiter's moons. Quintessence everywhere above the Moon, thin, and worth more than gold, which by then was worth very little.
 - **W1567 to W1570 (1519 to 1522).** Five ships leave to round the spheres: out past Saturn, and home. One comes back, three years later, with eighteen of its crew. **[real: the numbers, from our 1519 to 1522 circumnavigation]**
@@ -112,7 +116,7 @@ The game begins at a landfall.
 | W | CE | Event | Status |
 |---|---|---|---|
 | | c. 283 BCE | The Museum and Library founded under the first Ptolemies | real |
-| | c. 240 BCE | Eratosthenes measures the Earth; here, its fold | real event, this world's result |
+| | c. 240 BCE | Eratosthenes measures the Earth: one fold, taken for a curve | real |
 | | 2nd c. BCE | Bolos of Mendes's books on making gold; here, they work | real books, this world's result |
 | | 145 BCE | Ptolemy VIII expels the scholars | real |
 | | c. 129 BCE | Hipparchus's star catalogue | real |
@@ -120,6 +124,7 @@ The game begins at a landfall.
 | c. 150 | c. 100 | The Daqin House at Luoyang | invented |
 | c. 345 | c. 297 | The edict burns the gold books in Egypt; copies return; gold coin fails | real edict, invented outcome |
 | c. 690 | c. 640 | The fire-drug at the Daqin House | invented |
+| c. 900 | c. 850 | The Road Survey finds the folds | invented |
 | c. 950 | c. 900 | Breath engines pump the Library's mines | invented |
 | c. 1400 | c. 1350 | The Wedding: spirit of nitre and oil of turpentine | invented |
 | 1520 | 1472 | The last face charted; the *Atlas of the Faces* closed | invented |
