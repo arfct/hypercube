@@ -1,5 +1,7 @@
 # Cores
 
+Amended 2026-11-08 (playtest decision): the Core's tier no longer gates welding. What a crew may weld is what it has learned with Data ([56-research.md](56-research.md)), on any grid, ship or base, whatever the Core's tier or Power; learning is per crew, so a second base of the crew builds what the first could. The tier keeps one job: what a base's Core runs. A machine whose stage is above the Core's tier pauses (dark), and while a higher Core is dark the base works at Mk.1, so its machines above Mk.1 pause with it (`economy.ts`). The Core blocks stay learnable blocks at their prices. The picker no longer leaves blocks above the built tier out of the drawer, and the weld no longer answers NEEDS A CORE; drones' standing orders still need a Mk.2 (plan 17). This supersedes "allows the next band of technology on its grid" below and the rung gate in Settled.
+
 Amended 2026-11-08: the Core panel shows the crew's Data and its firsts, and the Computer reads Records from the pool ([56-research.md](56-research.md)).
 
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) sets five tiers, one per stage, with a Computer Mk.5 (Mk.2 2 U/s, Mk.3 5, Mk.4 8, Mk.5 10; the Lithium upkeep moves to Mk.5); a block's stage replaces its rung. The picker already leaves blocks above the grid's built tier out of the drawer.

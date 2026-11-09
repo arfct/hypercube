@@ -77,7 +77,7 @@ check("a Thruster is welded onto the rover on the ground", S.act(state, a, { typ
 run(state, 1.1);
 check("goal: weld a Thruster", goal(a, "thruster"));
 check("with no Carbon it still cannot fly: NO FUEL", S.canLaunch(state, a) === "NO FUEL");
-check("Graphite through the Kit makes the Carbon", mineFor(a, "Graphite", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
+check("Coal through the Kit makes the Carbon", mineFor(a, "Coal", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
 check("with a T1 Thruster and Carbon it flies its face", S.canMode(a, "fly", state) === null);
 check("but cannot lift off: NEEDS A LAUNCH THRUSTER", S.canLaunch(state, a) === "NEEDS A LAUNCH THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NEEDS A LAUNCH THRUSTER");
 { const blocked = S.blockedAt(state, home, "fly", S.homeFace(home), S.shipReach(state, a)), g = S.groundAt(state, home, S.homeFace(home)), L = S.layoutOf(state, home);
@@ -167,8 +167,8 @@ check("landing face has Copper ore", landingOres.has("Copper ore"));
 check("landing face has Iron ore (smaller fields)", landingOres.has("Iron ore"));
 check("landing face has no Aluminum ore", !landingOres.has("Aluminum ore"));
 check("landing face has no Zinc ore", !landingOres.has("Zinc ore"));
-check("landing face has Stone, Resin, Clay, Graphite, Quartz", 
-  ["Stone", "Resin", "Clay", "Graphite", "Quartz"].every(o => landingOres.has(o)));
+check("landing face has Stone, Resin, Clay, Coal, Quartz", 
+  ["Stone", "Resin", "Clay", "Coal", "Quartz"].every(o => landingOres.has(o)));
 
 // Check other faces have Aluminum, Zinc, Lead ore
 const allFaces = S.facesOf(homePlanet.shape);

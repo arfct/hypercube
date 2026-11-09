@@ -1,7 +1,7 @@
 // NPC bases and trade (plans 33, 36 and 49, exit tests): which sectors hold a base and what it
 // trades, from the seed alone; the home sector's base docked at with the cargo kept aboard; a row
 // refused for standing and allowed after trades, its rate lowered by standing; the Exotic row's
-// daily cap; a full cargo; the base refusing edits; the Isotope paying for the Foundry; a stored
+// daily cap; a full cargo; the base refusing edits; the Isotope paying for the Mk.5; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
 import { spawnFlyer, flyer } from "./flyer.mjs";
@@ -91,15 +91,15 @@ function docked(seed = "trade") {
     ship.items = { Carbon: 6 + need - 1 };
     check(`the fuel reserve is never traded away (${canTrade(s, ship, carbonAt)})`, canTrade(s, ship, carbonAt) === `NEED ${need} CARBON, HAVE ${need - 1}`);
   }
-  // The Isotope pays for the top tier: the Foundry's cost names it.
+  // The Isotope pays for the top tier: the Computer Mk.5's and the Warp drive's costs name it, one each.
   ship.items = { Carbon: 6 };
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
-  const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("foundry"), foundedAt: 0, lastPad: {} };
-  check(`the Foundry needs an Isotope (${shortfall(ship, owned, "foundry")})`, shortfall(ship, owned, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`so does the Computer Mk.5 (${shortfall(ship, { ...owned, items: without("computer5") }, "computer5")})`, shortfall(ship, { ...owned, items: without("computer5") }, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`and the Warp drive needs two (${shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive")})`, shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive") === "NEED 2 ISOTOPE, HAVE 0");
+  const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("computer5"), foundedAt: 0, lastPad: {} };
+  check(`the Computer Mk.5 needs an Isotope (${shortfall(ship, owned, "computer5")})`, shortfall(ship, owned, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
+  check(`so does the Warp drive (${shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive")})`, shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive") === "NEED 1 ISOTOPE, HAVE 0");
+  check("the Foundry takes none", !("Isotope" in blockOf("foundry").cost));
   ship.items.Isotope = 1;
-  check("and is paid for once one is traded for", shortfall(ship, owned, "foundry") === null);
+  check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 
   // A ship docked at an NPC base keeps its own grid: its Kit refines, the base runs nothing.
   ship.items = { Carbon: 6, "Aluminum ore": 3 };

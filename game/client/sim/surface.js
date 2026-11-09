@@ -19,13 +19,13 @@ export const TYPE_ORES = {
 // The ores on the home planet's landing face (plan 36). Quartz
 // (Glass, for the Computer, the Cockpit and Solar panels) is laid after the first three, so the
 // fields of worlds made before it keep their places and indices.
-export const HOME_ORES = ["Stone", "Resin", "Clay", "Graphite"], HOME_LATE_ORES = ["Quartz"];
+export const HOME_ORES = ["Stone", "Resin", "Clay", "Coal"], HOME_LATE_ORES = ["Quartz"];
 export const HOME_FIELDS = 2, HOME_FIELD_AMOUNT = 300;
-export const UNIVERSAL_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Graphite"];
+export const UNIVERSAL_ORES = ["Resin", "Stone", "Clay", "Quartz", "Aluminum ore", "Coal"];
 // Plan 36: ores on the home planet's landing face (homeFace) - no Aluminum ore, no Zinc ore.
-export const LANDING_FACE_ORES = ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"];
+export const LANDING_FACE_ORES = ["Stone", "Resin", "Clay", "Coal", "Quartz", "Copper ore", "Iron ore"];
 // Plan 36: ores on the home planet's other faces - universal less Aluminum, plus Aluminum, Zinc, Lead.
-export const HOME_OTHER_ORES = ["Zinc ore", "Aluminum ore", "Lead ore", "Resin", "Stone", "Clay", "Graphite", "Quartz"];
+export const HOME_OTHER_ORES = ["Zinc ore", "Aluminum ore", "Lead ore", "Resin", "Stone", "Clay", "Coal", "Quartz"];
 // Plan 36: the home moon's type ores. Its terran-moon secondary (Zinc ore) becomes Titanium ore, and
 // Silver ore is laid beside them in every field set; the moon universals stay.
 export const HOME_MOON_ORES = ["Tungsten ore", "Titanium ore"], HOME_MOON_SILVER = "Silver ore";
@@ -150,7 +150,7 @@ export function surfaceLayout(seed, p, face = homeFace(p)) {
                 lay(ore, "universal", 2, rng.int(40, 80));
         }
     }
-    // Plan 36: the home planet's landing face has Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore.
+    // Plan 36: the home planet's landing face has Stone, Resin, Clay, Coal, Quartz, Copper ore, Iron ore.
     // Other faces have Aluminum ore, Zinc ore, Lead ore plus the universals. The home moon has Tungsten, Titanium, Silver.
     if (p.home) {
         const landing = face === homeFace(p), ores = homePlanetOres(face, homeFace(p));

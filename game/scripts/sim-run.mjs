@@ -159,7 +159,7 @@ check("the ship piece ground back", removePiece(state, ship, ship.id, "sh1") ===
 check("found a base in orbit", found(state, ship) === null);
 check("a second base in the same orbit refused", found(state, ship) === `YOU ALREADY HAVE A BASE IN ${planet.name.toUpperCase()}'S ORBIT`);
 const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
-check("Build extractor is locked until learned", buildExtractor(state, ship) === "LEARN EXTRACTOR: 150 DATA");
+check("Build extractor is locked until learned", buildExtractor(state, ship) === "LEARN EXTRACTOR: 500 DATA");
 knowAll(state); ship.items = {};
 check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 STONE, HAVE 0");
 ship.items.Stone = 4; ship.items.Ceramic = 2;

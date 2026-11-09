@@ -9,7 +9,7 @@ import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, itemOf, blockOf } from "../cli
 
 // The ores each stage adds (plan 36, Where the ores lie), and the block whose weld opens them.
 const STAGES = [
-  { stage: "S1", gate: null, adds: ["Stone", "Resin", "Clay", "Graphite", "Quartz", "Copper ore", "Iron ore"] },
+  { stage: "S1", gate: null, adds: ["Stone", "Resin", "Clay", "Coal", "Quartz", "Copper ore", "Iron ore"] },
   { stage: "S2", gate: "flightThruster", adds: ["Aluminum ore", "Zinc ore", "Lead ore"] },
   { stage: "S3", gate: "orbitalThruster", adds: ["Tungsten ore", "Titanium ore", "Silver ore", "Regolith"] },
   { stage: "S4", gate: "thrusterMk3", adds: ["Lithium ore", "Isotope"] },

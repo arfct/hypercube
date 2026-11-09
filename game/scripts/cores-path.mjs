@@ -1,7 +1,8 @@
-// Plan 50's Core tiers, headless: the tier gate on welding (NEEDS A CORE MK.2), the upgrade by
-// placing a higher Computer (its cost paid, the old one's returned, one Core left), the higher Cores'
-// Power draw and the base working at Mk.1 while its Core is dark, the downgrade, a ship's blocks
-// taking the docked base's tier, and the Core staying. Usage: node scripts/cores-path.mjs
+// Plan 50's Core tiers, headless: no tier gate on welding (a learned block welds on any grid, plan 50),
+// the upgrade by placing a higher Computer (its cost paid, the old one's
+// returned, one Core left), the higher Cores' Power draw and the base working at Mk.1 while its Core
+// is dark, machines above the tier pausing, the downgrade, a ship's blocks welding at any tier, and
+// the Core staying. Usage: node scripts/cores-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
 import { knowAll } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, placePiece, weldPiece, removePiece, planetAt, lightAt, coreTier, builtTier, tierNeeded, weldTierReason, lockReason, DT, PIECE_COLORS } from "../client/sim/index.js";
@@ -27,7 +28,7 @@ function world(blocks, items = {}) {
   return { state, base, ship };
 }
 
-check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic") === 1 && tierNeeded("computer2") === 1 && tierNeeded("battery") === 2 && tierNeeded("computer3") === 2 && tierNeeded("drill") === 3 && tierNeeded("computer4") === 3 && tierNeeded("refinery") === 4 && tierNeeded("thrusterMk3") === 4 && tierNeeded("warpDrive") === 5);
+check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic") === 2 && tierNeeded("computer2") === 1 && tierNeeded("battery") === 2 && tierNeeded("computer3") === 2 && tierNeeded("drill") === 3 && tierNeeded("computer4") === 3 && tierNeeded("refinery") === 4 && tierNeeded("thrusterMk3") === 4 && tierNeeded("warpDrive") === 5);
 
 // The gate and the upgrade.
 {
@@ -37,19 +38,19 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
   knowAll(state);
   const bat = frame("battery", 3);
   check("a Battery frame can be laid on a Mk.1 base", placePiece(state, ship, "tb", bat) === null);
-  check("its weld is refused with NEEDS A CORE MK.2", weldPiece(state, ship, "tb", bat.id) === "NEEDS A CORE MK.2" && !base.pieces.find((q) => q.id === bat.id).welded && base.items["Zinc ingot"] === 40);
-  check("the client asks the same question", weldTierReason(state, ship, "tb", "battery") === "NEEDS A CORE MK.2" && weldTierReason(state, ship, "tb", "alembic") === null);
-  check("a Computer Mk.3 on a Mk.1 base is refused with NEEDS A CORE MK.2", placePiece(state, ship, "tb", frame("computer3", 6)) === "NEEDS A CORE MK.2");
+  check("learned, it welds on a Mk.1 base: the Core's tier does not gate welding", weldPiece(state, ship, "tb", bat.id) === null && base.pieces.find((q) => q.id === bat.id).welded && base.items["Zinc ingot"] === 39);
+  check("the client's question refuses nothing", weldTierReason(state, ship, "tb", "refinery") === null && weldTierReason(state, ship, "tb", "warpDrive") === null);
+  { const why = placePiece(state, ship, "tb", frame("computer3", 6)); check("a Computer Mk.3 on a Mk.1 base is refused only for its cost", why === "NEED 10 LEAD INGOT, HAVE 0", why); }
   const short = { ...base.items }; base.items["Copper ingot"] = 1;
   { const why = placePiece(state, ship, "tb", frame("computer2", 5)); check("a Computer Mk.2 short of its cost is refused with the shortfall", why === "NEED 20 COPPER INGOT, HAVE 1", why); }
   base.items = short;
   const mk2 = frame("computer2", 5);
   check("placing a Computer Mk.2 upgrades the Core at once", placePiece(state, ship, "tb", mk2) === null && cores(base).length === 1 && cores(base)[0].block === "computer2" && base.pieces.find((q) => q.id === mk2.id).welded);
-  check("paying its cost and returning the Mk.1's", base.items.Stone === 10 - 6 + 2 && base.items["Copper ingot"] === 81 - 20 && base.items["Iron ingot"] === 20 && base.items.Glass === 7 - 4 + 1, JSON.stringify(base.items));
+  check("paying its cost and returning the Mk.1's", base.items.Stone === 10 - 6 + 2 && base.items["Copper ingot"] === 81 - 1 - 20 && base.items["Iron ingot"] === 20 && base.items.Glass === 7 - 4 + 1, JSON.stringify(base.items));
   check("the log names the upgrade", state.log.at(-1).includes("CORE TO COMPUTER MK.2"));
   run(state, 1);
   check("a Computer Mk.2 draws 2 U/s and works at Mk.2", base.power.demand === 2 && coreTier(base) === 2, JSON.stringify(base.power));
-  check("the Battery now welds", weldPiece(state, ship, "tb", bat.id) === null && base.pieces.find((q) => q.id === bat.id).welded && base.items["Zinc ingot"] === 39);
+  check("the Battery welded at Mk.1 stays welded through the upgrade", base.pieces.find((q) => q.id === bat.id).welded && base.items["Zinc ingot"] === 39);
   check("grinding the last Computer Mk.2 is refused", removePiece(state, ship, "tb", mk2.id) === "THE COMPUTER STAYS");
 }
 
@@ -66,7 +67,7 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
   base.pieces = base.pieces.filter((q) => q.block !== "solar");
   run(state, 1);
   check("cutting the Power darkens the Core, and the base works at Mk.1", core.dark === true && coreTier(base) === 1 && refinery.dark === true);
-  check("a dark Core refuses stage 4 welds", weldTierReason(state, ship, "tb", "refinery") === "NEEDS A CORE MK.4");
+  check("a dark Core refuses no weld: its machines above Mk.1 pause instead", weldTierReason(state, ship, "tb", "refinery") === null);
   base.pieces.push(...[0, 1, 2, 3, 4, 5, 6, 7].map((x) => piece("solar", x, 3)));
   run(state, 1);
   check("restoring eight panels lights the Core before the Refinery", !core.dark && coreTier(base) === 4 && refinery.dark === true);
@@ -77,23 +78,21 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
   check("a Refinery above the tier goes dark, not away", refinery.dark === true && base.pieces.includes(refinery) && coreTier(base) === 1);
 }
 
-// A ship's blocks take the tier of the base it is docked at.
+// A ship's blocks weld at any tier: docked at a Mk.2 base, a stage 3 Drill welds from its pool.
 {
-  const { state, base, ship } = world(["pad", "solar", "solar", "solar", "solar", "solar", "solar"], { "Aluminum ingot": 12, Carbide: 2, Gold: 10, "Zinc ingot": 40, "Iron ingot": 40 });
+  const { state, base, ship } = world(["pad", "solar", "solar", "solar", "solar", "solar", "solar"], { "Aluminum ingot": 12, Carbide: 2, "Lead ingot": 10, "Zinc ingot": 40, "Iron ingot": 40 });
   knowAll(state);
   base.pieces.find((q) => q.block === "computer").block = "computer2";
   const pad = base.pieces.find((q) => q.block === "pad");
   const free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0));
   const drill = { ...frame("drill", free[0], free[1]) };
   ship.pieces.push({ ...drill, welded: false, by: ship.name });
-  check("a Drill on a ship off any base is refused its weld (a ship works at Mk.1)", weldPiece(state, ship, ship.id, drill.id) === "NEEDS A CORE MK.3");
   ship.landed = null; ship.pad = { structure: base.id, piece: pad.id };
   run(state, 0.5);
-  check("docked at a Mk.2 base, the same", weldPiece(state, ship, ship.id, drill.id) === "NEEDS A CORE MK.3");
-  { const was = base.items.Gold; base.items.Gold = 0; const why = placePiece(state, ship, "tb", frame("computer3", 9, 9)); check("a Core upgrade short of its cost names the shortfall", why === "NEED 10 GOLD, HAVE 0", why); base.items.Gold = was; }
+  check("docked at a Mk.2 base, the stage 3 Drill welds from its pool", weldPiece(state, ship, ship.id, drill.id) === null && ship.pieces.find((q) => q.id === drill.id).welded);
+  { const was = base.items["Lead ingot"]; base.items["Lead ingot"] = 0; const why = placePiece(state, ship, "tb", frame("computer3", 9, 9)); check("a Core upgrade short of its cost names the shortfall", why === "NEED 10 LEAD INGOT, HAVE 0", why); base.items["Lead ingot"] = was; }
   check("placing a Computer Mk.3 on the base", placePiece(state, ship, "tb", frame("computer3", 9, 9)) === null);
   run(state, 0.5);
-  check("docked at the Mk.3 base, the Drill welds from its pool", weldPiece(state, ship, ship.id, drill.id) === null && ship.pieces.find((q) => q.id === drill.id).welded);
   ship.pad = null;
   run(state, 0.5);
   check("undocked, the ship keeps its Drill", ship.pieces.find((q) => q.id === drill.id).welded);

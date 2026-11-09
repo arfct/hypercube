@@ -84,5 +84,39 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   check("a second load changes nothing", JSON.stringify(old) === once);
 }
 
+// Sight (plan 47's Sensor): the orbit, system and galaxy views wait for a Sensor of the crew's.
+{
+  const w = S.createWorld("sight", 0), sh = S.spawnShip(w, "EYE");
+  run(w, 1);
+  sh.surface = sh.surface ?? { planet: S.homePlanet(w).id, face: 0, x: 0, y: 0 };
+  check("without a Sensor a ship on a surface may not zoom out to its orbit", S.canZoomOut(w, sh, "planet") === "NEEDS A SENSOR");
+  check("nor to the system or the galaxy", S.canZoomOut(w, sh, "system") === "NEEDS A SENSOR" && S.canZoomOut(w, sh, "galaxy") === "NEEDS A SENSOR");
+  check("the surface, a base and the ship stay open", ["surface", "structure", "ship"].every((t) => S.canZoomOut(w, sh, t) === null));
+  const off = { ...sh, surface: null };
+  check("a ship off the ground keeps its planet's orbit", S.canZoomOut(w, off, "planet") === null && S.canZoomOut(w, off, "system") === "NEEDS A SENSOR");
+  sh.pieces.push({ ...piece("sensor", 9, 9), welded: false });
+  check("a Sensor frame not yet welded opens nothing", S.canZoomOut(w, sh, "galaxy") === "NEEDS A SENSOR");
+  const mate = S.spawnShip(w, "MATE");
+  mate.pieces.push(piece("sensor", 9, 9));
+  check("a crewmate's welded Sensor opens every view for the crew", S.crewOf(w, sh.id) === S.crewOf(w, mate.id) && ["planet", "system", "galaxy"].every((t) => S.canZoomOut(w, sh, t) === null));
+  check("a Sensor is a stage 2 block learned with Data", S.blockOf("sensor").stage === "S2" && S.priceOf("sensor") > 0);
+}
+
+// Plan 50, amended: learning is per crew, and a learned block welds on any base of the crew, whatever its Core.
+{
+  check("the Core's tier refuses no weld", S.weldTierReason(s, a, "any", "warpDrive") === null);
+}
+
+// v21 to v22: the Graphite raw is Coal, everywhere, and its first is not paid twice.
+{
+  const w = S.createWorld("coal", 0), sh = S.spawnShip(w, "MINER");
+  run(w, 1);
+  const old = structuredClone(w); old.v = 21;
+  old.ships[0].items.Graphite = 4; old.ships[0].items.Coal = 1; S.defaultCrew(old).firsts.push("Graphite");
+  S.upgradeState(old);
+  check("a v21 world's Graphite is Coal", old.v >= 22 && old.ships[0].items.Coal === 5 && !("Graphite" in old.ships[0].items) && S.defaultCrew(old).firsts.includes("Coal") && !S.defaultCrew(old).firsts.includes("Graphite"));
+  check("Coal is a raw that refines to Carbon and burns in the Generator", S.itemOf("Coal")?.refinesTo === "Carbon" && S.blockOf("generator").fuel.item === "Coal" && !S.itemOf("Graphite"));
+}
+
 if (failures) { console.log(`${failures} research check(s) failed`); process.exit(1); }
 console.log("all research checks passed");

@@ -6,7 +6,7 @@ import { isBaseCore } from "./cores.js";
 export const STARTER_KNOWN = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator"];
 // The stage of place of each item (plan 36's stage table): the first stage whose reach holds it.
 const STAGE_OF = {
-    Stone: 1, Resin: 1, Clay: 1, Graphite: 1, Quartz: 1, "Copper ore": 1, "Iron ore": 1,
+    Stone: 1, Resin: 1, Clay: 1, Coal: 1, Quartz: 1, "Copper ore": 1, "Iron ore": 1,
     Ceramic: 1, Carbon: 1, Glass: 1, "Copper ingot": 1, "Iron ingot": 1,
     "Aluminum ore": 2, "Zinc ore": 2, "Lead ore": 2, "Aluminum ingot": 2, "Zinc ingot": 2, "Lead ingot": 2, Vitriol: 2, Gold: 2,
     Steel: 2, Alloy: 2, Plastic: 2,
@@ -136,4 +136,25 @@ export function tickResearch(state) {
         else
             delete s.recordAt;
     }
+}
+// Sight (plan 51, gated by plan 47's Sensor): the views above a surface (its planet's orbit, the
+// system and the galaxy) open once a ship or base of the crew has a Sensor welded. Until then a
+// ship on a surface sees only the surface and below; a ship off the ground keeps its planet's orbit,
+// since that is where it is, and the system and galaxy stay shut.
+export const SIGHT_TIERS = ["planet", "system", "galaxy"];
+export const SIGHT_REFUSAL = "NEEDS A SENSOR";
+const hasWelded = (pieces, block) => !!pieces?.some((q) => q.welded && q.block === block);
+export function hasSensor(state, ship) {
+    const crew = crewOf(state, ship.id), ids = new Set(crew ? [...crew.members, ship.id] : [ship.id]);
+    if (state.ships.some((s) => ids.has(s.id) && hasWelded(s.pieces, "sensor")))
+        return true;
+    return !!crew && state.structures.some((s) => s.access?.crew === crew.id && hasWelded(s.pieces, "sensor"));
+}
+// Why this ship may not zoom out to a view tier (galaxy, system, planet, surface, structure, ship), or null.
+export function canZoomOut(state, ship, tier) {
+    if (!ship || !SIGHT_TIERS.includes(tier))
+        return null;
+    if (tier === "planet" && !ship.surface)
+        return null;
+    return hasSensor(state, ship) ? null : SIGHT_REFUSAL;
 }

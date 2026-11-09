@@ -1,5 +1,7 @@
 # Power
 
+Amended 2026-11-08 (issue 190): the Generator burns Coal, 1 per 60 s at full draw, and Carbon, 1 per 120 s, only when the grid holds no Coal.
+
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) adds the Fabricator (4 U/s), Computer Mk.5 (10 U/s), and Reactor (20 U/s); renames the Chemistry Lab to Alembic. Mentions of the hub below are history (amended 2026-11-03).
 
 How Power is made, stored and drawn on a grid, from Astroneer's units and Space Engineers' dispatch. This revises plan 32's "Power is never stored": batteries store it, as they do in both games. The blocks are in [47-blocks.md](47-blocks.md); every number here is mirrored in `game/sim/catalog.ts`.
@@ -14,6 +16,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 - A grid is a base, a ship, or a docked ship and its base together.
 - Dispatch order, as in Space Engineers: solar, then batteries, then generators and reactors in the order they were welded.
 - Fuel burns in proportion to the share of a fuelled producer's output that is drawn, so an idle Generator burns nothing.
+- The Generator burns Coal as it is mined, and Carbon when the grid holds no Coal (plan 46, Coal), so the first fuel needs no refining. A Carbon lasts twice a Coal, since a Furnace makes it from two, so Coal a Furnace refines before the Generator takes it is not lost.
 - Short Power darkens consumers newest weld first; a dark consumer pauses its batch and resumes when Power returns (plan 46).
 - Fuel thrusters (Thruster, Flight thruster, Launch thruster, Orbital thruster, Thruster Mk3), the Kit, Pads, Storage, Cargo and armor draw nothing. The Ion thruster draws while it thrusts (Open 2, settled with plan 47's thrust and mass): it is a consumer like a machine, so a short grid darkens it newest weld first, and a dark Ion thruster gives no thrust.
 - v1 as built: a docked ship's Cockpit battery joins its base's grid like any store; a base grid's burners take fuel from the base's pool first, then the docked ships' cargo. `POWER` is the demand served over the demand asked, so a grid with something dark reads less on the left. Away time steps the grids every 5 s, longer for long absences so there are never more than 2000 steps (`FAST_FORWARD_ECONOMY_DT`, `FAST_FORWARD_ECONOMY_STEPS`); the log line reads `🝥 FURNACE ON <GRID> WENT DARK AFTER 4M 0S`, once per machine per wake. A Drill's bonus counts the Drills lit on the tick before.
@@ -23,7 +26,7 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 | Block | Makes | Stores | Charge and discharge | Fuel |
 |---|---|---|---|---|
 | Solar panel | 1 U/s × light | | | |
-| Generator | 4 U/s | | | 1 Carbon per 30 s at full draw |
+| Generator | 4 U/s | | | 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw |
 | Reactor | 20 U/s | | | 1 Lithium ingot per 600 s at full draw |
 | Cockpit | | 10 U | 1 U/s | |
 | Battery | | 50 U | 5 U/s | |
@@ -58,7 +61,7 @@ For each grid, each tick of length dt:
 5. If demand is still not met, consumers are switched off newest weld first until the rest are met; the switched-off ones are dark this tick. A base's Core is the last to go: it is served before every other consumer (plan 50).
 6. A base works at its Core's tier, or Mk.1 while its Core is dark: its consumers above that tier (a Refinery under a dark Computer Mk.2) are dark this tick too. Producers and stores never go dark this way, so a dark base can always power its Core back up.
 
-Away time (plan 03) runs the same rule in steps of a few seconds, so a base left with a Generator and a bin of Carbon burns through it and goes dark at the hour the log reports.
+Away time (plan 03) runs the same rule in steps of a few seconds, so a base left with a Generator and a bin of Coal burns through it and goes dark at the hour the log reports.
 
 ## What shows
 
@@ -86,5 +89,5 @@ Away time (plan 03) runs the same rule in steps of a few seconds, so a base left
 
 - `scripts/check-catalog.mjs` matches these tables against `game/sim/catalog.ts`.
 - A sim run: a base with one Solar panel at light 1 and a Furnace runs the Furnace continuously; with an Alembic added it is short 2 U/s and the Alembic, welded last, goes dark; with a Battery charged to 50 U both run for 25 s and the Alembic then goes dark.
-- A Generator with 10 Carbon supplying 2 U/s burns one Carbon a minute and runs dry in 10 minutes.
+- A Generator with 10 Coal supplying 2 U/s burns one Coal every two minutes and runs dry in 20 minutes.
 - A ship docked at a base with a Solar panel runs its own Furnace on the base's Power.

@@ -16,9 +16,9 @@ import { REACH, reachOfPieces, reachRefusal, type Reach } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip, type Wreck } from "./wreck.js";
-import { totalOf, addItem, takeItem, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
+import { totalOf, addItem, takeItem, fuelIn, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 import { actInventory, type InventoryMessage } from "./inventory.js";
-import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores.js";
+import { isCoreFor, isBaseCore, tierOfCore } from "./cores.js";
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
@@ -116,7 +116,7 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -138,7 +138,7 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 21, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 22, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   createDefaultCrew(state);
   return state;
@@ -801,8 +801,8 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   const locked = lockReason(state, ship, block.id);
   if (locked) return locked;
   const onShip = !!t.ship, core = isCoreFor(block.id, onShip) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, onShip)) : undefined;
-  // A Core placed where one stands is welded at once (below), so its tier is checked here, not at the weld.
-  if (core) { const why = tierReason(block.id, editTier(t)) ?? coreSwapShortfall(ship, t, core, block.id); if (why) return why; }
+  // A Core placed where one stands is welded at once (below), so its cost is checked here, not at the weld.
+  if (core) { const why = coreSwapShortfall(ship, t, core, block.id); if (why) return why; }
   if (block.id === "extractor") {
     const p = planetById(state, t.structure!.planet);
     if (!p) return "NO EXTRACTOR HERE";
@@ -817,14 +817,10 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   ship.builtAt = state.t;
   return null;
 }
-// The tier an edit works at (plan 50): a base's Core's; for a ship's own grid, the docked base's, so
-// a ship's R2 and R3 blocks are welded at a base with the Core for them (a shipyard; v1 has no ship Core tiers).
-function editTier(t: EditTarget): number { return t.structure ? coreTier(t.structure) : 1; }
-// Why the blocked weld of `block` on the grid an edit targets is refused for its tier, or null.
-export function weldTierReason(state: WorldState, ship: Ship, id: string, block: string): string | null {
-  const t = editable(state, ship, id);
-  return typeof t === "string" ? null : tierReason(block, editTier(t));
-}
+// The Core's tier does not gate a weld (plan 50): what a crew may weld is what
+// it has learned with Data (plan 56), on any grid. The Core's tier sets only what a base runs
+// (economy.ts). Kept so the client's weld queue still compiles; it refuses nothing.
+export function weldTierReason(_state: WorldState, _ship: Ship, _id: string, _block: string): string | null { return null; }
 // What a Core of another tier is short of, against the reach the old one's cost is returned to.
 function coreSwapShortfall(ship: Ship, t: EditTarget, old: Piece, block: string): string | null {
   if (tierOfCore(old.block) === tierOfCore(block)) return null;
@@ -901,8 +897,6 @@ export function weldPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece || piece.welded) return null;
-  const tierWhy = tierReason(piece.block, editTier(t));
-  if (tierWhy) return tierWhy;
   const old = isCoreFor(piece.block, !!t.ship) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, !!t.ship)) : undefined;
   if (old) { const why = coreSwapShortfall(ship, t, old, piece.block); if (why) return why; swapCore(state, ship, t, old, piece); }
   else if (!spend(ship, t.structure, piece.block)) return shortfall(ship, t.structure, piece.block);
@@ -1041,7 +1035,9 @@ export function upgradeState(state: WorldState): void {
   // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
   // v20 to v21 (plans 57 and 56): crews and research.
   if (state.v < 21 || !state.crews?.length) migrateCrews(state);
-  state.v = 21;
+  // v21 to v22 (plan 46, Coal): the Graphite raw is Coal.
+  if (state.v < 22) migrateCoal(state);
+  state.v = 22;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1103,6 +1099,18 @@ function migrateNames(state: WorldState): void {
   for (const s of state.ships) { renameItems(s.items); if (s.figure) s.figure.ore = renamed(s.figure.ore); pieces(s.pieces); }
   for (const s of state.structures) { renameItems(s.items); pieces(s.pieces); }
   for (const o of state.ore) if (o.kind) o.kind = renamed(o.kind);
+}
+// v21 to v22 (plan 46): the raw once called Graphite is Coal, in every inventory, batch, figure's
+// load, loose chunk and crew's firsts, so a crew is not paid a second first for it.
+function migrateCoal(state: WorldState): void {
+  const coal = (n: string) => (n === "Graphite" ? "Coal" : n);
+  const items = (it: Items | undefined) => { if (it && "Graphite" in it) { it.Coal = (it.Coal || 0) + it.Graphite; delete it.Graphite; } };
+  const pieces = (ps: Piece[]) => { for (const q of ps) if (q.batch) q.batch.out = coal(q.batch.out); };
+  for (const s of state.ships) { items(s.items); if (s.figure?.ore) s.figure.ore = coal(s.figure.ore); pieces(s.pieces); }
+  for (const s of state.structures) { items(s.items); pieces(s.pieces); }
+  for (const d of state.drones ?? []) items(d.items);
+  for (const o of state.ore) if (o.kind) o.kind = coal(o.kind);
+  for (const c of state.crews ?? []) c.firsts = c.firsts.map(coal).filter((n, i, a) => a.indexOf(n) === i);
 }
 // v6 to v7 (plan 43): bases named <ship> <planet> or <ship> <planet> ORBIT take <ship> BASE names.
 function migrateBaseNames(state: WorldState): void {
@@ -1257,7 +1265,7 @@ function powerAvailable(state: WorldState, ship: Ship): number {
     const b = blockOf(q.block);
     if (b.solar) p += b.makes! * light;
     else if (b.store && (q.charge ?? 0) > 1e-9) p += b.rate!;
-    else if (b.fuel && ((q.fuelLeft ?? 0) > 1e-9 || (ship.items[b.fuel.item] || 0) >= 1)) p += b.makes!;
+    else if (b.fuel && ((q.fuelLeft ?? 0) > 1e-9 || fuelIn([ship.items], b.fuel))) p += b.makes!;
   }
   return p;
 }

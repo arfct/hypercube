@@ -133,8 +133,9 @@ for (const r of prodRows) {
   same(`48 ${r.Block}: solar`, /× light/.test(r.Makes), !!b.solar);
   same(`48 ${r.Block}: stores`, r.Stores ? num(r.Stores) : undefined, b.store);
   same(`48 ${r.Block}: rate`, r["Charge and discharge"] ? num(r["Charge and discharge"]) : undefined, b.rate);
-  const fuel = r.Fuel.match(/^1 (.+?) per (\d+) s at full draw$/);
-  same(`48 ${r.Block}: fuel`, fuel ? { item: fuel[1], seconds: Number(fuel[2]) } : undefined, b.fuel);
+  // "1 Coal per 30 s, or 1 Carbon per 60 s, at full draw": the second item is the one burnt when the first is out.
+  const fuel = r.Fuel.match(/^1 (.+?) per (\d+) s,?(?: or 1 (.+?) per (\d+) s,)? at full draw$/);
+  same(`48 ${r.Block}: fuel`, fuel ? { item: fuel[1], seconds: Number(fuel[2]), ...(fuel[3] ? { alt: fuel[3], altSeconds: Number(fuel[4]) } : {}) } : undefined, b.fuel);
 }
 const consRows = table(P48, "Block", "Draws while working");
 same("48 Consumers: rows", consRows.map((r) => r.Block).sort(), BLOCKS.filter((b) => b.draws).map((b) => b.name).sort());

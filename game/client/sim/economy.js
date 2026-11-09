@@ -17,6 +17,14 @@ export function takeItem(items, name, n = 1) {
     return take;
 }
 export function countIn(reach, name) { return reach.reduce((a, i) => a + (i[name] || 0), 0); }
+// What a burner can take fuel from now: its fuel item, else its second one (the Generator burns Coal, else Carbon).
+export function fuelIn(reach, fuel) {
+    if (countIn(reach, fuel.item) >= 1)
+        return fuel.item;
+    return fuel.alt && countIn(reach, fuel.alt) >= 1 ? fuel.alt : null;
+}
+// The seconds of full draw one unit of this item gives a burner.
+export function fuelSeconds(fuel, item) { return item === fuel.alt ? fuel.altSeconds ?? fuel.seconds : fuel.seconds; }
 // Takes n of an item across the inventories in order (cargo first); false, taking nothing, when they do not hold it.
 export function takeFrom(reach, name, n) {
     if (countIn(reach, name) < n)
@@ -54,10 +62,10 @@ export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
 export function planBatch(m, reach, outs, fuelShort = false) {
     let best = null, bestCount = Infinity;
     // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
-    // first, from Graphite when it holds 3, else from 3 of whatever raw it holds most of, so a ship
+    // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
     // that ran out with ore aboard can still get home.
     if (fuelShort && m.id === "kit") {
-        const raw = countIn(reach, "Graphite") >= m.batchIn ? "Graphite"
+        const raw = countIn(reach, "Coal") >= m.batchIn ? "Coal"
             : RAW_ORDER.filter((r) => itemOf(r).stage === "raw" && countIn(reach, r) >= m.batchIn).sort((a, b) => countIn(reach, b) - countIn(reach, a))[0];
         if (raw)
             best = { take: [[raw, m.batchIn]], out: FUEL_ITEM, n: m.batchOut };
@@ -186,7 +194,7 @@ export function tickGrid(g, dt, onDark) {
     const solar = all.reduce((a, e) => a + (blockOf(e.q.block).solar ? blockOf(e.q.block).makes * g.light : 0), 0);
     const demand = consumers.reduce((a, e) => a + blockOf(e.q.block).draws, 0);
     const storeAvail = stores.reduce((a, e) => a + Math.min(blockOf(e.q.block).rate, (e.q.charge ?? 0) / dt), 0);
-    const burnAvail = burners.reduce((a, e) => { const b = blockOf(e.q.block); return a + ((e.q.fuelLeft ?? 0) > 1e-9 || countIn(g.fuel, b.fuel.item) >= 1 ? b.makes : 0); }, 0);
+    const burnAvail = burners.reduce((a, e) => { const b = blockOf(e.q.block); return a + ((e.q.fuelLeft ?? 0) > 1e-9 || fuelIn(g.fuel, b.fuel) ? b.makes : 0); }, 0);
     const lit = new Set(consumers.map((e) => e.q));
     let served = demand;
     for (let k = consumers.length - 1; k >= 0 && served > solar + storeAvail + burnAvail + 1e-9; k--) {
@@ -221,8 +229,8 @@ export function tickGrid(g, dt, onDark) {
         if (need <= 1e-9)
             break;
         const b = blockOf(q.block), want = Math.min(b.makes, need) * dt;
-        while ((q.fuelLeft ?? 0) < want - 1e-9 && takeFrom(g.fuel, b.fuel.item, 1))
-            q.fuelLeft = (q.fuelLeft ?? 0) + b.makes * b.fuel.seconds;
+        for (let item = fuelIn(g.fuel, b.fuel); (q.fuelLeft ?? 0) < want - 1e-9 && item && takeFrom(g.fuel, item, 1); item = fuelIn(g.fuel, b.fuel))
+            q.fuelLeft = (q.fuelLeft ?? 0) + b.makes * fuelSeconds(b.fuel, item);
         const give = Math.min(want, q.fuelLeft ?? 0);
         q.fuelLeft = (q.fuelLeft ?? 0) - give;
         need -= give / dt;
