@@ -2,7 +2,7 @@
 // reach, jettisoning cargo into a planet's space as loose ore, the two shortcuts (unload all, load
 // for a build), and what each machine is waiting on. Validators return the refusal the server
 // sends, or null; the client's sheet greys its buttons with the same strings.
-import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE, FUEL_ITEM } from "./catalog.js";
+import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE } from "./catalog.js";
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf, type Items, type Dest } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, type WorldState, type Ship, type Structure, type Piece } from "./world.js";
 import { planetAt } from "./universe.js";
@@ -38,10 +38,9 @@ export function poolNote(s: Structure, ship: Ship): string | null {
   if (isNpcBase(s)) return "GOODS FOR GOODS: USE TRADE";
   return mayTake(s, ship) ? null : "VISITOR: YOU MAY GIVE, ONLY CREW TAKE";
 }
-// What the ship may give away of an item: its count, less the fuel reserve a fuel ship keeps.
+// What the ship may give away of an item: its count, less the reserve a ship keeps of each fuel it burns.
 export function movableFromShip(ship: Ship, item: string): number {
-  const have = ship.items[item] || 0;
-  return item === FUEL_ITEM ? Math.max(0, have - fuelReserve(ship)) : have;
+  return Math.max(0, (ship.items[item] || 0) - fuelReserve(ship, item));
 }
 function amountOf(n: unknown): number | null {
   if (n === "all") return Infinity;

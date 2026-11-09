@@ -7,7 +7,7 @@
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { hashSeed } from "./rng.js";
 import { addItem, totalOf, shipCapacity, type Items } from "./economy.js";
-import { FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { KIT_FUEL, FUEL_RESERVE, reserveOf } from "./catalog.js";
 import { npcIdOf } from "./npc.js";
 import type { WorldState, Ship } from "./world.js";
 
@@ -57,8 +57,9 @@ export function tickJobs(state: WorldState): string[] {
 export function depotId(state: WorldState): string { return npcIdOf(state.galaxy.home); }
 export function depotName(state: WorldState): string { return up(state.structures.find((s) => s.id === depotId(state))?.name ?? "THE DEPOT"); }
 function atDepot(state: WorldState, ship: Ship): boolean { return !ship.warp && ship.pad?.structure === depotId(state); }
-// What a delivery draws from: the ship's cargo, less its fuel reserve (the depot's pool never joins a ship's, plan 49).
-function have(ship: Ship, item: string): number { return Math.max(0, (ship.items[item] || 0) - (item === FUEL_ITEM ? FUEL_RESERVE : 0)); }
+// What a delivery draws from: the ship's cargo, less its fuel reserves (Carbon's always; the depot's
+// pool never joins a ship's, plan 49).
+function have(ship: Ship, item: string): number { return Math.max(0, (ship.items[item] || 0) - Math.max(item === KIT_FUEL ? FUEL_RESERVE : 0, reserveOf(ship.pieces, item))); }
 const payRoom = (ship: Ship, job: Job) => shipCapacity(ship.pieces) - totalOf(ship.items) + job.n - totalOf(job.pays);
 // Why a job cannot be delivered now, or null: the bar and the sheet grey with it, the server refuses with it.
 export function canDeliver(state: WorldState, ship: Ship, id: string): string | null {

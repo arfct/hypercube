@@ -1,7 +1,7 @@
 // Inventories by kind, capacity, costs, the machines that refine on their own and the Power that
 // runs them (plans 46, 47, 48). Pure over the pieces and inventories it is handed; world.ts builds
 // the grids (a base with its docked ships, or a ship alone) and calls tickGrid each tick.
-import { blockOf, machineOf, itemOf, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, FUEL_ITEM, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT } from "./catalog.js";
+import { blockOf, machineOf, itemOf, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, LAB_RESERVE, RAW_ORDER, KIT_FUEL, CONDENSER_SECONDS, BASE_HOLDS, BASE_HOLDS_PER_STORAGE, SHIP_HOLDS_PER_CARGO, SHIP_HOLDS_PER_COCKPIT } from "./catalog.js";
 import { isBaseCore, tierNeeded, tierOfCore } from "./cores.js";
 export function totalOf(items) { let n = 0; for (const k in items ?? {})
     n += items[k]; return n; }
@@ -68,7 +68,7 @@ export function planBatch(m, reach, outs, fuelShort = false) {
         const raw = countIn(reach, "Coal") >= m.batchIn ? "Coal"
             : RAW_ORDER.filter((r) => itemOf(r).stage === "raw" && countIn(reach, r) >= m.batchIn).sort((a, b) => countIn(reach, b) - countIn(reach, a))[0];
         if (raw)
-            best = { take: [[raw, m.batchIn]], out: FUEL_ITEM, n: m.batchOut };
+            best = { take: [[raw, m.batchIn]], out: KIT_FUEL, n: m.batchOut };
     }
     if (!best && m.kind === "refiner") {
         for (const raw of RAW_ORDER) {
@@ -111,10 +111,11 @@ function deliver(outs, name, n) {
     addItem(d.items, name, n);
     return true;
 }
-// A Kit's ship is nearly out of fuel: it has a fuel-burning thruster and under FUEL_LOW in reach.
+// A Kit's ship is nearly out of fuel: it has a thruster that burns Carbon and under FUEL_LOW in reach.
+// The Kit makes only Carbon, so a ship dry of Propellant waits for an Alembic.
 export const FUEL_LOW = 2;
 export function fuelShortOf(m, mem) {
-    return m.id === "kit" && countIn(mem.reach, FUEL_ITEM) < FUEL_LOW && mem.pieces.some((q) => q.welded && !!blockOf(q.block).burns);
+    return m.id === "kit" && countIn(mem.reach, KIT_FUEL) < FUEL_LOW && mem.pieces.some((q) => q.welded && blockOf(q.block).burns?.item === KIT_FUEL);
 }
 // Runs a machine for dt seconds: starts a batch when idle, finishes it, starts the next. A batch
 // whose output has nowhere to go waits finished; a finished batch an over-full inventory admitted
@@ -168,6 +169,8 @@ function wantsPower(q, mem) {
         return mem.mining;
     if (q.block === "ion")
         return !!mem.thrusting;
+    if (q.block === "condenser")
+        return !!mem.gas && mem.outs.some((o) => totalOf(o.items) + 1 <= o.cap);
     const m = machineOf(q.block);
     if (!m)
         return false;
@@ -243,6 +246,19 @@ export function tickGrid(g, dt, onDark) {
         if (dark && !q.dark)
             onDark?.(q, mem);
         q.dark = dark;
+    }
+    // A lit Condenser draws one unit of its planet's gas every CONDENSER_SECONDS into the base's pool.
+    for (const { q, mem } of all) {
+        if (q.block !== "condenser" || !lit.has(q) || !mem.gas)
+            continue;
+        q.acc = (q.acc ?? 0) + dt;
+        while (q.acc >= CONDENSER_SECONDS - 1e-9) {
+            if (!deliver(mem.outs, mem.gas, 1)) {
+                q.acc = CONDENSER_SECONDS;
+                break;
+            }
+            q.acc -= CONDENSER_SECONDS;
+        }
     }
     for (const { q, mem } of all) {
         const m = machineOf(q.block);

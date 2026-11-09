@@ -118,7 +118,7 @@ function goalOf(state: WorldState, ship: Ship, a: Record<string, string | null>)
   const room = cargoRoom(ship), carried = cargoToUnload(ship);
   const flies = !thrustReason(state, ship);
   if (room <= 0) return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
-  if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Thruster on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Thruster on your ship to fly.";
+  if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Flight engine on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Flight engine on your ship to fly.";
   if (ship.surface) return a.mine ? `${a.mine}. Launch and fly to another planet.` : "Mine a field here (mine), then haul.";
   if (ship.holding) return a.land ? a.land : "Land to reach the ore fields, then mine.";
   if (carried > 0) return a.haul ? a.haul : "Haul to unload at your base.";

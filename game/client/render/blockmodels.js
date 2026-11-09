@@ -32,7 +32,7 @@ function turbine(dir) {
   const axis = /[NS]/.test(dir) && !/[EW]/.test(dir) ? "y" : "x";
   return [...cylinder(axis, 0.1, 0.8, 0.5, 0.45, 0.36), ...cylinder(axis, 0.42, 0.16, 0.5, 0.45, 0.42), ...cylinder(axis, 0.02, 0.96, 0.5, 0.45, 0.14).map((p) => ({ ...p, color: SCREEN }))];
 }
-const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "orbitalThruster", "ion", "thrusterMk3"]);
+const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "ion", "thrusterMk3"]);
 
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
@@ -46,7 +46,7 @@ const PARTS = {
   computer3: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.14, 0.4, 0.66].map((x) => ({ ...box(x, 0.3, 0.94, 0.2, 0.4, 0.04), color: SCREEN }))],
   computer4: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.12, 0.32, 0.52, 0.72].map((x) => ({ ...box(x, 0.3, 0.94, 0.16, 0.4, 0.04), color: SCREEN }))],
   computer5: [box(0.04, 0.04, 0, 0.92, 0.92, 0.12), ...sphere(0.5, 0.5, 0.5, 0.36), box(0.04, 0.04, 0.86, 0.92, 0.92, 0.08), ...[0.1, 0.27, 0.44, 0.61, 0.78].map((x) => ({ ...box(x, 0.3, 0.94, 0.12, 0.4, 0.04), color: SCREEN }))],
-  // The Warp drive: a core between two plates, a screen-coloured band round its middle.
+  // The Warp core: a core between two plates, a screen-coloured band round its middle.
   warpDrive: [box(0.1, 0.1, 0, 0.8, 0.8, 0.14), box(0.3, 0.3, 0.14, 0.4, 0.4, 0.72), { ...box(0.18, 0.18, 0.44, 0.64, 0.64, 0.12), color: SCREEN }, box(0.1, 0.1, 0.86, 0.8, 0.8, 0.14)],
   // A bin: a solid base a third of the height, an open square (one hollow square tube) above it.
   cargo: [box(0, 0, 0, 1, 1, 1 / 3), { kind: "tube", dir: "z4", profile: "0.84", x: 0, y: 0, z: 1 / 3, w: 1, d: 1, h: 2 / 3 }],
@@ -74,6 +74,8 @@ const PARTS = {
   // A Heat Shield (plan 40): a plinth under three stepped plates, like a heat sink's fins.
   heatShield: [box(0, 0, 0, 1, 1, 0.25), box(0.08, 0.08, 0.25, 0.84, 0.84, 0.2), box(0.16, 0.16, 0.45, 0.68, 0.68, 0.2), box(0.24, 0.24, 0.65, 0.52, 0.52, 0.2)],
   // A pad with a rig over the planet's ground.
+  // The Condenser: a plate with a squat tank and a stack above it.
+  condenser: [box(0, 0, 0, 1, 1, 0.06), box(0.2, 0.2, 0.06, 0.6, 0.6, 0.34), box(0.42, 0.42, 0.4, 0.16, 0.16, 0.4)],
   extractor: [box(0, 0, 0, 1, 1, 0.06), box(0.38, 0.38, 0.06, 0.24, 0.24, 0.7), box(0.25, 0.25, 0.76, 0.5, 0.5, 0.08)],
 };
 

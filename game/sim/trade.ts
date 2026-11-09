@@ -5,7 +5,7 @@
 // rows' rates never move with trade otherwise). The Exotic row gives at most EXOTIC_DAILY a player
 // per day of world time. State: state.trade (WorldState v12).
 import * as K from "./constants.js";
-import { blockOf, FUEL_ITEM, FUEL_RESERVE } from "./catalog.js";
+import { reserveOf } from "./catalog.js";
 import { totalOf, addItem, takeItem, shipCapacity } from "./economy.js";
 import { galaxyOf } from "./galaxy.js";
 import { npcBaseOf, isNpcId, npcSectorOfId, type NpcBase, type TradeRow } from "./npc.js";
@@ -36,12 +36,9 @@ export function exoticLeft(state: WorldState, baseId: string, crewId: string): n
   const e = state.trade?.exotic[`${baseId}|${crewId}`];
   return EXOTIC_DAILY - (e && e.day === dayOf(state.t) ? e.n : 0);
 }
-// A fuel ship keeps its reserve of fuel out of a trade, as out of an unload (plan 47).
+// A fuel ship keeps its reserve of each fuel out of a trade, as out of an unload (plan 47).
 function tradable(ship: Ship, item: string): number {
-  const have = ship.items[item] || 0;
-  if (item !== FUEL_ITEM) return have;
-  const burns = ship.pieces.some((q) => q.welded && blockOf(q.block).burns);
-  return Math.max(0, have - (burns ? FUEL_RESERVE : 0));
+  return Math.max(0, (ship.items[item] || 0) - reserveOf(ship.pieces, item));
 }
 
 // Why a ship cannot take row i of the base it is docked at now, or null.

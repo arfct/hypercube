@@ -23,11 +23,17 @@ export const ROW_RATES = {
     Exotic: { takeN: 4, giveN: 1, standing: 3 },
     "Buy-back": { takeN: 1, giveN: 3, standing: 0 },
     Supply: { takeN: 4, giveN: 3, standing: 0 },
+    Import: { takeN: 4, giveN: 1, standing: 3 },
 };
+// What the home base imports besides its Supply rows (plan 49, amended): what the Warp core needs
+// that the home sector cannot give before its first warp. The Lattice is the middle's exotic, a lane
+// or more away; Hydrogen is drawn only by a Condenser on an exotic world, which a home sector may
+// lack. Taken whole like any row, outside the Exotic row's daily cap.
+export const HOME_IMPORTS = ["Lattice", "Hydrogen"];
 // What the home base supplies besides its five rows (plan 49, The home base): Carbon and Aluminum
 // ingot always (the fuel, the Steel and Carbide every climb burns through, and the starter metal a
 // sector can run short of), and each later metal the home sector has no ore of, so a crew is never
-// stuck below the Warp drive for something it cannot mine.
+// stuck below the Warp core for something it cannot mine.
 export const HOME_SUPPLY = ["Carbon", "Aluminum ingot", "Titanium ingot", "Iron ingot"];
 const HOME_ALWAYS = new Set(["Carbon", "Aluminum ingot"]);
 const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];
@@ -86,7 +92,7 @@ export function npcBaseOf(g, sectorIndex, sector) {
     if (npcSectors(g).has(sectorIndex)) {
         const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
         const name = `${new Bag(NAMES).pull(rng)} ${kind}`.toUpperCase(), faction = rng.pick(FACTIONS).toUpperCase();
-        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? supplyRows(sector) : [])] };
+        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? [...supplyRows(sector), ...importRows(kind)] : [])] };
     }
     baseCache.set(key, base);
     return base;
@@ -116,6 +122,10 @@ function tableOf(rng, sector, kind) {
 function supplyRows(sector) {
     const have = metalsIn(sector), take = commonestMetal(sector);
     return HOME_SUPPLY.filter((give) => give !== take && (HOME_ALWAYS.has(give) || !have.has(give))).map((give) => ({ shape: "Supply", take, give, ...ROW_RATES.Supply }));
+}
+// The home base's Import rows, after its Supply rows: each takes the composite its Exotic row takes.
+function importRows(kind) {
+    return HOME_IMPORTS.map((give) => ({ shape: "Import", take: EXOTIC_OF[kind].composite, give, ...ROW_RATES.Import }));
 }
 // The station (plan 49): a welded 4 by 4 block two layers high with its Computer and a Storage on
 // the roof, slopes round the roof's edge and two Pads either side, along x or y by the seed. It is

@@ -10,7 +10,7 @@ import { addItem, totalOf, costShortfall, spendCost } from "./economy.js";
 import { log, planetById, layoutOf, cargoRoom, fuelReserve } from "./world.js";
 import { setDownHome } from "./home.js";
 import { PIECE_COLORS } from "./world.js";
-import { FUEL_ITEM } from "./catalog.js";
+import { fuelsOf } from "./catalog.js";
 // A wreck is its owner's for a day of world time, then anyone's to salvage (plan 40, point 4).
 export const WRECK_OWNED_SECONDS = 24 * 3600;
 // How near the ship must be to recover or salvage: the welding figure's reach on a surface.
@@ -51,7 +51,8 @@ export function wreckShip(state, ship, why) {
     ship.items = {};
     ship.loaner = true;
     ship.unread = 0;
-    addItem(ship.items, FUEL_ITEM, fuelReserve(ship));
+    for (const f of fuelsOf(ship.pieces))
+        addItem(ship.items, f, fuelReserve(ship, f));
     for (const [k, n] of Object.entries(blockOf("cockpit").cost))
         addItem(ship.items, k, n);
     sendHome(state, ship);

@@ -17,19 +17,19 @@ const STAGE_OF: Record<string, number> = {
   Stone: 1, Resin: 1, Clay: 1, Coal: 1, Quartz: 1, "Copper ore": 1, "Iron ore": 1,
   Ceramic: 1, Carbon: 1, Glass: 1, "Copper ingot": 1, "Iron ingot": 1,
   "Aluminum ore": 2, "Zinc ore": 2, "Lead ore": 2, "Aluminum ingot": 2, "Zinc ingot": 2, "Lead ingot": 2, Vitriol: 2, Gold: 2,
-  Steel: 2, Alloy: 2, Plastic: 2,
+  Steel: 2, Alloy: 2, Plastic: 2, Propellant: 2,
   "Tungsten ore": 3, "Titanium ore": 3, "Silver ore": 3, Regolith: 3, "Tungsten ingot": 3, "Silver ingot": 3, "Titanium ingot": 3, Carbide: 3,
-  "Lithium ore": 4, "Lithium ingot": 4, Scrap: 4,
-  Isotope: 5, Lattice: 5, Culture: 5,
+  "Lithium ore": 4, "Lithium ingot": 4, Scrap: 4, Argon: 4, Methane: 4, Hydrogen: 4,
+  Isotope: 5, Lattice: 5, Culture: 5, Quintessence: 5,
 };
 const RAW_WORTH = [0, 50, 100, 200, 300, 500], MATERIAL_WORTH = [0, 100, 200, 400, 600, 1000];
-const COMPOSITE_WORTH: Record<string, number> = { Steel: 300, Alloy: 300, Plastic: 300, Carbide: 500, Isotope: 1000, Lattice: 1000, Culture: 1000 };
+const COMPOSITE_WORTH: Record<string, number> = { Steel: 300, Alloy: 300, Plastic: 300, Propellant: 300, Carbide: 500, Isotope: 1000, Lattice: 1000, Culture: 1000, Quintessence: 1000 };
 export function stageOfItem(name: string): number { return STAGE_OF[name] ?? 1; }
 // What a first of this item is worth (plan 56, Worth by stage of place); 0 for items that give none (Record).
 export function firstWorth(name: string): number {
   const it = itemOf(name);
   if (!it || name === "Record") return 0;
-  if (it.stage === "raw") return RAW_WORTH[stageOfItem(name)];
+  if (it.stage === "raw" || it.stage === "gas") return RAW_WORTH[stageOfItem(name)];
   if (it.stage === "material") return MATERIAL_WORTH[stageOfItem(name)];
   return COMPOSITE_WORTH[name] ?? 0;
 }
