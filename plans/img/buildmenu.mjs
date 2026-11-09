@@ -1,8 +1,10 @@
-// Draws plan 58's figure: the build row closed, the window in Build mode on Structure and on
-// Motion, and in Catalog mode on Refinement. Run: node plans/img/buildmenu.mjs
+// Draws plan 58's figure: the build row closed, the window in Build mode on Structure, Motion
+// and Systems, and in Catalog mode on Refinement. Names, costs and what each block provides come
+// from the sim's catalog, so the figure follows it. Run: node plans/img/buildmenu.mjs
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BLOCKS } from "../../game/client/sim/catalog.js";
 
 const OUT = dirname(fileURLToPath(import.meta.url));
 const C = { BG: "#16161D", FILL: "#1C1C26", FILL2: "#232330", GRID: "#2C2C3C", LINE: "#3A3A4D", MUTED: "#9B9BB2", DIM: "#5A5A72",
@@ -67,42 +69,54 @@ function buildRow(x0, menuOpen, first = ["slope", "convex", C.LAV]) {
   return { mx, firstRecent: mx + B + GAP * 2 + 2, end: x };
 }
 
-const PW = 410, W = 24 + 4 * (PW + 20), H = 850, TOP = 104, FRAME_H = H - TOP - 24;
+const PW = 410, NP = 5, W = 24 + NP * (PW + 20), H = 860;
 out.push(`<rect width="${W}" height="${H}" fill="${C.BG}"/>`);
 text(24, 34, "PLAN 58: THE BUILD AND CATALOG WINDOW", { c: C.LAV, size: 15, weight: 600 });
 const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS"];
+const byId = new Map(BLOCKS.map((b) => [b.id, b]));
+const up = (v) => String(v).toUpperCase();
+const provides = (b) => up(b.does.replace(/\s*\((plan|plans) [^)]*\)/g, "").replace(/;/g, ","));
+const requires = (b) => Object.entries(b.cost).map(([n, k]) => `${up(n)} ${k.toLocaleString("en-US")}`).join(" · ");
+function wrap(s, n) { const out = []; let line = ""; for (const w of s.split(" ")) { if ((line + " " + w).trim().length > n) { out.push(line.trim()); line = w; } else line += " " + w; } if (line.trim()) out.push(line.trim()); return out; }
 function panel(i, title) { const x = 24 + i * (PW + 20); text(x, 76, title, { c: C.FLAG, size: 12, weight: 600 }); rect(x, 88, PW, H - 88 - 16, { stroke: C.GRID, fill: "none", dash: "2 4" }); baseBar(x + 10, PW - 20); return x + 10; }
-// The tab row: the window's bottom edge. Catalog mode adds Materials.
 function tabs(x0, y, on, list = TABS) {
   const w = (PW - 20) / list.length;
   rect(x0, y, PW - 20, 32, { stroke: C.LAV, fill: C.BG });
   list.forEach((t, i) => { if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
     text(x0 + i * w + w / 2, y + 20, t, { c: i === on ? C.BG : C.MUTED, size: list.length > 6 ? 7.2 : 8.2, anchor: "middle", weight: i === on ? 600 : 400 }); });
 }
-// The window's head: the mode switch, the same window in both.
-function modes(x0, y, mode, buildOff = false) {
-  [["BUILD", "build"], ["CATALOG", "catalog"]].forEach(([m, id], i) => { const w = 92, x = x0 + 10 + i * (w + 4), on = id === mode;
-    rect(x, y, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(x + w / 2, y + 16, m, { c: on ? C.FLAG : buildOff && id === "build" ? C.DIM : C.MUTED, size: 9, anchor: "middle", weight: on ? 600 : 400 }); });
-  out.push(`<g>`); text(x0 + PW - 34, y + 16, "×", { c: C.MUTED, size: 14, anchor: "middle" }); out.push(`</g>`);
+// The head: the mode switch, the hide-unavailable toggle, close.
+function head(x0, y, mode, hide, buildOff = false) {
+  [["BUILD", "build"], ["CATALOG", "catalog"]].forEach(([m, id], i) => { const w = 76, bx = x0 + 8 + i * (w + 4), on = id === mode;
+    rect(bx, y, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, y + 16, m, { c: on ? C.FLAG : buildOff && id === "build" ? C.DIM : C.MUTED, size: 9, anchor: "middle", weight: on ? 600 : 400 }); });
+  const tx = x0 + 176;
+  out.push(`<rect x="${tx}" y="${y + 5}" width="26" height="14" rx="7" fill="${hide ? C.FLAG : C.BG}" stroke="${hide ? C.FLAG : C.LINE}"/><circle cx="${hide ? tx + 19 : tx + 7}" cy="${y + 12}" r="5" fill="${hide ? C.BG : C.MUTED}"/>`);
+  text(tx + 32, y + 16, "HIDE UNAVAILABLE", { c: hide ? C.FLAG : C.MUTED, size: 8.5 });
+  text(x0 + PW - 32, y + 17, "×", { c: C.MUTED, size: 14, anchor: "middle" });
 }
 function windowFrame(x0, top, bottom) { rect(x0, top, PW - 20, bottom - top, { stroke: C.LAV, fill: C.FILL }); line(x0, top + 34, x0 + PW - 20, top + 34, C.LINE); }
-function listRows(x0, top, rows, RH = 46) {
+// A list row: name and state, what it provides, what it takes to build.
+const ROW = (b) => 26 + 12 * (wrap(provides(b), 56).length + wrap(requires(b), 56).length);
+function rows(x0, top, list, act = null) {
   let y = top;
-  for (const r of rows) {
-    const h = r.open ? RH + 58 : RH, grey = r.s === "learn" || r.s === "locked", on = r.s === "on";
-    if (on || r.open) rect(x0 + 4, y, PW - 28, h - 4, { stroke: on ? C.FLAG : C.LAV, fill: C.FILL2, sw: on ? 2 : 1 });
-    thumb(x0 + 30, y + 8, r.k ?? "cube", "straight", grey ? C.DIM : r.c ?? C.LAV, 11);
-    text(x0 + 60, y + 18, r.n.toUpperCase(), { c: grey ? C.DIM : on ? C.FLAG : C.LAV, size: 10.5 });
-    text(x0 + 60, y + 33, r.d, { c: grey ? C.DIM : C.MUTED, size: 9 });
-    text(x0 + PW - 34, y + 18, r.tag, { c: r.s === "learn" ? C.PEACH : r.s === "known" ? C.CYAN : C.DIM, size: 9, anchor: "end" });
-    if (r.open) {
-      text(x0 + 60, y + 54, r.cost, { c: C.MUTED, size: 9 }); text(x0 + 60, y + 70, r.makes, { c: C.MUTED, size: 9 });
-      rect(x0 + 60, y + 78, 150, 20, { stroke: C.PEACH, fill: C.BG }); text(x0 + 135, y + 92, r.act, { c: C.PEACH, size: 9, anchor: "middle" });
-    }
+  for (const r of list) {
+    const b = byId.get(r.id), grey = r.s === "learn" || r.s === "locked", on = r.s === "on";
+    const pl = wrap(provides(b), 56), rl = wrap(requires(b), 56), h = ROW(b) + (r.open ? 28 : 0);
+    if (on || r.open) rect(x0 + 4, y + 1, PW - 28, h - 4, { stroke: on ? C.FLAG : C.LAV, fill: C.FILL2, sw: on ? 2 : 1 });
+    thumb(x0 + 26, y + 9, b.shape === "slope" ? "slope" : "cube", "straight", grey ? C.DIM : C.LAV, 10);
+    text(x0 + 52, y + 17, up(b.name), { c: grey ? C.MUTED : on ? C.FLAG : C.LAV, size: 10.5 });
+    const tag = r.s === "learn" ? `LEARN ${b.price.toLocaleString("en-US")} DATA` : r.tag ?? "";
+    text(x0 + PW - 30, y + 17, tag, { c: r.s === "learn" ? C.PEACH : r.s === "known" ? C.CYAN : C.DIM, size: 8.5, anchor: "end" });
+    let ly = y + 30;
+    for (const l of pl) { text(x0 + 52, ly, l, { c: grey ? C.DIM : C.MUTED, size: 8.5 }); ly += 12; }
+    for (const [i, l] of rl.entries()) { text(x0 + 52, ly, (i ? "   " : "") + l, { c: grey ? C.DIM : C.PEACH, size: 8.5 }); ly += 12; }
+    if (r.open) { rect(x0 + 52, ly - 2, 140, 20, { stroke: C.PEACH, fill: C.BG }); text(x0 + 122, ly + 12, `LEARN: ${b.price.toLocaleString("en-US")} DATA`, { c: C.PEACH, size: 8.5, anchor: "middle" }); }
     y += h;
   }
   return y;
 }
+const height = (list) => list.reduce((a, r) => a + ROW(byId.get(r.id)) + (r.open ? 28 : 0), 0);
+const tY = ROW_Y - 38;
 
 // 1. Closed: the build row and its modifiers.
 let x = panel(0, "1  EDITING, WINDOW CLOSED");
@@ -114,51 +128,50 @@ lab(x, ROW_Y - 150, "SELECT", x + B / 2, ROW_Y - 4);
 lab(x + 52, ROW_Y - 182, "WINDOW", r1.mx + B / 2, ROW_Y - 4);
 text(modX + B + 10, ROW_Y - B / 2 - 4, "COLOUR", { size: 9.5 });
 text(modX + B + 10, ROW_Y - 1.5 * B - 12, "ORIENTATION", { size: 9.5 });
-text(modX + B * 2 + 70, ROW_Y + B + 2 - B - 22, "", {});
 text(r1.firstRecent, ROW_Y - 2 * B - 30, "CURRENT, THEN RECENTS →", { size: 9.5 });
 
-// 2. Build mode, Structure: every shape of the chosen material at once.
-x = panel(1, "2  BUILD MODE: STRUCTURE");
+// 2. Build mode, Structure: the cube as its own row with its cost, the shapes under it.
+x = panel(1, "2  BUILD: STRUCTURE");
 buildRow(x, true);
-const tY = ROW_Y - 38, wTop2 = 330;
-windowFrame(x, wTop2, tY + 32); modes(x, wTop2 + 5, "build"); tabs(x, tY, 0);
-[["LIGHT", true], ["HEAVY", false], ["TITANIUM", false]].forEach(([m, on], i) => { const w = 84, bx = x + 10 + i * (w + 4); rect(bx, wTop2 + 46, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, wTop2 + 62, m, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
-const KINDS = ["cube", "slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"], cw = 70, ch = 64, gx0 = x + 10, gy0 = wTop2 + 82;
-PROFS.forEach((p, j) => KINDS.forEach((k, i) => { const cx = gx0 + i * cw, cy = gy0 + j * ch;
-  if (k === "cube" && j > 0) return;
-  const on = k === "slope" && p === "convex";
-  rect(cx, cy, cw - 6, ch - 6, { stroke: on ? C.FLAG : C.LINE, sw: on ? 2 : 1 }); thumb(cx + (cw - 6) / 2, cy + 15, k, p, C.LAV, 15); }));
-arrow(gx0 + cw * 1.5 - 3, gy0 + ch - 6, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
+const KINDS = ["slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"], cw = 74, ch = 62;
+const wTop2 = tY - 34 - 34 - 58 - 3 * ch - 14;
+windowFrame(x, wTop2, tY + 32); head(x, wTop2 + 5, "build", false); tabs(x, tY, 0);
+const armor = [["armor", true], ["heavy", false], ["titanium", false]];
+armor.forEach(([id, on], i) => { const w = 84, bx = x + 8 + i * (w + 4), nm = up(byId.get(id).name.replace(" armor", "")); rect(bx, wTop2 + 42, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, wTop2 + 58, nm, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
+const cubeY = wTop2 + 74, mat = byId.get("armor");
+rect(x + 6, cubeY, PW - 32, 50, { stroke: C.LINE });
+thumb(x + 32, cubeY + 12, "cube", "straight", C.LAV, 13);
+text(x + 62, cubeY + 20, "CUBE", { c: C.LAV, size: 10.5 }); text(x + PW - 34, cubeY + 20, "KNOWN", { c: C.CYAN, size: 8.5, anchor: "end" });
+text(x + 62, cubeY + 36, `${provides(mat)}  ·  ${requires(mat)} EACH`, { c: C.PEACH, size: 8.5 });
+const gx0 = x + 8, gy0 = cubeY + 58;
+PROFS.forEach((pr, j) => KINDS.forEach((k, i) => { const cx = gx0 + i * cw, cy = gy0 + j * ch, on = k === "slope" && pr === "convex";
+  rect(cx, cy, cw - 6, ch - 6, { stroke: on ? C.FLAG : C.LINE, sw: on ? 2 : 1 }); thumb(cx + (cw - 6) / 2, cy + 14, k, pr, C.LAV, 15); }));
+arrow(gx0 + cw * 0.5, gy0 + ch * 2 - 6, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
 
-// 3. Build mode, Motion: a labelled list, wheels to warp.
-x = panel(2, "3  BUILD MODE: MOTION");
+// 3. Build mode, Motion on a ship, unavailable hidden.
+x = panel(2, "3  BUILD: MOTION, UNAVAILABLE HIDDEN");
 buildRow(x, true, ["slope", "straight", C.LAV]);
-const MOTION = [
-  { n: "Wheels", d: "drives on a surface", tag: "S1" },
-  { n: "Flight engine", k: "slope", d: "thrust 1, burns Carbon", tag: "S1" },
-  { n: "Flight engine Mk2", k: "slope", d: "over ranges and face edges", tag: "S2", s: "on" },
-  { n: "Launch thrusters", k: "slope", d: "to the planet's space", tag: "S2" },
-  { n: "Ion thruster", k: "slope", d: "thrust 0.5 on Power", tag: "LEARN 600", s: "learn" },
-  { n: "Launch thrusters Mk2", k: "slope", d: "leaves the well", tag: "S4", s: "locked" },
-  { n: "Warp core", d: "jumps a lane", tag: "S5", s: "locked" }];
-const wTop3 = tY - 36 - MOTION.length * 46 - 8;
-windowFrame(x, wTop3, tY + 32); modes(x, wTop3 + 5, "build"); tabs(x, tY, 1);
-listRows(x, wTop3 + 40, MOTION);
-arrow(x + 150, wTop3 + 40 + 2 * 46 + 40, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
+const MOT = [{ id: "wheels", tag: "S1" }, { id: "thruster", tag: "S1" }, { id: "flightThruster", s: "on", tag: "S2" }, { id: "launchThruster", tag: "S2" }];
+const wTop3 = tY - 40 - height(MOT) - 6;
+windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, "build", true); tabs(x, tY, 1);
+rows(x, wTop3 + 38, MOT);
 
-// 4. Catalog mode, Refinement: the same window, outside editing; rows open to cost and recipe.
-x = panel(3, "4  CATALOG MODE: REFINEMENT");
-const tY4 = BAR_Y - 42, CT = [...TABS, "MATERIALS"];
-const REF = [
-  { n: "Furnace", d: "every raw, 2 to 1", tag: "KNOWN", s: "known" },
-  { n: "Alembic", d: "Vitriol, Gold, Propellant", tag: "KNOWN", s: "known" },
-  { n: "Fabricator", d: "Titanium ingot, Quintessence", tag: "LEARN 1,200", s: "learn" },
-  { n: "Refinery", d: "every raw, 3 to 2", tag: "LEARN 1,500", s: "learn", open: true, cost: "STEEL 12  COPPER INGOT 40  TUNGSTEN INGOT 40  GLASS 6", makes: "DRAWS 4  ·  STAGE 4", act: "LEARN: 1,500 DATA" },
-  { n: "Foundry", d: "every raw, 1 to 1", tag: "S5", s: "locked" }];
-const wTop4 = tY4 - 36 - REF.length * 46 - 58 - 8;
-windowFrame(x, wTop4, tY4 + 32); modes(x, wTop4 + 5, "catalog", true); tabs(x, tY4, 3, CT);
-listRows(x, wTop4 + 40, REF);
+// 4. Build mode, Systems on a base, everything shown: one row per Computer.
+x = panel(3, "4  BUILD: SYSTEMS, ALL SHOWN");
+buildRow(x, true);
+const SYS = [{ id: "computer", tag: "S1" }, { id: "computer2", tag: "S1" }, { id: "computer3", s: "learn" }, { id: "computer4", s: "locked", tag: "NEEDS A CORE MK.3" }, { id: "computer5", s: "locked", tag: "NEEDS A CORE MK.4" }, { id: "sensor", s: "learn" }, { id: "pad", tag: "S1" }];
+const wTop4 = tY - 40 - height(SYS) - 6;
+windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, "build", false); tabs(x, tY, 5);
+rows(x, wTop4 + 38, SYS);
+
+// 5. Catalog mode, Refinement: the same window outside editing; a tap opens a row to Learn.
+x = panel(4, "5  CATALOG: REFINEMENT");
+const tY5 = BAR_Y - 42, CT = [...TABS, "MATERIALS"];
+const REF = [{ id: "furnace", s: "known", tag: "KNOWN" }, { id: "alembic", s: "known", tag: "KNOWN" }, { id: "fabricator", s: "learn", open: true }, { id: "refinery", s: "learn" }, { id: "foundry", s: "locked", tag: "S5" }];
+const wTop5 = tY5 - 40 - height(REF) - 6;
+windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, "catalog", false, true); tabs(x, tY5, 3, CT);
+rows(x, wTop5 + 38, REF);
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${out.join("")}</svg>\n`;
 writeFileSync(join(OUT, "build-menu.svg"), svg);
-console.log("wrote plans/img/build-menu.svg", W, H);
+console.log("wrote plans/img/build-menu.svg", W, H, { wTop2, wTop3, wTop4, wTop5 });
