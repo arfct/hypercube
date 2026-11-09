@@ -69,6 +69,7 @@
   <button class="prod" data-item="Glass" data-stage="material">Glass</button>
   <button class="prod" data-item="Steel plate" data-stage="composite">Steel plate</button>
   <button class="prod" data-item="Circuit" data-stage="composite">Circuit</button>
+  <button id="prodAny">Any product</button> <span id="prodText" class="dim"></span>
 </div>
 <div class="row">
   <label>Transitions, as cover</label>
@@ -664,7 +665,10 @@ async function transition(cueId, change, delayMs) {
   if (!started) await start(); if (!playing) setPlaying(true);
   playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); }, delayMs);
 }
-for (const b of document.querySelectorAll(".prod")) b.onclick = async () => { if (!started) await start(); const P = currentPiece(), at = nextBeat(P), tune = productTune(P, b.dataset.item, b.dataset.stage); for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain, bus.music); };
+const PRODUCTS = [["Iron ore", "raw"], ["Copper ore", "raw"], ["Stone", "raw"], ["Carbon", "raw"], ["Iron ingot", "material"], ["Copper ingot", "material"], ["Glass", "material"], ["Ceramic", "material"], ["Resin", "material"], ["Zinc ingot", "material"], ["Steel plate", "composite"], ["Circuit", "composite"], ["Carbide", "composite"]];
+const playProduct = async (item, stage) => { if (!started) await start(); const P = currentPiece(), at = nextBeat(P), tune = productTune(P, item, stage); for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain, bus.music); $("prodText").textContent = `${item}: ${tune.inst}, ${tune.notes.length === 1 ? "one note" : "a pair"}`; };
+$("prodAny").onclick = () => { const [item, stage] = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)]; playProduct(item, stage); };
+for (const b of document.querySelectorAll(".prod")) b.onclick = () => playProduct(b.dataset.item, b.dataset.stage);
 $("trDock").onclick = () => transition("dock", () => { setTimeout(() => arrive("base", $("place").value), 300); $("tier").value = 3; $("dist").value = 100; $("dist").dispatchEvent(new Event("input")); if (+$("mach").value === 0) { $("mach").value = 2; $("machN").textContent = 2; } }, 120);
 $("trUndock").onclick = () => transition("launch", () => { $("tier").value = 2; $("mach").value = 0; $("machN").textContent = 0; }, 250);
 $("trLand").onclick = () => transition("land", () => { setTimeout(() => arrive("base", $("place").value), 400); $("tier").value = 3; $("mach").value = 1; $("machN").textContent = 1; }, 400);
