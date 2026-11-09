@@ -1,10 +1,10 @@
 // Draws plan 58's figure: the build row closed, the window in Build mode on Structure, Motion
-// and Systems, and in Catalog mode on Refinement. Names, costs and what each block provides come
+// and Systems, and outside editing on Materials. Names, costs and what each block provides come
 // from the sim's catalog, so the figure follows it. Run: node plans/img/buildmenu.mjs
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BLOCKS } from "../../game/client/sim/catalog.js";
+import { BLOCKS, ITEMS } from "../../game/client/sim/catalog.js";
 
 const OUT = dirname(fileURLToPath(import.meta.url));
 const C = { BG: "#16161D", FILL: "#1C1C26", FILL2: "#232330", GRID: "#2C2C3C", LINE: "#3A3A4D", MUTED: "#9B9BB2", DIM: "#5A5A72",
@@ -74,6 +74,10 @@ out.push(`<rect width="${W}" height="${H}" fill="${C.BG}"/>`);
 text(24, 34, "PLAN 58: THE BUILD AND CATALOG WINDOW", { c: C.LAV, size: 15, weight: 600 });
 const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS"];
 const byId = new Map(BLOCKS.map((b) => [b.id, b]));
+// Plan 58's riddles for unlearned blocks, until the catalog carries them as `hint`.
+const HINTS = { computer3: "A third tongue for the reader of the house.", computer4: "The fourth tongue, the Library's own.", computer5: "A reader that remembers the stars.",
+  sensor: "An eye for what lies past the sky's edge.", fabricator: "Where the Art makes the rarer metals.", refinery: "The second fire: three become two.",
+  foundry: "The last fire, where nothing is lost.", ion: "A whisper that pushes.", thrusterMk3: "Enough fire to break the well.", warpDrive: "The fifth essence, spent to cross." };
 const up = (v) => String(v).toUpperCase();
 const provides = (b) => up(b.does.replace(/\s*\((plan|plans) [^)]*\)/g, "").replace(/;/g, ","));
 const requires = (b) => Object.entries(b.cost).map(([n, k]) => `${up(n)} ${k.toLocaleString("en-US")}`).join(" · ");
@@ -85,37 +89,39 @@ function tabs(x0, y, on, list = TABS) {
   list.forEach((t, i) => { if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
     text(x0 + i * w + w / 2, y + 20, t, { c: i === on ? C.BG : C.MUTED, size: list.length > 6 ? 7.2 : 8.2, anchor: "middle", weight: i === on ? 600 : 400 }); });
 }
-// The head: the mode switch, the hide-unavailable toggle, close.
-function head(x0, y, mode, hide, buildOff = false) {
-  [["BUILD", "build"], ["CATALOG", "catalog"]].forEach(([m, id], i) => { const w = 76, bx = x0 + 8 + i * (w + 4), on = id === mode;
-    rect(bx, y, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, y + 16, m, { c: on ? C.FLAG : buildOff && id === "build" ? C.DIM : C.MUTED, size: 9, anchor: "middle", weight: on ? 600 : 400 }); });
-  const tx = x0 + 176;
-  out.push(`<rect x="${tx}" y="${y + 5}" width="26" height="14" rx="7" fill="${hide ? C.FLAG : C.BG}" stroke="${hide ? C.FLAG : C.LINE}"/><circle cx="${hide ? tx + 19 : tx + 7}" cy="${y + 12}" r="5" fill="${hide ? C.BG : C.MUTED}"/>`);
-  text(tx + 32, y + 16, "HIDE UNAVAILABLE", { c: hide ? C.FLAG : C.MUTED, size: 8.5 });
+// The head: the All toggle (off by default: only what can be built now), close.
+function head(x0, y, all) {
+  const tx = x0 + 10;
+  out.push(`<rect x="${tx}" y="${y + 5}" width="26" height="14" rx="7" fill="${all ? C.FLAG : C.BG}" stroke="${all ? C.FLAG : C.LINE}"/><circle cx="${all ? tx + 19 : tx + 7}" cy="${y + 12}" r="5" fill="${all ? C.BG : C.MUTED}"/>`);
+  text(tx + 34, y + 16, "ALL", { c: all ? C.FLAG : C.MUTED, size: 9, weight: all ? 600 : 400 });
   text(x0 + PW - 32, y + 17, "×", { c: C.MUTED, size: 14, anchor: "middle" });
 }
 function windowFrame(x0, top, bottom) { rect(x0, top, PW - 20, bottom - top, { stroke: C.LAV, fill: C.FILL }); line(x0, top + 34, x0 + PW - 20, top + 34, C.LINE); }
 // A list row: name and state, what it provides, what it takes to build.
-const ROW = (b) => 26 + 12 * (wrap(provides(b), 56).length + wrap(requires(b), 56).length);
+const unlearned = (r) => r.s === "learn";
+const ROW = (b, r = {}) => 26 + 12 * (unlearned(r) ? 1 : wrap(provides(b), 56).length + wrap(requires(b), 56).length);
 function rows(x0, top, list, act = null) {
   let y = top;
   for (const r of list) {
     const b = byId.get(r.id), grey = r.s === "learn" || r.s === "locked", on = r.s === "on";
-    const pl = wrap(provides(b), 56), rl = wrap(requires(b), 56), h = ROW(b) + (r.open ? 28 : 0);
+    const pl = wrap(provides(b), 56), rl = wrap(requires(b), 56), h = ROW(b, r) + (r.open ? 28 : 0);
     if (on || r.open) rect(x0 + 4, y + 1, PW - 28, h - 4, { stroke: on ? C.FLAG : C.LAV, fill: C.FILL2, sw: on ? 2 : 1 });
     thumb(x0 + 26, y + 9, b.shape === "slope" ? "slope" : "cube", "straight", grey ? C.DIM : C.LAV, 10);
     text(x0 + 52, y + 17, up(b.name), { c: grey ? C.MUTED : on ? C.FLAG : C.LAV, size: 10.5 });
     const tag = r.s === "learn" ? `LEARN ${b.price.toLocaleString("en-US")} DATA` : r.tag ?? "";
     text(x0 + PW - 30, y + 17, tag, { c: r.s === "learn" ? C.PEACH : r.s === "known" ? C.CYAN : C.DIM, size: 8.5, anchor: "end" });
     let ly = y + 30;
-    for (const l of pl) { text(x0 + 52, ly, l, { c: grey ? C.DIM : C.MUTED, size: 8.5 }); ly += 12; }
-    for (const [i, l] of rl.entries()) { text(x0 + 52, ly, (i ? "   " : "") + l, { c: grey ? C.DIM : C.PEACH, size: 8.5 }); ly += 12; }
+    if (unlearned(r)) { out.push(`<text x="${f(x0 + 52)}" y="${f(ly)}" fill="${C.MUTED}" font-size="9" font-style="italic" font-family="IBM Plex Sans, ui-sans-serif, sans-serif">${HINTS[r.id] ?? ""}</text>`); ly += 12; }
+    else {
+      for (const l of pl) { text(x0 + 52, ly, l, { c: grey ? C.DIM : C.MUTED, size: 8.5 }); ly += 12; }
+      for (const [i, l] of rl.entries()) { text(x0 + 52, ly, (i ? "   " : "") + l, { c: grey ? C.DIM : C.PEACH, size: 8.5 }); ly += 12; }
+    }
     if (r.open) { rect(x0 + 52, ly - 2, 140, 20, { stroke: C.PEACH, fill: C.BG }); text(x0 + 122, ly + 12, `LEARN: ${b.price.toLocaleString("en-US")} DATA`, { c: C.PEACH, size: 8.5, anchor: "middle" }); }
     y += h;
   }
   return y;
 }
-const height = (list) => list.reduce((a, r) => a + ROW(byId.get(r.id)) + (r.open ? 28 : 0), 0);
+const height = (list) => list.reduce((a, r) => a + ROW(byId.get(r.id), r) + (r.open ? 28 : 0), 0);
 const tY = ROW_Y - 38;
 
 // 1. Closed: the build row and its modifiers.
@@ -131,11 +137,11 @@ text(modX + B + 10, ROW_Y - 1.5 * B - 12, "ORIENTATION", { size: 9.5 });
 text(r1.firstRecent, ROW_Y - 2 * B - 30, "CURRENT, THEN RECENTS →", { size: 9.5 });
 
 // 2. Build mode, Structure: the cube as its own row with its cost, the shapes under it.
-x = panel(1, "2  BUILD: STRUCTURE");
+x = panel(1, "2  STRUCTURE");
 buildRow(x, true);
 const KINDS = ["slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"], cw = 74, ch = 62;
 const wTop2 = tY - 34 - 34 - 58 - 3 * ch - 14;
-windowFrame(x, wTop2, tY + 32); head(x, wTop2 + 5, "build", false); tabs(x, tY, 0);
+windowFrame(x, wTop2, tY + 32); head(x, wTop2 + 5, false); tabs(x, tY, 0);
 const armor = [["armor", true], ["heavy", false], ["titanium", false]];
 armor.forEach(([id, on], i) => { const w = 84, bx = x + 8 + i * (w + 4), nm = up(byId.get(id).name.replace(" armor", "")); rect(bx, wTop2 + 42, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, wTop2 + 58, nm, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
 const cubeY = wTop2 + 74, mat = byId.get("armor");
@@ -149,28 +155,41 @@ PROFS.forEach((pr, j) => KINDS.forEach((k, i) => { const cx = gx0 + i * cw, cy =
 arrow(gx0 + cw * 0.5, gy0 + ch * 2 - 6, x + 2 * (B + GAP) + 2 + B / 2 + 6, ROW_Y - 2, C.FLAG);
 
 // 3. Build mode, Motion on a ship, unavailable hidden.
-x = panel(2, "3  BUILD: MOTION, UNAVAILABLE HIDDEN");
+x = panel(2, "3  MOTION, ALL OFF");
 buildRow(x, true, ["slope", "straight", C.LAV]);
 const MOT = [{ id: "wheels", tag: "S1" }, { id: "thruster", tag: "S1" }, { id: "flightThruster", s: "on", tag: "S2" }, { id: "launchThruster", tag: "S2" }];
 const wTop3 = tY - 40 - height(MOT) - 6;
-windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, "build", true); tabs(x, tY, 1);
+windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, false); tabs(x, tY, 1);
 rows(x, wTop3 + 38, MOT);
 
 // 4. Build mode, Systems on a base, everything shown: one row per Computer.
-x = panel(3, "4  BUILD: SYSTEMS, ALL SHOWN");
+x = panel(3, "4  SYSTEMS, ALL ON");
 buildRow(x, true);
-const SYS = [{ id: "computer", tag: "S1" }, { id: "computer2", tag: "S1" }, { id: "computer3", s: "learn" }, { id: "computer4", s: "locked", tag: "NEEDS A CORE MK.3" }, { id: "computer5", s: "locked", tag: "NEEDS A CORE MK.4" }, { id: "sensor", s: "learn" }, { id: "pad", tag: "S1" }];
+const SYS = [{ id: "computer", tag: "S1" }, { id: "computer2", tag: "S1" }, { id: "computer3", s: "learn" }, { id: "computer4", s: "learn" }, { id: "computer5", s: "learn" }, { id: "sensor", s: "learn" }, { id: "pad", tag: "S1" }];
 const wTop4 = tY - 40 - height(SYS) - 6;
-windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, "build", false); tabs(x, tY, 5);
+windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, true); tabs(x, tY, 5);
 rows(x, wTop4 + 38, SYS);
 
-// 5. Catalog mode, Refinement: the same window outside editing; a tap opens a row to Learn.
-x = panel(4, "5  CATALOG: REFINEMENT");
-const tY5 = BAR_Y - 42, CT = [...TABS, "MATERIALS"];
-const REF = [{ id: "furnace", s: "known", tag: "KNOWN" }, { id: "alembic", s: "known", tag: "KNOWN" }, { id: "fabricator", s: "learn", open: true }, { id: "refinery", s: "learn" }, { id: "foundry", s: "locked", tag: "S5" }];
-const wTop5 = tY5 - 40 - height(REF) - 6;
-windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, "catalog", false, true); tabs(x, tY5, 3, CT);
-rows(x, wTop5 + 38, REF);
+// 5. Outside editing (K): the same window, no build row; Materials holds the items.
+x = panel(4, "5  NOT EDITING (K): MATERIALS");
+const tY5 = BAR_Y - 42, CT = [...TABS, "MATERIALS"], itemOf = (n) => ITEMS.find((i) => i.name === n);
+const MAT = [
+  ["Copper ore", ["FOUND ON TERRAN, ARID", "REFINES TO COPPER INGOT"]],
+  ["Copper ingot", ["FROM COPPER ORE", "FURNACE 2:1 · REFINERY 3:2 · FOUNDRY 1:1"]],
+  ["Steel", ["IRON INGOT + CARBON", "ALEMBIC · FABRICATOR"]],
+  ["Quintessence", null]];
+const wTop5 = tY5 - 40 - MAT.reduce((a, [, l]) => a + 26 + 12 * (l ? l.length : 1), 0) - 6;
+windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, true); tabs(x, tY5, 6, CT);
+let y5 = wTop5 + 38;
+for (const [n, lines] of MAT) {
+  const it = itemOf(n), h = 26 + 12 * (lines ? lines.length : 1);
+  out.push(`<rect x="${x + 16}" y="${y5 + 6}" width="20" height="20" rx="2" fill="${lines ? it.colour : C.FILL2}" stroke="${lines ? "none" : C.LINE}"/>`);
+  text(x + 52, y5 + 17, lines ? up(n) : "UNDISCOVERED", { c: lines ? C.LAV : C.MUTED, size: 10.5 });
+  let ly = y5 + 30;
+  if (lines) for (const [i, l] of lines.entries()) { text(x + 52, ly, l, { c: i ? C.PEACH : C.MUTED, size: 8.5 }); ly += 12; }
+  else out.push(`<text x="${f(x + 52)}" y="${f(ly)}" fill="${C.MUTED}" font-size="9" font-style="italic" font-family="IBM Plex Sans, ui-sans-serif, sans-serif">Found above the Moon's sphere, and nowhere below it.</text>`);
+  y5 += h;
+}
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${out.join("")}</svg>\n`;
 writeFileSync(join(OUT, "build-menu.svg"), svg);
