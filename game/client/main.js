@@ -23,6 +23,7 @@ import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
+import { createCatalog } from "./catalog.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
@@ -1274,6 +1275,7 @@ function draw(now) {
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   inventory.update();
+  catalog.update();
   bench.frame(now, drawMs);
 }
 // A ship in space flies at level 4 over a base (plan 12): a cell above its three layers, so it
@@ -1593,7 +1595,11 @@ function blockState(id) {
 const inventory = createInventory($("inventory"), {
   state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) setMenu(null); },
+  catalog: () => catalog.toggle(true),
 });
+// The catalog (issue 191): opened from the inventory sheet's head, the More row or K; Escape closes it.
+const catalog = createCatalog($("catalogSheet"), { state: () => state, ship: () => myShip(), onToggle: (on) => { if (on) { setMenu(null); if (inventory.open) inventory.toggle(false); } } });
+$("btnCatalogRow").addEventListener("click", () => catalog.toggle(true));
 $("btnInv").addEventListener("click", () => inventory.toggle());
 $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
 const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }), onChange: (what) => { if (what === "drawer") placePanels(); } });
@@ -2661,6 +2667,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
+  if (c === "KeyK") catalog.toggle();
   if (c === "KeyJ") goals.toggle();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
@@ -2685,7 +2692,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (catalog.open) catalog.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2825,7 +2832,7 @@ const gamepad = createGamepad({
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
     if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (catalog.open) { catalog.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn(view.width / 2, view.height / 2);
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) padMenu("view");
@@ -2850,7 +2857,7 @@ function barRow() {
 }
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
-function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : null; }
+function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : catalog.open ? $("catalogSheet") : null; }
 const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
@@ -3029,6 +3036,9 @@ window.__dbg = (what, arg) => {
     for (let i = 0; i < d.length; i += 4) if (d[i] > 70 && d[i + 2] > 70) pts.push(((i / 4) % c.width) + "," + Math.floor(i / 4 / c.width));
     return { count: pts.length, points: pts.slice(0, 400) };
   }
+  // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
+  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: !!surface?.fog?.seen(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
+  if (what === "catalog") { if (arg !== undefined) catalog.toggle(!!arg); return { open: catalog.open, text: $("catalogSheet").textContent }; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
   if (what === "drawer") { picker.setDrawer(!!arg); return ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length; }

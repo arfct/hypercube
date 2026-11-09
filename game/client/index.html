@@ -239,7 +239,17 @@
   #inventory .iacts .ia[hidden] { display:none; }
   #inventory .imach { margin-top:6px; overflow:hidden; }
   #inventory .ihead .ia { width:40px; min-width:40px; }
+  /* The catalog (client/catalog.js): the inventory's frame, one column of jgs cells that scrolls. */
+  #catalogSheet { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(560px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100vh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:5; }
+  #catalogSheet[hidden] { display:none; }
+  #catalogSheet .ihead { display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; border-bottom:1px solid var(--fill2); }
+  #catalogSheet .ititle { flex:1; }
+  #catalogSheet .ia { width:40px; min-width:40px; height:40px; border:0; background:none; }
+  #catalogSheet .ia .ms { font-size:22px; }
+  #catalogSheet .cbody { min-height:0; overflow-y:auto; touch-action:pan-y; padding:8px 12px; }
+  #catalogSheet .ctxt { width:100%; }
   @media (max-width: 600px) {
+    #catalogSheet { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory .icols { flex-direction:column; }
     #inventory .icol + .icol { border-left:0; border-top:1px solid var(--fill2); }
@@ -297,6 +307,7 @@
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">inventory_2</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>
+  <button id="btnCatalogRow" class="row" role="menuitem"><span class="ms">category</span><span class="t">Catalog</span><kbd data-code="KeyK">K</kbd></button>
   <button id="btnGoals" class="row" role="menuitem"><span class="ms">checklist</span><span class="t">Checklist</span><kbd data-code="KeyJ">J</kbd></button>
   <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>
   <button id="btnFullscreen" class="row" role="menuitem" hidden><span class="ms">fullscreen</span><span class="t">Fullscreen</span></button>
@@ -345,6 +356,8 @@
 </div>
 <!-- The inventory sheet (plan 32): client/inventory.js builds its contents. -->
 <div id="inventory" role="dialog" aria-label="Inventory" hidden></div>
+<!-- The catalog (issue 191): client/catalog.js builds its contents. -->
+<div id="catalogSheet" role="dialog" aria-label="Catalog" hidden></div>
 <div id="tip" hidden role="tooltip"></div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
 <div id="gate" class="hidden">
