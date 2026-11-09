@@ -1284,7 +1284,7 @@ export function thrustOf(state: WorldState, ship: Ship): ThrustReport {
   const ionThrust = blockOf("ion").thrust!, ionDraw = blockOf("ion").draws!;
   const lit = ship.thrust > 0 ? ions.filter((q) => !q.dark).length : Math.min(ions.length, Math.floor(powerAvailable(state, ship) / ionDraw + 1e-9));
   const ion = lit * ionThrust, thrust = fuel + ion, wants = dry ? `NO ${dry.toUpperCase()}` : null;
-  const reason = thrust > 0 ? null : !wants && !ions.length ? "NO THRUSTER" : wants && ions.length ? `${wants} OR POWER` : wants ?? "NO POWER";
+  const reason = thrust > 0 ? null : !wants && !ions.length ? "NO FLIGHT ENGINE" : wants && ions.length ? `${wants} OR POWER` : wants ?? "NO POWER";
   return { thrust, fuel, ion, reason };
 }
 // Whether a ship can feed a thruster that burns `item`: burn left of it, or one aboard.
@@ -1573,7 +1573,7 @@ export function canHaul(state: WorldState, ship: Ship): string | null {
 export function canMode(ship: Ship, mode: string, state?: WorldState): string | null {
   if (mode !== "drive" && mode !== "fly") return "NO SUCH MODE";
   if (!ship.surface) return "ONLY ON A SURFACE";
-  return mode === "fly" ? (state ? thrustReason(state, ship) : hasThruster(ship) ? null : "NO THRUSTER") : driveReason(ship);
+  return mode === "fly" ? (state ? thrustReason(state, ship) : hasThruster(ship) ? null : "NO FLIGHT ENGINE") : driveReason(ship);
 }
 // The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
 export function canPilot(state: WorldState, ship: Ship): string | null { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }

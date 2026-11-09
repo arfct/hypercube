@@ -16,7 +16,7 @@ const CLASS = {
 export function reachOfBlock(block) { return CLASS[block] ?? REACH.none; }
 // The refusal when a ship's reach is short of what a move needs.
 export const REACH_REFUSAL = {
-    [REACH.face]: "NO THRUSTER",
+    [REACH.face]: "NO FLIGHT ENGINE",
     [REACH.flight]: "NEEDS A FLIGHT ENGINE MK2",
     [REACH.launch]: "NEEDS LAUNCH THRUSTERS",
     [REACH.system]: "HELD BY THE WELL",

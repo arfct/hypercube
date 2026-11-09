@@ -80,7 +80,7 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   run(state, 151);
   check("after 150 s the foundation has 5 damage, Titanium armor none, the roof none", foundation(ship).filter((q) => q !== ti).every((q) => q.damage === 5) && !ti.damage && roof(ship).every((q) => !q.damage));
   run(state, 150);
-  check("at 300 s the Thrusters fall to frames and the ship cannot launch", ship.pieces.filter((q) => q.block === "thruster").every((q) => !q.welded) && act(state, ship, { type: "land", on: false }) === "NO THRUSTER");
+  check("at 300 s the Thrusters fall to frames and the ship cannot launch", ship.pieces.filter((q) => q.block === "thruster").every((q) => !q.welded) && act(state, ship, { type: "land", on: false }) === "NO FLIGHT ENGINE");
   // Rewelding a destroyed piece's frame costs its whole cost.
   const thr = ship.pieces.find((q) => q.block === "thruster");
   ship.items = { Resin: 2, "Copper ingot": 1, Ceramic: 1 };

@@ -40,10 +40,10 @@ function inProcess() {
   check("look: land is greyed with the validator's reason", l.actions.land === canDescend(state, ship), l.actions.land);
   const refused = call("land");
   check("a refused land returns the same string as the validator", !refused.ok && refused.text === canDescend(state, ship), refused.text);
-  check("launch is refused: no Thruster", call("launch").text === "NO THRUSTER");
+  check("launch is refused: no Thruster", call("launch").text === "NO FLIGHT ENGINE");
   check("fly_to an unknown place is refused", !call("fly_to", { target: "nowhere" }).ok);
   const away = l.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
-  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO THRUSTER");
+  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO FLIGHT ENGINE");
   const m = call("map").data;
   check("map: bodies, lanes and the home landing site", m.bodies.length > 0 && m.lanes.length > 0 && m.home?.planet === homeP.id, `${m.bodies.length} bodies, ${m.lanes.length} lanes`);
 

@@ -64,7 +64,7 @@ function angleToNormal(L, k, heading) {
   S.act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }); run(state, 8);
   check("flown at the edge, it stays on its face", S.faceOf(ship, home) === face);
   const rover = S.spawnShip(state, "ROVER");
-  check("a rover on Wheels cannot fly", S.canMode(rover, "fly", state) === "NO THRUSTER" && S.canCross(state, rover, 0) === "ONLY WHILE FLYING");
+  check("a rover on Wheels cannot fly", S.canMode(rover, "fly", state) === "NO FLIGHT ENGINE" && S.canCross(state, rover, 0) === "ONLY WHILE FLYING");
 }
 
 // 3. The cross message.

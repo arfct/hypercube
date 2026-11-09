@@ -152,7 +152,7 @@ export function primaryAction(state, ship, view) {
   if (ship.surface) {
     const reason = canLaunch(state, ship);
     // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
-    if (reason === "NO THRUSTER") return null;
+    if (reason === "NO FLIGHT ENGINE") return null;
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
   return null;

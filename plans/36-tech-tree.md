@@ -119,7 +119,7 @@ Plan 12's tiers become gates. A ship's reach is its best welded thruster that ha
 
 | Best thruster | Reach | Refused beyond it |
 |---|---|---|
-| Wheels | drive on the face | `NO THRUSTER` for flight |
+| Wheels | drive on the face | `NO FLIGHT ENGINE` for flight |
 | Flight engine | fly the face, round its ranges | a range cell: `NEEDS A FLIGHT ENGINE MK2` |
 | Flight engine Mk2 | fly over ranges and across a face's edge to the next face (plan 55) | Lift off: `NEEDS LAUNCH THRUSTERS` |
 | Launch thrusters, or the Ion thruster | lift off, hold in the planet's space, descend to any face of the planet, its moons and orbital bases | a target outside it: `HELD BY THE WELL` |

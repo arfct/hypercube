@@ -74,7 +74,7 @@ function arrive(state, ship, label, limit = 400) {
   check("out of fuel, the thrust stops and the reason names it: NO CARBON", thrustOf(state, ship).thrust === 0 && ship.thrust === 0 && thrustOf(state, ship).reason === "NO CARBON", `v ${v.toFixed(0)}`);
   check("Go and the stick are refused with NO CARBON", canGo(state, ship, { kind: "planet", id: state.sector.planets[0].id }) === "NO CARBON" && canPilot(state, ship) === "NO CARBON");
   const none = world(); strip(none.ship, "thruster");
-  check("no thruster at all reads NO THRUSTER", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO THRUSTER");
+  check("no thruster at all reads NO FLIGHT ENGINE", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO FLIGHT ENGINE");
 }
 
 // 3. Ion thrust stops without Power.

@@ -36,9 +36,9 @@ check("the rover: a Cockpit, a Cargo and four Wheels (5x5 grid), holding 20, emp
 }
 
 // ---- ground only ----
-check("the rover cannot launch: NO THRUSTER", S.canLaunch(state, a) === "NO THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NO THRUSTER" && a.surface === home.id);
+check("the rover cannot launch: NO FLIGHT ENGINE", S.canLaunch(state, a) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "land", on: false }) === "NO FLIGHT ENGINE" && a.surface === home.id);
 const other = state.sectors[state.galaxy.home].planets.find((p) => p.id !== home.id);
-check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO THRUSTER" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO THRUSTER");
+check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO FLIGHT ENGINE");
 check("but it drives (the stick) and may scoop a field here", S.canPilot(state, a) === null && S.canScoop(state, a, home.id) === null);
 const bare = S.spawnShip(state, "BARE"); bare.pieces = bare.pieces.filter((q) => q.block !== "wheels");
 check("a ship with neither Wheels nor a thruster cannot move", S.canPilot(state, bare) === "NO WHEELS");
@@ -114,7 +114,7 @@ check("it starts out of reach", !near);
   check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Copper ore"] || 0) + (base.items["Copper ingot"] || 0) > 0, JSON.stringify(base.items));
 }
 // Plan 57: the third ship is of the founder's crew, so the base is its to haul to; it is refused for what it lacks, not for a base.
-check("a crewmate with nothing to haul is refused for its thruster or cargo, not for a base", ["NO THRUSTER", "CARGO EMPTY"].includes(S.canHaul(state, ships[2])), S.canHaul(state, ships[2]));
+check("a crewmate with nothing to haul is refused for its thruster or cargo, not for a base", ["NO FLIGHT ENGINE", "CARGO EMPTY"].includes(S.canHaul(state, ships[2])), S.canHaul(state, ships[2]));
 
 // ---- Return comes home ----
 const flyer = ships[3];
