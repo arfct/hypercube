@@ -69,7 +69,7 @@ export function pathOf(ctx) {
   if (!me || me.warp) return out;
   const p = shipPlanet(ctx), b = shipBase(ctx);
   // Sight follows reach (plan 36): until the ship's crew has left the well (the goals' leave step) or the
-  // ship has a Thruster Mk3 welded, the view stops at the planet's orbit.
+  // ship has Launch thrusters Mk2 welded, the view stops at the planet's orbit.
   if (p && grounded(ctx)) out.length = 0;
   if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
   // A moon has no tier of its own (plan 18): its surface sits under its planet's orbit.
@@ -78,7 +78,7 @@ export function pathOf(ctx) {
   out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
   return out;
 }
-// A ship held by its planet's well (plan 36, Sight follows reach): no Thruster Mk3 welded on it, and
+// A ship held by its planet's well (plan 36, Sight follows reach): no Launch thrusters Mk2 welded on it, and
 // its track has not left the well (plan 52's leave step). The system and the galaxy are off its path.
 export function grounded(ctx) {
   const { me, state } = ctx;

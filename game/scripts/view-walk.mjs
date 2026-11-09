@@ -171,9 +171,9 @@ for (const seed of seeds) {
   if (!VS.grounded(ctx) || path[0].kind !== "planet") { failures++; console.log(`FAIL a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`); }
   else console.log(`ok   a new ship's path starts at its planet (${path.map((t) => t.kind).join(">")})`);
   state.goals.tracks[trackOf(state, ship)] = { orbit: 0 };
-  if (VS.pathOf(ctx)[0].kind !== "planet") { failures++; console.log("FAIL in orbit with no Thruster Mk3 the path still starts at its planet"); } else console.log("ok   in orbit with no Thruster Mk3 the path still starts at its planet");
+  if (VS.pathOf(ctx)[0].kind !== "planet") { failures++; console.log("FAIL in orbit with no Launch thrusters Mk2 the path still starts at its planet"); } else console.log("ok   in orbit with no Launch thrusters Mk2 the path still starts at its planet");
   ship.pieces.push({ id: "mk3", x: 0, y: 0, z: 0, kind: "slope", dir: "W", profile: "straight", color: "#fff", welded: true, by: "", block: "thrusterMk3" });
-  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL with a Thruster Mk3 welded the path starts at the galaxy"); } else console.log("ok   with a Thruster Mk3 welded the path starts at the galaxy");
+  if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL with Launch thrusters Mk2 welded the path starts at the galaxy"); } else console.log("ok   with Launch thrusters Mk2 welded the path starts at the galaxy");
   ship.pieces.pop(); orbited(state, ship);
   if (VS.pathOf(ctx)[0].kind !== "galaxy") { failures++; console.log("FAIL after leaving the well the path starts at the galaxy"); } else console.log("ok   after leaving the well the path starts at the galaxy");
 }

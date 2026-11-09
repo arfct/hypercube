@@ -11,6 +11,8 @@ import { basesInReach } from "./inventory.js";
 import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
 import { isNpcBase } from "./npc.js";
 import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
+import { crewOf } from "./crew.js";
+import { learn } from "./research.js";
 import { goalsFor } from "./goals.js";
 import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
@@ -56,6 +58,7 @@ export const AGENT_TOOLS: ToolDef[] = [
   { name: "build_drone", title: "Build a drone", readOnly: false, description: "Build a drone at a base in reach with a Computer (base: id or name, default the nearest), paid from its pool, then your cargo.", inputSchema: { type: "object", properties: props({ base: { type: "string" } }) } },
   { name: "set_order", title: "Set a drone's order", readOnly: false, description: "Give a drone (id from drones) a haul order: from a source to a destination (ids or names from drones), item (default any), a threshold 1 to 10 the source must hold to start a trip, standing true to repeat (needs a Core Mk.2). cancel true cancels its order.", inputSchema: { type: "object", properties: props({ drone: { type: "string" }, from: { type: "string" }, to: { type: "string" }, item: { type: "string" }, threshold: { type: "integer", minimum: 1, maximum: 10 }, standing: { type: "boolean" }, cancel: { type: "boolean" } }), required: ["drone"] } },
   { name: "jobs", title: "Jobs", readOnly: false, description: "The home depot's carry jobs: with no id, list the open jobs (bring N of an item, paid in goods) and why each cannot be delivered now; with id, deliver it from your cargo while on a pad at the depot (the Quiet Ledger's base in the home system). Pay goes to your cargo, which needs room for it.", inputSchema: { type: "object", properties: props({ id: { type: "string" } }) } },
+  { name: "learn", title: "Learn a block", readOnly: false, description: "Spend the crew's Data to learn a block (id or name) so the crew can weld it (plan 56); with no block, list what the crew knows, its Data, and every block it could learn with the price.", inputSchema: { type: "object", properties: props({ block: { type: "string" } }) } },
   { name: "say", title: "Say", readOnly: false, description: "Say one line (at most 120 characters) in the world chat, which every player online reads. Use it to tell the crew what you are doing or to answer them.", inputSchema: { type: "object", properties: props({ text: { type: "string" } }), required: ["text"] } },
   { name: "repair", title: "Repair", readOnly: false, description: "Repair damaged pieces (look's damaged lists them): on your ship (structure: ship) or a base in reach (id or name); piece: one piece id, default every damaged one. Paid like a weld, from the base's pool then your cargo; each costs its block's cost times its share of damage.", inputSchema: { type: "object", properties: props({ structure: { type: "string" }, piece: { type: "string" } }) } },
   { name: "recover", title: "Recover a wreck", readOnly: false, description: "Beside your own wreck on a surface (look's wrecks): weld its Cockpit frame from your cargo (a Cockpit's cost) and fly it again, with its cargo; the loaner you were given goes home.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
@@ -115,7 +118,7 @@ function goalOf(state: WorldState, ship: Ship, a: Record<string, string | null>)
   const room = cargoRoom(ship), carried = cargoToUnload(ship);
   const flies = !thrustReason(state, ship);
   if (room <= 0) return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
-  if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Thruster on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Thruster on your ship to fly.";
+  if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Flight engine on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Flight engine on your ship to fly.";
   if (ship.surface) return a.mine ? `${a.mine}. Launch and fly to another planet.` : "Mine a field here (mine), then haul.";
   if (ship.holding) return a.land ? a.land : "Land to reach the ore fields, then mine.";
   if (carried > 0) return a.haul ? a.haul : "Haul to unload at your base.";
@@ -212,7 +215,7 @@ function look(state: WorldState, ship: Ship, sees: (other: Ship) => boolean = (o
   const data = {
     t: round(state.t),
     ship: {
-      id: ship.id, name: ship.name, where: whereOf(state, ship), sector: { index: ship.sectorIndex, name: g.sectors[ship.sectorIndex]?.name },
+      id: ship.id, name: ship.name, crew: crewOf(state, ship.id)?.name ?? null, data: crewOf(state, ship.id)?.data ?? 0, where: whereOf(state, ship), sector: { index: ship.sectorIndex, name: g.sectors[ship.sectorIndex]?.name },
       order: ship.order ? { kind: ship.order.kind, target: ship.order.target, field: ship.order.field, exe: ship.order.exe } : null,
       // carried counts the fuel too; unloadable leaves out the fuel reserve a haul keeps.
       cargo: itemsList(ship.items), carried: cargoOf(ship), unloadable: cargoToUnload(ship), capacity: shipCap(ship),
@@ -261,6 +264,18 @@ function resolve(state: WorldState, ship: Ship, raw: unknown): Target | null {
 }
 
 const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon"]);
+// learn {block}: the crew's research (plan 56): the same validator the picker's Learn uses.
+function learnTool(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
+  const crew = crewOf(state, ship.id), raw = typeof args.block === "string" ? args.block.trim() : "";
+  if (!crew) return { ok: false, text: "No crew" };
+  if (!raw) {
+    const known = crew.known.map((id) => blockOf(id).name), open = BLOCKS.filter((b) => !crew.known.includes(b.id)).map((b) => ({ id: b.id, name: b.name, price: b.price ?? 0, stage: b.stage }));
+    return { ok: true, text: `Crew ${crew.name}: ${crew.data} Data. Known: ${known.join(", ")}. To learn: ${open.map((b) => `${b.name} ${b.price}`).join(", ")}`, data: { crew: crew.name, data: crew.data, known: crew.known, open } };
+  }
+  const block = BLOCKS.find((b) => b.id === raw || b.name.toLowerCase() === raw.toLowerCase())?.id ?? raw;
+  const why = learn(state, ship, block);
+  return why ? { ok: false, text: why, data: { data: crew.data } } : { ok: true, text: `Learned ${blockOf(block).name}; ${crew.data} Data left`, data: { data: crew.data, known: crew.known }, broadcast: true };
+}
 function send(state: WorldState, ship: Ship, msg: ShipMessage, done: string): ToolResult {
   const why = act(state, ship, msg);
   const after = { where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null, cargo: itemsList(ship.items) };
@@ -411,8 +426,8 @@ function awayLog(state: WorldState, args: Record<string, unknown>): ToolResult {
 export function mirrorAccess(state: WorldState, playerId: string, agent: Ship): void {
   for (const s of state.structures) {
     const a = s.access;
-    if (!a || a.owner?.id === agent.id) continue;
-    const role = a.owner?.id === playerId ? "crew" : a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
+    if (!a || a.crew === agent.crew?.crewId) continue;
+    const role = a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
     if (role === had) continue;
     if (role) a.members[agent.id] = { name: agent.name, role }; else delete a.members[agent.id];
     log(state, role ? `${agent.name} joined ${s.name} as ${role}, as its player's agent` : `${agent.name} left ${s.name} with its player`);
@@ -453,6 +468,7 @@ export function runTool(state: WorldState, ship: Ship, tool: string, args: Recor
     case "mine": return mine(state, ship, args);
     case "haul": return send(state, ship, { type: "order", kind: "haul" }, "Hauling to your base");
     case "found_base": return send(state, ship, { type: "found" }, "Base founded");
+    case "learn": return learnTool(state, ship, args);
     case "build_extractor": return send(state, ship, { type: "extractor" }, "Extractor built");
     case "build": return build(state, ship, args);
     case "away_log": return awayLog(state, args);

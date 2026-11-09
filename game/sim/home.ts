@@ -31,7 +31,7 @@ export function homePlanet(state: WorldState): Planet {
 }
 
 // The landing site, in surface cells: the clear cell nearest the middle of the Aluminum ore, Clay
-// and Graphite fields nearest the surface's centre, the three ores the first Thruster and its fuel
+// and Coal fields nearest the surface's centre, the three ores the first Thruster and its fuel
 // come from. Derived from the seed, never stored.
 const SITE_ORES = HOME_ORES;
 export function landingSite(state: WorldState): { planet: Planet; x: number; y: number } {

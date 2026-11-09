@@ -16,6 +16,7 @@ An NPC base is a grid, not a marker: a small welded station the seed places in t
   - One layout in two orientations rather than four: a welded 4 by 4 block two layers high, a Computer and a Storage on the roof, slopes round the roof's edge, two Pads either side. No Turrets: threats are not in the sim (plan 40).
   - Five rows, one of each shape, sized to the starter's hold of 20: Staple 5 to 2, Swap 4 to 3, Composite 6 to 2 at standing 1, Exotic 4 to 1 at standing 3, Buy-back 1 to 3. The Composite row gives the composite the Exotic row takes (a Depot's Steel, a Works' Alloy, an Archive's Carbide), so the exotic is reachable from the universal materials alone.
   - The home base adds Supply rows after its five, so no row's index moves: each takes 4 of the home sector's commonest metal (the one most of its bodies hold as their primary ore) and gives 3, at standing 0. Carbon and Aluminum ingot always; Titanium ingot and Iron ingot when no body in the home sector holds their ore. The scripted climb of plan 36 found home sectors that run out of Graphite or Aluminum ore before the Warp drive and one with no Titanium ore, which stranded a crew below R3; these rows are the floor under every home. Other bases keep five rows.
+  - Amended 2026-11-08 (thruster names): after its Supply rows the home base adds two Import rows, each taking 4 of the composite its Exotic row takes and giving 1, at standing 3: Lattice and Hydrogen. The Warp core costs Lattice 2, which a middle Works sells, a lane or more from a rim home that a crew crosses only by warping; its fuel, Quintessence, needs Hydrogen, which only a Condenser on an exotic world draws, and a home sector may have none. Import rows are not capped by the day as the Exotic row is.
   - What each kind sells and wants: the Depot sells the Isotope and wants the Lattice; the Works sells the Lattice and wants the Isotope; the Archive sells the Culture and wants the Lattice. The Archive's Culture stands in for the jobs of plan 34 until they exist.
   - Standing rises by one with every trade at the base, and lowers what a row takes by 5% a point (plan 33, as amended).
   - Drawn: at the galaxy a pink mark once its sector is known; in the system and at the base the station itself with its name label, as a crew base is (no lavender ring yet). Docked, the large button TRADE AT <NAME> opens the trade sheet, the catalog entry above the table; the JOB line waits for plan 34.
@@ -100,8 +101,8 @@ The Exotic row gives at most 2 a crew per day of world time, the one cap; every 
 
 | Exotic | Symbol (plan 37) | Source | Gates |
 |---|---|---|---|
-| Isotope | 🜀 | Depots on the rim, Exotic row | Foundry, Warp drive (R4) |
-| Lattice | 🜎 | Works in the middle, Exotic row | Beacon (R5) |
+| Isotope | 🜀 | Depots on the rim, Exotic row | Computer Mk.5, Foundry |
+| Lattice | 🜎 | Works in the middle, Exotic row; the home base, Import row | Warp core; Beacon (R5) |
 | Culture | 🝇 | quest rewards only: rush jobs at standing 5, the Beacon chain | the drone core (plan 17) |
 
 Exotics have no quality and do not refine. The core's exotic is reserved for the rung that reaches it.

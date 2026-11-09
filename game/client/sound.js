@@ -106,8 +106,9 @@ async function loadSamples() {
   return n > 0;
 }
 
-// Play a sample.
+// Play a sample, or one of the synthesized voices.
 export function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
+  if (inst === "theremin" || inst === "strings") return playVoice(inst, midi, at, dur, gain, outBus, pan);
   const s = samples[inst]; if (!s || !s.notes.length) return; // Fall back to pad note if sample missing.
   if (pan) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; pn.connect(outBus); outBus = pn; }
   let best = s.notes[0]; for (const n of s.notes) if (Math.abs(n.midi - midi) < Math.abs(best.midi - midi)) best = n;
@@ -117,6 +118,33 @@ export function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
   g.gain.setValueAtTime(gain, end); g.gain.linearRampToValueAtTime(0, end + rel);
   src.connect(g).connect(outBus); src.start(at); src.stop(end + rel + 0.05);
   src.onended = () => { try { src.disconnect(); g.disconnect(); } catch {}; src.buffer = null; };
+}
+
+// The periodic voices, synthesized so no bell is struck outside an arrival.
+// Theremin: a sine with a little second harmonic, 5.5 Hz vibrato that deepens over the note, a 90 ms rise and a slide
+// in from a semitone below. Strings: three detuned saws through a low-pass at 2.5x the fundamental, a 180 ms bow-in,
+// a 2 Hz swell, and a long release.
+let sawWave, thereminWave;
+function playVoice(inst, midi, at, dur, gain, outBus, pan = 0) {
+  if (!sawWave) {
+    const n = 24, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = (1 / k) * Math.exp(-k / 9); sawWave = ctx.createPeriodicWave(re, im);
+    const re2 = new Float32Array(3), im2 = new Float32Array(3); im2[1] = 1; im2[2] = 0.18; thereminWave = ctx.createPeriodicWave(re2, im2);
+  }
+  const f = mtof(midi), env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = pan;
+  const end = at + dur, theremin = inst === "theremin", atk = theremin ? 0.09 : 0.18, rel = theremin ? 0.35 : 0.9;
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(gain * (theremin ? 1.1 : 0.9), at + atk); env.gain.setValueAtTime(gain * (theremin ? 1.1 : 0.9), end); env.gain.linearRampToValueAtTime(0, end + rel);
+  const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = theremin ? 5.5 : 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(f * (theremin ? 0.012 : 0.004), at + 0.6);
+  const oscs = (theremin ? [0] : [-9, 0, 8]).map((c) => {
+    const o = ctx.createOscillator(); o.setPeriodicWave(theremin ? thereminWave : sawWave); o.detune.value = c;
+    if (theremin) { o.frequency.setValueAtTime(f * 2 ** (-1 / 12), at); o.frequency.exponentialRampToValueAtTime(f, at + 0.12); } else o.frequency.value = f;
+    vib.connect(vibG).connect(o.frequency); return o;
+  });
+  let tail = env;
+  if (!theremin) { const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = f * 2.5; lp.Q.value = 0.5; oscs.forEach((o) => o.connect(lp)); lp.connect(env); tail = lp; }
+  else oscs.forEach((o) => o.connect(env));
+  env.connect(panner).connect(outBus); vib.start(at);
+  oscs.forEach((o) => { o.start(at); o.stop(end + rel + 0.05); });
+  oscs[0].onended = () => { [vib, vibG, env, panner, tail].forEach((n) => { try { n.stop?.(); } catch {} try { n.disconnect(); } catch {} }); oscs.forEach((o) => { try { o.disconnect(); } catch {} }); };
 }
 
 // Pads: detuned custom waves through a slowly moving low-pass.

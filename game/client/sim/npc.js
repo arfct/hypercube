@@ -26,11 +26,17 @@ export const ROW_RATES = {
     Exotic: { takeN: 4, giveN: 1, standing: 3 },
     "Buy-back": { takeN: 1, giveN: 3, standing: 0 },
     Supply: { takeN: 4, giveN: 3, standing: 0 },
+    Import: { takeN: 4, giveN: 1, standing: 3 },
 };
+// What the home base imports besides its Supply rows (plan 49, amended): what the Warp core needs
+// that the home sector cannot give before its first warp. The Lattice is the middle's exotic, a lane
+// or more away; Hydrogen is drawn only by a Condenser on an exotic world, which a home sector may
+// lack. Taken whole like any row, outside the Exotic row's daily cap.
+export const HOME_IMPORTS = ["Lattice", "Hydrogen"];
 // What the home base supplies besides its five rows (plan 49, The home base): Carbon and Aluminum
 // ingot always (the fuel, the Steel and Carbide every climb burns through, and the starter metal a
 // sector can run short of), and each later metal the home sector has no ore of, so a crew is never
-// stuck below the Warp drive for something it cannot mine.
+// stuck below the Warp core for something it cannot mine.
 export const HOME_SUPPLY = ["Carbon", "Aluminum ingot", "Titanium ingot", "Iron ingot"];
 const HOME_ALWAYS = new Set(["Carbon", "Aluminum ingot"]);
 const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];
@@ -97,7 +103,7 @@ export function npcBaseOf(g, sectorIndex, sector) {
         const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
         const name = houseName(rng, kind), faction = FACTION_OF[kind].toUpperCase();
         rng.next(); // the draw the faction once took; kept so no existing base's table moves (plan 33)
-        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? supplyRows(sector) : [])] };
+        base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? [...supplyRows(sector), ...importRows(kind)] : [])] };
     }
     baseCache.set(key, base);
     return base;
@@ -118,6 +124,8 @@ function tableOf(rng, sector, kind) {
         row("Composite", rng.pick(UNIVERSAL), ex.composite),
         row("Exotic", ex.composite, ex.sells),
         row("Buy-back", ex.wants, ex.composite),
+        // An Archive sells Records (plan 56): a Staple-shaped sixth row, after the five so no index moves.
+        ...(kind === "Archive" ? [row("Staple", ex.composite, "Record")] : []),
     ];
 }
 // The home base's Supply rows, after the five so no row's index moves: the sector's commonest metal
@@ -125,6 +133,10 @@ function tableOf(rng, sector, kind) {
 function supplyRows(sector) {
     const have = metalsIn(sector), take = commonestMetal(sector);
     return HOME_SUPPLY.filter((give) => give !== take && (HOME_ALWAYS.has(give) || !have.has(give))).map((give) => ({ shape: "Supply", take, give, ...ROW_RATES.Supply }));
+}
+// The home base's Import rows, after its Supply rows: each takes the composite its Exotic row takes.
+function importRows(kind) {
+    return HOME_IMPORTS.map((give) => ({ shape: "Import", take: EXOTIC_OF[kind].composite, give, ...ROW_RATES.Import }));
 }
 // The station (plan 49): a welded 4 by 4 block two layers high with its Computer and a Storage on
 // the roof, slopes round the roof's edge and two Pads either side, along x or y by the seed. It is
@@ -148,5 +160,5 @@ export function npcStructure(base, sector) {
     for (const [x, y] of pads)
         pieces.push({ id: `${base.id}-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: accent, welded: true, by: "", block: "pad" });
     const p = npcPlanet(sector), a = rng.next() * 2 * Math.PI, r = p.radius * K.HOLD_RADII;
-    return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { owner: null, members: {}, open: true } };
+    return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { crew: null, members: {}, open: true } };
 }

@@ -13,6 +13,7 @@ import { facesOf } from "./faces.js";
 import { basesInReach } from "./inventory.js";
 import { isNpcBase } from "./npc.js";
 import { setDownHome } from "./home.js";
+import { crewOf } from "./crew.js";
 import { AGENT_TOOLS, runTool } from "./agent.js";
 import { galaxy, visitSector, sectorOf, bodiesOf, allPlanets, planetById, spaceOf, sectorIndexOfPlanet, structureById, structureOrigin, baseDoor, layoutOf, blockedAt, nearestFree, faceOf, nearbyStructures, cargoRoom, addToHold, log, fastForward, } from "./world.js";
 export const CONSOLE_LINE_MAX = 200;
@@ -254,15 +255,19 @@ function take(state, ship, words) {
     const took = takeItem(ship.items, item, Math.min(want, have));
     return took > 0 ? ok([`TOOK ${took} ${up(item)}`], true) : fail(`NO ${up(item)} IN THE CARGO`);
 }
-function unlock(state, words) {
+// Research (plan 56): blocks are learned by the crew, so the cheat puts them in the crew's known set without the Data.
+function unlock(state, ship, words) {
     if (!words.length)
         return fail("USAGE: " + commandOf("unlock").usage);
     const ids = same(words[0], "all") ? BLOCKS.map((b) => b.id) : (() => { const id = blockNamed(words[0]); return id ? [id] : null; })();
     if (!ids)
         return fail(`NO SUCH BLOCK: ${up(words[0])}`);
-    const added = ids.filter((id) => !state.unlocked.includes(id));
-    state.unlocked.push(...added);
-    return ok([added.length ? `UNLOCKED ${added.length === 1 ? up(blockOf(added[0]).name) : `${added.length} BLOCKS`}` : "ALREADY UNLOCKED"], added.length > 0);
+    const crew = crewOf(state, ship.id);
+    if (!crew)
+        return fail("NO CREW");
+    const added = ids.filter((id) => !crew.known.includes(id));
+    crew.known.push(...added);
+    return ok([added.length ? `LEARNED ${added.length === 1 ? up(blockOf(added[0]).name) : `${added.length} BLOCKS`}` : "ALREADY KNOWN"], added.length > 0);
 }
 function fix(state, ship) {
     let n = 0;
@@ -386,7 +391,7 @@ export function runConsole(state, ship, line, env = {}) {
             r = take(state, ship, rest);
             break;
         case "unlock":
-            r = unlock(state, rest);
+            r = unlock(state, ship, rest);
             break;
         case "fix":
             r = fix(state, ship);

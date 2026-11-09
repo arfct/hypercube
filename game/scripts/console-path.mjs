@@ -1,7 +1,7 @@
 // The debug console headless (issue #195): every cheat against a fresh world, a tool run as a
 // command, the refusals, the cheats-off gate, the away-log line a cheat leaves, and completion.
 // Usage: node scripts/console-path.mjs [seed]
-import { createWorld, spawnShip, homePlanet, bodiesOf, galaxyOf, neighboursOf, CELL_UNITS, totalOf, BLOCKS } from "../client/sim/index.js";
+import { createWorld, spawnShip, homePlanet, bodiesOf, galaxyOf, neighboursOf, CELL_UNITS, totalOf, BLOCKS, crewOf } from "../client/sim/index.js";
 import { runConsole, completeConsole, tokenize, itemNamed, CONSOLE_COMMANDS } from "../client/sim/console.js";
 
 const seed = process.argv[2] ?? "console";
@@ -46,10 +46,12 @@ const run = (state, ship, line, env) => runConsole(state, ship, line, env);
 
 {
   const { state, ship } = world();
-  check("unlock one block", run(state, ship, "unlock furnace").ok && state.unlocked.includes("furnace"));
-  check("unlock again is unchanged", !run(state, ship, "unlock furnace").changed);
-  check("unlock all", run(state, ship, "unlock all").ok && BLOCKS.every((b) => state.unlocked.includes(b.id)));
-  check("unlock unknown refused", !run(state, ship, "unlock warpcore").ok);
+  // Plan 56: unlock puts the block in the crew's known set (the Furnace is a starter block, so a learned one is used).
+  const known = () => crewOf(state, ship.id).known;
+  check("unlock one block", run(state, ship, "unlock alembic").ok && known().includes("alembic"));
+  check("unlock again is unchanged", !run(state, ship, "unlock alembic").changed);
+  check("unlock all", run(state, ship, "unlock all").ok && BLOCKS.every((b) => known().includes(b.id)));
+  check("unlock unknown refused", !run(state, ship, "unlock nosuchblock").ok);
 }
 
 {

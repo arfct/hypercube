@@ -5,10 +5,9 @@
 // grid plus 16; seen ground stays seen. The client draws the fog (plan 54, Decided 3).
 import * as K from "./constants.js";
 import type { WorldState, Ship } from "./world.js";
-import { crewmatesOf } from "./access.js";
 
 export const SHIP_SIGHT = 16, FIGURE_SIGHT = 6, BASE_SIGHT = 16;
-export function fogOwner(_state: WorldState, ship: Ship): string { return ship.id; }
+export function fogOwner(_state: WorldState, ship: Ship): string { return ship.crew?.crewId ?? "unknown"; }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 export function encodeBits(b: Uint8Array): string {
@@ -18,6 +17,13 @@ export function encodeBits(b: Uint8Array): string {
     s += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < b.length ? B64[n & 63] : "=");
   }
   return s;
+}
+// The union of revealed bitsets (the v21 migration folds every ship's onto its crew).
+export function unionRevealed(all: string[]): string {
+  const bytes = Math.max(...all.map((s) => Math.floor(s.length * 3 / 4) - (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0)));
+  const out = new Uint8Array(bytes);
+  for (const s of all) { const b = decodeBits(s, bytes); for (let i = 0; i < bytes; i++) out[i] |= b[i]; }
+  return encodeBits(out);
 }
 export function decodeBits(s: string, bytes: number): Uint8Array {
   const b = new Uint8Array(bytes);
@@ -68,18 +74,19 @@ export function flushFog(state: WorldState): void {
     (st.revealed ??= {})[crew] = encodeBits(o.bits); o.dirty = false;
   }
 }
-// Has the ship or a crewmate seen cell (x, y)?
+// Has the ship's crew seen cell (x, y)? Revealed cells are kept per crew (plan 57).
 export function isRevealed(state: WorldState, ship: Ship, key: string, side: number, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= side || y >= side) return false;
   const i = y * side + x, seen = (id: string) => { const st = state.surfaces[key]?.revealed?.[id]; const o = st || open.get(state)?.has(`${key}|${id}`) ? bitsOf(state, key, id, side) : null; return !!o && !!(o.bits[i >> 3] & (1 << (i & 7))); };
-  return seen(ship.id) || [...crewmatesOf(state, ship.id)].some(seen);
+  return seen(fogOwner(state, ship));
 }
-// The cells of a surface a viewing ship and its crewmates have seen, merged, base64: what the
-// state message carries for the surface the viewer is on.
+// The cells of a surface the viewing ship's crew has seen, base64: what the state message carries
+// for the surface the viewer is on.
 export function revealedFor(state: WorldState, ship: Ship, key: string, side: number): string {
   flushFog(state);
   const out = new Uint8Array(bytesFor(side)), all = state.surfaces[key]?.revealed ?? {};
-  for (const id of [ship.id, ...crewmatesOf(state, ship.id)]) { const s = all[id]; if (!s) continue; const b = decodeBits(s, out.length); for (let i = 0; i < out.length; i++) out[i] |= b[i]; }
+  const s = all[fogOwner(state, ship)];
+  if (s) { const b = decodeBits(s, out.length); for (let i = 0; i < out.length; i++) out[i] |= b[i]; }
   return encodeBits(out);
 }
 // The sight rules each tick for a ship on a surface: itself and its builder (plan 54), revealed

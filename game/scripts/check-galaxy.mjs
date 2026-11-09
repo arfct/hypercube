@@ -6,8 +6,8 @@ import { galaxyOf, lanesFrom, neighboursOf, createWorld, spawnShip, giveOrder, s
 
 let fails = 0;
 const check = (label, ok) => { console.log(`${ok ? "ok " : "FAIL"} ${label}`); if (!ok) fails++; };
-// A welded Warp drive (plan 36's last rung) in the ship's first free cell, as a crew that built one has.
-const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); return; } };
+// A welded Warp core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
+const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); sh.items.Quintessence = (sh.items.Quintessence || 0) + 4; return; } };
 const key = (g) => JSON.stringify({ s: g.sectors.map((s) => [s.index, s.seed, s.name, s.cls, s.x, s.y, s.region]), l: g.lanes });
 for (const seed of ["home", "ci", "a"]) {
   const g = galaxyOf(seed, 50), again = galaxyOf(seed + "", 50);
@@ -35,8 +35,12 @@ for (const seed of ["home", "ci", "a"]) {
 {
   const state = createWorld("ci", Date.now()), g = galaxyOf("ci", 50), home = state.galaxy.home;
   const ship = spawnFlyer(state, "ALPHA"), [to] = neighboursOf(g, home), far = g.sectors.findIndex((s) => s.index !== home && !neighboursOf(g, home).includes(s.index));
-  check(`warp refused without a Warp drive (${giveOrder(state, ship, { kind: "warp", target: String(to) })})`, giveOrder(state, ship, { kind: "warp", target: String(to) }) === "NO WARP DRIVE");
+  check(`warp refused without a Warp core (${giveOrder(state, ship, { kind: "warp", target: String(to) })})`, giveOrder(state, ship, { kind: "warp", target: String(to) }) === "NO WARP CORE");
   giveDrive(ship);
+  { const q = ship.items.Quintessence; ship.items.Quintessence = 0;
+    check(`warp refused with no Quintessence aboard (${giveOrder(state, ship, { kind: "warp", target: String(to) })})`, giveOrder(state, ship, { kind: "warp", target: String(to) }) === "NO QUINTESSENCE");
+    ship.items.Quintessence = q; }
+  const q0 = ship.items.Quintessence;
   check(`warp refused without a lane (${giveOrder(state, ship, { kind: "warp", target: String(far) })})`, /^NO LANE/.test(giveOrder(state, ship, { kind: "warp", target: String(far) }) ?? ""));
   check("warp refused to the current sector", /^ALREADY/.test(giveOrder(state, ship, { kind: "warp", target: String(home) }) ?? ""));
   check("warp accepted along a lane", giveOrder(state, ship, { kind: "warp", target: String(to) }) === null);
@@ -49,6 +53,7 @@ for (const seed of ["home", "ci", "a"]) {
   const lane = g.lanes.find((l) => (l[0] === home && l[1] === to) || (l[0] === to && l[1] === home));
   check(`the warp lasts 10 s a lane unit (${(ship.warp.t1 - ship.warp.t0).toFixed(1)} s for ${lane[2].toFixed(2)} units)`, Math.abs(ship.warp.t1 - ship.warp.t0 - lane[2] * 10) < 1e-6);
   for (; t < 1200 && ship.warp; t += DT) step(state, DT);
+  check(`the jump burned one Quintessence (${q0} -> ${ship.items.Quintessence})`, ship.items.Quintessence === q0 - 1);
   check(`the ship arrived in sector ${to} after ${(state.t - warpAt).toFixed(1)} s`, ship.sectorIndex === to && !ship.warp && !ship.order);
   check("the new sector was generated and visited", !!state.sectors[to] && state.galaxy.visited.includes(to) && state.sectors[to].planets.every((p) => p.id.startsWith(`s${to}p`)));
   check(`the ship sits on the new sector's edge (${Math.hypot(ship.x, ship.y).toFixed(0)} of ${sectorEdge(state.sectors[to]).toFixed(0)})`, Math.abs(Math.hypot(ship.x, ship.y) - sectorEdge(state.sectors[to])) < 1);

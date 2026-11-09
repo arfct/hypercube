@@ -21,3 +21,6 @@ export * from "./home.js";
 export * from "./faces.js";
 export * from "./fog.js";
 export * from "./reach.js";
+export { newCrew, crewOf, crewById, defaultCrew, joinCrew, renameCrew, arriveInCrew, migrateCrews, crewName } from "./crew.js";
+export * from "./research.js";
+export * from "./samples.js";

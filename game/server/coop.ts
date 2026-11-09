@@ -82,7 +82,8 @@ export class CoopRelay {
     if (msg.type === "invite") {
       const s = state.structures.find((q) => q.id === msg.structure);
       if (!s) return error("NO SUCH STRUCTURE");
-      if (accessOf(s).owner?.id !== ship.id) return error(`ONLY ${(accessOf(s).owner?.name ?? "ITS OWNER").toUpperCase()} INVITES`);
+      const a = accessOf(s);
+      if (!a.crew || ship.crew?.crewId !== a.crew) return error(`ONLY ${(state.crews.find((c) => c.id === a.crew)?.name ?? "ITS CREW").toUpperCase()} INVITES`);
       let code = Object.keys(this.invites).find((c) => this.invites[c] === s.id);
       if (code && msg.renew === true) { delete this.invites[code]; code = undefined; }
       if (!code) { code = newCode(); this.invites[code] = s.id; void this.host.storage.put(INVITES_KEY, this.invites); }
@@ -91,7 +92,8 @@ export class CoopRelay {
     const code = typeof msg.code === "string" && CODE_RE.test(msg.code) ? msg.code : "";
     const s = code ? state.structures.find((q) => q.id === this.invites[code]) : undefined;
     if (!s) return error("THAT INVITE HAS EXPIRED");
-    if (msg.type === "invitecheck") return reply({ type: "invited", code, structure: s.id, name: s.name, owner: accessOf(s).owner?.name ?? "", member: accessOf(s).owner?.id === ship.id || accessOf(s).members[ship.id]?.role === "crew" });
+    const a = accessOf(s);
+    if (msg.type === "invitecheck") return reply({ type: "invited", code, structure: s.id, name: s.name, owner: state.crews.find((c) => c.id === a.crew)?.name ?? "", member: ship.crew?.crewId === a.crew || accessOf(s).members[ship.id]?.role === "crew" });
     const why = joinAsCrew(state, ship, s);
     if (why) return error(why);
     reply({ type: "joined", structure: s.id, name: s.name });

@@ -86,11 +86,13 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
   const bits = S.decodeBits(S.revealedFor(state, a, key, L.side), Math.ceil(L.side * L.side / 8)), seen = (x, y) => !!(bits[(y * L.side + x) >> 3] & (1 << ((y * L.side + x) & 7)));
   check("the ship sees 16 cells round it", seen(Math.floor(cx), Math.floor(cy + 15)) && !seen(Math.floor(cx), Math.floor(cy + 40)));
   const c = S.createWorld("fog", 0), p = S.spawnShip(c, "P"), q = S.spawnShip(c, "Q"), hk = S.surfaceKey(S.homePlanet(c).id, p.face), side = S.layoutOf(c, S.homePlanet(c), p.face).side;
-  S.revealCircle(c, hk, p.id, side, 5, 5, 3);
+  // Fog is per crew (plan 57): Q starts in a crew of its own, then joins P's.
+  const qCrew = S.newCrew(c, "crew-q", "Q", { ...S.defaultCrew(c).home }, q);
+  S.surfaceStateOf(c, S.homePlanet(c), p.face); S.revealCircle(c, hk, p.crew.crewId, side, 5, 5, 3);
   const qs = () => { const x = S.decodeBits(S.revealedFor(c, q, hk, side), Math.ceil(side * side / 8)); return !!(x[(5 * side + 5) >> 3] & (1 << ((5 * side + 5) & 7))); };
-  check("another ship does not see what one saw", !qs());
-  S.act(c, p, { type: "found" }); const sb = c.structures.at(-1); sb.access.members[q.id] = "crew";
-  check("a crewmate does", qs());
+  check("a ship of another crew does not see what one saw", !qs());
+  S.joinCrew(c, q, S.defaultCrew(c));
+  check("a crewmate does", qs() && qCrew.members.length === 0);
 }
 // Rock clusters: piles 2 to 5 levels high on every face, never on a field.
 {
@@ -142,6 +144,7 @@ check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(sta
 // Renaming: the owner renames a base; anyone else is refused; names stay unique and uppercase.
 {
   const w = S.createWorld("names", 0), o = S.spawnShip(w, "OWNER"), x = S.spawnShip(w, "OTHER");
+  S.newCrew(w, "crew-x", "OTHERS", { ...S.defaultCrew(w).home }, x);
   S.act(w, o, { type: "found" }); const b = w.structures.at(-1);
   check("the owner renames the base", S.act(w, o, { type: "rename", structure: b.id, name: "Brine works" }) === null && b.name === "BRINE WORKS");
   check("another ship is refused", S.act(w, x, { type: "rename", structure: b.id, name: "MINE" }) !== null && b.name === "BRINE WORKS");
