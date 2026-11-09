@@ -85,10 +85,13 @@ function countDamage(state, myShipId) {
   return ship?.damage ?? 0;
 }
 
+// Steps done on the ship's goals track (sim/goals.ts): state.goals is { tracks, of }, a track per
+// base or lone ship, keyed by step.
 function countGoals(state, myShipId) {
   const ship = state.ships?.find((s) => s.id === myShipId);
-  const goals = state.goals?.filter((g) => g.shipId === myShipId) ?? [];
-  return goals.filter((g) => g.done).length;
+  if (!ship || !state.goals?.tracks) return 0;
+  const track = state.goals.tracks[state.goals.of?.[ship.name] ?? ship.id];
+  return track ? Object.keys(track).length : 0;
 }
 
 // UI cues (not from state diff).
