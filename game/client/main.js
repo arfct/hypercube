@@ -41,6 +41,7 @@ import * as sound from "./sound.js";
 import { cuesOf, uiCue } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -794,7 +795,9 @@ function go(ev, opts) {
   // A view event of the player's (a zoom, a level, the cockpit, the editor, Escape) ends an approach.
   if (approach) endApproach();
   const r = VS.step(viewCtx(), ev);
-  if (r.reason) { toast(r.reason); return false; }
+  // Sight (plan 47's Sensor): the orbit, system and galaxy views open only once the crew has a Sensor.
+  const blind = r.view && r.view.kind !== focus.kind ? canZoomOut(state, myShip(), r.view.kind) : null;
+  if (r.reason || blind) { toast(r.reason || blind); return false; }
   applyView(VS.repair({ ...viewCtx(), view: r.view }), opts);
   return true;
 }
@@ -1548,18 +1551,11 @@ const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", colo
 let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
 let shots = [], shotQueueEnd = 0; const shotLines = [];
-// A block in the drawer is greyed when locked, refused on this grid, or short of its cost (plan 47),
-// and left out when its tier is above the grid's built Core (plan 50): a base's Computer, or for a
-// ship the Computer of the base it is docked at or beside (shipPool; a ship's blocks take that tier), else Mk.1. The
-// built tier, not the powered one, so a dark Core greys its blocks rather than hiding them.
-function shownTier(t, me) {
-  const s = t.kind === "ship" ? shipPool(state, me) : structure(t.id);
-  return Math.max(1, s ? builtTier(s) : 1);
-}
+// A block in the drawer is greyed when locked (unlearned, plan 56), refused on this grid, or short of
+// its cost (plan 47). The Core's tier does not hide or refuse a block (plan 50).
 function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
-  if (tierNeeded(id) > shownTier(t, me)) return { reason: `NEEDS A CORE MK.${tierNeeded(id)}`, locked: true, hidden: true };
   // A piece this grid can never take (a ship's on a base, a base's on a ship, an extractor off a planet) is left out, not greyed.
   const never = t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null;
   if (never) return { reason: never, locked: true, hidden: true };
