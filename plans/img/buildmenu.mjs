@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BLOCKS, ITEMS } from "../../game/client/sim/catalog.js";
+import { BLOCKS, ITEMS, TABS } from "../../game/client/sim/catalog.js";
 
 const OUT = dirname(fileURLToPath(import.meta.url));
 const C = { BG: "#16161D", FILL: "#1C1C26", FILL2: "#232330", GRID: "#2C2C3C", LINE: "#3A3A4D", MUTED: "#9B9BB2", DIM: "#5A5A72",
@@ -72,22 +72,32 @@ function buildRow(x0, menuOpen, first = ["slope", "convex", C.LAV]) {
 const PW = 410, NP = 5, W = 24 + NP * (PW + 20), H = 860;
 out.push(`<rect width="${W}" height="${H}" fill="${C.BG}"/>`);
 text(24, 34, "PLAN 58: THE BUILD AND CATALOG WINDOW", { c: C.LAV, size: 15, weight: 600 });
-const TABS = ["STRUCTURE", "MOTION", "POWER", "REFINEMENT", "SUPPLY", "SYSTEMS", "MATERIALS"];
 const byId = new Map(BLOCKS.map((b) => [b.id, b]));
-// Plan 58's riddles for unlearned blocks, until the catalog carries them as `hint`.
-const HINTS = { computer3: "A third tongue for the reader of the house.", computer4: "The fourth tongue, the Library's own.", computer5: "A reader that remembers the stars.",
-  sensor: "An eye for what lies past the sky's edge.", fabricator: "Where the Art makes the rarer metals.", refinery: "The second fire: three become two.",
-  foundry: "The last fire, where nothing is lost.", ion: "A whisper that pushes.", thrusterMk3: "Enough fire to break the well.", warpDrive: "The fifth essence, spent to cross." };
+// The riddles are the catalog's `hint` on each block (plan 58, Riddles), so the figure follows it.
+const HINTS = Object.fromEntries(BLOCKS.map((b) => [b.id, b.hint]));
 const up = (v) => String(v).toUpperCase();
 const provides = (b) => up(b.does.replace(/\s*\((plan|plans) [^)]*\)/g, "").replace(/;/g, ","));
 const requires = (b) => Object.entries(b.cost).map(([n, k]) => `${up(n)} ${k.toLocaleString("en-US")}`).join(" · ");
 function wrap(s, n) { const out = []; let line = ""; for (const w of s.split(" ")) { if ((line + " " + w).trim().length > n) { out.push(line.trim()); line = w; } else line += " " + w; } if (line.trim()) out.push(line.trim()); return out; }
 function panel(i, title) { const x = 24 + i * (PW + 20); text(x, 76, title, { c: C.FLAG, size: 12, weight: 600 }); rect(x, 88, PW, H - 88 - 16, { stroke: C.GRID, fill: "none", dash: "2 4" }); baseBar(x + 10, PW - 20); return x + 10; }
+// The tabs are icons with no labels. The window draws Material Symbols Sharp at weight 100; an SVG shown in an <img> cannot
+// load the font, so each icon is drawn here as a thin-line stand-in, 24 units square, in the catalog's order and names.
+const ICONS = {
+  deployed_code: (c) => `<path d="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21" fill="none" stroke="${c}"/>`,
+  package_2: (c) => `<path d="M3.5 8 L12 3.5 L20.5 8 V17 L12 21.5 L3.5 17 Z M3.5 8 L12 12.5 L20.5 8 M12 12.5 V21.5 M8 5.8 L16.5 10.3" fill="none" stroke="${c}"/>`,
+  category: (c) => `<path d="M12 3 L16.5 10.5 H7.5 Z M4 14 H10 V20 H4 Z" fill="none" stroke="${c}"/><circle cx="17" cy="17" r="3.5" fill="none" stroke="${c}"/>`,
+  science: (c) => `<path d="M9.5 3.5 H14.5 M10 3.5 V9.5 L4.5 19 Q4 20.5 5.5 20.5 H18.5 Q20 20.5 19.5 19 L14 9.5 V3.5 M7.2 15 H16.8" fill="none" stroke="${c}"/>`,
+  bolt: (c) => `<path d="M13 2.5 L5.5 13.5 H11 L10 21.5 L18.5 10 H12.5 Z" fill="none" stroke="${c}" stroke-linejoin="round"/>`,
+  rocket: (c) => `<path d="M12 2.5 Q17.5 6 17.5 13 L17.5 16.5 H6.5 V13 Q6.5 6 12 2.5 Z M6.5 14 L3.5 17.5 V20 L6.5 18 M17.5 14 L20.5 17.5 V20 L17.5 18 M12 17 V21.5" fill="none" stroke="${c}" stroke-linejoin="round"/><circle cx="12" cy="10" r="1.8" fill="none" stroke="${c}"/>`,
+  memory: (c) => `<rect x="7" y="7" width="10" height="10" fill="none" stroke="${c}"/><rect x="10" y="10" width="4" height="4" fill="none" stroke="${c}"/><path d="M9.5 7 V3.5 M14.5 7 V3.5 M9.5 17 V20.5 M14.5 17 V20.5 M7 9.5 H3.5 M7 14.5 H3.5 M17 9.5 H20.5 M17 14.5 H20.5" fill="none" stroke="${c}"/>`,
+};
 function tabs(x0, y, on, list = TABS) {
   const w = (PW - 20) / list.length;
   rect(x0, y, PW - 20, 32, { stroke: C.LAV, fill: C.BG });
-  list.forEach((t, i) => { if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
-    text(x0 + i * w + w / 2, y + 20, t, { c: i === on ? C.BG : C.MUTED, size: list.length > 6 ? 7.2 : 8.2, anchor: "middle", weight: i === on ? 600 : 400 }); });
+  list.forEach((t, i) => {
+    if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
+    out.push(`<g transform="translate(${f(x0 + i * w + w / 2 - 10)} ${y + 6}) scale(0.833)"><title>${t.name}</title>${ICONS[t.icon](i === on ? C.BG : C.MUTED)}</g>`);
+  });
 }
 // The head: the All toggle (off by default: only what can be built now), close.
 function head(x0, y, all) {
@@ -159,7 +169,7 @@ x = panel(2, "3  MOTION, ALL OFF");
 buildRow(x, true, ["slope", "straight", C.LAV]);
 const MOT = [{ id: "wheels", tag: "S1" }, { id: "thruster", tag: "S1" }, { id: "flightThruster", s: "on", tag: "S2" }, { id: "launchThruster", tag: "S2" }];
 const wTop3 = tY - 40 - height(MOT) - 6;
-windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, false); tabs(x, tY, 1);
+windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, false); tabs(x, tY, TABS.findIndex((t) => t.id === "motion"));
 rows(x, wTop3 + 38, MOT);
 
 // 4. Build mode, Systems on a base, everything shown: one row per Computer.
@@ -167,7 +177,7 @@ x = panel(3, "4  SYSTEMS, ALL ON");
 buildRow(x, true);
 const SYS = [{ id: "computer", tag: "S1" }, { id: "computer2", tag: "S1" }, { id: "computer3", s: "learn" }, { id: "computer4", s: "learn" }, { id: "computer5", s: "learn" }, { id: "sensor", s: "learn" }, { id: "pad", tag: "S1" }];
 const wTop4 = tY - 40 - height(SYS) - 6;
-windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, true); tabs(x, tY, 5);
+windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, true); tabs(x, tY, TABS.findIndex((t) => t.id === "systems"));
 rows(x, wTop4 + 38, SYS);
 
 // 5. Outside editing (K): the same window, no build row; Materials holds the items.
@@ -179,7 +189,7 @@ const MAT = [
   ["Steel", ["IRON INGOT + CARBON", "ALEMBIC · FABRICATOR"]],
   ["Quintessence", null]];
 const wTop5 = tY5 - 40 - MAT.reduce((a, [, l]) => a + 26 + 12 * (l ? l.length : 1), 0) - 6;
-windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, true); tabs(x, tY5, 6, CT);
+windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, true); tabs(x, tY5, TABS.findIndex((t) => t.id === "materials"), CT);
 let y5 = wTop5 + 38;
 for (const [n, lines] of MAT) {
   const it = itemOf(n), h = 26 + 12 * (lines ? lines.length : 1);
