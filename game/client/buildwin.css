@@ -1,0 +1,83 @@
+/* The build row and the build window (plan 58, client/picker.js), shared by the game page and the standalone builder.
+   The row sits right above the base toolbar; the modifiers (Colour, Orientation) stack above it; the window opens above
+   the row. Material Symbols Sharp at weight 100 for every icon (.ms). */
+:root { --bw-line: #3A3A4D; --bw-muted: #9B9BB2; }
+/* The build row, the modifiers and the window's tabs share the base toolbar's button size, --b (index.html). */
+#picker .ib, #picker .pk, #pickctl .ib, #buildWin .bw-tab { width:var(--b, 56px); min-width:var(--b, 56px); height:var(--b, 56px); }
+#picker .ms, #pickctl .ms, #buildWin .bw-tab .ms { font-size:calc(var(--b, 56px) * .72); }
+#pickctl .sph { width:calc(var(--b, 56px) * .5); height:calc(var(--b, 56px) * .5); }
+#picker { position:fixed; left:0; right:0; display:flex; gap:6px; padding:8px calc(10px + var(--sar, 0px)) 0 calc(10px + var(--sal, 0px)); align-items:center; overflow-x:auto; scrollbar-width:none; background:none; z-index:6; }
+#picker[hidden] { display:none; }
+#picker::-webkit-scrollbar { display:none; }
+#picker .sep { width:1px; height:28px; margin:0 2px; background:var(--bw-line); flex:none; }
+#picker .ib { background:var(--bg); }
+#picker .ib.on { background:var(--flag); }
+.pk { position:relative; width:44px; height:44px; padding:0; flex:none; background:var(--bg); border:0; border-bottom:2px solid transparent; border-radius:0; display:flex; align-items:center; justify-content:center; }
+.pk[hidden] { display:none; }
+.pk img { width:100%; height:100%; object-fit:contain; display:block; }
+.pk:disabled { opacity:.35; }
+.pk.off { opacity:.5; }
+.pk.on { border-bottom-color:var(--flag); box-shadow:0 6px 10px -6px var(--flag); background:var(--bg); color:var(--lav); }
+.pk.open { border-bottom-color:var(--lav); }
+.pop { position:fixed; z-index:7; display:flex; gap:4px; padding:6px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
+.pop[hidden] { display:none; }
+.pop .pk.on { border-bottom-color:var(--flag); }
+/* Colour is a sphere in its colour. */
+.sph { display:block; width:26px; height:26px; border-radius:50%; flex:none; background:radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--c) 35%, white), var(--c) 52%, color-mix(in srgb, var(--c) 50%, black)); }
+/* The modifiers: a column above the row, over the current piece; the page sets left and bottom. */
+#pickctl { position:fixed; left:10px; display:flex; flex-direction:column-reverse; gap:6px; padding:0; z-index:6; }
+#pickctl[hidden] { display:none; }
+#pickctl .ib { position:relative; background:var(--bg); }
+#pickctl .ib:disabled { opacity:.35; }
+#pickctl .dirtag { position:absolute; right:3px; bottom:2px; font-size:9px; letter-spacing:.06em; color:var(--flag); }
+#pickctl .ib:disabled .dirtag { display:none; }
+#pickctl .ib[hidden] { display:none; }
+/* The window: the tab's rows, the tabs along the bottom as icons. */
+#buildWin { position:fixed; left:calc(10px + var(--sal, 0px)); width:min(500px, calc(100vw - 20px - var(--sal, 0px) - var(--sar, 0px))); max-height:60vh; display:flex; flex-direction:column; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:6; }
+#buildWin[hidden] { display:none; }
+.bw-head { display:flex; align-items:center; gap:10px; padding:2px 2px 2px 12px; border-bottom:1px solid var(--bw-line); flex:none; }
+.bw-title { flex:1; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--lav); }
+.bw-data { font-size:10px; letter-spacing:.06em; color:var(--cyan); }
+.bw-data[hidden] { display:none; }
+.bw-x { border:0; background:none; }
+.bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+.bw-all .trk { position:relative; width:26px; height:14px; border-radius:7px; border:1px solid var(--bw-line); background:var(--bg); }
+.bw-all .trk::after { content:""; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--bw-muted); transition:left .12s; }
+.bw-all.on { color:var(--flag); background:none; }
+.bw-all.on .trk { background:var(--flag); border-color:var(--flag); }
+.bw-all.on .trk::after { left:14px; background:var(--bg); }
+.bw-body { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+.bw-empty { margin:0; padding:16px 12px; font-size:10px; letter-spacing:.06em; color:var(--dim); text-transform:uppercase; }
+.bw-tabs { display:flex; flex:none; border-top:1px solid var(--bw-line); background:var(--bg); }
+.bw-tab { flex:none; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--bw-muted); }
+.bw-tab.on { color:var(--flag); background:var(--fill2); border-bottom-color:var(--flag); }
+/* A row: a thumbnail, the name and its state, what the block provides, what it takes (or, unlearned, the riddle). */
+.bw-row { display:flex; align-items:flex-start; gap:10px; width:100%; box-sizing:border-box; padding:6px 10px; border:0; border-bottom:1px solid var(--fill2); border-radius:0; background:none; text-align:left; color:var(--lav); }
+.bw-row img { width:44px; height:44px; flex:none; display:block; }
+.bw-row .tx { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+.bw-row .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.bw-row .nm { font-size:11px; letter-spacing:.06em; color:var(--lav); }
+.bw-row .tag { font-size:8.5px; letter-spacing:.06em; color:var(--dim); text-align:right; }
+.bw-row .tag.known { color:var(--cyan); }
+.bw-row .tag.learn { color:var(--peach); }
+.bw-row .tag.tier, .bw-row .tag.short { color:var(--peach); }
+.bw-row .does { font-size:9px; letter-spacing:.04em; line-height:1.35; color:var(--bw-muted); white-space:normal; }
+.bw-row .cost { font-size:9px; letter-spacing:.04em; line-height:1.35; color:var(--peach); white-space:normal; }
+.bw-row .hint { font-size:10px; font-style:italic; letter-spacing:.02em; line-height:1.4; text-transform:none; color:var(--bw-muted); white-space:normal; }
+.bw-row.learn img, .bw-row.learn .nm { opacity:.55; }
+.bw-row.tier, .bw-row.short { opacity:.55; }
+.bw-row.on, .bw-row.on:hover { background:var(--fill2); color:var(--lav); box-shadow:inset 2px 0 0 var(--flag); }
+.bw-row.on .nm { color:var(--flag); }
+.bw-row.item { cursor:default; }
+.itile { width:36px; height:36px; flex:none; display:flex; align-items:center; justify-content:center; border-radius:2px; background:var(--fill2); color:var(--dim); font-family:"Noto Sans Symbols", sans-serif; font-weight:600; font-size:20px; text-transform:none; }
+.itile[style] { color:#16161D; }
+/* Structure: the material switch, the cube as its own row, the shapes in every miter. */
+.bw-mats { display:flex; gap:4px; padding:8px 10px 6px; }
+.bw-mats .mat { flex:1; padding:6px 4px; font-size:10px; letter-spacing:.08em; background:var(--bg); border-color:var(--bw-line); color:var(--bw-muted); }
+.bw-mats .mat.learn { opacity:.6; }
+.bw-mats .mat.on { background:var(--fill2); border-color:var(--flag); color:var(--flag); }
+.bw-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; padding:8px 10px; }
+.bw-grid .pk { width:auto; height:62px; }
+.bw-grid .pk img { width:56px; height:56px; }
+.bw-grid.learn .pk { opacity:.3; }
+@media (max-width: 599px) { .pk { width:40px; height:40px; } .bw-grid .pk { width:auto; height:58px; } .bw-grid .pk img { width:52px; height:52px; } .bw-all { padding:0 8px; } }

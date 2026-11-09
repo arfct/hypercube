@@ -1,5 +1,7 @@
 # Input
 
+Amended 2026-11-09: the picker's layout (the recent row, the drawer, Colour and Miter under the row) is replaced by the build window, [58-build-menu.md](58-build-menu.md). The picker rows of the tables below follow it; the drag that lays a run is Shift-drag since #175.
+
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.
 
 One control scheme for three kinds of input: touch (a phone or a tablet), keyboard and mouse, and a game controller (the Gamepad API: Xbox, PlayStation, and the Backbone and Razer Kishi style controllers that clip on a phone, in a mobile browser too). The game has one inventory of actions, listed in the README's controls table, and every action has a mapping in each scheme or an explicit none with the fallback named. The tables below are by level of the zoom path (plan 20): system, planet, surface flight, surface driving, structure edit, ship edit. The README's table stays the icon and shortcut record; this plan is the record of what each input does where.
