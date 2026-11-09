@@ -1,28 +1,26 @@
 # The Art
 
-First pass, 2026-11-08. How making works in the setting, and what each machine, item and research source in the game is called and means in the world. The game's rules and numbers are in the plans; this file explains them and never overrides them.
+First pass, 2026-11-08; revised the same day: the Art works on Earth. How making works in the setting, and what each machine, item and research source in the game is called and means in the world. The game's rules and numbers are in the plans; this file explains them and never overrides them.
 
 ## What the Art is
 
-The Art is the practice of making things by recipe: refining, alloying, distilling, dyeing, glassmaking, assay, medicine and propellants. It is organised by a frame the Library inherited and never dropped:
+The Art is the practice of making things by recipe: refining, alloying, distilling, dyeing, glassmaking, assay, medicine, propellants and transmutation. It is organised by a frame the Library inherited and never dropped:
 
 - **Four elements**, earth, water, air and fire, each with the solid the *Timaeus* gave it.
 - **Three principles** in every substance: Mercury (what flows and changes), Sulfur (what burns and colours) and Salt (what stays).
-- **Quintessence**, the fifth element, the matter of the heavens.
+- **Quintessence**, the fifth element, the matter of the heavens, found above the Moon's sphere.
 
-On Earth the frame is wrong. It is kept because it sorts twenty centuries of recipes into families that a worker can find, and because the Readers never throw anything out.
+The frame is true. It sorts twenty centuries of recipes into families a worker can find, it predicted where quintessence would be, and it says nothing about why any recipe works.
 
 ## Why there is no chemistry
 
 In our history chemistry separated from alchemy in the seventeenth and eighteenth centuries, when the frame of principles was discarded for elements defined by weight; Lavoisier's *Traité élémentaire de chimie* (1789) is the usual marker. That separation needed a break: a generation willing to say the old books were wrong and start again.
 
-The Library never had one. Its method is commentary. A recipe that fails is annotated, not removed; a theory that fails is kept beside the one that replaced it. So the Art became exact without becoming a science. Its workers weighed everything, tabled everything, and could make almost anything our eighteenth century could, and many things it could not. They could not say why any of it worked, and they did not think the question was theirs to answer. The Readers' phrase is that the Art records; it does not explain.
+The Library never had one, and in this world the old books were not wrong. Its method is commentary. A recipe that fails is annotated, not removed; a reading that fails is kept beside the one that replaced it. So the Art became exact without becoming a science. Its workers weighed everything, tabled everything, and could make almost anything our eighteenth century could, and many things it could not. They could not say why any of it worked, and they did not think the question was theirs to answer. The Readers' phrase is that the Art records; it does not explain.
 
 That is the "less scientific path": twenty centuries of practice with nothing lost, and no theory. It is fast where accumulation is enough (metallurgy, propellants, gearing, tables) and slow where it is not. The setting has no atoms, no law of gravitation and no theory of electricity, which the Art calls amber-fire after the amber Thales rubbed and builds dynamos for by recipe. It has orbit, found by extending a table.
 
-## What worked on Earth
-
-Everything here is real chemistry or engineering under the Art's names.
+## The Art's working names
 
 | Art name | What it is | Used for |
 |---|---|---|
@@ -31,26 +29,25 @@ Everything here is real chemistry or engineering under the Art's names.
 | Aqua vitae | ethanol | solvent; medicine; fuel |
 | Oil of turpentine | turpentine, distilled from pine resin | the Wedding |
 | Fire-drug | black powder | fire arrows; rockets; mining |
-| The Wedding | nitric acid and turpentine, which ignite on contact | liquid rocket engines, from about W1150 |
+| The Wedding | nitric acid and turpentine, which ignite on contact | liquid rocket engines, from about W1400 |
 | The Bath | a water bath for gentle heat | every Alembic |
-| Pot ashes glass | soda-potash glass | vessels; the polished faces of the Engines' sighting tubes |
-| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, tides, firing tables, navigation |
+| Pot ashes glass | soda-potash glass | vessels; the Engines' sighting tubes |
+| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, the sky's step at each pass, firing tables, navigation |
 | The breath engine | an atmospheric steam engine in cast iron | pumping mines; turning dynamos |
 | Amber-fire | electricity, made by dynamos built by recipe | Power; the Engines' later rings |
+| Bolos's gold | gold, made from lead with vitriol over weeks of heat | the end of gold coin; Engine bearings |
+| The throw | quintessence burned in a vessel of the Art | a small ship to another star |
 
-## What never worked on Earth
+## What the Art has not done
 
-- **Transmutation.** Lead stayed lead in every vessel on every world of the home system for sixteen centuries.
-- **The elixir.** Nobody lived longer for drinking anything. The Daqin House's records of who tried are long.
-- **Quintessence.** The Moon, Mars and the moons of Jupiter are made of earth.
+- **The elixir.** Nobody has lived longer for drinking anything. The Daqin House's records of who tried are long.
+- **The Stone.** Every recipe must be proven on its own matter, and transmutation costs vitriol, glass and time. Records describe a place where none of that is needed (the-firmament.md, The Stone). No House has been there.
 
-## The Art in the Reach
+## Matter differs by world
 
-Past the Passage the frame is true. Lead and Vitriol in an Alembic give Gold. The worlds are the solids the *Timaeus* named. Quintessence lies on the rim and burns in the Ledger's ships.
+The matter of each world is close to Earth's and not the same, so a recipe proven on one world can fail, or kill, on another. This is the Rule of Proof (history, W1624), and it is why a Founding re-proves the Art on its own world before it may build. It is the in-world reason for the research of plan 56.
 
-The Reach's matter is close to Earth's and differs by world, so a recipe proven on one world can fail, or kill, on another. This is the Rule of Proof (history, W1592), and it is why a Founding re-proves the Art on its own world before it may build. It is the in-world reason for the research of plan 56.
-
-Every recipe in the Reach is still deterministic: the same inputs in the same vessel for the same time give the same output. Nothing depends on the maker's will, words or virtue. Plan 37's rule, "no magic", holds in the world as well as in the code.
+Every recipe is still deterministic: the same inputs in the same vessel for the same time give the same output. Nothing depends on the maker's will, words or virtue. Plan 37's rule, "no magic", holds in the world as well as in the code.
 
 ## The game's nouns
 
@@ -64,8 +61,8 @@ Every recipe in the Reach is still deterministic: the same inputs in the same ve
 | Refinery | A larger furnace that loses less. |
 | Computer, Core Mk.1 to Mk.5 | The Engine. Each Mark adds rings of gearing; a House is judged by its Engine. |
 | Generator | A breath engine turning an amber-wheel, burning Carbon. Power (U) is amber-fire. |
-| Gold for the Computer Mk.3 | The Engine's bearings and contacts are gold, as they have been since the Rhodian engine. |
-| Isotope 🜀 | Quintessence, the matter of the heavens; fuel for the Passage-ships and the Warp drive. |
+| Gold for the Computer Mk.3 | The Engine's bearings and contacts are gold, which has been cheaper than brass since the third century. |
+| Isotope 🜀 | Quintessence, the matter of the heavens, thickest on the rim; fuel for the throw and the Warp drive. |
 | Lattice 🜎 | Philosophers' sulfur: the Furnace's crystal, grown in the Works. |
 | Culture 🝇 | Spirit: a living ferment the Readers breed, which keeps a rhythm and learns a route. It is what quickens a drone. |
 | Data | Proofs. A first is a recipe proven on local matter; a sample is a specimen for the Catalogue; a Record is a copy. |
@@ -77,7 +74,7 @@ Every recipe in the Reach is still deterministic: the same inputs in the same ve
 | Flight and Launch thrusters | Engines of the Wedding. |
 | Orbital thruster | An engine of the Wedding refined for vacuum. |
 | Ion thruster | An amber-fire engine that throws a thin stream of charged vapour. The Readers dislike its Common Name. |
-| Warp drive | A Passage-ship's working: a small copy of the Stone's. |
+| Warp drive | A throw-vessel a House builds for itself. |
 
 ## The vocabulary rule
 

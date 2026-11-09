@@ -1,6 +1,6 @@
 # The powers
 
-First pass, 2026-11-08. The three powers that keep NPC bases in the Reach, the players' crews, and the smoke-eaters. Each power gets the one paragraph a player needs to take its trade or its job (plan 11), then the detail a writer needs. What each kind of base sells and wants is plan 49's and is not changed here.
+First pass, 2026-11-08; revised the same day for the throw and the Stone as a place. The three powers that keep NPC bases in the Firmament, the players' crews, and the smoke-eaters. Each power gets the one paragraph a player needs to take its trade or its job (plan 11), then the detail a writer needs. What each kind of base sells and wants is plan 49's and is not changed here.
 
 ## The Readers
 
@@ -18,25 +18,25 @@ The Readers are the Library: its keepers, copyists and assayers, descended from 
 
 **Keep the Works, in the middle. Sell the Lattice; want the Isotope (quintessence). Keep the Great Work.**
 
-The Hall of the Cinnabar Furnace began as the Daqin House's workshop, where the fire-drug was found, and its makers have built every engine the Library has flown since. In the Reach the Great Work finally works, and the Furnace means to finish it: to make a second Stone, and open a Passage of its own. That takes quintessence, which the Ledger sells by the Tables and will not sell faster.
+The Hall of the Cinnabar Furnace began as the Daqin House's workshop, where the fire-drug was found, and its makers have built every engine the Library has flown since. It made the first throw in W1580, and it means to reach the Stone, where the Great Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster.
 
 - **What they want from a Founding:** quintessence from the rim, carried inward; metals; makers.
 - **How they treat one:** as hands. Good work earns the blueprint chains (plan 34).
 - **Jobs:** rush quintessence to a Works before a firing; bring a metal the Works lacks; test a vessel on a new world's matter.
 - **Names:** Chinese and Greek, often both (`MASTER YAN, CALLED THE BELLOWS`).
-- **The tension:** the Furnace has twice tried to make a Stone. The Readers keep both failures in the Book of Falls.
+- **The tension:** of four Furnace expeditions toward the Stone, two came back, and the Furnace has not published what they found. The Readers keep all four in the Book of Falls.
 
 ## The Quiet Ledger
 
 **Keep the Depots, on the rim. Sell the Isotope (quintessence) and the metals a sector lacks; want the Lattice, Steel and the universal materials. Keep the Tables.**
 
-The Ledger is the company that keeps the Stone's face and decides who crosses. It was made from the Library's quartermasters and the merchant houses that paid the copy fee for fifteen centuries. It does not take coin, because coin is worth what a ruler says and no ruler's word crosses the Passage. It writes a rate down once, when a Depot is founded, and never changes it: the reason the game's trade rates are fixed (plan 33). It lands Foundings, keeps a Depot in every landfall sector, and lends a hull to a crew that has lost its own.
+The Ledger is the company that runs the throw-yards and decides who is thrown. It descends from the Table-keepers who wrote the rates of goods for goods after the gold coin failed in the third century, and was chartered in W1610. It does not take coin, because gold has been cheap since anyone with an Alembic could make it. It writes a rate down once, when a Depot is founded, and never changes it: the reason the game's trade rates are fixed (plan 33). It lands Foundings, keeps a Depot in every landfall sector, and lends a hull to a crew that has lost its own.
 
 - **What they want from a Founding:** steady trade, and a House at the end of it that will trade more.
 - **How they treat one:** as an entry in the Tables. Standing (plan 33) is a crew's line in the Ledger, and a better line opens better rows.
 - **Jobs:** carry crates between Depots; fetch a wreck; hold a landfall's pad clear.
 - **Names:** Persian, Aramaic and Prakrit, the old merchant tongues; Depots are named for their first factor (`KESSLER DEPOT`).
-- **The tension:** the Ledger controls the only supply of quintessence and the only Passage, and has never said what it would do if the Furnace made a second.
+- **The tension:** the Ledger controls the supply of quintessence and the throw-yards, sells charts toward the Stone, and has never sent a ship there.
 
 ## The Foundings
 
@@ -46,7 +46,7 @@ A Founding owes nothing to any power. The game's rule that NPC bases cannot be d
 
 ## The smoke-eaters
 
-Not a power. Life of the Reach drawn to worked matter (the-reach.md, Life). Named per sector from its FAUNA entry (plan 40). They do not trade and do not take jobs.
+Not a power. Life of the Firmament drawn to worked matter (the-firmament.md, Life). Named per sector from its FAUNA entry (plan 40). They do not trade and do not take jobs.
 
 ## A Catalogue entry
 

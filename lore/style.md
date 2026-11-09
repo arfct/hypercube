@@ -14,7 +14,7 @@ FAUNA:    SHY, NOCTURNAL
 NOTE:     SURVEYOR REQUESTS THE FAUNA NOT BE NAMED FOR HER.
 ```
 
-**The Chronicle.** The Readers' prose: Records, the lore files, any text longer than an entry. Dated in years of the Wind. Dry, exact, past tense. It quotes recipes and entries rather than describing them. It reports failures with the same weight as successes, and does not use words of awe: the Stone is described by its side and its assay, not by how anyone felt.
+**The Chronicle.** The Readers' prose: Records, the lore files, any text longer than an entry. Dated in years of the Wind. Dry, exact, past tense. It quotes recipes and entries rather than describing them. It reports failures with the same weight as successes, and does not use words of awe: the Pharos Above is described by its minute over eleven houses, not by how anyone felt.
 
 ## Where the humour comes from
 
@@ -37,7 +37,7 @@ Rules:
 
 1. No person born after 20 BCE appears under a real name. Real people before the Wind may be named and quoted.
 2. No proper noun from an owned setting (plan 11, Sources).
-3. Real places keep real names on Earth. The Reach's places take Catalogue names.
+3. Real places keep real names on Earth. The Firmament's places take Catalogue names.
 4. A name is checked for a living public figure before it is committed.
 
 ## Dates and units
@@ -50,6 +50,6 @@ Rules:
 
 - An outcome that depends on will, words, faith or virtue. The Art is recipes.
 - Prophecy, a chosen one, or a god acting.
-- An answer to any of the mysteries in the-reach.md, "Kept unanswered".
-- A villain. The powers disagree about the Passage and the Rule of Proof; none is evil, and the smoke-eaters are animals.
+- An answer to any of the mysteries in the-firmament.md, "Kept unanswered".
+- A villain. The powers disagree about the Stone, quintessence and the Rule of Proof; none is evil, and the smoke-eaters are animals.
 - Real faiths as actors. The Chronicle says the Library copied every faith's books, and stops there.

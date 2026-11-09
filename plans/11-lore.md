@@ -1,97 +1,116 @@
 # Lore and worldbuilding
 
-Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space early and without theory. The first draft decided only where lore may come from; its licensing survey is kept below under Sources, and its five proposals under Kept from the first draft. The lore itself, first pass, is in [`lore/`](../lore/README.md); this plan is the frame and the work.
+Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space without theory. Revised the same day: the Art works on Earth as well as off it (Open 2 decided), the Earth is a solid of 120 faces, the voyages to the heavens are the age of exploration from 1488 CE, the Stone is a place at the centre of the region of stars rather than an object, and that region's name is open. The first draft decided only where lore may come from; its licensing survey is kept below under Sources. The lore itself is in [`lore/`](../lore/README.md); this plan is the frame and the work.
+
+![Fig. L4. The Firmament: Foundings land on the rim and climb inward toward the Archives and the Stone](img/lore-firmament.svg)
 
 ## Summary
 
-The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies; with nothing lost, the Art (alchemy fused with the fire-drug, numerals and metallurgy of the East) became exact without ever becoming chemistry, reached orbit in 1206 CE by extending a firing table, and in 1488 found a cube at Saturn that opens one way onto the Reach, a region of stars where the Art's promises come true. Players are Foundings: crews landed on the Reach's rim with a rover and seven recipes, who must prove the Art again on their own world.
+The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies. In this world the ancients were right: the Earth is a solid of 120 flat faces folded along mountain ranges, the *Timaeus* and Aristotle's spheres hold, and the Art works, so gold made from lead ended gold coin in the third century and trade has run on fixed tables of goods since. With nothing lost and no theory, the Art reached orbit by extending a firing table. The age of exploration happened in the sky: the last face of the Earth was charted in 1472 CE, the first person orbited in 1492, quintessence was found above the Moon's sphere in 1497, and in 1532 quintessence burned in a vessel of the Art threw a ship to the stars. Players are Foundings, crews thrown to the rim of that region of stars with a rover and seven recipes, who must prove the Art again on their own world, and whose climb inward leads toward the Archives and toward the Stone: a place in the Records where the Great Work completes itself, which no one has reached.
 
-The setting is built to fit the game, not the other way round. Every rule it explains is already in a plan: the ground start (22), research by firsts, samples and Records (56), Gold from Lead in the Alembic (36), the three exotics and their regions (49), fixed trade rates with no cash (33), polyhedral worlds with ranges on their edges (10, 54), the climb from the rim inward (41), the threat drawn to worked matter (40), the catalog voice (this plan, first draft). The lore changes none of them.
+The setting is built to fit the game, not the other way round. Every rule it explains is already in a plan; the lore changes none of them.
 
 ## The premise and why it is credible
 
-The Library in our history was not destroyed by one fire. It declined over three centuries through purges (145 BCE), lost patronage, wars in the palace quarter and riots; ancient accounts of Caesar's fire disagree about whether it reached the Library at all. A credible divergence therefore needs an institution, not luck: the Rule of Copies turns one building under one king into a network under none, extending the real practice of copying the books of every ship in the harbour. The rest follows from four documented things the Library already had or could reach: Hipparchus's catalogue and the geared engine of the heavens (the Antikythera mechanism), Ctesibius's pumps, the Indo-Greek road to Taxila, and contact with Han China. Chemistry's split from alchemy needed a generation willing to discard the old frame; a Library whose method is commentary never produces one. That is the "less scientific path": nothing lost, no theory, orbit by tables.
+The Library in our history was not destroyed by one fire. It declined over three centuries through purges (145 BCE), lost patronage, wars in the palace quarter and riots; ancient accounts of Caesar's fire disagree about whether it reached the Library at all. A credible divergence therefore needs an institution, not luck: the Rule of Copies turns one building under one king into a network under none, extending the real practice of copying the books of every ship in the harbour. The rest follows from documented things the Library had or could reach: Hipparchus's catalogue and the geared engine of the heavens (the Antikythera mechanism), Ctesibius's pumps, Bolos of Mendes's books on making gold, the Indo-Greek road to Taxila, and contact with Han China.
 
-Two choices keep it credible and still strange. On Earth nothing happens that our physics forbids: rockets run on nitric acid and turpentine (a real hypergolic pair), the Engines are gear computers, and transmutation never works. Past the Passage the Art works as written. The history is checkable; the fantasy has a border.
+The world's physics is the ancients' (Open 2, decided): Eratosthenes's measurement finds a fold instead of a curve, Bolos's gold assays as gold, quintessence is where Aristotle put it. The credibility then rests on two things. The history is ours up to 48 BCE, with its people, works and dates checkable and marked `[real]`, and each later event follows from a cause the text names. And every consequence of the true Art is followed through: cheap gold ends gold coin, which is why trade is goods for goods; a flat face needs folds, which is why ranges run along every edge; tables without theory reach orbit, which is why it took until 1488. The Library annotates rather than discards, so the Art never becomes a science even though it works. That is the "less scientific path".
+
+## The age of exploration
+
+The voyages that in our history crossed oceans cross the sky here, with the same charters, companies and losses ([lore/history.md](../lore/history.md), New shores, and Fig. L3). The Earth had been fully charted by 1472 because nothing was lost; the next shore was up. 1488 the first object in orbit, 1492 the first person, 1497 the Moon and quintessence above its sphere, 1519 to 1522 five ships round the planets and one returns with eighteen crew (the numbers of our circumnavigation), 1532 the first throw to the stars. The Ledger is the chartered company of that age, the Furnace its shipwrights, the Readers its cartographers.
+
+![Fig. L3. New shores](img/lore-spheres.svg)
+
+## The Earth
+
+The Earth is a disdyakis triacontahedron: 120 flat triangular faces, each about the size of a sea and its shores, meeting at ranges with one pass each, the largest solid in plan 10's table. Adjacent faces differ in tilt by 15.1° (`plans/img/lore.mjs` computes it), so the Sun's noon height is the same across a face and steps 15.1° at a range; this is what Eratosthenes measured. The Mediterranean fills most of the Middle Face, and the Pillars of Herakles are its western pass. Crossing a pass turns the sky, as plan 55's face crossing turns the heading. The Earth is never visited in the game; it is the reason the Firmament's solid worlds look familiar to the people in it.
+
+![Fig. L2. The Earth](img/lore-earth.svg)
 
 ## Settled
 
-- Every named thing in the world is a catalog entry in Landroid's format; species are recurring FAUNA entries and factions are NPC bases' names and wants (first draft, proposal 1; plan 49 relies on it).
+- Every named thing in the world is a catalog entry in Landroid's format; species are recurring FAUNA entries and factions are NPC bases' names and wants (first draft; plan 49 relies on it).
 - Item names are modern and each item has one alchemical symbol (plan 37). The lore keeps both: modern names are the in-world Common Names, symbols the Art's own hand.
-- No magic in the rules: every recipe is deterministic and every rate a number (plan 37). The lore keeps it in the world: nothing depends on will, words or virtue.
-- Names of people appear in repo documents only as document authors ([AGENTS.md](../AGENTS.md)). In-world characters are fiction and are not covered by that rule; real historical people appear only before 48 BCE ([lore/style.md](../lore/style.md)).
+- No magic in the rules: every recipe is deterministic and every rate a number (plan 37). The lore keeps it in the world: the Art is true and it is recipes; nothing depends on will, words or virtue.
+- The Art works on Earth and in the Firmament (decided 2026-11-08).
+- Names of people appear in repo documents only as document authors ([AGENTS.md](../AGENTS.md)). In-world characters are fiction and not covered by that rule; real historical people appear only before 48 BCE ([lore/style.md](../lore/style.md)).
 
 ## What the setting explains
 
 | Game rule | Plan | In the world |
 |---|---|---|
-| Ground start: a rover, no hub | 22 | The Passage carries a rover and three people a season; the Ledger lands Foundings on the rim. |
+| Ground start: a rover, no hub | 22 | The throw carries a small ship only: a rover, three people and their hold. The Ledger lands Foundings on the rim. |
 | Blocks known from the start | 56 | The Founder's Book, seven recipes every Founding carries. |
 | Data from firsts, samples and Records | 56 | The Rule of Proof: nothing is built with until proven on the House's own matter. Firsts are provings, samples are specimens, Records are copies. |
 | Data and known blocks per crew | 57 | A Founding's record is what the Readers copy. |
 | Computer and Core tiers | 36, 50 | The Engine, descended from the geared engine of the heavens; each Mark adds rings. |
-| Lead to Gold with Vitriol | 36 | The Theban books' recipe, which works for the first time in the Reach. |
-| Isotope, Lattice, Culture by region | 49 | Quintessence from the rim (the Ledger), philosophers' sulfur from the Works (the Furnace), Spirit from the Archives (the Readers). |
+| Lead to Gold with Vitriol | 36 | Bolos of Mendes's recipe, worked since the second century BCE. |
+| Isotope, Lattice, Culture by region | 49 | Quintessence, thickest on the rim (the Ledger); philosophers' sulfur from the Works (the Furnace); Spirit from the Archives (the Readers). |
 | Depot, Works, Archive | 49 | The three powers' houses. |
-| Fixed rates, goods for goods, standing | 33 | The Ledger's Tables: a rate is written once and never changed; no coin crosses the Passage; standing is a crew's line in the Ledger. |
+| Fixed rates, goods for goods, standing | 33 | Gold coin failed when gold could be made; the Ledger's Tables write a rate once and never change it; standing is a crew's line in the Ledger. |
 | NPC bases cannot be damaged | 49 | The Truce of the Houses. |
-| Bodies are polyhedra; ranges on every edge | 10, 54 | The Reach's worlds are the solids of the *Timaeus* and Archimedes. |
-| Home on the rim, the climb inward | 41 | Foundings land on the frontier; the Archives and the Passage's mouth are at the core. |
+| Bodies are polyhedra; ranges on every edge | 10, 54 | Every world is a solid of the *Timaeus* or Archimedes, the Earth included. |
+| Crossing a face's edge turns the heading | 55 | Crossing a pass turns the sky, at home as out there. |
+| Warp drive | 41 | A throw-vessel a House builds for itself. |
+| Home on the rim, the climb inward | 41 | Foundings land on the frontier; the Archives are at the core; the Stone, if anywhere, is at the centre. |
 | Threat drawn to ore, beams, growing bases | 40 | Smoke-eaters, drawn to the fumes of the Art. |
-| Ruins, signals, nests | 10, 34 | Houses in no catalogue; lamps in a code nobody holds; smoke-eaters' gathering places. |
+| Ruins, signals, nests | 10, 34 | Houses in no catalogue, whose Records describe the Stone; lamps in a code nobody holds; smoke-eaters' gathering places. |
 | Wreck and loaner | 40 | The Ledger lends a hull. |
 | Landroid's whimsical names | 11, `sim/namer.ts` | Surveyors hold naming rights and are tired. |
 
 ## Foundations: the worldbuilding work
 
-Six pieces, in order. Each ends in something in the repo or the game, per the index's rule that a plan ends in something runnable or diffable.
+Seven pieces, in order. Each ends in something in the repo or the game, per the index's rule that a plan ends in something runnable or diffable.
 
-1. **Canon (this plan's first round).** `lore/` with the premise, the Chronicle, the Art, the Reach, the powers and the style guide; the noun table above. *Exit:* every row of the table has a home in a lore file, and every contradiction with a plan is in Open below.
-2. **Word bags.** `lore/bags/` per culture of [lore/style.md](../lore/style.md): Reader, Furnace and Ledger personal names, House names, Depot factors, Record titles, and a `SOLID:` field for body entries from plan 10's table. The Namer reads them; Landroid's bags stay for sectors, bodies, FAUNA and FLORA. *Exit:* a seed generates a sector whose NPC base entry carries a `FACTION:` line and a House name from the bags, with no hand-written text.
-3. **Factions in the sim.** Each NPC base kind gets its power's name in the catalog entry and trade sheet. Standing stays per crew per base (plan 33) until a job string needs a power's standing across bases (gap in plan 90). *Exit:* `trade-path.mjs` reads the faction line on all three kinds.
-4. **Records as texts.** Each Record (plan 56) carries a title and one to three lines in the Chronicle voice, from a culled library in `lore/records.md`: 20 for wrecks, 20 for ruins, 20 for Archives, generated by a model from the style guide and culled by a person (first draft, proposal 2). The away log prints the text when the Record is read. *Exit:* a scripted climb reads one Record of each source and the log shows its text.
-5. **The reveal schedule.** Which evidence for the mysteries appears at which stage of plan 36, so the climb inward reads as a return toward the Library. Proposed below. *Exit:* each stage has at least one Record or entry that carries its beat.
-6. **The page.** When the group takes the premise, one card on the page states it and the lede gains a clause, paid for by cutting words elsewhere (page section 05's rule). A page PR of its own, not this one.
+1. **Canon (this plan's first round).** `lore/` with the premise, the Chronicle, the Art, the Firmament, the powers and the style guide; the noun table above; the four figures, generated by `plans/img/lore.mjs`. *Exit:* every row of the table has a home in a lore file, every contradiction with a plan is in Open below, and `node plans/img/lore.mjs` reproduces the figures.
+2. **The name of the region.** Open 1, then one rename across `lore/`, this plan, the figures and the page.
+3. **Word bags.** `lore/bags/` per culture of [lore/style.md](../lore/style.md): Reader, Furnace and Ledger personal names, House names, Depot factors, Record titles, and a `SOLID:` field for body entries from plan 10's table. The Namer reads them; Landroid's bags stay for sectors, bodies, FAUNA and FLORA. *Exit:* a seed generates a sector whose NPC base entry carries a `FACTION:` line and a House name from the bags, with no hand-written text.
+4. **Factions in the sim.** Each NPC base kind gets its power's name in the catalog entry and trade sheet. Standing stays per crew per base (plan 33) until a job string needs a power's standing across bases (gap in plan 90). *Exit:* `trade-path.mjs` reads the faction line on all three kinds.
+5. **Records as texts.** Each Record (plan 56) carries a title and one to three lines in the Chronicle voice, from a culled library in `lore/records.md`: 20 for wrecks, 20 for ruins, 20 for Archives, generated by a model from the style guide and culled by a person. The away log prints the text when the Record is read. *Exit:* a scripted climb reads one Record of each source and the log shows its text.
+6. **The reveal schedule.** Which evidence for the mysteries appears at which stage of plan 36, so the climb inward reads as a voyage toward the Stone. Proposed below. *Exit:* each stage has at least one Record or entry that carries its beat.
+7. **The page.** A setting block in the page's section 10 with the figures (this round, as a proposal), and a clause in the lede once the group takes the premise.
 
 ### The reveal schedule (proposed)
 
-| Stage (plan 36) | Reach | What the player meets |
+| Stage (plan 36) | Where | What the player meets |
 |---|---|---|
 | 1 Landfall | the landing face | The Founder's Book; the home Depot and the Ledger's Tables; the first provings. |
 | 2 The planet | its other faces | The first ruin, behind a range: a House in no catalogue, its Records in symbols with no Common Names. |
 | 3 Orbit | the planet's space and moon | A signal on the moon that repeats the crew's own first Catalogue entry back. |
-| 4 The system | the home sector | Smoke-eater nests; the Works' blueprint chains and the Furnace's want of quintessence. |
-| 5 The galaxy | other sectors | The Archives: Records of the second House's poisoning, the Furnace's two failed Stones, and the Ledger's blank price for the return crossing. |
+| 4 The system | the home sector | Smoke-eater nests; the Works' blueprint chains and the Furnace's want of quintessence for its expeditions. |
+| 5 The galaxy | other sectors | The Archives: the Record of W1690 that names the Stone, the two expeditions that did not come back, and the Ledger's charts toward the centre. |
 
 ## Open
 
-1. Whether the group takes the premise at all.
-2. Whether the Art works in the Reach (transmutation is real there) or is only notation and culture everywhere.
-3. Whether the Reach's worlds are literally solids in the fiction, or the solids are only how the game draws bodies.
-4. Whether a body's solid should follow its type (cube for terran, tetrahedron for volcanic, icosahedron for ocean, octahedron for gas, dodecahedron for the rim's quintessence worlds), as the *Timaeus* assigns them. Today plan 10 picks the solid from the seed by weight, independent of type.
-5. The Isotope's name. "Isotope" is a 1913 word with no place in a world without atoms, and its symbol is already Quintessence 🜀 (plan 37).
-6. The UI word "Data". In the world it is proofs.
-7. Whether Landroid's whimsical bags stay as they are, now that the setting is not a joke.
-8. Whether `lore/` is published on Pages with the plans. Today Pages serves `index.html`, `demos/` and `plans/` only.
-9. Whether any mystery in [lore/the-reach.md](../lore/the-reach.md) is ever answered.
-10. The present year, W1800 (1752 CE), and whether the Stone's discovery should fall later, closer to our own history, to keep the head start smaller.
+1. **The name of the region of stars.** "The Reach" was rejected. Candidates, each in the setting's own vocabulary:
+   - *The Firmament* (working name): the old word for the vault of the fixed stars; short, said aloud easily.
+   - *The Eighth Sphere*: the sphere of the fixed stars in the cosmos of the spheres, the one past Saturn's; exact to the setting, longer to say.
+   - *The New Shores*: the age of exploration's name for what it found; a frontier name, and the lore already uses it for the voyages of 1488 to 1532.
+   - *The Empyrean*: the outermost heaven; grand, and it suggests the place of the Stone more than the region round it.
+   - *The Further Sea*: the sky as the ocean the voyages crossed; plain, and it matches the age of exploration framing.
+2. ~~Whether the Art works on Earth.~~ Decided 2026-11-08: it does, everywhere.
+3. Whether a body's solid should follow its type (cube for terran, tetrahedron for volcanic, icosahedron for ocean, octahedron for gas, dodecahedron for the quintessence-rich rim), as the *Timaeus* assigns them. Today plan 10 picks the solid from the seed by weight, independent of type.
+4. The Isotope's name. "Isotope" is a 1913 word with no place in a world without atoms, and its symbol is already Quintessence 🜀 (plan 37).
+5. The UI word "Data". In the world it is proofs.
+6. Whether Landroid's whimsical bags stay as they are, now that the setting is not a joke.
+7. Whether `lore/` is rendered on Pages with the plans. Today Pages serves `index.html`, `demos/` and `plans/` only, so the lore's links from the page go to GitHub.
+8. Whether the Stone is ever reached in the game, and what is there.
+9. The present year, W1800 (1752 CE).
 
 ## Proposed
 
-1. Take it. It changes no rule and explains sixteen (the table above).
-2. The Art works in the Reach and never on Earth. That keeps the history checkable and makes the Reach's strangeness the reason anyone goes.
-3. Literally solids. It is the most visible thing in the game and the setting's best evidence that the Art is true out there.
-4. Not yet. It would change plan 10's generator and every seed's bodies; worth a playtest of how often terran homes would be cubes. Keep it as a reserved idea.
-5. Rename Isotope to Quintessence in the next catalog PR (plan 46, `game/sim/catalog.ts`, plans 37 and 49). Lattice and Culture stay.
-6. Keep `DATA` on screen; it is short and clear. The lore calls it proofs.
-7. Keep them, as Surveyors' names (the lore explains them). Add the culture bags for people, Houses and Records only.
-8. Yes, once taken: `scripts/build-plans.mjs` gains a second source folder.
-9. No. Records add evidence; the group decides if a later chapter answers one.
-10. Keep W1800. A smaller head start loses the point that twenty centuries without a loss beat theory to orbit.
+1. The Firmament, unless the group prefers the Eighth Sphere's precision.
+2. Decided.
+3. Not yet. It would change plan 10's generator and every seed's bodies; worth a playtest of how often terran homes would be cubes. Keep it as a reserved idea.
+4. Rename Isotope to Quintessence in the next catalog PR (plan 46, `game/sim/catalog.ts`, plans 37 and 49). Lattice and Culture stay.
+5. Keep `DATA` on screen; it is short and clear. The lore calls it proofs.
+6. Keep them, as Surveyors' names (the lore explains them). Add the culture bags for people, Houses and Records only.
+7. Yes, once taken: `scripts/build-plans.mjs` gains `lore/` as a second source folder.
+8. Not in v1. The galaxy level marks the centre with a `?` and nothing more; reaching it is a later chapter the group decides.
+9. Keep W1800. The voyages of 1488 to 1532 are recent history to a crew landing then, the way the first circumnavigation was to the eighteenth century.
 
 ## Kept from the first draft
-
-These were the first draft's proposals; the premise sits on top of them.
 
 1. **The spine is the catalog.** Every named thing is a catalog entry in Landroid's format. Lore is what the catalog implies, written down after the fact.
 2. **Bulk text is generated and culled.** A model generates candidates from the style guide; a person culls. Nothing may be a proper noun from an owned setting.
@@ -105,15 +124,18 @@ The premise adds ancient sources to the first draft's survey. Ancient texts are 
 
 | Work | Used for |
 |---|---|
-| Plato, *Timaeus* | The elements as solids; the Reach's worlds. |
+| Plato, *Timaeus* | The elements as solids; the worlds. |
+| Aristotle, *On the Heavens* | Quintessence above the Moon's sphere. |
 | Pappus, *Collection*, Book V | Archimedes's thirteen semi-regular solids. |
+| Cleomedes, *On the Circular Motions of the Heavenly Bodies* | Eratosthenes's measurement, here a fold. |
 | Ptolemy, *Almagest* (preserves Hipparchus's catalogue) | The Catalogue's ancestry. |
 | Vitruvius, *De architectura* | The aeolipile; Ctesibius's machines. |
-| Hero of Alexandria, *Pneumatica* | Breath engines; automata, the ancestors of drones. Hero lived after the Wind, so his works appear under an invented maker. |
-| The Leiden and Stockholm papyri (Greco-Egyptian, c. 300 CE) | The Theban recipe books: imitation gold and silver, dyes. |
+| Pseudo-Democritus (Bolos of Mendes), *Physika kai Mystika* | Making gold, silver and purple. |
+| The Leiden and Stockholm papyri (Greco-Egyptian, c. 300 CE) | The Theban recipe books. |
 | Galen; Seneca quoting Livy; Plutarch; Cassius Dio | The ships' books; the fire of 48 BCE and its 40,000 scrolls. |
 | Pliny, *Natural History* | Pergamon and parchment. |
 | Ge Hong, *Baopuzi* (4th c. CE) | The elixir masters of the Daqin House. |
+| Antonio Pigafetta's account of the 1519 to 1522 voyage | The voyage round the spheres: five ships out, one back with eighteen. |
 | Lucian, *A True History* | Moon voyages, for Records' flavour. |
 
 ### What "safe" means here
@@ -162,12 +184,12 @@ Not recommended: Burroughs' Barsoom (1912 onward; tone of swords and princesses)
 
 ## Depends on
 
-- Plans 10, 36, 40, 41, 49, 54, 56 and 57: the rules the setting explains.
+- Plans 10, 36, 40, 41, 49, 54, 55, 56 and 57: the rules the setting explains.
 - Plan 34 for jobs and Records' strings; plan 15 for the away log's voice.
 
 ## Exit test
 
-- `lore/` committed with the premise, history, the Art, the Reach, the powers and `lore/style.md` (foundations step 1; first pass in this round).
-- `lore/bags/` committed and read by the Namer: a sector generated from a seed whose NPC base entry reads as lore without hand-written text (step 2).
-- `lore/records.md` with 60 culled Records, one read in a scripted climb (step 4).
+- `lore/` committed with the premise, history, the Art, the Firmament, the powers, `lore/style.md` and the figures (foundations step 1, this round).
+- `lore/bags/` committed and read by the Namer: a sector generated from a seed whose NPC base entry reads as lore without hand-written text (step 3).
+- `lore/records.md` with 60 culled Records, one read in a scripted climb (step 5).
 - `lore/sources.md` listing every outside source quoted and its licence.
