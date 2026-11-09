@@ -4,7 +4,7 @@
 // crewmate's ship stays visible offline (canSee).
 // Usage: node scripts/coop-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
-import { poolNote, transferCount, joinAsCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, homePlanet, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
+import { poolNote, transferCount, joinAsCrew, newCrew, joinCrew, defaultCrew, createWorld, spawnShip, act, upgradeState, planetAt, canDock, dock, undock, homePlanet, blockOf, crewmatesOf, HOLD_RADII, PIECE_COLORS } from "../client/sim/index.js";
 import { canSee } from "../client/sim/account.js";
 import { inviteUrl, crewLines, chatRows, doingOf, placeOf, markOf, playerColor, BUILDING_FOR, CHAT_SHOWN, crewLine, capRows } from "../client/coop.js";
 
@@ -19,10 +19,13 @@ const give = (items, cost, n = 1) => { for (const [k, v] of Object.entries(cost)
 
 const s = createWorld("coop", 0), p = home(s).planets[0];
 const alice = spawnFlyer(s, "ALICE"), bob = spawnFlyer(s, "BOB");
+// Bob is in a crew of his own (plan 57): the test founds it with its home on the same planet.
+const bobs = newCrew(s, "crew-2", "BOBS", { ...defaultCrew(s).home }, bob);
+check("a second crew holds Bob and not Alice", bobs.members.join() === bob.id && defaultCrew(s).members.includes(alice.id) && !defaultCrew(s).members.includes(bob.id));
 holdAt(s, alice, p); holdAt(s, bob, p);
 check("Alice founds a base", act(s, alice, { type: "found" }) === null);
 const base = s.structures.at(-1), name = base.name;
-check(`the base is Alice's and open to all (${JSON.stringify(base.access)})`, base.access.owner.id === alice.id && base.access.open === true);
+check(`the base is Alice's and open to all (${JSON.stringify(base.access)})`, base.access.crew === alice.crew.crewId && base.access.open === true);
 give(base.items, blockOf("armor").cost, 10); give(base.items, blockOf("pad").cost, 2);
 check("open: Bob places and welds a pad there", act(s, bob, { type: "place", structure: base.id, piece: padAt(2) }) === null && act(s, bob, { type: "weld", structure: base.id, id: base.pieces.at(-1).id }) === null);
 check(`and the log names him (${s.log.at(-1)})`, s.log.at(-1) === `BOB WELDED 1 ${blockOf("pad").name.toUpperCase()} AT ${name}`);
@@ -30,9 +33,9 @@ const a1 = cube(1); act(s, bob, { type: "place", structure: base.id, piece: a1 }
 const a2 = cube(2); act(s, bob, { type: "place", structure: base.id, piece: a2 }); act(s, bob, { type: "weld", structure: base.id, id: a2.id });
 check(`two armor welds fold into one line (${s.log.at(-1)})`, s.log.at(-1) === `BOB WELDED 2 ${blockOf("armor").name.toUpperCase()} AT ${name}`);
 const before = s.log.length; const a3 = cube(3); act(s, alice, { type: "place", structure: base.id, piece: a3 }); act(s, alice, { type: "weld", structure: base.id, id: a3.id });
-check("the owner's own welds are not logged as contributions", s.log.length === before && !/^ALICE WELDED/.test(s.log.at(-1)));
+check("the crew's own welds are not logged as contributions", s.log.length === before && !/^ALICE WELDED/.test(s.log.at(-1)));
 
-check(`Bob cannot set access (${act(s, bob, { type: "open", structure: base.id, on: false })})`, act(s, bob, { type: "open", structure: base.id, on: false }) === "ONLY ALICE SETS ACCESS" && base.access.open);
+check(`Bob cannot set access (${act(s, bob, { type: "open", structure: base.id, on: false })})`, act(s, bob, { type: "open", structure: base.id, on: false }) === `ONLY ${defaultCrew(s).name} SETS ACCESS` && base.access.open);
 check("Alice closes the base", act(s, alice, { type: "open", structure: base.id, on: false }) === null && base.access.open === false);
 check(`closed: Bob's placement is refused (${act(s, bob, { type: "place", structure: base.id, piece: cube(4) })})`, act(s, bob, { type: "place", structure: base.id, piece: cube(5) }) === `NOT CREW AT ${name}`);
 check(`closed: Bob's dock is refused (${canDock(s, bob)})`, canDock(s, bob) === `${name} IS CLOSED` && act(s, bob, { type: "dock" }) === `${name} IS CLOSED` && !bob.pad);
@@ -53,11 +56,11 @@ holdAt(s, bob, p);
 check("crew docks and unloads into the pool", act(s, bob, { type: "dock" }) === null && !bob.items.Regolith && base.items.Regolith >= 3);
 const a8 = cube(8);
 check("crew places and welds on the closed base", act(s, bob, { type: "place", structure: base.id, piece: a8 }) === null && act(s, bob, { type: "weld", structure: base.id, id: a8.id }) === null);
-check("Bob and Alice are crewmates", crewmatesOf(s, bob.id).has(alice.id) && crewmatesOf(s, alice.id).has(bob.id));
+check("Bob, a guest at the base, is not Alice's crewmate", !crewmatesOf(s, bob.id).has(alice.id) && !crewmatesOf(s, alice.id).has(bob.id));
 const carol = spawnFlyer(s, "CAROL");
-check("Carol, not a member, is no one's crewmate", !crewmatesOf(s, carol.id).size);
+check("Carol, arriving without an invite, is in the default crew with Alice", carol.crew.crewId === alice.crew.crewId && crewmatesOf(s, carol.id).has(alice.id));
 alice.online = false;
-check("canSee: Bob sees Alice offline as a crewmate, Carol does not", canSee(bob.id, alice, true, crewmatesOf(s, bob.id).has(alice.id)) && !canSee(carol.id, alice, true, crewmatesOf(s, carol.id).has(alice.id)));
+check("canSee: Carol sees Alice offline as a crewmate, Bob does not", canSee(carol.id, alice, true, crewmatesOf(s, carol.id).has(alice.id)) && !canSee(bob.id, alice, true, crewmatesOf(s, bob.id).has(alice.id)));
 check("Alice takes Bob off the base", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: null }) === null && !base.access.members[bob.id]);
 
 // The crew panel: where and what, from each ship's state.
@@ -90,12 +93,12 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
 // An invite (the server checks the code, then joinAsCrew): crew at the base, logged; a second join changes nothing.
 {
   act(s, alice, { type: "open", structure: base.id, on: false });
-  const erin = spawnFlyer(s, "ERIN"); holdAt(s, erin, p);
+  const erin = spawnFlyer(s, "ERIN"); joinCrew(s, erin, bobs); holdAt(s, erin, p);
   check("before the invite Erin is refused the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(9) }) === `NOT CREW AT ${name}`);
-  check(`joining by invite makes her crew (${s.log.at(-1)})`, joinAsCrew(s, erin, base) === null && base.access.members[erin.id].role === "crew" && s.log.at(-1) === `ERIN JOINED ${name} AS CREW`);
+  check(`joining by invite moves her into the base's crew (${s.log.at(-1)})`, joinAsCrew(s, erin, base) === null && erin.crew.crewId === alice.crew.crewId && !bobs.members.includes(erin.id) && s.log.at(-1) === `ERIN JOINED CREW ${defaultCrew(s).name}`);
   const n = s.log.length;
   check("a second join changes nothing", joinAsCrew(s, erin, base) === null && s.log.length === n);
-  check("the owner joining her own base is refused", joinAsCrew(s, alice, base) === "YOU OWN IT");
+  check("the founder joining her own base changes nothing", joinAsCrew(s, alice, base) === null && s.log.length === n);
   check("as crew she builds on the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(10) }) === null);
   check("the invite link is the world's page with ?join=", inviteUrl("https://exospace.fyi", "home", "abc123def456") === "https://exospace.fyi/w/home?join=abc123def456");
 }
@@ -105,7 +108,7 @@ const dan = spawnShip(s, "DAN");
 check("a new ship sets down on the home planet, not at a hub", dan.surface === homePlanet(s).id && !s.structures.some((q) => q.id === "hub"));
 check("an access change on a structure that does not exist is refused", act(s, alice, { type: "open", structure: "hub", on: false }) === "NO SUCH STRUCTURE");
 
-// An old world: access arrives on load, owned by the founder's ship, open, and a second load changes nothing.
+// An old world: access arrives on load, owned by the founder's crew, open, and a second load changes nothing.
 {
   const w = createWorld("coop old", 0), q = home(w).planets[0], ship = spawnFlyer(w, "OLD");
   holdAt(w, ship, q); act(w, ship, { type: "found" });
@@ -116,7 +119,7 @@ check("an access change on a structure that does not exist is refused", act(s, a
   upgradeState(old);
   check("a second load changes nothing", JSON.stringify(old.structures) === fresh);
   ship.name = "RENAMED"; upgradeState(w);
-  check("a renamed owner's name follows", w.structures.at(-1).access.owner.name === "RENAMED");
+  check("a renamed owner's name follows in the ship list", w.ships[0].name === "RENAMED");
 }
 
 {

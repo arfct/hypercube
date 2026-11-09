@@ -36,9 +36,9 @@ check("the rover: a Cockpit, a Cargo and four Wheels (5x5 grid), holding 20, emp
 }
 
 // ---- ground only ----
-check("the rover cannot launch: NO THRUSTER", S.canLaunch(state, a) === "NO THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NO THRUSTER" && a.surface === home.id);
+check("the rover cannot launch: NO FLIGHT ENGINE", S.canLaunch(state, a) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "land", on: false }) === "NO FLIGHT ENGINE" && a.surface === home.id);
 const other = state.sectors[state.galaxy.home].planets.find((p) => p.id !== home.id);
-check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO THRUSTER" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO THRUSTER");
+check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO FLIGHT ENGINE");
 check("but it drives (the stick) and may scoop a field here", S.canPilot(state, a) === null && S.canScoop(state, a, home.id) === null);
 const bare = S.spawnShip(state, "BARE"); bare.pieces = bare.pieces.filter((q) => q.block !== "wheels");
 check("a ship with neither Wheels nor a thruster cannot move", S.canPilot(state, bare) === "NO WHEELS");
@@ -72,23 +72,27 @@ a.items["Copper ingot"] = 1; delete a.items["Copper ore"]; // a Furnace's ingot,
 check("Resin from its field, used as it is", mineFor(a, "Resin", 2) === null, JSON.stringify(a.items));
 const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0; y < S.SHIP_CELLS; y++) if (!a.pieces.some((q) => q.x === x && q.y === y)) return [x, y]; return null; };
 const [tx, ty] = slopeCell();
+// Plan 56: the Flight engine is learned, not in the starter set; the crew is given its price here, as firsts would.
+S.defaultCrew(state).data += S.priceOf("thruster"); check("the Flight engine is learned for its price", S.act(state, a, { type: "learn", block: "thruster" }) === null);
 const thruster = { id: "t1", x: tx, y: ty, z: 0, kind: "slope", dir: "W", profile: "straight", color: S.PIECE_COLORS[2], block: "thruster" };
-check("a Thruster is welded onto the rover on the ground", S.act(state, a, { type: "place", structure: a.id, piece: thruster }) === null && S.act(state, a, { type: "weld", structure: a.id, id: "t1" }) === null, JSON.stringify(a.items));
+check("a Flight engine is welded onto the rover on the ground", S.act(state, a, { type: "place", structure: a.id, piece: thruster }) === null && S.act(state, a, { type: "weld", structure: a.id, id: "t1" }) === null, JSON.stringify(a.items));
 run(state, 1.1);
-check("goal: weld a Thruster", goal(a, "thruster"));
-check("with no Carbon it still cannot fly: NO FUEL", S.canLaunch(state, a) === "NO FUEL");
-check("Graphite through the Kit makes the Carbon", mineFor(a, "Graphite", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
-check("with a T1 Thruster and Carbon it flies its face", S.canMode(a, "fly", state) === null);
-check("but cannot lift off: NEEDS A LAUNCH THRUSTER", S.canLaunch(state, a) === "NEEDS A LAUNCH THRUSTER" && S.act(state, a, { type: "land", on: false }) === "NEEDS A LAUNCH THRUSTER");
+check("goal: weld a Flight engine", goal(a, "thruster"));
+check("with no Carbon it still cannot fly: NO CARBON", S.canLaunch(state, a) === "NO CARBON");
+check("Coal through the Kit makes the Carbon", mineFor(a, "Coal", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
+check("with a Flight engine and Carbon it flies its face", S.canMode(a, "fly", state) === null);
+check("but cannot lift off: NEEDS LAUNCH THRUSTERS", S.canLaunch(state, a) === "NEEDS LAUNCH THRUSTERS" && S.act(state, a, { type: "land", on: false }) === "NEEDS LAUNCH THRUSTERS");
 { const blocked = S.blockedAt(state, home, "fly", S.homeFace(home), S.shipReach(state, a)), g = S.groundAt(state, home, S.homeFace(home)), L = S.layoutOf(state, home);
   let range = null; for (let y = 0; y < L.side && !range; y++) for (let x = 0; x < L.side; x++) if (g(x, y) === S.RANGE) { range = [x, y]; break; }
-  check("in flight the range is solid below a Flight thruster", !!range && blocked(...range) && !S.blockedAt(state, home, "fly", S.homeFace(home), S.REACH.flight)(...range)); }
-// The Launch thruster is stage 2 (plan 36); the climb reaches it later. Here it is given to test the launch.
+  check("in flight the range is solid below a Flight engine Mk2", !!range && blocked(...range) && !S.blockedAt(state, home, "fly", S.homeFace(home), S.REACH.flight)(...range)); }
+// Launch thrusters are stage 2 (plan 36); the climb reaches them later. Here they are given to test the launch.
 a.pieces.find((q) => q.id === "t1").block = "launchThruster";
+check("Launch thrusters with only Carbon aboard cannot lift off: NO PROPELLANT", S.canLaunch(state, a) === "NO PROPELLANT", S.canLaunch(state, a));
+a.items.Propellant = 2; // the Alembic's, given here: the base comes later in this script
 check("now it launches and holds in the home planet's space", S.act(state, a, { type: "land", on: false }) === null && a.holding === home.id && !a.surface);
 check("from there another planet is held by the well", S.canGo(state, a, { kind: "planet", id: other.id }) === "HELD BY THE WELL");
 { const moon = state.sectors[state.galaxy.home].moons.find((m) => m.parent === home.id);
-  check("and the moon needs an Orbital thruster", !!moon && S.canLand(state, a, moon.id) === "NEEDS AN ORBITAL THRUSTER" && S.canGo(state, a, { kind: "planet", id: moon.id }) === "NEEDS AN ORBITAL THRUSTER"); }
+  check("and Launch thrusters reach the moon", !!moon && S.canLand(state, a, moon.id) === null, S.canLand(state, a, moon.id)); }
 run(state, 1.1);
 console.log(`     the first rover flew after ${Math.round(state.t - t0)} s of sim time, one ship mining alone`);
 check("goal: reach orbit", goal(a, "orbit"));
@@ -109,11 +113,12 @@ check("it starts out of reach", !near);
   if (process.env.DBG) { waitFor(() => !b.order, 300); console.log("DBG", b.order, b.exe, b.x / S.CELL_UNITS, b.y / S.CELL_UNITS, base.x, base.y, state.log.slice(-4)); }
   check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Copper ore"] || 0) + (base.items["Copper ingot"] || 0) > 0, JSON.stringify(base.items));
 }
-check("with no base a haul is refused", S.canHaul(state, ships[2]) === "NO THRUSTER" || S.canHaul(state, ships[2]) === "FOUND A BASE TO HAUL TO");
+// Plan 57: the third ship is of the founder's crew, so the base is its to haul to; it is refused for what it lacks, not for a base.
+check("a crewmate with nothing to haul is refused for its thruster or cargo, not for a base", ["NO FLIGHT ENGINE", "CARGO EMPTY"].includes(S.canHaul(state, ships[2])), S.canHaul(state, ships[2]));
 
 // ---- Return comes home ----
 const flyer = ships[3];
-flyer.pieces = S.defaultHull(flyer.id, "thrusterMk3"); flyer.items = { Carbon: 6 };
+flyer.pieces = S.defaultHull(flyer.id, "thrusterMk3"); flyer.items = { Carbon: 6, Propellant: 6 };
 check("a ship that flies may go to another planet", S.act(state, flyer, { type: "order", kind: "go", target: other.id }) === null);
 check("and arrives there", waitFor(() => flyer.holding === other.id, 600), flyer.holding ?? "");
 check("Return comes home: the order is taken", S.act(state, flyer, { type: "order", kind: "return" }) === null && flyer.order?.target === home.id);
@@ -147,7 +152,7 @@ const docked = S.spawnShip(old, "OLDTIMER"); Object.assign(docked, { surface: nu
 old.goals = S.emptyGoals(); old.goals.tracks.hub = {}; old.v = 18;
 S.upgradeState(old);
 const once = JSON.stringify(old);
-check("v18 to v20: the hub goes, the rim stays, the home planet is marked, a docked ship sets down at home", old.v === 20 && !old.structures.some((s) => s.id === "hub") && !!sec.rim && !("hub" in sec) && sec.planets.some((p) => p.home) && docked.surface === S.homePlanet(old).id && docked.landed === null);
+check("v18 to v20: the hub goes, the rim stays, the home planet is marked, a docked ship sets down at home", old.v === S.createWorld("x", 0).v && !old.structures.some((s) => s.id === "hub") && !!sec.rim && !("hub" in sec) && sec.planets.some((p) => p.home) && docked.surface === S.homePlanet(old).id && docked.landed === null);
 S.upgradeState(old);
 check("and the migration is idempotent", JSON.stringify(old) === once);
 
@@ -167,8 +172,8 @@ check("landing face has Copper ore", landingOres.has("Copper ore"));
 check("landing face has Iron ore (smaller fields)", landingOres.has("Iron ore"));
 check("landing face has no Aluminum ore", !landingOres.has("Aluminum ore"));
 check("landing face has no Zinc ore", !landingOres.has("Zinc ore"));
-check("landing face has Stone, Resin, Clay, Graphite, Quartz", 
-  ["Stone", "Resin", "Clay", "Graphite", "Quartz"].every(o => landingOres.has(o)));
+check("landing face has Stone, Resin, Clay, Coal, Quartz", 
+  ["Stone", "Resin", "Clay", "Coal", "Quartz"].every(o => landingOres.has(o)));
 
 // Check other faces have Aluminum, Zinc, Lead ore
 const allFaces = S.facesOf(homePlanet.shape);

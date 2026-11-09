@@ -74,13 +74,13 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 // Burn on an exotic surface: the foundation takes 1 every 30 s, except Titanium armor.
 {
   const { state, ship, p } = landed("exotic");
-  ship.pieces = defaultHull(ship.id); // the plain starter: a Thruster Mk3 frame would need a docked Core Mk.4 to weld back
+  ship.pieces = defaultHull(ship.id); // the plain starter: a Launch thrusters Mk2 frame would need a docked Core Mk.4 to weld back
   check("an exotic planet's hazard is burn", hazardOfPlanet(state, p.id)?.kind === "burn");
   const ti = foundation(ship).find((q) => q.block === "armor"); ti.block = "titanium";
   run(state, 151);
   check("after 150 s the foundation has 5 damage, Titanium armor none, the roof none", foundation(ship).filter((q) => q !== ti).every((q) => q.damage === 5) && !ti.damage && roof(ship).every((q) => !q.damage));
   run(state, 150);
-  check("at 300 s the Thrusters fall to frames and the ship cannot launch", ship.pieces.filter((q) => q.block === "thruster").every((q) => !q.welded) && act(state, ship, { type: "land", on: false }) === "NO THRUSTER");
+  check("at 300 s the Thrusters fall to frames and the ship cannot launch", ship.pieces.filter((q) => q.block === "thruster").every((q) => !q.welded) && act(state, ship, { type: "land", on: false }) === "NO FLIGHT ENGINE");
   // Rewelding a destroyed piece's frame costs its whole cost.
   const thr = ship.pieces.find((q) => q.block === "thruster");
   ship.items = { Resin: 2, "Copper ingot": 1, Ceramic: 1 };
@@ -117,6 +117,8 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
 // abandon, the loaner flown home rather than wrecked, and lent pieces worth nothing.
 {
   const { state, ship, p } = landed("arid", "OWNER");
+  // Carbon only aboard, as the starter carries: the wreck's hold then has room for the fallen pieces' cost.
+  delete ship.items.Propellant;
   const other = spawnFlyer(state, "OTHER");
   run(state, 601);
   const w = wrecksOf(state)[0];
@@ -136,7 +138,9 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   check("nor salvage it within the day", /^OWNER'S FOR \d+ H MORE$/.test(canSalvage(state, other, w) ?? ""), canSalvage(state, other, w));
   check("the recover message answers the same", act(state, other, { type: "recover", id: w.id }) === "THAT WRECK IS OWNER'S");
   check("the owner recovers it: the Cockpit welded from the loaner's cargo, the wreck's cargo aboard", act(state, ship, { type: "recover", id: w.id }) === null && !ship.loaner && ship.pieces.length > 3 && ship.pieces.find((q) => q.block === "cockpit").welded && ship.items.Glass === 1 && ship.items.Stone === 2 && !wrecksOf(state).length && state.log.some((l) => l.startsWith("RECOVERED: OWNER")), JSON.stringify(ship.items));
-  check("the recovered ship can launch (its Thrusters stood)", act(state, ship, { type: "land", on: false }) === null && !ship.surface);
+  check("the recovered ship, dry of Propellant, is refused for it", act(state, ship, { type: "land", on: false }) === "NO PROPELLANT");
+  ship.items.Propellant = 2;
+  check("with Propellant it can launch (its Thrusters stood)", act(state, ship, { type: "land", on: false }) === null && !ship.surface);
 }
 {
   const { state, ship } = landed("exotic", "QUITTER");

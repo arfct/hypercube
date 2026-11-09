@@ -10,7 +10,7 @@ import { addItem, totalOf, costShortfall, spendCost } from "./economy.js";
 import { log, planetById, layoutOf, cargoRoom, fuelReserve } from "./world.js";
 import { setDownHome } from "./home.js";
 import { PIECE_COLORS } from "./world.js";
-import { FUEL_ITEM } from "./catalog.js";
+import { fuelsOf } from "./catalog.js";
 // A wreck is its owner's for a day of world time, then anyone's to salvage (plan 40, point 4).
 export const WRECK_OWNED_SECONDS = 24 * 3600;
 // How near the ship must be to recover or salvage: the welding figure's reach on a surface.
@@ -43,12 +43,16 @@ export function wreckShip(state, ship, why) {
         log(state, `${ship.name}'s loaner was flown home (${why})`);
         return null;
     }
+    // A wreck carries a Record (plan 56): the ship's own log, read for Data at a base's Computer.
     const w = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
+    addItem(w.items, "Record", 1);
     wrecksOf(state).push(w);
     ship.pieces = loanerHull(ship.id);
     ship.items = {};
     ship.loaner = true;
-    addItem(ship.items, FUEL_ITEM, fuelReserve(ship));
+    ship.unread = 0;
+    for (const f of fuelsOf(ship.pieces))
+        addItem(ship.items, f, fuelReserve(ship, f));
     for (const [k, n] of Object.entries(blockOf("cockpit").cost))
         addItem(ship.items, k, n);
     sendHome(state, ship);

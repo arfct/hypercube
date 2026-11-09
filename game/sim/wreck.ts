@@ -11,7 +11,7 @@ import { log, planetById, layoutOf, cargoRoom, fuelReserve, type WorldState, typ
 import { setDownHome } from "./home.js";
 import type { Vec } from "./universe.js";
 import { PIECE_COLORS } from "./world.js";
-import { FUEL_ITEM } from "./catalog.js";
+import { fuelsOf } from "./catalog.js";
 
 // A wreck: where it lies (a surface in v1, since only surfaces have hazards), whose it is, the pieces
 // as they fell (its Cockpit a frame) and the cargo it held; at is the sim time it was wrecked.
@@ -48,10 +48,12 @@ export function loanerHull(shipId: string): Piece[] {
 export function wreckShip(state: WorldState, ship: Ship, why: string): Wreck | null {
   const p = planetById(state, ship.surface);
   if (ship.loaner || !p) { sendHome(state, ship); log(state, `${ship.name}'s loaner was flown home (${why})`); return null; }
+  // A wreck carries a Record (plan 56): the ship's own log, read for Data at a base's Computer.
   const w: Wreck = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
+  addItem(w.items, "Record", 1);
   wrecksOf(state).push(w);
-  ship.pieces = loanerHull(ship.id); ship.items = {}; ship.loaner = true;
-  addItem(ship.items, FUEL_ITEM, fuelReserve(ship));
+  ship.pieces = loanerHull(ship.id); ship.items = {}; ship.loaner = true; ship.unread = 0;
+  for (const f of fuelsOf(ship.pieces)) addItem(ship.items, f, fuelReserve(ship, f));
   for (const [k, n] of Object.entries(blockOf("cockpit").cost)) addItem(ship.items, k, n);
   sendHome(state, ship);
   log(state, `WRECK: ${ship.name} on ${p.name} (${why}). Loaner at the landing site`);

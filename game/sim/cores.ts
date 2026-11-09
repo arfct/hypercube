@@ -1,7 +1,7 @@
-// Core tiers (plan 50): a base's Core is its Computer, Mk.1 to Mk.4; a ship's is its Cockpit, Mk.1
-// only in v1. A block's rung (plan 36) sets the Core tier its grid needs before it is welded: R0 and
-// R1 need Mk.1, R2 Mk.2, R3 Mk.3, R4 and R5 Mk.4. A higher Core draws Power (plan 48); while it is
-// dark the grid works at Mk.1, so the blocks above Mk.1 go dark with it (economy.ts).
+// Core tiers (plan 50): a base's Core is its Computer, Mk.1 to Mk.5; a ship's is its Cockpit, Mk.1
+// only in v1. The tier does not gate welding (what a crew may weld is what it has learned, plan 56);
+// it sets what a base runs: a machine whose stage is above the Core's tier pauses, and while a higher
+// Core is dark the base works at Mk.1, so the machines above Mk.1 go dark with it (economy.ts).
 import { blockOf, type BlockId } from "./catalog.js";
 
 // The base Cores by tier, Mk.1 first.
@@ -18,7 +18,7 @@ export function tierOfCore(block: string | undefined): number { const i = BASE_C
 export function tierOfStage(stage: string): number { const n = Number(String(stage).replace(/^S/, "")) || 0; return Math.min(TOP_TIER, Math.max(1, n)); }
 // For backward compatibility with any remaining rung references.
 export function tierOfRung(rung: string): number { return tierOfStage(String(rung).replace(/^R/, "S")); }
-// The Core tier a block needs on its grid before it can be welded.
+// The Core tier a base needs to run a block (economy.ts); welding it needs none.
 export function tierNeeded(block: string | undefined): number { return tierOfStage(blockOf(block).stage); }
 export function tierName(tier: number): string { return `MK.${tier}`; }
 
@@ -30,5 +30,5 @@ export function builtTier(s: Gridish): number { const c = baseCoreOf(s); return 
 // The tier the grid works at now: its Core's, or Mk.1 while a higher Core is dark; 1 with no Core,
 // since a coreless base runs no machines anyway (plan 50). Workstream D's drones read this.
 export function coreTier(s: Gridish | null | undefined): number { const c = s ? baseCoreOf(s) : undefined; return !c || c.dark ? 1 : tierOfCore(c.block); }
-// Why a block cannot be welded on a grid working at `have`, or null.
+// Why a block does not run on a base working at `have`, or null.
 export function tierReason(block: string | undefined, have: number): string | null { const need = tierNeeded(block); return need > have ? `NEEDS A CORE ${tierName(need)}` : null; }

@@ -15,7 +15,7 @@ One record per playtest session, filled in by whoever ran it, so a number in the
 | Waiting on the Kit or a machine | minutes spent with nothing to do while the Kit or a Furnace finished a batch | the Kit's 3 to 1 and 10 s are meant to be the first chore a Furnace removes |
 | Power shortfalls | each `WENT DARK` line, with the machine and the minute | plan 48's numbers against what a crew actually welds |
 | First trip off the home planet | the minute, the destination, and what it was for | plan 36 expects it to be the moon, for Tungsten ore |
-| What the player tried and could not do | each refusal string seen (`NEED 2 CERAMIC, HAVE 0`, `CARGO FULL`, `NO THRUSTER`) and each thing tried that the game has no verb for | the gaps a plan does not know about |
+| What the player tried and could not do | each refusal string seen (`NEED 2 CERAMIC, HAVE 0`, `CARGO FULL`, `NO FLIGHT ENGINE`) and each thing tried that the game has no verb for | the gaps a plan does not know about |
 | Notes | anything else: confusion, a toast nobody read, a number that felt wrong | |
 | Proposed changes | each number the session suggests changing, as old, new and the evidence | the input to the next catalog PR (below) |
 

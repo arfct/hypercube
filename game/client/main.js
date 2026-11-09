@@ -23,6 +23,7 @@ import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
+import { createCatalog } from "./catalog.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
@@ -31,7 +32,7 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, selName, fieldName, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, enterBase, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
@@ -41,7 +42,8 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CRAFT_SPEED_LIMIT, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT } from "./sim/index.js";
+import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
@@ -605,10 +607,12 @@ function surfaceObjects(p) {
   // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
   // Labels are created without colour here; drawSurface colours each label by ore type.
   const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
+  // Samples (plan 56): a cyan lozenge on each sample cell, keyed by cell, shown while it stands and is seen.
+  const samples = new Map(samplesFor(state, p, shownFace(p)).map((q) => { const label = view.label(C.CYAN, 1); label.el.classList.add("smp"); return [`${q.x},${q.y}`, label]; }));
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); } };
+  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
   return surface;
 }
 // Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
@@ -811,7 +815,9 @@ function go(ev, opts) {
   // A view event of the player's (a zoom, a level, the cockpit, the editor, Escape) ends an approach.
   if (approach) endApproach();
   const r = VS.step(viewCtx(), ev);
-  if (r.reason) { toast(r.reason); return false; }
+  // Sight (plan 47's Sensor): the orbit, system and galaxy views open only once the crew has a Sensor.
+  const blind = r.view && r.view.kind !== focus.kind ? canZoomOut(state, myShip(), r.view.kind) : null;
+  if (r.reason || blind) { toast(r.reason || blind); return false; }
   applyView(VS.repair({ ...viewCtx(), view: r.view }), opts);
   return true;
 }
@@ -1289,6 +1295,7 @@ function draw(now) {
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   inventory.update();
+  catalog.update();
   bench.frame(now, drawMs);
 }
 // A ship in space flies at level 4 over a base (plan 12): a cell above its three layers, so it
@@ -1345,7 +1352,7 @@ function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
     const f = surfaceFrame(planet(selection.id)), fd = f.layout.fields[selection.field];
     return fd ? { x: f.ox + (fd.x + 0.5) * f.k, y: f.oy + (fd.y + 0.5) * f.k, z: 0, r: fd.r * f.k } : null;
   }
-  if (selection.kind === "rock") {
+  if (selection.kind === "rock" || selection.kind === "sample") {
     if (!onSurface || onSurface.id !== selection.id) return null;
     const f = surfaceFrame(planet(selection.id));
     return { x: f.ox + (selection.x + 0.5) * f.k, y: f.oy + (selection.y + 0.5) * f.k, z: 0, r: f.k };
@@ -1367,7 +1374,8 @@ function drawShipFigure(ship, on, dt) {
   if (Math.hypot(dx, dy) > 0.5) o.at.facing = Math.atan2(dy, dx);
   if (!o.walk) o.walk = { phase: 0, pose: 0 };
   walkFigure(o.body, o.walk, Math.hypot(dx, dy) / CELL_UNITS / 3, dt);
-  if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.task === "clear" ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
+  // A walk to a cell (clearing rock, fetching a sample) faces the cell; a mining trip faces its field.
+  if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.cell !== undefined && fig.field < 0 ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
   o.at.shown = turnToward(o.at.shown, o.at.facing, dt);
   const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(o.at.x) * f.k, y = f.oy + cell(o.at.y) * f.k;
   // Three times its size at the surface framing, where a cell is a dozen pixels; true size in structure view.
@@ -1392,6 +1400,21 @@ function drawSurface(o, p, settled = true) {
     o.fields[i].label.show(visible);
     o.fields[i].label.el.style.color = colour;
   });
+  drawSamples(o, p, f, settled, me);
+}
+// Samples (plan 56): each one standing on the face shown, where the crew has seen, as a lozenge; in
+// the figure's range of your ship it also reads its worth in Data, so what a tap would fetch shows.
+const SAMPLE_GLYPH = "\u25CA";
+function drawSamples(o, p, f, settled, me) {
+  const face = shownFace(p), here = !!me && me.surface === p.id && onShownFace(p, me);
+  const worth = here ? sampleValue(state, { id: p.id, face }) : 0, mx = here ? Math.floor(me.x / CELL_UNITS) : 0, my = here ? Math.floor(me.y / CELL_UNITS) : 0;
+  const up = new Set(settled ? samplesFor(state, p, face).filter((q) => q.up && o.fog.seen(q.x, q.y)).map((q) => `${q.x},${q.y}`) : []);
+  for (const [k, label] of o.samples) {
+    if (!up.has(k)) { label.show(false); continue; }
+    const [sx, sy] = k.split(",").map(Number), near = here && Math.hypot(sx - mx, sy - my) <= FIGURE_RANGE_CELLS;
+    label.place(f.ox + (sx + 0.5) * f.k, f.oy + (sy + 0.5) * f.k, 0, near ? `${SAMPLE_GLYPH} ${worth}` : SAMPLE_GLYPH, 0, "", true);
+    label.show(true);
+  }
 }
 // The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
 // ship stands on. Its blend into the face follows the frame from the planet tier's mid stop (0) to
@@ -1565,23 +1588,17 @@ const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", colo
 let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
 let shots = [], shotQueueEnd = 0; const shotLines = [];
-// A block in the drawer is greyed when locked, refused on this grid, or short of its cost (plan 47),
-// and left out when its tier is above the grid's built Core (plan 50): a base's Computer, or for a
-// ship the Computer of the base it is docked at or beside (shipPool; a ship's blocks take that tier), else Mk.1. The
-// built tier, not the powered one, so a dark Core greys its blocks rather than hiding them.
-function shownTier(t, me) {
-  const s = t.kind === "ship" ? shipPool(state, me) : structure(t.id);
-  return Math.max(1, s ? builtTier(s) : 1);
-}
+// A block in the drawer is greyed when locked (unlearned, plan 56), refused on this grid, or short of
+// its cost (plan 47). The Core's tier does not hide or refuse a block (plan 50).
 function blockState(id) {
   const t = editTarget(), me = myShip(), b = blockOf(id);
   if (!state || !t || !me) return { reason: null, locked: false };
-  if (tierNeeded(id) > shownTier(t, me)) return { reason: `NEEDS A CORE MK.${tierNeeded(id)}`, locked: true, hidden: true };
   // A piece this grid can never take (a ship's on a base, a base's on a ship, an extractor off a planet) is left out, not greyed.
   const never = t.kind === "ship" && b.grid !== "both" && b.grid !== "S" ? "NOT ON A SHIP" : t.kind !== "ship" && b.grid === "S" ? "ONLY ON A SHIP" : id === "extractor" && !t.structure.planet ? "NO EXTRACTOR HERE" : null;
   if (never) return { reason: never, locked: true, hidden: true };
-  const locked = lockReason(state, id);
-  if (locked) return { reason: locked, locked: true };
+  // Research (plan 56): an unlearned block is greyed with its price; a tap on it sends learn (the server refuses by name).
+  const locked = lockReason(state, me, id);
+  if (locked) return { reason: locked, locked: true, learn: locked.startsWith("LEARN ") };
   // Core tiers (plan 50): a frame may be laid at any tier; the weld waits for the Core.
   const tier = weldTierReason(state, me, t.id, id);
   if (tier) return { reason: tier, locked: false };
@@ -1591,10 +1608,14 @@ function blockState(id) {
 const inventory = createInventory($("inventory"), {
   state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) setMenu(null); },
+  catalog: () => catalog.toggle(true),
 });
+// The catalog (issue 191): opened from the inventory sheet's head, the More row or K; Escape closes it.
+const catalog = createCatalog($("catalogSheet"), { state: () => state, ship: () => myShip(), onToggle: (on) => { if (on) { setMenu(null); if (inventory.open) inventory.toggle(false); } } });
+$("btnCatalogRow").addEventListener("click", () => catalog.toggle(true));
 $("btnInv").addEventListener("click", () => inventory.toggle());
 $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
-const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onChange: (what) => { if (what === "drawer") placePanels(); } });
+const picker = createPicker(ui.picker, ui.drawer, pick, { controls: ui.pickctl, blockState, onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }), onChange: (what) => { if (what === "drawer") placePanels(); } });
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
@@ -1978,7 +1999,8 @@ function drawTelemetry(me) {
     if (editing) lines.push(`${pad("PIECE")}: ${blockOf(pick.block).name}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()} L${pick.layer + 1}${roofOff ? " ROOF OFF" : ""}`, ...(figure.note ? [`${pad("FIGURE")}: ${figure.note}`] : []));
     { const dl = damageLine(fs.pieces, pad); if (dl) lines.splice(1, 0, dl); }
     if (cap) lines.push(`${pad("POOL")}: ${cap} ${itemsInline(fs.kind === "ship" ? fs.structure.items : fs.items, 3)}`);
-    if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}`);
+    // Power reads supply over demand, and SHORT when the demand is not met (issue 185); the store only with a Battery.
+    if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}${powerShort(fs.power) ? " SHORT" : ""}`);
     const ms = fs.pieces.filter((q) => q.welded && machineOf(q.block));
     if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.paused ? "PAUSED" : q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
@@ -1992,6 +2014,8 @@ function drawTelemetry(me) {
       if (hz) lines.push(hz);
     } else lines = [`${pad("STAR")}: ${sector.name}`, `${pad("CLASS")}: ${sector.star.cls}`, `${pad("BODIES")}: ${sector.planets.filter((p) => p.explored).length} / ${sector.planets.length}`];
     if (selection && selection.kind !== "planet") lines.unshift(`${pad("SEL")}: ${selName(state, selection) || selection.kind.toUpperCase()}`);
+    // A sample states the figure's range rule, or the sim's reason the figure cannot go now.
+    if (selection && selection.kind === "sample" && me) lines.splice(1, 0, `${pad("FETCH")}: ${sampleReason(state, me, selection, seenShown) ?? SAMPLE_RULE}`);
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   updateGoals();
@@ -2018,7 +2042,9 @@ function drawTelemetry(me) {
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
-function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn }; }
+// seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
+const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
+function barView() { return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn, seen: seenShown }; }
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
@@ -2049,7 +2075,7 @@ function runAction(id) {
   if (!a.msg) return;
   if (a.msg.type === "order" && pilotOn) dropStick();
   net.send(a.msg);
-  if (id === "go") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
+  if (id === "go" && selection?.kind !== "sample") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
 }
 function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null; }
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
@@ -2145,7 +2171,11 @@ function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpe
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
 function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
-function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
+function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK: MACHINES ABOVE MK.1 PAUSED" : ""}` : "NONE"; }
+// Short of Power: the grid asked for more than it got this tick, with nothing left in store (issue 185).
+function powerShort(p) { return !!p && p.demand > p.supply + 1e-6 && p.stored <= 0; }
+// The Core panel's Power row: supply over demand per second, the store with a Battery, SHORT when demand is not met.
+function powerLine(s) { const p = s.power; if (!p) return "NONE"; return `${fmtU(p.supply)}/${fmtU(p.demand)} U/S${p.cap ? `, ${Math.round(p.stored)}/${p.cap} U STORED` : ""}${powerShort(p) ? ", SHORT" : ""}`; }
 function buildComputerMenu() {
   const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
@@ -2153,7 +2183,9 @@ function buildComputerMenu() {
   const me = myShip(), mine = g.ship ? s.id === myShipId && !!account : !!me && accessOf(s).owner?.id === me.id;
   if (mine) nameRow(panel, g.ship ? "Ship" : "Base", s.name, (name) => (g.ship ? renameShip(name) : renameStructure(s, name)));
   if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
-  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
+  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); kv("Power", powerLine(s)); }
+  // Research (plan 56): the crew's Data, pooled across its members, and what this ship has read but not yet brought home.
+  if (me) { const c = crewOf(state, me.id); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -2300,7 +2332,12 @@ function pick3(px, py) {
     const g = view.pickPlane(px, py, 0);
     if (g) { const x = Math.floor((g.x - f.ox) / f.k), y = Math.floor((g.y - f.oy) / f.k), cleared = state.surfaces[surfaceKeyOf(p)]?.cleared ?? [];
       if (f.layout.ground(x, y) === ROCK && !cleared.includes(y * f.layout.side + x) && surface?.fog?.seen(x, y)) hits.push({ kind: "rock", id: p.id, x, y, d: 13, r: 14 }); }
-    f.layout.fields.forEach((fd, i) => { if (left && left[i] <= 0) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
+    // A field is picked only where it is drawn: with ore left and seen by the crew. A field in fog
+    // took a double-click on empty ground and sent the ship to it.
+    f.layout.fields.forEach((fd, i) => { if ((left && left[i] <= 0) || !surface?.fog?.seen(fd.x, fd.y)) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
+    // Samples standing where the crew has seen (plan 56); a tap on the lozenge beats the field round it.
+    const face = shownFace(p);
+    for (const q of samplesFor(state, p, face)) { if (!q.up || !surface?.fog?.seen(q.x, q.y)) continue; const x = f.ox + (q.x + 0.5) * f.k, y = f.oy + (q.y + 0.5) * f.k, s = screen(x, y, 0); hits.push({ kind: "sample", id: p.id, face, x: q.x, y: q.y, d: Math.hypot(s[0] - px, s[1] - py) * 0.5, r: 7 }); }
   }
   for (const s of state.structures) {
     if ((s.plane === "surface" && (s.planet !== sid || !onShownFace(planet(sid), s))) || sectorIndexOfStructure(state, s) !== viewedIndex) continue;
@@ -2313,7 +2350,7 @@ function pick3(px, py) {
 
 // A tap selects (plan 44), at every level, the cockpit included; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
-function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
+function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
 function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
 // The surface cell under a screen point on the face shown, or null.
@@ -2349,6 +2386,12 @@ function tap(px, py) {
   if (selection && selection.kind === "rock") {
     const c = groundCellAt(px, py), me = myShip();
     if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) net.send({ type: "clear", x: selection.x, y: selection.y }); return; }
+  }
+  // A second tap on the selected sample sends the figure for it (plan 56); the server refuses by
+  // name (out of range, not seen, the figure out). It never falls through to a field or a move.
+  if (selection && selection.kind === "sample") {
+    const c = groundCellAt(px, py), me = myShip();
+    if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) { net.send({ type: "sample", x: selection.x, y: selection.y }); sound.cue("accept"); } return; }
   }
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
@@ -2644,6 +2687,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
+  if (c === "KeyK") catalog.toggle();
   if (c === "KeyJ") goals.toggle();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
@@ -2668,7 +2712,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (catalog.open) catalog.toggle(false); else if (picker.drawerOpen) picker.setDrawer(false); else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2808,7 +2852,7 @@ const gamepad = createGamepad({
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
     if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (catalog.open) { catalog.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn(view.width / 2, view.height / 2);
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) padMenu("view");
@@ -2833,7 +2877,7 @@ function barRow() {
 }
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
-function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : null; }
+function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : catalog.open ? $("catalogSheet") : null; }
 const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
@@ -3012,6 +3056,9 @@ window.__dbg = (what, arg) => {
     for (let i = 0; i < d.length; i += 4) if (d[i] > 70 && d[i + 2] > 70) pts.push(((i / 4) % c.width) + "," + Math.floor(i / 4 / c.width));
     return { count: pts.length, points: pts.slice(0, 400) };
   }
+  // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
+  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: !!surface?.fog?.seen(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
+  if (what === "catalog") { if (arg !== undefined) catalog.toggle(!!arg); return { open: catalog.open, text: $("catalogSheet").textContent }; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
   if (what === "drawer") { picker.setDrawer(!!arg); return ui.drawer.hidden ? 0 : ui.drawer.querySelectorAll(".pk").length; }

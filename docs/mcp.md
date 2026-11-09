@@ -29,7 +29,7 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 |---|---|
 | `look` | Where the agent ship is, its order and progress, cargo and room, bases in reach and their pools, the sector's bodies nearest first, ore fields in range on a surface, other ships in sight, every action with its reason when it cannot run, a goal, the last log lines |
 | `map` | The sector's star, planets, moons, hub and bases, and the warp lanes from it with their times |
-| `fly_to {target}` | Autopilot to a planet or moon, `hub`, a base, or a neighbouring sector (warp; the ship needs a welded Warp drive, else `NO WARP DRIVE`) |
+| `fly_to {target}` | Autopilot to a planet or moon, `hub`, a base, or a neighbouring sector (warp; the ship needs a welded Warp core, else `NO WARP CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
 | `land {target?}` | Descend to the planet held at, or land on a moon or an orbital base's pad |
 | `launch` | Lift off a surface |
 | `dock`, `undock` | Set down on a free pad here (unloading the cargo into the base's pool), lift off it |

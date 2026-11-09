@@ -1,5 +1,9 @@
 # The tech tree
 
+Amended 2026-11-08, after that day's playtest thread (thruster names). The six fuel thrusters fold to five rungs with plain names, ids unchanged: the Thruster is the **Flight engine** (S1, its face), the Flight thruster the **Flight engine Mk2** (S2, over ranges and across a face's edge), the Launch thruster **Launch thrusters** (S2), which now also fly the planet's space to its moons and orbital bases, the Orbital thruster's reach; the Thruster Mk3 is **Launch thrusters Mk2** (S4, out of the well); the Warp drive is the **Warp core** (S5). The Orbital thruster is gone, so `REACH` has five steps (`none`, `face`, `flight`, `launch`, `system`), and a saved world's Orbital thruster pieces and the crews that knew it become Launch thrusters (state v23, run twice without change). Fuel is per thruster: the Flight engines burn Carbon, Launch thrusters and Launch thrusters Mk2 burn **Propellant** (Resin + Carbon in the Alembic or Fabricator, 20 s, stage 2), and a dry thruster's refusal names its fuel (`NO PROPELLANT`, `NO CARBON`). Gold leaves every block before stage 5: the Fabricator takes 10 Lead ingot in its place, and the **Warp core** costs **10 Gold and 2 Lattice** with its metals and no Isotope; the Lattice is the middle Works' exotic, and the home base imports it (plan 49). The Warp core burns **1 Quintessence a jump** (`NO QUINTESSENCE`); Quintessence is a Fabricator composite of **Hydrogen + Argon**, 20 s. Gases are new (plan 46, Gases): a stage 4 **Condenser** (800 Data, at a planet, 1 U/s) draws its planet's gas, 1 per 60 s while lit: Argon on terran and tundra, Methane on arid, Hydrogen on exotic worlds, none on a moon. The home base imports Hydrogen too, since a home sector may hold no exotic world. The Foundry takes 1 Isotope again, so the Depot's Isotope keeps a use before the Warp core. Where the tables below and this note differ, this note is the rule; the tables are updated with it.
+
+Amended 2026-11-08, after that day's playtest (issue 190): the Graphite raw is Coal, which the Generator burns as mined; Carbon is its refined form and the chain above it is unchanged ([46-materials.md](46-materials.md)). Gold is first needed by the Orbital thruster (stage 3, 2 each), not the Computer Mk.3, which takes 10 Lead ingot instead; the Orbital thruster fits because stage 3 is where Gold's Alembic and the Lead it refines are both in reach, and the Warp drive would leave Gold idle for two stages. The Alembic moves to stage 2 with it. The Extractor moves to stage 3, so the first two stages stay on hand mining. A Sensor (stage 2) opens the orbit, system and galaxy views. The Core's tier no longer gates welding ([50-base-computer.md](50-base-computer.md)); it sets what a base runs. The Foundry costs 40 Tungsten ingot and no Isotope (was 160 and 1), and the Warp drive 1 Isotope (was 2): an NPC base sells a crew few exotics a day, so the climb trades for two Isotope, not four. Aluminum between the first and second stage stays the intended gate.
+
 Amended 2026-11-08: inside each stage, blocks past the starter set are learned with Data before welding ([56-research.md](56-research.md)); Settled 9's "unlock by welding" is replaced by that record, and Settled 8's stage gate stays above it.
 
 Rewritten 2026-11-07 as five stages, each a Core tier and a widening of reach: the landing face, the home planet, its orbit, the home system, the galaxy. It replaces the six rungs R0 to R5 of 2026-10-28, which were opened by scarcities spread across planet types; git keeps that draft. The four layers, unlock by welding and the machines are plan 35's and stay. Every cost and ore placement below is a proposal until the catalogs (plans 46, 47) and `game/sim/catalog.ts` change with the code, and until a playthrough.
@@ -8,7 +12,7 @@ This plan does not cover mining rates (plan 31), trade tables (plan 33), quest d
 
 ## Summary
 
-The climb starts on one face of the home planet and widens one place at a time. Each stage is the band of blocks one Computer tier allows, and each stage's next Computer needs a material that only the place the stage reaches holds. A crew founds a base and hovers on the landing face; flies over the ranges to the planet's other faces, turns their Lead into Gold by alchemy and launches to orbit; flies the planet's space as far as its moon, whose Titanium only the Fabricator refines; leaves the gravity well for the rest of the system; and climbs to the Warp drive on what other planets and traders hold.
+The climb starts on one face of the home planet and widens one place at a time. Each stage is the band of blocks one Computer tier allows, and each stage's next Computer needs a material that only the place the stage reaches holds. A crew founds a base and hovers on the landing face; flies over the ranges to the planet's other faces, makes Propellant by alchemy and launches to orbit; flies the planet's space as far as its moon, whose Titanium only the Fabricator refines; leaves the gravity well for the rest of the system; and climbs to the Warp core on what other planets and traders hold, with Quintessence from the gases to jump.
 
 ## Settled
 
@@ -17,8 +21,8 @@ The climb starts on one face of the home planet and widens one place at a time. 
 3. **Stage 2 is the home planet.** Air flight needs Iron, and flight crosses the mountain ranges (plan 54) to the planet's other faces. Those faces hold Aluminum ore, Zinc ore and Lead ore: Aluminum for Solar panels and T2 thrusters, which launch to orbit; Zinc for the Battery; Lead for Gold.
 4. **Stage 3 is the home planet's space.** Thrusters upgraded for space flight move in orbit and nowhere else: the gravity well holds the ship, and the rest of the system is not shown.
 5. **Stage 4 is the home system.** The home planet's moon holds Titanium ore, Silver ore and the materials for the Fabricator. Titanium ingot is made only in that fabricator, and T3 thrusters need it; T3 thrusters leave the well for the system's other bodies.
-6. **Alchemy makes the gating materials.** The Chemistry Lab becomes two machines (Alchemy, below): the Alembic at stage 1, the first machine that needs Glass, and the Fabricator, its second tier, at stage 3. Glass goes into Vitriol, and Vitriol turns Lead into Gold for the Computers. The Fabricator also refines Titanium.
-7. **Stage 5 is the galaxy.** Other planets and NPC bases (traders, plan 49) hold what the Warp drive needs.
+6. **Alchemy makes the gating materials.** The Chemistry Lab becomes two machines (Alchemy, below): the Alembic at stage 2, the first machine that needs Glass, and the Fabricator, its second tier, at stage 3. Glass goes into Vitriol, and Vitriol turns Lead into Gold for the Warp core. The Fabricator also refines Titanium.
+7. **Stage 5 is the galaxy.** Other planets and NPC bases (traders, plan 49) hold what the Warp core needs.
 8. **The picker lists what the grid's Computer allows.** A block whose stage needs a higher Computer than the grid has built is left out of the picker's drawer. A ship's blocks use the Computer of the base it is docked at, else Mk.1. The built tier counts, not the powered one, so a dark Core greys its blocks (`NEEDS A CORE MK.3`) and does not hide them. Built in the PR "Leave blocks above the grid's Core tier out of the picker drawer".
 9. Unlock by welding (plan 35) stays inside a stage: a block shown in the drawer can still be greyed for its prerequisite or its cost.
 
@@ -26,8 +30,8 @@ The climb starts on one face of the home planet and widens one place at a time. 
 
 | Stage | Core | Reach | New ores, and where | What opens the next stage |
 |---|---|---|---|---|
-| 1 Landfall | Computer (Mk.1) | the landing face, driving and hover | Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore, all on the landing face | Computer Mk.2, from Iron ingot |
-| 2 The planet | Computer Mk.2 | every face of the home planet by flight; orbit by launch | Aluminum ore, Zinc ore and Lead ore, on every face but the landing face | Computer Mk.3, from Gold, Aluminum ingot and Zinc ingot |
+| 1 Landfall | Computer (Mk.1) | the landing face, driving and hover | Stone, Resin, Clay, Coal, Quartz, Copper ore, Iron ore, all on the landing face | Computer Mk.2, from Iron ingot |
+| 2 The planet | Computer Mk.2 | every face of the home planet by flight; orbit by launch | Aluminum ore, Zinc ore and Lead ore, on every face but the landing face | Computer Mk.3, from Lead ingot, Aluminum ingot and Zinc ingot |
 | 3 Orbit | Computer Mk.3 | the home planet's space: orbit, orbital bases, its moon | Tungsten ore, Titanium ore and Silver ore, on the home moon; Regolith loose in orbit | Computer Mk.4, from Titanium ingot (Fabricator), Silver ingot and Carbide |
 | 4 The system | Computer Mk.4 | every body in the home sector and its NPC bases | the other planets' type ores (plan 16): Lithium ore and the rest | Computer Mk.5, from Lithium ingot and an Isotope (trade) |
 | 5 The galaxy | Computer Mk.5 | neighbouring sectors by warp | exotics from NPC bases (plan 49) | the end of the climb |
@@ -49,32 +53,33 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Storage | 2 Stone, 2 Resin | holds 50 |
 | 1 | Furnace | 3 Stone, 2 Ceramic | refines every raw, 2 to 1 |
 | 1 | Generator | 2 Stone, 2 Glass, 1 Ceramic | +4 U/s, burns 1 Carbon per 30 s |
-| 1 | Extractor | 4 Stone, 2 Ceramic | spills its planet's primary ore; Copper ore on the home planet |
-| 1 | Thruster (T1) | 2 Resin, 1 Copper ingot, 1 Ceramic | thrust 1; flies its face, not over a range |
-| 1 | Alembic | 4 Stone, 6 Glass, 4 Copper ingot | −2 U/s; Vitriol, Gold and the composites (Alchemy) |
+| 1 | Flight engine | 2 Resin, 1 Copper ingot, 1 Ceramic | thrust 1; burns Carbon; flies its face, not over a range |
+| 2 | Sensor | 2 Glass, 2 Copper ingot, 1 Iron ingot | the orbit, system and galaxy views |
+| 2 | Alembic | 4 Stone, 6 Glass, 4 Copper ingot | −2 U/s; Vitriol, Gold, Propellant and the composites (Alchemy) |
 | 1 | Computer Mk.2 | 6 Stone, 20 Copper ingot, 20 Iron ingot, 4 Glass | −2 U/s; stage 2 blocks |
-| 2 | Flight thruster | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | thrust 1; flies over ranges and across a face's edge |
+| 2 | Flight engine Mk2 | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | thrust 1; burns Carbon; flies over ranges and across a face's edge |
 | 2 | Solar panel | 1 Aluminum ingot, 2 Glass | Power from the star |
 | 2 | Battery | 1 Aluminum ingot, 1 Zinc ingot, 1 Copper ingot | stores 50 U |
-| 2 | Launch thruster (T2) | 2 Aluminum ingot, 1 Iron ingot, 1 Ceramic | thrust 1.5; lifts off to the planet's space and descends to any face |
-| 2 | Computer Mk.3 | 10 Gold, 6 Aluminum ingot, 40 Zinc ingot, 40 Iron ingot | −5 U/s; stage 3 blocks |
-| 3 | Orbital thruster | 2 Aluminum ingot, 2 Zinc ingot, 1 Iron ingot | thrust 1.5; flies the planet's space: its moons and orbital bases |
+| 2 | Launch thrusters | 2 Aluminum ingot, 1 Iron ingot, 1 Ceramic | thrust 1.5; burns Propellant; lifts off to the planet's space and flies it to its moons and orbital bases |
+| 2 | Computer Mk.3 | 10 Lead ingot, 6 Aluminum ingot, 40 Zinc ingot, 40 Iron ingot | −5 U/s; stage 3 blocks |
 | 3 | Ion thruster | 2 Aluminum ingot, 1 Copper ingot, 1 Glass | thrust 0.5 on Power, inside the planet's space |
-| 3 | Fabricator | 30 Tungsten ingot, 10 Silver ingot, 10 Gold, 6 Glass | −4 U/s; every Alembic recipe, and Titanium ingot |
+| 3 | Fabricator | 30 Tungsten ingot, 10 Silver ingot, 10 Lead ingot, 6 Glass | −4 U/s; every Alembic recipe, Titanium ingot and Quintessence |
+| 3 | Extractor | 4 Stone, 2 Ceramic | spills its planet's primary ore; Copper ore on the home planet |
 | 3 | Drill | 1 Aluminum ingot, 1 Carbide | hand mining half again as fast |
 | 3 | Computer Mk.4 | 16 Titanium ingot, 12 Silver ingot, 12 Carbide, 40 Zinc ingot | −8 U/s; stage 4 blocks |
-| 4 | Thruster Mk3 (T3) | 2 Titanium ingot, 1 Carbide, 1 Ceramic | thrust 2; leaves the well for the system |
+| 4 | Launch thrusters Mk2 | 2 Titanium ingot, 1 Carbide, 1 Ceramic | thrust 2; burns Propellant; leaves the well for the system |
 | 4 | Heavy armor | 1 Steel | hull, three times the mass |
 | 4 | Refinery | 12 Steel, 40 Copper ingot, 40 Tungsten ingot, 6 Glass | refines every raw, 3 to 2 |
 | 4 | Heat Shield | 2 Ceramic, 1 Aluminum ingot | ignores heat (plan 40) |
 | 4 | Titanium armor | 1 Titanium ingot | ignores burn (plan 40) |
+| 4 | Condenser | 4 Titanium ingot, 4 Glass, 4 Copper ingot | −1 U/s; at a planet, draws its gas, 1 per 60 s |
 | 4 | Computer Mk.5 | 20 Steel, 40 Lithium ingot, 1 Isotope | −10 U/s; stage 5 blocks |
 | 5 | Reactor | 30 Titanium ingot, 12 Carbide, 20 Lithium ingot | +20 U/s, burns Lithium ingot |
 | 5 | Large battery | 2 Alloy, 1 Plastic, 2 Lithium ingot | stores 500 U |
-| 5 | Foundry | 20 Steel, 12 Ceramic, 160 Tungsten ingot, 1 Isotope | refines every raw, 1 to 1 |
-| 5 | Warp drive | 40 Titanium ingot, 16 Alloy, 120 Copper ingot, 100 Iron ingot, 2 Isotope | a jump to a neighbouring sector |
+| 5 | Foundry | 20 Steel, 12 Ceramic, 40 Tungsten ingot, 1 Isotope | refines every raw, 1 to 1 |
+| 5 | Warp core | 40 Titanium ingot, 16 Alloy, 120 Copper ingot, 100 Iron ingot, 10 Gold, 2 Lattice | a jump to a neighbouring sector; burns 1 Quintessence a jump |
 
-Every fuel thruster burns 1 Carbon per 60 s of full thrust (the Thruster Mk3 per 40 s, as the Thruster Mk2 it replaces). Stage 1 is made from the landing face alone: Stone and Resin raw, Ceramic, Carbon and Glass from the Kit, Copper and Iron ingot from the Furnace. The Kit keeps taking only the universal ores, so the Furnace is the first build that matters, and Clay (Ceramic) is the ore for smelting.
+The Flight engines burn 1 Carbon per 60 s of full thrust; Launch thrusters 1 Propellant per 60 s and Launch thrusters Mk2 1 per 40 s; the Warp core 1 Quintessence a jump. Stage 1 is made from the landing face alone: Stone and Resin raw, Ceramic, Carbon and Glass from the Kit, Copper and Iron ingot from the Furnace. The Kit keeps taking only the universal ores, so the Furnace is the first build that matters, and Clay (Ceramic) is the ore for smelting.
 
 ## Alchemy
 
@@ -85,8 +90,10 @@ The Alembic replaces the Chemistry Lab: the same machine role (two inputs to one
 | Lead ore, Lead ingot | ♄ | 2644 | Saturn | Lead ore, in any refiner | Furnace | Gold |
 | Silver ore, Silver ingot | 🜛 | 1F71B | Alchemical symbol for silver | Silver ore, in any refiner | Furnace | Fabricator, Computer Mk.4 |
 | Vitriol | 🜖 | 1F716 | Alchemical symbol for vitriol | 1 Glass, 1 Carbon | Alembic | Gold, Titanium ingot |
-| Gold | 🜚 | 1F71A | Alchemical symbol for gold | 1 Lead ingot, 1 Vitriol | Alembic | Computer Mk.3, Fabricator |
-| Titanium ingot | 🝏 | 1F74F | (unchanged) | 1 Titanium ore, 1 Vitriol | Fabricator only | Computer Mk.4, Thruster Mk3 |
+| Gold | 🜚 | 1F71A | Alchemical symbol for gold | 1 Lead ingot, 1 Vitriol | Alembic | Warp core |
+| Titanium ingot | 🝏 | 1F74F | (unchanged) | 1 Titanium ore, 1 Vitriol | Fabricator only | Computer Mk.4, Launch thrusters Mk2 |
+| Propellant | 🝈 | 1F748 | Alchemical symbol for tincture | 1 Resin, 1 Carbon | Alembic | Launch thrusters' fuel |
+| Quintessence | 🜉 | 1F709 | Alchemical symbol for aqua vitae-2 | 1 Hydrogen, 1 Argon | Fabricator only | the Warp core's fuel |
 
 The composites (Steel, Alloy, Carbide, Plastic) move to the Alembic unchanged; Carbide still waits for the moon's Tungsten. Lead takes Saturn, which plan 37 reserved for it, and Gold the alchemical sign for gold, freed when blocks lost their symbols (PR "Symbols on items only"). The fabricators, like every block, have none. Silver takes the alchemical sign for silver, which plan 37 reserved for it; the moon's sign suits the moon's ore. Lead, Vitriol and Gold are in Noto Sans Symbols' cmap, checked against the font Google serves for them; Silver is in the glyph sheet `scripts/alchemy-glyphs.py` extracts from the same font.
 
@@ -96,7 +103,7 @@ Plastic was Compound and Carbon; with Compound gone it is Resin and Carbon (Take
 
 | Place | Ores | Change from today |
 |---|---|---|
-| Landing face | Stone, Resin, Clay, Graphite, Quartz, Copper ore, Iron ore (smaller fields) | Aluminum ore leaves it; Copper ore and Iron ore are laid on it; Zinc ore, the terran primary, moves off it |
+| Landing face | Stone, Resin, Clay, Coal, Quartz, Copper ore, Iron ore (smaller fields) | Aluminum ore leaves it; Copper ore and Iron ore are laid on it; Zinc ore, the terran primary, moves off it |
 | The home planet's other faces | the universal ores less Aluminum, plus Aluminum ore, Zinc ore and Lead ore | today every face is laid the same; Lead ore is new |
 | The home moon | Tungsten ore, Titanium ore, Silver ore, the moon universals | a terran moon's Zinc ore becomes Titanium ore on the home moon only; Silver ore is new |
 | Orbit | Regolith (refines to Aluminum ingot at 4 to 1) | unchanged; reached at stage 3 |
@@ -112,15 +119,16 @@ Plan 12's tiers become gates. A ship's reach is its best welded thruster that ha
 
 | Best thruster | Reach | Refused beyond it |
 |---|---|---|
-| Wheels | drive on the face | `NO THRUSTER` for flight |
-| Thruster (T1) | fly the face, round its ranges | a range cell: `NEEDS A FLIGHT THRUSTER` |
-| Flight thruster | fly over ranges and across a face's edge to the next face (plan 55) | Lift off: `NEEDS A LAUNCH THRUSTER` |
-| Launch thruster (T2) | lift off, hold in the planet's space, descend to any face of the planet | a move or a landing on a moon or orbital base: `NEEDS AN ORBITAL THRUSTER` |
-| Orbital thruster or Ion thruster | the planet's space: orbital bases, its moons | a target outside it: `HELD BY THE WELL` |
-| Thruster Mk3 (T3) | the home system | a warp: `NO WARP DRIVE` |
-| Warp drive | neighbouring sectors | |
+| Wheels | drive on the face | `NO FLIGHT ENGINE` for flight |
+| Flight engine | fly the face, round its ranges | a range cell: `NEEDS A FLIGHT ENGINE MK2` |
+| Flight engine Mk2 | fly over ranges and across a face's edge to the next face (plan 55) | Lift off: `NEEDS LAUNCH THRUSTERS` |
+| Launch thrusters, or the Ion thruster | lift off, hold in the planet's space, descend to any face of the planet, its moons and orbital bases | a target outside it: `HELD BY THE WELL` |
+| Launch thrusters Mk2 | the home system | a warp: `NO WARP CORE` |
+| Warp core, with Quintessence aboard | neighbouring sectors | a warp with none: `NO QUINTESSENCE` |
 
-**Sight follows reach.** A ship held by the well has no system tier on its zoom path (plan 51): the path is galaxy, then the planet's orbit, then the surface. The system tier and the system's other bodies appear once a ship of the crew has welded a Thruster Mk3. The galaxy tier stays, showing only the home sector.
+A fuel thruster counts toward reach only while the ship holds its fuel; a ship whose thruster for a move is welded but dry is refused for the fuel (`NO PROPELLANT`) rather than the thruster.
+
+**Sight follows reach.** A ship held by the well has no system tier on its zoom path (plan 51): the path is galaxy, then the planet's orbit, then the surface. The system tier and the system's other bodies appear once a ship of the crew has welded Launch thrusters Mk2. The galaxy tier stays, showing only the home sector.
 
 ## Crossing a face
 
@@ -132,7 +140,7 @@ The thread's "go implement" (2026-11-07) took every proposal below as the rule.
 
 1. Air flight is its own block, the Flight thruster, so a crew sees the step in the drawer.
 2. Five Computer tiers, one per stage. Plan 50's table gains a Mk.5; its Mk.4 Lithium upkeep moves to Mk.5.
-3. The first Gold goes into the Computer Mk.3 and the Fabricator. Lead lies off the landing face, so Gold comes no earlier than stage 2.
+3. The first Gold goes into the Orbital thruster and the Fabricator, both stage 3. Lead lies off the landing face, so Gold comes no earlier than stage 2, and nothing before stage 3 asks for it.
 4. No new ore for stage 3's thruster: the Orbital thruster is Aluminum, Zinc and Iron.
 5. Plastic is Resin and Carbon, made in the Alembic. Synthetic resins (phenolic, epoxy) are plastics in chemistry's own terms, and only the Large battery uses Plastic. Oil 🝆 stays a candidate raw if Plastic gains uses.
 6. Iron ore lies on the landing face in smaller fields than Copper ore (one field per field set, 40 to 80); Lead ore on the other faces likewise.

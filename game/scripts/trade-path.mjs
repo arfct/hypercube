@@ -1,11 +1,11 @@
 // NPC bases and trade (plans 33, 36 and 49, exit tests): which sectors hold a base and what it
 // trades, from the seed alone; the home sector's base docked at with the cargo kept aboard; a row
 // refused for standing and allowed after trades, its rate lowered by standing; the Exotic row's
-// daily cap; a full cargo; the base refusing edits; the Isotope paying for the Foundry; a stored
+// daily cap; a full cargo; the base refusing edits; the Isotope paying for the Mk.5; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
+import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, HOME_IMPORTS, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
 import { primaryAction } from "../client/actions.js";
 
@@ -25,9 +25,11 @@ const home = (s) => s.sectors[s.galaxy.home];
     if (JSON.stringify(b) !== JSON.stringify(b2)) same = false;
     if ((b.region === "rim" && b.sells !== "Isotope") || (b.region === "middle" && b.sells !== "Lattice")) kindsOk = false;
     if (b.rows.length < 5 || b.rows[3].take !== b.rows[2].give) kindsOk = false;
-    // The home base's Supply rows follow the five: Carbon and Aluminum ingot always, a later metal the sector has no ore of.
-    const supply = b.rows.slice(5);
+    // The home base's Supply rows follow the five: Carbon and Aluminum ingot always, a later metal the sector has no ore of;
+    // then its Import rows, one for each of HOME_IMPORTS, at the Exotic row's standing, taking what that row takes.
+    const supply = b.rows.slice(5).filter((r) => r.shape !== "Import"), imports = b.rows.slice(5 + supply.length);
     if (!supply.every((r) => r.shape === "Supply" && HOME_SUPPLY.includes(r.give) && r.standing === 0 && r.take !== r.give) || !["Carbon", "Aluminum ingot"].every((g) => supply.some((r) => r.give === g))) supplyOk = false;
+    if (imports.map((r) => r.give).join() !== HOME_IMPORTS.join() || !imports.every((r) => { const ex = b.rows.find((x) => x.shape === "Exotic"); return r.shape === "Import" && r.take === ex?.take && r.standing === ex?.standing; })) supplyOk = false;
   }
   const share = withBase / others;
   check("every world has an NPC base in its home sector", homeOk);
@@ -35,7 +37,7 @@ const home = (s) => s.sectors[s.galaxy.home];
   check(`about a third of the other sectors hold one (${(share * 100).toFixed(0)}%)`, share > 0.25 && share < 0.45);
   check("a seed gives the same base and table every time", same);
   check("rim bases sell the Isotope, middle the Lattice; the Composite row gives what the Exotic row takes", kindsOk);
-  check("every home base adds Supply rows for Carbon and Aluminum ingot (and a later metal its sector lacks) after the five", supplyOk);
+  check("every home base adds Supply rows for Carbon and Aluminum ingot (and a later metal its sector lacks) after the five, then Import rows for Lattice and Hydrogen", supplyOk);
 }
 
 // A world, a ship holding at the home NPC base's planet, docked on its pad.
@@ -69,14 +71,14 @@ function docked(seed = "trade") {
   check(`the Exotic row is refused at standing 0 with the reason (${canTrade(s, ship, exoticAt)})`, canTrade(s, ship, exoticAt) === `NEEDS STANDING ${ex.standing}, HAVE 0`);
   const t1 = act(s, ship, { type: "trade", row: 0 });
   check(`the Staple row takes ${staple.takeN} ${staple.take} and gives ${staple.giveN} ${staple.give} (${t1 ?? "accepted"})`, t1 === null && (ship.items[staple.take] || 0) === 9 - staple.takeN + (staple.give === staple.take ? staple.giveN : 0) && ship.items[staple.give] >= staple.giveN);
-  check("standing at the base rises to 1, and the log says what was traded", standingOf(s, base.id, "ALPHA") === 1 && s.log.at(-1).startsWith(`TRADE: ${base.name} TOOK`));
+  check("standing at the base rises to 1, and the log says what was traded", standingOf(s, base.id, ship.crew.crewId) === 1 && s.log.at(-1).startsWith(`TRADE: ${base.name} TOOK`));
   check(`a shortfall is refused by name (${canTrade(s, ship, 0)})`, /^NEED \d+ .+, HAVE \d+$/.test(canTrade(s, ship, 0) ?? ""));
   const buyAt = base.rows.findIndex((r) => r.shape === "Buy-back"), buy = base.rows[buyAt];
   ship.items = { Carbon: 6, [buy.take]: 1, Quartz: 13 };
   check(`a trade that would overfill the hold is refused (${canTrade(s, ship, buyAt)})`, canTrade(s, ship, buyAt) === "CARGO FULL");
   ship.items = { Carbon: 6, [staple.take]: 5 };
   for (let i = 0; i < 2; i++) { ship.items[staple.take] = 5; ship.items[staple.give] = 0; delete ship.items[staple.give]; act(s, ship, { type: "trade", row: 0 }); }
-  check(`after three trades standing is 3 and the Exotic row opens`, standingOf(s, base.id, "ALPHA") === 3 && canTrade(s, ship, exoticAt) !== `NEEDS STANDING ${ex.standing}, HAVE 3`);
+  check(`after three trades standing is 3 and the Exotic row opens`, standingOf(s, base.id, ship.crew.crewId) === 3 && canTrade(s, ship, exoticAt) !== `NEEDS STANDING ${ex.standing}, HAVE 3`);
   check(`standing lowers what a row takes (${rowTakes(staple, 0)} at 0, ${rowTakes(staple, 10)} at 10), never under 1`, rowTakes(staple, 10) < rowTakes(staple, 0) && rowTakes({ ...staple, takeN: 1 }, 10) === 1);
   ship.items = { Carbon: 6, [ex.take]: 12 };
   let got = 0;
@@ -91,15 +93,16 @@ function docked(seed = "trade") {
     ship.items = { Carbon: 6 + need - 1 };
     check(`the fuel reserve is never traded away (${canTrade(s, ship, carbonAt)})`, canTrade(s, ship, carbonAt) === `NEED ${need} CARBON, HAVE ${need - 1}`);
   }
-  // The Isotope pays for the top tier: the Foundry's cost names it.
+  // The Isotope pays for the top tier: the Computer Mk.5's and the Foundry's costs name it, one each;
+  // the Warp core takes Gold and the Lattice the home base imports instead.
   ship.items = { Carbon: 6 };
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
-  const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("foundry"), foundedAt: 0, lastPad: {} };
-  check(`the Foundry needs an Isotope (${shortfall(ship, owned, "foundry")})`, shortfall(ship, owned, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`so does the Computer Mk.5 (${shortfall(ship, { ...owned, items: without("computer5") }, "computer5")})`, shortfall(ship, { ...owned, items: without("computer5") }, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
-  check(`and the Warp drive needs two (${shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive")})`, shortfall(ship, { ...owned, items: without("warpDrive") }, "warpDrive") === "NEED 2 ISOTOPE, HAVE 0");
+  const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("computer5"), foundedAt: 0, lastPad: {} };
+  check(`the Computer Mk.5 needs an Isotope (${shortfall(ship, owned, "computer5")})`, shortfall(ship, owned, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
+  check(`so does the Foundry (${shortfall(ship, { ...owned, items: without("foundry") }, "foundry")})`, shortfall(ship, { ...owned, items: without("foundry") }, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
+  check("the Warp core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
   ship.items.Isotope = 1;
-  check("and is paid for once one is traded for", shortfall(ship, owned, "foundry") === null);
+  check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 
   // A ship docked at an NPC base keeps its own grid: its Kit refines, the base runs nothing.
   ship.items = { Carbon: 6, "Aluminum ore": 3 };

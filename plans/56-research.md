@@ -1,5 +1,18 @@
 # Research
 
+Amended 2026-11-08, after that day's playtest thread (thruster names, [36-tech-tree.md](36-tech-tree.md)):
+
+- The thrusters are renamed and folded, ids and prices unchanged: Flight engine (was Thruster, 150), Flight engine Mk2 (was Flight thruster, 300), Launch thrusters (was Launch thruster, 600), Launch thrusters Mk2 (was Thruster Mk3, 1,200), Warp core (was Warp drive, 5,000). The Orbital thruster (600) is gone; Launch thrusters take its reach, so stage 3's spine is the Fabricator and the Computer Mk.4 (3,200, was 3,800) and the spine to the first warp is 16,150 Data. The Condenser is new at stage 4, 800 Data; the climb learns it for the Warp core's Argon, off the spine the check counts.
+- New firsts: Propellant (a composite, 300) at stage 2; Argon, Methane and Hydrogen (gases, 300 each, stage 4's raw worth); Quintessence (1,000, stage 5). `check-research.mjs` counts the gases among stage 4's firsts (2,100, was 1,200).
+- The climb, 3 players, after these changes (`progression-path.mjs <seed> 3 3 --min=2`): seed ci reaches Launch thrusters at 0h32m41s, Launch thrusters Mk2 at 1h15m54s, the Condenser at 1h53m12s, the Warp core at 2h08m17s and warps at 2h09m21s; seed climb at 0h54m06s, 1h47m49s, 2h09m40s, 2h28m24s and 2h29m32s. Seeds a, b and d warp at 2h03m13s, 2h02m48s and 2h23m43s; seed c at 1h49m53s, under the 2 h floor, as it was before these changes (1h57m13s). The climb draws Argon from a Condenser on the home base and buys its Hydrogen at the home base's Import row: the home sector may hold no exotic world, and the trade is quicker than a second base.
+
+Amended 2026-11-08, after that day's playtest (issue 190):
+
+- Prices and stages: the Extractor moves from stage 1 (150) to stage 3 (500); the Alembic from stage 1 (250) to stage 2 (300), where the Lead it turns into Gold lies; the Sensor is new at stage 2 (200); the Warp drive goes from 4,000 to 5,000. The spine is now Thruster and Computer Mk.2 at stage 1; Flight and Launch thrusters, the Alembic and the Computer Mk.3 at stage 2. Staging below is recomputed (`check-research.mjs`).
+- The Core's tier no longer gates welding. What a crew may weld is what it has learned with Data, on any grid, ship or base, whatever the Core's tier or Power ([50-base-computer.md](50-base-computer.md), amended the same day). Learning is per crew, so a second base of the crew builds what the first could. The Core's tier still sets what a base runs: a machine above it pauses.
+- The scripted climb (`scripts/progression-path.mjs`) samples ahead: from stage 3 a second ship goes for samples while the crew's Data is short of the next two blocks it does not know, not only of the next one; and the leader learns a Solar panel only when the Data left still pays for the block the panel is for. It also reads standing and the exotic row's daily cap per crew, as plan 57 keeps them; does not trade away what the next blocks are made of; docks a ship to weld only once the crew holds the cost; and stocks Coal only for the Power the Sun and a fuelled Reactor do not cover. Sample worth, counts, regrowth and Record frequency are unchanged.
+- The climb, 3 players, after these changes: ci 2h12m58s, climb 2h45m47s, b 2h11m38s, d 2h40m25s, a 2h09m41s, c 1h57m13s (under the 2 h floor; c's crew is never short of Data, so a price does not slow it). On the base commit ci did not warp within 3 h.
+
 Written 2026-11-08; the five open items were decided the same day and are folded in below (decision 18 in [../docs/decisions.md](../docs/decisions.md)). With [57-crews.md](57-crews.md) the record below lives on the crew and the pool is the crew's own count, not a sum over crewmates; this plan's per-ship record is the shape without that plan. This plan reopens "Research and artifacts" from the page's cut list (section 09, kept cut by decision 17) and reverses plan 35's line that nothing in this game is researched. Most blocks past the first base are learned with Data a crew gathers, per crew, before they can be welded. It replaces the world-wide unlock by welding (`state.unlocked`, plan 35 Settled, plan 47's "what unlocks it" column) and folds plan 34's blueprints into the same record. The stages, Computer tiers and reach gates of [36-tech-tree.md](36-tech-tree.md) stay and are the frame this fills: a stage is what a Computer allows, research is what a crew has learned inside it. Every number below is a proposal until `check-research.mjs` and a playthrough.
 
 This plan does not cover what the blocks cost in materials (plan 36), where ores lie (plans 16 and 36), or trade rows (plan 33).
@@ -55,30 +68,31 @@ Everything in the catalog not in Settled 4, by stage. The spine is the set a cre
 
 | Stage | Block | Price | Spine |
 |---|---|---|---|
-| 1 | Thruster (T1) | 150 | yes |
-| 1 | Extractor | 150 | |
-| 1 | Alembic | 250 | yes (Gold for the Mk.3) |
+| 1 | Flight engine | 150 | yes |
 | 1 | Computer Mk.2 | 400 | yes |
+| 2 | Sensor | 200 | |
+| 2 | Alembic | 300 | yes (Propellant for Launch thrusters) |
 | 2 | Solar panel | 300 | |
 | 2 | Battery | 300 | |
-| 2 | Flight thruster | 400 | yes |
-| 2 | Launch thruster (T2) | 600 | yes |
+| 2 | Flight engine Mk2 | 300 | yes |
+| 2 | Launch thrusters | 600 | yes |
 | 2 | Computer Mk.3 | 1,000 | yes |
-| 3 | Orbital thruster | 600 | yes |
 | 3 | Ion thruster | 600 | |
 | 3 | Drill | 500 | |
+| 3 | Extractor | 500 | |
 | 3 | Fabricator | 1,200 | yes (Titanium for the Mk.4) |
 | 3 | Computer Mk.4 | 2,000 | yes |
-| 4 | Thruster Mk3 (T3) | 1,200 | yes |
+| 4 | Launch thrusters Mk2 | 1,200 | yes |
 | 4 | Heavy armor | 600 | |
 | 4 | Heat Shield | 800 | |
 | 4 | Titanium armor | 1,000 | |
 | 4 | Refinery | 1,500 | |
+| 4 | Condenser | 800 | (Argon for the Warp core's Quintessence; a crew may trade for the gas instead) |
 | 4 | Computer Mk.5 | 4,000 | yes |
 | 5 | Large battery | 1,500 | |
 | 5 | Reactor | 2,500 | |
-| 5 | Foundry | 3,000 | |
-| 5 | Warp drive | 6,000 | yes |
+| 5 | Foundry | 2,000 | |
+| 5 | Warp core | 5,000 | yes |
 
 Blocks other plans add take a price in their stage's band: the Turret (plan 40, 600 at stage 2), the Drone core (plan 17, 800 at stage 2). Plan 34's two chains give the Dock and the Beacon, which have no price.
 
@@ -88,13 +102,13 @@ Per stage: the spine's price against what the stage's reach yields on its own, w
 
 | Stage | Spine | All | Firsts | Samples, first pass | Records | Yield / spine |
 |---|---|---|---|---|---|---|
-| 1 | 800 | 950 | 850 (7 raws, 5 materials) | 300 (12 × 25) | 0 | 1.4 |
-| 2 | 2,000 | 2,600 | 2,200 (3 raws, 5 materials, 3 composites) | 3,000 (5 faces × 12 × 50) | 0 | 2.6 |
-| 3 | 3,800 | 4,900 | 2,500 (4 raws, 3 materials, Carbide) | 1,200 (one moon face, 12 × 100) | 1,000 (two wrecks in the planet's space) | 1.2 |
-| 4 | 5,200 | 9,100 | 2,700 (three type ores and their ingots) | 6,400 (two faces of two planets, 8 × 200 each) | 1,000 | 1.9 |
-| 5 | 6,000 | 13,000 | 3,000 (the three exotics) | 3,200 (one far face, 8 × 400) | 2,000 (the Archive) | 1.4 |
+| 1 | 550 | 550 | 850 | 300 | 0 | 2.09 |
+| 2 | 2,200 | 3,000 | 2,500 | 3,000 | 0 | 2.50 |
+| 3 | 3,200 | 4,800 | 2,500 | 1,200 | 1,000 | 1.47 |
+| 4 | 5,200 | 9,900 | 2,100 | 12,800 | 1,000 | 3.06 |
+| 5 | 5,000 | 11,000 | 4,000 | 6,400 | 2,000 | 2.48 |
 
-The spine to the first warp is 17,800 Data.
+The spine to the first warp is 16,150 Data. The figures are `check-research.mjs`'s, from the catalog and the surface layout; it fails a stage whose yield is under 1.2 times its spine.
 
 The asks each stage adds: stage 1 is paid by refining alone, so the first session is unchanged until the Thruster, which costs the first 150 Data a crew earns after its Furnace; stage 2 asks the crew to walk the other faces, which the Flight thruster was already for; stage 3 is the tight one and asks for the moon and the wrecks; stage 4 and 5 ask for distance. The rule plan 36 set holds: a new stage changes the verb (refine, walk, fly, cross, trade), and research never asks for a chore the stage did not already have. Where the yield ratio falls under 1.2, the fix is the sample count or the price, never a Data source from stock.
 
@@ -107,6 +121,10 @@ What stays unmeasured: the time the figure spends walking to twelve samples on a
 | Record | 🝮 | 1F76E | Alchemical symbol for hour | exotic |
 
 Plan 37's rule: one symbol per item, reserved marks for the things that carry the meaning. The hour sign is free in the set (plans 37 and 36 use neither it nor its neighbours) and reads as a mark of time kept. Checked against Noto Sans Symbols' cmap with `scripts/alchemy-glyphs.py` before the catalog change; unverified until then.
+
+## The world clock
+
+Machines, Record reading and sample regrowth run on the world's clock, the server's, and not on any player's presence (issue 186). While anyone is connected or an agent's lease runs, the server steps the sim every `TICK_MS` (one `DT`): a furnace runs its batches whenever its base has input and Power, whoever stands at it; a base's Computer reads one Record from its pool every `RECORD_READ_SECONDS`; and a taken sample stands again once the clock is `SAMPLE_DAY_SECONDS` past the time it was taken. With nobody connected and no lease, the world stops ticking and stores itself, and the next connection runs the time away (`fastForward`) before anyone sees the world: up to `FAST_FORWARD_TICK_LIMIT` seconds in whole steps, past that machines and Power in at most `FAST_FORWARD_ECONOMY_STEPS` steps, and the clock moves by the whole absence, so samples regrow over it. Records are the exception: the long catch-up does not read them, so a pool's Records are read from the wake on, one every `RECORD_READ_SECONDS`.
 
 ## What changes in the code
 
@@ -128,7 +146,7 @@ Plan 37's rule: one symbol per item, reserved marks for the things that carry th
 1. "Research and artifacts" leaves the cut list.
 2. Data pools across every crew a player is in (Settled 2).
 3. A sample is carried home and read at a base, not where it lies (Acquiring Data).
-4. The Extractor is learned, not in the starter set; its 150 is the first thing Data buys after the Thruster.
+4. The Extractor is learned, not in the starter set; its 150 is the first thing Data buys after the Thruster. Amended the same day: the Extractor is a stage 3 block at 500, so the early loop stays on hand mining.
 5. Goals are per player, completing from the sim's state, so steps a crewmate did finish on their own.
 
 ## Open
