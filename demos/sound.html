@@ -65,6 +65,7 @@
 <section class="panel">
   <div class="row">
     <button id="play" class="big">Start</button>
+    <button id="wrap" title="End the song on the next bar line, as the game does when the tab goes to the background; again to lead back in on the shared bar">Wrap</button>
     <label>Sound <input type="range" id="volUi" min="0" max="100" value="50"></label>
     <label>Music <input type="range" id="volMusic" min="0" max="100" value="50"></label>
     <label>Ambience <input type="range" id="volAmb" min="0" max="100" value="50"></label>
@@ -170,7 +171,9 @@ function piece(seed, cls) {
   // The machinery riff: eight eighths, stepwise from the chord root within a fifth, one chromatic passing tone, the root on the downbeat.
   const riff = [{ d: 0 }]; let d = 0;
   for (let k = 1; k < 8; k++) { d = Math.max(0, Math.min(4, d + (r() < 0.5 ? 1 : -1) * (r() < 0.8 ? 1 : 2))); riff.push({ d, flat: false }); }
-  riff[3 + Math.floor(r() * 3)].flat = true;
+  // Use mode degrees instead of chromatic passing tones to stay in key.
+  const flatIdx = 3 + Math.floor(r() * 3);
+  riff[flatIdx].d = (riff[flatIdx - 1]?.d ?? 0) + 1; // step up within mode
   // One to three of the eight steps rest (never the downbeat), so a statement is five to seven notes; a block states it once, one in four twice.
   for (let n = 1 + Math.floor(r() * 3), guard = 0; n > 0 && guard < 20; guard++) { const k = 1 + Math.floor(r() * 7); if (!riff[k].rest) { riff[k].rest = true; n--; } }
   const machDouble = r() < 0.6;
@@ -283,10 +286,12 @@ function buildGraph() {
   bus.music.connect(bus.tone).connect(bus.bellDuck).connect(bus.duck).connect(comp);
   bus.chip = ctx.createGain(); const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 60;
   bus.chipLp = ctx.createBiquadFilter(); bus.chipLp.type = "lowpass"; bus.chipLp.frequency.value = 3200; bus.chipLp.Q.value = 0.5;
-  bus.chip.connect(hp).connect(bus.chipLp).connect(bus.music);
+  // The song: everything periodic passes through one gain the wrap closes at the cadence.
+  bus.song = ctx.createGain(); bus.song.connect(bus.music);
+  bus.chip.connect(hp).connect(bus.chipLp).connect(bus.song);
   // Ambience: the pads, the drone and the glass under their own slider. The drone's own path inside it: a low-pass that opens with
   // speed, a gain that rises with it, and a tremolo whose depth a fuel thruster sets (an ion drive is steady).
-  bus.ambience = ctx.createGain(); bus.ambience.connect(bus.music);
+  bus.ambience = ctx.createGain(); bus.ambience.connect(bus.song);
   bus.droneLp = ctx.createBiquadFilter(); bus.droneLp.type = "lowpass"; bus.droneLp.frequency.value = 300; bus.droneLp.Q.value = 0.7;
   bus.drone = ctx.createGain(); bus.droneTrem = ctx.createGain(); bus.droneTrem.gain.value = 1;
   const trem = ctx.createOscillator(), tremG = ctx.createGain(); trem.frequency.value = 5.5; tremG.gain.value = 0; trem.connect(tremG).connect(bus.droneTrem.gain); trem.start(); bus.tremDepth = tremG;
@@ -423,7 +428,7 @@ const programs = Object.fromEntries(CUES.map(([id, , p]) => [id, structuredClone
 let selectedCue = "accept";
 function playCue(id, when) {
   if (!started) return;
-  if (when == null) resyncSim(); const P = currentPiece(), at = when ?? ctx.currentTime + 0.01, pos = position(P, simTime(at));
+  if (when == null) resyncSim(); const P = currentPiece(), at = when ?? ctx.currentTime + 0.01, pos = position(P, songTime(at));
   const prog = programs[id], out = CUES.find((c) => c[0] === id)[3] === "ui" ? bus.ui : bus.world;
   if (prog.chord) { // Found: three channels at once
     playChip({ ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, at, P, pos, out);
@@ -436,7 +441,7 @@ function playCue(id, when) {
 function triggerCue(id) {
   const quantized = CUES.find((c) => c[0] === id)[4] && $("quant").checked && playing;
   if (!quantized) return playCue(id);
-  resyncSim(); const P = currentPiece(), now = simTime(ctx.currentTime), next = Math.ceil(now / P.eighth) * P.eighth;
+  resyncSim(); const P = currentPiece(), now = songTime(ctx.currentTime), next = Math.ceil(now / P.eighth) * P.eighth;
   playCue(id, ctx.currentTime + (next - now));
 }
 
@@ -582,7 +587,7 @@ function playTune(sig, atAudio, P) {
   for (const n of sig.notes) playSample(sig.inst, n.midi, atAudio + n.t, n.dur, sig.gain * BELL_LIFT, bus.bells);
 }
 // The next beat (two eighths) that is at least BELL_LEAD away, so the dip has time to land before the first strike.
-function nextBeat(P) { resyncSim(); const now = simTime(ctx.currentTime), beat = P.eighth * 2, next = Math.ceil((now + BELL_LEAD) / beat) * beat; return ctx.currentTime + (next - now); }
+function nextBeat(P) { resyncSim(); const now = songTime(ctx.currentTime), beat = P.eighth * 2, next = Math.ceil((now + BELL_LEAD) / beat) * beat; return ctx.currentTime + (next - now); }
 // Plays a signature on the next eighth of the piece, in time with the cells, on the music bus.
 async function arrive(kind, place) {
   if (!started) await start(); if (!playing) setPlaying(true);
@@ -597,7 +602,9 @@ async function arrive(kind, place) {
 // ---------- the score, scheduled ahead on the audio clock ----------
 let playing = false, schedUntil = 0, timer = null;
 const LOOKAHEAD = 0.12, TICK = 25;
-let offset = 0;  // sim time = wall clock seconds (+ offset) so two tabs agree
+let offset = 0;  // sim time = wall clock seconds (+ offset)
+// The song's clock is sim time, shared between tabs: only the lead-in and the wrap are local.
+const songTime = (audioAt) => simTime(audioAt);
 // Stand-in for sim time: seconds since midnight UTC, so two tabs agree and the cycle count stays small.
 // simBase maps the audio clock onto it; an offline render sets its own.
 let simBase = 0;
@@ -610,14 +617,14 @@ function currentPiece() { const key = $("seed").value.toUpperCase() + "|" + $("c
 // silence to full and the chip's low-pass opens from 400 Hz to 3.2 kHz, so a base is heard first as a muffled thud and then as a rhythm.
 let soloLayer = null;   // tests: when set, only notes of this layer are scheduled and no pads or drone
 function scheduleMusic(P, from, to, tier, activity, st, machines = 0, crew = 0, distance = 1) {
-  const s0 = simTime(from), s1 = simTime(to);
+  const s0 = songTime(from), s1 = songTime(to);
   bus.chipLp.frequency.setTargetAtTime(400 + 2800 * distance, from, 0.5);
   const machGain = Math.pow(Math.max(0, distance), 1.5);        // silent in open space, full at the base, most of the change in the last half of the approach
   for (const n of music(P, s0, s1, tier, activity, machines, crew)) {
     if (soloLayer != null && n.layer !== soloLayer) continue;
     const at = from + (n.t - s0), gain = n.layer === 10 ? n.gain * machGain : n.gain;
     if (n.inst === "chip") playChip(n.prog ?? { ch: "p2", duty: 0.125, notes: ["1"], oct: 2, env: [3, -1, 2], len: n.dur * 1000 }, at, P, position(P, n.t), bus.chip, 0, n.prog ? gain : 0.6, musicChannels);
-    else playSample(n.inst, n.midi, at, n.dur, gain, bus.music, n.pan ?? 0);
+    else playSample(n.inst, n.midi, at, n.dur, gain, bus.song, n.pan ?? 0);
   }
   // Pads on the chord changes (system tier and up); the drone (every tier) is the root two octaves down and a glass on the fifth, re-struck every half cycle.
   if (soloLayer != null) return;
@@ -638,7 +645,7 @@ const live = { padsUntil: 0, droneUntil: 0 };
 function tick() {
   resyncSim();
   const P = currentPiece(), tier = +$("tier").value, activity = +$("act").value / 100, machines = +$("mach").value, crew = +$("crew").value, distance = +$("dist").value / 100;
-  const now = ctx.currentTime, from = Math.max(schedUntil, now), to = now + LOOKAHEAD;
+  const now = ctx.currentTime, from = Math.max(schedUntil, now), to = Math.min(now + LOOKAHEAD, wrap ? wrap.at : Infinity);
   if (to <= from) return;
   scheduleMusic(P, from, to, tier, activity, live, machines, crew, distance);
   schedUntil = to;
@@ -674,8 +681,44 @@ function wavBlob(buf) {
 }
 function setPlaying(on) {
   playing = on; $("play").textContent = on ? "Stop" : "Start"; $("play").classList.toggle("on", on);
-  if (on) { schedUntil = 0; live.padsUntil = 0; live.droneUntil = 0; timer = setInterval(tick, TICK); tick(); } else { clearInterval(timer); timer = null; bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { bus.music.disconnect(); bus.music = ctx.createGain(); bus.music.connect(bus.tone); bus.music.connect(reverb); setVolumes(); }, 2500); }
+  if (on) startSong(); else { clearInterval(timer); timer = null; clearWrap(); bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { bus.music.disconnect(); bus.music = ctx.createGain(); bus.music.connect(bus.tone); bus.music.connect(reverb); bus.song.connect(bus.music); setVolumes(); }, 2500); }
 }
+// The song joins the shared clock at a bar line at least a bar away, with a lead-in till then: the drone root and the fifth
+// as pads rising over the wait. The song gain opens on the bar line.
+function startSong(after = ctx.currentTime) {
+  resyncSim(); const P = currentPiece(), bar = P.bar * P.eighth, now = ctx.currentTime, lead = Math.max(now + 0.05, after);
+  const atAudio = now + (Math.ceil((songTime(lead) + bar) / bar) * bar - songTime(now));
+  playPadNote(scaleMidi(P, 0, 2), now + 0.02, atAudio - now, 0.012, bus.music, true);
+  playPadNote(scaleMidi(P, 4, 3), now + 0.02, atAudio - now, 0.03, bus.music, true);
+  schedUntil = atAudio; live.padsUntil = 0; live.droneUntil = 0; leadUntil = atAudio;
+  bus.song.gain.cancelScheduledValues(0); bus.song.gain.setValueAtTime(0, now); bus.song.gain.setValueAtTime(1, atAudio - 0.01);
+  if (!timer) timer = setInterval(tick, TICK); tick();
+}
+let leadUntil = 0;
+// The wrap: the song ends rather than fades. The cells play to the next bar line (at least two eighths away), the song gain
+// closes there in 80 ms under a cadence on the tonic (the triad as a pad over two bars, the root on the cell voice for a bar
+// and a half, the drone root an octave below). In the game this runs when the tab goes to the background and the context then
+// suspends; coming back, the song starts from its first bar.
+let wrap = null;
+function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
+function wrapSong(suspend) {
+  if (!playing || wrap) return;
+  const P = currentPiece(), bar = P.bar * P.eighth; resyncSim();
+  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + 2 * P.eighth) / bar) + 1) * bar - now);
+  wrap = { at, suspendTimer: null };
+  bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.08);
+  chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
+  playSample(P.voices.cell, scaleMidi(P, 0, 4), at, 1.5 * bar, 0.7, bus.music);
+  playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
+  if (suspend) wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+}
+function unwrapSong() {
+  const w = wrap; clearWrap();
+  const P = currentPiece(), bar = P.bar * P.eighth;
+  const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
+  resume.then(() => startSong(w.at + 2 * bar));
+}
+$("wrap").onclick = () => { if (!playing) return; if (wrap) unwrapSong(); else wrapSong(false); };
 $("play").onclick = async () => { if (!started) await start(); setPlaying(!playing); };
 // A change of seed or star does not stop the music: the scheduler keeps going and the pads and drone re-strike in the new key.
 for (const id of ["seed", "cls"]) $(id).addEventListener("change", () => { live.padsUntil = 0; live.droneUntil = 0; });
@@ -685,7 +728,7 @@ $("dist").oninput = () => { const d = +$("dist").value; $("distN").textContent =
 // Transitions as cover: the cue plays, and the change lands at the cue's loudest point, so the shift in the music is heard as part of the event.
 async function transition(cueId, change, delayMs) {
   if (!started) await start(); if (!playing) setPlaying(true);
-  playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); }, delayMs);
+  playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); writeUrl(); }, delayMs);
 }
 const PRODUCTS = [["Iron ore", "raw"], ["Copper ore", "raw"], ["Stone", "raw"], ["Carbon", "raw"], ["Iron ingot", "material"], ["Copper ingot", "material"], ["Glass", "material"], ["Ceramic", "material"], ["Resin", "material"], ["Zinc ingot", "material"], ["Steel plate", "composite"], ["Circuit", "composite"], ["Carbide", "composite"]];
 const playProduct = async (item, stage) => { if (!started) await start(); const P = currentPiece(), at = nextBeat(P), tune = productTune(P, item, stage); for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain, bus.music); $("prodText").textContent = `${item}: ${tune.inst}, ${tune.notes.length === 1 ? "one note" : "a pair"}`; };
@@ -699,7 +742,22 @@ $("tunePlay").onclick = async () => { if (!started) await start(); if (!playing)
 $("tuneFrom").onclick = () => { const P = currentPiece(); $("tune").value = tuneOf(signature(P, "base", $("place").value.trim().toUpperCase() || "KEPLER-7"), P); $("tuneErr").textContent = ""; };
 $("tune").oninput = () => { try { parseTune($("tune").value, currentPiece()); $("tuneErr").textContent = ""; } catch (e) { $("tuneErr").textContent = e.message; } };
 for (const k of ["system", "planet", "base", "field"]) $("ar" + k[0].toUpperCase() + k.slice(1)).onclick = () => arrive(k, $("place").value.trim().toUpperCase() || "KEPLER-7");
-$("reseed").onclick = () => { const names = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"]; $("seed").value = names[(names.indexOf($("seed").value.toUpperCase()) + 1) % names.length]; $("seed").dispatchEvent(new Event("change")); };
+// The demo's state lives in its URL, so a link reproduces it: every control below, written on change, read on load. Given
+// the same seed and star class as a sector, the demo and the game are at the same bar: both clocks are seconds since midnight UTC.
+const URL_STATE = ["cls", "seed", "tier", "act", "mach", "dist", "speed", "thr", "crew", "quant", "volUi", "volMusic", "volAmb", "place", "tune"];
+const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, $(id).type === "checkbox" ? String($(id).checked) : $(id).value]));
+function writeUrl() {
+  const q = new URLSearchParams();
+  for (const id of URL_STATE) { const v = $(id).type === "checkbox" ? String($(id).checked) : $(id).value; if (v !== DEFAULTS[id]) q.set(id, v); }
+  const qs = q.toString(); history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+}
+function readUrl() {
+  const q = new URLSearchParams(location.search); let any = false;
+  for (const id of URL_STATE) { if (!q.has(id)) continue; any = true; const el = $(id); if (el.type === "checkbox") el.checked = q.get(id) === "true"; else el.value = q.get(id); }
+  if (any) for (const id of URL_STATE) { $(id).dispatchEvent(new Event("input")); $(id).dispatchEvent(new Event("change")); }
+}
+document.addEventListener("input", writeUrl); document.addEventListener("change", writeUrl);
+$("reseed").onclick = () => { const names = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"]; $("seed").value = names[(names.indexOf($("seed").value.toUpperCase()) + 1) % names.length]; $("seed").dispatchEvent(new Event("change"));  writeUrl(); };
 
 // ---------- cue buttons and the program editor ----------
 const cuesEl = $("cues");
@@ -718,8 +776,10 @@ function readout() {
   const lines = [];
   if (!started) lines.push("SOUND: OFF", "TAP START");
   else {
-    resyncSim(); const t = simTime(ctx.currentTime), pos = position(P, t);
+    resyncSim(); const t = songTime(ctx.currentTime), pos = position(P, t);
     const lens = P.cells.map((c, i) => cellLen(P, i, pos.cycle) + (c.grid === 3 ? "*" : ""));
+    if (wrap) lines.push(`SONG: ${t < songTime(wrap.at) ? "WRAPPING, CADENCE IN " + Math.max(0, songTime(wrap.at) - t).toFixed(1) + " S" : "ENDED; WRAP AGAIN TO LEAD BACK IN"}`);
+    else if (ctx.currentTime < leadUntil) lines.push(`SONG: LEADING IN, JOINS THE BAR IN ${(leadUntil - ctx.currentTime).toFixed(1)} S`);
     lines.push(`KEY: <span class="c">${NAMES[P.root]} ${P.modeName}</span>  TEMPO: ${P.tempo}  EIGHTH: ${Math.round(P.eighth * 1000)} MS`);
     lines.push(`CYCLE: ${P.chords.map((c) => ROMAN[c]).join(" ")} × ${P.barsPer} BARS = ${P.cycleEighths / P.bar} BARS, <span class="p">${Math.round(P.cycleEighths * P.eighth)} S</span>`);
     lines.push(`NOW: CYCLE ${pos.cycle}  BAR ${pos.bar + 1}/${P.cycleEighths / P.bar}  CHORD <span class="c">${ROMAN[pos.chord]}</span>  CELLS: ${lens.join(" ")}  MOTIF: ${P.motif.map((d) => d + 1).join(" ")}`);
@@ -738,8 +798,9 @@ function drawMeter() {
   requestAnimationFrame(drawMeter);
 }
 drawMeter(); setInterval(readout, 100);
-document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
+document.addEventListener("visibilitychange", () => { if (!ctx) return; if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; } if (document.hidden) wrapSong(true); else if (wrap) unwrapSong(); });
 window.exoSound = { piece, music, position, programs, cellLen, renderOffline, signature, parseTune, tuneOf, unit, get ctx() { return ctx; }, get comp() { return comp; } };
+readUrl();
 </script>
 </body>
 </html>

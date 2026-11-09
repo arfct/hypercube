@@ -23,9 +23,11 @@ export function buildGraph(ctx) {
   // Chip path with speaker filter.
   bus.chip = ctx.createGain(); const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 60;
   bus.chipLp = ctx.createBiquadFilter(); bus.chipLp.type = "lowpass"; bus.chipLp.frequency.value = 3200; bus.chipLp.Q.value = 0.5;
-  bus.chip.connect(hp).connect(bus.chipLp).connect(bus.music);
+  // The song: everything periodic (cells, chip, pads, drone) passes through one gain the wrap closes at the cadence.
+  bus.song = ctx.createGain(); bus.song.connect(bus.music);
+  bus.chip.connect(hp).connect(bus.chipLp).connect(bus.song);
   // Ambience: the pads, the drone and the glass, under their own slider (0 to 100, 50 is the demo's level).
-  bus.ambience = ctx.createGain(); bus.ambience.connect(bus.music);
+  bus.ambience = ctx.createGain(); bus.ambience.connect(bus.song);
   // The drone has its own path inside the ambience: a low-pass that opens with the ship's speed, a gain that rises with it,
   // and a tremolo whose depth a fuel thruster sets (an ion drive is steady). setDrive moves them.
   bus.droneLp = ctx.createBiquadFilter(); bus.droneLp.type = "lowpass"; bus.droneLp.frequency.value = 300; bus.droneLp.Q.value = 0.7;
@@ -73,13 +75,16 @@ export function watchVolumes() {
 // Sim time: seconds since midnight UTC.
 export function resyncSim() { simBase = (Date.now() / 1000) % 86400 + offset - ctx.currentTime; }
 export function simTime(audioAt) { return simBase + audioAt; }
+// The song's clock is sim time, shared: every player in a sector is at the same bar. Only the lead-in and the lead-out
+// (the wrap) are local to a player.
+const songTime = (audioAt) => simTime(audioAt);
 
 // Create/resume context on first gesture.
 export async function unlockAudio() {
   if (ctx) { if (ctx.state !== "running") ctx.resume(); return ctx.state === "running"; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
   // Read-only state for scripts (shot.mjs reads it through the page).
-  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive, product, setDrive, droneLp: bus.droneLp?.frequency.value, droneGain: bus.drone?.gain.value, trem: bus.tremDepth?.gain.value }) });
+  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive, product, setDrive, wrap: wrap ? { at: wrap.at } : null, songTime: songTime(ctx.currentTime), schedFrom: schedUntil, song: bus.song?.gain.value, wrapSong, unwrapSong, droneLp: bus.droneLp?.frequency.value, droneGain: bus.drone?.gain.value, trem: bus.tremDepth?.gain.value }) });
   if (navigator.audioSession) { try { navigator.audioSession.type = localStorage.getItem("exo.silent") === "true" ? "playback" : "ambient"; } catch {} }
   buildGraph(ctx);
   setVolumes();
@@ -168,13 +173,13 @@ const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const live = { padsUntil: 0, droneUntil: 0 };
 
 function scheduleMusic(P, from, to, tier, activity, machines = 0, crew = 0, distance = 1) {
-  const s0 = simTime(from), s1 = simTime(to);
+  const s0 = songTime(from), s1 = songTime(to);
   bus.chipLp.frequency.setTargetAtTime(400 + 2800 * distance, from, 0.5);
   const machGain = Math.pow(Math.max(0, distance), 1.5);
   for (const n of music(P, s0, s1, tier, activity, machines, crew)) {
     const at = from + (n.t - s0), gain = n.layer === 10 ? n.gain * machGain : n.gain;
     if (n.inst === "chip") playChip(ctx, n.prog ?? { ch: "p2", duty: 0.125, notes: ["1"], oct: 2, env: [3, -1, 2], len: n.dur * 1000 }, at, P, position(P, n.t), bus.chip, WAVES, 0, n.prog ? gain : 0.6, musicChannels);
-    else playSample(n.inst, n.midi, at, n.dur, gain, bus.music, n.pan ?? 0);
+    else playSample(n.inst, n.midi, at, n.dur, gain, bus.song, n.pan ?? 0);
   }
   // Pads on the chord changes (system tier and up); the drone (every tier) is the root two octaves down and a glass on the fifth, re-struck every half cycle.
   if (tier >= 1) for (const c of chordChanges(P, s0, s1)) { const at = from + (c.t - s0), tones = chordTones(P, c.chord); tones.slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, c.until - c.t, 0.04, bus.ambience)); live.padsUntil = c.until; }
@@ -196,7 +201,7 @@ function tick() {
   resyncSim();
   const tier = window.exoSound?.tier ?? 2, activity = window.exoSound?.activity ?? 1;
   const machines = window.exoSound?.machines ?? 0, crew = window.exoSound?.crew ?? 0, distance = window.exoSound?.distance ?? 1;
-  const now = ctx.currentTime, from = Math.max(schedUntil, now), to = now + LOOKAHEAD;
+  const now = ctx.currentTime, from = Math.max(schedUntil, now), to = Math.min(now + LOOKAHEAD, wrap ? wrap.at : Infinity);
   if (to <= from) return;
   const P = currentPiece();
   setDrive(window.exoSound?.speed ?? 0, window.exoSound?.thruster ?? "none");
@@ -209,8 +214,46 @@ function currentPiece() { const seed = window.exoSound?.seed ?? "LIBRA", cls = w
 
 export function setPlaying(on) {
   playing = on;
-  if (on) { setVolumes(); schedUntil = 0; live.padsUntil = 0; live.droneUntil = 0; timer = setInterval(tick, TICK); tick(); }
-  else { clearInterval(timer); timer = null; bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); }
+  if (on) { setVolumes(); startSong(); }
+  else { clearInterval(timer); timer = null; clearWrap(); bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); }
+}
+
+// The song joins the shared clock at a bar line at least `after` audio time and a bar away, with a lead-in from now to
+// that line: the drone root and the fifth as pads rising over the wait, so the song is heard starting up rather than
+// cut into. The song gain opens on the bar line; the schedule and the pads' and drone's memory clear there.
+function startSong(after = ctx.currentTime) {
+  resyncSim(); const P = currentPiece(), bar = P.bar * P.eighth, now = ctx.currentTime, lead = Math.max(now + 0.05, after);
+  const atAudio = now + (Math.ceil((songTime(lead) + bar) / bar) * bar - songTime(now));
+  playPadNote(scaleMidi(P, 0, 2), now + 0.02, atAudio - now, 0.012, bus.music, true);
+  playPadNote(scaleMidi(P, 4, 3), now + 0.02, atAudio - now, 0.03, bus.music, true);
+  schedUntil = atAudio; live.padsUntil = 0; live.droneUntil = 0;
+  bus.song.gain.cancelScheduledValues(0); bus.song.gain.setValueAtTime(0, now); bus.song.gain.setValueAtTime(1, atAudio - 0.01);
+  if (!timer) timer = setInterval(tick, TICK); tick();
+}
+
+// The wrap: when the tab goes to the background the song ends rather than fades. The cells play to the next bar line (at
+// least two eighths away), the song gain closes there in 80 ms under a cadence on the tonic (the triad as a pad over two
+// bars, the root on strings for a bar and a half, the drone root an octave below), and once that has rung out the context
+// suspends. If the tab comes back, the lead-in starts once the cadence has rung out and the song joins the shared bar.
+let wrap = null; // { at (audio time of the cadence), suspendTimer }
+function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
+function wrapSong() {
+  if (!playing || wrap) return;
+  const P = currentPiece(), bar = P.bar * P.eighth; resyncSim();
+  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + 2 * P.eighth) / bar) + 1) * bar - now);
+  wrap = { at, suspendTimer: null };
+  bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.08);
+  chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
+  playSample(P.voices.cell, scaleMidi(P, 0, 4), at, 1.5 * bar, 0.7, bus.music);
+  playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
+  wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+}
+function unwrapSong() {
+  const w = wrap; clearWrap();
+  const P = currentPiece(), bar = P.bar * P.eighth;
+  const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
+  // The lead-in starts once the cadence has rung out (two bars after it landed), and the song joins the shared bar after that.
+  resume.then(() => startSong(w.at + 2 * bar));
 }
 
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).
@@ -218,7 +261,7 @@ export function cue(id, when = null, { pan = 0, level = 1 } = {}) {
   if (!ctx || ctx.state !== "running" || !(id in programs)) return;
   if (+(localStorage.getItem("exo.sound") ?? 50) <= 0) return;
   const P = currentPiece();
-  playCue(ctx, id, when, P, position(P, simTime(when ?? ctx.currentTime)), bus, WAVES, pan, level);
+  playCue(ctx, id, when, P, position(P, songTime(when ?? ctx.currentTime)), bus, WAVES, pan, level);
 }
 
 // The drone follows the ship: speed 0..1 opens the low-pass from 300 Hz to 2.4 kHz and lifts the level to 1.8x; a
@@ -241,12 +284,13 @@ export function product(item, stage = "material", { pan = 0, level = 1 } = {}) {
   for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain * level, bus.music, pan);
 }
 // The next eighth of the music's grid, as an audio time (world cues wait for it).
-export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = simTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }
+export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = songTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }
 
 // Visibility handling.
 export function handleVisibility() {
   if (!ctx) return;
-  if (document.hidden) ctx.suspend(); else ctx.resume();
+  if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; }
+  if (document.hidden) wrapSong(); else if (wrap) unwrapSong();
 }
 
 // Arrivals: bell signatures.
@@ -259,7 +303,7 @@ function playTune(sig, atAudio, P) {
   for (const n of sig.notes) playSample(sig.inst, n.midi, atAudio + n.t, n.dur, sig.gain * BELL_LIFT, bus.bells);
 }
 
-function nextBeat(P) { resyncSim(); const now = simTime(ctx.currentTime), beat = P.eighth * 2, next = Math.ceil((now + BELL_LEAD) / beat) * beat; return ctx.currentTime + (next - now); }
+function nextBeat(P) { resyncSim(); const now = songTime(ctx.currentTime), beat = P.eighth * 2, next = Math.ceil((now + BELL_LEAD) / beat) * beat; return ctx.currentTime + (next - now); }
 
 export async function arrive(kind, place, tune = null) {
   if (!ctx) await unlockAudio();
