@@ -208,6 +208,9 @@
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:calc(10px * var(--font-scale, 1)); letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
   /* An item symbol on a label: twice the label's size, in the symbol font. */
+  /* A sample on the surface (plan 56): the lozenge at an item symbol's size, its worth beside it in the label's own size. */
+  #labels .lbl.smp { font-size:calc(11px * var(--font-scale, 1)); }
+  #labels .lbl.smp::first-letter { font-size:calc(18px * var(--font-scale, 1)); }
   #labels .lbl .sym { font-size:calc(20px * var(--font-scale, 1)); font-family:"Noto Sans Symbols", sans-serif; text-transform:none; letter-spacing:0; vertical-align:-3px; }
   @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } #awaylog { max-width:40vw; } }
