@@ -2,6 +2,10 @@
    The row sits right above the base toolbar; the modifiers (Colour, Orientation) stack above it; the window opens above
    the row. Material Symbols Sharp at weight 100 for every icon (.ms). */
 :root { --bw-line: #3A3A4D; --bw-muted: #9B9BB2; }
+/* The build row, the modifiers and the window's tabs share the base toolbar's button size, --b (index.html). */
+#picker .ib, #picker .pk, #pickctl .ib, #buildWin .bw-tab { width:var(--b, 56px); min-width:var(--b, 56px); height:var(--b, 56px); }
+#picker .ms, #pickctl .ms, #buildWin .bw-tab .ms { font-size:calc(var(--b, 56px) * .72); }
+#pickctl .sph { width:calc(var(--b, 56px) * .5); height:calc(var(--b, 56px) * .5); }
 #picker { position:fixed; left:0; right:0; display:flex; gap:6px; padding:8px calc(10px + var(--sar, 0px)) 0 calc(10px + var(--sal, 0px)); align-items:center; overflow-x:auto; scrollbar-width:none; background:none; z-index:6; }
 #picker[hidden] { display:none; }
 #picker::-webkit-scrollbar { display:none; }
@@ -29,14 +33,14 @@
 #pickctl .ib:disabled .dirtag { display:none; }
 #pickctl .ib[hidden] { display:none; }
 /* The window: the tab's rows, the tabs along the bottom as icons. */
-#buildWin { position:fixed; left:calc(10px + var(--sal, 0px)); width:min(440px, calc(100vw - 20px - var(--sal, 0px) - var(--sar, 0px))); max-height:60vh; display:flex; flex-direction:column; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:6; }
+#buildWin { position:fixed; left:calc(10px + var(--sal, 0px)); width:min(500px, calc(100vw - 20px - var(--sal, 0px) - var(--sar, 0px))); max-height:60vh; display:flex; flex-direction:column; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:6; }
 #buildWin[hidden] { display:none; }
 .bw-head { display:flex; align-items:center; gap:10px; padding:2px 2px 2px 12px; border-bottom:1px solid var(--bw-line); flex:none; }
 .bw-title { flex:1; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--lav); }
 .bw-data { font-size:10px; letter-spacing:.06em; color:var(--cyan); }
 .bw-data[hidden] { display:none; }
 .bw-x { border:0; background:none; }
-.bw-all { display:flex; flex:none; align-items:center; gap:8px; height:44px; padding:0 12px; border:0; border-left:1px solid var(--bw-line); border-radius:0; background:none; color:var(--dim); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+.bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
 .bw-all .trk { position:relative; width:26px; height:14px; border-radius:7px; border:1px solid var(--bw-line); background:var(--bg); }
 .bw-all .trk::after { content:""; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--bw-muted); transition:left .12s; }
 .bw-all.on { color:var(--flag); background:none; }
@@ -45,7 +49,7 @@
 .bw-body { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .bw-empty { margin:0; padding:16px 12px; font-size:10px; letter-spacing:.06em; color:var(--dim); text-transform:uppercase; }
 .bw-tabs { display:flex; flex:none; border-top:1px solid var(--bw-line); background:var(--bg); }
-.bw-tab { flex:1; min-width:0; width:auto; height:44px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--bw-muted); }
+.bw-tab { flex:none; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--bw-muted); }
 .bw-tab.on { color:var(--flag); background:var(--fill2); border-bottom-color:var(--flag); }
 /* A row: a thumbnail, the name and its state, what the block provides, what it takes (or, unlearned, the riddle). */
 .bw-row { display:flex; align-items:flex-start; gap:10px; width:100%; box-sizing:border-box; padding:6px 10px; border:0; border-bottom:1px solid var(--fill2); border-radius:0; background:none; text-align:left; color:var(--lav); }
@@ -76,4 +80,4 @@
 .bw-grid .pk { width:auto; height:62px; }
 .bw-grid .pk img { width:56px; height:56px; }
 .bw-grid.learn .pk { opacity:.3; }
-@media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } .bw-grid .pk { width:auto; height:58px; } .bw-grid .pk img { width:52px; height:52px; } .bw-all { padding:0 8px; } .bw-tab { width:auto; } }
+@media (max-width: 599px) { .pk { width:40px; height:40px; } .bw-grid .pk { width:auto; height:58px; } .bw-grid .pk img { width:52px; height:52px; } .bw-all { padding:0 8px; } }
