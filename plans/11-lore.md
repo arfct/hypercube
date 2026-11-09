@@ -14,7 +14,7 @@ The setting is built to fit the game, not the other way round. Every rule it exp
 
 The Library in our history was not destroyed by one fire. It declined over three centuries through purges (145 BCE), lost patronage, wars in the palace quarter and riots; ancient accounts of Caesar's fire disagree about whether it reached the Library at all. A credible divergence therefore needs an institution, not luck: the Rule of Copies turns one building under one king into a network under none, extending the real practice of copying the books of every ship in the harbour. The rest follows from documented things the Library had or could reach: Hipparchus's catalogue and the geared engine of the heavens (the Antikythera mechanism), Ctesibius's pumps, Bolos of Mendes's books on making gold, the Indo-Greek road to Taxila, and contact with Han China.
 
-The world's physics is the ancients' (Open 2, decided): Eratosthenes's two gnomons straddle one fold and read it as a curve, Bolos's gold assays as gold, quintessence is where Aristotle put it. The credibility then rests on two things. The history is ours up to 48 BCE, with its people, works and dates checkable and marked `[real]`, and each later event follows from a cause the text names. And every consequence of the true Art is followed through: cheap gold ends gold coin, which is why trade is goods for goods; a faceted Earth would look round to two observers, which is why it took a road of gnomons to find the folds; tables without theory reach orbit, which is why it took until 1488. The Library annotates rather than discards, so the Art never becomes a science even though it works. That is the "less scientific path".
+The world's physics is the ancients' (Open 2, decided): Eratosthenes's two gnomons straddle one fold and read it as a curve, Bolos's gold assays as gold, quintessence is where Aristotle put it. The credibility then rests on two things. The history is ours up to 48 BCE, with its people, works and dates checkable in the table at the end of [lore/history.md](../lore/history.md), and each later event follows from a cause the text names. And every consequence of the true Art is followed through: cheap gold ends gold coin, which is why trade is goods for goods; a faceted Earth would look round to two observers, which is why it took a road of gnomons to find the folds; tables without theory reach orbit, which is why it took until 1488. The Library annotates rather than discards, so the Art never becomes a science even though it works. That is the "less scientific path".
 
 ## The age of exploration
 
@@ -142,7 +142,7 @@ The premise adds ancient sources to the first draft's survey. Ancient texts are 
 | Aristotle, *On the Heavens* | Quintessence above the Moon's sphere. |
 | Pappus, *Collection*, Book V | Archimedes's thirteen semi-regular solids. |
 | Cleomedes, *On the Circular Motions of the Heavenly Bodies* | Eratosthenes's measurement, here a fold. |
-| Ptolemy, *Almagest* (preserves Hipparchus's catalogue) | The Catalogue's ancestry. |
+| Callimachus, *Pinakes* (fragments); Ptolemy, *Almagest* (preserves Hipparchus's catalogue) | The Catalogue's ancestry: a name, then fields. |
 | Vitruvius, *De architectura* | The aeolipile; Ctesibius's machines. |
 | Pseudo-Democritus (Bolos of Mendes), *Physika kai Mystika* | Making gold, silver and purple. |
 | The Leiden and Stockholm papyri (Greco-Egyptian, c. 300 CE) | The Theban recipe books. |
