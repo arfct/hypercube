@@ -1,12 +1,12 @@
 // The catalog (issue 191): every item the crew has discovered, each with how it is made, and the
-// blocks the crew can see at its Computer's tier, each with its cost and whether the crew knows it
+// every block by stage, each with its cost and whether the crew knows it or its Data price
 // or what it costs in Data to learn (plan 56). Discovered means in the crew's firsts or held now by
 // your ship or one of the crew's bases. Recipes come from the sim's tables (sim/catalog.ts: the
 // raws' refinesTo, the refining machines, the two-input recipes); nothing here is typed twice. It
 // is read only: learning stays in the picker, where the block is used. One scrolling column of jgs
 // cells in the inventory sheet's frame.
 import { textRegion, colsFor, itemRun } from "./ascii.js";
-import { ITEMS, BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, RECORD_WORTH, itemOf, crewOf, dataOf, lockReason, priceOf, tierNeeded, builtTier } from "./sim/index.js";
+import { ITEMS, BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, RECORD_WORTH, itemOf, crewOf, dataOf, lockReason, priceOf } from "./sim/index.js";
 
 const up = (s) => String(s).toUpperCase();
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
@@ -50,16 +50,9 @@ export function recipeLines(name) {
 }
 // A block's cost as symbol runs and counts.
 function costRuns(cost) { return Object.entries(cost).flatMap(([n, k], j) => [itemRun(n, j ? " " : ""), [String(k), "text"]]); }
-// The highest Computer the crew has built at any of its bases; Mk.1 when it has none.
-function crewTier(state, ship) {
-  const crew = crewOf(state, ship.id);
-  let t = 1;
-  if (crew) for (const s of state.structures) if (s.access?.crew === crew.id) t = Math.max(t, builtTier(s));
-  return t;
-}
 // Every line of the catalog for this ship's crew.
 export function catalogLines(state, ship, cols) {
-  const crew = crewOf(state, ship.id), items = discovered(state, ship), tier = crewTier(state, ship), lines = [];
+  const crew = crewOf(state, ship.id), items = discovered(state, ship), lines = [];
   const right = (left, text, tone) => { const w = left.reduce((n, r) => n + [...r[0]].length, 0); return [...left, [" ".repeat(Math.max(1, cols - w - text.length)), "dim"], [text, tone]]; };
   // Data the crew holds, and what the ship carries unread: samples and Records a base's Computer has yet to read.
   const unread = ship.unread ? `  UNREAD ${ship.unread.toLocaleString("en-US")}` : "";
@@ -67,14 +60,16 @@ export function catalogLines(state, ship, cols) {
   lines.push([[" ", "dim"]], right([["ITEMS", "accent"]], `${items.length}/${ITEMS.length} FOUND`, "dim"));
   if (!items.length) lines.push([["  NOTHING YET: MINE, REFINE, PICK UP", "dim"]]);
   for (const n of items) lines.push(right([itemRun(n), [up(n), "accent"]], up(itemOf(n).stage), "dim"), ...recipeLines(n));
-  const shown = BLOCKS.filter((b) => tierNeeded(b.id) <= tier);
-  lines.push([[" ", "dim"]], right([["BLOCKS", "accent"]], `COMPUTER MK.${tier}`, "dim"));
-  for (const b of shown) {
+  // Every block, by stage (plan 56): the Core's tier no longer gates what a crew may weld, so nothing is held back.
+  const known = BLOCKS.filter((b) => !lockReason(state, ship, b.id)).length;
+  lines.push([[" ", "dim"]], right([["BLOCKS", "accent"]], `${known}/${BLOCKS.length} KNOWN`, "dim"));
+  let stage = "";
+  for (const b of [...BLOCKS].sort((x, y) => x.stage.localeCompare(y.stage))) {
+    if (b.stage !== stage) { stage = b.stage; lines.push([[`  STAGE ${stage.replace(/^S/, "")}`, "dim"]]); }
     const locked = lockReason(state, ship, b.id);
     lines.push(right([[up(b.name), "accent"]], locked ? `LEARN ${priceOf(b.id).toLocaleString("en-US")} DATA` : "KNOWN", locked ? "text" : "cyan"));
     lines.push([["  ", "dim"], ...costRuns(b.cost)], [["  ", "dim"], [up(b.does), "dim"]]);
   }
-  if (tier < 5) lines.push([[`  STAGE ${tier + 1} BLOCKS SHOW WITH A COMPUTER MK.${tier + 1}`, "dim"]]);
   return lines;
 }
 
