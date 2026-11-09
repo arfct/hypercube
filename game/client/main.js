@@ -153,8 +153,7 @@ const net = connect(worldId, {
       clock.onState(msg.state.t, performance.now());
       const prevState = state;
       state = msg.state; receivedAt = performance.now();
-      // Sound never stops a state from landing: a throw here once left state.sector unset and the HUD at SHIP: NONE.
-      try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
+      soundOnState(prevState, state, msg.type);
       if (demo) demo(state);
       rebasePoses(before, at);
       // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
@@ -1979,7 +1978,7 @@ function drawTelemetry(me) {
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   updateGoals();
   picker.refreshBlocks();
-  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
+  if (!me) { ascii.ship.set([name ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
