@@ -14,8 +14,6 @@ const FFMPEG = process.env.FFMPEG || "ffmpeg";
 
 // instrument -> { dir, files: { note: filename }, seconds (trim), gain (dB) }
 const SET = {
-  piano: { dir: "Chordophones/Zithers/Grand Piano, Steinway B/Sus", seconds: 7, gain: 0,
-    files: Object.fromEntries(["C2", "E2", "G#2", "C3", "E3", "G#3", "C4", "E4", "G#4", "C5", "E5", "G#5", "C6"].map((n) => [n, `JHPiano_Sus_Close_${n}_vl2_rr1.wav`])) },
   marimba: { dir: "Idiophones/Struck Idiophones/Marimba", seconds: 3, gain: -3,
     files: { C2: "Marimba_hit_Outrigger_C2_med_01.wav", G2: "Marimba_hit_Outrigger_G2_med_01.wav", F3: "Marimba_hit_Outrigger_F3_med_01.wav", C4: "Marimba_hit_Outrigger_C4_med_01.wav", G4: "Marimba_hit_Outrigger_G4_med_01.wav", F5: "Marimba_hit_Outrigger_F5_med_01.wav", C6: "Marimba_hit_Outrigger_C6_med_01.wav" } },
   vibes: { dir: "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets", seconds: 5, gain: -2,

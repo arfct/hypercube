@@ -144,7 +144,7 @@ export function signature(P, kind, place) {
 }
 
 // ABC notation parser for base arrival tones.
-const TUNE_INST = { bells: 0.5, chimes: 0.5, glock: 0.45, marimba: 0.5, vibes: 0.5, piano: 0.5 };
+const TUNE_INST = { bells: 0.5, chimes: 0.5, glock: 0.45, marimba: 0.5, vibes: 0.5 }; // no piano: its attack is too hard for this music
 const ABC_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 export function parseTune(text, P) {

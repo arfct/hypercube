@@ -93,7 +93,7 @@
   <button id="tuneFrom">From signature</button>
   <span id="tuneErr" class="dim"></span>
 </div>
-<div class="dim" style="margin:-6px 0 10px">ABC notation, written as if in C and transposed to the system's key; the unit note is the eighth. <code>C D E F G A B</code> is the octave from middle C, <code>c d e f g a b</code> the one above, <code>'</code> up an octave, <code>,</code> down. <code>^f</code> sharp, <code>_b</code> flat (<code>f#</code> and <code>bb</code> work too). A number multiplies the length (<code>c2</code> a quarter), <code>/</code> halves it. <code>z</code> rests. <code>[ceg]</code> strikes together. An instrument name and colon first: <code>bells</code>, <code>chimes</code>, <code>glock</code>, <code>marimba</code>, <code>vibes</code>, <code>piano</code>. Twelve eighths at most. Example: <code>chimes: C G z c2 [Eg]</code></div>
+<div class="dim" style="margin:-6px 0 10px">ABC notation, written as if in C and transposed to the system's key; the unit note is the eighth. <code>C D E F G A B</code> is the octave from middle C, <code>c d e f g a b</code> the one above, <code>'</code> up an octave, <code>,</code> down. <code>^f</code> sharp, <code>_b</code> flat (<code>f#</code> and <code>bb</code> work too). A number multiplies the length (<code>c2</code> a quarter), <code>/</code> halves it. <code>z</code> rests. <code>[ceg]</code> strikes together. An instrument name and colon first: <code>bells</code>, <code>chimes</code>, <code>glock</code>, <code>marimba</code>, <code>vibes</code>. Twelve eighths at most. Example: <code>chimes: C G z c2 [Eg]</code></div>
 <canvas id="meter"></canvas>
 <div id="console">SOUND: OFF
 TAP START</div>
@@ -510,7 +510,7 @@ function signature(P, kind, place) {
 //   Length: a number multiplies the eighth (c2 = a quarter, c4 = a half), / or /2 halves it (c/ = a sixteenth). z is a rest, with the same lengths.
 //   Chords: [ceg], four notes at most. Bar lines | are ignored. An instrument name and a colon first, from the list below.
 //   Twelve eighths at most. Example: chimes: C G z c2 [E g]
-const TUNE_INST = { bells: 0.5, chimes: 0.5, glock: 0.45, marimba: 0.5, vibes: 0.5, piano: 0.5 };
+const TUNE_INST = { bells: 0.5, chimes: 0.5, glock: 0.45, marimba: 0.5, vibes: 0.5 };
 const ABC_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function parseTune(text, P) {
   let inst = "chimes", body = text.trim();
