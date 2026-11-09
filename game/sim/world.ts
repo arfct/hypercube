@@ -912,6 +912,18 @@ export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: st
   return null;
 }
 
+// Recolours a placed piece in place (plan 58, the Select tool): free, on a grid the ship may edit, to one of the
+// pick colours (an extractor stays cyan in the client's drawing whatever it holds). The client undoes it by sending the old colour.
+export function recolorPiece(state: WorldState, ship: Ship, id: string, pieceId: string, color: string): string | null {
+  const t = editable(state, ship, id);
+  if (typeof t === "string") return t;
+  if (!PIECE_COLORS.includes(color)) return "BAD COLOUR";
+  const piece = t.pieces.find((q) => q.id === pieceId);
+  if (!piece) return null;
+  piece.color = color;
+  return null;
+}
+
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
 // pool (for the ship's own grid, the base it is docked at or beside: shipPool). A frame already welded (by another figure) costs nothing and refuses nothing.
 // A core frame left from before the move rule (plan 50) still moves the core when welded, at no cost.
@@ -1660,6 +1672,7 @@ export type ShipMessage =
   | { type: "recover"; id: string } | { type: "salvage"; id: string } | { type: "abandon" }
   | { type: "pause"; structure: string; id: string; on: boolean }
   | { type: "turn"; structure: string; id: string; quarters: number }
+  | { type: "recolor"; structure: string; id: string; color: string }
   | InventoryMessage
   // Access at the Core (plan 23): the owner opens or closes the base, and sets a member's role (null removes).
   | { type: "access"; structure: string; member: string; role: MemberRole | null }
@@ -1701,6 +1714,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "abandon": return abandonShip(state, ship);
     case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+    case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
     // Inventory management (plan 32): sim/inventory.ts.
     case "transfer": case "jettison": case "unloadall": case "loadfor": {
       // Taking from a base's pool is crew's (plan 23); giving to it is anyone's who may dock.

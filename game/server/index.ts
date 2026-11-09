@@ -20,7 +20,7 @@ import { runConsole, CONSOLE_LINE_MAX } from "../sim/console.js";
 type ConnState = { name?: string; shipId?: string; userId?: string; handle?: string; lastInput?: number };
 type Inbound = { type: "hello"; name: string } | { type: "handle" } | { type: "ping"; c?: number } | { type: "console"; line: string } | ShipMessage;
 // Messages whose effect shows at once rather than at the next broadcast.
-const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
+const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "recolor", "pause", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;

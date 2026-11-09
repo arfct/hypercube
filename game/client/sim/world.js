@@ -1074,6 +1074,20 @@ export function turnPiece(state, ship, id, pieceId, quarters) {
     piece.dir = dirs[(((i < 0 ? 0 : i) + q) % 4 + 4) % 4];
     return null;
 }
+// Recolours a placed piece in place (plan 58, the Select tool): free, on a grid the ship may edit, to one of the
+// pick colours (an extractor stays cyan in the client's drawing whatever it holds). The client undoes it by sending the old colour.
+export function recolorPiece(state, ship, id, pieceId, color) {
+    const t = editable(state, ship, id);
+    if (typeof t === "string")
+        return t;
+    if (!PIECE_COLORS.includes(color))
+        return "BAD COLOUR";
+    const piece = t.pieces.find((q) => q.id === pieceId);
+    if (!piece)
+        return null;
+    piece.color = color;
+    return null;
+}
 // The weld commits a figure's trip: the block's cost from the ship's cargo, then the structure's
 // pool (for the ship's own grid, the base it is docked at or beside: shipPool). A frame already welded (by another figure) costs nothing and refuses nothing.
 // A core frame left from before the move rule (plan 50) still moves the core when welded, at no cost.
@@ -2190,6 +2204,7 @@ export function act(state, ship, msg) {
         case "abandon": return abandonShip(state, ship);
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+        case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
         // Inventory management (plan 32): sim/inventory.ts.
         case "transfer":
         case "jettison":

@@ -24,7 +24,8 @@ const HOW = [
   ]],
   ["BUILD", [
     ["PLACE", "lay a base on open ground"],
-    ["V", "edit the base or ship you are in: pick a block, tap a cell, Shift-drag a run (a plain drag pans); X deletes, Z undoes"],
+    ["V", "edit the base or ship you are in: pick a block from the row or the window, tap a cell, Shift-drag a run (a plain drag pans); X deletes, Z undoes"],
+    ["K", "the build window: every block by tab, what it gives and what it takes; All also lists what is not learned yet"],
     ["ZOOM", "wheel, pinch, - and =; tap a ship or base to step in; Esc steps out"],
   ]],
   ["CLIMB", [

@@ -19,7 +19,8 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <!-- Noto Sans Symbols at weight 600, only the item and block symbols of plan 37 (sim/catalog.ts); add a glyph here when the catalog gains one. -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols:wght@600&text=%F0%9F%9D%85%F0%9F%9D%99%F0%9F%9D%82%F0%9F%9D%97%F0%9F%9C%98%F0%9F%9D%89%F0%9F%9D%8D%E2%99%80%F0%9F%9D%91%E2%99%82%F0%9F%9D%8F%F0%9F%9C%B6%F0%9F%9C%83%F0%9F%9D%8E%F0%9F%9D%8C%F0%9F%9C%9F%F0%9F%9D%9B%F0%9F%9D%92%F0%9F%9D%8A%F0%9F%9C%80%F0%9F%9C%8E%F0%9F%9D%87%F0%9F%9D%A6%F0%9F%9D%A5%F0%9F%9D%A3%F0%9F%9D%A7%F0%9F%9D%AD%F0%9F%9D%9D%F0%9F%9D%9C%F0%9F%9D%9E%F0%9F%9C%9A%F0%9F%9D%93%F0%9F%9C%82%F0%9F%9D%A4%F0%9F%9D%8B%F0%9F%9C%81%F0%9F%9C%8F%F0%9F%9C%84%E2%99%84%F0%9F%9C%9B%F0%9F%9C%96%F0%9F%9C%B2%F0%9F%9D%98%F0%9F%9D%AE%F0%9F%9D%88%F0%9F%9C%89%F0%9F%9D%AC&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,apps,architecture,arrow_back,arrow_forward,assignment,badge,build,category,checklist,close,construction,content_copy,delete,directions_car,dns,download,edit,eject,explore,flight,flight_land,flight_takeoff,flip,format_size,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,help,history,home,home_work,inventory_2,key,landscape,layers,link,local_shipping,location_on,lock,lock_open,login,logout,more_horiz,move_to_inbox,music_note,navigation,near_me,north,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,remove,repeat,replay,rocket,rocket_launch,roofing,rotate_right,scatter_plot,send,settings,smart_toy,south,speed,swap_horiz,undo,upload,volume_up,waves,zoom_in,zoom_out&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,apps,architecture,arrow_back,arrow_forward,arrow_selector_tool,assignment,badge,bolt,build,category,checklist,close,construction,content_copy,delete,deployed_code,directions_car,dns,download,edit,eject,explore,flight,flight_land,flight_takeoff,flip,format_size,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,help,history,home,home_work,inventory_2,key,landscape,layers,link,local_shipping,location_on,lock,lock_open,login,logout,memory,more_horiz,move_to_inbox,music_note,navigation,near_me,north,package_2,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radio_button_checked,radio_button_unchecked,remove,repeat,replay,rocket,rocket_launch,roofing,rotate_right,scatter_plot,science,send,settings,smart_toy,south,speed,swap_horiz,undo,upload,volume_up,waves,zoom_in,zoom_out&display=block" rel="stylesheet">
+<link rel="stylesheet" href="/buildwin.css">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; --ink:#EDEDF6; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", "Noto Sans Symbols", ui-monospace, monospace; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
@@ -67,44 +68,7 @@
   .ib[hidden] { display:none; }
   /* The large contextual button above the strip: Descend, Enter a structure, Launch, Leave. */
   #btnEnterOld { position:fixed; left:50%; bottom:112px; transform:translateX(-50%); display:flex; align-items:center; justify-content:center; gap:8px; min-width:200px; max-width:calc(100vw - 20px); height:44px; padding:0 18px; color:var(--flag); border:1px solid var(--flag); background:var(--bg); font-size:12px; letter-spacing:.1em; white-space:nowrap; z-index:4; }
-  /* The piece picker: the recent five as rendered thumbnails plus the drawer button, above the strip, shown by the Edit tool. */
-  #picker { position:fixed; left:0; right:0; display:flex; gap:6px; padding:8px calc(10px + var(--sar)) 0 calc(10px + var(--sal)); align-items:center; overflow-x:auto; scrollbar-width:none; background:none; z-index:6; }
-  #picker[hidden] { display:none; }
-  #picker::-webkit-scrollbar { display:none; }
-  .pk { width:44px; height:44px; padding:0; flex:none; background:var(--bg); border:0; border-bottom:2px solid transparent; display:flex; border-radius:0; }
-  .pop { position:fixed; z-index:7; display:flex; gap:4px; padding:6px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
-  .pop[hidden] { display:none; }
-  .pop .pk.on { border-bottom-color:var(--flag); }
-  .pk.open { border-bottom-color:var(--lav); }
-  .pk:disabled { opacity:.35; }
-  .pk img { width:100%; height:100%; display:block; }
-  .pk.on { border-bottom-color:var(--flag); box-shadow:0 6px 10px -6px var(--flag); background:var(--bg); }
-  /* The picker's controls under the row: the profile as slope thumbnails, the rotate button with the low side on it. */
-  #pickctl { position:fixed; left:0; right:0; display:flex; gap:14px; padding:4px calc(10px + var(--sar)) 0 calc(10px + var(--sal)); align-items:center; overflow-x:auto; scrollbar-width:none; }
-  #pickctl[hidden] { display:none; }
-  #pickctl .grp { display:flex; gap:6px; align-items:center; flex:none; }
-  #pickctl .ib { position:relative; }
-  #pickctl .dirtag { position:absolute; right:3px; bottom:2px; font-size:9px; letter-spacing:.06em; color:var(--flag); }
-  #pickctl .ib:disabled .dirtag { display:none; }
-  #pickctl .ib[hidden] { display:none; }
-  #drawer { position:fixed; left:calc(10px + var(--sal)); max-width:calc(100vw - 20px - var(--sal) - var(--sar)); max-height:60vh; overflow-y:auto; padding:8px 10px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:6; display:flex; flex-direction:column; gap:8px; }
-  #drawer[hidden] { display:none; }
-  #drawer .blk { width:58px; height:54px; padding:3px 1px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; background:var(--bg); border:0; border-bottom:2px solid transparent; border-radius:0; }
-  #drawer .blk .glyph { font-size:22px; line-height:24px; height:24px; text-transform:none; color:var(--ink); }
-  #drawer .blk img { width:34px; height:34px; display:block; }
-  #drawer .blk .nm { font-size:8px; line-height:1.1; letter-spacing:.02em; text-align:center; white-space:normal; color:var(--lav); }
-  #drawer .blk.on { border-bottom-color:var(--flag); box-shadow:0 6px 10px -6px var(--flag); }
-  #drawer .blk.off, .pk.off { opacity:.5; }
-  #drawer .blk.locked { opacity:.28; }
-  #drawer .blk[hidden] { display:none; }
-  .pk { position:relative; }
-  .pk .badge { position:absolute; right:2px; top:1px; font-size:12px; line-height:1; color:var(--ink); pointer-events:none; }
   .sraw { color:var(--lav); } .smat { color:var(--ink); }
-  #drawer .sec { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-  #drawer .sec .h { font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); width:64px; flex:none; }
-  #drawer .prow { display:flex; gap:4px; }
-  #drawer .sec:has(.prow) { align-items:flex-start; }
-  #drawer .sec:has(.prow) .prow { flex:none; }
   .menu { position:fixed; left:calc(10px + var(--sal)); bottom:60px; min-width:240px; max-width:calc(100vw - 20px - var(--sal) - var(--sar)); max-height:calc(100vh - 80px); overflow-y:auto; padding:4px 0; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:5; }
   .menu[hidden] { display:none; }
   .menu .row[hidden] { display:none; }
@@ -222,7 +186,7 @@
   #labels .lbl.smp { font-size:calc(11px * var(--font-scale, 1)); }
   #labels .lbl.smp::first-letter { font-size:calc(18px * var(--font-scale, 1)); }
   #labels .lbl .sym { font-size:calc(20px * var(--font-scale, 1)); font-family:"Noto Sans Symbols", sans-serif; text-transform:none; letter-spacing:0; vertical-align:-3px; }
-  @media (max-width: 599px) { #pickctl { gap:10px; } .ib { min-width:40px; width:40px; height:40px; } .pk { width:40px; height:40px; } }
+  @media (max-width: 599px) { .ib { min-width:40px; width:40px; height:40px; } }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } #awaylog { max-width:40vw; } }
   /* The inventory sheet (plan 32, client/inventory.js): two columns side by side, stacked on a phone. */
   #inventory { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(720px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100vh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:5; }
@@ -249,17 +213,8 @@
   #inventory .iacts .ia[hidden] { display:none; }
   #inventory .imach { margin-top:6px; overflow:hidden; }
   #inventory .ihead .ia { width:40px; min-width:40px; }
-  /* The catalog (client/catalog.js): the inventory's frame, one column of jgs cells that scrolls. */
-  #catalogSheet { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(560px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100vh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:5; }
-  #catalogSheet[hidden] { display:none; }
-  #catalogSheet .ihead { display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; border-bottom:1px solid var(--fill2); }
-  #catalogSheet .ititle { flex:1; }
-  #catalogSheet .ia { width:40px; min-width:40px; height:40px; border:0; background:none; }
-  #catalogSheet .ia .ms { font-size:22px; }
-  #catalogSheet .cbody { min-height:0; overflow-y:auto; touch-action:pan-y; padding:8px 12px; }
-  #catalogSheet .ctxt { width:100%; }
   @media (max-width: 600px) {
-    #catalogSheet { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
+    #buildWin { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory .icols { flex-direction:column; }
     #inventory .icol + .icol { border-left:0; border-top:1px solid var(--fill2); }
@@ -278,7 +233,7 @@
 <pre id="toast" class="console"></pre>
 <div id="goals" hidden><div id="goalsText" role="button" tabindex="0" aria-label="Checklist: tap for every step"></div><button id="goalsClose" class="ib" aria-label="Hide checklist" title="Hide checklist (J)"><span class="ms">close</span></button></div>
 <div id="howto" role="dialog" aria-label="How to play" hidden></div>
-<div id="drawer" hidden></div>
+<div id="buildWin" role="dialog" aria-label="Build window" hidden></div>
 <div id="picker" hidden></div>
 <div id="pickctl" hidden></div>
 <div id="cam"></div>
@@ -318,7 +273,7 @@
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">inventory_2</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>
-  <button id="btnCatalogRow" class="row" role="menuitem"><span class="ms">category</span><span class="t">Catalog</span><kbd data-code="KeyK">K</kbd></button>
+  <button id="btnCatalogRow" class="row" role="menuitem"><span class="ms">apps</span><span class="t">Build window</span><kbd data-code="KeyK">K</kbd></button>
   <button id="btnGoals" class="row" role="menuitem"><span class="ms">checklist</span><span class="t">Checklist</span><kbd data-code="KeyJ">J</kbd></button>
   <button id="btnLog" class="row" role="menuitem"><span class="ms">history</span><span class="t">Show away log</span><kbd data-code="KeyL">L</kbd></button>
   <button id="btnFullscreen" class="row" role="menuitem" hidden><span class="ms">fullscreen</span><span class="t">Fullscreen</span><kbd data-code="F10">F10</kbd></button>
@@ -367,8 +322,6 @@
 </div>
 <!-- The inventory sheet (plan 32): client/inventory.js builds its contents. -->
 <div id="inventory" role="dialog" aria-label="Inventory" hidden></div>
-<!-- The catalog (issue 191): client/catalog.js builds its contents. -->
-<div id="catalogSheet" role="dialog" aria-label="Catalog" hidden></div>
 <div id="tip" hidden role="tooltip"></div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
 <div id="gate" class="hidden">

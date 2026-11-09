@@ -54,15 +54,15 @@ function arm(b, label, reason, act, deps) {
 }
 
 /**
- * deps: { state(), ship(), block() (the picked block id), send(msg), toast(text), onToggle(open), catalog() (opens the catalog) }
+ * deps: { state(), ship(), block() (the picked block id), send(msg), toast(text), onToggle(open), buildWindow() (opens the build window) }
  */
 export function createInventory(host, deps) {
   host.innerHTML = "";
   const head = el("div", "ihead"), title = el("span", "ititle"), chips = el("div", "ichips");
   const close = iconButton("close", "Close (I)");
-  // The catalog (client/catalog.js) opens from here: what the crew has found, how it is made, what blocks cost.
-  const catalogB = iconButton("category", "Catalog (K)");
-  catalogB.hidden = !deps.catalog;
+  // The build window (client/picker.js, plan 58) opens from here: the blocks, what they cost, and the Materials the crew has found.
+  const catalogB = iconButton("apps", "Build window (K)");
+  catalogB.hidden = !deps.buildWindow;
   head.append(title, chips, catalogB, close);
   const titleR = textRegion(title, { cols: () => 12 });
   const chipEls = AMOUNTS.map((n) => { const b = el("button", "chip"); b.type = "button"; b.textContent = amountLabel(n); b.title = `Move ${amountLabel(n)} at a time`; b.onclick = () => { amount = n; update(true); }; chips.append(b); return b; });
@@ -81,7 +81,7 @@ export function createInventory(host, deps) {
   const loadB = iconButton("construction", "Load for a build"); base.acts.append(loadB);
   host.append(head, cols);
   close.onclick = () => toggle(false);
-  catalogB.onclick = () => { toggle(false); deps.catalog?.(); };
+  catalogB.onclick = () => { toggle(false); deps.buildWindow?.(); };
   swap.onclick = () => { baseIdx++; update(true); };
 
   let open = false, amount = 1, baseIdx = 0, lastAt = 0;
