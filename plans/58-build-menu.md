@@ -13,7 +13,7 @@ While editing, one row sits right above the base toolbar: Select, the window but
 1. **The build row** sits directly above the base toolbar (plan 44's bar): Select, the window button, then the recents. The current block is the first recent; the others trail right, most recent first, five in all.
 2. **The modifiers** stack above the row: Colour, a sphere in the current colour, then Orientation.
 3. **The window's bottom row is tabs**, with the selected tab's variants above.
-4. **Structure** is the new name for the standard blocks (armor); its variants are its shapes, shown together as a grid.
+4. **Structure** is the new name for the standard blocks (armor); its variants are its shapes (item 9).
 5. **Every other tab is a vertical list**, one block per row: the name and its state, what it provides (the catalog's `does`), and what it takes to build (its cost). Every engine nests in one tab.
 6. **One window, two modes.** Build and Catalog are a switch in the window's head. The catalog sheet (`client/catalog.js`) stops being its own window.
 7. **Hide unavailable** is a toggle in the window's head, beside the mode switch. On, it leaves out every block that cannot be built here now: not learned, past the grid's Core, or one this grid never holds. It persists in localStorage, one setting for both modes.
