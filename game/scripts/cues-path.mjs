@@ -81,6 +81,25 @@ const nextCrew = makeState("space", null, [], [], ["old chat", "new chat"]);
 cues = cuesOf(prevCrew, nextCrew, "ship1");
 assert(cues.some((c) => c.cue === "chat"), "crew growth should yield chat cue");
 
+// The real goals shape ({ tracks, of }, sim/goals.ts): a regression for "goals?.filter is not a
+// function", which threw on the second message and left the client drawing nothing.
+const withGoals = (done) => ({ ...makeState("space", null, [{ id: "p1", welded: true }]), structures: [], goals: { tracks: { ship1: done }, of: {} } });
+const g0 = withGoals({}), g1 = withGoals({ mine: 5 });
+g0.ships[0].name = g1.ships[0].name = "SHOT";
+cues = cuesOf(g0, g1, "ship1");
+assert(cues.some((c) => c.cue === "goal"), "a goal step done should yield goal cue");
+assert.strictEqual(cuesOf(g1, g1, "ship1").length, 0, "no change in goals yields no cue");
+
+// Damage lives on pieces.
+cues = cuesOf(makeState("surface", "planet1", [{ id: "p1", welded: true, damage: 1 }]), makeState("surface", "planet1", [{ id: "p1", welded: true, damage: 3 }]), "ship1");
+assert(cues.some((c) => c.cue === "hit"), "piece damage rising should yield hit cue");
+
+// Break: a welded piece falls back to a frame; deleting a piece is not a break.
+cues = cuesOf(makeState("space", null, [{ id: "p1", welded: true }]), makeState("space", null, [{ id: "p1", welded: false }]), "ship1");
+assert(cues.some((c) => c.cue === "break"), "welded piece back to frame should yield break cue");
+cues = cuesOf(makeState("space", null, [{ id: "p1", welded: true }]), makeState("space", null, []), "ship1");
+assert(!cues.some((c) => c.cue === "break"), "a deleted piece is not a break");
+
 // UI cues.
 assert(uiCue("select").cue === "select", "uiCue select");
 assert(uiCue("accept").cue === "accept", "uiCue accept");

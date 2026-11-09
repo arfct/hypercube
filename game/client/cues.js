@@ -2,6 +2,7 @@
 // Pure function - importable by node tests.
 
 import { situationOf } from "./view-state.js";
+import { goalsFor, damageOf } from "./sim/index.js";
 
 // Compare two states and return cues.
 export function cuesOf(prev, next, myShipId) {
@@ -43,9 +44,7 @@ export function cuesOf(prev, next, myShipId) {
   if (nextWelded > prevWelded) out.push({ cue: "weld", source: "weld" });
   
   // Breaks: pieces broken.
-  const prevBroken = countBroken(prev, myShipId);
-  const nextBroken = countBroken(next, myShipId);
-  if (nextBroken > prevBroken) out.push({ cue: "break", source: "broken" });
+  if (countBroken(prev, next, myShipId) > 0) out.push({ cue: "break", source: "broken" });
   
   // Damage: damage counts rising.
   const prevDamage = countDamage(prev, myShipId);
@@ -70,25 +69,28 @@ export function cuesOf(prev, next, myShipId) {
   return out;
 }
 
+function shipOf(state, myShipId) { return state.ships?.find((s) => s.id === myShipId); }
+
 function countWelded(state, myShipId) {
-  const ship = state.ships?.find((s) => s.id === myShipId);
-  return ship?.pieces?.filter((p) => p.welded).length ?? 0;
+  return shipOf(state, myShipId)?.pieces?.filter((p) => p.welded).length ?? 0;
 }
 
-function countBroken(state, myShipId) {
-  const ship = state.ships?.find((s) => s.id === myShipId);
-  return ship?.pieces?.filter((p) => p.broken).length ?? 0;
+// A piece falls back to a frame: welded in prev, still there and unwelded in next. Deleting a
+// piece removes it, so a deletion is not a break.
+function countBroken(prev, next, myShipId) {
+  const was = new Set((shipOf(prev, myShipId)?.pieces ?? []).filter((p) => p.welded).map((p) => p.id));
+  return (shipOf(next, myShipId)?.pieces ?? []).filter((p) => !p.welded && was.has(p.id)).length;
 }
 
+// Damage lives on the welded pieces (sim/hazard.ts), not on the ship.
 function countDamage(state, myShipId) {
-  const ship = state.ships?.find((s) => s.id === myShipId);
-  return ship?.damage ?? 0;
+  return (shipOf(state, myShipId)?.pieces ?? []).reduce((sum, p) => sum + damageOf(p), 0);
 }
 
+// state.goals is { tracks, of } (sim/goals.ts); goalsFor reads the ship's track.
 function countGoals(state, myShipId) {
-  const ship = state.ships?.find((s) => s.id === myShipId);
-  const goals = state.goals?.filter((g) => g.shipId === myShipId) ?? [];
-  return goals.filter((g) => g.done).length;
+  const ship = shipOf(state, myShipId);
+  return ship && state.goals && state.structures ? goalsFor(state, ship).count : 0;
 }
 
 // UI cues (not from state diff).

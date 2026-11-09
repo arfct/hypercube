@@ -153,12 +153,14 @@ const net = connect(worldId, {
       clock.onState(msg.state.t, performance.now());
       const prevState = state;
       state = msg.state; receivedAt = performance.now();
-      soundOnState(prevState, state, msg.type);
       if (demo) demo(state);
       rebasePoses(before, at);
       // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
       const idx = sectorIndexShown();
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
+      // Sound runs after the state is whole and can't abort it: a throw here once left
+      // state.sector unset and every frame failed on state.sector.rim.
+      try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false });
         // Show How to play on first load (first-time user).
@@ -222,7 +224,7 @@ setInterval(() => {
 
 // Sound state hooks: tier, activity, machines, crew, distance.
 setInterval(() => {
-  if (net.isAway() || !state) return;
+  if (net.isAway() || !state || !state.sector) return;
   const me = myShip();
   if (!me) return;
   // The demo's tiers: 0 galaxy, 1 system, 2 planet, 3 base, 4 ship (plan 25, Music).
@@ -235,7 +237,7 @@ setInterval(() => {
   const crew = state.ships.filter((s) => s.id !== me.id && s.sectorIndex === me.sectorIndex).length;
   // Distance to the base: 1 on its pad, 0.6 within reach of it, else 0 (machinery fades with distance^1.5).
   const distance = !base ? 0 : me.pad ? 1 : nearStructure(state, me, base) ? 0.6 : 0;
-  window.exoSound = { ...window.exoSound, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
+  window.exoSound = { ...window.exoSound, tier, activity, machines, crew, distance, seed: state.sector?.seed, starClass: state.sector?.star?.cls ?? state.sector?.cls ?? "G" };
 }, 200);
 ui.away.addEventListener("click", rejoin);
 
