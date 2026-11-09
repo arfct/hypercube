@@ -93,3 +93,12 @@ console.log("cues-path: OK");
 console.log(`  - situation changes yield correct cues`);
 console.log(`  - baseline sync yields none`);
 console.log(`  - fifty welds yield one Weld`);
+
+// The goals cue reads the sim's goals state ({ tracks, of }), a step a key on the ship's track.
+{
+  const ship = { id: "ship1", name: "ONE", sectorIndex: 0, pieces: [], damage: 0 };
+  const at = (steps) => ({ ships: [ship], log: [], crew: [], goals: { tracks: { ship1: steps }, of: {} } });
+  assert.doesNotThrow(() => cuesOf(at({}), at({}), "ship1"), "the sim's goals shape does not throw");
+  assert(cuesOf(at({ mine: 1 }), at({ mine: 1, found: 2 }), "ship1").some((c) => c.cue === "goal"), "a step done yields the goal cue");
+  console.log("ok   goals cue reads { tracks, of }");
+}
