@@ -251,19 +251,21 @@ const files = {};
   const W = 960, H = 400, Y = 200, X0 = 40, X1 = 920, BREAK = 1450, XB = 470;
   const x = (w) => w <= BREAK ? X0 + (w + 260) / (BREAK + 260) * (XB - X0) : XB + 14 + (w - BREAK) / (1800 - BREAK) * (X1 - XB - 14);
   const ev = [[-235, "LIBRARY FOUNDED", C.MUTED], [-96, "SCHOLARS EXPELLED", C.MUTED], [1, "THE WIND · RULE OF COPIES", C.FLAG], [150, "THE DAQIN HOUSE", C.LAV], [345, "GOLD BOOKS BURNED · COIN FAILS", C.LAV], [690, "THE FIRE-DRUG", C.PEACH], [950, "BREATH ENGINES", C.LAV], [1400, "THE WEDDING", C.PEACH],
-    [1520, "LAST FACE CHARTED", C.CYAN], [1536, "PHAROS ABOVE", C.CYAN], [1540, "ROHINI IN ORBIT", C.CYAN], [1545, "QUINTESSENCE", C.CYAN], [1567, "ROUND THE SPHERES", C.CYAN], [1580, "THE THROW", C.FLAG], [1600, "FIRST HOUSE IN THE FIRMAMENT", C.LAV], [1624, "RULE OF PROOF", C.LAV], [1690, "THE STONE NAMED", C.FLAG], [1800, "NOW", C.FLAG]];
+    [1520, "LAST FACE CHARTED", C.CYAN], [1536, "PHAROS ABOVE", C.CYAN], [1540, "ROHINI IN ORBIT", C.CYAN], [1545, "QUINTESSENCE", C.CYAN], [1567, "ROUND THE SPHERES", C.CYAN], [1580, "THE THROW", C.FLAG], [1600, "FIRST HOUSE IN THE FIRMAMENT", C.LAV], [1624, "RULE OF PROOF", C.LAV], [1690, "A RECORD OF THE ATHANOR", C.FLAG], [1760, "LAST THROW FROM HOME", C.PEACH], [1790, "THE EARTH GOES QUIET", C.PINK], [1800, "NOW", C.FLAG]];
   let s = line([X0, Y], [XB, Y], C.LINE, null, 2) + line([XB + 14, Y], [X1, Y], C.LINE, null, 2) + text(XB + 7, Y + 4, "/", C.MUTED, 12, "middle");
   for (const w of [-200, 1, 400, 800, 1200]) s += line([x(w), Y - 4], [x(w), Y + 4], C.MUTED) + text(x(w), Y + 18, w === 1 ? "W1" : `W${w}`, C.MUTED, 9, "middle");
   for (const w of [1500, 1600, 1700, 1800]) s += line([x(w), Y - 4], [x(w), Y + 4], C.MUTED) + text(x(w), Y + 18, `W${w}`, C.MUTED, 9, "middle");
   const rows = [[], [], [], [], [], [], [], []];
-  ev.forEach(([w, label, c], i) => {
-    const px = x(w), wpx = label.length * 6.4 + 46;
+  ev.forEach(([w, label, c]) => {
+    const px = x(w), wpx = label.length * 6.4 + 10, right = px + wpx > W - 16;
+    const span = right ? [px - wpx, px] : [px, px + wpx];
     let r = 0;
-    for (; r < rows.length; r++) if (rows[r].every(([a, b]) => px > b + 6 || px + wpx < a - 6)) break;
-    rows[r].push([px, px + wpx]);
+    for (; r < rows.length; r++) if (rows[r].every(([a, b]) => span[0] > b + 6 || span[1] < a - 6)) break;
+    rows[r].push(span);
     const up = r % 2 === 0, lvl = Math.floor(r / 2), ly = up ? Y - 34 - lvl * 30 : Y + 44 + lvl * 30;
+    const tx = right ? px - 3 : px + 3, anchor = right ? "end" : "start";
     s += line([px, Y], [px, ly + (up ? 4 : -12)], c, "1 3") + `<circle cx="${f(px)}" cy="${Y}" r="3.5" fill="${C.BG}" stroke="${c}" stroke-width="1.5"/>`;
-    s += text(px + 3, ly - 8, w > 0 ? `W${w}` : `${49 - w} BCE`, C.MUTED, 8) + text(px + 3, ly + 3, label, c, 10);
+    s += text(tx, ly - 8, w > 0 ? `W${w}` : `${49 - w} BCE`, C.MUTED, 8, anchor) + text(tx, ly + 3, label, c, 10, anchor);
   });
   s += text(X0, 36, "YEARS OF THE WIND · W1 = 48 BCE · W = CE + 48", C.MUTED, 10);
   const zoom = ((X1 - XB - 14) / (1800 - BREAK)) / ((XB - X0) / (BREAK + 260));

@@ -105,9 +105,15 @@ The Firmament was not dark at the centre: from every world in it a red-gold glow
 
 In W1690 (1642) a Record from a ruin was read at the Third Archive. It described, in the Art's symbols and no Common Names, the Athanor as the place where the Great Work completes itself: where lead left on the ground is gold by morning and every recipe is already proven. The Readers filed it as `PLACE: THE ATHANOR. STATUS: NOT VISITED.` Four Furnace expeditions have gone looking. Two came back.
 
+## The quiet (W1700 to W1790; 1652 to 1742 CE)
+
+Quintessence above the Moon was always thin, and the throw-yards at home burned it faster than the spheres gave it. The Ledger raised the rate for a throw from the Sun four times in the eighth century of the throw and then stopped writing it. The last ship thrown from the Sun landed in the core in W1760. Signals kept coming, by lamp through the Engines' sighting tubes, until W1790, when the Earth's lamp did not answer.
+
+Nobody in the Firmament knows why. The Readers' entry reads `EARTH: NOT ANSWERING. STATUS: NOT KNOWN.` The Ledger says the home yards ran dry and the lamp-keepers stopped paying for oil; the Furnace says the Earth is waiting for a ship. A throw home needs more quintessence than any House has gathered. Quintessence is thickest on the rim.
+
 ## Now (W1800; 1752 CE)
 
-The Ledger still lands Foundings on the rim: a crew, a rover, the Founder's Book of seven recipes, and a Depot in the sector to trade with. Under the Rule of Proof, a Founding must prove the Art again on its own world's matter before it may build with it. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables. The Athanor is in every Founding's sky.
+The Ledger still lands Foundings on the rim: a crew, a rover, the Founder's Book of seven recipes, and a Depot in the sector to trade with. Under the Rule of Proof, a Founding must prove the Art again on its own world's matter before it may build with it. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables. The Athanor is in every Founding's sky, and the Earth is past it, silent.
 
 The game begins at a landfall.
 
@@ -137,4 +143,6 @@ The game begins at a landfall.
 | 1610 | 1562 | The Ledger chartered | invented |
 | 1624 | 1576 | The second House poisoned; the Rule of Proof | invented |
 | 1690 | 1642 | A Record describes what is in the Athanor | invented |
+| 1760 | 1712 | The last throw from the Sun lands | invented |
+| 1790 | 1742 | The Earth's lamp stops answering | invented |
 | 1800 | 1752 | Now | invented |

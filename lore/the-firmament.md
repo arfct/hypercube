@@ -62,6 +62,7 @@ The setting's mysteries. No game text, Record or Catalogue entry answers any of 
 3. What the signals are, and what they answer when they repeat an entry back.
 4. Why the Art is true. The Readers do not ask; the Catalogue records.
 5. Whether the Firmament has an edge, and what is past the eighth sphere.
+6. Why the Earth stopped answering in W1790.
 
 ## What a player sees of this
 

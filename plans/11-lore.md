@@ -39,6 +39,7 @@ Other many-faced solids considered: the 120-face disdyakis triacontahedron (fold
 - Quintessence, or aether, is required to travel between stars (decided 2026-11-08). The game rule it implies is Proposed 10.
 - The Earth is a solid of many faces that can be taken for round (decided 2026-11-08); the solid chosen is in The Earth.
 - The goal at the centre is the Athanor, and the spheres are geocentric (decided 2026-11-08).
+- The Earth goes quiet: the home supply of quintessence ran out, the last throw from the Sun landed in W1760 and the Earth's lamp has not answered since W1790 (decided 2026-11-08).
 - Names of people appear in repo documents only as document authors ([AGENTS.md](../AGENTS.md)). In-world characters are fiction and not covered by that rule; real historical people appear only before 48 BCE ([lore/style.md](../lore/style.md)).
 
 ## What the setting explains
@@ -105,7 +106,7 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 10. Warp fuel. Plan 41 takes a warp's fuel from plan 13's fuel, which is Carbon. The lore requires quintessence between stars.
 11. ~~The goal at the centre.~~ Decided 2026-11-08: the Athanor, a furnace-glow at the centre visible from every sector.
 12. ~~Geocentric or heliocentric spheres.~~ Decided 2026-11-08: geocentric, the Earth at the centre of nested spheres.
-13. What becomes of the Earth by W1800, and whether a crew can go back. Options in Proposed 13.
+13. ~~What becomes of the Earth.~~ Decided 2026-11-08: the Earth goes quiet (Proposed 13).
 
 ## Proposed
 
