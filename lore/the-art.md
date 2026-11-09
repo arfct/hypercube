@@ -41,7 +41,7 @@ That is the "less scientific path": twenty centuries of practice with nothing lo
 ## What the Art has not done
 
 - **The elixir.** Nobody has lived longer for drinking anything. The Daqin House's records of who tried are long.
-- **The Stone.** Every recipe must be proven on its own matter, and transmutation costs vitriol, glass and time. Records describe a place where none of that is needed (the-firmament.md, The Stone). No House has been there.
+- **The philosophers' stone.** Nobody has made one. Every recipe must be proven on its own matter, and transmutation costs vitriol, glass and time. Records describe a place where none of that is needed, the Athanor (the-firmament.md). No House has been there.
 
 ## Matter differs by world
 

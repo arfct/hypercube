@@ -1,12 +1,12 @@
 # Lore and worldbuilding
 
-Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space without theory. Revised the same day: the Art works on Earth as well as off it (Open 2 decided), the Earth is a solid of 1002 faces that passes for a sphere, quintessence is the only fuel between stars, the voyages to the heavens are the age of exploration from 1488 CE, the Stone is a place at the centre of the region of stars rather than an object, and that region's name is open. The first draft decided only where lore may come from; its licensing survey is kept below under Sources. The lore itself is in [`lore/`](../lore/README.md); this plan is the frame and the work.
+Rewritten 2026-11-08 with a premise: the setting is an alternate history in which the Library of Alexandria never burned, chemistry never replaced alchemy, and the Art reached space without theory. Revised the same day: the Art works on Earth as well as off it (Open 2 decided), the Earth is a solid of 1002 faces that passes for a sphere, quintessence is the only fuel between stars, the voyages to the heavens are the age of exploration from 1488 CE, the goal at the centre of the region of stars is the Athanor, a glow visible from every world in it, the spheres are geocentric, and the region's name is open. The first draft decided only where lore may come from; its licensing survey is kept below under Sources. The lore itself is in [`lore/`](../lore/README.md); this plan is the frame and the work.
 
-![Fig. L4. The Firmament: Foundings land on the rim and climb inward toward the Archives and the Stone](img/lore-firmament.svg)
+![Fig. L4. The Firmament: Foundings land on the rim and climb inward toward the Archives and the Athanor](img/lore-firmament.svg)
 
 ## Summary
 
-The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies. In this world the ancients were right, and Eratosthenes was right in the number and wrong in the shape: the Earth is a solid of 1002 flat faces, the *Timaeus* and Aristotle's spheres hold, and the Art works, so gold made from lead ended gold coin in the third century and trade has run on fixed tables of goods since. With nothing lost and no theory, the Art reached orbit by extending a firing table. The age of exploration happened in the sky: the last face of the Earth was charted in 1472 CE, the first person orbited in 1492, quintessence was found above the Moon's sphere in 1497, and in 1532 quintessence burned in a vessel of the Art threw a ship to the stars. Nothing else crosses between stars. Players are Foundings, crews thrown to the rim of that region of stars with a rover and seven recipes, who must prove the Art again on their own world, and whose climb inward leads toward the Archives and toward the Stone: a place in the Records where the Great Work completes itself, which no one has reached.
+The game needs a setting that explains what the plans already decided, gives quests and Records something to be about, and stays out of the player's way. The proposal: the Library of Alexandria survived Caesar's fire in 48 BCE and made itself unburnable with a rule of copies. In this world the ancients were right, and Eratosthenes was right in the number and wrong in the shape: the Earth is a solid of 1002 flat faces, the *Timaeus* and Aristotle's spheres hold, and the Art works, so gold made from lead ended gold coin in the third century and trade has run on fixed tables of goods since. With nothing lost and no theory, the Art reached orbit by extending a firing table. The age of exploration happened in the sky: the last face of the Earth was charted in 1472 CE, the first person orbited in 1492, quintessence was found above the Moon's sphere in 1497, and in 1532 quintessence burned in a vessel of the Art threw a ship to the stars. Nothing else crosses between stars. Players are Foundings, crews thrown to the rim of that region of stars with a rover and seven recipes, who must prove the Art again on their own world, and whose climb inward leads toward the Archives and toward the Athanor: a red-gold glow at the centre of every sky, where the Records say the Great Work completes itself, which no one has reached.
 
 The setting is built to fit the game, not the other way round. Every rule it explains is already in a plan; the lore changes none of them.
 
@@ -38,6 +38,7 @@ Other many-faced solids considered: the 120-face disdyakis triacontahedron (fold
 - The Art works on Earth and in the Firmament (decided 2026-11-08).
 - Quintessence, or aether, is required to travel between stars (decided 2026-11-08). The game rule it implies is Proposed 10.
 - The Earth is a solid of many faces that can be taken for round (decided 2026-11-08); the solid chosen is in The Earth.
+- The goal at the centre is the Athanor, and the spheres are geocentric (decided 2026-11-08).
 - Names of people appear in repo documents only as document authors ([AGENTS.md](../AGENTS.md)). In-world characters are fiction and not covered by that rule; real historical people appear only before 48 BCE ([lore/style.md](../lore/style.md)).
 
 ## What the setting explains
@@ -57,9 +58,9 @@ Other many-faced solids considered: the 120-face disdyakis triacontahedron (fold
 | Bodies are polyhedra; ranges on every edge | 10, 54 | Every world is a solid of the *Timaeus* or Archimedes. The Earth is a larger solid, 1002 faces, outside the game's range of 4 to 120; its folds are shallow enough to pass unseen, and the small worlds' sharp folds stand up as ranges. |
 | Crossing a face's edge turns the heading | 55 | Crossing a fold turns the sky, at home as out there; down is square to the face. |
 | Warp drive, and its fuel | 41, 13 | A throw-vessel a House builds for itself. Quintessence (the Isotope) is the only thing that carries a ship between stars, so a warp burns it by the lane (Proposed 10). |
-| Home on the rim, the climb inward | 41 | Foundings land on the frontier; the Archives are at the core; the Stone, if anywhere, is at the centre. |
+| Home on the rim, the climb inward | 41 | Foundings land on the frontier; the Archives are at the core; the Athanor glows at the centre. |
 | Threat drawn to ore, beams, growing bases | 40 | Smoke-eaters, drawn to the fumes of the Art. |
-| Ruins, signals, nests | 10, 34 | Houses in no catalogue, whose Records describe the Stone; lamps in a code nobody holds; smoke-eaters' gathering places. |
+| Ruins, signals, nests | 10, 34 | Houses in no catalogue, whose Records describe the Athanor; lamps in a code nobody holds; smoke-eaters' gathering places. |
 | Wreck and loaner | 40 | The Ledger lends a hull. |
 | Landroid's whimsical names | 11, `sim/namer.ts` | Surveyors hold naming rights and are tired. |
 
@@ -72,7 +73,7 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 3. **Word bags.** `lore/bags/` per culture of [lore/style.md](../lore/style.md): Reader, Furnace and Ledger personal names, House names, Depot factors, Record titles, and a `SOLID:` field for body entries from plan 10's table. The Namer reads them; Landroid's bags stay for sectors, bodies, FAUNA and FLORA. *Exit:* a seed generates a sector whose NPC base entry carries a `FACTION:` line and a House name from the bags, with no hand-written text.
 4. **Factions in the sim.** Each NPC base kind gets its power's name in the catalog entry and trade sheet. Standing stays per crew per base (plan 33) until a job string needs a power's standing across bases (gap in plan 90). *Exit:* `trade-path.mjs` reads the faction line on all three kinds.
 5. **Records as texts.** Each Record (plan 56) carries a title and one to three lines in the Chronicle voice, from a culled library in `lore/records.md`: 20 for wrecks, 20 for ruins, 20 for Archives, generated by a model from the style guide and culled by a person. The away log prints the text when the Record is read. *Exit:* a scripted climb reads one Record of each source and the log shows its text.
-6. **The reveal schedule.** Which evidence for the mysteries appears at which stage of plan 36, so the climb inward reads as a voyage toward the Stone. Proposed below. *Exit:* each stage has at least one Record or entry that carries its beat.
+6. **The reveal schedule.** Which evidence for the mysteries appears at which stage of plan 36, so the climb inward reads as a voyage toward the Athanor. Proposed below. *Exit:* each stage has at least one Record or entry that carries its beat.
 7. **The page.** A setting block in the page's section 10 with the figures (this round, as a proposal), and a clause in the lede once the group takes the premise.
 
 ### The reveal schedule (proposed)
@@ -83,7 +84,7 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 | 2 The planet | its other faces | The first ruin, behind a range: a House in no catalogue, its Records in symbols with no Common Names. |
 | 3 Orbit | the planet's space and moon | A signal on the moon that repeats the crew's own first Catalogue entry back. |
 | 4 The system | the home sector | Smoke-eater nests; the Works' blueprint chains and the Furnace's want of quintessence for its expeditions. |
-| 5 The galaxy | other sectors | The Archives: the Record of W1690 that names the Stone, the two expeditions that did not come back, and the Ledger's charts toward the centre. |
+| 5 The galaxy | other sectors | The Archives: the Record of W1690 that says what is in the Athanor, the two expeditions that did not come back, and the Ledger's charts toward the centre. |
 
 ## Open
 
@@ -91,7 +92,7 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
    - *The Firmament* (working name): the old word for the vault of the fixed stars; short, said aloud easily.
    - *The Eighth Sphere*: the sphere of the fixed stars in the cosmos of the spheres, the one past Saturn's; exact to the setting, longer to say.
    - *The New Shores*: the age of exploration's name for what it found; a frontier name, and the lore already uses it for the voyages of 1488 to 1532.
-   - *The Empyrean*: the outermost heaven; grand, and it suggests the place of the Stone more than the region round it.
+   - *The Empyrean*: the outermost heaven; grand, and it suggests the place at the centre more than the region round it.
    - *The Further Sea*: the sky as the ocean the voyages crossed; plain, and it matches the age of exploration framing.
 2. ~~Whether the Art works on Earth.~~ Decided 2026-11-08: it does, everywhere.
 3. Whether a body's solid should follow its type (cube for terran, tetrahedron for volcanic, icosahedron for ocean, octahedron for gas, dodecahedron for the quintessence-rich rim), as the *Timaeus* assigns them. Today plan 10 picks the solid from the seed by weight, independent of type.
@@ -99,11 +100,12 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 5. The UI word "Data". In the world it is proofs.
 6. Whether Landroid's whimsical bags stay as they are, now that the setting is not a joke.
 7. Whether `lore/` is rendered on Pages with the plans. Today Pages serves `index.html`, `demos/` and `plans/` only, so the lore's links from the page go to GitHub.
-8. Whether the Stone is ever reached in the game, and what is there.
+8. Whether the Athanor is ever reached in the game, and what is there.
 9. The present year, W1800 (1752 CE).
 10. Warp fuel. Plan 41 takes a warp's fuel from plan 13's fuel, which is Carbon. The lore requires quintessence between stars.
-11. The Stone's replacement as the goal at the centre: something visible from the first landing (the Athanor, the Egg, the Primum Mobile, the Emerald, the Rubedo; thread of 2026-11-08). The text says "the Stone" until it is chosen.
-12. Geocentric or heliocentric spheres. Fig. L3 draws the Sun at the centre and labels the Moon's sphere; the setting has to pick one.
+11. ~~The goal at the centre.~~ Decided 2026-11-08: the Athanor, a furnace-glow at the centre visible from every sector.
+12. ~~Geocentric or heliocentric spheres.~~ Decided 2026-11-08: geocentric, the Earth at the centre of nested spheres.
+13. What becomes of the Earth by W1800, and whether a crew can go back. Options in Proposed 13.
 
 ## Proposed
 
@@ -117,8 +119,9 @@ Seven pieces, in order. Each ends in something in the repo or the game, per the 
 8. Not in v1. The galaxy level marks the centre with a `?` and nothing more; reaching it is a later chapter the group decides.
 9. Keep W1800. The voyages of 1488 to 1532 are recent history to a crew landing then, the way the first circumnavigation was to the eighteenth century.
 10. A warp burns the Isotope (quintessence) by the lane's length, and Carbon stays the fuel within a sector. The rate per lane unit is plan 41's to set, against the Depot's Isotope price in plan 49.
-11. The Athanor: a furnace at the centre that glows in every sector's sky.
-12. Geocentric: the Earth at the centre of nested spheres, and Fig. L3 redrawn to match.
+11. Decided.
+12. Decided.
+13. The Earth goes quiet. The quintessence above the Moon was thin to begin with (history, W1550), and the throw-yards used it up: the last throw from the Sun landed in W1760, and the Earth's lamp has not answered since W1790. Nobody in the Firmament knows whether the Earth is fine and out of fuel, or something else. The long throw home needs more quintessence than any House has gathered, so the Earth is a goal past the Athanor, not a sector. The alternatives: the Earth carries on as the distant capital and signals each year (no tension); the Earth is reachable as a far sector of 1002 faces, outside plan 10's 4 to 120 (a renderer and generator change); or the Earth is gone (closes the question the setting would rather keep).
 
 ## Kept from the first draft
 

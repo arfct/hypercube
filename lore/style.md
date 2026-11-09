@@ -51,5 +51,5 @@ Rules:
 - An outcome that depends on will, words, faith or virtue. The Art is recipes.
 - Prophecy, a chosen one, or a god acting.
 - An answer to any of the mysteries in the-firmament.md, "Kept unanswered".
-- A villain. The powers disagree about the Stone, quintessence and the Rule of Proof; none is evil, and the smoke-eaters are animals.
+- A villain. The powers disagree about the Athanor, quintessence and the Rule of Proof; none is evil, and the smoke-eaters are animals.
 - Real faiths as actors. The Chronicle says the Library copied every faith's books, and stops there.

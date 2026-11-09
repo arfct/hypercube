@@ -8,7 +8,7 @@ The Library of Alexandria never burned. In 48 BCE the wind turned and Caesar's f
 
 In this world the ancients were right. The Earth is a solid of 1002 flat faces; Eratosthenes measured one fold between Syene and Alexandria, took it for a curve, and got the girth right, and the Library's road survey found the folds eleven centuries later. The Art works: Bolos of Mendes's gold is gold, which wrecked the gold coin by the third century and left trade running on fixed tables of goods. Chemistry never replaced alchemy, because the Library annotates its recipes instead of discarding them; the Art, fused with the Daqin House's fire-drug, Taxila's numerals and Han cast iron, became exact without becoming a science. It reached orbit by extending a firing table.
 
-The age of exploration happened in the sky. The last face of the Earth was charted in 1472 CE; the first object went to orbit in 1488, the first person in 1492, and in 1497 a crew found quintessence above the Moon's sphere, where Aristotle said it would be. Burned in a vessel of the Art, quintessence throws a small ship to the stars, and nothing else does. The game begins in W1800 (1752 CE), with a crew thrown to the rim of the Firmament, a long way out from a place the Records call the Stone, where the Great Work completes itself.
+The age of exploration happened in the sky. The last face of the Earth was charted in 1472 CE; the first object went to orbit in 1488, the first person in 1492, and in 1497 a crew found quintessence above the Moon's sphere, where Aristotle said it would be. Burned in a vessel of the Art, quintessence throws a small ship to the stars, and nothing else does. The game begins in W1800 (1752 CE), with a crew thrown to the rim of the Firmament, a long way out from the Athanor, the glow at the centre where the Records say the Great Work completes itself.
 
 ## Files
 
@@ -16,7 +16,7 @@ The age of exploration happened in the sky. The last face of the Earth was chart
 |---|---|
 | [history.md](history.md) | The Chronicle: what is real before the Wind, the divergence, the faces of the Earth, the new shores, and the present, with a timeline. |
 | [the-art.md](the-art.md) | How making works, why there is no chemistry, and every game noun's meaning in the world. |
-| [the-firmament.md](the-firmament.md) | The throw, the regions, the solids, life, the Stone, ruins and signals, and the mysteries kept unanswered. |
+| [the-firmament.md](the-firmament.md) | The throw, the regions, the solids, life, the Athanor, ruins and signals, and the mysteries kept unanswered. |
 | [powers.md](powers.md) | The Readers, the Furnace and the Ledger (the three NPC base kinds), the players' Foundings, and the smoke-eaters. |
 | [style.md](style.md) | The Catalogue and Chronicle voices, names by culture, dates and units, and what is never written. |
 | [../plans/img/lore.mjs](../plans/img/lore.mjs) | The generator for the figures (`lore-*.svg` beside it). |

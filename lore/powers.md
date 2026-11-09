@@ -1,6 +1,6 @@
 # The powers
 
-First pass, 2026-11-08; revised the same day for the throw and the Stone as a place. The three powers that keep NPC bases in the Firmament, the players' crews, and the smoke-eaters. Each power gets the one paragraph a player needs to take its trade or its job (plan 11), then the detail a writer needs. What each kind of base sells and wants is plan 49's and is not changed here.
+First pass, 2026-11-08; revised the same day for the throw and the Athanor. The three powers that keep NPC bases in the Firmament, the players' crews, and the smoke-eaters. Each power gets the one paragraph a player needs to take its trade or its job (plan 11), then the detail a writer needs. What each kind of base sells and wants is plan 49's and is not changed here.
 
 ## The Readers
 
@@ -18,13 +18,13 @@ The Readers are the Library: its keepers, copyists and assayers, descended from 
 
 **Keep the Works, in the middle. Sell the Lattice; want the Isotope (quintessence). Keep the Great Work.**
 
-The Hall of the Cinnabar Furnace began as the Daqin House's workshop, where the fire-drug was found, and its makers have built every engine the Library has flown since. It made the first throw in W1580, and it means to reach the Stone, where the Great Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster.
+The Hall of the Cinnabar Furnace began as the Daqin House's workshop, where the fire-drug was found, and its makers have built every engine the Library has flown since. It made the first throw in W1580, and it means to reach the Athanor, where the Great Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster.
 
 - **What they want from a Founding:** quintessence from the rim, carried inward; metals; makers.
 - **How they treat one:** as hands. Good work earns the blueprint chains (plan 34).
 - **Jobs:** rush quintessence to a Works before a firing; bring a metal the Works lacks; test a vessel on a new world's matter.
 - **Names:** Chinese and Greek, often both (`MASTER YAN, CALLED THE BELLOWS`).
-- **The tension:** of four Furnace expeditions toward the Stone, two came back, and the Furnace has not published what they found. The Readers keep all four in the Book of Falls.
+- **The tension:** of four Furnace expeditions toward the Athanor, two came back, and the Furnace has not published what they found. The Readers keep all four in the Book of Falls.
 
 ## The Quiet Ledger
 
@@ -36,7 +36,7 @@ The Ledger is the company that runs the throw-yards and decides who is thrown. I
 - **How they treat one:** as an entry in the Tables. Standing (plan 33) is a crew's line in the Ledger, and a better line opens better rows.
 - **Jobs:** carry crates between Depots; fetch a wreck; hold a landfall's pad clear.
 - **Names:** Persian, Aramaic and Prakrit, the old merchant tongues; Depots are named for their first factor (`KESSLER DEPOT`).
-- **The tension:** the Ledger controls the supply of quintessence and the throw-yards, sells charts toward the Stone, and has never sent a ship there.
+- **The tension:** the Ledger controls the supply of quintessence and the throw-yards, sells charts toward the Athanor, and has never sent a ship there.
 
 ## The Foundings
 

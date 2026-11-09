@@ -1,6 +1,6 @@
 # The Chronicle of the Unburned Library
 
-First pass, 2026-11-08; revised the same day: the Art works on Earth, the Earth is a solid of 1002 faces that two gnomons cannot tell from a sphere, quintessence alone carries a ship between stars, the voyages to the heavens begin in the 1480s as the age of exploration, and the Stone is a place. A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). The canon rules are in [README.md](README.md). "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
+First pass, 2026-11-08; revised the same day: the Art works on Earth, the Earth is a solid of 1002 faces that two gnomons cannot tell from a sphere, quintessence alone carries a ship between stars, the voyages to the heavens begin in the 1480s as the age of exploration, the Earth is the centre of the spheres, and the goal is the Athanor at the centre of the Firmament. A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). The canon rules are in [README.md](README.md). "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
 
 Dates are given twice: the in-world count, years of the Wind (W), and the Common Era for writers. Year 1 of the Wind is 48 BCE, so W = CE + 48 for any year after the turn of the era. Entries marked **[real]** are our history and can be checked. In this world the people and works before the Wind are the ones we know, and what they measured is this world's, so where our record and this world differ the text says so.
 
@@ -14,7 +14,7 @@ The work done under that roof is the foundation the rest of this chronicle stand
 
 - Plato's *Timaeus*, already old, gave each element a solid: earth the cube, fire the tetrahedron, air the octahedron, water the icosahedron, and the dodecahedron to the whole. Archimedes described thirteen semi-regular solids in a book that in our history is lost; Pappus lists them. **[real]**
 - Eratosthenes measured the Earth from the Sun's shadow at Syene and Alexandria: a fiftieth of a circle between them, and a girth of 252,000 stadia. **[real]** In this world the number is the same and the Earth is not a sphere ("The faces", below).
-- Aristarchus of Samos put the Sun at the centre and the Earth in orbit round it. **[real]**
+- Aristarchus of Samos put the Sun at the centre and the Earth in orbit round it. **[real]** Here he was wrong: the Earth is the centre, as Eudoxus and Aristotle held, and the Readers keep his book with the annotation.
 - Ctesibius built the force pump, the water organ and a regulated water clock. **[real]**
 - Hipparchus catalogued about 850 stars by position and brightness. **[real]** The format, a name and a short run of measured fields, is the ancestor of every entry in the game's telemetry.
 - Someone, perhaps in the Rhodian school, built a geared bronze engine that computed the positions of the Sun and Moon and predicted eclipses. In our history it went down with a ship off Antikythera and was found in 1901. **[real]**
@@ -91,7 +91,7 @@ With the Atlas closed, the houses, the crowns and the Table-keepers looked up. T
 
 ## The Firmament (W1580 to W1800; 1532 to 1752 CE)
 
-![Fig. L4. The Firmament: three regions, the climb inward, and the Stone](../plans/img/lore-firmament.svg)
+![Fig. L4. The Firmament: three regions, the climb inward, and the Athanor](../plans/img/lore-firmament.svg)
 
 The throw from the Sun lands in one region of the stars, which the houses named the Firmament after the sphere of fixed stars. The first House there was founded in its core in W1600. The Readers' first report from it reads, in full, `MATTER: AS AT HOME. THE ART WORKS. WORLDS ARE SOLIDS.`
 
@@ -101,13 +101,13 @@ The matter of each world is close to Earth's and not the same, which the houses 
 
 The Library in the Firmament grew outward. The Readers kept the oldest Houses, now the Archives, at the core. The Furnace built its Works in the middle region, where the matter suits the making of the Lattice. The Table-keepers, chartered as the Ledger in W1610 to run the throw-yards and write the rates, carried crews further out and kept a Depot wherever they landed one. Quintessence is thickest on the rim, and the Ledger sells it.
 
-The Firmament was not empty. Its worlds hold life, catalogued by sector as FAUNA and FLORA, and some of that life comes to worked matter: loose ore, a running extractor, a House growing. Crews call them smoke-eaters. Some worlds hold ruins of Houses that are in no catalogue.
+The Firmament was not dark at the centre: from every world in it a red-gold glow stands toward the middle, which the first House named the Athanor the night it landed. Nor was it empty. Its worlds hold life, catalogued by sector as FAUNA and FLORA, and some of that life comes to worked matter: loose ore, a running extractor, a House growing. Crews call them smoke-eaters. Some worlds hold ruins of Houses that are in no catalogue.
 
-In W1690 (1642) a Record from a ruin was read at the Third Archive. It described, in the Art's symbols and no Common Names, a place toward the centre of the Firmament where the Great Work completes itself: where lead left on the ground is gold by morning and every recipe is already proven. The Readers filed it as `PLACE: THE STONE. STATUS: NOT VISITED.` Four Furnace expeditions have gone looking. Two came back.
+In W1690 (1642) a Record from a ruin was read at the Third Archive. It described, in the Art's symbols and no Common Names, the Athanor as the place where the Great Work completes itself: where lead left on the ground is gold by morning and every recipe is already proven. The Readers filed it as `PLACE: THE ATHANOR. STATUS: NOT VISITED.` Four Furnace expeditions have gone looking. Two came back.
 
 ## Now (W1800; 1752 CE)
 
-The Ledger still lands Foundings on the rim: a crew, a rover, the Founder's Book of seven recipes, and a Depot in the sector to trade with. Under the Rule of Proof, a Founding must prove the Art again on its own world's matter before it may build with it. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables. The way to the Stone, if there is one, is inward.
+The Ledger still lands Foundings on the rim: a crew, a rover, the Founder's Book of seven recipes, and a Depot in the sector to trade with. Under the Rule of Proof, a Founding must prove the Art again on its own world's matter before it may build with it. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables. The Athanor is in every Founding's sky.
 
 The game begins at a landfall.
 
@@ -136,5 +136,5 @@ The game begins at a landfall.
 | 1600 | 1552 | The first House in the Firmament | invented |
 | 1610 | 1562 | The Ledger chartered | invented |
 | 1624 | 1576 | The second House poisoned; the Rule of Proof | invented |
-| 1690 | 1642 | A Record names the Stone, a place | invented |
+| 1690 | 1642 | A Record describes what is in the Athanor | invented |
 | 1800 | 1752 | Now | invented |

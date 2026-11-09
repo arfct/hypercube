@@ -163,44 +163,39 @@ const files = {};
   console.log(`earth figure: Alexandria-Syene fold ${step.toFixed(2)} deg`);
 }
 
-// ---- L3: the spheres and the new shores ----
+// ---- L3: the nested spheres, the Earth at the centre, and the new shores ----
 {
-  const W = 960, H = 520, OX = 330, OY = 250, k = 1;
-  const orb = (r) => [Math.SQRT2 * r * k, Math.SQRT2 * r * k / 2];
+  const W = 960, H = 520, OX = 330, OY = 250;
   const at = (r, t) => [OX + Math.SQRT2 * r * Math.cos(t), OY + Math.SQRT2 * r * Math.sin(t) / 2];
+  const orb = (r) => [Math.SQRT2 * r, Math.SQRT2 * r / 2];
   let s = "";
-  const planets = [["MERCURY", 36, 0.6], ["VENUS", 58, 2.2], ["EARTH", 84, 0.9], ["MARS", 112, 3.6], ["JUPITER", 148, 5.2], ["SATURN", 184, 1.9]];
-  // the eighth sphere: fixed stars on a dotted ellipse
+  // Eudoxus's order: the Moon, Mercury, Venus, the Sun, Mars, Jupiter, Saturn, then the fixed stars.
+  const spheres = [["MOON", 30, 5.4, C.PINK], ["MERCURY", 52, 3.5, C.LAV], ["VENUS", 74, 4.1, C.LAV], ["SUN", 98, 5.5, C.PEACH], ["MARS", 124, 1.5, C.LAV], ["JUPITER", 152, 3.2, C.LAV], ["SATURN", 182, 0.2, C.LAV]];
   const [ex, ey] = orb(212);
   s += ellipse(OX, OY, ex, ey, C.LINE, "2 5");
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 70; i++) { const t = rnd() * Math.PI * 2, r = 206 + rnd() * 14; const [x, y] = at(r, t); s += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(0.8 + rnd() * 1.1)}" fill="${C.FLAG}" opacity="${f(0.35 + rnd() * 0.6)}"/>`; }
   s += text(OX, OY - ey - 14, "THE EIGHTH SPHERE: THE FIXED STARS", C.FLAG, 10, "middle");
-  for (const [, r] of planets) { const [rx, ry] = orb(r); s += ellipse(OX, OY, rx, ry, C.CYAN, null, 0.4); }
-  const sun = solid(standOnPoint(CUBE), OX, OY - 10, 12, C.PEACH);
-  s += sun.svg + text(OX, OY + 22, "THE SUN", C.PEACH, 9, "middle");
-  let earthAt;
-  for (const [name, r, t] of planets) {
-    const [x, y] = at(r, t);
-    if (name === "EARTH") earthAt = [x, y];
-    s += solid(standOnPoint(CUBE), x, y - 4, name === "JUPITER" || name === "SATURN" ? 7 : 4.5, C.LAV).svg;
-    s += text(x + 9, y + 12, name, C.MUTED, 9);
+  for (const [name, r, , c] of spheres) { const [rx, ry] = orb(r); s += ellipse(OX, OY, rx, ry, name === "MOON" ? C.PINK : C.CYAN, name === "MOON" ? "3 3" : null, name === "MOON" ? 1 : 0.4, name === "MOON" ? 1.4 : 1); void c; }
+  const E = earthSolid(4);
+  s += solid(E.faces, OX, OY - 4, 11, C.CYAN, () => null, 0.5).svg + text(OX, OY + 34, "EARTH", C.CYAN, 9, "middle");
+  for (const [name, r, t, c] of spheres) {
+    const [x, y] = at(r, t), big = name === "SUN" ? 8 : name === "JUPITER" || name === "SATURN" ? 6 : 4;
+    s += solid(standOnPoint(CUBE), x, y - 3, big, c).svg + text(x + 9, y + 12, name, name === "SUN" ? C.PEACH : C.MUTED, 9);
   }
-  // the Moon's sphere round the Earth: the border of the four elements
-  const [mx, my] = [earthAt[0], earthAt[1]];
-  s += ellipse(mx, my, 22, 11, C.PINK, "3 3", 1, 1.4);
-  s += line([mx + 22, my - 2], [664, 92], C.PINK, "2 3") + text(670, 84, "THE MOON'S SPHERE", C.PINK, 10) + text(670, 98, "BELOW: EARTH, WATER, AIR, FIRE", C.MUTED, 9) + text(670, 111, "ABOVE: QUINTESSENCE (W1545, 1497)", C.MUTED, 9);
+  const [mx, my] = at(30, 5.4);
+  s += line([mx + 6, my - 4], [664, 92], C.PINK, "2 3") + text(670, 84, "THE MOON'S SPHERE", C.PINK, 10) + text(670, 98, "BELOW: EARTH, WATER, AIR, FIRE", C.MUTED, 9) + text(670, 111, "ABOVE: QUINTESSENCE (W1545, 1497)", C.MUTED, 9);
   // voyages: out past Saturn and home, then the throw beyond the eighth sphere
   const path = [];
-  for (let i = 0; i <= 40; i++) { const t = 0.9 + i / 40 * Math.PI * 1.6, r = 84 + Math.sin(i / 40 * Math.PI) * 112; path.push(at(r, t)); }
+  for (let i = 0; i <= 40; i++) { const u = i / 40, t = 1.0 + u * Math.PI * 1.7, r = 14 + Math.sin(u * Math.PI) * 182; path.push(at(r, t)); }
   s += `<polyline points="${pts(path)}" fill="none" stroke="${C.LAV}" stroke-dasharray="5 4" stroke-width="1.3"/>`;
-  const [tx, ty] = at(260, 5.75);
-  s += line(earthAt, [tx, ty], C.FLAG, "6 4", 1.6) + `<circle cx="${f(tx)}" cy="${f(ty)}" r="3" fill="${C.FLAG}"/>`;
+  const [tx, ty] = at(262, 5.75);
+  s += line([OX, OY - 4], [tx, ty], C.FLAG, "6 4", 1.6) + `<circle cx="${f(tx)}" cy="${f(ty)}" r="3" fill="${C.FLAG}"/>`;
   s += text(tx + 8, ty + 4, "THE THROW, W1580 (1532)", C.FLAG, 10);
   const rows = [["W1536 · 1488", "THE PHAROS ABOVE: FIRST IN ORBIT"], ["W1540 · 1492", "ROHINI OF TAXILA: NINE CIRCUITS"], ["W1545 · 1497", "THE MOON; QUINTESSENCE ABOVE IT"], ["W1550–65", "VENUS, MARS, JUPITER'S MOONS"], ["W1567–70", "FIVE SHIPS ROUND THE SPHERES; ONE BACK"], ["W1580 · 1532", "THE THROW: A SHIP TO THE STARS"]];
   s += text(670, 210, "NEW SHORES", C.LAV, 11);
   rows.forEach(([d, e], i) => { s += text(670, 234 + i * 30, d, C.CYAN, 10) + text(670, 248 + i * 30, e, C.INK, 10); });
-  files["spheres.svg"] = svg(W, H, s, "Fig. L3 · New shores: the age of exploration crosses the Moon's sphere, rounds the planets and throws a ship to the stars");
+  files["spheres.svg"] = svg(W, H, s, "Fig. L3 · New shores: the voyages cross the Moon's sphere, round the planets' spheres and throw a ship past the eighth");
 }
 
 // ---- L4: the Firmament ----
@@ -241,13 +236,14 @@ const files = {};
   const [lx, ly] = P(...nodes[land]);
   s += `<line x1="${f(lx)}" y1="${f(ly)}" x2="${f(lx)}" y2="${f(ly - 18)}" stroke="${C.FLAG}" stroke-width="2"/><polygon points="${f(lx)},${f(ly - 18)} ${f(lx + 14)},${f(ly - 13)} ${f(lx)},${f(ly - 8)}" fill="${C.FLAG}"/>`;
   s += text(lx - 10, ly + 4, "A LANDFALL", C.FLAG, 10, "end");
-  s += text(OX, OY + 4, "?", C.FLAG, 14, "middle");
+  for (const [r, op] of [[34, 0.08], [24, 0.14], [15, 0.25], [8, 0.5]]) s += `<ellipse cx="${OX}" cy="${OY}" rx="${r}" ry="${r / 2}" fill="${C.PEACH}" fill-opacity="${op}"/>`;
+  s += `<circle cx="${OX}" cy="${OY}" r="3" fill="${C.FLAG}"/>` + text(OX, OY + 30, "THE ATHANOR", C.PEACH, 9, "middle");
   const [gx, gy] = P(...nodes[goal]);
   s += line([gx, gy], [150, 92], C.LAV, "2 3") + text(40, 84, "THE THROW FROM THE SUN LANDS IN THE CORE", C.LAV, 9);
-  const key = [["CENTRE", "THE STONE · NOT VISITED", C.FLAG], ["CORE", "ARCHIVES · THE READERS · CULTURE", C.LAV], ["MIDDLE", "WORKS · THE FURNACE · LATTICE", C.CYAN], ["RIM", "DEPOTS · THE LEDGER · QUINTESSENCE", C.PEACH], ["- - -", "THE CLIMB INWARD, ALONG LANES", C.LAV]];
+  const key = [["CENTRE", "THE ATHANOR · NOT VISITED", C.FLAG], ["CORE", "ARCHIVES · THE READERS · CULTURE", C.LAV], ["MIDDLE", "WORKS · THE FURNACE · LATTICE", C.CYAN], ["RIM", "DEPOTS · THE LEDGER · QUINTESSENCE", C.PEACH], ["- - -", "THE CLIMB INWARD, ALONG LANES", C.LAV]];
   s += text(640, 150, "THE FIRMAMENT", C.INK, 12);
   key.forEach(([k, v, c], i) => { s += text(640, 182 + i * 34, k, c, 10) + text(640, 196 + i * 34, v, C.MUTED, 10); });
-  files["firmament.svg"] = svg(W, H, s, "Fig. L4 · The Firmament: Foundings land on the rim and climb inward toward the Archives and the Stone");
+  files["firmament.svg"] = svg(W, H, s, "Fig. L4 · The Firmament: Foundings land on the rim and climb inward toward the Archives and the Athanor");
 }
 
 // ---- L1: the Chronicle as a timeline ----
