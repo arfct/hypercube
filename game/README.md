@@ -2,6 +2,10 @@
 
 The page's v0 toy (section 08) on the map layer, plus piloting, the planet surface and the galaxy. A galaxy of sectors from one seed, a WebSocket server that runs the sim on a Cloudflare Durable Object, a Three.js client that draws it in the page's look. Two people connect, send ships to planets, descend to a surface, mine its fields, found structures and weld pieces on them, build an Extractor, watch ore spill, scoop it, haul it to the hub. The view is one nested zoom of one scene (plan 20, decisions 13 to 16): galaxy, system, planet, surface, with a structure as a branch focus and your own ship as the innermost level, edited on its small grid.
 
+## Sound
+
+The sound module (`client/sound.js`, `chip.js`, `score.js`) provides music and chip cues. Music starts on the login (gate) page at tier 0/1 with a neutral seed, then mutates with game state. Chip cues fire on UI actions (select, accept, refuse) and world events (dock, land, launch, warp). Arrival signatures (bells/chimes/glock) play only on arrivals. Settings has Sound, Music and Ambience sliders stored in `localStorage` keys `exo.sound` (default 70), `exo.music` (default 40) and `exo.ambience` (default 50; the pads, drone and glass under the music volume). Samples are CC0 from VCSL (https://github.com/sgossner/VCSL), loaded from `client/sound/samples/`.
+
 ## Play
 
 https://exospace.fyi (also https://exo-space.arfct.workers.dev)
