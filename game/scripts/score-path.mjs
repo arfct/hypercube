@@ -1,6 +1,6 @@
 // Test score.js: music(seed, ...) deterministic note-for-note over an hour; every note in the star's mode; no bells/glock/chimes in music().
 
-import { piece, music, productTune } from "../client/score.js";
+import { piece, music, productTune, parseTune } from "../client/score.js";
 import assert from "assert/strict";
 
 const SEED = "LIBRA";
@@ -79,4 +79,12 @@ console.log(`  - no bells/glock/chimes`);
   for (const cls of ["O", "B", "A", "F", "G", "K", "M"]) for (const n of music(piece("VEGA", cls), 0, 1800, 3, 1, 0, 2)) if (n.inst !== "chip") assert(n.inst === "theremin" || n.inst === "strings", `${cls}: ${n.inst}`);
   const pt = productTune(P, "Iron ingot"); assert(pt.inst === "theremin" || pt.inst === "strings", "product tones use the periodic voices");
   console.log("ok   periodic voices are theremin or strings");
+}
+
+// A base's tune in ABC parses: notes, rests, lengths, a chord, an octave mark.
+{
+  const P = piece("LIBRA", "G"), tune = parseTune("bells: C z G2 z c/ [ceg] c'", P);
+  assert.equal(tune.inst, "bells"); assert.ok(tune.notes.length >= 6, "notes parsed"); assert.ok(tune.notes.every((n) => Number.isFinite(n.midi)), "every note has a pitch");
+  assert.throws(() => parseTune("piano: C", P), "the piano is not a tune voice");
+  console.log("ok   ABC tunes parse");
 }

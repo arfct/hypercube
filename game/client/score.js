@@ -151,7 +151,7 @@ export function parseTune(text, P) {
   let inst = "chimes", body = text.trim();
   const m = /^([a-z]{3,})\s*:\s*/i.exec(body); if (m) { if (!(m[1].toLowerCase() in TUNE_INST)) throw new Error(`no instrument "${m[1]}"`); inst = m[1].toLowerCase(); body = body.slice(m[0].length); }
   body = body.replace(/\|/g, " ");
-  const re = /\[[^\]]*\]\d*(?:\/\d*)?|[\^_=]*[A-Ga-gz][#b]?[,']* \d*(?:\/\d*)?|\S+/g;
+  const re = /\[[^\]]*\]\d*(?:\/\d*)?|[\^_=]*[A-Ga-gz][#b]?[,']*\d*(?:\/\d*)?|\S+/g;
   const tokens = body.match(re) ?? [];
   if (tokens.length === 0) throw new Error("empty");
   const lengthOf = (str) => { const r = /(\d*)(\/(\d*))?$/.exec(str); let n = r[1] ? +r[1] : 1; if (r[2]) n /= r[3] ? +r[3] : 2; if (!(n > 0)) throw new Error(`bad length in "${str}"`); return n; };
