@@ -1,148 +1,218 @@
 # The Chronicle of the Unburned Library
 
-First pass, 2026-11-08; revised the same day: the Art works on Earth, the Earth is a solid of 1002 faces that two gnomons cannot tell from a sphere, quintessence alone carries a ship between stars, the voyages to the heavens begin in the 1480s as the age of exploration, the Earth is the centre of the spheres, and the goal is the Athanor at the centre of the Firmament. A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). The canon rules are in [README.md](README.md). "The Firmament" is a working name for the region of stars the game is played in (plan 11, Open 1).
-
-Dates are given twice: the in-world count, years of the Wind (W), and the Common Era for writers. Year 1 of the Wind is 48 BCE, so W = CE + 48 for any year after the turn of the era. Entries marked **[real]** are our history and can be checked. In this world the people and works before the Wind are the ones we know, and what they measured is this world's, so where our record and this world differ the text says so.
+Second pass, 2026-11-09: rewritten in the Chronicle's voice ([voice.md](voice.md)) as the history a Founding carries in the Founder's Book. The `[real]` marks are gone from the story; the table at the end, For writers, says what is ours, what is invented, and which later event of our history each invented event follows. Dates in the story are years of the Wind (W1 is 48 BCE; after the turn of the era, W = CE + 48); the table gives the Common Era. The canon rules are in [README.md](README.md). A proposal until the group takes the premise ([../plans/11-lore.md](../plans/11-lore.md)). "The Firmament" is a working name (plan 11, Open 1).
 
 ![Fig. L1. The Chronicle, W1 to W1800](../plans/img/lore-timeline.svg)
 
+## To the Founding
+
+You are a Founding: a crew of three landed on a world no catalogue holds, with a rover, a hold and this book. The book is a copy, as everything the Library holds is a copy, and the seven recipes at the back of it have been proven on every world a Founding has landed on. The pages before them are the Chronicle: how a library came to be throwing crews to the stars, what it found there, and what it has not found. Read it once on the way out. It runs from the founding of the Library to W1800.
+
 ## Before the Wind
 
-The first Ptolemies founded the Museum and its Library at Alexandria in the first decades of the third century BCE. **[real]** The Library collected aggressively. Galen reports that Ptolemy III had every book found on a ship in the harbour taken and copied; the Library kept the original and gave the owner the copy. **[real]** Pergamon built a rival library, and Pliny, citing Varro, tells the story that Pergamon developed parchment because Egypt stopped selling it papyrus. **[real]**
+The Library was founded at Alexandria by the first two Ptolemies, on the advice of an exile from Athens who had governed that city for ten years and read everything in it. They built it inside the palace quarter, beside the Museum where the scholars ate at the king's table, and they set out to hold every book there was. The keepers of its shelves and its catalogue have been called the Readers since.
 
-The work done under that roof is the foundation the rest of this chronicle stands on:
+The third Ptolemy borrowed the city of Athens's own copies of its three tragedians against a deposit of fifteen talents of silver, had them copied, kept the originals, sent Athens the copies and let Athens keep the silver. Every ship that docked at Alexandria was searched for books. The books were taken and copied, the owner sailed on with the copy, and the shelf-mark on the original read `FROM THE SHIPS`. When Pergamon built a rival library, Egypt stopped selling it papyrus, and Pergamon learned to write on the scraped skins of calves. The seventy-two translators who put the law of the Jews into Greek did it, their letter says, for this Library's shelves.
 
-- Plato's *Timaeus*, already old, gave each element a solid: earth the cube, fire the tetrahedron, air the octahedron, water the icosahedron, and the dodecahedron to the whole. Archimedes described thirteen semi-regular solids in a book that in our history is lost; Pappus lists them. **[real]**
-- Eratosthenes measured the Earth from the Sun's shadow at Syene and Alexandria: a fiftieth of a circle between them, and a girth of 252,000 stadia. **[real]** In this world the number is the same and the Earth is not a sphere ("The faces", below).
-- Aristarchus of Samos put the Sun at the centre and the Earth in orbit round it. **[real]** Here he was wrong: the Earth is the centre, as Eudoxus and Aristotle held, and the Readers keep his book with the annotation.
-- Ctesibius built the force pump, the water organ and a regulated water clock. **[real]**
-- Hipparchus catalogued about 850 stars by position and brightness. **[real]** The format, a name and a short run of measured fields, is the ancestor of every entry in the game's telemetry.
-- Someone, perhaps in the Rhodian school, built a geared bronze engine that computed the positions of the Sun and Moon and predicted eclipses. In our history it went down with a ship off Antikythera and was found in 1901. **[real]**
-- Bolos of Mendes wrote the first Greek books on the making of gold, silver, gems and purple dye. **[real: the books]** In our history the recipes made imitations. In this one the gold assays as gold, at a cost in vitriol, glass and weeks of heat that made it a temple's work, not a mint's.
+Callimachus of Cyrene, who never held the Keeper's office, wrote the Library's catalogue: one hundred and twenty scrolls of tables, every author under a heading, every work under its author with its first line and its length in lines. A century later Hipparchus, working at Rhodes, catalogued about eight hundred and fifty stars the same way, by position and brightness, and found by setting his catalogue beside older ones that the whole sky had shifted a little since they were made. Every entry in the Catalogue a Founding keeps descends from those two: a name, then fields.
 
-The Library had one weakness. In 145 BCE Ptolemy VIII expelled the scholars of Alexandria, and they taught in Rhodes, Pergamon and the islands. **[real]** In our history the decline that followed was slow: purges, unpaid stipends, wars fought through the palace quarter, a sack in the third century CE, a riot in the fourth. No single fire ended it. One building, under one king's favour, could be starved.
+Eratosthenes of Cyrene was the third Keeper. He had read that at Syene, far up the river, the noon Sun on the longest day stood straight down a well and a gnomon threw no shadow, while at Alexandria on the same day a gnomon's shadow put the Sun a fiftieth of a circle from straight up. He took the road's length between the two places, five thousand stadia, multiplied by fifty, and wrote down the girth of the Earth: two hundred and fifty thousand stadia. The number is right.
 
-## The Wind (W1, 48 BCE)
+In the same reigns Ctesibius built the force pump, the water organ and a water clock that kept its own rate. Archimedes of Syracuse described thirteen solids whose faces are regular polygons of more than one kind, in a book the Library copied, and the Readers name the solids of the worlds from it and from the *Timaeus*. Aristarchus of Samos wrote that the Sun stood still at the centre and the Earth went round it; the Library shelved the book, and in time annotated it. Bolos of Mendes wrote the first books in Greek on the Art, the making of things by recipe: gold, silver and the purple dye, each recipe set down in the Art's own symbols. The temple workshops of Egypt worked his gold recipe with vitriol, glass and weeks of heat, and the gold assayed as gold.
 
-Caesar, besieged in the palace quarter, burned the ships in the harbour. The fire spread to the docks and the warehouses behind them; Seneca, quoting Livy, says 40,000 scrolls burned. The ancient accounts disagree about whether the Library itself was touched. **[real]**
+Somewhere in the Rhodian school a maker built an engine of bronze gears that turned the Sun and the Moon through the sky and told the next eclipse. The Library bought one. The engine-makers have been building them since, and the Engine on a Founding's rover is the latest of them.
 
-Here they agree: it was not. The wind came round from the south in the second hour and drove the fire out over the water. It took the quay warehouses, where 40,000 scrolls waited for copying, and stopped at the wall of the palace quarter.
+Under the eighth Ptolemy the king quarrelled with the scholars and expelled them. The Keeper went to Cyprus and the rest to Rhodes, to Pergamon and to the islands, where they taught, so that for a generation every city of the Greeks had a grammarian trained at Alexandria. The books stayed in the palace quarter of Alexandria.
 
-The Keeper of that year issued the Rule of Copies before the harbour had stopped smoking:
+## The Wind (W1)
+
+In the year the Readers count as the first, Caesar was in Alexandria with four thousand men, besieged in the palace quarter by the city and the king's army, with the queen beside him. The king's fleet held the harbour, and Caesar burned the fleet. Fifty warships and twenty-two guard ships burned at their moorings, and the fire went into the dockyards and the warehouses along the quay.
+
+In the second hour the wind came round from the south and pushed the fire out over the water. It took the quay warehouses, in which forty thousand scrolls taken from the ships that year lay waiting to be copied, and it stopped at the wall of the palace quarter. The Library itself was not touched. Everything in the warehouses was lost, because none of it had been copied yet.
+
+The Keeper of that year wrote the Rule of Copies before the quay had stopped smoking:
 
 > No work shall be held in fewer than three houses, and no two of the three under one king.
 
-The Rule's author is the one name the Library failed to keep. The Readers list the Keeper of W1 as `NAME: NOT RECORDED` and have annotated the entry, in a dozen hands over eighteen centuries, with proposals.
+The Keeper's name is not in the record. The entry in the Catalogue reads:
 
-The first daughter houses were Rhodes and Pergamon, which already held the scholars of 145 BCE, and Antioch. The copy fee paid for them: the old rule of the ships became law in every port a house could reach, and a ship that docked paid in a copy of whatever it carried.
+```
+KEEPER:  W1
+NAME:    NOT RECORDED
+```
 
-**Why it held.** The Library in our history died of neglect, so the divergence has to be an institution, not luck. The Rule turned one building under one patron into a network under none. A king could close a house; he could not close the other two.
+Under it, in a dozen hands across eighteen centuries, are the Readers' proposals for who it was. None of the proposals has been accepted, and the Rule has not been changed.
 
-## The Houses (W2 to W700; 47 BCE to c. 650 CE)
+The first daughter houses were Rhodes, which was its own republic and held the scholars of the expulsion already; Pergamon, which was Rome's; and Ctesiphon, which was Parthia's. The rule of the ships became the law of every port a house could reach, and paid for the houses: a ship that docked paid its dues in coin, which kept the house, and in a copy of whatever books it carried, which went to three houses.
 
-The Library made itself necessary. Its workshops held the trades a state could not do without: glass, dyes, drugs, the assay of coin and ore. Every power that took Alexandria found the Library cheaper to tax than to sack, and every faith that rose in those centuries found a reason to keep it, because it copied their books too.
+## The Houses, from W2
 
-The Rule was tested over gold. Bolos's recipe, copied to every house, could be worked by any workshop with the glass and the patience, and by the third century the empire's gold coin was worth less each year. A Roman edict ordered every book in Egypt on the making of gold and silver burned. **[real: the edict, late third century CE]** In Egypt they burned. The Theban recipe books came back from Antioch and Ctesiphon as copies within the decade. Within a century no one west of the Indus would take a gold coin at its face, and trade between houses ran on tables of goods for goods, written once and kept. The Table-keepers who wrote them are the ancestors of the Ledger, and the reason the Ledger still takes no coin.
+The Library's workshops held the trades a state could not run itself: glass, dyes, drugs, the assay of coin and ore. Every power that took Alexandria found the Library cheaper to tax than to sack, and every faith that rose in those centuries found that the Library had already copied its books and was keeping them in three houses.
 
-The houses followed the old Greek road east. Greek kingdoms had ruled Bactria and the Punjab since the second century BCE **[real]**, and the house at Taxila was founded among their descendants. Taxila gave the Library the mercury work of the Indian physicians and, later, the place-value numerals, written with a sign for nothing, that made long tables possible to compute and to copy without error.
+In W214 an embassy from Daqin, which is what the Han called Rome, was received at the court of Luoyang with ivory, rhinoceros horn and tortoise-shell, and the Daqin House was founded there within the decade. The Han had poured cast iron for four hundred years, and they had paper, and the Daqin House sent both west. Paper made three copies of everything affordable for the first time.
 
-Further east, an embassy reached the Han court about W150, and the Daqin House was founded at Luoyang. Daqin is what the Han called Rome. **[real]** The Daqin House sent back paper, which made three copies of everything affordable for the first time, and cast iron, which the Han had poured for four centuries **[real]**. Cast iron and Ctesibius's pump made the breath engine: a cylinder of steam condensed under a piston, pumping water from mines by about W950.
+By the third century of the Wind Bolos's gold recipe, copied to every house, was being worked by any workshop with the glass and the patience, and the gold coin of the empire was worth less each year. By W340 nobody west of the Indus would take one at its face. In W344 an edict from the emperor ordered every book in Egypt on the making of gold and silver burned, and the books in Egypt were burned that year. Within ten years the Theban recipe books, the oldest copies of the Art's recipes, were back on the shelves at Alexandria as copies from Ctesiphon and Antioch. What took the coin's place was tables: goods for goods, a rate written once and kept, so that a merchant at Antioch and a merchant at Taxila could trade without a coin passing between them. The Table-keepers who wrote the tables are the ancestors of the Ledger, the company that lands Foundings, and the reason the Ledger still takes no coin.
 
-## The faces (W1 to W1520; to 1472 CE)
+The houses went east along the road the Greek kings had taken. Greek kings had ruled Bactria and the Punjab for a hundred years before the Wind, and the Taxila House was founded among their descendants. From Taxila the Library had the mercury work of the Indian physicians and, in the fourth century of the Wind, the numerals: nine signs and a dot for nothing, with which a long table could be computed and copied without error, where the Greek letters could not. Every number in the Engines' tables since has been written in them.
+
+In W439 the crowd of Alexandria pulled down the temple of Serapis and the daughter library inside it, and the copies came back from Rhodes within the year. In W577 the emperor at Constantinople closed the house at Athens and the schools with it, and its seven teachers walked east to the king of Persia at Ctesiphon, where there was a house, and found the books of Athens on the shelves before they arrived.
+
+Cast iron and Ctesibius's pump made the breath engine, a cylinder of steam condensed under a piston, and it was lifting water out of the Library's mines by W950.
+
+## The fire-drug, from W690
+
+At the Daqin House the makers of the Art worked beside the elixir masters of the East, who had been heating cinnabar, sulfur and saltpetre in sealed vessels for centuries in search of the medicine of long life. In about W690 Lu of the Red Hill, a master of that house, and Dorotheos, a nitre-boiler of Alexandria, purified saltpetre by the glassmakers' method and ground it with sulfur and charcoal. The mixture burned the workshop to the ground. The entry Dorotheos wrote reads:
+
+```
+ITEM:    FIRE-DRUG
+NOTE:    BURNS WITH ITS OWN AIR. BURNS UNDER WATER.
+```
+
+The workshop was rebuilt as the Hall of the Cinnabar Furnace, and the makers trained there have been called the Furnace since.
+
+Fire arrows came first, then rockets, then the iron-cased rocket tubes of the Deccan houses, fired in volleys from carts. Rockets need firing tables. The engine-makers had built the Rhodian engine at every house for nearly eight centuries, to compute calendars and tides, and with Taxila's numerals they set it to compute falls. Each engine was set from hundreds of observed shots and gave the angle and the charge for the next. The Book of Falls, in which every shot is written, was opened in W720.
+
+## The faces, from W900
 
 ![Fig. L2. The Earth: 1002 faces, round to two gnomons and faceted to a road of them](../plans/img/lore-earth.svg)
 
-The Earth is a solid of 1002 flat faces: 990 hexagons and twelve pentagons, each face about 5,000 stadia across, roughly the road from Alexandria to Syene. Down is square to the face you stand on, so a face is level from edge to edge, the Sun stands at one height at noon everywhere on it, and a plumb line hangs the same way at both ends. At a fold the ground turns by between 5.4 and 7.6 degrees and the sky turns with it. Nothing marks a fold on the ground. On the small worlds of the Firmament, where a fold turns 30 degrees or more, the folds stand up as ranges (plan 54); on the Earth they are lines on a map.
+The Earth is a solid of one thousand and two flat faces: nine hundred and ninety hexagons and twelve pentagons, each about five thousand stadia across, which is the road from Alexandria to Syene. Down is square to the face underfoot. A face is level from edge to edge, the noon Sun stands at one height everywhere on it, and a plumb line hangs the same way at both ends. At the fold between two faces the ground turns by about seven degrees, and the sky turns with it. Nothing on the ground marks a fold. Alexandria and Syene stand on neighbouring faces, and the step between them, a fiftieth of a circle, is one fold.
 
-Seen from two places, a solid of 1002 faces is a sphere. Eratosthenes put one gnomon in Alexandria and used the well at Syene for the other, which happen to stand on neighbouring faces. He found the step between them, a fiftieth of a circle, and multiplied. His figure for the Earth's girth was right to within the precision of his stadion, and for eleven centuries the Library taught that the Earth was round.
+The Road Survey found the fold. From about W900 the Library set a gnomon at every milestone of the Royal Road and of the road south to Syene, and wrote the noon heights into the Engines' tables year on year. The heights did not change for days of travel and then changed all at once, by the same step, along lines that ran straight across the country and followed no river and no ridge. The surveyors called the lines folds, and the Engines were set to carry the sky's step at each of them. The Readers took Eratosthenes's book down, wrote in the margin `right in the number, wrong in the shape`, and put it back.
 
-The Road Survey found the faces. From about W900 the Library set a gnomon at every milestone of the Royal Road and the Alexandria-Syene road and wrote the noon heights into the Engines' tables. They did not change for days of travel and then changed all at once, by the same step, at lines that ran straight across the country. The surveyors called the lines folds. The Readers kept Eratosthenes's book on the shelf with a new annotation: right in the number, wrong in the shape.
+The twelve pentagons are where the pattern breaks: a face with five neighbours. The Atlas of the Faces numbers every face from them, and each of the Twelve has a house, founded when its face was reached. The last of the Twelve is a glacier face far to the south. A crew of the Taxila House reached it in W1520, and the Atlas was closed at one thousand and two entries.
 
-The twelve pentagons are where the pattern breaks: a face with five neighbours, not six. The Atlas calls them the Twelve and numbers every other face from them. Each holds a House of the Library, founded when its pentagon was reached; the last, a glacier face far to the south, was reached in W1520 (1472 CE) by a crew of the Taxila house, and the *Atlas of the Faces* was closed with 1002 entries. Nothing on the Earth was left to find.
+## The Wedding, from W1400
 
-## The fire-drug (c. W690 to W1400; c. 640 to 1350 CE)
+By W1400 the Book of Falls held nearly seven centuries of fire-drug shots, and the tables drawn from them put a ceiling on the powder: it burns too slowly and weighs too much for what it gives, and no charge of it reaches the heavens.
 
-The Daqin House was where the Art of the West met the elixir masters of the East, who had heated cinnabar, sulfur and saltpetre in sealed vessels for centuries in search of the medicine of long life. In about W690 a Daoist master of the house, Lu of the Red Hill, and an Alexandrian nitre-boiler named Dorotheos purified saltpetre with the glassmakers' method and ground it with sulfur and charcoal. The mixture burned the workshop down. Dorotheos's entry in the Catalogue describes it as a fire that carries its own air, which is correct. The workshop was rebuilt as the Hall of the Cinnabar Furnace, and the makers trained there have been called the Furnace since.
+Spirit of nitre, the fuming acid made by distilling saltpetre with vitriol, was a reagent of the assayers, and oil of turpentine, distilled from pine resin, was older than the Library. Both were standard stock in every distillery of the Art, and the two burst into flame on touching. The Readers filed the pair under the Art's oldest image, the marriage of opposites, and the name held: the Wedding. An engine of the Wedding is two tanks, two valves and a chamber, with nothing to light.
 
-In our history the first warning against that mixture appears in a Daoist text of the ninth century and the first printed formula in 1044. **[real]** Here it came two centuries early, into a network that copied it to every house within a generation.
+The Library had no account of why a thing falls, and worked from the Book of Falls instead. Over a century of shots the engine-makers found that a rocket fast enough came down several folds away. Later they found that some came down after a full circuit of the Earth. By W1530 the tables gave the angle and the charge for a shot that would not come down, and the rocket to make it took the Furnace six years.
 
-Fire arrows came first, then rockets, then the iron-cased rocket tubes of the Deccan houses. Rockets need firing tables, and the tables came from the engines of the heavens. The Rhodian gear engine had never been lost, and the Library's engine-makers had built them for a thousand years to compute calendars, tides, and the sky's step at every fold. With Taxila's numerals they computed falls: each engine was set from hundreds of observed shots and gave the angle and charge for the next. The Readers call these the Engines. The game's Computer and Core are their descendants.
+## New shores, from W1536
 
-## The Wedding (c. W1400 to W1530; c. 1350 to 1482 CE)
+![Fig. L3. New shores: the voyages from the first orbit to the first throw, W1536 to W1580](../plans/img/lore-spheres.svg)
 
-Fire-drug rockets do not reach the heavens. The powder burns too slowly and weighs too much for what it gives.
+The charters that had paid for the voyages to the Twelve paid for the voyages into the sky: a crown or a company paid for the ship, the crew took a share, and the Library took a copy.
 
-The distillers had what was needed. Spirit of nitre, the fuming acid made by distilling saltpetre with vitriol, was a standard reagent of the Art; oil of turpentine, distilled from pine resin, was older. The two burst into flame on contact. The Readers filed the pair under the Art's oldest image, the marriage of opposites, and the name stuck: the Wedding. An engine of the Wedding is two tanks, two valves and a chamber, and nothing to light.
+In W1536 the Furnace lit the Pharos Above: a bronze sphere with one face polished, carried by a rocket of three stages, the last of them lit at the top of its climb by a clockwork. Observers at eleven houses across the Earth saw it cross the dusk sky and each wrote down the minute, and from the eleven minutes the Engines gave its height and its period. It stayed up ninety-two days.
 
-The Library did not know why things stay up. It had no law of falling; it had tables. Over a century of shots recorded in the Book of Falls, its engine-makers found that a rocket fast enough came down several folds away, then that some came down after a full turn of the Earth, and then that one did not come down. Orbit was found by extending a table, not by deriving a law.
+In W1540 Rohini of the Taxila House was sent up in a vessel of the Wedding, made nine circuits of the Earth, and came down in Our Sea, where a fisherman out of Rhodes took her aboard. Her entry in the Book of Falls is the thirty-second under the heading `CREWS`. The thirty-one above it are the crews who tried before her, and the Taxila House reads their names aloud on the day of her landing every year.
 
-## New shores (W1536 to W1580; 1488 to 1532 CE)
+In W1545 a Furnace crew of three landed on the Moon. Two of them walked on it and the third kept the ship. They came home with a hold of rock, which the Readers assayed and filed as `MATTER: EARTH`. On the way home the crew had opened their empty tanks to the sky above the Moon's sphere, and the tanks held a pale vapour the assay could not place. Aristotle had written that the fifth element began there. The vapour was quintessence.
 
-![Fig. L3. New shores: the voyages past the Moon's sphere, 1488 to 1532](../plans/img/lore-spheres.svg)
+Between W1550 and W1565 the houses put stations in orbit, sent crews down into the clouds of Venus and out to the moons of Jupiter, and found quintessence everywhere above the Moon's sphere, thin, and rated in the Tables above any metal.
 
-With the Atlas closed, the houses, the crowns and the Table-keepers looked up. The voyages that in our history crossed oceans crossed the sky instead, with the same charters, the same companies, and the same rate of return.
+In W1567 five ships left to round the spheres, out past Saturn and home by the far side of the Sun. One came back, in W1570, with eighteen of the crew that had sailed.
 
-- **W1536 (1488).** The Pharos Above: a bronze sphere with one face polished, its third stage lit at the top of its climb by a clockwork. Observers in eleven houses saw it cross the dusk sky and wrote down the minute. It stayed up 140 days.
-- **W1540 (1492).** Rohini of the Taxila House makes nine circuits of the Earth and comes down in Our Sea. The Book of Falls lists the thirty-one crews who tried before her.
-- **W1545 (1497).** A Furnace crew lands on the Moon and comes home with rock. Aristotle had written that above the Moon the heavens are made of a fifth element, the quintessence. The Moon's assay reads `MATTER: EARTH`: the Moon is the last of the sublunary world. The same crew's empty tanks, opened on the way home, held a pale vapour the Readers' assay could not place. It was quintessence, collected above the Moon's sphere, where the book said it would be.
-- **W1550 to W1565 (1502 to 1517).** Houses in orbit; voyages to Venus's clouds, Mars and Jupiter's moons. Quintessence everywhere above the Moon, thin, and worth more than gold, which by then was worth very little.
-- **W1567 to W1570 (1519 to 1522).** Five ships leave to round the spheres: out past Saturn, and home. One comes back, three years later, with eighteen of its crew. **[real: the numbers, from our 1519 to 1522 circumnavigation]**
-- **W1580 (1532).** The throw. The Furnace burns concentrated quintessence in a vessel of the Art and the ship in it is gone. Its lamp is seen forty days later through the Engines' sighting tubes, beside a star of the eighth sphere. The throw carries small ships only: a rover and three people, and what fits in their hold.
+In the same years a Reader at Pergamon proposed again what Aristarchus had, that the Sun was the centre and the Earth a planet, and showed that the tables would be simpler for it. The sightings of the five ships settled the question the other way. The spheres are nested about the Earth, seven of them from the Moon's to Saturn's and the fixed stars' eighth outside all, and the Engines' tables kept their shape. Her book is on the shelf beside Aristarchus's, and the annotation on both is the same: `the tables do not bear it out`.
 
-## The Firmament (W1580 to W1800; 1532 to 1752 CE)
+In W1580 the Furnace burned concentrated quintessence in a vessel of the Art with a ship inside it, and the ship was gone: the first throw. A throw carries a small ship, a rover and three people and what fits in the hold, and nothing larger has been thrown since. No ship has crossed between stars on anything but quintessence. Forty days later the ship's lamp, the light a thrown ship shows toward home, was seen through the Engines' sighting tubes beside a star of the eighth sphere.
+
+## The Firmament, from W1580
 
 ![Fig. L4. The Firmament: three regions, the climb inward, and the Athanor](../plans/img/lore-firmament.svg)
 
-The throw from the Sun lands in one region of the stars, which the houses named the Firmament after the sphere of fixed stars. The first House there was founded in its core in W1600. The Readers' first report from it reads, in full, `MATTER: AS AT HOME. THE ART WORKS. WORLDS ARE SOLIDS.`
+The throw from the Sun lands in one region of the stars, which the houses named the Firmament after the sphere of the fixed stars, and whose edge no one has found. The first House of the Library beyond the Sun was founded there in W1600, in what is now the core. Its first report, carried home by lamp, reads in full:
 
-The matter of each world is close to Earth's and not the same, which the houses learned in W1624, when a glass recipe proven on Earth poisoned the second House and killed forty of its people. The Readers issued the Rule of Proof that year:
+```
+MATTER:  AS AT HOME
+NOTE:    THE ART WORKS. WORLDS ARE SOLIDS.
+```
+
+The Ledger was chartered in W1610 out of the Table-keepers, to run the throw-yards above the Moon, to write the rates, and to decide who was thrown.
+
+The first House's assay had been coarse. The matter of each world is close to the Earth's and not the same, and the houses learned the difference in W1624, when a glass recipe proven at home and at the first House was worked at the second, and the glass gave off a vapour that killed forty of the sixty people there. The Readers wrote the Rule of Proof that year:
 
 > Nothing is shelved in a House that has not been proven on that House's matter.
 
-The Library in the Firmament grew outward. The Readers kept the oldest Houses, now the Archives, at the core. The Furnace built its Works in the middle region, where the matter suits the making of the Lattice. The Table-keepers, chartered as the Ledger in W1610 to run the throw-yards and write the rates, carried crews further out and kept a Depot wherever they landed one. Quintessence is thickest on the rim, and the Ledger sells it.
+Every Founding since has proven the Art again on its own world before building with it.
 
-The Firmament was not dark at the centre: from every world in it a red-gold glow stands toward the middle, which the first House named the Athanor the night it landed. Nor was it empty. Its worlds hold life, catalogued by sector as FAUNA and FLORA, and some of that life comes to worked matter: loose ore, a running extractor, a House growing. Crews call them smoke-eaters. Some worlds hold ruins of Houses that are in no catalogue.
+The Library grew outward. The Readers kept the oldest Houses, now the Archives, at the core. The Furnace built its Works in the middle region, where the matter suits the growing of the Lattice, the Furnace's crystal. The Ledger carried crews further out, kept a Depot wherever it landed one, and sells the rim's quintessence by the Tables.
 
-In W1690 (1642) a Record from a ruin was read at the Third Archive. It described, in the Art's symbols and no Common Names, the Athanor as the place where the Great Work completes itself: where lead left on the ground is gold by morning and every recipe is already proven. The Readers filed it as `PLACE: THE ATHANOR. STATUS: NOT VISITED.` Four Furnace expeditions have gone looking. Two came back.
+From every world in the Firmament a red-gold glow stands in the sky toward the centre, low from the rim and brighter the further in. The first House saw it the night it landed and named it the Athanor, after the slow furnace that holds the Great Work, the making of the Stone that turns any metal to gold, at one heat for months. The worlds hold life, which the Surveyors catalogue by sector as FAUNA and FLORA, and some of that life comes to worked matter: loose ore, a running extractor, a House that is growing. Crews call that life smoke-eaters. Some worlds hold the ruins of Houses that are in no catalogue, laid out to the Library's own proportions by someone who had the Art before the Library came.
 
-## The quiet (W1700 to W1790; 1652 to 1742 CE)
+In W1690 a Record from one of those ruins was read at the Third Archive. It was written in the symbols the Art has used for its recipes since the Theban books, with none of the Common Names the Readers set beside the symbols in W1650 so that any crew could read an entry aloud, and it could be read because the symbols were the same. It describes the Athanor as the place where the Great Work completes itself: lead left on the ground is gold by morning, every recipe is already proven, and, in some Records, nothing grows old. The Readers filed it:
 
-Quintessence above the Moon was always thin, and the throw-yards at home burned it faster than the spheres gave it. The Ledger raised the rate for a throw from the Sun four times in the eighth century of the throw and then stopped writing it. The last ship thrown from the Sun landed in the core in W1760. Signals kept coming, by lamp through the Engines' sighting tubes, until W1790, when the Earth's lamp did not answer.
+```
+PLACE:   THE ATHANOR
+STATUS:  NOT VISITED
+```
 
-Nobody in the Firmament knows why. The Readers' entry reads `EARTH: NOT ANSWERING. STATUS: NOT KNOWN.` The Ledger says the home yards ran dry and the lamp-keepers stopped paying for oil; the Furnace says the Earth is waiting for a ship. A throw home needs more quintessence than any House has gathered. Quintessence is thickest on the rim.
+The Furnace has sent four expeditions toward it. Two of the four came back. The Furnace has not published what they found, and the Readers keep all four in the Book of Falls.
 
-## Now (W1800; 1752 CE)
+## The quiet, from W1700
 
-The Ledger still lands Foundings on the rim: a crew, a rover, the Founder's Book of seven recipes, and a Depot in the sector to trade with. Under the Rule of Proof, a Founding must prove the Art again on its own world's matter before it may build with it. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables. The Athanor is in every Founding's sky, and the Earth is past it, silent.
+Quintessence above the Moon was always thin, and the throw-yards burned it faster than it could be gathered there. The Ledger's rate for a throw from the Sun was written once, in W1610, and has not changed. The yards filled it less often: the Tables record twelve throws in the ten years after W1700, four in the ten years after W1740, and one after W1750.
 
-The game begins at a landfall.
+That one landed in the core in W1760. Lamp signals kept coming through the sighting tubes for thirty years after, a Catalogue entry at a time. In W1790 the Earth's lamp did not answer, and it has not answered since.
 
-## Timeline
+Nobody in the Firmament knows why. The Ledger says the home yards ran dry and the lamp-keepers stopped being paid for oil. The Furnace says the Earth is waiting for a ship. A throw home needs more quintessence than any House has gathered, and quintessence is thickest on the rim, where you are going. The Readers' entry reads:
 
-| W | CE | Event | Status |
-|---|---|---|---|
-| | c. 283 BCE | The Museum and Library founded under the first Ptolemies | real |
-| | c. 240 BCE | Eratosthenes measures the Earth: one fold, taken for a curve | real |
-| | 2nd c. BCE | Bolos of Mendes's books on making gold; here, they work | real books, this world's result |
-| | 145 BCE | Ptolemy VIII expels the scholars | real |
-| | c. 129 BCE | Hipparchus's star catalogue | real |
-| 1 | 48 BCE | The Wind: the fire stops at the palace wall; the Rule of Copies | divergence |
-| c. 150 | c. 100 | The Daqin House at Luoyang | invented |
-| c. 345 | c. 297 | The edict burns the gold books in Egypt; copies return; gold coin fails | real edict, invented outcome |
-| c. 690 | c. 640 | The fire-drug at the Daqin House | invented |
-| c. 900 | c. 850 | The Road Survey finds the folds | invented |
-| c. 950 | c. 900 | Breath engines pump the Library's mines | invented |
-| c. 1400 | c. 1350 | The Wedding: spirit of nitre and oil of turpentine | invented |
-| 1520 | 1472 | The last face charted; the *Atlas of the Faces* closed | invented |
-| 1536 | 1488 | The Pharos Above, first object in orbit | invented |
-| 1540 | 1492 | Rohini of the Taxila House, first person in orbit | invented |
-| 1545 | 1497 | The Moon; quintessence found above its sphere | invented |
-| 1567 | 1519 | Five ships round the spheres; one returns in W1570 | invented, after a real voyage |
-| 1580 | 1532 | The throw: the first ship to the stars | invented |
-| 1600 | 1552 | The first House in the Firmament | invented |
-| 1610 | 1562 | The Ledger chartered | invented |
-| 1624 | 1576 | The second House poisoned; the Rule of Proof | invented |
-| 1690 | 1642 | A Record describes what is in the Athanor | invented |
-| 1760 | 1712 | The last throw from the Sun lands | invented |
-| 1790 | 1742 | The Earth's lamp stops answering | invented |
-| 1800 | 1752 | Now | invented |
+```
+EARTH:   NOT ANSWERING
+STATUS:  NOT KNOWN
+```
+
+## Now (W1800)
+
+The Ledger still lands Foundings on the rim: a crew, a rover, this book, and a Depot in the sector to trade with. Under the Rule of Proof you will prove the seven recipes again on your own world's matter before you build with them, and the Readers will copy what you prove. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables.
+
+The Athanor is in your sky from the first night, toward the centre. The throw from the Sun lands in the core, so the Earth's star is in the same direction, past the core, and it has not answered since W1790.
+
+The last page of this book is ruled for a Catalogue entry, with the fields blank. The entry is the Founding's own, and when it is filled the Readers copy it to three houses.
+
+```
+FOUNDING:
+WORLD:
+SOLID:
+MATTER:
+PROVEN:
+```
+
+---
+
+## For writers: what is ours, and what each invented event follows
+
+Not in-world. The Reader who tells the story above has one history, her own; the rows marked ours after 48 BCE happened in her world as they did in ours. This table is for the people writing in the setting: which facts can be checked against our record, where this world's result differs, and which later event of our own history each invented event is an analog of. The analogs are the shape of the thing, kept to its own numbers where the numbers are the point.
+
+| W | CE | Event | Ours or invented | Follows |
+|---|---|---|---|---|
+| | c. 283 BCE | The Museum and Library founded under the first two Ptolemies, advised by Demetrius of Phalerum | ours | |
+| | 3rd c. BCE | Ptolemy III and the Athenian tragedians (Galen); the ships' books (Galen); Pergamon and parchment (Pliny, citing Varro); the Septuagint for the Library (Letter of Aristeas) | ours | |
+| | 3rd c. BCE | Callimachus's *Pinakes*, 120 scrolls | ours | |
+| | c. 240 BCE | Eratosthenes, third Keeper, measures the Earth: a fiftieth of a circle, 5,000 stadia, 250,000 stadia round | ours; here the step is one fold, and the number still stands | |
+| | 3rd c. BCE | Ctesibius; Archimedes's thirteen solids (Pappus); Aristarchus's heliocentrism; Bolos of Mendes's books on gold | ours; here Bolos's gold assays as gold and Aristarchus is wrong | |
+| | 145 BCE | Ptolemy VIII expels the scholars; they teach across the Greek world (Athenaeus) | ours | |
+| | c. 129 BCE | Hipparchus's catalogue of about 850 stars; precession | ours | |
+| | c. 100 BCE | The Rhodian geared engine (the Antikythera mechanism, lost at sea in our history and found in 1901) | ours; here never lost | |
+| 1 | 48 BCE | Caesar burns 72 ships (his own count); 40,000 scrolls burn (Seneca, citing Livy); the ancient accounts disagree on whether the Library was touched; the Keeper of 48 BCE is unknown in our record too | ours up to the wind; the Rule of Copies is the divergence | |
+| 153 | 105 CE | Paper at the Han court | ours; the Daqin House sending it west is invented | Paper reached the West in our history after Talas, 751 |
+| 214 | 166 CE | A Daqin embassy received at Luoyang with ivory, horn and shell (the *Hou Hanshu*) | ours; the Daqin House is invented | |
+| 344 | 296 CE | The edict ordering Egypt's books on gold and silver burned (the Suda, late) | ours, late-attested; the copies' return and the end of gold coin are invented | The price revolution of the 1500s; Mansa Musa's gold at Cairo, 1324 |
+| c. 350 | c. 300 CE | Place-value numerals with a sign for nothing, near Taxila (the Bakhshali manuscript) | ours, loosely dated | |
+| 439 | 391 CE | The Serapeum and its daughter library destroyed by a crowd | ours; the copies' return is invented | |
+| 577 | 529 CE | The schools of Athens closed; seven philosophers go to Ctesiphon (Agathias) | ours | |
+| c. 690 | c. 640 CE | The fire-drug at the Daqin House | invented, two centuries before the first warning in a Daoist text and four before the printed formula of 1044 | Gunpowder |
+| 720 | 672 CE | The Book of Falls opened | invented | The artillery firing tables that the first electronic computer was built to compute, 1945 |
+| c. 900 | c. 850 CE | The Road Survey finds the folds | invented | The meridian arc surveys of the 1600s and 1700s; the Great Trigonometrical Survey of India |
+| c. 950 | c. 900 CE | Breath engines pump the Library's mines | invented | The atmospheric engine of 1712 |
+| c. 1400 | c. 1350 CE | The Wedding | invented; nitric acid and turpentine do ignite on contact | Liquid-fuelled rockets |
+| 1520 | 1472 CE | The last face charted, a glacier face far south; the Atlas closed | invented | The South Pole, 1911; the closed frontier |
+| 1536 | 1488 CE | The Pharos Above: 92 days in orbit; eleven houses time the minute | invented | The first satellite, 1957 (92 days); the transit-of-Venus campaigns of 1761 and 1769 |
+| 1540 | 1492 CE | Rohini of the Taxila House, nine circuits; thirty-one crews before her | invented | The first person in orbit, 1961; the year of the first Atlantic crossing |
+| 1545 | 1497 CE | The Moon: three go, two walk, rock comes home; quintessence above the Moon's sphere | invented | The first Moon landing, 1969 |
+| 1550 to 1565 | 1502 to 1517 CE | Stations in orbit; Venus's clouds; Jupiter's moons | invented | The orbital stations and the Venus probes of the 1960s and 1970s |
+| 1567 to 1570 | 1519 to 1522 CE | Five ships round the spheres; one returns with eighteen | invented | The first circumnavigation, 1519 to 1522, to its numbers |
+| c. 1568 | c. 1520 CE | A Reader at Pergamon proposes the Sun at the centre; the voyages refute her | invented, with the result reversed | Copernicus, 1543 |
+| 1580 | 1532 CE | The throw: the first ship to the stars | invented | |
+| 1600 | 1552 CE | The first House in the Firmament | invented | Jamestown, 1607 |
+| 1610 | 1562 CE | The Ledger chartered | invented | The chartered companies of 1600 and 1602 |
+| 1624 | 1576 CE | The second House poisoned by a proven recipe; the Rule of Proof | invented | The starving time at Jamestown, 1609 to 1610 |
+| 1690 | 1642 CE | A Record in the Art's symbols, read because the symbols are shared | invented | The Rosetta Stone, found 1799, read 1822 |
+| after 1690 | after 1642 CE | Four Furnace expeditions toward the Athanor; two return and the Furnace publishes nothing | invented | The lost expedition of 1845 and the searches for it |
+| 1700 to 1760 | 1652 to 1712 CE | Throws from the Sun fall from twelve a decade to one | invented | The Moon programme's cancelled flights, 1970 to 1972 |
+| 1760 | 1712 CE | The last throw from the Sun | invented | The last Moon landing, 1972 |
+| 1790 | 1742 CE | The Earth's lamp stops answering | invented, with the direction reversed | The last ship from Norse Greenland, 1410, after which the colony was never heard from |
+| 1800 | 1752 CE | Now | invented | |

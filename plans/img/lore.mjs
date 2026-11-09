@@ -250,7 +250,7 @@ const files = {};
 {
   const W = 960, H = 400, Y = 200, X0 = 40, X1 = 920, BREAK = 1450, XB = 470;
   const x = (w) => w <= BREAK ? X0 + (w + 260) / (BREAK + 260) * (XB - X0) : XB + 14 + (w - BREAK) / (1800 - BREAK) * (X1 - XB - 14);
-  const ev = [[-235, "LIBRARY FOUNDED", C.MUTED], [-96, "SCHOLARS EXPELLED", C.MUTED], [1, "THE WIND · RULE OF COPIES", C.FLAG], [150, "THE DAQIN HOUSE", C.LAV], [345, "GOLD BOOKS BURNED · COIN FAILS", C.LAV], [690, "THE FIRE-DRUG", C.PEACH], [950, "BREATH ENGINES", C.LAV], [1400, "THE WEDDING", C.PEACH],
+  const ev = [[-235, "LIBRARY FOUNDED", C.MUTED], [-96, "SCHOLARS EXPELLED", C.MUTED], [1, "THE WIND · RULE OF COPIES", C.FLAG], [214, "THE DAQIN HOUSE", C.LAV], [344, "GOLD BOOKS BURNED · COIN FAILS", C.LAV], [690, "THE FIRE-DRUG", C.PEACH], [950, "BREATH ENGINES", C.LAV], [1400, "THE WEDDING", C.PEACH],
     [1520, "LAST FACE CHARTED", C.CYAN], [1536, "PHAROS ABOVE", C.CYAN], [1540, "ROHINI IN ORBIT", C.CYAN], [1545, "QUINTESSENCE", C.CYAN], [1567, "ROUND THE SPHERES", C.CYAN], [1580, "THE THROW", C.FLAG], [1600, "FIRST HOUSE IN THE FIRMAMENT", C.LAV], [1624, "RULE OF PROOF", C.LAV], [1690, "A RECORD OF THE ATHANOR", C.FLAG], [1760, "LAST THROW FROM HOME", C.PEACH], [1790, "THE EARTH GOES QUIET", C.PINK], [1800, "NOW", C.FLAG]];
   let s = line([X0, Y], [XB, Y], C.LINE, null, 2) + line([XB + 14, Y], [X1, Y], C.LINE, null, 2) + text(XB + 7, Y + 4, "/", C.MUTED, 12, "middle");
   for (const w of [-200, 1, 400, 800, 1200]) s += line([x(w), Y - 4], [x(w), Y + 4], C.MUTED) + text(x(w), Y + 18, w === 1 ? "W1" : `W${w}`, C.MUTED, 9, "middle");

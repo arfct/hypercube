@@ -32,11 +32,12 @@ export function npcEntry(state, id, shipName) {
   if (!b) return null;
     return [
     `${pad("BASE")}: ${b.name}`,
-    `${pad("KIND")}: ${b.kind.toUpperCase()} ${b.region.toUpperCase()}`,
+    `${pad("KIND")}: ${b.kind.toUpperCase()}`,
+    `${pad("FACTION")}: ${b.faction}`,
+    `${pad("REGION")}: ${b.region.toUpperCase()}`,
     `${pad("SELLS")}: ${itemMark(b.sells)}${b.sells.toUpperCase()}`,
     `${pad("WANTS")}: ${itemMark(b.wants)}${b.wants.toUpperCase()}`,
     `${pad("STANDING")}: ${standingOf(state, b.id, shipName)} / ${STANDING_MAX}`,
-    `${pad("FACTION")}: ${b.faction}`,
   ];
 }
 export { isNpcId };
@@ -91,7 +92,7 @@ export function createTradeSheet({ send, toast }) {
     if (k === key) return;
     const flicker = !key;
     key = k;
-    head.set(npcEntry(state, base.id, ship.name).slice(0, 5), { flicker });
+    head.set(npcEntry(state, base.id, ship.name), { flicker });
     if (rows.length !== base.rows.length) build(base.rows.length);
     base.rows.forEach((r, i) => {
       const why = canTrade(state, ship, i), take = rowTakes(r, standing);
