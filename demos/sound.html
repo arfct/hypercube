@@ -37,64 +37,86 @@
   textarea { width:100%; min-height:64px; resize:vertical; white-space:pre; }
   canvas#meter { width:100%; height:36px; display:block; background:var(--bg); border:1px solid var(--bg3) }
   .note { color:var(--dim); max-width:72ch }
+  .panel { border:1px solid var(--bg3); background:var(--bg2); padding:12px 14px; margin:0 0 10px }
+  .panel h2 { margin:0 0 10px }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px 18px }
+  .grid label { display:flex; flex-direction:column; align-items:flex-start; gap:4px }
+  .grid select, .grid input[type=text] { width:100%; max-width:200px }
+  .grid input[type=range] { width:100% }
+  .pair { display:flex; gap:8px; align-items:center; width:100% }
+  .pair input[type=range] { flex:1 }
+  .v { color:var(--lav); min-width:3em }
+  .small { min-height:28px; padding:2px 8px }
+  label.check { flex-direction:row }
+  .event { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:8px 0; border-top:1px solid var(--bg3) }
+  .event:first-of-type { border-top:0; padding-top:0 }
+  .event .t { flex:0 0 100%; text-transform:uppercase; color:var(--dim) }
+  .event .note { flex:0 0 100% }
+  .panel .note { margin:8px 0 0; max-width:none }
+  h1 .back { float:right; text-transform:none; color:var(--dim); font-weight:400 }
+  h1 .back:hover { color:var(--cyan) }
   a { color:var(--cyan) }
   .err { color:var(--pink) }
 </style>
 </head>
 <body>
-<h1>exo*space <span>· plan 25 · sound</span></h1>
+<h1>exo*space <span>· plan 25 · sound</span> <a class="back" href="../plans/25-sound.html">the plan</a></h1>
 
-<div class="row">
-  <button id="play" class="big">Start</button>
-  <label>Sound <input type="range" id="volUi" min="0" max="100" value="50"></label>
-  <label>Music <input type="range" id="volMusic" min="0" max="100" value="50"></label>
-  <label>Ambience <input type="range" id="volAmb" min="0" max="100" value="50"></label>
-  <label>Quantize world cues <input type="checkbox" id="quant" checked></label>
-</div>
-<div class="row">
-  <label>Star <select id="cls"><option>O</option><option>B</option><option>A</option><option>F</option><option selected>G</option><option>K</option><option>M</option></select></label>
-  <label>Seed <input type="text" id="seed" value="LIBRA" size="10"> <button id="reseed">Next</button></label>
-  <label>Tier <select id="tier"><option value="0">Galaxy</option><option value="1">System</option><option value="2" selected>Planet</option><option value="3">Base</option><option value="4">Ship</option></select></label>
-  <label>Activity <input type="range" id="act" min="0" max="100" value="100"></label>
-  <label>Machines running <input type="range" id="mach" min="0" max="4" value="0" style="width:70px"> <span id="machN">0</span></label>
-  <label>Distance to base <input type="range" id="dist" min="0" max="100" value="100"> <span id="distN">at it</span></label>
-  <label>Speed <input type="range" id="speed" min="0" max="100" value="0" style="width:70px"></label>
-  <label>Thruster <select id="thr"><option value="none">None</option><option value="fuel">Fuel</option><option value="ion">Ion</option></select></label>
-  <label>Crew present <input type="range" id="crew" min="0" max="3" value="0" style="width:60px"> <span id="crewN">0</span></label>
-</div>
-<div class="row">
-  <label>Products, a tone pair on the next beat</label>
-  <button class="prod" data-item="Iron ore" data-stage="raw">Iron ore</button>
-  <button class="prod" data-item="Iron ingot" data-stage="material">Iron ingot</button>
-  <button class="prod" data-item="Glass" data-stage="material">Glass</button>
-  <button class="prod" data-item="Steel plate" data-stage="composite">Steel plate</button>
-  <button class="prod" data-item="Circuit" data-stage="composite">Circuit</button>
-  <button id="prodAny">Any product</button> <span id="prodText" class="dim"></span>
-</div>
-<div class="row">
-  <label>Transitions, as cover</label>
-  <button id="trDock">Dock → base</button>
-  <button id="trUndock">Undock → planet</button>
-  <button id="trWarp">Warp → next sector</button>
-  <button id="trLand">Land → surface base</button>
-</div>
-<div class="row">
-  <label>Arrivals, each place's bells</label>
-  <label>Place <input id="place" value="KEPLER-7" size="10"></label>
-  <button id="arSystem">System</button>
-  <button id="arPlanet">Planet</button>
-  <button id="arBase">Base</button>
-  <button id="arField">Material field</button>
-  <span id="sigText" class="dim"></span>
-</div>
-<div class="row">
-  <label>Base arrival tone, editable</label>
-  <input id="tune" size="44" value="" spellcheck="false">
-  <button id="tunePlay">Play</button>
-  <button id="tuneFrom">From signature</button>
-  <span id="tuneErr" class="dim"></span>
-</div>
-<div class="dim" style="margin:-6px 0 10px">ABC notation, written as if in C and transposed to the system's key; the unit note is the eighth. <code>C D E F G A B</code> is the octave from middle C, <code>c d e f g a b</code> the one above, <code>'</code> up an octave, <code>,</code> down. <code>^f</code> sharp, <code>_b</code> flat (<code>f#</code> and <code>bb</code> work too). A number multiplies the length (<code>c2</code> a quarter), <code>/</code> halves it. <code>z</code> rests. <code>[ceg]</code> strikes together. An instrument name and colon first: <code>bells</code>, <code>chimes</code>, <code>glock</code>, <code>marimba</code>, <code>vibes</code>. Twelve eighths at most. Example: <code>chimes: C G z c2 [Eg]</code></div>
+<section class="panel">
+  <div class="row">
+    <button id="play" class="big">Start</button>
+    <label>Sound <input type="range" id="volUi" min="0" max="100" value="50"></label>
+    <label>Music <input type="range" id="volMusic" min="0" max="100" value="50"></label>
+    <label>Ambience <input type="range" id="volAmb" min="0" max="100" value="50"></label>
+    <label class="check"><input type="checkbox" id="quant" checked> Quantize world cues</label>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Where you are</h2>
+  <div class="grid">
+    <label>Star <select id="cls"><option>O</option><option>B</option><option>A</option><option>F</option><option selected>G</option><option>K</option><option>M</option></select></label>
+    <label>Seed <span class="pair"><input type="text" id="seed" value="LIBRA" size="8"> <button id="reseed" class="small">Next</button></span></label>
+    <label>Tier <select id="tier"><option value="0">Galaxy</option><option value="1">System</option><option value="2" selected>Planet</option><option value="3">Base</option><option value="4">Ship</option></select></label>
+    <label>Activity <input type="range" id="act" min="0" max="100" value="100"></label>
+    <label>Machines running <span class="pair"><input type="range" id="mach" min="0" max="4" value="0"> <span id="machN" class="v">0</span></span></label>
+    <label>Distance to base <span class="pair"><input type="range" id="dist" min="0" max="100" value="100"> <span id="distN" class="v">at it</span></span></label>
+    <label>Speed <input type="range" id="speed" min="0" max="100" value="0"></label>
+    <label>Thruster <select id="thr"><option value="none">None</option><option value="fuel">Fuel</option><option value="ion">Ion</option></select></label>
+    <label>Crew present <span class="pair"><input type="range" id="crew" min="0" max="3" value="0"> <span id="crewN" class="v">0</span></span></label>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Events</h2>
+  <div class="event"><span class="t">Products: a tone pair on the next beat</span>
+    <button class="prod" data-item="Iron ore" data-stage="raw">Iron ore</button>
+    <button class="prod" data-item="Iron ingot" data-stage="material">Iron ingot</button>
+    <button class="prod" data-item="Glass" data-stage="material">Glass</button>
+    <button class="prod" data-item="Steel plate" data-stage="composite">Steel plate</button>
+    <button class="prod" data-item="Circuit" data-stage="composite">Circuit</button>
+    <button id="prodAny">Any product</button>
+    <span id="prodText" class="dim"></span></div>
+  <div class="event"><span class="t">Transitions, as cover</span>
+    <button id="trDock">Dock → base</button>
+    <button id="trUndock">Undock → planet</button>
+    <button id="trWarp">Warp → next sector</button>
+    <button id="trLand">Land → surface base</button></div>
+  <div class="event"><span class="t">Arrivals: each place's bells</span>
+    <input type="text" id="place" value="KEPLER-7" size="10" aria-label="Place">
+    <button id="arSystem">System</button>
+    <button id="arPlanet">Planet</button>
+    <button id="arBase">Base</button>
+    <button id="arField">Material field</button>
+    <span id="sigText" class="dim"></span></div>
+  <div class="event"><span class="t">A base's own tone</span>
+    <input type="text" id="tune" size="40" value="" spellcheck="false" aria-label="Tune in ABC notation" placeholder="bells: C z G z c">
+    <button id="tunePlay">Play</button>
+    <button id="tuneFrom">From signature</button>
+    <span id="tuneErr" class="dim"></span></div>
+  <p class="note">ABC notation, written as if in C and transposed to the system's key; the unit note is the eighth. <code>C D E F G A B</code> is the octave from middle C, <code>c d e f g a b</code> the one above, <code>'</code> up an octave, <code>,</code> down; <code>^f</code> sharp, <code>_b</code> flat (<code>f#</code> and <code>bb</code> are accepted); a number multiplies the length and <code>/</code> halves it; <code>z</code> rests; <code>[ceg]</code> strikes together, four notes at most; an instrument name and a colon first, from <code>bells</code>, <code>chimes</code>, <code>glock</code>, <code>marimba</code>, <code>vibes</code>; twelve eighths at most.</p>
+</section>
+
 <canvas id="meter"></canvas>
 <div id="console">SOUND: OFF
 TAP START</div>
