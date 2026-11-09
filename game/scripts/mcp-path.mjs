@@ -8,7 +8,7 @@
 //     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): signs
 //     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
 //     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
-import { createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
 import { flyer } from "./flyer.mjs";
 import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
 import { canTrade } from "../client/sim/trade.js";
@@ -98,7 +98,7 @@ function inProcess() {
   check("transfer with no base in reach is refused", call("transfer", { item: "Resin", to: "base" }).text === "NO BASE IN REACH");
   const fb = call("found_base");
   const base = state.structures.at(-1);
-  check("found_base founds a base the agent owns", fb.ok && base.access?.owner?.id === ship.id, fb.text);
+  check("found_base founds a base the agent's crew owns", fb.ok && base.access?.crew === ship.crew?.crewId && roleOf(base, ship) === "owner", fb.text);
   const ore = Object.keys(ship.items).find((k) => k !== "Carbon"), had = ship.items[ore];
   const tr = call("transfer", { item: ore.toLowerCase(), n: 1, to: "base" });
   check("transfer moves one into the base's pool", tr.ok && base.items[ore] === 1 && ship.items[ore] === had - 1, tr.text);
@@ -161,13 +161,16 @@ function inProcess() {
   check("say returns the relay's refusal", runTool(state, ship, "say", { text: "x" }, { say: () => "SLOW DOWN: FIVE LINES IN TEN SECONDS" }).text.startsWith("SLOW DOWN"));
 
   // Access (plan 23): the agent mirrors its player's role at each base.
+  // Plan 57: a base of the agent's own crew is the agent's already; the mirror is for bases of other crews.
   const human = spawnShip(state, "ACE");
-  base.access.owner = { id: human.id, name: human.name };
+  check("the agent is crew at its player's base", roleOf(base, ship) === "owner");
+  base.access.crew = "crew-other"; base.access.open = false; base.access.members[human.id] = { name: human.name, role: "crew" };
   mirrorAccess(state, human.id, ship);
-  check("the agent is crew at its player's base", base.access.members[ship.id]?.role === "crew");
-  base.access.owner = { id: "nobody", name: "NOBODY" };
+  check("at another crew's base it mirrors its player's role", base.access.members[ship.id]?.role === "crew");
+  delete base.access.members[human.id];
   mirrorAccess(state, human.id, ship);
   check("and leaves it when its player is no longer a member", !base.access.members[ship.id]);
+  base.access.crew = ship.crew.crewId; base.access.open = true;
 
   // Trade (plan 33): warp to the NPC base a lane from home, land on its pad, read the rows, take one or be refused.
   const g = galaxyOf(state.seed, state.galaxy.count), npc = [...npcSectors(g)];
