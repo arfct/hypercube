@@ -1,6 +1,6 @@
 // Test score.js: music(seed, ...) deterministic note-for-note over an hour; every note in the star's mode; no bells/glock/chimes in music().
 
-import { piece, music } from "../client/score.js";
+import { piece, music, productTune } from "../client/score.js";
 import assert from "assert/strict";
 
 const SEED = "LIBRA";
@@ -45,3 +45,31 @@ console.log("score-path: OK");
 console.log(`  - ${notes1.length} notes over one hour`);
 console.log(`  - all in mode [${MODE}]`);
 console.log(`  - no bells/glock/chimes`);
+
+// Machinery is percussion only (no pitched note on layer 10), and nothing plays with no machine running.
+{
+  const withM = music(P, 0, 600, 3, 1, 3, 0), none = music(P, 0, 600, 3, 1, 0, 0);
+  assert(withM.filter((n) => n.layer === 10).length > 0 && withM.filter((n) => n.layer === 10).every((n) => n.prog?.ch === "noise"), "machinery is percussion only");
+  assert(none.every((n) => n.layer !== 10), "no machinery without a running machine");
+  console.log("ok   machinery is percussion, only while processing");
+}
+
+// Silence is the rule: over an hour at the planet tier the melodic voices sound in fewer than a third of the bars.
+{
+  const bars = new Set(); const bar = P.bar * P.eighth;
+  for (const n of music(P, 0, 3600, 2, 1, 0, 0)) if (n.layer !== 10 && n.inst !== "chip") bars.add(Math.floor(n.t / bar));
+  const share = bars.size / Math.ceil(3600 / bar);
+  assert(share < 1 / 3, `melodic voices should sound in under a third of the bars, got ${share.toFixed(2)}`);
+  console.log(`ok   melodic voices sound in ${(share * 100).toFixed(0)}% of bars`);
+}
+
+// A product's tune: deterministic per item, one or two notes, in mode.
+{
+  const a = productTune(P, "Iron ingot", "material"), b = productTune(P, "Iron ingot", "material"), c = productTune(P, "Copper ingot", "material");
+  assert.deepStrictEqual(a, b, "a product's tune is deterministic");
+  assert(a.notes.length >= 1 && a.notes.length <= 2, "one or two notes");
+  assert(a.notes[0].midi !== c.notes[0].midi || a.notes.length !== c.notes.length, "two items differ");
+  const pairs = ["Iron ore", "Copper ore", "Stone", "Glass", "Ceramic", "Resin", "Carbon", "Zinc ingot"].map((i) => productTune(P, i).notes.length);
+  assert(pairs.filter((n) => n === 2).length >= pairs.length / 2, "usually a pair");
+  console.log("ok   product tunes: deterministic, usually a pair");
+}
