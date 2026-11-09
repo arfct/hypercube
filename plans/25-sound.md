@@ -75,8 +75,8 @@ Each cue is a row in a table of chip programs (`channel, duty, degrees, envelope
 | Cue | Trigger | Program | Timing |
 |---|---|---|---|
 | Select | A tap or click selects something | Pulse 2, 12.5 %, degree 5[+2], envelope 8 falling in 4 steps | At once |
-| Accept | An action is sent | Pulse 1, 25 %, degrees 1 then 5, two 1/16 notes | At once |
-| Refuse | A toast with a reason | Pulse 1, 50 %, degree 5 then flat 5, falling, quiet | At once |
+| Accept | An action is sent | Triangle, degrees 1 then 5, two 45 ms notes (the pulse version was abrasive on every tap) | At once |
+| Refuse | A toast with a reason | Triangle, degree 5 then flat 5, falling, quiet | At once |
 | Toast flicker | A toast or console line appears | Noise, 7-bit mode, three 16 ms ticks timed to the flicker | At once |
 | Zoom | A zoom step's morph | Pulse 2, 12.5 %, a sweep up (in) or down (out) over `MORPH_MS` | At once |
 | Thrust | Piloting, or flying under an order | Noise, 15-bit, low-passed; cutoff and level follow throttle | Loop |
@@ -86,6 +86,8 @@ Each cue is a row in a table of chip programs (`channel, duty, degrees, envelope
 | Launch / Undock | `surface` or `pad` to `holding` or `space` | Pulse 1 sweep up an octave | At once |
 | Dock | Situation becomes `pad` | Noise, two 15-bit hits, then triangle degree 1 | Next eighth |
 | Warp out / in | Situation becomes `warp`, and leaves it | Pulse 1 sweep up two octaves over 1.5 s, music down to the drone; the mirror on arrival | At once |
+| Pickup | The figure's load comes onto its back | Triangle, degrees 1 3 5, three 40 ms notes | Next eighth |
+| Drop | The figure home, the ore into the hold | 15-bit noise under a 700 Hz low-pass, 60 ms | Next eighth |
 | Mine | The beam or figure working a field | Pulse 2, 25 %, degree 1, one 1/32 pulse per unit collected | Next eighth |
 | Weld | A piece is welded | Pulse 2, 12.5 %, the current chord's third, an octave per layer | Next eighth |
 | Break | A piece falls back to a frame | Noise 7-bit, one long falling hit | Next eighth |
@@ -150,8 +152,8 @@ The music never stops and never restarts. It is one piece whose arguments change
 
 Device settings in localStorage beside the other device settings, not account settings:
 
-- **Sound** volume, 0 to 100, default 70.
-- **Music** volume, 0 to 100, default 40.
+- **Sound** volume, 0 to 100, default 50.
+- **Music** volume, 0 to 100, default 50.
 - **Ambience**, 0 to 100, default 50: the pads, the drone and the glass on their own bus under the music volume, so a player who wants the cells and the machinery without the floor can have that. 50 is the demo's level; 100 is twice it (the gain is 2·(v/100)²).
 - **Play on silent** (iOS only, shown when `navigator.audioSession` exists), off by default: sets the session type to `playback` instead of `ambient`.
 

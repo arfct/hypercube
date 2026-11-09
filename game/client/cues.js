@@ -62,6 +62,12 @@ export function cuesOf(prev, next, myShipId) {
     out.push({ cue: "log", source: "log" });
   }
   
+  // The mining trip (plan 54): the figure's load comes onto its back when its phase turns to return (pickup), and
+  // the figure goes home with its ore into the hold (drop).
+  const pf = prevShip?.figure, nf = nextShip?.figure;
+  if (pf && nf && pf.phase !== "return" && nf.phase === "return" && nf.load > 0) out.push({ cue: "pickup", source: "figure" });
+  if (pf && pf.phase === "return" && pf.load > 0 && !nf) out.push({ cue: "drop", source: "figure" });
+
   // Chat/crew lines.
   if (next.crew && next.crew.length > (prev.crew?.length ?? 0)) {
     out.push({ cue: "chat", source: "crew" });

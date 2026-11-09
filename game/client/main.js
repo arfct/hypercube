@@ -2733,8 +2733,8 @@ function refreshSettings() {
   ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
   ui.dlgHandleV.textContent = (account && account.handle) || "";
   // Sound and Music sliders.
-  const soundVol = localStorage.getItem("exo.sound") ?? "70";
-  const musicVol = localStorage.getItem("exo.music") ?? "40";
+  const soundVol = localStorage.getItem("exo.sound") ?? "50";
+  const musicVol = localStorage.getItem("exo.music") ?? "50";
   ui.dlgSoundVol.value = soundVol; ui.dlgSoundVolV.textContent = soundVol;
   ui.dlgMusicVol.value = musicVol; ui.dlgMusicVolV.textContent = musicVol;
   const amb = localStorage.getItem("exo.ambience") ?? "50"; ui.dlgAmbience.value = amb; ui.dlgAmbienceV.textContent = amb;
