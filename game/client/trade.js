@@ -92,7 +92,7 @@ export function createTradeSheet({ send, toast }) {
     if (k === key) return;
     const flicker = !key;
     key = k;
-    head.set(npcEntry(state, base.id, ship.name).slice(0, 5), { flicker });
+    head.set(npcEntry(state, base.id, ship.name), { flicker });
     if (rows.length !== base.rows.length) build(base.rows.length);
     base.rows.forEach((r, i) => {
       const why = canTrade(state, ship, i), take = rowTakes(r, standing);
