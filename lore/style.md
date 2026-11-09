@@ -4,7 +4,7 @@ First pass, 2026-11-08. How in-world text is written: the Catalogue, the Chronic
 
 ## Two voices
 
-**The Catalogue.** Every entry in the game's telemetry, the trade sheet and the away log. Uppercase `KEY:` lines in Landroid's format, one fact per line, measured where it can be. Descended from Hipparchus's catalogue: a name, then fields. No adjectives a Surveyor could not defend. An entry may carry one `NOTE:` line, and the note is where the setting's dry humour lives.
+**The Catalogue.** Every entry in the game's telemetry, the trade sheet and the away log. Uppercase `KEY:` lines in Landroid's format, one fact per line, measured where it can be. Descended from Callimachus's *Pinakes* and Hipparchus's star catalogue: a name, then fields. No adjectives a Surveyor could not defend. An entry may carry one `NOTE:` line, and the note is where the setting's dry humour lives.
 
 ```
 BODY:     TESS-3
@@ -14,7 +14,7 @@ FAUNA:    SHY, NOCTURNAL
 NOTE:     SURVEYOR REQUESTS THE FAUNA NOT BE NAMED FOR HER.
 ```
 
-**The Chronicle.** The Readers' prose: Records, the lore files, any text longer than an entry. Dated in years of the Wind. Dry, exact, past tense. It quotes recipes and entries rather than describing them. It reports failures with the same weight as successes, and does not use words of awe: the Pharos Above is described by its minute over eleven houses, not by how anyone felt.
+**The Chronicle.** The Readers' prose: Records, the lore files, any text longer than an entry. Who speaks, where the lift comes from, what is never done and the mechanics are in [voice.md](voice.md).
 
 ## Where the humour comes from
 
