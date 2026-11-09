@@ -91,19 +91,24 @@ const ICONS = {
   rocket: (c) => `<path d="M12 2.5 Q17.5 6 17.5 13 L17.5 16.5 H6.5 V13 Q6.5 6 12 2.5 Z M6.5 14 L3.5 17.5 V20 L6.5 18 M17.5 14 L20.5 17.5 V20 L17.5 18 M12 17 V21.5" fill="none" stroke="${c}" stroke-linejoin="round"/><circle cx="12" cy="10" r="1.8" fill="none" stroke="${c}"/>`,
   memory: (c) => `<rect x="7" y="7" width="10" height="10" fill="none" stroke="${c}"/><rect x="10" y="10" width="4" height="4" fill="none" stroke="${c}"/><path d="M9.5 7 V3.5 M14.5 7 V3.5 M9.5 17 V20.5 M14.5 17 V20.5 M7 9.5 H3.5 M7 14.5 H3.5 M17 9.5 H20.5 M17 14.5 H20.5" fill="none" stroke="${c}"/>`,
 };
-function tabs(x0, y, on, list = TABS) {
-  const w = (PW - 20) / list.length;
+// The bottom bar: the tabs as icons, then the All toggle at its right end.
+const ALLW = 78;
+function tabs(x0, y, on, list = TABS, all = false) {
+  const w = (PW - 20 - ALLW) / list.length;
   rect(x0, y, PW - 20, 32, { stroke: C.LAV, fill: C.BG });
   list.forEach((t, i) => {
     if (i === on) out.push(`<rect x="${f(x0 + i * w)}" y="${y}" width="${f(w)}" height="32" fill="${C.FLAG}"/>`);
     out.push(`<g transform="translate(${f(x0 + i * w + w / 2 - 10)} ${y + 6}) scale(0.833)"><title>${t.name}</title>${ICONS[t.icon](i === on ? C.BG : C.MUTED)}</g>`);
   });
+  const ax = x0 + PW - 20 - ALLW;
+  line(ax, y, ax, y + 32, C.LINE);
+  const tx = ax + 12;
+  out.push(`<rect x="${tx}" y="${y + 9}" width="26" height="14" rx="7" fill="${all ? C.FLAG : C.BG}" stroke="${all ? C.FLAG : C.LINE}"/><circle cx="${all ? tx + 19 : tx + 7}" cy="${y + 16}" r="5" fill="${all ? C.BG : C.MUTED}"/>`);
+  text(tx + 32, y + 20, "ALL", { c: all ? C.FLAG : C.MUTED, size: 9, weight: all ? 600 : 400 });
 }
-// The head: the All toggle (off by default: only what can be built now), close.
-function head(x0, y, all) {
-  const tx = x0 + 10;
-  out.push(`<rect x="${tx}" y="${y + 5}" width="26" height="14" rx="7" fill="${all ? C.FLAG : C.BG}" stroke="${all ? C.FLAG : C.LINE}"/><circle cx="${all ? tx + 19 : tx + 7}" cy="${y + 12}" r="5" fill="${all ? C.BG : C.MUTED}"/>`);
-  text(tx + 34, y + 16, "ALL", { c: all ? C.FLAG : C.MUTED, size: 9, weight: all ? 600 : 400 });
+// The head: the tab's name and close.
+function head(x0, y, name) {
+  text(x0 + 12, y + 16, name, { c: C.LAV, size: 9.5 });
   text(x0 + PW - 32, y + 17, "×", { c: C.MUTED, size: 14, anchor: "middle" });
 }
 function windowFrame(x0, top, bottom) { rect(x0, top, PW - 20, bottom - top, { stroke: C.LAV, fill: C.FILL }); line(x0, top + 34, x0 + PW - 20, top + 34, C.LINE); }
@@ -151,7 +156,7 @@ x = panel(1, "2  STRUCTURE");
 buildRow(x, true);
 const KINDS = ["slope", "corner", "inner"], PROFS = ["straight", "convex", "concave"], cw = 74, ch = 62;
 const wTop2 = tY - 34 - 34 - 58 - 3 * ch - 14;
-windowFrame(x, wTop2, tY + 32); head(x, wTop2 + 5, false); tabs(x, tY, 0);
+windowFrame(x, wTop2, tY + 32); head(x, wTop2 + 5, "STRUCTURE"); tabs(x, tY, 0);
 const armor = [["armor", true], ["heavy", false], ["titanium", false]];
 armor.forEach(([id, on], i) => { const w = 84, bx = x + 8 + i * (w + 4), nm = up(byId.get(id).name.replace(" armor", "")); rect(bx, wTop2 + 42, w, 24, { stroke: on ? C.FLAG : C.LINE, fill: on ? C.FILL2 : C.BG }); text(bx + w / 2, wTop2 + 58, nm, { c: on ? C.FLAG : C.MUTED, size: 9, anchor: "middle" }); });
 const cubeY = wTop2 + 74, mat = byId.get("armor");
@@ -169,7 +174,7 @@ x = panel(2, "3  MOTION, ALL OFF");
 buildRow(x, true, ["slope", "straight", C.LAV]);
 const MOT = [{ id: "wheels", tag: "S1" }, { id: "thruster", tag: "S1" }, { id: "flightThruster", s: "on", tag: "S2" }, { id: "launchThruster", tag: "S2" }];
 const wTop3 = tY - 40 - height(MOT) - 6;
-windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, false); tabs(x, tY, TABS.findIndex((t) => t.id === "motion"));
+windowFrame(x, wTop3, tY + 32); head(x, wTop3 + 5, "MOTION"); tabs(x, tY, TABS.findIndex((t) => t.id === "motion"));
 rows(x, wTop3 + 38, MOT);
 
 // 4. Build mode, Systems on a base, everything shown: one row per Computer.
@@ -177,7 +182,7 @@ x = panel(3, "4  SYSTEMS, ALL ON");
 buildRow(x, true);
 const SYS = [{ id: "computer", tag: "S1" }, { id: "computer2", tag: "S1" }, { id: "computer3", s: "learn" }, { id: "computer4", s: "learn" }, { id: "computer5", s: "learn" }, { id: "sensor", s: "learn" }, { id: "pad", tag: "S1" }];
 const wTop4 = tY - 40 - height(SYS) - 6;
-windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, true); tabs(x, tY, TABS.findIndex((t) => t.id === "systems"));
+windowFrame(x, wTop4, tY + 32); head(x, wTop4 + 5, "SYSTEMS"); tabs(x, tY, TABS.findIndex((t) => t.id === "systems"), TABS, true);
 rows(x, wTop4 + 38, SYS);
 
 // 5. Outside editing (K): the same window, no build row; Materials holds the items.
@@ -189,7 +194,7 @@ const MAT = [
   ["Steel", ["IRON INGOT + CARBON", "ALEMBIC · FABRICATOR"]],
   ["Quintessence", null]];
 const wTop5 = tY5 - 40 - MAT.reduce((a, [, l]) => a + 26 + 12 * (l ? l.length : 1), 0) - 6;
-windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, true); tabs(x, tY5, TABS.findIndex((t) => t.id === "materials"), CT);
+windowFrame(x, wTop5, tY5 + 32); head(x, wTop5 + 5, "MATERIALS"); tabs(x, tY5, TABS.findIndex((t) => t.id === "materials"), CT, true);
 let y5 = wTop5 + 38;
 for (const [n, lines] of MAT) {
   const it = itemOf(n), h = 26 + 12 * (lines ? lines.length : 1);

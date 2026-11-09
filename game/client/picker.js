@@ -183,7 +183,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   allSwitch.append(el("span", "trk"), el("span", "lbl", "All"));
   closeButton.type = "button"; closeButton.title = "Close"; closeButton.setAttribute("aria-label", "Close"); closeButton.append(icon("close"));
   tabsBar.setAttribute("role", "tablist");
-  head.append(allSwitch, title, dataTag, closeButton);
+  head.append(title, dataTag, closeButton);
   win.hidden = true; win.replaceChildren(head, body, tabsBar);
   allSwitch.addEventListener("click", () => { allOn = !allOn; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} scroll = 0; renderWindow(true); onChange?.("all", allOn); });
   closeButton.addEventListener("click", () => setWindow(false));
@@ -275,7 +275,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     tabsBar.replaceChildren(...tabs.map((t) => {
       const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
-    }));
+    }), allSwitch);
     if (tab === "structure") body.replaceChildren(renderStructure(view));
     else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
     else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));

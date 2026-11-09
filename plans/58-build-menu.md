@@ -6,7 +6,7 @@ Written 2026-11-09. Replaces the picker layout of plan 21 (the recent row with t
 
 ## Summary
 
-While editing, one row sits right above the base toolbar: Select, the window button (a 9-grid), then the recents with the current block first. Colour, shown as a sphere, and Orientation stack above the row. The window's bottom row is the tabs, icons without labels (Structure, Supply, Materials, Refinement, Power, Motion, Systems) and above them are the tab's variants. Structure shows the cube as a row with its cost and every other shape of the chosen material under it as a grid; every other tab is a list whose rows say what the block provides and what it takes to build. An unlearned block shows only its name, its price and a riddle. A switch named All, off by default, shows what cannot be built now as well.
+While editing, one row sits right above the base toolbar: Select, the window button (a 9-grid), then the recents with the current block first. Colour, shown as a sphere, and Orientation stack above the row. The window's bottom row is the tabs, icons without labels (Structure, Supply, Materials, Refinement, Power, Motion, Systems) and above them are the tab's variants. Structure shows the cube as a row with its cost and every other shape of the chosen material under it as a grid; every other tab is a list whose rows say what the block provides and what it takes to build. An unlearned block shows only its name, its price and a riddle. A switch named All at the end of the tab bar, off by default, shows what cannot be built now as well.
 
 ## Settled
 
@@ -16,7 +16,7 @@ While editing, one row sits right above the base toolbar: Select, the window but
 4. **Structure** is the new name for the standard blocks (armor); its variants are its shapes (item 9).
 5. **Every other tab is a vertical list**, one block per row: the name and its state, what it provides (the catalog's `does`), and what it takes to build (its cost). Every engine nests in one tab.
 6. **One window.** The catalog sheet (`client/catalog.js`) and its Catalog mode go; what it showed is this window's rows and its Materials tab.
-7. **All** is a switch in the window's head, off by default. Off, the window lists only what can be built here now; on, it also lists what is not learned and what is past the grid's Core. It persists in localStorage.
+7. **All** is a switch at the right end of the window's bottom bar, after the tabs, off by default. Off, the window lists only what can be built here now; on, it also lists what is not learned and what is past the grid's Core. It persists in localStorage.
 8. **One row per Computer**: Computer, Mk.2, Mk.3, Mk.4 and Mk.5 are five rows of Systems.
 9. **The cube sits above the other shapes** in Structure, as a row like a list row: the cube, what it provides and what it takes to build, for the chosen material. The slopes, corners and inner corners are the grid under it.
 10. **An unlearned block hides its details.** Its row shows the name, the price to learn and a riddle in place of what it provides and what it takes; a tap learns it (plan 56), and the details show from then on. Each block carries its riddle (Riddles, below).
