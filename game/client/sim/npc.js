@@ -107,6 +107,8 @@ function tableOf(rng, sector, kind) {
         row("Composite", rng.pick(UNIVERSAL), ex.composite),
         row("Exotic", ex.composite, ex.sells),
         row("Buy-back", ex.wants, ex.composite),
+        // An Archive sells Records (plan 56): a Staple-shaped sixth row, after the five so no index moves.
+        ...(kind === "Archive" ? [row("Staple", ex.composite, "Record")] : []),
     ];
 }
 // The home base's Supply rows, after the five so no row's index moves: the sector's commonest metal

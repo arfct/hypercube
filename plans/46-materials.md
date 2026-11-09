@@ -65,6 +65,7 @@ No ore, no refining, no quality: only NPC stock has them (plan 49), and later jo
 | Isotope | 🜀 | rim Depots | Foundry (plan 36) |
 | Lattice | 🜎 | middle Works | Beacon (planned) |
 | Culture | 🝇 | core Archives | Drone core (plan 17) |
+| Record | 🝮 | wrecks, core Archives | Read by a base's Computer for Data (plan 56) |
 
 ## Composites
 

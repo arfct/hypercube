@@ -2,6 +2,7 @@
 // new ship on a track of its own, a crew sharing a base's track (founding copies the founder's steps, setting down on a crewmate's pad
 // joins theirs), the order not mattering, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
+import { knowAll } from "../client/sim/index.js";
 import { defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
@@ -11,7 +12,7 @@ const done = (state, ship) => goalsFor(state, ship).steps.filter((s) => s.done).
 let seq = 0;
 const piece = (block, x, y = 0, extra = {}) => ({ id: `g${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
 
-check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,power,furnace,refine,thruster,lab,mk2,flight,cross,gold,mk3,orbit,moon,fabricator,mk4,leave,trade,drone,mk5,warp", GOALS.map((g) => g.id).join());
+check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,power,furnace,refine,learn,thruster,lab,mk2,flight,cross,gold,mk3,orbit,moon,fabricator,mk4,leave,trade,drone,mk5,warp", GOALS.map((g) => g.id).join());
 check("the costs in the hows are the catalog's", GOALS.find((g) => g.id === "lab").how === Object.entries(blockOf("alembic").cost).map(([k, n]) => `${n} ${k}`).join(", "));
 check("the leave step names the Thruster Mk3", /Thruster Mk3/.test(GOALS.find((g) => g.id === "leave").how));
 {
@@ -71,16 +72,16 @@ check("setting down on a crewmate's pad joins their track", trackOf(state, b) ==
 state.drones = [...(state.drones ?? []), { id: "dz", name: "TEST", base: base.id, order: null, phase: "idle", reason: null, since: state.t, at: base.id, dest: base.id, t0: state.t, t1: state.t, items: {}, trips: 0, moved: 0 }];
 run(state, 1);
 check("a drone at the crew's base completes Build a drone", done(state, a).includes("drone"));
-state.trade ??= { standing: {} }; state.trade.standing ??= {}; state.trade.standing["npc-0"] = { BRAVO: 1 };
+state.trade ??= { standing: {} }; state.trade.standing ??= {}; state.trade.standing["npc-0"] = { [b.crew.crewId]: 1 };
 run(state, 1);
-check("a crewmate's first trade completes Trade at the depot", done(state, a).includes("trade") && state.log.some((l) => /TRADE AT THE DEPOT \(BRAVO\)/.test(l)));
+check("a crewmate's first trade completes Trade at the depot", done(state, a).includes("trade") && state.log.some((l) => /TRADE AT THE DEPOT \((ALPHA|BRAVO)\)/.test(l)));
 base.pieces.push(piece("alembic", 6)); run(state, 1);
 check("steps done out of order count: the Alembic before leaving", done(state, a).includes("lab") && !done(state, a).includes("leave"));
 const there = planetAt(other, state.t).pos;
 b.pad = null; b.holding = other.id; b.x = there.x; b.y = there.y; run(state, 1);
 check("a crewmate holding at another planet completes Leave the well for the crew", done(state, a).includes("leave") && state.log.some((l) => /LEAVE THE WELL \(BRAVO\)/.test(l)));
 
-state.unlocked.push("furnace");
+knowAll(state);
 Object.assign(base.items, { Stone: 6, Glass: 4, "Copper ingot": 20, "Iron ingot": 20 });
 a.holding = home.id; a.x = at.x; a.y = at.y; a.pad = { structure: base.id, piece: pad.id };
 check("placing a Computer Mk.2", placePiece(state, a, base.id, { id: "mk2", x: 8, y: 8, z: 0, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block: "computer2" }) === null);

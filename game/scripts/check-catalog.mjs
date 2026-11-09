@@ -96,7 +96,7 @@ same("46 Regolith and Scrap batches", fixed && fixed.slice(1).map(Number), [FIXE
 same("46 the Lab's reserve", num(P46.match(/reserve of \d+/)?.[0] ?? ""), LAB_RESERVE);
 
 // Plan 47.
-const blockRows = table(P47, "Block", "Grid", "Shape", "Cost", "Does", "Needs", "Stage");
+const blockRows = table(P47, "Block", "Grid", "Shape", "Cost", "Does", "Price", "Stage");
 same("47 Blocks: rows", blockRows.map((r) => r.Block), BLOCKS.map((b) => b.name));
 const powerOf = (b) => (b.solar ? `+${b.makes} × light` : b.makes ? `+${b.makes}` : b.draws ? `-${b.draws}` : b.rate && b.id !== "cockpit" ? `±${b.rate}` : "");
 for (const r of blockRows) {
@@ -105,9 +105,7 @@ for (const r of blockRows) {
   same(`47 ${r.Block}: shape`, r.Shape, b.shape);
   same(`47 ${r.Block}: cost`, costOf(r.Cost), Object.entries(b.cost));
   same(`47 ${r.Block}: does`, normalizeDoes(r.Does), b.does);
-  // Normalize needs: plan uses full names, catalog uses ids (preserve case after first char)
-  const planNeeds = r.Needs && r.Needs !== "—" ? nameToId(r.Needs) : null;
-  same(`47 ${r.Block}: needs`, planNeeds, b.needs);
+  same(`47 ${r.Block}: price`, Number(r.Price), b.price ?? 0);
   same(`47 ${r.Block}: stage`, r.Stage, b.stage);
   const holds = r.Does.match(/holds (\d+)/), stores = r.Does.match(/stores (\d+) U|a (\d+) U battery/);
   same(`47 ${r.Block}: holds`, holds ? Number(holds[1]) : undefined, b.holds);

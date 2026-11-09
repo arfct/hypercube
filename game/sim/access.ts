@@ -4,6 +4,7 @@
 // crew. An NPC base (plan 49) has no owner and is open. Ships are named by id, so a handle change keeps
 // its places; the name beside each id is the one shown, refreshed when the ship is seen.
 // This module imports only types and constants from the rest of the sim, so world.ts can call it.
+import { crewById, joinCrew, crewmatesOf as crewMates } from "./crew.js";
 import type { Ship, Structure, WorldState } from "./world.js";
 import * as K from "./constants.js";
 import { hashSeed } from "./rng.js";
@@ -15,15 +16,16 @@ export function playerColor(shipId: string): string { return PLAYER_COLORS[hashS
 export type Role = "owner" | "crew" | "visitor";
 export type MemberRole = "crew" | "visitor";
 export type Member = { name: string; role: MemberRole };
+// crew: the id of the crew that owns the base (plan 57); members: visitors and guests from other crews.
 export type Access = { crew: string | null; members: Record<string, Member>; open: boolean };
 
 export const MEMBER_ROLES: MemberRole[] = ["crew", "visitor"];
 const RANK: Record<Role, number> = { visitor: 1, crew: 2, owner: 3 };
 const up = (s: string) => s.toUpperCase();
 
-// A new base's access: its founder owns it and it starts open to all (plan 23, Proposed 7).
+// A new base's access: the founder's crew owns it and it starts open to all (plans 23 and 57).
 export function newAccess(founder: Ship | undefined): Access {
-  return { crew: founder?.id ?? null, members: {}, open: true };
+  return { crew: founder?.crew?.crewId ?? null, members: {}, open: true };
 }
 const OPEN: Access = { crew: null, members: {}, open: true };
 export function accessOf(s: Structure): Access { return s.access ?? OPEN; }
@@ -33,8 +35,8 @@ export function roleOf(s: Structure, ship: Ship): Role | null {
   const a = accessOf(s);
   if (a.crew && ship.crew?.crewId === a.crew) return "owner";
   const m = a.members[ship.id];
-  if (a.open) return "crew";
-  return m ? m.role : null;
+  if (m) return m.role;
+  return a.open ? "crew" : null;
 }
 const atLeast = (s: Structure, ship: Ship, role: Role) => { const r = roleOf(s, ship); return !!r && RANK[r] >= RANK[role]; };
 export function mayDock(s: Structure, ship: Ship): boolean { return atLeast(s, ship, "visitor"); }
@@ -85,7 +87,7 @@ export function setMember(state: WorldState, ship: Ship, s: Structure | undefine
   if (why) return why;
   const who = state.ships.find((q) => q.id === memberId);
   if (!who) return "NO SUCH PLAYER";
-  if (who.id === ship.id) return "YOU OWN IT";
+  if (who.crew?.crewId === s!.access!.crew) return "ALREADY CREW";
   const a = s!.access!;
   if (role === null) {
     if (!a.members[who.id]) return null;
@@ -99,29 +101,20 @@ export function setMember(state: WorldState, ship: Ship, s: Structure | undefine
   logLine(state, `${ship.name} made ${who.name} ${role} at ${s!.name}`);
   return null;
 }
-// Joining by an invite (the server checks the code): crew, unless already owner or crew.
+// Joining by an invite (the server checks the code): the ship moves into the base's crew (plan 57).
 export function joinAsCrew(state: WorldState, ship: Ship, s: Structure): string | null {
   const a = s.access ??= newAccess(undefined);
-  if (!a.crew || ship.crew?.crewId !== a.crew) return "NOT CREW HERE";
-  if (a.members[ship.id]?.role === "crew") return null;
-  a.members[ship.id] = { name: ship.name, role: "crew" };
-  logLine(state, `${ship.name} joined ${s.name} as crew`);
+  const crew = crewById(state, a.crew);
+  if (!crew) return "NO CREW HERE";
+  if (ship.crew?.crewId === crew.id) return null;
+  joinCrew(state, ship, crew);
+  logLine(state, `${ship.name} joined crew ${crew.name}`);
   return null;
 }
 
 // The ships that share a base with this one as owner or member (not through "open"): crewmates,
 // whose ships stay visible to each other while offline (canSee).
-export function crewmatesOf(state: WorldState, shipId: string): Set<string> {
-  const out = new Set<string>();
-  for (const s of state.structures) {
-    const a = s.access;
-    if (!a) continue;
-    if (a.crew && state.ships.find((sh) => sh.id === shipId)?.crew?.crewId !== a.crew) continue;
-    const ids = [...Object.keys(a.members)];
-    if (ids.includes(shipId)) for (const id of ids) if (id !== shipId) out.add(id);
-  }
-  return out;
-}
+export function crewmatesOf(state: WorldState, shipId: string): Set<string> { return crewMates(state, shipId); }
 
 // Names follow the ships: a renamed ship's owner and member entries take the new name.
 export function refreshNames(state: WorldState): void {

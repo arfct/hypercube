@@ -48,9 +48,11 @@ export function loanerHull(shipId: string): Piece[] {
 export function wreckShip(state: WorldState, ship: Ship, why: string): Wreck | null {
   const p = planetById(state, ship.surface);
   if (ship.loaner || !p) { sendHome(state, ship); log(state, `${ship.name}'s loaner was flown home (${why})`); return null; }
+  // A wreck carries a Record (plan 56): the ship's own log, read for Data at a base's Computer.
   const w: Wreck = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
+  addItem(w.items, "Record", 1);
   wrecksOf(state).push(w);
-  ship.pieces = loanerHull(ship.id); ship.items = {}; ship.loaner = true;
+  ship.pieces = loanerHull(ship.id); ship.items = {}; ship.loaner = true; ship.unread = 0;
   addItem(ship.items, FUEL_ITEM, fuelReserve(ship));
   for (const [k, n] of Object.entries(blockOf("cockpit").cost)) addItem(ship.items, k, n);
   sendHome(state, ship);

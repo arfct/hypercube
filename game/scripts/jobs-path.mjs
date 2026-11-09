@@ -50,7 +50,7 @@ check("then a new job is posted", state.jobs.open.length === JOBS_OPEN && state.
 
 // The templates follow the climb: after an Alembic, composites for an exotic appear.
 {
-  state.unlocked.push("furnace", "alembic");
+  ship.pieces.push({ id: "jf", x: 0, y: 2, z: 0, kind: "cube", dir: "", profile: "straight", color: "#fff", block: "furnace", welded: true }, { id: "ja", x: 1, y: 2, z: 0, kind: "cube", dir: "", profile: "straight", color: "#fff", block: "alembic", welded: true });
   const seen = new Set();
   for (let k = 0; k < 40; k++) {
     const j = state.jobs.open[0];

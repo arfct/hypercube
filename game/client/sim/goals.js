@@ -1,3 +1,12 @@
+// The goals track (plan 52): a short first-session ladder from the first ore to the first warp,
+// each step with one line of how, completed from the sim's state. It starts on the ground (plan 22,
+// The ground start): a rover mines, smelts, founds, and builds its way to a Thruster and orbit.
+// Progress is shared by a crew: it is kept per base, and a ship's track is the base it last set down
+// on a pad at, else the newest base it founded or is crew at, else its own (keyed by its ship id),
+// which every new ship starts on. A base founded or joined from a track starts with that track's
+// steps, so nothing a crew has done is asked again.
+// Types only from world.ts, so this module has no runtime cycle with it.
+import { priceOf, isKnown } from "./research.js";
 import { itemOf, blockOf } from "./catalog.js";
 import { builtTier } from "./cores.js";
 import { reachOfBlock as reach } from "./reach.js";
@@ -25,6 +34,7 @@ export const GOALS = [
     { id: "power", title: "Power it", how: `Weld a Generator (${costText("generator")}); it burns Carbon`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
     { id: "furnace", title: "Weld a Furnace", how: `Enter the base, Edit, pick Furnace (${costText("furnace")}), tap a cell`, done: ({ base }) => own(base) && welded(base, "furnace") },
     { id: "refine", title: "Refine at the base", how: "Dock or haul ore there; the Furnace runs itself", done: ({ base }) => own(base) && base.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
+    { id: "learn", title: "Learn the Thruster", how: `Firsts and samples earn Data; in the picker, Learn Thruster: ${priceOf("thruster")} Data`, done: ({ state, ship }) => isKnown(state, ship, "thruster") },
     { id: "thruster", title: "Weld a Thruster", how: `Edit your ship, pick Thruster (${costText("thruster")}); carry Carbon for fuel`, done: ({ ship }) => ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust) },
     { id: "lab", title: "Weld an Alembic", how: costText("alembic"), done: ({ base }) => own(base) && welded(base, "alembic") },
     { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base) >= 2 },

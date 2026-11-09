@@ -2,6 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
+import { learn } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
@@ -159,13 +160,15 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   holdAt(state, ship, state.sectors[state.galaxy.home].planets[0]); ship.items = {};
   const b = found(state, ship) === null ? state.structures.at(-1) : null, id = b?.id;
   check("a new base holds 20", !!b && structureCapacity(b) === 20);
-  check("a Battery is locked until a Furnace is welded", placePiece(state, ship, id, cube("b1", 0, "battery")) === "WELD A FURNACE FIRST");
+  check("a Battery is locked until learned", placePiece(state, ship, id, cube("b1", 0, "battery")) === "LEARN BATTERY: 300 DATA");
   check("a Furnace frame is placed for free", placePiece(state, ship, id, cube("f1", 0, "furnace")) === null);
   ship.items = { Stone: 3 };
   check("the weld names the first missing material", weldPiece(state, ship, id, "f1") === "NEED 2 CERAMIC, HAVE 0");
   ship.items = { Stone: 3, Ceramic: 2 };
-  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0 && state.unlocked.includes("furnace"));
-  check("the Battery unlocks once a Furnace is welded", placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0);
+  state.crews[0].data = 300;
+  check("learning the Battery spends 300 Data and opens it", learn(state, ship, "battery") === null && state.crews[0].data === 0 && placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("learning it again is refused", learn(state, ship, "battery") === "ALREADY KNOWN" && learn(state, ship, "alembic") === "NEEDS 250 DATA" && learn(state, ship, "nope") === "UNKNOWN BLOCK");
   check("grinding the Furnace returns 3 Stone and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items.Stone === 3 && ship.items.Ceramic === 2);
   check("a Cockpit is refused on a base", placePiece(state, ship, id, cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");
   ship.pieces = (await import("../client/sim/index.js")).defaultHull(ship.id);
@@ -188,7 +191,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   act(state, ship, { type: "order", kind: "go", target: p.id });
   run(state, 5);
   const v4 = structuredClone(state);
-  v4.v = 4; delete v4.unlocked;
+  v4.v = 4; delete v4.unlocked; delete v4.crews; delete v4.defaultCrew; for (const q of v4.ships) delete q.crew;
   const old = v4.ships[0];
   old.cargo = 6; old.hold = { Ore: 3, Lithium: 2, Scrap: 1 }; delete old.items;
   for (const q of old.pieces) delete q.block;
@@ -197,7 +200,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   v4.ore.push({ id: "o1", planet: p.id, angle: 0, r0: p.radius * 1.5, born: v4.t });
   upgradeState(v4);
   const s = v4.ships[0], before = { x: s.x, y: s.y };
-  check("the state is current with nothing unlocked by the world", v4.v === CURRENT_V && Array.isArray(v4.unlocked) && !v4.unlocked.includes("furnace"));
+  check("the state is current with the default crew knowing the starter set only", v4.v === CURRENT_V && v4.unlocked === undefined && v4.crews.length === 1 && !v4.crews[0].known.includes("battery"), `${v4.unlocked} ${v4.crews?.length}`);
   check("cargo by kind: Ore is Regolith, Lithium the ore, Scrap stays, and the starter fuel added", s.items.Regolith === 3 && s.items["Lithium ore"] === 2 && s.items.Scrap === 1 && s.items.Carbon === 6 && totalOf(s.items) === 12);
   check("a base's pool is Regolith", v4.structures.find((q) => q.id === "t99").items.Regolith === 4);
   check("a ship without a cyan cube gets a Cockpit; its peach slopes are Thrusters", s.pieces.filter((q) => q.block === "cockpit").length === 1 && s.pieces.filter((q) => q.block === "thruster").length === 2);

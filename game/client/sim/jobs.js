@@ -18,11 +18,13 @@ export const JOB_TEMPLATES = [
     { after: "alembic", asks: [["Steel", 3], ["Alloy", 3], ["Carbide", 2], ["Plastic", 3]], pays: [{ Isotope: 1 }, { "Titanium ingot": 3 }, { Carbide: 2 }, { "Iron ingot": 4 }] },
 ];
 export function emptyJobs() { return { open: [], posted: 0, nextAt: 0, done: 0 }; }
+// A template opens once its block has been welded somewhere in the world (plan 34).
+const weldedAnywhere = (state, block) => state.structures.some((s) => s.pieces.some((q) => q.welded && q.block === block)) || state.ships.some((s) => s.pieces.some((q) => q.welded && q.block === block));
 const up = (s) => s.toUpperCase();
 export const paysText = (pays) => Object.entries(pays).map(([k, n]) => `${n} ${k}`).join(", ");
 // The job numbered k: the highest template the world has opened weighs most, the rest stay possible.
 function makeJob(state, k) {
-    const open = JOB_TEMPLATES.filter((t) => !t.after || state.unlocked.includes(t.after));
+    const open = JOB_TEMPLATES.filter((t) => !t.after || weldedAnywhere(state, t.after));
     const h = (what) => hashSeed(`${state.seed}:job:${k}:${what}`);
     const tpl = open[h("tier") % 3 === 0 ? h("any") % open.length : open.length - 1];
     const taken = new Set(state.jobs?.open.map((j) => j.item));

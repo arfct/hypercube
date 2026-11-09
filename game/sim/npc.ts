@@ -113,6 +113,8 @@ function tableOf(rng: Rng, sector: Sector, kind: NpcKind): TradeRow[] {
     row("Composite", rng.pick(UNIVERSAL), ex.composite),
     row("Exotic", ex.composite, ex.sells),
     row("Buy-back", ex.wants, ex.composite),
+    // An Archive sells Records (plan 56): a Staple-shaped sixth row, after the five so no index moves.
+    ...(kind === "Archive" ? [row("Staple", ex.composite, "Record")] : []),
   ];
 }
 

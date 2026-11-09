@@ -23,7 +23,7 @@ import { isCoreFor, isBaseCore, tierOfCore, coreTier, tierReason } from "./cores
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
 // Research (plan 56): learn blocks, firsts, samples.
-import { learn as learnBlock } from "./research.js";
+import { learn as learnBlock, learnReason, readUnread, tickResearch } from "./research.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dronesNeedSpill, type Drone, type DroneMessage } from "./drones.js";
 import { emptyGoals, tickGoals, trackOf, type GoalsState } from "./goals.js";
@@ -31,8 +31,8 @@ import { emptyJobs, tickJobs, deliverJob, type JobsState } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
 // Crews (plan 57): the crew record and functions.
-import { createDefaultCrew } from "./crew.js";
-import type { Crew } from "./crew.js";
+import { createDefaultCrew, arriveInCrew, migrateCrews, renameCrew, type Crew } from "./crew.js";
+import { sampleAt, takeSample, sampleWorth } from "./samples.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp" | "move";
@@ -47,7 +47,7 @@ export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: b
 // leg and legTicks ease each leg: the tick into the leg and the leg's length at the pace of a straight walk.
 // task "clear" (plan 54) walks to a rock cell (`cell`, y * side + x) and clears it for one Stone a level (plan 36).
 // path: the cells of the walk (y * side + x), planned round rock and structures; at: the next one.
-export type Figure = { task: "mine" | "clear"; collect?: boolean; field: number; cell?: number; phase: "going" | "working" | "return"; x: number; y: number; ticks: number; load: number; ore: string; leg: number; legTicks: number; path?: number[]; at?: number };
+export type Figure = { task: "mine" | "clear" | "sample"; collect?: boolean; field: number; cell?: number; phase: "going" | "working" | "return"; x: number; y: number; ticks: number; load: number; ore: string; leg: number; legTicks: number; path?: number[]; at?: number };
 export type SurfaceMode = "drive" | "fly";
 // On a surface a ship is Bolo's tank: speed in units a tick, heading in brads, turnTicks the
 // length of the turn so far (the first ten run at half rate), drive the inputs for the next ticks.
@@ -100,21 +100,23 @@ export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKi
 // lastPad: per player name, the pad they last set down on here; pads are not owned, the choice only leans on it (plan 23).
 export type Structure = { id: string; name: string; planet: string | null; face?: number; plane: "space" | "surface"; x: number; y: number; by: string; pieces: Piece[]; items: Items; power?: PowerReport; foundedAt: number; lastPad: Record<string, string>;
   // Who may dock, build and take from the pool (plan 23; sim/access.ts).
-  access?: Access };
+  access?: Access;
+  // The Computer's Record reading (plan 56): when the current Record began.
+  recordAt?: number };
 // What players change on a surface, filed by body and face (surfaceKey, plan 54): ore left per
 // field, the rock cells cleared, and the cells each crew has seen (fog of war, sim/fog.ts).
-export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string>; samples?: { x: number; y: number; takenAt?: number }[] };
+export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string>; samples?: Record<number, number> };
+// samples: per sample cell (sim/samples.ts), the sim time it was last taken; it regrows a day later.
 // The galaxy (plan 41): the sector count (a world setting), the home sector's index and the visited
 // indices; positions and lanes are derived from the seed by galaxyOf. sectors holds the state of
 // every visited sector by index; the home planet is in the home sector. One clock runs every sector.
 export type GalaxyState = { count: number; home: number; visited: number[] };
-// unlocked: the blocks welded once in this world, which open the blocks that need them (plan 47).
 // goals: the goals track's progress per base (plan 52, sim/goals.ts).
 // trade: standing and the Exotic row's daily count at NPC bases (plan 33, trade.ts).
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; unlocked: BlockId[]; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -136,9 +138,9 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 21, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), unlocked: [], crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 21, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
-  createDefaultCrew(state, seed);
+  createDefaultCrew(state);
   return state;
 }
 
@@ -270,6 +272,8 @@ function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void 
     ship.x = o.x + (pad.x + 0.5) * cell; ship.y = o.y + (pad.y + 0.5) * cell;
   }
   ship.pad = { structure: s.id, piece: pad.id }; s.lastPad[ship.name] = pad.id;
+  // Samples carried home are read where the ship sets down at a base with a Computer (plan 56).
+  if (!isNpcBase(s) && hasComputer(s)) readUnread(state, ship);
   // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
   // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
   const n = !isNpcBase(s) && mayTake(s, ship) ? unload(ship, s) : 0;
@@ -370,7 +374,7 @@ export function findShip(state: WorldState, name: string): Ship | undefined {
 // A new ship is the starter rover (plan 22, The ground start), set down at the home planet's landing
 // site beside the others, empty, driving; `near` sets it down beside another ship on the home planet
 // instead (an agent ship beside its player's, plan 53).
-export function spawnShip(state: WorldState, name: string, near: Ship | null = null): Ship {
+export function spawnShip(state: WorldState, name: string, near: Ship | null = null, inviteCrew: string | null = null): Ship {
   const ship: Ship = {
     id: `s${state.nextId++}`, name, x: 0, y: 0,
     vx: 0, vy: 0, heading: 0, thrust: 0, items: {}, landed: null, holding: null, surface: null, face: null, mode: "drive", mining: 0, figure: null, pad: null, speed: 0, brad: 0, turnTicks: 0, drive: { turn: 0, accel: 0 }, launchedAt: -1e9, order: null, pilot: null, damping: true, online: true, lastSeen: state.t, sectorIndex: state.galaxy.home, warp: null, pieces: [], burn: 0, hazard: null,
@@ -383,6 +387,7 @@ export function spawnShip(state: WorldState, name: string, near: Ship | null = n
     const face = faceOf(near, by), layout = layoutOf(state, by, face), [cx, cy] = nearestFree(layout.side, blockedAt(state, by, "drive", face), Math.floor(near.x / K.CELL_UNITS) + 2, Math.floor(near.y / K.CELL_UNITS));
     Object.assign(ship, { surface: by.id, face, sectorIndex: near.sectorIndex, x: (cx + 0.5) * K.CELL_UNITS, y: (cy + 0.5) * K.CELL_UNITS });
   }
+  arriveInCrew(state, ship, inviteCrew);
   log(state, `${name} set down on ${p.name}`);
   return ship;
 }
@@ -579,6 +584,22 @@ export function clearRock(state: WorldState, ship: Ship, x: number, y: number): 
   ship.figure = { task: "clear", field: -1, cell: y * side + x, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: "Stone", leg: 0, legTicks: legTicksOf(path), path: path.map(([px, py]) => py * side + px), at: 1 };
   return null;
 }
+// The figure fetches a sample (plan 56): a walk to a sample cell in range the crew has seen; on his
+// return the ship carries its worth unread until it sets down at a base with a Computer.
+export function fetchSample(state: WorldState, ship: Ship, x: number, y: number): string | null {
+  const p = planetById(state, ship.surface);
+  if (!p || ship.warp) return "NOT ON A SURFACE";
+  const face = faceOf(ship, p);
+  if (!sampleAt(state, p, face, x, y)) return "NO SAMPLE THERE";
+  if (Math.hypot(x - Math.floor(ship.x / K.CELL_UNITS), y - Math.floor(ship.y / K.CELL_UNITS)) > K.FIGURE_RANGE_CELLS) return "OUT OF RANGE";
+  if (!seenBy(state, ship, p, face, x, y)) return "NOT SEEN";
+  if (ship.figure) return "THE FIGURE IS OUT";
+  const path = figureWalk(state, ship, p, face, [x, y]);
+  if (typeof path === "string") return path;
+  const side = layoutOf(state, p, face).side;
+  ship.figure = { task: "sample", field: -1, cell: y * side + x, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: "Sample", leg: 0, legTicks: legTicksOf(path), path: path.map(([px, py]) => py * side + px), at: 1 };
+  return null;
+}
 // The figure's walk from the ship to a goal cell it may enter, within its range along the path.
 function figureWalk(state: WorldState, ship: Ship, p: Planet, face: number, to: [number, number]): [number, number][] | string {
   const layout = layoutOf(state, p, face), cell = (v: number) => Math.floor(v / K.CELL_UNITS), from: [number, number] = [cell(ship.x), cell(ship.y)];
@@ -613,6 +634,7 @@ function tickFigure(state: WorldState, ship: Ship, p: Planet, blocked: (x: numbe
   if (fig.phase === "working") {
     if (fig.task === "mine") ship.drilling = true;
     if (++fig.ticks < K.FIGURE_WORK_TICKS) return;
+    if (fig.task === "sample" && fig.cell !== undefined) { if (sampleAt(state, p, face, fig.cell % side, Math.floor(fig.cell / side))) { takeSample(state, p, face, fig.cell); fig.load = sampleWorth(state, p, face); } }
     if (fig.task === "clear" && fig.cell !== undefined) { const st = surfaceStateOf(state, p, face); (st.cleared ??= []).includes(fig.cell) || st.cleared.push(fig.cell); fig.load = Math.max(1, layoutOf(state, p, face).height[fig.cell] ?? 1); }
     goHome(); return;
   }
@@ -620,6 +642,7 @@ function tickFigure(state: WorldState, ship: Ship, p: Planet, blocked: (x: numbe
   const path = fig.path!, last = path[path.length - 1], at = Math.min(fig.at ?? 1, path.length - 1), next = path[at];
   const centre = (i: number) => ({ x: ((i % side) + 0.5) * K.CELL_UNITS, y: (Math.floor(i / side) + 0.5) * K.CELL_UNITS });
   if (fig.phase === "return" && Math.hypot(ship.x - fig.x, ship.y - fig.y) <= K.FIGURE_GOAL) {
+    if (fig.task === "sample") { if (fig.load > 0) { ship.unread = (ship.unread ?? 0) + fig.load; log(state, `${ship.name} took a sample on ${p.name} (${fig.load} unread)`); } ship.figure = null; return; }
     const n = Math.min(fig.load, cargoRoom(ship)); if (n > 0) addToHold(ship, fig.ore, n); ship.figure = null; return;
   }
   const goal = fig.phase === "return" ? { x: ship.x, y: ship.y } : centre(last);
@@ -699,6 +722,7 @@ export function found(state: WorldState, ship: Ship): string | null {
     state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, face, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(ship) });
     layCore(state, state.structures.at(-1)!, cx - ox, cy - oy, ship.name);
     log(state, `${ship.name} founded a structure on ${p.name}`);
+    readUnread(state, ship);
     return null;
   }
   const p = planetById(state, ship.holding)!, { pos } = planetAt(p, state.t);
@@ -744,18 +768,9 @@ export function reachOf(ship: Ship, s: Structure | null): Items[] { return s ? [
 export function buildReach(ship: Ship, s: Structure | null): Items[] { return s ? [s.items, ship.items] : [ship.items]; }
 export function shortfall(ship: Ship, s: Structure | null, block: string): string | null { return costShortfall(buildReach(ship, s), blockOf(block).cost); }
 export function spend(ship: Ship, s: Structure | null, block: string): boolean { return spendCost(buildReach(ship, s), blockOf(block).cost); }
-// A block is locked until the block it needs has been welded once in the world (plan 47).
-export function lockReason(state: WorldState, block: string): string | null {
-  const needs = blockOf(block).needs;
-  return needs && !state.unlocked.includes(needs) ? `WELD A ${blockOf(needs).name.toUpperCase()} FIRST` : null;
-}
-function noteWeld(state: WorldState, piece: Piece): void {
-  piece.weldedAt = state.t;
-  if (!state.unlocked.includes(piece.block)) {
-    state.unlocked.push(piece.block);
-    if (BLOCKS.some((b) => b.needs === piece.block)) log(state, `${blockOf(piece.block).name} welded: new blocks unlocked`);
-  }
-}
+// A block is locked until the ship's crew has learned it (plan 56); the picker greys it with the price.
+export function lockReason(state: WorldState, ship: Ship, block: string): string | null { return learnReason(state, ship, block); }
+function noteWeld(state: WorldState, piece: Piece): void { piece.weldedAt = state.t; }
 // The shape a block takes: its own, or the picked one for armor.
 export function blockShape(block: string, kind: string): string { const s = blockOf(block).shape; return s === "any" ? kind : s; }
 
@@ -783,7 +798,7 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   if (!t.ship && block.grid === "S") return "ONLY ON A SHIP";
   if (t.pieces.some((q) => q.id === piece.id)) return "DUPLICATE ID";
   if (t.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z)) return "CELL TAKEN";
-  const locked = lockReason(state, block.id);
+  const locked = lockReason(state, ship, block.id);
   if (locked) return locked;
   const onShip = !!t.ship, core = isCoreFor(block.id, onShip) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, onShip)) : undefined;
   // A Core placed where one stands is welded at once (below), so its tier is checked here, not at the weld.
@@ -973,7 +988,6 @@ export function upgradeState(state: WorldState): void {
   }
   if (state.v < 5) migrateBlocks(state);
   migrateExtractors(state);
-  state.unlocked ??= [];
   if (state.v < 6) migrateNames(state);
   if (state.v < 7) migrateBaseNames(state);
   // v7 to v8 (plan 47, Thrust and mass): fuel thrusters burn Carbon, so every ship gets the starter's reserve.
@@ -1026,11 +1040,8 @@ export function upgradeState(state: WorldState): void {
   // v19 to v20 (plan 54, face surfaces): no migration. Surfaces are filed by face and their ground
   // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
   // v20 to v21 (plans 57 and 56): crews and research.
-  if (state.v < 21) {
-    import("./crew.js").then((m) => m.migrateWorld(state));
-    import("./research.js").then((m) => m.migrateResearch(state));
-  }
-  state.v = 20; // Set to v20 first, then v21 in the next migration step
+  if (state.v < 21 || !state.crews?.length) migrateCrews(state);
+  state.v = 21;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1127,7 +1138,7 @@ function migrateBlocks(state: WorldState): void {
   const welded = new Set<BlockId>();
   for (const s of state.structures) for (const q of s.pieces) if (q.welded && q.by) welded.add(q.block);
   for (const sh of state.ships) for (const q of sh.pieces) if (q.welded && q.by) welded.add(q.block);
-  state.unlocked = [...welded];
+  (state as unknown as { unlocked?: BlockId[] }).unlocked = [...welded];
 }
 function migratePiece(q: Piece): void {
   const kind = q.kind as string;
@@ -1482,7 +1493,7 @@ export function canBuildExtractor(state: WorldState, ship: Ship): string | null 
     return far ? `DRIVE TO ${up(far.name)}` : `NEED A BASE AT ${up(p.name)} FIRST`;
   }
   if (!extractorCell(state, base)) return `NO FREE FOUNDATION CELL ON ${up(base.name)}`;
-  return lockReason(state, "extractor") ?? shortfall(ship, base, "extractor");
+  return lockReason(state, ship, "extractor") ?? shortfall(ship, base, "extractor");
 }
 export function canScoop(state: WorldState, ship: Ship, target: string | null = null): string | null {
   if (ship.warp) return "IN THE LANE";
@@ -1577,6 +1588,7 @@ export type ShipMessage =
   | { type: "cross"; edge: number }
   | { type: "figure"; field: number }
   | { type: "clear"; x: number; y: number }
+  | { type: "sample"; x: number; y: number }
   | { type: "place"; structure: string; piece: ClientPiece }
   | { type: "remove"; structure: string; id: string; delay?: number }
   | { type: "weld"; structure: string; id: string }
@@ -1592,6 +1604,7 @@ export type ShipMessage =
   | { type: "trade"; row: number }
   | { type: "job"; id: string }
   | { type: "learn"; block: string }
+  | { type: "crewname"; text: string }
   | DroneMessage;
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | null {
@@ -1614,6 +1627,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "cross": return crossEdge(state, ship, Math.floor(Number(msg.edge)));
     case "figure": return sendFigure(state, ship, Number(msg.field));
     case "clear": return clearRock(state, ship, Math.floor(Number(msg.x)), Math.floor(Number(msg.y)));
+    case "sample": return fetchSample(state, ship, Math.floor(Number(msg.x)), Math.floor(Number(msg.y)));
     case "place": return placePiece(state, ship, idOf(msg.structure), msg.piece);
     case "remove": return removePiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.delay) || 0);
     case "weld": return weldPiece(state, ship, idOf(msg.structure), idOf(msg.id));
@@ -1636,6 +1650,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
     case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
     case "learn": return learnBlock(state, ship, msg.block);
+    case "crewname": return renameCrew(state, ship, msg.text);
     case "drone": case "standing": return droneAct(state, ship, msg); // drones
   }
   return null;
@@ -1677,7 +1692,7 @@ export function step(state: WorldState, dt: number): void {
   tickEconomy(state, dt);
   tickHazards(state, dt);
   // The goals track is checked once a second of sim time (plan 52).
-  if (Math.floor(t) !== Math.floor(t + dt)) for (const line of tickGoals(state)) log(state, line);
+  if (Math.floor(t) !== Math.floor(t + dt)) { tickResearch(state); for (const line of tickGoals(state)) log(state, line); }
   // The home depot's job board is filled once a second too (plan 34, jobs.ts).
   if (Math.floor(t) !== Math.floor(t + dt)) for (const line of tickJobs(state)) log(state, line);
   state.t = t + dt;

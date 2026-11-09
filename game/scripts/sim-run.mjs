@@ -1,6 +1,7 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
 import { flyer } from "./flyer.mjs";
+import { knowAll } from "../client/sim/index.js";
 import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, extractorOre, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
@@ -158,8 +159,8 @@ check("the ship piece ground back", removePiece(state, ship, ship.id, "sh1") ===
 check("found a base in orbit", found(state, ship) === null);
 check("a second base in the same orbit refused", found(state, ship) === `YOU ALREADY HAVE A BASE IN ${planet.name.toUpperCase()}'S ORBIT`);
 const orbit = state.structures.find((s) => s.plane === "space" && s.planet === planet.id && s.by === ship.name);
-check("Build extractor is locked until a Furnace is welded", buildExtractor(state, ship) === "WELD A FURNACE FIRST");
-state.unlocked.push("furnace"); ship.items = {};
+check("Build extractor is locked until learned", buildExtractor(state, ship) === "LEARN EXTRACTOR: 150 DATA");
+knowAll(state); ship.items = {};
 check("Build extractor names its shortfall", buildExtractor(state, ship) === "NEED 4 STONE, HAVE 0");
 ship.items.Stone = 4; ship.items.Ceramic = 2;
 { const c = cargoOf(ship); check("build extractor", buildExtractor(state, ship) === null && extractorAt(state, planet.id)?.structure === orbit); check("the extractor cost 4 Stone and 2 Ceramic from the cargo", cargoOf(ship) === c - 6 && !ship.items.Ceramic); }

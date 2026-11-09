@@ -1,84 +1,139 @@
 import { crewOf } from "./crew.js";
-import * as K from "./catalog.js";
-// Starter set known from the start (plan 56, Settled 4)
-const STARTER_KNOWN = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator"];
-// Per-ship research record (pools across crew)
-const recordOf = (state, shipId) => {
-    const crew = crewOf(state, shipId);
-    if (!crew)
-        return { data: 0, known: [...STARTER_KNOWN], firsts: [] };
-    return { data: crew.data, known: [...crew.known], firsts: [...crew.firsts] };
+import { blockOf, itemOf, BLOCKS } from "./catalog.js";
+import { crewById } from "./crew.js";
+import { isBaseCore } from "./cores.js";
+// Known from the start (plan 56, Settled 4).
+export const STARTER_KNOWN = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator"];
+// The stage of place of each item (plan 36's stage table): the first stage whose reach holds it.
+const STAGE_OF = {
+    Stone: 1, Resin: 1, Clay: 1, Graphite: 1, Quartz: 1, "Copper ore": 1, "Iron ore": 1,
+    Ceramic: 1, Carbon: 1, Glass: 1, "Copper ingot": 1, "Iron ingot": 1,
+    "Aluminum ore": 2, "Zinc ore": 2, "Lead ore": 2, "Aluminum ingot": 2, "Zinc ingot": 2, "Lead ingot": 2, Vitriol: 2, Gold: 2,
+    Steel: 2, Alloy: 2, Plastic: 2,
+    "Tungsten ore": 3, "Titanium ore": 3, "Silver ore": 3, Regolith: 3, "Tungsten ingot": 3, "Silver ingot": 3, "Titanium ingot": 3, Carbide: 3,
+    "Lithium ore": 4, "Lithium ingot": 4, Scrap: 4,
+    Isotope: 5, Lattice: 5, Culture: 5,
 };
-// Pool of Data across crewmates (plan 56, Settled 2)
-export function poolOf(state, shipId) {
-    const crew = crewOf(state, shipId);
-    if (!crew)
+const RAW_WORTH = [0, 50, 100, 200, 300, 500], MATERIAL_WORTH = [0, 100, 200, 400, 600, 1000];
+const COMPOSITE_WORTH = { Steel: 300, Alloy: 300, Plastic: 300, Carbide: 500, Isotope: 1000, Lattice: 1000, Culture: 1000 };
+export function stageOfItem(name) { return STAGE_OF[name] ?? 1; }
+// What a first of this item is worth (plan 56, Worth by stage of place); 0 for items that give none (Record).
+export function firstWorth(name) {
+    const it = itemOf(name);
+    if (!it || name === "Record")
         return 0;
-    return crew.data;
+    if (it.stage === "raw")
+        return RAW_WORTH[stageOfItem(name)];
+    if (it.stage === "material")
+        return MATERIAL_WORTH[stageOfItem(name)];
+    return COMPOSITE_WORTH[name] ?? 0;
 }
-// Known blocks for a ship (union of its own and crewmates')
-export function knownFor(state, shipId) {
-    const crew = crewOf(state, shipId);
-    if (!crew)
-        return new Set(STARTER_KNOWN);
-    return new Set(crew.known);
+// What a sample is worth by the surface it lies on (plan 56): the home planet's landing face 25,
+// its other faces 50, its moon 100, other bodies of the home sector 200, elsewhere 400.
+export const SAMPLE_WORTH = { landing: 25, face: 50, moon: 100, system: 200, far: 400 };
+export const RECORD_WORTH = 500;
+export const RECORD_READ_SECONDS = 10;
+export function priceOf(block) { return blockOf(block).price ?? 0; }
+export function knownFor(state, ship) { return new Set(crewOf(state, ship.id)?.known ?? STARTER_KNOWN); }
+export function isKnown(state, ship, block) { return knownFor(state, ship).has(block); }
+export function dataOf(state, ship) { return crewOf(state, ship.id)?.data ?? 0; }
+// Why a block cannot be welded by this ship's crew yet, or null: the picker's grey reason.
+export function learnReason(state, ship, block) {
+    if (isKnown(state, ship, block))
+        return null;
+    return `LEARN ${blockOf(block).name.toUpperCase()}: ${priceOf(block)} DATA`;
 }
-// Learn a block: spends Data from the pool and adds to known
-export function learn(state, ship, blockId) {
+// `learn {block}`: spends the crew's Data and writes the block into what it knows.
+export function learn(state, ship, block) {
+    if (!BLOCKS.some((b) => b.id === block))
+        return "UNKNOWN BLOCK";
     const crew = crewOf(state, ship.id);
     if (!crew)
         return "NO CREW";
-    const block = K.blockOf(blockId);
-    if (!block.price)
-        return `${block.name} IS ALREADY KNOWN`;
-    const price = block.price;
+    if (crew.known.includes(block))
+        return "ALREADY KNOWN";
+    const price = priceOf(block);
     if (crew.data < price)
-        return `NEEDS ${price - crew.data} MORE DATA`;
-    if (crew.known.includes(blockId))
-        return `${block.name} IS ALREADY KNOWN`;
+        return `NEEDS ${price} DATA`;
     crew.data -= price;
-    crew.known.push(blockId);
+    crew.known.push(block);
+    state.log.push(`${ship.name} learned ${blockOf(block).name}`);
     return null;
 }
-// Credit Data to a crew (from firsts, samples, or Records)
-export function credit(state, shipId, amount, reason) {
-    const crew = crewOf(state, shipId);
-    if (!crew)
+// Every block known at once: scripts testing other mechanics, and plan 34's chains use grant.
+export function knowAll(state) {
+    for (const crew of state.crews)
+        crew.known = BLOCKS.map((b) => b.id);
+}
+// A block given, not bought (plan 34's chains).
+export function grant(state, ship, block) {
+    const crew = crewOf(state, ship.id);
+    if (crew && !crew.known.includes(block)) {
+        crew.known.push(block);
+        state.log.push(`${ship.name} learned ${blockOf(block).name}`);
+    }
+}
+export function credit(state, ship, amount, reason) {
+    const crew = crewOf(state, ship.id);
+    if (!crew || amount <= 0)
         return;
     crew.data += amount;
-    if (reason)
-        state.log.push(`${reason}: +${amount} DATA`);
+    state.log.push(`${reason}: +${amount} DATA`);
 }
-// Record a first (first time making/taking something)
-export function noteFirst(state, shipId, itemName) {
-    const crew = crewOf(state, shipId);
-    if (!crew)
+// A first: the item's name goes into the crew's firsts once, and its worth into Data.
+export function noteFirst(state, ship, item) {
+    const crew = ship ? crewOf(state, ship.id) : undefined;
+    if (!crew || crew.firsts.includes(item))
         return;
-    const key = `FIRST ${itemName.toUpperCase()}`;
-    if (crew.firsts.includes(key))
+    const worth = firstWorth(item);
+    if (!worth)
         return;
-    crew.firsts.push(key);
+    crew.firsts.push(item);
+    crew.data += worth;
+    state.log.push(`FIRST ${item.toUpperCase()}: +${worth} DATA`);
 }
-// Check if a block is known for a ship
-export function isKnown(state, shipId, blockId) {
-    return knownFor(state, shipId).has(blockId);
-}
-// Get the price for learning a block (0 if already known or starter)
-export function learnPrice(blockId) {
-    const block = K.blockOf(blockId);
-    if (!block.price)
-        return 0;
-    return block.price;
-}
-// Migration: seed known from unlocked (old world) or starter set
-export function migrateResearch(state) {
-    if (!state.crews || state.crews.length === 0)
+// Samples a ship carries unread (plan 56): read into the crew's Data where it sets down at a base.
+export function readUnread(state, ship) {
+    const n = ship.unread ?? 0;
+    if (n <= 0)
         return;
-    const crew = state.crews[0]; // default crew
-    if (state.unlocked && state.unlocked.length > 0) {
-        crew.known = [...new Set([...STARTER_KNOWN, ...state.unlocked])];
-    }
-    else {
-        crew.known = [...STARTER_KNOWN];
+    ship.unread = 0;
+    credit(state, ship, n, "SAMPLES READ");
+}
+// Once a second: firsts for every item a crew's grids hold, and a base's Computer reading one
+// Record from the pool every RECORD_READ_SECONDS, crediting the base's crew (the unloader is not
+// kept on pool items).
+export function tickResearch(state) {
+    for (const ship of state.ships)
+        for (const [item, n] of Object.entries(ship.items))
+            if (n > 0)
+                noteFirst(state, ship, item);
+    for (const s of state.structures) {
+        const crew = crewById(state, s.access?.crew);
+        if (!crew)
+            continue;
+        for (const [item, n] of Object.entries(s.items))
+            if (n > 0 && !crew.firsts.includes(item)) {
+                const worth = firstWorth(item);
+                if (!worth)
+                    continue;
+                crew.firsts.push(item);
+                crew.data += worth;
+                state.log.push(`FIRST ${item.toUpperCase()}: +${worth} DATA`);
+            }
+        if ((s.items.Record ?? 0) > 0 && s.pieces.some((q) => q.welded && isBaseCore(q.block))) {
+            s.recordAt ??= state.t;
+            if (state.t - s.recordAt >= RECORD_READ_SECONDS) {
+                s.items.Record -= 1;
+                if (s.items.Record <= 0)
+                    delete s.items.Record;
+                s.recordAt = state.t;
+                const worth = RECORD_WORTH;
+                crew.data += worth;
+                state.log.push(`RECORD READ: +${worth} DATA`);
+            }
+        }
+        else
+            delete s.recordAt;
     }
 }

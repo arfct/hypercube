@@ -69,14 +69,14 @@ function docked(seed = "trade") {
   check(`the Exotic row is refused at standing 0 with the reason (${canTrade(s, ship, exoticAt)})`, canTrade(s, ship, exoticAt) === `NEEDS STANDING ${ex.standing}, HAVE 0`);
   const t1 = act(s, ship, { type: "trade", row: 0 });
   check(`the Staple row takes ${staple.takeN} ${staple.take} and gives ${staple.giveN} ${staple.give} (${t1 ?? "accepted"})`, t1 === null && (ship.items[staple.take] || 0) === 9 - staple.takeN + (staple.give === staple.take ? staple.giveN : 0) && ship.items[staple.give] >= staple.giveN);
-  check("standing at the base rises to 1, and the log says what was traded", standingOf(s, base.id, "ALPHA") === 1 && s.log.at(-1).startsWith(`TRADE: ${base.name} TOOK`));
+  check("standing at the base rises to 1, and the log says what was traded", standingOf(s, base.id, ship.crew.crewId) === 1 && s.log.at(-1).startsWith(`TRADE: ${base.name} TOOK`));
   check(`a shortfall is refused by name (${canTrade(s, ship, 0)})`, /^NEED \d+ .+, HAVE \d+$/.test(canTrade(s, ship, 0) ?? ""));
   const buyAt = base.rows.findIndex((r) => r.shape === "Buy-back"), buy = base.rows[buyAt];
   ship.items = { Carbon: 6, [buy.take]: 1, Quartz: 13 };
   check(`a trade that would overfill the hold is refused (${canTrade(s, ship, buyAt)})`, canTrade(s, ship, buyAt) === "CARGO FULL");
   ship.items = { Carbon: 6, [staple.take]: 5 };
   for (let i = 0; i < 2; i++) { ship.items[staple.take] = 5; ship.items[staple.give] = 0; delete ship.items[staple.give]; act(s, ship, { type: "trade", row: 0 }); }
-  check(`after three trades standing is 3 and the Exotic row opens`, standingOf(s, base.id, "ALPHA") === 3 && canTrade(s, ship, exoticAt) !== `NEEDS STANDING ${ex.standing}, HAVE 3`);
+  check(`after three trades standing is 3 and the Exotic row opens`, standingOf(s, base.id, ship.crew.crewId) === 3 && canTrade(s, ship, exoticAt) !== `NEEDS STANDING ${ex.standing}, HAVE 3`);
   check(`standing lowers what a row takes (${rowTakes(staple, 0)} at 0, ${rowTakes(staple, 10)} at 10), never under 1`, rowTakes(staple, 10) < rowTakes(staple, 0) && rowTakes({ ...staple, takeN: 1 }, 10) === 1);
   ship.items = { Carbon: 6, [ex.take]: 12 };
   let got = 0;

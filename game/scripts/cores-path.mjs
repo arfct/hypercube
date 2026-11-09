@@ -3,6 +3,7 @@
 // Power draw and the base working at Mk.1 while its Core is dark, the downgrade, a ship's blocks
 // taking the docked base's tier, and the Core staying. Usage: node scripts/cores-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
+import { knowAll } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, placePiece, weldPiece, removePiece, planetAt, lightAt, coreTier, builtTier, tierNeeded, weldTierReason, lockReason, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
@@ -32,13 +33,13 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
 {
   const { state, base, ship } = world(["solar", "solar"], { Stone: 10, Glass: 7, "Copper ingot": 81, "Iron ingot": 40, "Aluminum ingot": 6, "Zinc ingot": 40 });
   check("a new base works at Mk.1", coreTier(base) === 1 && builtTier(base) === 1);
-  check("a Computer Mk.2 is locked until a Furnace is welded", lockReason(state, "computer2") === "WELD A FURNACE FIRST" && placePiece(state, ship, "tb", frame("computer2", 5)) === "WELD A FURNACE FIRST");
-  state.unlocked.push("furnace");
+  check("a Computer Mk.2 is locked until learned", lockReason(state, ship, "computer2") === "LEARN COMPUTER MK.2: 400 DATA" && placePiece(state, ship, "tb", frame("computer2", 5)) === "LEARN COMPUTER MK.2: 400 DATA");
+  knowAll(state);
   const bat = frame("battery", 3);
   check("a Battery frame can be laid on a Mk.1 base", placePiece(state, ship, "tb", bat) === null);
   check("its weld is refused with NEEDS A CORE MK.2", weldPiece(state, ship, "tb", bat.id) === "NEEDS A CORE MK.2" && !base.pieces.find((q) => q.id === bat.id).welded && base.items["Zinc ingot"] === 40);
   check("the client asks the same question", weldTierReason(state, ship, "tb", "battery") === "NEEDS A CORE MK.2" && weldTierReason(state, ship, "tb", "alembic") === null);
-  check("a Computer Mk.3 on a Mk.1 base is refused with NEEDS A CORE MK.2", (state.unlocked.push("alembic"), placePiece(state, ship, "tb", frame("computer3", 6))) === "NEEDS A CORE MK.2");
+  check("a Computer Mk.3 on a Mk.1 base is refused with NEEDS A CORE MK.2", placePiece(state, ship, "tb", frame("computer3", 6)) === "NEEDS A CORE MK.2");
   const short = { ...base.items }; base.items["Copper ingot"] = 1;
   { const why = placePiece(state, ship, "tb", frame("computer2", 5)); check("a Computer Mk.2 short of its cost is refused with the shortfall", why === "NEED 20 COPPER INGOT, HAVE 1", why); }
   base.items = short;
@@ -79,7 +80,7 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
 // A ship's blocks take the tier of the base it is docked at.
 {
   const { state, base, ship } = world(["pad", "solar", "solar", "solar", "solar", "solar", "solar"], { "Aluminum ingot": 12, Carbide: 2, Gold: 10, "Zinc ingot": 40, "Iron ingot": 40 });
-  state.unlocked.push("furnace", "alembic");
+  knowAll(state);
   base.pieces.find((q) => q.block === "computer").block = "computer2";
   const pad = base.pieces.find((q) => q.block === "pad");
   const free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0));

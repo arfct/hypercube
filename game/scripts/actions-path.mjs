@@ -4,6 +4,7 @@
 // sim's act(), the dispatch the server runs on each message, applied to a copy of the world.
 // Usage: node scripts/actions-path.mjs [seed]
 import { flyer } from "./flyer.mjs";
+import { knowAll } from "../client/sim/index.js";
 import { createWorld, spawnShip, setLanded, found, dock, act, planetAt, layoutOf, homePlanet, HOLD_RADII, CELL_UNITS, STRUCTURE_CELLS, galaxyOf, neighboursOf } from "../client/sim/index.js";
 import { barActions, primaryAction, ACTION_IDS } from "../client/actions.js";
 
@@ -55,7 +56,7 @@ const situations = [
   ["on a surface, a field selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id, selection: { kind: "field", id: w.p.id, field: 0 } } }; }],
   ["at the ship level, a planet selected", () => { const w = world(); return { ...w, view: { level: "ship", focusId: w.ship.id, selection: { kind: "planet", id: w.p.id } } }; }],
   ["in the cockpit, home selected, holding elsewhere", () => { const w = world(); holdAt(w.state, w.ship, w.state.sector.planets.find((q) => q.id !== homePlanet(w.state).id)); return { ...w, view: { level: "cockpit", selection: { kind: "home", id: homePlanet(w.state).id } } }; }],
-  ["holding, own base with the extractor's cost, Furnace welded", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.unlocked.push("furnace"); w.ship.items = { "Aluminum ingot": 4, Ceramic: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
+  ["holding, own base with the extractor's cost, Furnace welded", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); knowAll(w.state); w.ship.items = { "Aluminum ingot": 4, Ceramic: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
   ["holding with no Thruster, a planet selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); noThrusters(w.ship); return { ...w, view: { level: "planet", focusId: w.p.id, selection: { kind: "planet", id: w.state.sector.planets[1].id } } }; }],
   ["on a surface with no Thruster", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); noThrusters(w.ship); w.ship.items = { Regolith: 3 }; return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
   ["holding, a moon of this planet selected", () => { const w = moonWorld(); holdAt(w.state, w.ship, w.host); return { ...w, view: { level: "planet", focusId: w.host.id, selection: { kind: "planet", id: w.moon.id } } }; }],
