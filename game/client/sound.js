@@ -75,17 +75,16 @@ export function watchVolumes() {
 // Sim time: seconds since midnight UTC.
 export function resyncSim() { simBase = (Date.now() / 1000) % 86400 + offset - ctx.currentTime; }
 export function simTime(audioAt) { return simBase + audioAt; }
-// The song's clock. Its time 0 is the moment the song last started, not midnight: when the tab comes back after a wrap the
-// song begins again at its first bar. Players in one sector no longer share a bar (the plan records the trade).
-let origin = 0;
-const songTime = (audioAt) => simTime(audioAt) - origin;
+// The song's clock is sim time, shared: every player in a sector is at the same bar. Only the lead-in and the lead-out
+// (the wrap) are local to a player.
+const songTime = simTime;
 
 // Create/resume context on first gesture.
 export async function unlockAudio() {
   if (ctx) { if (ctx.state !== "running") ctx.resume(); return ctx.state === "running"; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
   // Read-only state for scripts (shot.mjs reads it through the page).
-  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive, product, setDrive, wrap: wrap ? { at: wrap.at } : null, songTime: songTime(ctx.currentTime), song: bus.song?.gain.value, wrapSong, unwrapSong, droneLp: bus.droneLp?.frequency.value, droneGain: bus.drone?.gain.value, trem: bus.tremDepth?.gain.value }) });
+  Object.defineProperty(window, "exoAudio", { get: () => ({ state: ctx.state, playing, samples: Object.values(samples).reduce((a, s) => a + s.notes.length, 0), schedUntil, input: window.exoSound, cue, arrive, product, setDrive, wrap: wrap ? { at: wrap.at } : null, songTime: songTime(ctx.currentTime), schedFrom: schedUntil, song: bus.song?.gain.value, wrapSong, unwrapSong, droneLp: bus.droneLp?.frequency.value, droneGain: bus.drone?.gain.value, trem: bus.tremDepth?.gain.value }) });
   if (navigator.audioSession) { try { navigator.audioSession.type = localStorage.getItem("exo.silent") === "true" ? "playback" : "ambient"; } catch {} }
   buildGraph(ctx);
   setVolumes();
@@ -215,22 +214,27 @@ function currentPiece() { const seed = window.exoSound?.seed ?? "LIBRA", cls = w
 
 export function setPlaying(on) {
   playing = on;
-  if (on) { setVolumes(); startSong(ctx.currentTime + 0.05); }
+  if (on) { setVolumes(); startSong(); }
   else { clearInterval(timer); timer = null; clearWrap(); bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); }
 }
 
-// The song starts from its first bar at an audio time: the clock's origin moves there, the schedule and the pads' and drone's
-// memory clear, and the song gain is open.
-function startSong(atAudio) {
-  resyncSim(); origin = simTime(atAudio); schedUntil = atAudio; live.padsUntil = 0; live.droneUntil = 0;
-  bus.song.gain.cancelScheduledValues(0); bus.song.gain.setValueAtTime(1, Math.max(0, atAudio - 0.01));
+// The song joins the shared clock at a bar line at least `after` audio time and a bar away, with a lead-in from now to
+// that line: the drone root and the fifth as pads rising over the wait, so the song is heard starting up rather than
+// cut into. The song gain opens on the bar line; the schedule and the pads' and drone's memory clear there.
+function startSong(after = ctx.currentTime) {
+  resyncSim(); const P = currentPiece(), bar = P.bar * P.eighth, now = ctx.currentTime, lead = Math.max(now + 0.05, after);
+  const atAudio = now + (Math.ceil((songTime(lead) + bar) / bar) * bar - songTime(now));
+  playPadNote(scaleMidi(P, 0, 2), now + 0.02, atAudio - now, 0.012, bus.music, true);
+  playPadNote(scaleMidi(P, 4, 3), now + 0.02, atAudio - now, 0.03, bus.music, true);
+  schedUntil = atAudio; live.padsUntil = 0; live.droneUntil = 0;
+  bus.song.gain.cancelScheduledValues(0); bus.song.gain.setValueAtTime(0, now); bus.song.gain.setValueAtTime(1, atAudio - 0.01);
   if (!timer) timer = setInterval(tick, TICK); tick();
 }
 
 // The wrap: when the tab goes to the background the song ends rather than fades. The cells play to the next bar line (at
 // least two eighths away), the song gain closes there in 80 ms under a cadence on the tonic (the triad as a pad over two
 // bars, the root on strings for a bar and a half, the drone root an octave below), and once that has rung out the context
-// suspends. If the tab comes back during the wrap the song restarts on the next bar line of the cadence's grid.
+// suspends. If the tab comes back, the lead-in starts once the cadence has rung out and the song joins the shared bar.
 let wrap = null; // { at (audio time of the cadence), suspendTimer }
 function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
 function wrapSong() {
@@ -248,8 +252,8 @@ function unwrapSong() {
   const w = wrap; clearWrap();
   const P = currentPiece(), bar = P.bar * P.eighth;
   const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
-  // Once the cadence has rung out (two bars) the song starts at once; during it, on its next bar line.
-  resume.then(() => { const soon = ctx.currentTime + 0.05; startSong(soon >= w.at + 2 * bar ? soon : w.at + Math.max(1, Math.ceil((soon - w.at) / bar)) * bar); });
+  // The lead-in starts once the cadence has rung out (two bars after it landed), and the song joins the shared bar after that.
+  resume.then(() => startSong(w.at + 2 * bar));
 }
 
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).
