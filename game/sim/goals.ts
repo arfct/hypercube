@@ -37,7 +37,7 @@ export const GOALS: Goal[] = [
   // Stage 1, the landing face (plan 36).
   { id: "mine", title: "Mine ore", how: "Drive near a field and Collect: the figure carries the ore back", done: ({ ship }) => holdsStage(ship.items, "raw") || ship.pieces.some((q) => !!q.batch) },
   { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", done: ({ ship }) => holdsStage(ship.items, "material") },
-  { id: "found", title: "Found a base", how: "On the surface, away from rock: Found base", done: ({ base }) => own(base) },
+  { id: "found", title: "Place a base", how: "On the surface, away from rock: Place base", done: ({ base }) => own(base) },
   { id: "power", title: "Power it", how: `Weld a Generator (${costText("generator")}); it burns Coal`, done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
   { id: "furnace", title: "Weld a Furnace", how: `Enter the base, Edit, pick Furnace (${costText("furnace")}), tap a cell`, done: ({ base }) => own(base) && welded(base, "furnace") },
   { id: "refine", title: "Refine at the base", how: "Dock or haul ore there; the Furnace runs itself", done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },

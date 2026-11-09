@@ -86,7 +86,7 @@ export function grounded(ctx) {
   if (me.pieces?.some((q) => q.welded && q.block === "thrusterMk3")) return false;
   return !goalsFor(state, me).steps.find((s) => s.id === "leave")?.done;
 }
-const OUT_OF_REACH = "A THRUSTER MK3 SEES PAST THE WELL";
+const OUT_OF_REACH = "LAUNCH THRUSTERS MK2 SEE PAST THE WELL";
 const indexOn = (path, v) => path.findIndex((t) => t.kind === v.kind && t.id === (v.id ?? null));
 export function onPath(ctx, focus) { return indexOn(pathOf(ctx), focus) >= 0; }
 

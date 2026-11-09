@@ -70,15 +70,16 @@ export function createView(canvas, labelLayer) {
     return { group, set, remove: () => dispose(group) };
   }
 
-  // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in pink as
-  // the body's own midline outline scaled out, so it has as many sides as the body has there. place() moves it so its bottom vertex sits at (x, y, z) and
+  // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in dim lavender
+  // (never the body's own pink, or an unexplored ringed cube reads as one tangled double solid, #206)
+  // as the body's own midline outline scaled out, so it has as many sides as the body has there. place() moves it so its bottom vertex sits at (x, y, z) and
   // scales it to the circumradius r; spin() turns it about its axis.
   function body(color, ring = false, shape = "cube") {
     const d = polyData(shape), group = new THREE.Group();
     group.add(new THREE.Mesh(facesGeometry(d.tris), faceMaterials));
     group.add(new THREE.LineSegments(lineGeometry(d.lines), lineMaterial(color)));
     let ringLine = null;
-    if (ring) { const rr = 1.5; ringLine = new THREE.LineLoop(lineGeometry(new Float32Array(d.ring.flatMap(([x, y]) => [x * rr, y * rr, 0]))), lineMaterial(C.PINK)); group.add(ringLine); }
+    if (ring) { const rr = 1.5; ringLine = new THREE.LineLoop(lineGeometry(new Float32Array(d.ring.flatMap(([x, y]) => [x * rr, y * rr, 0]))), lineMaterial(C.DIM, 0.7)); group.add(ringLine); }
     scene.add(group);
     return {
       group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.set(0, 0, a); },

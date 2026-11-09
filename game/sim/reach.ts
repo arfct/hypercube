@@ -23,7 +23,7 @@ export const REACH_REFUSAL: Record<number, string> = {
   [REACH.face]: "NO FLIGHT ENGINE",
   [REACH.flight]: "NEEDS A FLIGHT ENGINE MK2",
   [REACH.launch]: "NEEDS LAUNCH THRUSTERS",
-  [REACH.system]: "HELD BY THE WELL",
+  [REACH.system]: "HELD BY THE WELL: WELD LAUNCH THRUSTERS MK2 TO LEAVE",
 };
 
 // A ship's reach from its welded pieces: `fueled(item)` when it holds that fuel or has its burn left,

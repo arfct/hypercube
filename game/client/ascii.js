@@ -53,6 +53,12 @@ export function setFontScale(s) {
   dispatchEvent(new Event("resize"));
 }
 
+// Issue 176: at a fractional devicePixelRatio (120% display scaling is 1.25) the library sizes the canvas by
+// scale * dpr device pixels and the cells land between device pixels, so strokes come out uneven. Draw at the
+// next whole ratio instead (2 for 1.25) and show the canvas at the same CSS size, so the browser only ever
+// scales a crisp 2x raster. At a whole ratio nothing changes.
+const backingRatio = () => { const dpr = globalThis.devicePixelRatio || 1; return Number.isInteger(dpr) ? dpr : Math.ceil(dpr); };
+
 let ready = false;
 const regions = new Set();
 Promise.all([document.fonts.load(`14px ${FACE}`), document.fonts.load(`${SYMBOL_WEIGHT} 14px ${FALLBACK}`)]).then(() => { ready = true; for (const r of regions) r.redraw(); });
@@ -147,7 +153,9 @@ export function textRegion(host, o) {
     }
     if (o.frame && motions.some((m) => m.lines === null)) g.flicker(0, 0, g.cols, g.rows, { start: motions[0].start });
     const tiles = takeTiles(g).filter((t) => !flickering.has(Math.floor(t.i / g.cols)));
-    render(canvas, g, { face: FACE, scale, theme: THEME, now, fallback: FALLBACK });
+    const R = backingRatio(), dpr = globalThis.devicePixelRatio || 1;
+    render(canvas, g, { face: FACE, scale: (scale * R) / dpr, theme: THEME, now, fallback: FALLBACK });
+    if (R !== dpr) { canvas.style.width = `${canvas.width / R}px`; canvas.style.height = `${canvas.height / R}px`; }
     paintTiles(canvas, g, tiles);
     last = g;
     return g;
@@ -194,6 +202,6 @@ export function textRegion(host, o) {
 }
 
 /** Columns that fit `px` CSS pixels. */
-export function colsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale).w)); }
+export function colsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale, backingRatio()).w)); }
 /** Rows that fit `px` CSS pixels. */
-export function rowsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale).h)); }
+export function rowsFor(px) { return Math.max(0, Math.floor(px / cellSize(FACE, scale, backingRatio()).h)); }
