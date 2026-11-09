@@ -23,8 +23,8 @@ const HOW = [
     ["I", "inventory"],
   ]],
   ["BUILD", [
-    ["FOUND", "lay a base on open ground"],
-    ["V", "edit the base or ship you are in: pick a block, tap a cell; X deletes, Z undoes"],
+    ["PLACE", "lay a base on open ground"],
+    ["V", "edit the base or ship you are in: pick a block, tap a cell, Shift-drag a run (a plain drag pans); X deletes, Z undoes"],
     ["ZOOM", "wheel, pinch, - and =; tap a ship or base to step in; Esc steps out"],
   ]],
   ["CLIMB", [
@@ -33,6 +33,7 @@ const HOW = [
   ["MORE", [
     ["...", "every action that can run here"],
     ["P  /", "crew, chat"],
+    ["F10", "fullscreen on or off"],
     ["H", "this sheet; also in Settings"],
   ]],
 ];

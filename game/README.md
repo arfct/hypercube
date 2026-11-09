@@ -38,7 +38,7 @@ Plan 34, its simplest form (`sim/jobs.ts`). The hub keeps three carry jobs open 
 
 ### The action bar
 
-Plan 44. The same eleven actions at every level, in this order: Go, Land or Launch, Dock or Undock, Enter, Found base, Build extractor, Scoop, Haul, Edit, Drive or Fly, Pilot. An action that cannot be taken now is greyed, never hidden: its tooltip says why and a tap on it toasts the reason. The reasons are the sim's validators (`canGo`, `canLand`, `canDock`, `canFound`, `canBuildExtractor`, ... in `sim/world.ts`), the strings the server refuses with, so the bar never offers what the server would refuse; `client/actions.js` builds the bar and the large button from them, and `node scripts/actions-path.mjs` (in CI) checks the two agree over the situations of plan 44's exit test.
+Plan 44. The same eleven actions at every level, in this order: Go, Land or Launch, Dock or Undock, Enter, Place base, Build extractor, Scoop, Haul, Edit, Drive or Fly, Pilot. An action that cannot be taken now is greyed, never hidden: its tooltip says why and a tap on it toasts the reason. The reasons are the sim's validators (`canGo`, `canLand`, `canDock`, `canFound`, `canBuildExtractor`, ... in `sim/world.ts`), the strings the server refuses with, so the bar never offers what the server would refuse; `client/actions.js` builds the bar and the large button from them, and `node scripts/actions-path.mjs` (in CI) checks the two agree over the situations of plan 44's exit test.
 
 A tap selects: the planet, base, field, ore, sector or ship under it gets a chartreuse ring, the telemetry's `SEL:` line names it, and Go and the other actions act on it; a tap on empty space clears it. A second tap on the selection runs Go, or Enter for a base in reach; otherwise it steps the view in. In the cockpit a tap selects too. Arriving in a planet's space holds, always: setting down on a pad is Dock (the large button's when a free pad is there), Undock lifts off it back to holding. An extractor is a piece on a base: Build extractor lays it on your base at the planet, on the free foundation cell nearest its fields.
 
@@ -64,7 +64,7 @@ The large button (`primaryAction` in `client/actions.js`, which the Enter key ru
 | Land / Launch | `south` / `north` | action bar, 2 | a second tap on a moon in your planet's space lands on it |
 | Dock / Undock | `flight_land` / `flight_takeoff` | action bar, 3 | |
 | Enter (the selected base, else one in reach) | `login` | action bar, 4 | a second tap on a base in reach |
-| Found base | `foundation` | action bar, 5 | |
+| Place base | `foundation` | action bar, 5 | |
 | Build extractor | `precision_manufacturing` | action bar, 6 | |
 | Scoop | `front_loader` | action bar, 7 (held while piloting on a surface, mines the field under the ship) | C |
 | Haul to hub | `local_shipping` | action bar, 8 | |

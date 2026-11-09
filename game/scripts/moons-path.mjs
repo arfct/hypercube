@@ -3,8 +3,9 @@
 // moons and its orbital bases' pads are destinations; from anywhere else none of them is.
 // Usage: node scripts/moons-path.mjs
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { trackOf, createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, canGo, TYPE_ORES, HOME_MOON_ORES, HOLD_RADII, meanFaceArea, DT } from "../client/sim/index.js";
+import { trackOf, createWorld, spawnShip, step, act, found, giveOrder, upgradeState, planetAt, spaceRadius, layoutOf, landTargets, canLand, landingFace, canGo, TYPE_ORES, HOME_MOON_ORES, HOLD_RADII, meanFaceArea, DT } from "../client/sim/index.js";
 import { pathOf } from "../client/view-state.js";
+import { barActions, landTarget } from "../client/actions.js";
 
 let failures = 0;
 const check = (label, ok) => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}`); };
@@ -84,6 +85,17 @@ function holding(seed) {
   check("and from a surface", act(s, rover, { type: "land", on: true, target: m.id }) === "ALREADY ON THE SURFACE" && rover.surface !== m.id);
   const go = giveOrder(s, ship, { kind: "go", target: m.id });
   check("Go to a moon from elsewhere flies to its planet's space", go === null && ship.order.target === p.id);
+  // #178: a Go to a moon ends in the planet's space, where a bare Land used to come down on the planet.
+  for (let i = 0; i < 400000 && ship.order; i++) step(s, DT);
+  check(`the Go to ${m.name} ends holding in ${p.name}'s space`, ship.holding === p.id && !ship.order);
+  check("a bare Land there targets the planet", landTarget(s, ship, null) === p.id);
+  check(`Land follows the moon the Go named (${landTarget(s, ship, null, m.id)})`, landTarget(s, ship, null, m.id) === m.id);
+  const view = { level: "planet", focusId: p.id, selection: null, editing: false, pilotOn: false, landIntent: m.id };
+  const land = barActions({ ...s, sector: home(s) }, ship, view).find((a) => a.id === "descend");
+  check(`the bar's Land reads "${land.label}" and sends the moon`, land.msg.target === m.id && /^Land on .*, face \d+$/.test(land.label));
+  const face = landingFace(s, ship, m.id);
+  check(`the face it names (${face}) is the face the landing comes down on`, Number.isInteger(face) && (() => { const t = structuredClone(s), sh = t.ships.find((q) => q.id === ship.id); return act(t, sh, { type: "land", on: true, target: m.id }) === null && sh.surface === m.id && sh.face === face; })());
+  check("it comes down on the moon, never its planet", (() => { const t = structuredClone(s), sh = t.ships.find((q) => q.id === ship.id); act(t, sh, { type: "land", on: true, target: m.id }); return sh.surface === m.id; })());
 }
 {
   const { s, p, ship } = holding("moons");

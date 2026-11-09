@@ -45,7 +45,7 @@ export const AGENT_TOOLS: ToolDef[] = [
   { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
   { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive near an ore field (field index from look, default the nearest with ore) and send the builder back and forth to collect it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
   { name: "haul", title: "Haul", readOnly: false, description: "Take the cargo to your newest base (one you own or are crew at, with a Computer) and unload it into its pool, where the crew builds from it: a flight and a pad for an orbit base, a drive or a flight and a set-down beside a surface base.", inputSchema: { type: "object", properties: props() } },
-  { name: "found_base", title: "Found a base", readOnly: false, description: "Found a base where you are: on a surface, or in the space of the planet you hold at.", inputSchema: { type: "object", properties: props() } },
+  { name: "found_base", title: "Place a base here", readOnly: false, description: "Found a base where you are: on a surface, or in the space of the planet you hold at.", inputSchema: { type: "object", properties: props() } },
   { name: "build_extractor", title: "Build an extractor", readOnly: false, description: "Lay an Extractor on your base at this planet; it spills the planet's ore for scooping.", inputSchema: { type: "object", properties: props() } },
   {
     name: "build", title: "Build", readOnly: false,

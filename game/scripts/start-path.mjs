@@ -90,7 +90,7 @@ a.pieces.find((q) => q.id === "t1").block = "launchThruster";
 check("Launch thrusters with only Carbon aboard cannot lift off: NO PROPELLANT", S.canLaunch(state, a) === "NO PROPELLANT", S.canLaunch(state, a));
 a.items.Propellant = 2; // the Alembic's, given here: the base comes later in this script
 check("now it launches and holds in the home planet's space", S.act(state, a, { type: "land", on: false }) === null && a.holding === home.id && !a.surface);
-check("from there another planet is held by the well", S.canGo(state, a, { kind: "planet", id: other.id }) === "HELD BY THE WELL");
+check("from there another planet is held by the well", S.canGo(state, a, { kind: "planet", id: other.id }) === "HELD BY THE WELL: WELD LAUNCH THRUSTERS MK2 TO LEAVE");
 { const moon = state.sectors[state.galaxy.home].moons.find((m) => m.parent === home.id);
   check("and Launch thrusters reach the moon", !!moon && S.canLand(state, a, moon.id) === null, S.canLand(state, a, moon.id)); }
 run(state, 1.1);

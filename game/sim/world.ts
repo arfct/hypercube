@@ -457,6 +457,19 @@ function spacePointFor(planet: Planet, layout: Layout, pos: Vec, at: Vec): Vec {
   return { x: pos.x + Math.cos(a) * d, y: pos.y + Math.sin(a) * d };
 }
 
+// The face a Land on this target would come down on, from where the ship is now, or null when it
+// lands on no face (a pad, a refusal). The same rule as descend, read without moving anything (#178):
+// a surface base's face, a wreck's, else the approach's through surfacePointFor.
+export function landingFace(state: WorldState, ship: Ship, target: string | null = null): number | null {
+  if (canLand(state, ship, target)) return null;
+  const s = target ? structureById(state, target) : undefined;
+  if (s) { if (s.plane !== "surface") return null; const sp = planetById(state, s.planet); return sp ? faceOf(s, sp) : null; }
+  const p = planetById(state, target ?? ship.holding);
+  if (!p) return null;
+  const wreck = wreckLanding(state, ship, p.id);
+  return wreck ? wreck.face ?? homeFace(p) : surfacePointFor(state, p, planetAt(p, state.t).pos, ship).face;
+}
+
 // Descend to the planet held at, or (plan 18) to any body in its space: the planet or one of its moons.
 // face (plan 54): come down on that face instead of the approach's, at `near` (a cell) or its
 // centroid, on the nearest clear cell. A face out of the body's range is NO SUCH FACE.
