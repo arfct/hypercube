@@ -36,6 +36,7 @@ import * as VS from "./view-state.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
+import { createConsole } from "./console.js";
 // Sound and music (plan 25).
 import * as sound from "./sound.js";
 import { cuesOf, uiCue } from "./cues.js";
@@ -114,6 +115,8 @@ function updateGoals() { goals.update(state, myShip()); crew.redraw(); }
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
+// The debug console (issue #195, client/console.js): the back-tick key drops it from the top.
+const devConsole = createConsole({ host: $("console"), send: (m) => net.send(m), state: () => state, me: () => myShip() });
 let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
@@ -173,6 +176,7 @@ const net = connect(worldId, {
     } else if (msg.type === "mark") pings.add(msg);
     else if (msg.type === "chat") crew.addChat(msg.line);
     else if (msg.type === "chatlog") crew.setChat(msg.lines);
+    else if (msg.type === "console") devConsole.receive(msg);
     else if (invites.onMessage(msg)) { /* an invite reply (client/coop.js) */ }
     else if (msg.type === "you") { invites.afterHello(); myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); sound.cue("refuse"); if (approach && approach.instant) endApproach(); }
@@ -2613,6 +2617,8 @@ const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "ri
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
+  // The back-tick drops the debug console (issue #195); its field keeps every key while it is open.
+  if (c === "Backquote") { e.preventDefault(); devConsole.toggle(); return; }
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
   if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
@@ -3049,6 +3055,8 @@ window.__dbg = (what, arg) => {
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
+  // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
+  if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
   if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
