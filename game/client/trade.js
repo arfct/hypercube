@@ -32,11 +32,12 @@ export function npcEntry(state, id, shipName) {
   if (!b) return null;
     return [
     `${pad("BASE")}: ${b.name}`,
-    `${pad("KIND")}: ${b.kind.toUpperCase()} ${b.region.toUpperCase()}`,
+    `${pad("KIND")}: ${b.kind.toUpperCase()}`,
+    `${pad("FACTION")}: ${b.faction}`,
+    `${pad("REGION")}: ${b.region.toUpperCase()}`,
     `${pad("SELLS")}: ${itemMark(b.sells)}${b.sells.toUpperCase()}`,
     `${pad("WANTS")}: ${itemMark(b.wants)}${b.wants.toUpperCase()}`,
     `${pad("STANDING")}: ${standingOf(state, b.id, shipName)} / ${STANDING_MAX}`,
-    `${pad("FACTION")}: ${b.faction}`,
   ];
 }
 export { isNpcId };

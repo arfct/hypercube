@@ -9,7 +9,10 @@ import { neighboursOf, laneBetween } from "./galaxy.js";
 export const NPC_PREFIX = "npc-";
 export const NPC_CHANCE = 3; // one sector in three (plan 49)
 export const KIND_OF = { rim: "Depot", middle: "Works", core: "Archive" };
-// What each kind sells and wants (plan 49's table; the Archive's Culture is a v1 stand-in for jobs).
+// Each kind is one power's house (lore/powers.md): the Quiet Ledger keeps the Depots on the rim, the
+// Cinnabar Furnace the Works in the middle, the Readers the Archives at the core.
+export const FACTION_OF = { Depot: "The Quiet Ledger", Works: "The Cinnabar Furnace", Archive: "The Readers" };
+// What each kind sells and wants (plan 49's table; the Readers' Culture is the Spirit of lore/the-art.md).
 export const EXOTIC_OF = {
     Depot: { sells: "Isotope", wants: "Lattice", composite: "Steel" },
     Works: { sells: "Lattice", wants: "Isotope", composite: "Alloy" },
@@ -32,8 +35,15 @@ export const HOME_SUPPLY = ["Carbon", "Aluminum ingot", "Titanium ingot", "Iron 
 const HOME_ALWAYS = new Set(["Carbon", "Aluminum ingot"]);
 const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];
 const METALS = ["Zinc ingot", "Copper ingot", "Tungsten ingot", "Iron ingot", "Titanium ingot", "Lithium ingot"];
+// A House is named for a place, a founder or an ordinal (lore/style.md): Depots and Works for their
+// first factor (KESSLER DEPOT, OLM WORKS), Archives by ordinal (THE THIRD ARCHIVE).
 const NAMES = ["Kessler", "Olm", "Vanta", "Meridian", "Pell", "Ostrander", "Quill", "Harrow", "Lumen", "Tarsk", "Brine", "Calder", "Ebb", "Fennick", "Grist", "Ixley"];
-const FACTIONS = ["The Quiet Ledger", "The Long Count", "The Salt Accord", "The Open Hand", "The Ninth Shelf", "The Low Orbit Guild"];
+const ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
+// One pull from NAMES for every kind, so an Archive's table draws the same numbers it always did.
+function houseName(rng, kind) {
+    const pulled = new Bag(NAMES).pull(rng);
+    return (kind === "Archive" ? `The ${ORDINALS[NAMES.indexOf(pulled) % ORDINALS.length]} Archive` : `${pulled} ${kind}`).toUpperCase();
+}
 export const isNpcId = (id) => typeof id === "string" && id.startsWith(NPC_PREFIX);
 export const isNpcBase = (s) => !!s && isNpcId(s.id);
 export const npcIdOf = (sectorIndex) => `${NPC_PREFIX}${sectorIndex}`;
@@ -85,7 +95,8 @@ export function npcBaseOf(g, sectorIndex, sector) {
     let base = null;
     if (npcSectors(g).has(sectorIndex)) {
         const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
-        const name = `${new Bag(NAMES).pull(rng)} ${kind}`.toUpperCase(), faction = rng.pick(FACTIONS).toUpperCase();
+        const name = houseName(rng, kind), faction = FACTION_OF[kind].toUpperCase();
+        rng.next(); // the draw the faction once took; kept so no existing base's table moves (plan 33)
         base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? supplyRows(sector) : [])] };
     }
     baseCache.set(key, base);
