@@ -16,3 +16,4 @@ spikes/*/ts/worker/.wrangler
 spikes/*/ts/worker/wrangler.log
 spikes/*/ts/worker/workerd.json
 .dev.vars
+demos/sound/samples/*/*.wav

@@ -1,0 +1,47 @@
+// Test score.js: music(seed, ...) deterministic note-for-note over an hour; every note in the star's mode; no bells/glock/chimes in music().
+
+import { piece, music } from "../client/score.js";
+import assert from "assert/strict";
+
+const SEED = "LIBRA";
+const STAR_CLASS = "G";
+const P = piece(SEED, STAR_CLASS);
+
+// music() should be deterministic.
+const t0 = 0;
+const t1 = 3600; // one hour
+
+const notes1 = music(P, t0, t1, 2, 1, 0, 0);
+const notes2 = music(P, t0, t1, 2, 1, 0, 0);
+
+assert.strictEqual(notes1.length, notes2.length, "music() should be deterministic");
+for (let i = 0; i < notes1.length; i++) {
+  const n1 = notes1[i], n2 = notes2[i];
+  assert.strictEqual(n1.t, n2.t, `note ${i} t should match`);
+  assert.strictEqual(n1.inst, n2.inst, `note ${i} inst should match`);
+  if (n1.midi != null) assert.strictEqual(n1.midi, n2.midi, `note ${i} midi should match`);
+  assert.strictEqual(n1.dur, n2.dur, `note ${i} dur should match`);
+  assert.strictEqual(n1.gain, n2.gain, `note ${i} gain should match`);
+}
+
+// Every note in the star's mode.
+const MODE = P.mode; // array of scale degrees [0, 2, 4, 7] for lydian
+for (const n of notes1) {
+  if (n.midi == null) continue; // chip cues don't have midi
+  const deg = n.midi - P.root;
+  // Check if degree is in mode (within one octave)
+  const degInOctave = ((deg % 12) + 12) % 12;
+  const inMode = MODE.some((d) => degInOctave === d);
+  assert(inMode, `note ${n.midi} (deg=${deg}, degInOctave=${degInOctave}) should be in mode (root=${P.root}, mode=[${MODE}])`);
+}
+
+// No bells/glock/chimes in music() output.
+const FORBIDDEN = ["bells", "glock", "chimes"];
+for (const n of notes1) {
+  assert(!FORBIDDEN.includes(n.inst), `music() should not use ${n.inst}`);
+}
+
+console.log("score-path: OK");
+console.log(`  - ${notes1.length} notes over one hour`);
+console.log(`  - all in mode [${MODE}]`);
+console.log(`  - no bells/glock/chimes`);
