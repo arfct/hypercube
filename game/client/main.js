@@ -1982,7 +1982,8 @@ function drawTelemetry(me) {
     if (editing) lines.push(`${pad("PIECE")}: ${blockOf(pick.block).name}`, `${pad("TOOL")}: ${pick.tool.toUpperCase()} L${pick.layer + 1}${roofOff ? " ROOF OFF" : ""}`, ...(figure.note ? [`${pad("FIGURE")}: ${figure.note}`] : []));
     { const dl = damageLine(fs.pieces, pad); if (dl) lines.splice(1, 0, dl); }
     if (cap) lines.push(`${pad("POOL")}: ${cap} ${itemsInline(fs.kind === "ship" ? fs.structure.items : fs.items, 3)}`);
-    if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}`);
+    // Power reads supply over demand, and SHORT when the demand is not met (issue 185); the store only with a Battery.
+    if (fs.power) lines.push(`${pad("POWER")}: ${fmtU(fs.power.supply)}/${fmtU(fs.power.demand)}${fs.power.cap ? ` ${Math.round(fs.power.stored)}/${fs.power.cap}U` : ""}${powerShort(fs.power) ? " SHORT" : ""}`);
     const ms = fs.pieces.filter((q) => q.welded && machineOf(q.block));
     if (ms.length) lines.push(`${pad("MACH")}: ${ms.map((q) => `${machineOf(q.block).name.split(" ").pop().toUpperCase()} ${q.paused ? "PAUSED" : q.dark ? "DARK" : q.batch ? q.batch.out : "IDLE"}`).join(" ")}`);
   } else {
@@ -2153,7 +2154,11 @@ function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpe
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
 function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
-function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK, WORKS AT MK.1" : ""}` : "NONE"; }
+function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK: MACHINES ABOVE MK.1 PAUSED" : ""}` : "NONE"; }
+// Short of Power: the grid asked for more than it got this tick, with nothing left in store (issue 185).
+function powerShort(p) { return !!p && p.demand > p.supply + 1e-6 && p.stored <= 0; }
+// The Core panel's Power row: supply over demand per second, the store with a Battery, SHORT when demand is not met.
+function powerLine(s) { const p = s.power; if (!p) return "NONE"; return `${fmtU(p.supply)}/${fmtU(p.demand)} U/S${p.cap ? `, ${Math.round(p.stored)}/${p.cap} U STORED` : ""}${powerShort(p) ? ", SHORT" : ""}`; }
 function buildComputerMenu() {
   const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
   if (!s) return;
@@ -2161,7 +2166,7 @@ function buildComputerMenu() {
   const me = myShip(), mine = g.ship ? s.id === myShipId && !!account : !!me && accessOf(s).owner?.id === me.id;
   if (mine) nameRow(panel, g.ship ? "Ship" : "Base", s.name, (name) => (g.ship ? renameShip(name) : renameStructure(s, name)));
   if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); kv("Core", s.pieces.some((q) => q.welded && q.block === "cockpit") ? "COCKPIT MK.1" : "NONE"); }
-  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); }
+  else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); kv("Power", powerLine(s)); }
   // Research (plan 56): the crew's Data, pooled across its members, and what this ship has read but not yet brought home.
   if (me) { const c = crewOf(state, me); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
