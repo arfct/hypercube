@@ -13,6 +13,7 @@ The proposal is a single web page. GitHub Pages serves it from `main` of this re
 | Block primitives (full, straight, convex, concave), drawn in FIG. 05 at https://arfct.github.io/exo-space/#pieces | [Tea in Space: Block Builder](https://docs.google.com/document/d/14Ca5wjXMt2FyBUo9cQOt3fjwZh6N6KkquL6_vwRd0qk/edit) (Google Doc, unchanged by this repo) |
 | Rules for agents editing the page | [AGENTS.md](AGENTS.md) |
 | Plans: foundations, world and play, building, economy, conflict, gaps; diagrams in `plans/img/` | [plans/00-index.md](plans/00-index.md), rendered at https://arfct.github.io/exo-space/plans/00-index.html |
+| Lore: the setting, first pass (a proposal) | [lore/README.md](lore/README.md); the frame and the work in [plans/11-lore.md](plans/11-lore.md) |
 | Playable demos | [demos/](demos/README.md); the resource chain at https://arfct.github.io/exo-space/demos/resources.html |
 
 ## Publishing is merging to main
