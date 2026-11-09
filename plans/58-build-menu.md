@@ -23,14 +23,14 @@ While editing, one row sits right above the base toolbar: Select, the window but
 
 ## Proposed
 
-1. **Tabs**, each block in exactly one, rows sorted by stage:
-   - **Structure**: Light, Heavy and Titanium armor.
-   - **Motion**: Wheels, Flight engine, Flight engine Mk2, Launch thrusters, Ion thruster, Launch thrusters Mk2, Warp core.
-   - **Power**: Generator, Solar panel, Battery, Large battery, Reactor.
-   - **Refinement**: Furnace, Alembic, Fabricator, Refinery, Foundry.
-   - **Supply**: Drill, Extractor, Condenser, Cargo, Storage.
-   - **Systems**: Cockpit, Computer Mk.1 to Mk.5, Sensor, Heat Shield, Pad.
-   - **Materials**: every item the crew has discovered, where it is found or what it is made from, and in which machines (today's catalog item list). With All on, an undiscovered item is a row with its riddle.
+1. **Tabs**, each block in exactly one, rows sorted by stage. Each tab is a Material Symbols Sharp icon (weight 100) with its name under it; `rocket_launch` and `inventory_2` stay with Pilot and Inventory, so Motion and Supply take `rocket` and `package_2`:
+   - **Structure** (`deployed_code`): Light, Heavy and Titanium armor.
+   - **Motion** (`rocket`): Wheels, Flight engine, Flight engine Mk2, Launch thrusters, Ion thruster, Launch thrusters Mk2, Warp core.
+   - **Power** (`bolt`): Generator, Solar panel, Battery, Large battery, Reactor.
+   - **Refinement** (`local_fire_department`): Furnace, Alembic, Fabricator, Refinery, Foundry.
+   - **Supply** (`package_2`): Drill, Extractor, Condenser, Cargo, Storage.
+   - **Systems** (`memory`): Cockpit, Computer Mk.1 to Mk.5, Sensor, Heat Shield, Pad.
+   - **Materials** (`diamond`): every item the crew has discovered, where it is found or what it is made from, and in which machines (today's catalog item list). With All on, an undiscovered item is a row with its riddle.
 2. **The Structure grid** holds slope, corner and inner corner in every miter, in the material picked by a Light, Heavy, Titanium switch at the top of the tab; the cube row's cost is that material's (one cell takes one). Miter leaves the modifiers; `,` and `.` keep stepping it.
 3. **Opening.** The window button opens it while editing; a tap on a block picks it, makes it current, puts it at the head of the recents and closes the window. K, the inventory sheet's head and the More row open it anywhere; outside editing a tap on a block learns it if unlearned and otherwise does nothing. Blocks this grid can never hold are always left out while editing, and a tab with nothing left hides. With All on, a learned block past the grid's Core is grey with its reason (`NEEDS A CORE MK.3`).
 4. **The window and the inventory never stack** (#173's rule); Escape, the window button, or a tap on the world close it.
@@ -92,7 +92,7 @@ Items get a riddle the same way (`hint` on each item), written with the item cat
 2. `client/catalog.js`: its item lines become the Materials tab, read from the same sim tables; its sheet, `#catalogSheet` and the block list go.
 3. `sim/catalog.ts`: a `tab` and a `hint` on each block, checked by `check-catalog.mjs` so a new block cannot ship without them.
 4. `client/main.js`: `placePanels()` stacks the modifiers and the window above the row; K and the inventory head open the window; the Select tool's tap path routes Colour and Orientation to the picked piece (a `recolor` message beside today's turn).
-5. `client/index.html`: styles for the All switch, tabs, grid and rows.
+5. `client/index.html`: styles for the All switch, tabs, grid and rows; the seven tab icons added to the `icon_names` subset.
 6. Plans 21 and 38 point here.
 
 ## Exit test
