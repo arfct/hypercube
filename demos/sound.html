@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>exo*space · sound</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --bg2:#1C1C26; --bg3:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --chart:#C6FF00; --dim:#6E6E8C; }
+  * { box-sizing:border-box }
+  html, body { margin:0; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; font-size:12px; line-height:1.5; letter-spacing:.03em; }
+  body { padding:16px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); max-width:960px; margin:0 auto; }
+  h1 { font-size:12px; font-weight:500; text-transform:uppercase; margin:0 0 14px; color:var(--lav); }
+  h1 span { color:var(--dim) }
+  h2 { font-size:11px; font-weight:500; text-transform:uppercase; color:var(--dim); margin:24px 0 8px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:6px 0 }
+  label { text-transform:uppercase; color:var(--dim); display:inline-flex; gap:6px; align-items:center }
+  select, input[type=text], input[type=number], textarea, button { font:inherit; letter-spacing:inherit; color:var(--lav); background:var(--bg2); border:1px solid var(--bg3); border-radius:0; padding:4px 8px; }
+  select:focus, input:focus, textarea:focus, button:focus-visible { outline:1px solid var(--cyan); outline-offset:0 }
+  input[type=range] { accent-color:var(--lav); width:110px }
+  input[type=number] { width:60px }
+  button { cursor:pointer; text-transform:uppercase; min-height:32px }
+  button:hover { border-color:var(--lav) }
+  button.on { color:var(--chart); border-color:var(--chart) }
+  button.big { color:var(--bg); background:var(--lav); border-color:var(--lav); padding:6px 16px }
+  #console { background:var(--bg); border:1px solid var(--bg3); padding:10px 12px; white-space:pre; text-transform:uppercase; overflow-x:auto; min-height:120px; color:var(--lav) }
+  #console .k { color:var(--dim) }
+  #console .c { color:var(--cyan) }
+  #console .p { color:var(--peach) }
+  .cues { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:6px }
+  .cues button { text-align:left; padding:8px 8px; line-height:1.3; height:100%; min-height:44px; background:var(--bg2) }
+  .cues button small { display:block; color:var(--dim); text-transform:none }
+  .cues button.sel { border-color:var(--chart) }
+  .cues button.q::after { content:"⏱"; float:right; color:var(--dim) }
+  textarea { width:100%; min-height:64px; resize:vertical; white-space:pre; }
+  canvas#meter { width:100%; height:36px; display:block; background:var(--bg); border:1px solid var(--bg3) }
+  .note { color:var(--dim); max-width:72ch }
+  a { color:var(--cyan) }
+  .err { color:var(--pink) }
+</style>
+</head>
+<body>
+<h1>exo*space <span>· plan 25 · sound</span></h1>
+
+<div class="row">
+  <button id="play" class="big">Start</button>
+  <label>Sound <input type="range" id="volUi" min="0" max="100" value="70"></label>
+  <label>Music <input type="range" id="volMusic" min="0" max="100" value="40"></label>
+  <label>Quantize world cues <input type="checkbox" id="quant" checked></label>
+</div>
+<div class="row">
+  <label>Star <select id="cls"><option>O</option><option>B</option><option>A</option><option>F</option><option selected>G</option><option>K</option><option>M</option></select></label>
+  <label>Seed <input type="text" id="seed" value="LIBRA" size="10"> <button id="reseed">Next</button></label>
+  <label>Tier <select id="tier"><option value="0">Galaxy</option><option value="1">System</option><option value="2" selected>Planet</option><option value="3">Base</option><option value="4">Ship</option></select></label>
+  <label>Activity <input type="range" id="act" min="0" max="100" value="100"></label>
+  <label>Machines running <input type="range" id="mach" min="0" max="4" value="0" style="width:70px"> <span id="machN">0</span></label>
+  <label>Distance to base <input type="range" id="dist" min="0" max="100" value="100"> <span id="distN">at it</span></label>
+  <label>Crew present <input type="range" id="crew" min="0" max="3" value="0" style="width:60px"> <span id="crewN">0</span></label>
+</div>
+<div class="row">
+  <label>Transitions, as cover</label>
+  <button id="trDock">Dock → base</button>
+  <button id="trUndock">Undock → planet</button>
+  <button id="trWarp">Warp → next sector</button>
+  <button id="trLand">Land → surface base</button>
+</div>
+<div class="row">
+  <label>Arrivals, each place's bells</label>
+  <label>Place <input id="place" value="KEPLER-7" size="10"></label>
+  <button id="arSystem">System</button>
+  <button id="arPlanet">Planet</button>
+  <button id="arBase">Base</button>
+  <button id="arField">Material field</button>
+  <span id="sigText" class="dim"></span>
+</div>
+<div class="row">
+  <label>Base arrival tone, editable</label>
+  <input id="tune" size="44" value="" spellcheck="false">
+  <button id="tunePlay">Play</button>
+  <button id="tuneFrom">From signature</button>
+  <span id="tuneErr" class="dim"></span>
+</div>
+<div class="dim" style="margin:-6px 0 10px">ABC notation, written as if in C and transposed to the system's key; the unit note is the eighth. <code>C D E F G A B</code> is the octave from middle C, <code>c d e f g a b</code> the one above, <code>'</code> up an octave, <code>,</code> down. <code>^f</code> sharp, <code>_b</code> flat (<code>f#</code> and <code>bb</code> work too). A number multiplies the length (<code>c2</code> a quarter), <code>/</code> halves it. <code>z</code> rests. <code>[ceg]</code> strikes together. An instrument name and colon first: <code>bells</code>, <code>chimes</code>, <code>glock</code>, <code>marimba</code>, <code>vibes</code>, <code>piano</code>. Twelve eighths at most. Example: <code>chimes: C G z c2 [Eg]</code></div>
+<canvas id="meter"></canvas>
+<div id="console">SOUND: OFF
+TAP START</div>
+
+<h2>Cues</h2>
+<div class="cues" id="cues"></div>
+<div class="row" style="margin-top:10px"><label>Program <span id="cueName" style="color:var(--lav)"></span></label></div>
+<textarea id="prog" spellcheck="false"></textarea>
+<div class="row"><button id="apply">Apply and play</button><button id="dump">Copy all programs</button><span id="progErr" class="err"></span></div>
+
+<h2>Notes</h2>
+<p class="note">Cues are a four-channel chip on native Web Audio nodes: two pulse channels with duty 12.5, 25, 50 or 75 %, a 16-step triangle, and noise from a 15-bit or 7-bit shift register; 4-bit envelopes step at 64 Hz. Degrees are scale degrees in the current key and chord (<code>1</code>, <code>5+1</code> for an octave up, <code>b5</code> for a flattened degree, <code>c3</code> for the chord's third). Music is <code>music(seed, t, tier, activity)</code> on the wall clock as a stand-in for sim time: two tabs with one seed show the same bar. Samples: Versilian Community Sample Library, CC0, cut by <code>sound/build-samples.mjs</code>.</p>
+<p class="note" id="status"></p>
+
+<script type="module">
+// ---------- seeded rng and hashing (pure, so the score is a function of (seed, t)) ----------
+const hash32 = (s) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const mulberry = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// A unit value for any (seed, tag, index): the deviation rules draw from this, never from Math.random.
+const unit = (seed, tag, i) => mulberry(hash32(`${seed}|${tag}|${i}`))();
+const shuffle = (r, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };  // Fisher-Yates: a sort comparator is not deterministic across engines
+
+// ---------- theory ----------
+const MODES = { lydian: [0, 2, 4, 6, 7, 9, 11], ionian: [0, 2, 4, 5, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], dorian: [0, 2, 3, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10] };
+const MODE_OF = { O: "lydian", B: "lydian", A: "ionian", F: "ionian", G: "mixolydian", K: "dorian", M: "aeolian" };
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+
+// The piece for one sector: everything derived once from (seed, class).
+function piece(seed, cls) {
+  const r = mulberry(hash32(seed + "|" + cls));
+  const mode = MODES[MODE_OF[cls]];
+  const root = Math.floor(r() * 12);
+  const tempo = 44 + Math.floor(r() * 15);           // 44..58 bpm
+  const density = 0.4 + r() * 0.2;                   // share of a cell's steps that sound: 0.4..0.6
+  const eighth = 30 / tempo;                          // seconds per eighth
+  const pool = [0, 5, 3, 4];                          // degrees (0-based): I vi IV V
+  const n = 3 + (r() < 0.5 ? 1 : 0);
+  const chords = shuffle(r, pool.slice(0, n));
+  if (chords[0] !== 0) { const i = chords.indexOf(0); [chords[0], chords[i]] = [chords[i], chords[0]]; }
+  const barsPer = r() < 0.5 ? 8 : 12;
+  const bar = 8;                                      // eighths per bar (4/4)
+  const cycleEighths = chords.length * barsPer * bar;
+  // Cells: lengths 5, 7, 8 in eighths; the third runs in triplet eighths (3:2). Each is a contour over chord tones.
+  const contour = (len) => Array.from({ length: len }, () => Math.floor(r() * 4));   // index into chord tones across an octave: 0..3 = root,3rd,5th,root+8
+  const cells = [{ len: 5, grid: 2, shape: contour(9) }, { len: 7, grid: 2, shape: contour(9) }, { len: 8, grid: 3, shape: contour(10) }];
+  const motif = shuffle(r, [0, 2, 4, 1]); // four scale degrees
+  const voices = { cell: r() < 0.5 ? "piano" : "marimba", second: r() < 0.5 ? "vibes" : "organ" };
+  // The machinery riff: eight eighths, stepwise from the chord root within a fifth, one chromatic passing tone, the root on the downbeat.
+  const riff = [{ d: 0 }]; let d = 0;
+  for (let k = 1; k < 8; k++) { d = Math.max(0, Math.min(4, d + (r() < 0.5 ? 1 : -1) * (r() < 0.8 ? 1 : 2))); riff.push({ d, flat: false }); }
+  riff[3 + Math.floor(r() * 3)].flat = true;
+  // One to three of the eight steps rest (never the downbeat), so a statement is five to seven notes; a block states it once, one in four twice.
+  for (let n = 1 + Math.floor(r() * 3), guard = 0; n > 0 && guard < 20; guard++) { const k = 1 + Math.floor(r() * 7); if (!riff[k].rest) { riff[k].rest = true; n--; } }
+  const machDouble = r() < 0.6;
+  return { seed, cls, mode, modeName: MODE_OF[cls], root, tempo, density, eighth, chords, barsPer, bar, cycleEighths, cells, motif, voices, riff, machDouble, crewPan: [0.7, -0.7, 0.3].map((x) => x * (0.8 + 0.2 * r())) };
+}
+const scaleMidi = (P, degree, octave = 4) => 12 * (octave + 1) + P.root + P.mode[((degree % 7) + 7) % 7] + 12 * Math.floor(degree / 7);
+const chordTones = (P, chordDeg) => [0, 2, 4, 7].map((o) => chordDeg + o);   // scale degrees of the triad plus the octave
+
+// Where the piece is at sim time t.
+function position(P, t) {
+  const e = Math.floor(t / P.eighth);
+  const cycle = Math.floor(e / P.cycleEighths), inCycle = e - cycle * P.cycleEighths;
+  const chordIdx = Math.floor(inCycle / (P.barsPer * P.bar));
+  return { e, cycle, inCycle, chordIdx, chord: P.chords[chordIdx], bar: Math.floor(inCycle / P.bar), barInChord: Math.floor((inCycle % (P.barsPer * P.bar)) / P.bar) };
+}
+// Additive process: every second cycle a cell gains or loses a note, from the seed, within two of its length (bounded, O(1) in the cycle).
+const cellLen = (P, ci, cycle) => { const step = Math.floor(cycle / 2); const d = step === 0 ? 0 : Math.floor(unit(P.seed, "add" + ci, step) * 5) - 2; return Math.max(3, Math.min(P.cells[ci].shape.length, P.cells[ci].len + d)); };
+
+// The notes due in [t0, t1): { t, inst, midi, dur, gain, layer }. Pure.
+// The machinery layer: continual while machines run, because it is the sound of activity. A chugging stepwise riff on the triangle, a
+// kick and anvil and hat from the noise channel, a second riff voice; one more voice per running machine, in the order below, and nothing
+// when none runs. The riff is in the key and on the eighths, so it is the same piece speeded by work rather than another piece. Most
+// seeds (P.machDouble, 6 in 10) run it at double time: the riff on sixteenths, two statements a bar, the hat on every eighth.
+function machinery(P, i, pos, tones, step, machines) {
+  const out = [], t = i * step, k8 = ((i % 8) + 8) % 8, beat = k8 % 2 === 0, dbl = P.machDouble;
+  const sub = dbl ? [0, 1] : [0];
+  for (const h of sub) {
+    const tt = t + h * step / 2, k = dbl ? ((2 * i + h) % 8 + 8) % 8 : k8, riff = P.riff[k], len = dbl ? step / 2 : step;
+    const deg = tones[0] + riff.d, m = scaleMidi(P, deg, 3) + (riff.flat ? -1 : 0);
+    if (!riff.rest && (machines >= 2 || k % 2 === 0)) out.push({ t: tt, inst: "chip", prog: { ch: "tri", notes: [], midi: m, env: [15, -1, dbl ? 2.5 : 4], len: len * 0.9 * 1000 }, gain: 1.4, layer: 10 });
+    if (machines >= 4 && !riff.rest) out.push({ t: tt, inst: "marimba", midi: m + 12, dur: len * 0.5, gain: 0.55, layer: 10 });
+  }
+  // Percussion on the eighth grid: kick on 1 and 3 from one machine; anvil on 1, 3 and the and of 4 from two; hat from three (off-beats, or every eighth at double time).
+  if (k8 === 0 || k8 === 4) out.push({ t, inst: "chip", prog: { ch: "noise", slot: "kick", mode: 15, clock: 0.12, lp: 320, notes: ["1"], env: [15, -1, 1.2], len: 70 }, gain: 1.3, layer: 10 });
+  if (machines >= 2 && (k8 === 0 || k8 === 4 || k8 === 7)) out.push({ t, inst: "chip", prog: { ch: "noise", slot: "anvil", mode: 15, clock: 0.45, lp: 1800, notes: ["1"], env: [15, -1, 1.5], len: 90 }, gain: 1.2, layer: 10 });
+  if (machines >= 3 && (dbl || !beat)) out.push({ t, inst: "chip", prog: { ch: "noise", slot: "hat", mode: 7, clock: 1.2, notes: ["1"], env: [8, -1, 1], len: 30 }, gain: dbl && beat ? 0.5 : 0.8, layer: 10 });
+  return out;
+}
+function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
+  const out = [];
+  const grids = [{ g: 2, step: P.eighth }, { g: 3, step: P.eighth * 2 / 3 }];
+  for (const { g, step } of grids) {
+    const i0 = Math.ceil(t0 / step), i1 = Math.ceil(t1 / step);
+    for (let i = i0; i < i1; i++) {
+      const t = i * step, pos = position(P, t);
+      const tones = chordTones(P, pos.chord);
+      P.cells.forEach((cell, ci) => {
+        if (cell.grid !== g) return;
+        const layerNeeded = ci === 0 ? 2 : 3;       // planet adds cell 0; base adds cells 1 and 2
+        if (tier < layerNeeded) return;
+        // activity thins: at 0 only cell 0 sounds, at 1 all
+        if (ci > 0 && activity < (ci === 1 ? 0.34 : 0.67)) return;
+        const len = cellLen(P, ci, pos.cycle);
+        const k = ((i % len) + len) % len;
+        const rep = Math.floor(i / len);
+        if (unit(P.seed, "rest" + ci, rep) < 1 / 5) return;                    // a cell silent for one repeat
+        if (unit(P.seed, "gate" + ci, i) > P.density * (ci === 0 ? 1 : 0.7)) return;  // most steps are rests: the cell is a contour the ear completes
+        if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) return;  // one bar in six, every cell rests together
+        const toneIdx = cell.shape[k];
+        let m = scaleMidi(P, tones[toneIdx], ci === 2 ? 5 : 4);
+        if (unit(P.seed, "oct" + ci, i) < 1 / 40) m += 12;                      // one note an octave up
+        const inst = ci === 0 ? P.voices.cell : ci === 1 ? P.voices.second : (P.voices.second === "vibes" ? "vibes" : "marimba");
+        out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.9 : 0.6, layer: ci });
+      });
+      // Crew: one voice per crewmate present, the first cell's contour shifted a chord tone up per mate, sparse, panned to where they are.
+      if (g === 2 && tier >= 2) for (let c = 1; c <= Math.min(3, crew); c++) {
+        const len = cellLen(P, 0, pos.cycle), k = ((i % len) + len) % len;
+        if (unit(P.seed, "crew" + c, i) > P.density * 0.5) continue;
+        if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) continue;
+        out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 4), dur: step * 0.95, gain: 0.55, pan: P.crewPan[c - 1], layer: 20 + c });
+      }
+      // Machinery, when any runs. From the planet tier so a base's rhythm is heard on approach; the scheduler scales it by distance.
+      if (g === 2 && tier >= 2 && machines > 0) out.push(...machinery(P, i, pos, tones, step, machines));
+      // Ship tier: a pulse channel on the eighths, low and quiet.
+      if (g === 2 && tier >= 4 && i % 2 === 0) out.push({ t, inst: "chip", midi: scaleMidi(P, tones[0], 2), dur: step * 0.5, gain: 0.08, layer: 9 });
+    }
+  }
+  return out;
+}
+// Chord changes in [t0, t1) for the pads: { t, chord, until }.
+function chordChanges(P, t0, t1) {
+  const span = P.barsPer * P.bar * P.eighth, out = [];
+  for (let k = Math.ceil(t0 / span); k * span < t1; k++) { const pos = position(P, k * span + 1e-6); out.push({ t: k * span, chord: pos.chord, until: (k + 1) * span }); }
+  return out;
+}
+
+// ---------- engine ----------
+let ctx, bus = {}, reverb, comp, analyser, started = false;
+const $ = (id) => document.getElementById(id);
+const status = (s) => { $("status").textContent = s; };
+function buildGraph() {
+  comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
+  analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+  comp.connect(analyser).connect(ctx.destination);
+  bus = {};
+  for (const b of ["ui", "world", "music"]) { bus[b] = ctx.createGain(); bus[b].connect(comp); }
+  // The music passes through one gentle low-pass (the "tone" control) before the duck; the chip in the music has its own speaker filter,
+  // a band-pass of 120 Hz to 2.2 kHz, which is roughly what a 1985 television did to the NES.
+  bus.duck = ctx.createGain(); bus.music.disconnect();
+  bus.tone = ctx.createBiquadFilter(); bus.tone.type = "lowpass"; bus.tone.frequency.value = 3200; bus.tone.Q.value = 0.4;
+  // bells is the arrivals' own path: it skips the tone low-pass so the strike is heard, and bellDuck is what the rest of the music passes
+  // through while a signature or tune plays, dipped to -9 dB over the beat of waiting and released over two seconds after the last note.
+  bus.bellDuck = ctx.createGain();
+  bus.music.connect(bus.tone).connect(bus.bellDuck).connect(bus.duck).connect(comp);
+  bus.chip = ctx.createGain(); const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 60;
+  bus.chipLp = ctx.createBiquadFilter(); bus.chipLp.type = "lowpass"; bus.chipLp.frequency.value = 3200; bus.chipLp.Q.value = 0.5;
+  bus.chip.connect(hp).connect(bus.chipLp).connect(bus.music);
+  reverb = ctx.createConvolver(); reverb.buffer = syntheticIR(ctx, 3.0); const rg = ctx.createGain(); rg.gain.value = 0.35; reverb.connect(rg).connect(comp);
+  bus.world.connect(reverb); bus.music.connect(reverb);
+  bus.bells = ctx.createGain(); bus.bells.connect(bus.duck); bus.bells.connect(reverb);
+  setVolumes(); buildWaves();
+}
+async function start() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+  if (navigator.audioSession) { try { navigator.audioSession.type = "ambient"; } catch {} }
+  buildGraph();
+  await ctx.resume();
+  samplesReady = loadSamples();
+  started = true;
+}
+// An exponentially decaying noise burst, high-passed, with a shorter early tail: no file, nothing to credit.
+function syntheticIR(ctx, seconds) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * seconds), buf = ctx.createBuffer(2, n, sr);
+  const r = mulberry(7);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = (r() * 2 - 1); lp += 0.02 * (x - lp); const env = Math.exp(-3.2 * i / n) + 0.6 * Math.exp(-40 * i / n); d[i] = (x - lp) * env * 0.5; } }
+  return buf;
+}
+const dbToGain = (v) => v <= 0 ? 0 : (v / 100) ** 2;
+function setVolumes() { if (!ctx) return; const ui = dbToGain(+$("volUi").value), mu = dbToGain(+$("volMusic").value); bus.ui.gain.value = ui; bus.world.gain.value = ui; bus.music.gain.value = mu * 0.9; if (bus.bells) bus.bells.gain.value = mu * 0.9; }
+$("volUi").oninput = setVolumes; $("volMusic").oninput = setVolumes;
+// Cues duck the music 3 dB for 150 ms.
+function duck(at) { const g = bus.duck.gain; g.cancelScheduledValues(at); g.setValueAtTime(g.value, at); g.linearRampToValueAtTime(0.707, at + 0.01); g.linearRampToValueAtTime(1, at + 0.16); }
+
+// ---------- the chip ----------
+let WAVES = {};
+function buildWaves() {
+  WAVES = {};
+  const N = 64;
+  for (const duty of [0.125, 0.25, 0.5, 0.75]) {
+    // A pulse high for the fraction `duty` of its period, DC removed: a_k = sin(2πkd)/(πk), b_k = (1 − cos(2πkd))/(πk). Band-limited, so no aliasing at high pitch.
+    const re = new Float32Array(N), im = new Float32Array(N);
+    for (let k = 1; k < N; k++) { re[k] = Math.sin(2 * Math.PI * k * duty) / (Math.PI * k); im[k] = (1 - Math.cos(2 * Math.PI * k * duty)) / (Math.PI * k); }
+    WAVES[duty] = ctx.createPeriodicWave(re, im, { disableNormalization: false });
+  }
+  // 16-step triangle: the NES's, stepped, with no volume control of its own
+  const tri = new Float32Array(32); for (let i = 0; i < 32; i++) tri[i] = (i < 16 ? 15 - i : i - 16) / 7.5 - 1;
+  WAVES.tri = tableWave(tri);
+  // noise: looped buffers from the 15-bit and 7-bit LFSRs, clocked at 1/16 of the sample rate in the buffer; playbackRate sets the channel clock
+  WAVES.noise15 = lfsrBuffer(15); WAVES.noise7 = lfsrBuffer(7);
+}
+function tableWave(tab) { const N = 64, re = new Float32Array(N), im = new Float32Array(N), L = tab.length; for (let k = 1; k < N; k++) { let a = 0, b = 0; for (let i = 0; i < L; i++) { a += tab[i] * Math.cos(2 * Math.PI * k * i / L); b += tab[i] * Math.sin(2 * Math.PI * k * i / L); } re[k] = a * 2 / L; im[k] = b * 2 / L; } return ctx.createPeriodicWave(re, im); }
+function lfsrBuffer(bits) {
+  const n = 1 << 16, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  let r = 0x7FFF;
+  for (let i = 0; i < n; i++) { const bit = (r ^ (r >> 1)) & 1; r = (r >> 1) | (bit << 14); if (bits === 7) r = (r & ~0x40) | (bit << 6); d[i] = (r & 1) ? 0.6 : -0.6; }
+  return buf;
+}
+// Degree strings: "1", "5+1" (octave up), "b5", "c3" (chord's third), "m1".."m4" (motif note).
+function degreeMidi(P, pos, s, baseOct) {
+  s = String(s).trim(); let oct = baseOct, flat = 0;
+  const m = /^([bc]?m?)(\d)([+-]\d)?$/.exec(s); if (!m) return 69;
+  if (m[3]) oct += +m[3];
+  let deg;
+  if (m[1] === "c") deg = chordTones(P, pos.chord)[(+m[2] - 1) % 4];
+  else if (m[1] === "m") deg = P.motif[(+m[2] - 1) % 4];
+  else { deg = +m[2] - 1; if (m[1] === "b") flat = -1; }
+  return scaleMidi(P, deg, oct) + flat;
+}
+// One voice per channel: a new program on a channel cuts the one playing.
+const channels = { p1: null, p2: null, tri: null, noise: null };
+const musicChannels = { p1: null, p2: null, tri: null, noise: null };
+function playChip(prog, at, P, pos, outBus, pan = 0, level = 1, chans = channels) {
+  const ch = prog.ch, slot = prog.slot ?? ch, prev = chans[slot];   // slot: the music's percussion keeps kick, anvil and hat on their own voices
+  if (prev) { try { prev.gain.gain.cancelScheduledValues(at); prev.gain.gain.setValueAtTime(0, at); prev.src.stop(at + 0.001); } catch {} }
+  const env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = Math.round(pan); // hard left, centre, right
+  env.connect(panner).connect(outBus);
+  let src;
+  const noteLen = (prog.len ?? 60) / 1000, notes = prog.notes ?? ["1"], total = noteLen * Math.max(1, notes.length);
+  if (ch === "noise") {
+    src = ctx.createBufferSource(); src.buffer = prog.mode === 7 ? WAVES.noise7 : WAVES.noise15; src.loop = true;
+    const clock = prog.clock ?? 1; src.playbackRate.setValueAtTime(clock, at);
+    if (prog.sweep) src.playbackRate.linearRampToValueAtTime(clock * 2 ** (prog.sweep / 12), at + total);
+    if (prog.lp) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = prog.lp; src.connect(f).connect(env); } else src.connect(env);
+  } else {
+    src = ctx.createOscillator(); src.setPeriodicWave(ch === "tri" ? WAVES.tri : WAVES[prog.duty ?? 0.5]);
+    if (prog.midi != null) { src.frequency.setValueAtTime(mtof(prog.midi), at); }
+    notes.forEach((d, i) => { const f = mtof(degreeMidi(P, pos, d, prog.oct ?? 4)); const t = at + i * noteLen; if (i === 0) src.frequency.setValueAtTime(f, t); else src.frequency.setValueAtTime(f, t); if (prog.sweep) src.frequency.exponentialRampToValueAtTime(f * 2 ** (prog.sweep / 12), t + noteLen); });
+    src.connect(env);
+  }
+  // 4-bit envelope: start level 0..15, step every period/64 s, up or down; the gain is the level/15 scaled by the channel's mix
+  const mix = (ch === "tri" ? 0.5 : ch === "noise" ? 0.35 : 0.3) * level;
+  const g = env.gain; g.cancelScheduledValues(at);
+  const start = prog.env?.[0] ?? 12, dir = prog.env?.[1] ?? -1, period = prog.env?.[2] ?? 2;
+  let lvl = start, t = at; const stepS = period / 64;
+  g.setValueAtTime((lvl / 15) * mix, t);
+  if (dir !== 0 && period > 0) { for (let s = 0; s < 32 && lvl > 0 && lvl < 15; s++) { lvl += dir; t += stepS; g.setValueAtTime((Math.max(0, Math.min(15, lvl)) / 15) * mix, t); } }
+  const end = Math.max(at + total, dir !== 0 && lvl <= 0 ? t : at + total);
+  g.setValueAtTime(0, end + 0.002);
+  src.start(at); src.stop(end + 0.01);
+  chans[slot] = { src, gain: env };
+  src.onended = () => { if (chans[slot]?.src === src) chans[slot] = null; src.disconnect(); };
+}
+
+// ---------- cue programs (the plan's table, as data) ----------
+const CUES = [
+  ["select", "Select", { ch: "p2", duty: 0.125, notes: ["5+2"], env: [8, -1, 1], len: 40 }, "ui"],
+  ["accept", "Accept", { ch: "p1", duty: 0.25, notes: ["1", "5"], env: [12, -1, 3], len: 55 }, "ui"],
+  ["refuse", "Refuse", { ch: "p1", duty: 0.5, notes: ["5", "b5"], env: [9, -1, 4], len: 90 }, "ui"],
+  ["toast", "Toast flicker", { ch: "noise", mode: 7, clock: 0.6, notes: ["1", "1", "1"], env: [8, -1, 1], len: 16 }, "ui"],
+  ["zoomin", "Zoom in", { ch: "p2", duty: 0.125, notes: ["1"], sweep: 12, env: [6, -1, 6], len: 500 }, "ui"],
+  ["zoomout", "Zoom out", { ch: "p2", duty: 0.125, notes: ["1+1"], sweep: -12, env: [6, -1, 6], len: 500 }, "ui"],
+  ["thrust", "Thrust", { ch: "noise", mode: 15, clock: 0.35, lp: 900, notes: ["1"], env: [10, -1, 8], len: 900 }, "world"],
+  ["drive", "Drive", { ch: "noise", mode: 7, clock: 0.12, lp: 500, notes: ["1", "1", "1", "1"], env: [9, -1, 10], len: 250 }, "world"],
+  ["arrive", "Arrive", { ch: "tri", notes: ["1-1"], env: [15, -1, 10], len: 800 }, "world", true],
+  ["land", "Descend / Land", { ch: "p1", duty: 0.5, notes: ["1+1"], sweep: -12, env: [12, -1, 5], len: 500 }, "world", true],
+  ["launch", "Launch / Undock", { ch: "p1", duty: 0.5, notes: ["1"], sweep: 12, env: [12, -1, 5], len: 500 }, "world"],
+  ["dock", "Dock", { ch: "noise", mode: 15, clock: 0.5, notes: ["1", "1"], env: [12, -1, 1], len: 70 }, "world", true],
+  ["warpout", "Warp out", { ch: "p1", duty: 0.25, notes: ["1"], sweep: 24, env: [10, -1, 12], len: 1500 }, "world"],
+  ["warpin", "Warp in", { ch: "p1", duty: 0.25, notes: ["1+2"], sweep: -24, env: [10, -1, 12], len: 1500 }, "world"],
+  ["mine", "Mine", { ch: "p2", duty: 0.25, notes: ["1", "1", "1", "1"], env: [10, -1, 1], len: 125 }, "world", true],
+  ["weld", "Weld", { ch: "p2", duty: 0.125, notes: ["c2+1"], env: [12, -1, 2], len: 120 }, "world", true],
+  ["break", "Break", { ch: "noise", mode: 7, clock: 0.5, sweep: -24, notes: ["1"], env: [14, -1, 4], len: 400 }, "world", true],
+  ["hit", "Hit", { ch: "noise", mode: 15, clock: 1, notes: ["1"], env: [12, -1, 1], len: 50 }, "world"],
+  ["found", "Found", { ch: "p1", duty: 0.25, notes: ["m1", "m2", "m3"], env: [12, -1, 6], len: 160, chord: true }, "ui", true],
+  ["goal", "Goal", { ch: "p1", duty: 0.25, notes: ["m1", "m2", "m3", "m4"], env: [12, -1, 5], len: 200 }, "ui", true],
+  ["log", "Log", { ch: "noise", mode: 7, clock: 0.6, notes: ["1", "1"], env: [4, -1, 1], len: 16 }, "ui"],
+  ["chat", "Chat / Ping", { ch: "p2", duty: 0.5, notes: ["2+1"], env: [9, -1, 3], len: 90 }, "ui"],
+  ["linklost", "Link lost", { ch: "p1", duty: 0.5, notes: ["5-1", "b5-1"], env: [9, -1, 4], len: 120 }, "ui"],
+];
+const programs = Object.fromEntries(CUES.map(([id, , p]) => [id, structuredClone(p)]));
+let selectedCue = "accept";
+function playCue(id, when) {
+  if (!started) return;
+  if (when == null) resyncSim(); const P = currentPiece(), at = when ?? ctx.currentTime + 0.01, pos = position(P, simTime(at));
+  const prog = programs[id], out = CUES.find((c) => c[0] === id)[3] === "ui" ? bus.ui : bus.world;
+  if (prog.chord) { // Found: three channels at once
+    playChip({ ...prog, notes: [prog.notes[0]], len: prog.len * 3 }, at, P, pos, out);
+    playChip({ ...prog, ch: "p2", notes: [prog.notes[1]], len: prog.len * 3 }, at, P, pos, out);
+    playChip({ ...prog, ch: "tri", notes: [prog.notes[2] + "-1"], len: prog.len * 3 }, at, P, pos, out);
+  } else playChip(prog, at, P, pos, out);
+  duck(at);
+}
+// A world cue waits for the next eighth when the music runs and quantization is on.
+function triggerCue(id) {
+  const quantized = CUES.find((c) => c[0] === id)[4] && $("quant").checked && playing;
+  if (!quantized) return playCue(id);
+  resyncSim(); const P = currentPiece(), now = simTime(ctx.currentTime), next = Math.ceil(now / P.eighth) * P.eighth;
+  playCue(id, ctx.currentTime + (next - now));
+}
+
+// ---------- sampler ----------
+const samples = {}; let manifest = null, codec = null;
+let samplesReady = null;
+async function loadSamples() {
+  const a = document.createElement("audio");
+  codec = a.canPlayType('audio/webm; codecs="opus"') ? "webm" : a.canPlayType("audio/mp4") ? "m4a" : null;
+  try { manifest = await (await fetch("sound/samples/manifest.json")).json(); } catch (e) { status("samples: manifest missing (run build-samples.mjs); pads only"); return; }
+  let n = 0;
+  for (const [inst, spec] of Object.entries(manifest)) {
+    samples[inst] = { loop: spec.loop, notes: [] };
+    await Promise.all(Object.entries(spec.notes).map(async ([name, midi]) => {
+      try { const ab = await (await fetch(`sound/samples/${inst}/${encodeURIComponent(name)}.${codec}`)).arrayBuffer(); samples[inst].notes.push({ midi, buf: await ctx.decodeAudioData(ab) }); n++; } catch (e) { console.warn(inst, name, e); }
+    }));
+    samples[inst].notes.sort((x, y) => x.midi - y.midi);
+  }
+  status(`samples: ${n} notes decoded as ${codec}; reverb synthetic 3 s`);
+}
+function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
+  const s = samples[inst]; if (!s || !s.notes.length) return playPadNote(midi, at, dur, gain * 0.5, outBus);
+  if (pan) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; pn.connect(outBus); outBus = pn; }
+  let best = s.notes[0]; for (const n of s.notes) if (Math.abs(n.midi - midi) < Math.abs(best.midi - midi)) best = n;
+  const src = ctx.createBufferSource(); src.buffer = best.buf; src.playbackRate.value = 2 ** ((midi - best.midi) / 12); src.loop = !!s.loop;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + (s.loop ? 1.5 : 0.03));
+  const rel = s.loop ? 2.5 : 0.25, end = at + dur;
+  g.gain.setValueAtTime(gain, end); g.gain.linearRampToValueAtTime(0, end + rel);
+  src.connect(g).connect(outBus); src.start(at); src.stop(end + rel + 0.05);
+  src.onended = () => { src.disconnect(); g.disconnect(); src.buffer = null; };
+}
+// Pads: detuned custom waves through a slowly moving low-pass, long attack and release.
+let padWave;
+function playPadNote(midi, at, dur, gain, outBus, slow = true) {
+  if (!padWave) { const re = new Float32Array(16), im = new Float32Array(16); for (let k = 1; k < 16; k++) im[k] = (1 / k) * (k % 2 ? 1 : 0.35) * Math.exp(-k / 2.5); padWave = ctx.createPeriodicWave(re, im); }
+  const f = mtof(midi), env = ctx.createGain(), filt = ctx.createBiquadFilter(); filt.type = "lowpass"; filt.Q.value = 0.7;
+  const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 1 / (20 + 20 * unit("pad", "lfo", midi)); lfoG.gain.value = f * 0.6; lfo.connect(lfoG).connect(filt.frequency); filt.frequency.value = f * 1.6; lfo.start(at);
+  const pan = ctx.createStereoPanner(); const panLfo = ctx.createOscillator(); panLfo.frequency.value = 1 / 31; const panG = ctx.createGain(); panG.gain.value = 0.4; panLfo.connect(panG).connect(pan.pan); panLfo.start(at);
+  const atk = slow ? 3 : 0.5, rel = slow ? 5 : 1, end = at + dur;
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(gain, at + atk); env.gain.setValueAtTime(gain, end); env.gain.linearRampToValueAtTime(0, end + rel);
+  filt.connect(env).connect(pan).connect(outBus);
+  const oscs = [-7, 0, 6].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(padWave); o.frequency.value = f; o.detune.value = c; o.connect(filt); o.start(at); o.stop(end + rel + 0.1); return o; });
+  oscs[0].onended = () => { [env, filt, pan, lfo, lfoG, panLfo, panG].forEach((n) => { try { n.stop?.(); } catch {} n.disconnect(); }); };
+}
+
+// ---------- arrivals: each place has a bell signature ----------
+// signature(P, kind, place) is pure. The place's name (its seed) picks the notes from the current key, so a place sounds the same every visit and
+// different in a different key only by transposition; the kind picks the instrument, count and pace:
+//   system: tubular bells, three or four notes of the tonic triad in octave 3 to 4, one per beat, the root last;
+//   planet: glockenspiel, four notes from the mode in octave 5, one per eighth, a seeded contour;
+//   base:   hand chimes, three notes in octave 4 a beat apart (a step or leap, then a fifth or fourth or the first again); one base in five has two;
+//   field:  glockenspiel, two notes an octave apart, a sixteenth apart, soft: the smallest thing that is still a place.
+function signature(P, kind, place) {
+  const u = (i) => unit(place, "sig" + kind, i), e = P.eighth, triad = [0, 2, 4];
+  if (kind === "system") { const n = 3 + (u(0) < 0.5 ? 1 : 0), seq = Array.from({ length: n - 1 }, (_, i) => triad[Math.floor(u(i + 1) * 3)]); seq.push(0); return { inst: "bells", gain: 0.5, notes: seq.map((d, i) => ({ t: i * e * 2, midi: scaleMidi(P, d, i === n - 1 ? 3 : 3 + (u(i + 9) < 0.5 ? 1 : 0)), dur: 6 })) }; }
+  if (kind === "planet") { let d = Math.floor(u(0) * 7); return { inst: "glock", gain: 0.45, notes: [0, 1, 2, 3].map((i) => { if (i) d = Math.max(0, Math.min(9, d + (u(i) < 0.5 ? -1 : 1) * (u(i + 4) < 0.7 ? 1 : 2))); return { t: i * e, midi: scaleMidi(P, d, 5), dur: 3 }; }) }; }
+  // base: three notes for most (one in five has two): a step or leap from the first, then a fifth or fourth up or back to the first, a beat apart.
+  if (kind === "base") { const d = Math.floor(u(0) * 7), two = u(1) < 0.2, d2 = d + (u(2) < 0.5 ? 1 : -1) * (u(3) < 0.6 ? 1 : 2), d3 = u(4) < 0.4 ? d : d + (u(5) < 0.5 ? 4 : 3); const degs = two ? [d, d3] : [d, d2, d3]; return { inst: "chimes", gain: 0.5, notes: degs.map((x, i) => ({ t: i * e * 2, midi: scaleMidi(P, x, 4), dur: 5 })) }; }
+  const d = Math.floor(u(0) * 7), o = u(1) < 0.5 ? 5 : 6; return { inst: "glock", gain: 0.3, notes: [{ t: 0, midi: scaleMidi(P, d, o), dur: 2 }, { t: e / 2, midi: scaleMidi(P, d, o + 1), dur: 2 }] };
+}
+// A base's owner writes its arrival tone in ABC notation (abcnotation.com), the standard for folk tune books, with two conventions:
+// the tune is written as if the key were C and is transposed to the system's root, so it stays in the piece; and the unit note is the
+// eighth. parseTune(text, P) is pure and returns the same shape as signature().
+//   Pitch: C D E F G A B is the octave from middle C, c d e f g a b the one above; ' raises an octave, , lowers one (c' C,).
+//   Accidentals: ^ sharp, _ flat, = natural, before the letter (^f _b); f# and bb are accepted too.
+//   Length: a number multiplies the eighth (c2 = a quarter, c4 = a half), / or /2 halves it (c/ = a sixteenth). z is a rest, with the same lengths.
+//   Chords: [ceg], four notes at most. Bar lines | are ignored. An instrument name and a colon first, from the list below.
+//   Twelve eighths at most. Example: chimes: C G z c2 [E g]
+const TUNE_INST = { bells: 0.5, chimes: 0.5, glock: 0.45, marimba: 0.5, vibes: 0.5, piano: 0.5 };
+const ABC_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function parseTune(text, P) {
+  let inst = "chimes", body = text.trim();
+  const m = /^([a-z]{3,})\s*:\s*/i.exec(body); if (m) { if (!(m[1].toLowerCase() in TUNE_INST)) throw new Error(`no instrument "${m[1]}"`); inst = m[1].toLowerCase(); body = body.slice(m[0].length); }
+  body = body.replace(/\|/g, " ");
+  const re = /\[[^\]]*\]\d*(?:\/\d*)?|[\^_=]*[A-Ga-gz][#b]?[,']*\d*(?:\/\d*)?|\S+/g;
+  const tokens = body.match(re) ?? [];
+  if (tokens.length === 0) throw new Error("empty");
+  const lengthOf = (str) => { const r = /(\d*)(\/(\d*))?$/.exec(str); let n = r[1] ? +r[1] : 1; if (r[2]) n /= r[3] ? +r[3] : 2; if (!(n > 0)) throw new Error(`bad length in "${str}"`); return n; };
+  const pitch = (tok) => {
+    const r = /^([\^_=]*)([A-Ga-g])([#b]?)([,']*)$/.exec(tok); if (!r) throw new Error(`bad note "${tok}"`);
+    let acc = 0; for (const c of r[1]) acc += c === "^" ? 1 : c === "_" ? -1 : 0; if (r[3] === "#") acc += 1; if (r[3] === "b") acc -= 1;
+    let oct = r[2] === r[2].toLowerCase() ? 5 : 4; for (const c of r[4]) oct += c === "'" ? 1 : -1;
+    return 12 * (oct + 1) + ABC_PC[r[2].toUpperCase()] + acc + P.root;        // written in C, sounded at the system's root
+  };
+  const notes = []; let t = 0;
+  for (const tok of tokens) {
+    const core = tok.replace(/\d*(\/\d*)?$/, ""), len = lengthOf(tok) * P.eighth;
+    if (/^z$/i.test(core)) { t += len; continue; }
+    const parts = core.startsWith("[") ? (core.slice(1, core.lastIndexOf("]")).match(/[\^_=]*[A-Ga-g][#b]?[,']*/g) ?? []) : [core];
+    if (parts.length === 0) throw new Error(`empty chord "${tok}"`); if (parts.length > 4) throw new Error(`more than 4 notes in "${tok}"`);
+    for (const part of parts) notes.push({ t, midi: pitch(part), dur: Math.max(2, len * 2) });
+    t += len;
+    if (t > 12 * P.eighth + 1e-6) throw new Error("longer than 12 eighths");
+  }
+  return { inst, gain: TUNE_INST[inst], notes };
+}
+// The seeded signature written back in ABC, as the owner's starting point.
+function tuneOf(sig, P) {
+  const NAMES_ABC = ["C", "^C", "D", "^D", "E", "F", "^F", "G", "^G", "A", "^A", "B"];
+  const tok = (midi) => { const rel = midi - P.root, oct = Math.floor(rel / 12) - 1, pc = ((rel % 12) + 12) % 12; let n = NAMES_ABC[pc]; if (oct >= 5) { n = n.toLowerCase(); n += "'".repeat(oct - 5); } else n += ",".repeat(Math.max(0, 4 - oct)); return n; };
+  const steps = sig.notes.map((n) => Math.round(n.t / P.eighth)), out = [];
+  const byStep = new Map(); sig.notes.forEach((n, i) => byStep.set(steps[i], [...(byStep.get(steps[i]) ?? []), n.midi]));
+  const last = Math.max(...steps);
+  for (let k = 0; k <= last; k++) {
+    const ms = byStep.get(k); if (!ms) { const prev = out[out.length - 1]; if (prev && /^z(\d*)$/.test(prev)) { out[out.length - 1] = "z" + ((+RegExp.$1 || 1) + 1); } else out.push("z"); continue; }
+    out.push(ms.length > 1 ? `[${ms.map(tok).join("")}]` : tok(ms[0]));
+  }
+  return `${sig.inst}: ${out.join(" ")}`;
+}
+const BELL_LIFT = 2.4, BELL_DIP = 0.25, BELL_LEAD = 0.35, BELL_RELEASE = 2.0;
+function playTune(sig, atAudio, P) {
+  const last = sig.notes.reduce((a, n) => Math.max(a, n.t), 0), end = atAudio + last + (P?.eighth ?? 0.6);
+  const g = bus.bellDuck.gain; g.cancelScheduledValues(atAudio - BELL_LEAD); g.setValueAtTime(g.value, atAudio - BELL_LEAD);
+  g.linearRampToValueAtTime(BELL_DIP, atAudio); g.setValueAtTime(BELL_DIP, end); g.linearRampToValueAtTime(1, end + BELL_RELEASE);
+  for (const n of sig.notes) playSample(sig.inst, n.midi, atAudio + n.t, n.dur, sig.gain * BELL_LIFT, bus.bells);
+}
+// The next beat (two eighths) that is at least BELL_LEAD away, so the dip has time to land before the first strike.
+function nextBeat(P) { resyncSim(); const now = simTime(ctx.currentTime), beat = P.eighth * 2, next = Math.ceil((now + BELL_LEAD) / beat) * beat; return ctx.currentTime + (next - now); }
+// Plays a signature on the next eighth of the piece, in time with the cells, on the music bus.
+async function arrive(kind, place) {
+  if (!started) await start(); if (!playing) setPlaying(true);
+  const P = currentPiece(), at = nextBeat(P);
+  // A base with an owner's tune plays that instead of its seeded signature.
+  const sig = kind === "base" && $("tune").value.trim() ? parseTune($("tune").value, P) : signature(P, kind, place);
+  playTune(sig, at, P);
+  $("sigText").textContent = `${kind} ${place}: ${sig.inst} ${sig.notes.map((n) => NAMES[n.midi % 12] + (Math.floor(n.midi / 12) - 1)).join(" ")}`;
+  return at;
+}
+
+// ---------- the score, scheduled ahead on the audio clock ----------
+let playing = false, schedUntil = 0, timer = null;
+const LOOKAHEAD = 0.12, TICK = 25;
+let offset = 0;  // sim time = wall clock seconds (+ offset) so two tabs agree
+// Stand-in for sim time: seconds since midnight UTC, so two tabs agree and the cycle count stays small.
+// simBase maps the audio clock onto it; an offline render sets its own.
+let simBase = 0;
+const resyncSim = () => { simBase = (Date.now() / 1000) % 86400 + offset - ctx.currentTime; };
+const simTime = (audioAt) => simBase + audioAt;
+let _piece = null, _key = "";
+function currentPiece() { const key = $("seed").value.toUpperCase() + "|" + $("cls").value; if (key !== _key) { _piece = piece($("seed").value.toUpperCase(), $("cls").value); _key = key; } return _piece; }
+// Schedules everything due in audio time [from, to) for the piece; st carries the pad and drone holds. Pure apart from node creation.
+// `distance` is 1 at the base and 0 far from it; a mix parameter, not part of the score: the machinery's level follows distance^1.5 from
+// silence to full and the chip's low-pass opens from 400 Hz to 3.2 kHz, so a base is heard first as a muffled thud and then as a rhythm.
+let soloLayer = null;   // tests: when set, only notes of this layer are scheduled and no pads or drone
+function scheduleMusic(P, from, to, tier, activity, st, machines = 0, crew = 0, distance = 1) {
+  const s0 = simTime(from), s1 = simTime(to);
+  bus.chipLp.frequency.setTargetAtTime(400 + 2800 * distance, from, 0.5);
+  const machGain = Math.pow(Math.max(0, distance), 1.5);        // silent in open space, full at the base, most of the change in the last half of the approach
+  for (const n of music(P, s0, s1, tier, activity, machines, crew)) {
+    if (soloLayer != null && n.layer !== soloLayer) continue;
+    const at = from + (n.t - s0), gain = n.layer === 10 ? n.gain * machGain : n.gain;
+    if (n.inst === "chip") playChip(n.prog ?? { ch: "p2", duty: 0.125, notes: ["1"], oct: 2, env: [3, -1, 2], len: n.dur * 1000 }, at, P, position(P, n.t), bus.chip, 0, n.prog ? gain : 0.6, musicChannels);
+    else playSample(n.inst, n.midi, at, n.dur, gain, bus.music, n.pan ?? 0);
+  }
+  // Pads on the chord changes (system tier and up); the drone (every tier) is the root two octaves down and a glass on the fifth, re-struck every half cycle.
+  if (soloLayer != null) return;
+  if (tier >= 1) for (const c of chordChanges(P, s0, s1)) { const at = from + (c.t - s0), tones = chordTones(P, c.chord); tones.slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, c.until - c.t, 0.04, bus.music)); st.padsUntil = c.until; }
+  if (tier >= 1 && st.padsUntil < s0) { const pos = position(P, s0), span = P.barsPer * P.bar * P.eighth, until = (Math.floor(s0 / span) + 1) * span; chordTones(P, pos.chord).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), from, until - s0, 0.04, bus.music, false)); st.padsUntil = until; }
+  // The drone wanders: in segments of a quarter cycle it sits on the root, the fifth or the current chord's root, in octave 2 or 3, at a
+  // level the seed picks between a third and the whole of its ceiling, and one segment in five it is silent, so the floor is not a fixed hum.
+  if (st.droneUntil < s0) {
+    const span = P.cycleEighths * P.eighth / 4, seg = Math.floor(s0 / span), until = (seg + 1) * span;
+    const pick = unit(P.seed, "droneDeg", seg), deg = pick < 0.5 ? 0 : pick < 0.8 ? 4 : chordTones(P, position(P, s0).chord)[0];
+    const oct = unit(P.seed, "droneOct", seg) < 0.7 ? 2 : 3, lvl = 0.012 * (0.33 + 0.67 * unit(P.seed, "droneLvl", seg));
+    if (unit(P.seed, "droneRest", seg) >= 0.2) playPadNote(scaleMidi(P, deg, oct), from, until - s0, lvl, bus.music, st.droneUntil !== 0);
+    if (tier <= 1 && unit(P.seed, "glass", seg) < 0.5) playSample("glass", scaleMidi(P, deg === 4 ? 0 : 4, 4), from, until - s0, 0.05, bus.music);
+    st.droneUntil = until;
+  }
+}
+const live = { padsUntil: 0, droneUntil: 0 };
+function tick() {
+  resyncSim();
+  const P = currentPiece(), tier = +$("tier").value, activity = +$("act").value / 100, machines = +$("mach").value, crew = +$("crew").value, distance = +$("dist").value / 100;
+  const now = ctx.currentTime, from = Math.max(schedUntil, now), to = now + LOOKAHEAD;
+  if (to <= from) return;
+  scheduleMusic(P, from, to, tier, activity, live, machines, crew, distance);
+  schedUntil = to;
+}
+// Renders `seconds` of the piece offline at 48 kHz with the given cues ([audioTime, id]), for tests and for a listenable excerpt.
+async function renderOffline(seconds, { tier = 2, activity = 1, cues = [], arrivals = [], simStart = 0, machines = 0, crew = 0, distance = 1, at = null, solo = null } = {}) {
+  soloLayer = solo;
+  if (!started) await start();
+  await samplesReady;                                   // the first render used to run before the samples decoded and fell back to synth voices
+  const saved = { ctx, bus, comp, reverb, analyser, WAVES, simBase };
+  const off = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000);
+  ctx = off; buildGraph(); simBase = simStart; padWave = null; for (const k in channels) channels[k] = null; for (const k in musicChannels) musicChannels[k] = null;
+  const P = currentPiece(), st = { padsUntil: 0, droneUntil: 0 };
+  // `at(second)` may return { tier, machines } changes per second, so a render can walk a transition.
+  for (const [t, kind, place, tune] of arrivals) { const sig = tune ? parseTune(tune, P) : signature(P, kind, place), beat = P.eighth * 2, q = Math.ceil((simStart + t + BELL_LEAD) / beat) * beat - simStart; playTune(sig, q, P); }
+  let T = tier, M = machines, C = crew, D = distance;
+  for (let a = 0; a < seconds; a += 1) { const c = at?.(a); if (c) { T = c.tier ?? T; M = c.machines ?? M; C = c.crew ?? C; D = c.distance ?? D; } scheduleMusic(P, a, Math.min(seconds, a + 1), T, activity, st, M, C, D); }
+  for (const [t, id] of cues) playCue(id, t);
+  const buf = await off.startRendering();
+  soloLayer = null;
+  ({ ctx, bus, comp, reverb, analyser, WAVES, simBase } = saved); padWave = null; for (const k in channels) channels[k] = null; for (const k in musicChannels) musicChannels[k] = null;
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), step = 4800, rms = [];
+  for (let i = 0; i + step <= L.length; i += step) { let s = 0; for (let j = i; j < i + step; j++) s += L[j] * L[j] + R[j] * R[j]; rms.push(+Math.sqrt(s / (2 * step)).toFixed(4)); }
+  return { rms, wav: () => wavBlob(buf) };
+}
+function wavBlob(buf) {
+  const n = buf.length, ch = 2, out = new DataView(new ArrayBuffer(44 + n * ch * 2)); let p = 0;
+  const str = (s) => { for (const c of s) out.setUint8(p++, c.charCodeAt(0)); }, u32 = (v) => { out.setUint32(p, v, true); p += 4; }, u16 = (v) => { out.setUint16(p, v, true); p += 2; };
+  str("RIFF"); u32(36 + n * ch * 2); str("WAVE"); str("fmt "); u32(16); u16(1); u16(ch); u32(buf.sampleRate); u32(buf.sampleRate * ch * 2); u16(ch * 2); u16(16); str("data"); u32(n * ch * 2);
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  for (let i = 0; i < n; i++) { out.setInt16(p, Math.max(-1, Math.min(1, L[i])) * 32767, true); p += 2; out.setInt16(p, Math.max(-1, Math.min(1, R[i])) * 32767, true); p += 2; }
+  return new Blob([out], { type: "audio/wav" });
+}
+function setPlaying(on) {
+  playing = on; $("play").textContent = on ? "Stop" : "Start"; $("play").classList.toggle("on", on);
+  if (on) { schedUntil = 0; live.padsUntil = 0; live.droneUntil = 0; timer = setInterval(tick, TICK); tick(); } else { clearInterval(timer); timer = null; bus.music.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { bus.music.disconnect(); bus.music = ctx.createGain(); bus.music.connect(bus.tone); bus.music.connect(reverb); setVolumes(); }, 2500); }
+}
+$("play").onclick = async () => { if (!started) await start(); setPlaying(!playing); };
+// A change of seed or star does not stop the music: the scheduler keeps going and the pads and drone re-strike in the new key.
+for (const id of ["seed", "cls"]) $(id).addEventListener("change", () => { live.padsUntil = 0; live.droneUntil = 0; });
+$("mach").oninput = () => { $("machN").textContent = $("mach").value; };
+$("crew").oninput = () => { $("crewN").textContent = $("crew").value; };
+$("dist").oninput = () => { const d = +$("dist").value; $("distN").textContent = d === 100 ? "at it" : d === 0 ? "far" : d + " %"; };
+// Transitions as cover: the cue plays, and the change lands at the cue's loudest point, so the shift in the music is heard as part of the event.
+async function transition(cueId, change, delayMs) {
+  if (!started) await start(); if (!playing) setPlaying(true);
+  playCue(cueId); setTimeout(() => { change(); live.padsUntil = 0; live.droneUntil = 0; readout(); }, delayMs);
+}
+$("trDock").onclick = () => transition("dock", () => { setTimeout(() => arrive("base", $("place").value), 300); $("tier").value = 3; $("dist").value = 100; $("dist").dispatchEvent(new Event("input")); if (+$("mach").value === 0) { $("mach").value = 2; $("machN").textContent = 2; } }, 120);
+$("trUndock").onclick = () => transition("launch", () => { $("tier").value = 2; $("mach").value = 0; $("machN").textContent = 0; }, 250);
+$("trLand").onclick = () => transition("land", () => { setTimeout(() => arrive("base", $("place").value), 400); $("tier").value = 3; $("mach").value = 1; $("machN").textContent = 1; }, 400);
+$("trWarp").onclick = () => transition("warpout", () => { $("reseed").click(); const c = $("cls"); c.selectedIndex = (c.selectedIndex + 1) % c.options.length; $("cls").dispatchEvent(new Event("change")); $("tier").value = 1; setTimeout(() => playCue("warpin"), 200); setTimeout(() => arrive("system", $("seed").value), 900); }, 1400);
+$("tunePlay").onclick = async () => { if (!started) await start(); if (!playing) setPlaying(true); $("tuneErr").textContent = ""; try { const P = currentPiece(), sig = parseTune($("tune").value, P); playTune(sig, nextBeat(P), P); $("sigText").textContent = "tune: " + sig.notes.map((n) => NAMES[n.midi % 12] + (Math.floor(n.midi / 12) - 1)).join(" "); } catch (e) { $("tuneErr").textContent = e.message; } };
+$("tuneFrom").onclick = () => { const P = currentPiece(); $("tune").value = tuneOf(signature(P, "base", $("place").value.trim().toUpperCase() || "KEPLER-7"), P); $("tuneErr").textContent = ""; };
+$("tune").oninput = () => { try { parseTune($("tune").value, currentPiece()); $("tuneErr").textContent = ""; } catch (e) { $("tuneErr").textContent = e.message; } };
+for (const k of ["system", "planet", "base", "field"]) $("ar" + k[0].toUpperCase() + k.slice(1)).onclick = () => arrive(k, $("place").value.trim().toUpperCase() || "KEPLER-7");
+$("reseed").onclick = () => { const names = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"]; $("seed").value = names[(names.indexOf($("seed").value.toUpperCase()) + 1) % names.length]; $("seed").dispatchEvent(new Event("change")); };
+
+// ---------- cue buttons and the program editor ----------
+const cuesEl = $("cues");
+for (const [id, name, , b, q] of CUES) { const btn = document.createElement("button"); btn.innerHTML = `${name}<small>${b}${q ? " · next eighth" : ""}</small>`; btn.dataset.id = id; if (q) btn.classList.add("q"); btn.onclick = async () => { if (!started) await start(); selectCue(id); triggerCue(id); }; cuesEl.append(btn); }
+function selectCue(id) { selectedCue = id; for (const b of cuesEl.children) b.classList.toggle("sel", b.dataset.id === id); $("cueName").textContent = id; $("prog").value = JSON.stringify(programs[id]); $("progErr").textContent = ""; }
+selectCue(selectedCue);
+$("apply").onclick = async () => { try { programs[selectedCue] = JSON.parse($("prog").value); $("progErr").textContent = ""; if (!started) await start(); triggerCue(selectedCue); } catch (e) { $("progErr").textContent = String(e.message); } };
+$("dump").onclick = () => { navigator.clipboard?.writeText(JSON.stringify(programs, null, 1)); $("progErr").textContent = "copied"; setTimeout(() => $("progErr").textContent = "", 1200); };
+// Keys: the first ten cues on 1..0, space starts and stops.
+addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return; const k = "1234567890".indexOf(e.key); if (k >= 0 && CUES[k]) { selectCue(CUES[k][0]); triggerCue(CUES[k][0]); } if (e.key === " ") { e.preventDefault(); $("play").click(); } });
+
+// ---------- console readout and meter ----------
+const TIERS = ["GALAXY", "SYSTEM", "PLANET", "BASE", "SHIP"], LAYERS = ["DRONE", "PADS", "CELL 5/7", "CELLS 7, 8 (3:2)", "PULSE"], MACH = ["", "KICK, RIFF", "KICK, RIFF, ANVIL", "KICK, RIFF, ANVIL, HAT", "KICK, RIFF, ANVIL, HAT, OCTAVE"];
+function readout() {
+  const P = currentPiece(), tier = +$("tier").value;
+  const lines = [];
+  if (!started) lines.push("SOUND: OFF", "TAP START");
+  else {
+    resyncSim(); const t = simTime(ctx.currentTime), pos = position(P, t);
+    const lens = P.cells.map((c, i) => cellLen(P, i, pos.cycle) + (c.grid === 3 ? "*" : ""));
+    lines.push(`KEY: <span class="c">${NAMES[P.root]} ${P.modeName}</span>  TEMPO: ${P.tempo}  EIGHTH: ${Math.round(P.eighth * 1000)} MS`);
+    lines.push(`CYCLE: ${P.chords.map((c) => ROMAN[c]).join(" ")} × ${P.barsPer} BARS = ${P.cycleEighths / P.bar} BARS, <span class="p">${Math.round(P.cycleEighths * P.eighth)} S</span>`);
+    lines.push(`NOW: CYCLE ${pos.cycle}  BAR ${pos.bar + 1}/${P.cycleEighths / P.bar}  CHORD <span class="c">${ROMAN[pos.chord]}</span>  CELLS: ${lens.join(" ")}  MOTIF: ${P.motif.map((d) => d + 1).join(" ")}`);
+    lines.push(`TIER: ${TIERS[tier]}  LAYERS: ${LAYERS.slice(0, tier + 1).join(", ")}  VOICES: ${P.voices.cell}, ${P.voices.second}`);
+    const mach = +$("mach").value, dist = +$("dist").value; lines.push(`MACHINERY: ${tier >= 2 && mach ? MACH[mach] + " AT " + dist + " %" + (P.machDouble ? "  DOUBLE TIME" : "") + "  RIFF: " + P.riff.map((x) => x.rest ? "." : (x.flat ? "b" : "") + (x.d + 1)).join(" ") : "OFF" + (mach && tier < 2 ? " (NOT AT THIS TIER)" : "")}`);
+    lines.push(`DENSITY: ${Math.round(P.density * 100)} %  CREW VOICES: ${+$("crew").value}`);
+    lines.push(`MUSIC: ${playing ? "ON" : "OFF"}  SIM T: ${Math.floor(t)}  CTX: ${ctx.state} ${ctx.sampleRate} HZ  ${Math.round(ctx.baseLatency * 1000)} MS`);
+  }
+  $("console").innerHTML = lines.join("\n");
+}
+const meter = $("meter"), mctx = meter.getContext("2d");
+function drawMeter() {
+  const w = meter.clientWidth, h = 36; if (meter.width !== w * devicePixelRatio) { meter.width = w * devicePixelRatio; meter.height = h * devicePixelRatio; mctx.scale(devicePixelRatio, devicePixelRatio); }
+  mctx.clearRect(0, 0, w, h);
+  if (analyser) { const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d); mctx.strokeStyle = "#B7B7FF"; mctx.lineWidth = 1; mctx.beginPath(); for (let i = 0; i < d.length; i++) { const x = i / d.length * w, y = h / 2 - d[i] * h * 0.9; i ? mctx.lineTo(x, y) : mctx.moveTo(x, y); } mctx.stroke(); }
+  requestAnimationFrame(drawMeter);
+}
+drawMeter(); setInterval(readout, 100);
+document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
+window.exoSound = { piece, music, position, programs, cellLen, renderOffline, signature, parseTune, tuneOf, unit, get ctx() { return ctx; }, get comp() { return comp; } };
+</script>
+</body>
+</html>

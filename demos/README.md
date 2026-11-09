@@ -2,6 +2,10 @@
 
 Playable sketches that test one piece of the design. They are not the proposal, and where a demo and the page disagree, the page is current. Each demo is a single HTML file, served by Pages beside the page.
 
+## `sound.html`: the chip and the score (plan 25)
+
+Live at https://arfct.github.io/exo-space/demos/sound.html. The listening demo for [plans/25-sound.md](../plans/25-sound.md): a four-channel chip on native Web Audio nodes with every cue from the plan's table on a button and its program editable in place, and the score `music(seed, t, tier, activity)` with pickers for star class, seed, tier and activity and a readout of the key, the cycle, the bar and the cells. Sim time is stood in by the wall clock (seconds since midnight UTC), so two tabs with one seed show the same bar. Samples are cut from the Versilian Community Sample Library (CC0) by `sound/build-samples.mjs` into `sound/samples/` (Opus and AAC; the source wavs are not committed). `window.exoSound.renderOffline(seconds, { tier, activity, cues })` renders an excerpt offline for tests and listening.
+
 ## `resources.html`: the resource chain on a planet
 
 Live at https://arfct.github.io/exo-space/demos/resources.html. Generated in Google AI Studio and committed unchanged on 2026-10-25.

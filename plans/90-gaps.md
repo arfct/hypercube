@@ -16,7 +16,6 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 |---|---|---|
 | **Worlds and admin.** Creating a world, its seed, its link, retiring it, backups (03 proposes R2 daily), who can reset. | Running a second world | Part of plan 03. |
 | **exo*planets integration.** Page question 08; plan 03 proposes read-only. The empire layer in 20 reads the sector map. Nothing says what it reads or how turns map to the day clock. | Only if the daily game is built | Plan 19, with the other game's author. |
-| **Sound.** Landroid has none; the demo beeps. The page says nothing. | Feel, not function | Plan 25: a short palette in the Landroid register, or silence by choice. |
 | **Spectator view.** Named in 15 as a client mode. | v1 | Fits in 15. |
 | **Components sharing.** 21 proposes content-hash URLs. Nothing says where they are listed, whether across worlds, or how a crew imports one. | When two crews exist | Part of 21. |
 | **Threat kinds beyond one.** 40 settles one creature in v1 and names a swarm, a storm and a nest as later kinds, each with its answer. | v1 and after | 40's own follow-up, one kind at a time. |
@@ -30,6 +29,7 @@ What the plan set does not cover, found by reading plans 01 to 40 against the pa
 
 | Gap | Closed by |
 |---|---|
+| **Sound.** Landroid has none; the demo beeps. | [25-sound.md](25-sound.md): chip-voice cues and minimalist generated music from samples and synthesis, both derived in the client from one key and sim time; volumes on the device. |
 | **Start and spawn.** What a new player is given and where they appear, now that there is no hub. | [22-ships.md](22-ships.md), The ground start: a rover (Cockpit, Cargo, Wheels) at one landing site on a terran home planet; flight by welding a Thruster; a table of what replaced each hub service. |
 | **First session.** What a new player sees and is told in the first ten minutes. | [52-first-session.md](52-first-session.md): a goals track from the first ore to the first warp, shared by a crew per base and completed from the sim's state, and a seven-line How to play sheet; no tutorial screens. |
 | **Orders.** What an order is as data, how it chains, what cancels it, how a standing order looks. | [17-drones-and-standing-orders.md](17-drones-and-standing-orders.md): one record for a ship's order and a drone's standing order, chaining as legs of one order, the ends and the blocked state, the messages. The gesture per level is plan 44's action bar. |
