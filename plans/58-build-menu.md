@@ -34,7 +34,7 @@ While editing, one row sits right above the base toolbar: Select, the window but
 2. **The Structure grid** holds slope, corner and inner corner in every miter, in the material picked by a Light, Heavy, Titanium switch at the top of the tab; the cube row's cost is that material's (one cell takes one). Miter leaves the modifiers; `,` and `.` keep stepping it.
 3. **Opening.** The window button opens it while editing; a tap on a block picks it, makes it current, puts it at the head of the recents and closes the window. K, the inventory sheet's head and the More row open it anywhere; outside editing a tap on a block learns it if unlearned and otherwise does nothing. Blocks this grid can never hold are always left out while editing, and a tab with nothing left hides. With All on, a learned block past the grid's Core is grey with its reason (`NEEDS A CORE MK.3`).
 4. **The window and the inventory never stack** (#173's rule); Escape, the window button, or a tap on the world close it.
-5. **The modifiers hide while the window is open**; the thumbnails draw in the current colour and orientation.
+5. **The modifiers hide while the window is open**; the thumbnails draw in the current colour and orientation, as SVG (`client/render/thumbs.js`: the world's geometry and shades, back faces dropped, faces in painter's order, edges clipped where a nearer face covers them), so they stay sharp at every size.
 6. **Select is a tool, not a block.** With it on, a tap picks a placed block and the modifiers act on that block: Colour recolours it, Orientation turns it. Three-axis turning is plan 42's; until it lands, Orientation turns the low side as E does today.
 
 ## Riddles
