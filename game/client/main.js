@@ -785,8 +785,8 @@ function tierEndHalfH(kind, id, s) {
   return systemHalfH() * S.system[s];
 }
 // The ship tier: cells round the ship, scaled to its surface; the close end frames its small grid
-// one step tighter than a structure: half the cell, SN cells and a margin.
-function shipStopHalfH(me, s) { return s === 2 ? shipFrame(me).step * (SN / 2 + 2) : [VS.SHIP_WIDE_CELLS, VS.SHIP_MID_CELLS][s] * (shipWorld(me).k || 1); }
+// one step tighter than a structure: half the cell, SN cells and a margin in space, the vehicle itself on a surface.
+function shipStopHalfH(me, s) { return s === 2 ? shipFrame(me).step * VS.shipCloseSteps(!!me.surface) : [VS.SHIP_WIDE_CELLS, VS.SHIP_MID_CELLS][s] * (shipWorld(me).k || 1); }
 // The galaxy frame's half-height in lane units: GALAXY_HALF_UNITS, or more where the current sector's
 // longest lane needs it so every neighbour is in view, times the stop's factor, clamped between the minimum and the whole disc.
 function galaxyHalfUnits(s = 1) {
@@ -923,9 +923,9 @@ function goToLevel(level) {
 }
 // The projection (plan 59, amending plan 20's table): every tier is seen from overhead; build mode
 // is the three-quarter view (the dimetric tile); the camera control tilts at every tier.
-function levelElevation() { return editing ? COMPASS_ELEVATION : followView() ? TILT_ELEVATION : OVERHEAD_ELEVATION; }
+function levelElevation() { return editing ? COMPASS_ELEVATION : followView() ? COMPASS_ELEVATION : OVERHEAD_ELEVATION; }
 // The follow camera (plan 59 as amended): on a surface, at the surface and ship tiers outside build
-// mode, the camera looks at your ship from TILT_ELEVATION (60) through the 40 degree lens. A tilt or a
+// mode, the camera looks at your ship from COMPASS_ELEVATION (30, one tilt step below 60) through the 40 degree lens. A tilt or a
 // pan leaves it; driving snaps it back (snapFollow).
 
 function followView() { const me = myShip(); return !editing && !!me && !!me.surface && (focus.kind === "surface" || focus.kind === "ship"); }

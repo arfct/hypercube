@@ -30,8 +30,11 @@ const BUILDING = new Set(["structure", "ship"]);
 // and makes the range continuous; the mid framing is where a tier opens, at its place in the range.
 export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6, 3, 1.5], surface: [112, 56, 28], structure: [2.5, 1, 0.75] };
 export const SHIP_WIDE_CELLS = 16, SHIP_MID_CELLS = 4;
-// The ship's close framing in cells of its plane: its small grid (half a cell a piece) and a margin.
-export function shipCloseCells(onSurface) { return ((onSurface ? 1 : SPACE_CELL_UNITS / CELL_UNITS) / 2) * (SHIP_CELLS / 2 + 2); }
+// The ship's close framing in half cells (its small grid's pieces) round its centre: in space its
+// grid and a margin; on a surface the vehicle itself, two and a half pieces each way (the follow camera's close end).
+export function shipCloseSteps(onSurface) { return onSurface ? 2.5 : SHIP_CELLS / 2 + 2; }
+// The same in cells of its plane.
+export function shipCloseCells(onSurface) { return ((onSurface ? 1 : SPACE_CELL_UNITS / CELL_UNITS) / 2) * shipCloseSteps(onSurface); }
 // One press of a zoom button, key or bumper: a third of a tier, so three cross it.
 export const ZOOM_STEP = 1 / 3;
 export const EPS = 1e-6;
