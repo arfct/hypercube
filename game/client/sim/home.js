@@ -81,12 +81,15 @@ export function setDownHome(state, ship, k = state.ships.indexOf(ship)) {
 }
 // The starter rover (plan 22): four Wheels, the Cockpit (the Kit) between the front two and a Cargo
 // between the back two, nose along +x, the Cockpit in the grid's centre cell. Six pieces; it holds 20 and cannot fly.
+// How many cells forward of the grid's centre the starting rover's cockpit sits.
+const ROVER_FORWARD = 2;
 export function roverHull(shipId) {
-    const c = Math.floor(K.SHIP_CELLS / 2), pieces = [];
+    // The rover sits at the front of its grid (+x, the heading's direction), leaving the cells behind it to build on.
+    const c = Math.floor(K.SHIP_CELLS / 2), f = c + ROVER_FORWARD, pieces = [];
     const at = (x, py, z, block, kind, color) => pieces.push({ id: `${shipId}-r${pieces.length}`, x, y: py, z, kind, dir: "", profile: "straight", color, welded: true, by: "", block });
-    at(c, c, 0, "cockpit", "cube", PIECE_COLORS[1]);
-    at(c - 1, c, 0, "cargo", "cube", PIECE_COLORS[0]);
-    for (const x of [c, c - 1])
+    at(f, c, 0, "cockpit", "cube", PIECE_COLORS[1]);
+    at(f - 1, c, 0, "cargo", "cube", PIECE_COLORS[0]);
+    for (const x of [f, f - 1])
         for (const y of [c - 1, c + 1])
             at(x, y, 0, "wheels", "flat", PIECE_COLORS[2]);
     return pieces;
