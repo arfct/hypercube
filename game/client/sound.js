@@ -113,7 +113,7 @@ async function loadSamples() {
 
 // Play a sample, or one of the synthesized voices.
 export function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
-  if (inst === "theremin" || inst === "strings") return playVoice(inst, midi, at, dur, gain, outBus, pan);
+  if (inst === "horn" || inst === "reed") return playVoice(inst, midi, at, dur, gain, outBus, pan);
   const s = samples[inst]; if (!s || !s.notes.length) return; // Fall back to pad note if sample missing.
   if (pan) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; pn.connect(outBus); outBus = pn; }
   let best = s.notes[0]; for (const n of s.notes) if (Math.abs(n.midi - midi) < Math.abs(best.midi - midi)) best = n;
@@ -125,31 +125,29 @@ export function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
   src.onended = () => { try { src.disconnect(); g.disconnect(); } catch {}; src.buffer = null; };
 }
 
-// The periodic voices, synthesized so no bell is struck outside an arrival.
-// Theremin: a sine with a little second harmonic, 5.5 Hz vibrato that deepens over the note, a 90 ms rise and a slide
-// in from a semitone below. Strings: three detuned saws through a low-pass at 2.5x the fundamental, a 180 ms bow-in,
-// a 2 Hz swell, and a long release.
-let sawWave, thereminWave;
+// The periodic voices, synthesized and mellow: nothing bright, nothing struck. Horn: a wave whose harmonics fall as
+// 1/k^1.8, two oscillators 4 cents apart, through a low-pass that blooms from 1.2x to 2.6x the fundamental over a
+// 150 ms attack and settles at 2x, no vibrato. Reed: odd harmonics only, falling as 1/k^2 (the hollow clarinet
+// register), a low-pass at 3x, a 100 ms attack, a trace of vibrato after half a second. Both sit in octave 3.
+let hornWave, reedWave;
 function playVoice(inst, midi, at, dur, gain, outBus, pan = 0) {
-  if (!sawWave) {
-    const n = 24, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = (1 / k) * Math.exp(-k / 9); sawWave = ctx.createPeriodicWave(re, im);
-    const re2 = new Float32Array(3), im2 = new Float32Array(3); im2[1] = 1; im2[2] = 0.18; thereminWave = ctx.createPeriodicWave(re2, im2);
+  if (!hornWave) {
+    const n = 12, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = 1 / k ** 1.8; hornWave = ctx.createPeriodicWave(re, im);
+    const re2 = new Float32Array(n), im2 = new Float32Array(n); for (let k = 1; k < n; k += 2) im2[k] = 1 / k ** 2; reedWave = ctx.createPeriodicWave(re2, im2);
   }
   const f = mtof(midi), env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = pan;
-  const end = at + dur, theremin = inst === "theremin", atk = theremin ? 0.09 : 0.18, rel = theremin ? 0.35 : 0.9;
-  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(gain * (theremin ? 1.1 : 0.9), at + atk); env.gain.setValueAtTime(gain * (theremin ? 1.1 : 0.9), end); env.gain.linearRampToValueAtTime(0, end + rel);
-  const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = theremin ? 5.5 : 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(f * (theremin ? 0.012 : 0.004), at + 0.6);
-  const oscs = (theremin ? [0] : [-9, 0, 8]).map((c) => {
-    const o = ctx.createOscillator(); o.setPeriodicWave(theremin ? thereminWave : sawWave); o.detune.value = c;
-    if (theremin) { o.frequency.setValueAtTime(f * 2 ** (-1 / 12), at); o.frequency.exponentialRampToValueAtTime(f, at + 0.12); } else o.frequency.value = f;
-    vib.connect(vibG).connect(o.frequency); return o;
+  const end = at + dur, horn = inst === "horn", atk = horn ? 0.15 : 0.1, rel = horn ? 0.4 : 0.25, peak = gain * (horn ? 0.8 : 0.7);
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(peak, at + atk); env.gain.setValueAtTime(peak, end); env.gain.linearRampToValueAtTime(0, end + rel);
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = horn ? 0.8 : 0.5;
+  if (horn) { lp.frequency.setValueAtTime(f * 1.2, at); lp.frequency.linearRampToValueAtTime(f * 2.6, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 2, at + 0.5); } else lp.frequency.value = f * 3;
+  const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(horn ? 0 : f * 0.003, at + 0.5);
+  const oscs = (horn ? [-4, 4] : [0]).map((c) => {
+    const o = ctx.createOscillator(); o.setPeriodicWave(horn ? hornWave : reedWave); o.detune.value = c; o.frequency.value = f;
+    vib.connect(vibG).connect(o.frequency); o.connect(lp); return o;
   });
-  let tail = env;
-  if (!theremin) { const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = f * 2.5; lp.Q.value = 0.5; oscs.forEach((o) => o.connect(lp)); lp.connect(env); tail = lp; }
-  else oscs.forEach((o) => o.connect(env));
-  env.connect(panner).connect(outBus); vib.start(at);
+  lp.connect(env).connect(panner).connect(outBus); vib.start(at);
   oscs.forEach((o) => { o.start(at); o.stop(end + rel + 0.05); });
-  oscs[0].onended = () => { [vib, vibG, env, panner, tail].forEach((n) => { try { n.stop?.(); } catch {} try { n.disconnect(); } catch {} }); oscs.forEach((o) => { try { o.disconnect(); } catch {} }); };
+  oscs[0].onended = () => { [vib, vibG, env, panner, lp].forEach((n) => { try { n.stop?.(); } catch {} try { n.disconnect(); } catch {} }); oscs.forEach((o) => { try { o.disconnect(); } catch {} }); };
 }
 
 // Pads: detuned custom waves through a slowly moving low-pass.
@@ -233,7 +231,7 @@ function startSong(after = ctx.currentTime) {
 
 // The wrap: when the tab goes to the background the song ends rather than fades. The cells play to the next bar line (at
 // least two eighths away), the song gain closes there in 80 ms under a cadence on the tonic (the triad as a pad over two
-// bars, the root on strings for a bar and a half, the drone root an octave below), and once that has rung out the context
+// bars, the root on the cell voice for a bar and a half, the drone root an octave below), and once that has rung out the context
 // suspends. If the tab comes back, the lead-in starts once the cadence has rung out and the song joins the shared bar.
 let wrap = null; // { at (audio time of the cadence), suspendTimer }
 function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
@@ -244,7 +242,7 @@ function wrapSong() {
   wrap = { at, suspendTimer: null };
   bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.08);
   chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
-  playSample(P.voices.cell, scaleMidi(P, 0, 4), at, 1.5 * bar, 0.7, bus.music);
+  playSample(P.voices.cell, scaleMidi(P, 0, 3), at, 1.5 * bar, 0.7, bus.music);
   playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
   wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
 }

@@ -74,11 +74,11 @@ console.log(`  - no bells/glock/chimes`);
   console.log("ok   product tunes: deterministic, usually a pair");
 }
 
-// Every pitched periodic note is a theremin or strings, for every star class.
+// Every pitched periodic note is a horn or a reed, for every star class.
 {
-  for (const cls of ["O", "B", "A", "F", "G", "K", "M"]) for (const n of music(piece("VEGA", cls), 0, 1800, 3, 1, 0, 2)) if (n.inst !== "chip") assert(n.inst === "theremin" || n.inst === "strings", `${cls}: ${n.inst}`);
-  const pt = productTune(P, "Iron ingot"); assert(pt.inst === "theremin" || pt.inst === "strings", "product tones use the periodic voices");
-  console.log("ok   periodic voices are theremin or strings");
+  for (const cls of ["O", "B", "A", "F", "G", "K", "M"]) for (const n of music(piece("VEGA", cls), 0, 1800, 3, 1, 0, 2)) if (n.inst !== "chip") assert(n.inst === "horn" || n.inst === "reed", `${cls}: ${n.inst}`);
+  const pt = productTune(P, "Iron ingot"); assert(pt.inst === "horn" || pt.inst === "reed", "product tones use the periodic voices");
+  console.log("ok   periodic voices are horn or reed");
 }
 
 // A base's tune in ABC parses: notes, rests, lengths, a chord, an octave mark.
