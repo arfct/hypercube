@@ -1,3 +1,5 @@
+import { TRAY_ORDER } from "../pulse.js";
+
 // Simple models for the functional blocks (plan 47): each block is drawn as a few boxes inside its
 // one cell, in the piece's colour and the page's line style, so a Furnace reads as a furnace without
 // a symbol. Armor keeps its shape (cube, slope, corner, inner) and the Thruster its slope; a flat
@@ -52,8 +54,9 @@ export function contentParts(block, base, trays, colourOf) {
   trays.forEach((tray, b) => {
     const g = t.bins[b]; if (!g || !tray.cubes.length) return;
     const pitch = g.w / t.side, c = pitch * 0.8, z = g.floor + (g.rim - g.floor - c) * tray.fill;
-    tray.cubes.forEach((item, i) => {
-      const cx = g.x + (i % t.side) * pitch + (pitch - c) / 2, cy = g.y + Math.floor(i / t.side) * pitch + (pitch - c) / 2;
+    const order = TRAY_ORDER[t.side * t.side];
+    tray.cubes.forEach((item, n) => {
+      const i = order ? order[n] : n, cx = g.x + (i % t.side) * pitch + (pitch - c) / 2, cy = g.y + Math.floor(i / t.side) * pitch + (pitch - c) / 2;
       out.push({ kind: "box", dir: "", profile: "straight", x: base.x + cx * base.w, y: base.y + cy * base.d, z: base.z + z * base.h, w: c * base.w, d: c * base.d, h: c * base.h, color: colourOf(item), frame: false });
     });
   });

@@ -54,6 +54,9 @@ export function createScheduler() {
 
 // The bins that draw contents (Proposed 1): their capacity and their tray's slots.
 export const BINS = { cargo: { cap: 10, trays: [9] }, storage: { cap: 50, trays: [4, 4, 4, 4] } };
+// The order a 3 x 3 tray fills its slots, centre first, then the edges' middles, then the corners, so a nearly empty
+// bin's cubes sit where its walls hide them least; the cubes list is in this order (render/blockmodels.js lays it).
+export const TRAY_ORDER = { 9: [4, 1, 3, 5, 7, 0, 2, 6, 8], 4: [0, 1, 2, 3] };
 // Deals a pool (items by kind) over the welded bins in piece order (Proposed 2): kinds sorted by count, most first,
 // then by name, laid end to end. Returns Map(piece id -> trays), a tray per bin of the block (Storage has four):
 // { fill 0..1, cubes: [item, ...] }, ceil(slots x fill) cubes, each the kind at its place in the run.

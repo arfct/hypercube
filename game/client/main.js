@@ -727,6 +727,7 @@ function schedulePulses(events, sector) {
   return out;
 }
 const itemColour = (name) => itemOf(name)?.colour ?? C.DIM;
+const flashColour = new THREE.Color(), flashTo = new THREE.Color();
 const isProducer = (q) => !!machineOf(q.block) || q.block === "condenser";
 // Running: a batch with time left, or a lit Condenser with room; neither dark nor paused (plan 48).
 function runningItem(q, grid) {
@@ -743,7 +744,9 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
     const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
     const at = { px: q.x + 0.5 - ox, py: q.y + 0.5 - oy, pz: q.z };
     const p = pulses.pulseOf(grid.id, q.id, now, reduced);
-    if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: itemColour(p.item), opacity: p.k, scale: p.scale, ...at }); continue; }
+    // The scaled copy hides the block under it, so its lines run at full opacity from the product's colour back to
+    // the block's own; under reduced motion the flash is lines over the block, fading.
+    if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: reduced ? itemColour(p.item) : "#" + flashColour.set(pieceModel(q).color).lerp(flashTo.set(itemColour(p.item)), p.k).getHexString(), opacity: reduced ? p.k : 1, scale: p.scale, ...at }); continue; }
     const item = runningItem(q, grid);
     if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), dayEpoch(now), reduced), scale: 1, ...at });
   }
