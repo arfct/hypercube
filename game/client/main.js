@@ -3,8 +3,8 @@
 // once; a frame moves objects, steps the camera and renders. The view is one scene under one
 // perspective camera framed at a focus on the zoom path of plan 20 as plan 16 extends it:
 // system, planet, surface, with the structure view as a branch, standing SKY_DOLLY system radii
-// out with the lens that frames the level; the cockpit is the same camera at the 40 degree lens
-// following the ship, north up, the one rotation.
+// out with the lens that frames the level, overhead outside build mode (plan 59). Flying uses the
+// tier on screen; there is no cockpit view.
 import { labelShortcuts } from "./keys.js";
 import { createPicker, placedDir, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
@@ -16,7 +16,7 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { B, figureModel, walkFigure } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, PILOT_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, VIEW_FOV, SKY_DOLLY } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
@@ -53,7 +53,6 @@ import { canZoomOut } from "./sim/index.js";
 // lens is the system level's.
 const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
 const TRAIL_LENGTH = 48;
-const SHIP_SCALE = 0.1;
 const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
@@ -124,7 +123,7 @@ let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
 let who = null, account = null;
-let state = null, receivedAt = 0, myShipId = null, cockpit = false;
+let state = null, receivedAt = 0, myShipId = null;
 const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
 let selection = null;
@@ -144,7 +143,7 @@ let viewZoom = VS.midZoom("system"), viewBack = null;
 // tapped sector (the label and the telemetry's selection), and the warp whose end steps the view
 // into the new sector.
 let viewedIndex = -1, galaxySelected = null;
-let pan = { x: 0, y: 0 }, pilotPan = { x: 0, y: 0 };
+let pan = { x: 0, y: 0 };
 const trails = new Map();
 
 // ---- net ----
@@ -370,7 +369,6 @@ function galaxyShipPos(ship) {
 }
 // Which surface plane is shown: the focused planet's, or the one a focused structure stands on.
 function shownSurface() {
-  if (following()) { const me = myShip(); return me && me.surface; }
   if (focus.kind === "surface") return focus.id;
   if (focus.kind === "structure") { const s = structure(focus.id); return s && s.plane === "surface" ? s.planet : null; }
   if (focus.kind === "ship") { const me = myShip(); return me ? me.surface : null; }
@@ -381,13 +379,12 @@ const wreckLayer = createWreckLayer(view, C);
 const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
 const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and routes, client/drones.js
 const shapeOf = (b) => b.shape || "cube";
-let ground = null, sub = null, star = null, shipPieces = null, stars = null, surface = null;
+let ground = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
 let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null;
 
 function buildSector() {
   buildSectorStatic();
-  sub = view.subcell();
   shipPieces = shipModel();
   figureBody = view.station(); figureLoad = view.station();
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
@@ -425,7 +422,7 @@ function switchSector(idx) {
   buildSectorStatic();
   galaxyObjs.laneKey = -1;
   // A focus left in the old sector is repaired by afterState's reconcile (plan 43); the pose jumps to the new sector here.
-  if (!following()) view.rig.set(levelPose(), { animate: false });
+  view.rig.set(levelPose(), { animate: false });
 }
 // Arrival from a warp (plan 41) is one fast transition of about WARP_ARRIVAL_MS: the galaxy view,
 // framed where the ship left (the old sector, now off the origin), runs along the lane to the new
@@ -602,7 +599,7 @@ function surfaceObjects(p) {
     if (g === ROCK && !cleared.has(y * layout.side + x)) for (let l = 0; l < Math.max(1, layout.height[y * layout.side + x]); l++) rock.push({ kind: "box", x, y, z: l * ROCK_LEVEL, w: 1, d: 1, h: ROCK_LEVEL, color: C.EIGENGRAU3 });
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: RANGE_HEIGHT, color: C.DIM });
   }
-  // The lattice is drawn every 16 cells (a Bolo map is 256 a side); the cockpit's sub-grid shows the cells.
+  // The lattice is drawn every 16 cells (a Bolo map is 256 a side).
   const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
   grid.line.userData.radius = layout.side * 4;
   const rocks = view.station(); rocks.set(rock);
@@ -814,20 +811,14 @@ function levelPose() {
   if (focus.kind === "galaxy") { const g = galaxy(), o = galaxyPos(0), gx = o.x - g.sectors[0].x * LANE_CELLS, gy = o.y - g.sectors[0].y * LANE_CELLS, R = g.radius * LANE_CELLS, d = Math.hypot(x - gx, y - gy); if (d > R) { x = gx + ((x - gx) * R) / d; y = gy + ((y - gy) * R) / d; pan.x = x - c.x; pan.y = y - c.y; } }
   return { centre: { x, y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH, dist: focus.kind === "galaxy" ? (SKY_DOLLY * halfH) / GALAXY_LENS_RATIO : SKY_DOLLY * extent(), span: focus.kind === "galaxy" ? undefined : 2 * extent() };
 }
-// The cockpit: the same camera at the 40 degree lens, following the ship at the ship tier's stops; the sky keeps its pinned camera there (starfield.js).
-function pilotPose(me) {
-  const w = shipWorld(me);
-  return { centre: { x: w.x + pilotPan.x, y: w.y + pilotPan.y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: PILOT_ELEVATION, halfH: levelHalfH("ship", me.id), fov: VIEW_FOV, pinned: true };
-}
-function following() { return cockpit && myShip(); }
-// The view record (plans 43 and 51, client/view-state.js): the focus, the cockpit, the editor and the
-// stop. go(event) is the one way to change it: the event's step, then the repair to the
+// The view record (plans 43, 51 and 59, client/view-state.js): the focus, build mode, the zoom
+// within the tier and build mode's return point. go(event) is the one way to change it: the event's step, then the repair to the
 // nearest legal view, then applyView, which writes the variables and moves the camera once.
-function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, cockpit, editing, zoom: viewZoom, back: viewBack }; }
+function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, editing, zoom: viewZoom, back: viewBack }; }
 function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection }; }
 function go(ev, opts) {
   if (!state) return false;
-  // A view event of the player's (a zoom, a level, the cockpit, the editor, Escape) ends an approach.
+  // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.
   if (approach) endApproach();
   const r = VS.step(viewCtx(), ev);
   // Sight (plan 47's Sensor): the orbit, system and galaxy views open only once the crew has a Sensor.
@@ -855,7 +846,7 @@ function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   if (elev !== null && elev < 0 && !buildingMode()) elev = null;
   setBelowRow();
   if (state) {
-    const now = performance.now(), pose = following() ? pilotPose(myShip()) : levelPose(), left = morphUntil - now;
+    const now = performance.now(), pose = levelPose(), left = morphUntil - now;
     if (moved || prev.editing !== next.editing) { morphUntil = now + MORPH_MS; view.rig.set(pose, { animate, ms: MORPH_MS }); }
     else if (left > 0) view.rig.set(pose, { ms: Math.max(left, ms || 0) });
     else view.rig.set(pose, { animate: animate && ms > 0, ms });
@@ -869,8 +860,8 @@ function buildingMode() { return editing; }
 function underground() { return buildingMode() && levelElevationShown() < 0; }
 function levelOf() { return VS.levelOf(viewCtx()); }
 // The zoom button's caption: the level in a word or two.
-const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship", cockpit: "Cockpit" };
-function levelName(level) { return level === "cockpit" ? "Cockpit" : (LEVELS.find(([l]) => l === level) || [, level])[1]; }
+const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
+function levelName(level) { return (LEVELS.find(([l]) => l === level) || [, level])[1]; }
 function levelTarget(level) { return VS.levelTarget(viewCtx(), level); }
 function nextIn() { return VS.nextIn(viewCtx()); }
 function nextOut() { return VS.nextOut(viewCtx()); }
@@ -940,24 +931,23 @@ function rotate(quarters) {
   compass = (((compass + quarters) % 4) + 4) % 4;
   pick.view = compass; picker.refresh();
   if (!state) return;
-  view.rig.set(following() ? pilotPose(myShip()) : levelPose(), { ms: TURN_MS });
+  view.rig.set(levelPose(), { ms: TURN_MS });
 }
 function setElevation(e) {
   elev = e === levelElevation() ? null : e;
   setBelowRow();
-  if (!following() && state) view.rig.set(levelPose(), { ms: TURN_MS });
+  if (state) view.rig.set(levelPose(), { ms: TURN_MS });
 }
 // One stop up or down the ladder of fixed elevations; down from the lowest stops at the ground
 // except in a building mode, where it goes on to the view from below.
 function tiltStep(dir) {
-  if (following()) return;
   const stops = elevationStops(), cur = levelElevationShown();
   const next = dir > 0 ? stops.find((e) => e > cur + 1e-6) : [...stops].reverse().find((e) => e < cur - 1e-6);
   if (next === undefined) return;
   setElevation(next);
 }
 // T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { if (following()) return; setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
+function toggleTilt() { setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
@@ -971,21 +961,18 @@ const camctl = createCameraControl(ui.cam, {
     if (!dragView || !state) return;
     const stops = elevationStops(), lo = Math.min(...stops), hi = Math.max(...stops);
     dragView.az = atGalaxy() ? dragView.az0 : dragView.az0 + dAz;
-    dragView.el = following() ? PILOT_ELEVATION : Math.max(lo, Math.min(hi, dragView.el0 + dEl));
-    view.rig.set(following() ? pilotPose(myShip()) : levelPose(), { animate: false });
+    dragView.el = Math.max(lo, Math.min(hi, dragView.el0 + dEl));
+    view.rig.set(levelPose(), { animate: false });
   },
   dragEnd() {
     if (!dragView) return;
     const az = dragView.az, el = dragView.el; dragView = null;
     compass = nearestCompass(az); pick.view = compass; picker.refresh();
-    if (!following()) elev = (() => { const e = snapElevation(el, elevationStops()); return e === levelElevation() ? null : e; })();
+    elev = (() => { const e = snapElevation(el, elevationStops()); return e === levelElevation() ? null : e; })();
     setBelowRow();
-    if (state) view.rig.set(following() ? pilotPose(myShip()) : levelPose(), { ms: TURN_MS });
+    if (state) view.rig.set(levelPose(), { ms: TURN_MS });
   },
 });
-// The cockpit is a level of the view record (view-state.js): it never opens over the galaxy or a
-// building level, nor in a lane, and leaving it returns a planet level to the planet named now.
-function setCockpit(on) { return go({ type: "cockpit", on }); }
 
 // ---- descent, liftoff, structures (plan 16) ----
 
@@ -1008,7 +995,7 @@ function goToStructure(s) { setFocus({ kind: "structure", id: s.id }); }
 function nearbyStructure(me) { return state.structures.find((s) => nearStructure(state, me, s)) || null; }
 // Every change of the ship's situation runs reconcile (plans 43 and 51), which follows the ship's own
 // acts (a landing steps the view to its target, a launch back out) and repairs any view the change
-// left illegal; the cockpit keeps following the ship wherever it is.
+// left illegal.
 let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
@@ -1017,7 +1004,7 @@ function afterState({ animate = true } = {}) {
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
-  const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && !next.cockpit && next.id === want.id && next.kind === want.kind;
+  const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && next.id === want.id && next.kind === want.kind;
   applyView(next, { animate });
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
@@ -1051,7 +1038,7 @@ function approachSent(msg) {
   if (dest) startApproach(dest, { instant: msg.type !== "order" });
 }
 function startApproach(dest, { instant = false } = {}) {
-  if (!state || !myShip() || cockpit || editing || landing) return;
+  if (!state || !myShip() || editing || landing) return;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   approach = { dest, instant, still, t0: performance.now(), seen: false };
   const v = VS.approachView(viewCtx(), dest);
@@ -1061,7 +1048,7 @@ function startApproach(dest, { instant = false } = {}) {
 function endApproach() {
   if (!approach) return;
   approach = null;
-  if (state && !following() && !landing) view.rig.set(levelPose(), { ms: MORPH_MS });
+  if (state && !landing) view.rig.set(levelPose(), { ms: MORPH_MS });
 }
 // Each state message: start an approach for an order given elsewhere, and end one whose order is gone.
 function watchApproach(me, sit) {
@@ -1071,7 +1058,7 @@ function watchApproach(me, sit) {
     if (!approach) { const dest = VS.destinationOf(state, me); if (dest) startApproach(dest); }
   }
   if (!approach) return;
-  if (!me || sit.place === "warp" || following()) { endApproach(); return; }
+  if (!me || sit.place === "warp") { endApproach(); return; }
   if (approach.instant) return; // its end is touchdown, a refusal or the wait (stepApproach)
   if (ord !== null) approach.seen = true;
   else if (approach.seen || performance.now() - approach.t0 > APPROACH_WAIT_MS) endApproach();
@@ -1105,7 +1092,7 @@ function approachPose() {
 // Each frame of an approach: follow the framing; an instant act not landed by the wait was refused.
 function stepApproach(now) {
   const me = myShip();
-  if (!me || following() || (approach.instant && now - approach.t0 > APPROACH_WAIT_MS)) { endApproach(); return false; }
+  if (!me || (approach.instant && now - approach.t0 > APPROACH_WAIT_MS)) { endApproach(); return false; }
   if (approach.still) return false;
   const p = approachPose(); view.rig.follow(p.centre, undefined, p.halfH);
   return true;
@@ -1141,7 +1128,7 @@ function landingPose() {
 // Each frame of a landing: follow the framing, then hand over to the target's stop.
 function stepLanding(now) {
   const me = myShip();
-  if (!me || following() || landing.at !== VS.situationOf(state, me).at) { landing = null; return false; }
+  if (!me || landing.at !== VS.situationOf(state, me).at) { landing = null; return false; }
   if (now - landing.t0 < landing.frameMs) { const p = landingPose(); view.rig.follow(p.centre, undefined, p.halfH); return true; }
   if (!landing.easing) { landing.easing = true; view.rig.set(levelPose(), { ms: landing.easeMs }); }
   if (now - landing.t0 >= landing.frameMs + landing.easeMs) landing = null;
@@ -1159,13 +1146,12 @@ function draw(now) {
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
   drawnAt = sim;
-  if (following()) { const pp = pilotPose(me); view.rig.follow(pp.centre, undefined, pp.halfH); }
-  else if (!(landing && stepLanding(now)) && !(approach && stepApproach(now))) view.rig.follow(levelPose().centre);
+  if (!(landing && stepLanding(now)) && !(approach && stepApproach(now))) view.rig.follow(levelPose().centre);
   if (me && !atGalaxy()) {
     // At the ship tier your ship is drawn as its grid, not through flightPose; keep its flight's last
     // pose there so a pad landing starts from where the ship was seen, not from an old mark.
     const w = shipWorld(me);
-    if (focus.kind === "ship" && !following() && !me.surface) { const fl = flights.get(myShipId) || { pad: me.pad ? `${me.pad.structure}:${me.pad.piece}` : null, last: null, anim: null }; fl.last = { x: w.x, y: w.y, z: 0 }; flights.set(myShipId, fl); }
+    if (focus.kind === "ship" && !me.surface) { const fl = flights.get(myShipId) || { pad: me.pad ? `${me.pad.structure}:${me.pad.piece}` : null, last: null, anim: null }; fl.last = { x: w.x, y: w.y, z: 0 }; flights.set(myShipId, fl); }
     const fl = flights.get(myShipId); lastShipDrawn = fl && fl.last ? { x: fl.last.x, y: fl.last.y } : { x: w.x, y: w.y };
   }
   // Pixel sizes are taken at the point's own depth: under the lens a near thing gets fewer world units a pixel than a far one.
@@ -1263,7 +1249,7 @@ function draw(now) {
   droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !onSurface && !buildingMode() });
   if (menuOpen === "computer") tickDroneSheet(state, sim);
   // The world and surface lattices show only in a building mode (structure or ship level); the
-  // map levels and the cockpit read the orbits, the bodies and the sky instead.
+  // map levels read the orbits, the bodies and the sky instead.
   // With the camera below ground (a building mode's negative stops) every ground plane hides: the
   // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
   const under = underground();
@@ -1313,9 +1299,7 @@ function draw(now) {
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
   wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
-  const subject = following() ? shipWorld(me) : null;
-  const lightAt = subject ? { x: subject.x, y: subject.y, z: 0 } : { ...levelPose().centre };
-  sub.show(!!me && cockpit); if (me && cockpit) { const w = shipWorld(me), k = w.k || 1; sub.place(Math.floor(w.x / k) * k, Math.floor(w.y / k) * k, 0, k); }
+  const lightAt = { ...levelPose().centre };
   const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
   selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   pings.draw(anchors, minPx, now);
@@ -1597,9 +1581,8 @@ function hideLabelsOverBodies(sector, wppAt) {
 }
 // The body's drawn radius: its world radius, raised to a pixel floor, held under its world cap (screenCaps), never under BODY_MIN_PX.
 function bodyRadius(radius, wpp, capWorld = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capWorld, BODY_MIN_PX * wpp)); }
-// The ship mark in space by level: the real size in the cockpit, a pixel floor as a mark elsewhere.
+// The ship mark in space by level: a pixel floor as a mark.
 function shipScale(wpp) {
-  if (cockpit) return SHIP_SCALE;
   // At the galaxy, where a sector is a dot, the mark is sized in pixels (the hull is six cells long, so about 13 px).
   return atGalaxy() ? 2.2 * wpp : Math.min(0.45, (focus.kind === "system" ? 4 : 6) * wpp);
 }
@@ -2032,7 +2015,6 @@ const fmtU = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) 
 
 function viewName() {
   if (pilotOn) return "PILOT";
-  if (cockpit) return "COCKPIT";
   const e = levelElevationShown(), dir = "NESW"[compass] + (e === BELOW_ELEVATION ? " BELOW" : elev === null ? "" : e === TILT_ELEVATION ? " TILT" : e === OVERHEAD_ELEVATION ? " TOP" : "");
   if (focus.kind === "structure") { const s = structure(focus.id); return `STRUCTURE ${s ? s.name : focus.id} ${dir}${editing ? " EDIT" : ""}`; }
   if (focus.kind === "ship") { const me = myShip(); return `SHIP ${me ? me.name : ""} ${dir}${editing ? " EDIT" : ""}`; }
@@ -2114,7 +2096,7 @@ const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
 let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
-function barView() { if (myShip()?.surface) landIntent = null; return { level: cockpit ? "cockpit" : focus.kind, focusId: focus.id, selection, editing, pilotOn, seen: seenShown, landIntent }; }
+function barView() { if (myShip()?.surface) landIntent = null; return { level: focus.kind, focusId: focus.id, selection, editing, pilotOn, seen: seenShown, landIntent }; }
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
@@ -2350,7 +2332,7 @@ function orderEta(me, order) {
   if (dist < 1) return 0;
   return flightEta(dist, (me.vx * dx + me.vy * dy) / dist, shipAccel(state, me));
 }
-// The one planet the label, the telemetry, the zoom menu's rows and leaving the cockpit all mean (view-state.js).
+// The one planet the label, the telemetry and the zoom menu's rows all mean (view-state.js).
 function selectedPlanet() { return state ? VS.selectedPlanet(viewCtx()) : null; }
 // The one structure the map labels: the focused one, else the nearest to the ship among those
 // drawn (space structures, and those on the shown surface), else none.
@@ -2419,7 +2401,7 @@ function pick3(px, py) {
   return inRange[0] || null;
 }
 
-// A tap selects (plan 44), at every level, the cockpit included; empty space clears the selection.
+// A tap selects (plan 44), at every level; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
@@ -2470,10 +2452,9 @@ function tap(px, py) {
   if (!sameSelection(sel, selection)) { setSelection(sel); return; }
   const me = myShip();
   const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
-  if (base && nearStructure(state, me, base) && !following()) { goToStructure(base); return; }
+  if (base && nearStructure(state, me, base)) { goToStructure(base); return; }
   const go = me && sel.kind !== "ship" ? canGo(state, me, sel) : "SELECT A PLANET, BASE OR FIELD";
   if (!go) { runAction("go"); return; }
-  if (following()) { toast(go); return; }
   if (sel.kind === "sector") { if (sel.id === viewedIndex) setFocus({ kind: "system", id: null }); else toast(go); return; }
   if (sel.kind === "ship") { if (sel.id === myShipId) zoomToShip(); return; }
   if (sel.kind === "planet" && planet(sel.id)?.parent) { const why = me ? canLand(state, me, sel.id) : "NO SHIP YET"; if (why) toast(why); else runAction("descend"); return; }
@@ -2563,7 +2544,7 @@ function buildViewMenu() {
     const t = levelTarget(level), b = document.createElement("button");
     b.type = "button"; b.className = "row" + (level === "surface" ? " sub" : "") + (t.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.level = level;
     b.setAttribute("aria-disabled", String(!!t.reason)); b.title = t.reason || label;
-    b.innerHTML = `<span class="ms">${LEVEL_ICONS[level]}</span><span class="t"></span>${level === "ship" ? '<kbd data-code="KeyZ">Z</kbd>' : ""}`;
+    b.innerHTML = `<span class="ms">${LEVEL_ICONS[level]}</span><span class="t"></span>`;
     b.querySelector(".t").textContent = label;
     b.classList.toggle("on", level === cur);
     b.addEventListener("click", () => goToLevel(level));
@@ -2583,7 +2564,7 @@ function setZoomButtons() {
   if (menuOpen === "view") buildViewMenu();
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
 }
-// Tap to navigate: the order goes to the autopilot, the stick drops, the cockpit stays.
+// Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
 function navigateTo(hit) {
   if (hit.kind === "structure") return;
   order(hit);
@@ -2593,7 +2574,7 @@ function navigateTo(hit) {
 
 // Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
 // along the drag; with the Edit tool, a tap lays or removes, a drag pans and Shift-drag lays a run. Two pointers:
-// a pan by the midpoint and a pinch that steps the zoom path one stop, in the cockpit too.
+// a pan by the midpoint and a pinch that zooms with the fingers' spread, one zoom run a contact (plan 59).
 const pointers = new Map();
 let gesture = null;
 function groundPoint(px, py) { return view.unproject(px, py, 0); }
@@ -2629,7 +2610,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (!gesture || gesture.kind === "edit") return;
   if (gesture.kind === "tap" || gesture.kind === "etap") {
     if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
-    gesture = { kind: gesture.kind === "etap" ? "pan" : following() ? "boost" : "pan", id: e.pointerId };
+    gesture = { kind: gesture.kind === "etap" ? "pan" : pilotOn ? "boost" : "pan", id: e.pointerId };
     if (gesture.kind === "boost" && !pilotOn) setPilot(true);
   }
   if (gesture.kind === "boost") { sendBoost(p); return; }
@@ -2662,14 +2643,13 @@ function endPointer(e) {
   if (gesture && gesture.kind === "edit") drag = null;
   if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
   gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
-  if (gesture && following()) gesture = null;
+  if (gesture && pilotOn) gesture = null;
 }
 canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
   if (!a || !b) return;
-  const target = following() ? pilotPan : pan;
-  target.x += a.x - b.x; target.y += a.y - b.y;
+  pan.x += a.x - b.x; pan.y += a.y - b.y;
 }
 let lastStickSend = 0;
 function sendBoost(p) {
@@ -2732,8 +2712,7 @@ addEventListener("pointerdown", (e) => {
   if (picker.windowOpen && !ui.win.contains(e.target) && !ui.picker.contains(e.target) && !$("btnCatalogRow").contains(e.target) && !$("btnInv").contains(e.target)) { picker.setWindow(false); placePanels(); }
 });
 
-// Taking the stick enters the cockpit, which leaves a building level first: the editor and the
-// pilot never share the view (view-state.js). Leaving the cockpit by any path drops the stick.
+// Taking the stick changes no view (plan 59): the ship flies from the tier and zoom on screen.
 function setPilot(on) {
   pilotOn = on; ui.pilot.classList.toggle("on", on);
   keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null;
@@ -2767,7 +2746,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
-  if (c === "KeyZ") { if (editing) undo(); else if (pilotOn) setPilot(false); else setCockpit(!cockpit); }
+  if (c === "KeyZ" && editing) undo();
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
@@ -2796,7 +2775,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn || cockpit) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -3091,7 +3070,7 @@ function bindTip(b, popup = false) {
 }
 for (const b of ui.bar.querySelectorAll(".ib")) bindTip(b);
 placePanels();
-addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !following() && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
+addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
 
 // Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
@@ -3155,7 +3134,6 @@ window.__dbg = (what, arg) => {
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
-  if (what === "zoom" || what === "cockpit") { setCockpit(!!arg); return cockpit; }
   if (what === "pilot") { setPilot(!!arg); return pilotOn; }
   if (what === "focus") { if (arg) setFocus(arg); return { ...focus }; }
   if (what === "zoomIn") { zoomIn(); return { ...focus }; }
@@ -3188,7 +3166,7 @@ window.__dbg = (what, arg) => {
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
   if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };
-  if (what === "pan") { pan = { x: arg[0], y: arg[1] }; if (!following()) view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
+  if (what === "pan") { pan = { x: arg[0], y: arg[1] }; view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }
   if (what === "settings") { if (arg !== undefined) setSettings(!!arg); return { open: settingsOpen, steering, rows: [...ui.dialog.querySelectorAll(".row")].map((b) => ({ text: b.querySelector(".t").textContent, on: b.classList.contains("on") })), pad: ui.dlgPad.textContent }; }
@@ -3223,7 +3201,6 @@ window.__dbg = (what, arg) => {
   if (what === "focusFull") return JSON.parse(JSON.stringify(focus));
   if (what === "viewRecord") return { ...viewRecord(), level: levelOf(), violations: VS.violations(viewCtx()) };
   if (what === "selectedPlanet") return selectedPlanet(myShip())?.id ?? null;
-  if (what === "isCockpit") return cockpit;
   if (what === "markKey") return sceneObjects.ships.get(myShipId)?.markKey ?? null;
   if (what === "myId") return myShipId;
   if (what === "pilotOn") return pilotOn;

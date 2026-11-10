@@ -43,7 +43,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 
 1. This plan (its own PR).
 2. Built: the continuous zoom and the detent (`view-state.js`: `zoom`, `midZoom`, `nextIn`/`nextOut` with `cross`; `main.js`: `levelHalfH`, `zoomRun`/`runZoom` for the wheel and the pinch; the walk's invariant 4).
-3. The cockpit's removal.
+3. Built: the cockpit's removal (`pilotPose`, `pilotPan`, `setCockpit`, Z and the zoom menu's Z tag go; taking the stick moves no view; a one-finger drag boosts only with the stick taken; the sky's pinned camera goes, `starfield.js` reads the world camera at every tier).
 4. Build mode: overhead outside it, the tilt on entry, the return point, the bar without zoom ties.
 5. The build window's target switch and Place base.
 
