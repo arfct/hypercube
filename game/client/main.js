@@ -15,7 +15,7 @@ import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
-import { B, figureModel, walkFigure } from "./figure.js";
+import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
@@ -1427,14 +1427,16 @@ function drawShipFigure(ship, on, dt) {
   o.at.x += dx; o.at.y += dy;
   if (Math.hypot(dx, dy) > 0.5) o.at.facing = Math.atan2(dy, dx);
   if (!o.walk) o.walk = { phase: 0, pose: 0 };
-  walkFigure(o.body, o.walk, Math.hypot(dx, dy) / CELL_UNITS / 3, dt);
+  // The walk counts figure heights: a surface cell is 1 / SURFACE_SHIP_STEP ship blocks.
+  walkFigure(o.body, o.walk, Math.hypot(dx, dy) / CELL_UNITS / VS.SURFACE_SHIP_STEP / FIGURE_HEIGHT_SHIP_BLOCKS, dt);
   // A walk to a cell (clearing rock, fetching a sample) faces the cell; a mining trip faces its field.
   if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.cell !== undefined && fig.field < 0 ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
   o.at.shown = turnToward(o.at.shown, o.at.facing, dt);
   const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(o.at.x) * f.k, y = f.oy + cell(o.at.y) * f.k;
-  // Three times its size at the surface framing, where a cell is a dozen pixels; true size in structure view.
-  o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(f.k * 3); o.body.group.rotation.z = o.at.shown;
-  o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(f.k * 3); o.load.group.rotation.z = o.at.shown;
+  // One ship block tall at every zoom, as the builder is (figure.js's figureScale).
+  const sc = figureScale(f.k * VS.SURFACE_SHIP_STEP);
+  o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(sc); o.body.group.rotation.z = o.at.shown;
+  o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(sc); o.load.group.rotation.z = o.at.shown;
 }
 // The ground shows once the body has settled into its face (settled), so the plane never cuts a turning solid.
 function drawSurface(o, p, settled = true) {
@@ -1535,13 +1537,18 @@ function drawEditView(t, dt) {
   // The legs and arms pump with the distance walked, so the pace of the steps follows the eased speed.
   const walked = figure.walk ? Math.hypot(figure.x - figure.walk.x, figure.y - figure.walk.y, figure.z - figure.walk.z) : 0;
   if (!figure.walk) figure.walk = { phase: 0, pose: 0 };
-  walkFigure(figureBody, figure.walk, walked < 1 ? walked : 0, dt); figure.walk.x = figure.x; figure.walk.y = figure.y; figure.walk.z = figure.z;
+  const block = shipBlockOf(t);
+  walkFigure(figureBody, figure.walk, walked < 1 ? (walked * f.step) / (block * FIGURE_HEIGHT_SHIP_BLOCKS) : 0, dt); figure.walk.x = figure.x; figure.walk.y = figure.y; figure.walk.z = figure.z;
   figureBody.group.visible = figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
-  figureBody.group.position.set(...cellToWorld(f, figure.x + 0.5, figure.y + 0.5, figure.z)); figureBody.group.scale.setScalar(f.step); figureBody.group.rotation.z = f.rot + figure.shown;
-  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(f.step); figureLoad.group.rotation.z = f.rot + figure.shown;
+  figureBody.group.position.set(...cellToWorld(f, figure.x + 0.5, figure.y + 0.5, figure.z)); figureBody.group.scale.setScalar(figureScale(block)); figureBody.group.rotation.z = f.rot + figure.shown;
+  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(figureScale(block)); figureLoad.group.rotation.z = f.rot + figure.shown;
 }
 
 
+// The ship block of an edit target's plane in world units: the ship's own grid step, or on a base's
+// grid the step the ship's grid has on that plane (half a structure's cell in space, SURFACE_SHIP_STEP
+// of a surface cell on a surface). The figure is sized by it (figure.js's figureScale).
+function shipBlockOf(t) { return t.kind === "ship" ? t.frame.step : t.frame.step * (t.inSpace ? 0.5 : VS.SURFACE_SHIP_STEP); }
 // The lit outline under the pointer (plan 21): the face a placement would attach to, as a chartreuse
 // loop on that face of the block it was found on; the whole block when the delete tool is on or a
 // right-click would remove it; a square on the layer plane when the tap would land on nothing.
