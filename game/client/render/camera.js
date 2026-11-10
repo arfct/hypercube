@@ -36,6 +36,7 @@ export const compassAzimuth = (k) => 45 + 90 * (((k % 4) + 4) % 4);
 export function nearestCompass(az) { return (Math.round((az - 45) / 90) % 4 + 4) % 4; }
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 const lerpAngle = (a, b, e) => { let d = ((b - a + 540) % 360) - 180; return a + d * e; };
 // The page's projection puts +x down-right and +y down-left on screen, a mirror of a right-handed
 // frame seen from +x+y, so the scene is scaled by -1 in y (index.js) and every game coordinate
@@ -103,6 +104,15 @@ export function createRig(aspect) {
     if (animate && !reduced) { tween = { from, start: performance.now(), ms }; return; }
     tween = null; apply(pose);
   }
+  // A zoom within a tier (plan 59): moves the target of the move in flight (a zoom, a turn, a step
+  // between tiers) without restarting it, else starts a zoom that eases out. A wheel or trackpad sends an event a frame; restarting an
+  // ease-in-out on each held the camera still until the stream stopped.
+  function retarget(next, { ms = ZOOM_MS } = {}) {
+    if (tween && !reduced) { pose = normalize(next); return; }
+    if (reduced) { set(next, { animate: false }); return; }
+    set(next, { ms });
+    tween.retarget = true;
+  }
   // Moves the settled pose's centre, azimuth and half-height (the follow of a moving focus) without restarting a tween.
   function follow(centre, az, halfH) {
     pose.centre.set(centre.x, centre.y, centre.z || 0);
@@ -114,7 +124,7 @@ export function createRig(aspect) {
   // Steps the tween; returns the camera to render with.
   function update(now) {
     if (tween) {
-      const t = Math.min(1, (now - tween.start) / tween.ms), e = easeInOutCubic(t), f = tween.from;
+      const t = Math.min(1, (now - tween.start) / tween.ms), e = (tween.retarget ? easeOutCubic : easeInOutCubic)(t), f = tween.from;
       tweenEase = e;
       // The centre advances by the share of the half-height change done (plan 39's rule, plan 51),
       // not by time: with the half-height geometric, a time-linear centre outruns the zoom and the
@@ -166,6 +176,6 @@ export function createRig(aspect) {
     // count of the moves set, so a new move starts the sky's own tween from the pose it shows.
     get progress() { return tween ? tweenEase : null; },
     get generation() { return generation; },
-    set, follow, update, resize, project, worldPerPixelAt, unproject, pickPlane: unproject, rayAt, distance: () => shown.dist,
+    set, retarget, follow, update, resize, project, worldPerPixelAt, unproject, pickPlane: unproject, rayAt, distance: () => shown.dist,
   };
 }
