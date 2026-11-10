@@ -3,10 +3,10 @@
 // the level's half-height from there, fov = 2 atan(halfH / dist). The map levels (plan 20's
 // projection table: azimuth 45 + k times 90, elevation 30, 60, 90 or, from below, minus 30) stand
 // SKY_DOLLY system radii out (main.js), a narrow lens that keeps the dimetric look with a little
-// foreshortening; the cockpit stands at VIEW_FOV; the builder and the thumbnails, which have no
+// foreshortening; the builder and the thumbnails, which have no
 // system to stand off from, take FLAT_FOV. A pose is given with either a lens (fov, the distance
-// follows the half-height) or a distance (the lens follows). A step of the zoom path, a quarter
-// turn, a tilt or the move into the cockpit is one tween of the pose: centre, azimuth and
+// follows the half-height) or a distance (the lens follows). A step between tiers, a zoom within
+// one, a quarter turn, a tilt or the move into build mode is one tween of the pose: centre, azimuth and
 // elevation linear (through the ground to the view from below in a straight line), half-height
 // and distance geometric, the centre by the share of the half-height change done, so the lens runs monotonic through a ten-times zoom and the frame rate
 // of change is even; the next move interrupts from the pose on screen. The orthographic camera this replaced is recorded in plan 02.
@@ -20,7 +20,6 @@ export const COMPASS_ELEVATION = 30;
 export const BELOW_ELEVATION = -30;
 // The low stops, 15 degrees above and below the surface plane (below only in a building mode).
 export const LOW_ELEVATION = 15;
-export const PILOT_ELEVATION = 60;
 // The overhead map views (plan 20, the projection table): straight down, north up.
 export const OVERHEAD_ELEVATION = 90;
 export const MORPH_MS = 500;
@@ -53,18 +52,17 @@ export function cameraPose(p, out = { pos: new THREE.Vector3(), at: new THREE.Ve
 
 // A pose: {centre: Vector3, az, el (degrees), halfH (world units of frame half-height), dist (the
 // camera's distance from the centre), fov (degrees, from the two), lens (true when the lens is the
-// fixed quantity and the distance follows the half-height, the cockpit's rule), pinned (the
-// cockpit: the sky keeps its own camera there, starfield.js)}.
+// fixed quantity and the distance follows the half-height)}.
 export function createRig(aspect) {
   const camera = new THREE.PerspectiveCamera(VIEW_FOV, aspect, 0.05, 1e6);
   camera.up.set(0, 0, 1);
   const normalize = (n) => {
     const halfH = n.halfH, lens = n.fov !== undefined || n.dist === undefined, fov = lens ? (n.fov ?? VIEW_FOV) : fovFor(halfH, n.dist);
-    return { centre: new THREE.Vector3(n.centre.x, n.centre.y, n.centre.z || 0), az: n.az, el: n.el, halfH, dist: lens ? distFor(halfH, fov) : n.dist, fov, lens, pinned: !!n.pinned, span: n.span };
+    return { centre: new THREE.Vector3(n.centre.x, n.centre.y, n.centre.z || 0), az: n.az, el: n.el, halfH, dist: lens ? distFor(halfH, fov) : n.dist, fov, lens, span: n.span };
   };
   let pose = normalize({ centre: { x: 0, y: 0, z: 0 }, az: 45, el: COMPASS_ELEVATION, halfH: 10, fov: FLAT_FOV });
   // The pose on screen this frame; a tween starts from it, so an interruption continues from where it was.
-  const shown = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, dist: pose.dist, fov: FLAT_FOV, pinned: false };
+  const shown = { centre: new THREE.Vector3(), az: 45, el: COMPASS_ELEVATION, halfH: 10, dist: pose.dist, fov: FLAT_FOV };
   let tween = null, tweenEase = 0, generation = 0;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const placed = { pos: new THREE.Vector3(), at: new THREE.Vector3() };
@@ -92,12 +90,12 @@ export function createRig(aspect) {
     const s = p.span;
     camera.near = Math.max(0.02, p.dist * 0.05, s ? p.dist - s : 0); camera.far = s ? Math.min(p.dist * 4, p.dist + s) : p.dist * 4; camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.dist = p.dist; shown.fov = camera.fov; shown.pinned = !!p.pinned; shown.span = p.span;
+    shown.centre.copy(p.centre); shown.az = p.az; shown.el = p.el; shown.halfH = p.halfH; shown.dist = p.dist; shown.fov = camera.fov; shown.span = p.span;
   }
-  const snapshot = () => ({ centre: shown.centre.clone(), az: shown.az, el: shown.el, halfH: shown.halfH, dist: shown.dist, pinned: shown.pinned, span: shown.span });
+  const snapshot = () => ({ centre: shown.centre.clone(), az: shown.az, el: shown.el, halfH: shown.halfH, dist: shown.dist, span: shown.span });
 
   // Sets the pose, tweened over ms (the zoom step's time by default; a turn or a tilt passes
-  // TURN_MS, the cockpit MORPH_MS); animate false cuts.
+  // TURN_MS, a step between tiers MORPH_MS); animate false cuts.
   function set(next, { animate = true, ms = ZOOM_MS } = {}) {
     const from = snapshot();
     generation++; tweenEase = 0;
@@ -123,7 +121,7 @@ export function createRig(aspect) {
       // point zoomed to leaves the screen mid-tween.
       const halfH = f.halfH * (pose.halfH / f.halfH) ** e, zoomed = Math.abs(Math.log(pose.halfH / f.halfH)) > 0.01;
       const share = zoomed ? (halfH - f.halfH) / (pose.halfH - f.halfH) : e;
-      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, pinned: pose.pinned, span: f.span && pose.span ? Math.max(f.span, pose.span) : undefined };
+      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, span: f.span && pose.span ? Math.max(f.span, pose.span) : undefined };
       apply(p);
       if (t >= 1) { tween = null; apply(pose); }
     }

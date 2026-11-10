@@ -7,6 +7,8 @@
 // slope, corner and inner corner grid in every miter; every other tab is a list whose rows say what a block provides
 // and what it takes to build, or, for a block not yet learned, its price and a riddle. Materials lists items.
 // What a tab lists is client/buildmenu.js; this file draws it and handles the taps.
+// Plan 59: in the game the head starts with the target switch, Base and Ship, which says what is
+// built (model().target); with no base in reach the Base side lists one row, Place base here.
 // Placing or picking a piece puts it at the head of the recent five, which persist in localStorage. Thumbnails are
 // drawn from the current compass view with the low side turned as the world will place it, so what you see is what
 // you get (plan 21). Shared by the map's Edit tool and the standalone builder.
@@ -61,7 +63,7 @@ function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c"
  * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
  * items(all) } (omitted in the standalone builder: always editing, no Materials); bindTip(button) (the page's tips).
  */
-export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {} } = {}) {
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -183,7 +185,14 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   allSwitch.append(el("span", "trk"), el("span", "lbl", "All"));
   closeButton.type = "button"; closeButton.title = "Close"; closeButton.setAttribute("aria-label", "Close"); closeButton.append(icon("close"));
   tabsBar.setAttribute("role", "tablist");
-  head.append(title, dataTag, closeButton);
+  // The target switch (plan 59): Base and Ship as one radio pair at the left of the head.
+  const targetSwitch = el("div", "bw-target"); targetSwitch.setAttribute("role", "radiogroup"); targetSwitch.setAttribute("aria-label", "Build");
+  const targetButtons = ["base", "ship"].map((side) => {
+    const b = el("button", "tgt", side === "base" ? "Base" : "Ship"); b.type = "button"; b.dataset.side = side; b.setAttribute("role", "radio");
+    b.addEventListener("click", () => { if (!b.classList.contains("on")) onTarget(side); });
+    targetSwitch.append(b); return b;
+  });
+  head.append(targetSwitch, title, dataTag, closeButton);
   win.hidden = true; win.replaceChildren(head, body, tabsBar);
   allSwitch.addEventListener("click", () => { allOn = !allOn; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} scroll = 0; renderWindow(true); onChange?.("all", allOn); });
   closeButton.addEventListener("click", () => setWindow(false));
@@ -264,12 +273,33 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const view = tab === "materials" ? { items } : tab === "structure" ? structureView(allOn, blockState, material) : { rows: tabRows(tab, allOn, blockState) };
     return { m, tabs, view };
   }
+  // The Base side with no base to build: one row that founds one here (plan 59).
+  function renderFound(f) {
+    const b = el("button", `bw-row found${f.reason ? " short" : ""}`); b.type = "button"; b.dataset.act = "found"; b.title = f.reason ? `Place base here: ${f.reason}` : "Place base here";
+    b.setAttribute("aria-disabled", String(!!f.reason));
+    const tile = el("span", "itile"); tile.append(icon("foundation"));
+    const text = el("span", "tx"), l1 = el("span", "l1");
+    l1.append(el("span", "nm", "Place base here"), el("span", `tag ${f.reason ? "short" : "known"}`, f.reason ? "CANNOT" : "FREE"));
+    text.append(l1, el("span", "does", "Founds a base where your ship is: it starts as a frame and costs nothing."));
+    if (f.reason) text.append(el("span", "cost", f.reason));
+    b.append(tile, text);
+    b.addEventListener("click", () => { if (f.reason) onRefused(f.reason); else onFound(); });
+    return b;
+  }
   function renderWindow(force = false) {
     if (!winOpen) return;
-    const { m, tabs, view } = content();
-    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view]);
+    const { m, tabs, view } = content(), tg = m.target ?? null;
+    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view, tg]);
     if (!force && key === contentKey) return;
     contentKey = key;
+    targetSwitch.hidden = !tg;
+    for (const b of targetButtons) { const on = !!tg && tg.side === b.dataset.side; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); b.title = b.dataset.side === "base" ? (tg?.baseName ? `Build ${tg.baseName}` : "Place a base here") : `Build ${tg?.shipName ?? "your ship"}`; }
+    if (tg && tg.found) {
+      title.textContent = "New base"; dataTag.hidden = true; tabsBar.hidden = true;
+      body.replaceChildren(renderFound(tg.found)); body.scrollTop = 0;
+      return;
+    }
+    tabsBar.hidden = false;
     allSwitch.classList.toggle("on", allOn); allSwitch.setAttribute("aria-checked", String(allOn));
     title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? `DATA ${Number(m.data).toLocaleString("en-US")}` : ""; dataTag.hidden = m.data == null;
     tabsBar.replaceChildren(...tabs.map((t) => {
@@ -303,7 +333,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     // The window's content when the grid or the crew changes under it, a few times a second while it is open.
     refreshBlocks: () => { if (!winOpen) return; const now = performance.now(); if (now - lastCheck > 250) { lastCheck = now; renderWindow(false); } },
     setWindow, openTab: (t) => setWindow(true, t), stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind),
-    get windowOpen() { return winOpen; }, get tab() { return tab; }, get all() { return allOn; },
+    get windowOpen() { return winOpen; }, get targetShown() { return !targetSwitch.hidden; }, get tab() { return tab; }, get all() { return allOn; },
     setAll: (on) => { allOn = !!on; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} renderWindow(true); },
     get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); },
   };

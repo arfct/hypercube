@@ -1,35 +1,58 @@
-// The view record and its rules (plans 43 and 51): what the client looks at, which views are legal
-// for the ship's situation, the one step per view event, and the repair that moves an illegal view
-// to the nearest legal one. Pure: every function takes a context { state, me, view, selection } and
-// returns a value, so main.js and scripts/view-walk.mjs run the same logic.
+// The view record and its rules (plans 43, 51 and 59): what the client looks at, which views are
+// legal for the ship's situation, the one step per view event, and the repair that moves an illegal
+// view to the nearest legal one. Pure: every function takes a context { state, me, view, selection }
+// and returns a value, so main.js and scripts/view-walk.mjs run the same logic.
 //
-// view: { kind, id, cockpit, editing, stop }
+// view: { kind, id, editing, zoom, back }
 //   kind: galaxy | system | planet | surface | structure | ship (the focus of the zoom path)
-//   cockpit: the cockpit level, over `kind` as the level leaving it returns to
-//   editing: the Edit tool, only at a base's mid and close stops and the ship's close stop
-//   stop: the framing within the tier, WIDE, MID or CLOSE (the cockpit's own while it is on)
+//   editing: build mode (plan 59), only at a base tier (a base in reach) or the ship tier
+//   zoom: where the frame sits in the tier, 0 its wide end to 1 its close end (plan 59); the
+//     half-height runs geometrically between the two (main.js levelHalfH)
+//   back: build mode's return point { kind, id, zoom }, null outside build mode
 //
 // The path (plan 51) is derived from the ship's situation only: the galaxy, the system, the planet
 // whose space the ship is in, its surface when on it, the base the ship is at, the ship. Nothing off
 // the path can be viewed (NOT HERE).
-import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer, haulBase, homePlanet, goalsFor } from "./sim/index.js";
+//
+// The detent (plan 59): a zoom that reaches the end of a tier stops there; only a zoom that starts
+// at an end and moves outward from it steps to the next tier. The client says which by `cross` on
+// the zoom events (a wheel run, a pinch contact, a press); in build mode both ends are hard stops.
+import { planetAt, nearStructure, sectorIndexOfStructure, spaceRadius, dockBases, choosePad, hasComputer, haulBase, homePlanet, goalsFor, canEdit, SHIP_CELLS, SPACE_CELL_UNITS, CELL_UNITS } from "./sim/index.js";
 
-export const WIDE = 0, MID = 1, CLOSE = 2;
-export const STOP_NAMES = ["wide", "mid", "close"];
-// The zoom menu's rows, outermost first; each jumps to its tier's mid stop.
+// The zoom menu's rows, outermost first; each jumps to its tier's mid zoom.
 export const LEVELS = [["galaxy", "Galaxy"], ["system", "Solar system"], ["planet", "Planetary orbit"], ["surface", "Planetary surface"], ["base", "Base"], ["ship", "Ship"]];
 const RANK = { galaxy: 0, system: 1, planet: 2, surface: 3, structure: 4, ship: 5 };
 const BUILDING = new Set(["structure", "ship"]);
 
-export const initialView = () => ({ kind: "system", id: null, cockpit: false, editing: false, stop: MID });
+// The tiers' framings, wide, mid and close (plan 51's table): factors of the galaxy, system and base
+// frames; planet radii; surface cells. The ship tier is SHIP_WIDE_CELLS and SHIP_MID_CELLS round the
+// ship (cells of its plane) and its own grid at the close end (shipCloseCells). Plan 59 keeps the ends
+// and makes the range continuous; the mid framing is where a tier opens, at its place in the range.
+export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6, 3, 1.5], surface: [112, 56, 28], structure: [2.5, 1, 0.75] };
+export const SHIP_WIDE_CELLS = 16, SHIP_MID_CELLS = 4;
+// The ship's close framing in cells of its plane: its small grid (half a cell a piece) and a margin.
+export function shipCloseCells(onSurface) { return ((onSurface ? 1 : SPACE_CELL_UNITS / CELL_UNITS) / 2) * (SHIP_CELLS / 2 + 2); }
+// One press of a zoom button, key or bumper: a third of a tier, so three cross it.
+export const ZOOM_STEP = 1 / 3;
+export const EPS = 1e-6;
+const q = (z) => Math.round(z * 1e6) / 1e6;
+// A zoom clamped into [lo, 1], snapped onto an end within a ten-thousandth of it so thirds land on it.
+const snap = (z, lo) => (z >= 1 - 1e-4 ? 1 : z <= lo + 1e-4 ? lo : q(z));
+const placeOf = (wide, mid, close) => Math.log(mid / wide) / Math.log(close / wide);
+// The old mid framing's place in a tier's range (plan 59, Proposed 1).
+export function midZoom(kind, onSurface = false) {
+  if (kind === "ship") return q(placeOf(SHIP_WIDE_CELLS, SHIP_MID_CELLS, shipCloseCells(onSurface)));
+  const s = STOPS[kind];
+  return s ? q(placeOf(...s)) : 0.5;
+}
+const midOf = (ctx, kind) => midZoom(kind, !!ctx.me?.surface);
+
+export const initialView = () => ({ kind: "system", id: null, editing: false, zoom: midZoom("system"), back: null });
 export const building = (v) => BUILDING.has(v.kind);
-// The stops that frame what is built: a base at mid and close, the ship at close.
-export const editStop = (v) => !v.cockpit && ((v.kind === "structure" && v.stop >= MID) || (v.kind === "ship" && v.stop === CLOSE));
 const structureOf = (ctx, id) => ctx.state.structures.find((s) => s.id === id) ?? null;
 const planetOf = (ctx, id) => ctx.state.sector.planets.find((p) => p.id === id) ?? ctx.state.sector.moons?.find((p) => p.id === id) ?? null;
 // The planet whose space a body is in: a moon's planet (plan 18), else the body.
 const spaceOfBody = (ctx, b) => (b && b.parent ? planetOf(ctx, b.parent) : b);
-export function following(ctx) { return !!ctx.view.cockpit && !!ctx.me; }
 // The sector the view shows: your ship's, else home (plan 41).
 export function shownSector(ctx) { return ctx.me ? ctx.me.sectorIndex : ctx.state.galaxy.home; }
 const inShown = (ctx, s) => !!s && sectorIndexOfStructure(ctx.state, s) === shownSector(ctx);
@@ -62,20 +85,20 @@ export function shipBase(ctx) {
   if (at && inShown(ctx, at)) return at;
   return state.structures.find((s) => inShown(ctx, s) && nearStructure(state, me, s)) ?? null;
 }
-// The tiers the view may show, outermost first, each with its first stop: the ship tier starts at
-// mid after a base, whose close stop is already tighter than the ship's wide one.
+// The tiers the view may show, outermost first, each with the lowest zoom it opens at: the ship
+// tier starts at its mid framing after a base, whose close end is already tighter than the ship's wide one.
 export function pathOf(ctx) {
-  const out = [{ kind: "galaxy", id: null, lo: WIDE }, { kind: "system", id: null, lo: WIDE }], { me } = ctx;
+  const out = [{ kind: "galaxy", id: null, lo: 0 }, { kind: "system", id: null, lo: 0 }], { me } = ctx;
   if (!me || me.warp) return out;
   const p = shipPlanet(ctx), b = shipBase(ctx);
   // Sight follows reach (plan 36): until the ship's crew has left the well (the goals' leave step) or the
   // ship has Launch thrusters Mk2 welded, the view stops at the planet's orbit.
   if (p && grounded(ctx)) out.length = 0;
-  if (p) out.push({ kind: "planet", id: p.id, lo: WIDE });
+  if (p) out.push({ kind: "planet", id: p.id, lo: 0 });
   // A moon has no tier of its own (plan 18): its surface sits under its planet's orbit.
-  if (p && me.surface && spaceOfBody(ctx, planetOf(ctx, me.surface))?.id === p.id) out.push({ kind: "surface", id: me.surface, lo: WIDE });
-  if (b) out.push({ kind: "structure", id: b.id, lo: WIDE });
-  out.push({ kind: "ship", id: me.id, lo: b ? MID : WIDE });
+  if (p && me.surface && spaceOfBody(ctx, planetOf(ctx, me.surface))?.id === p.id) out.push({ kind: "surface", id: me.surface, lo: 0 });
+  if (b) out.push({ kind: "structure", id: b.id, lo: 0 });
+  out.push({ kind: "ship", id: me.id, lo: b ? midOf(ctx, "ship") : 0 });
   return out;
 }
 // A ship held by its planet's well (plan 36, Sight follows reach): no Launch thrusters Mk2 welded on it, and
@@ -89,21 +112,22 @@ export function grounded(ctx) {
 const OUT_OF_REACH = "LAUNCH THRUSTERS MK2 SEE PAST THE WELL";
 const indexOn = (path, v) => path.findIndex((t) => t.kind === v.kind && t.id === (v.id ?? null));
 export function onPath(ctx, focus) { return indexOn(pathOf(ctx), focus) >= 0; }
+// The lowest zoom of the view's tier (0, or the ship tier's mid after a base).
+export function tierLo(ctx) { const path = pathOf(ctx), i = indexOn(path, ctx.view); return i < 0 ? 0 : path[i].lo; }
+// The view sits at its tier's close end (in) or wide end (out).
+export function atEnd(ctx, dir) { return dir === "in" ? ctx.view.zoom >= 1 - EPS : ctx.view.zoom <= tierLo(ctx) + EPS; }
 
 // ---- which planet, which level ----
 
-// The one planet the label, the telemetry and leaving the cockpit mean: the selection's planet, the
-// focused planet (not while following the ship, where the focus is stale), the focused base's planet,
-// the planet held at or stood on, the order's target, else the nearest.
+// The one planet the label and the telemetry mean: the selection's planet, the focused planet, the
+// focused base's planet, the planet held at or stood on, the order's target, else the nearest.
 export function selectedPlanet(ctx) {
   const { state, me, view, selection } = ctx;
   if (!state) return null;
   const sel = selection && (selection.kind === "structure" ? structureOf(ctx, selection.id)?.planet : ["planet", "ore", "field"].includes(selection.kind) ? selection.id : null);
   if (sel && planetOf(ctx, sel)) return planetOf(ctx, sel);
-  if (!following(ctx)) {
-    if ((view.kind === "planet" || view.kind === "surface") && planetOf(ctx, view.id)) return planetOf(ctx, view.id);
-    if (view.kind === "structure") { const s = structureOf(ctx, view.id); if (s && s.planet && planetOf(ctx, s.planet)) return planetOf(ctx, s.planet); }
-  }
+  if ((view.kind === "planet" || view.kind === "surface") && planetOf(ctx, view.id)) return planetOf(ctx, view.id);
+  if (view.kind === "structure") { const s = structureOf(ctx, view.id); if (s && s.planet && planetOf(ctx, s.planet)) return planetOf(ctx, s.planet); }
   if (me && (me.holding || me.surface) && planetOf(ctx, me.holding || me.surface)) return planetOf(ctx, me.holding || me.surface);
   if (me && me.order && planetOf(ctx, me.order.target)) return planetOf(ctx, me.order.target);
   const from = me ? (me.surface ? planetAt(planetOf(ctx, me.surface), state.t).pos : me) : null;
@@ -112,131 +136,127 @@ export function selectedPlanet(ctx) {
   for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); const d = Math.hypot(pos.x - from.x, pos.y - from.y) - p.radius; if (d < bd) { bd = d; best = p; } }
   return best;
 }
-// The level drawn: a menu row's level, or cockpit.
-export function levelOf(ctx) {
-  if (following(ctx)) return "cockpit";
-  return ctx.view.kind === "structure" ? "base" : ctx.view.kind;
-}
-// A menu row's focus at its mid stop, or the reason it is not on the path.
+// The level drawn: a menu row's level.
+export function levelOf(ctx) { return ctx.view.kind === "structure" ? "base" : ctx.view.kind; }
+// A menu row's focus at its mid zoom, or the reason it is not on the path.
 export function levelTarget(ctx, level) {
   const { me } = ctx, path = pathOf(ctx);
   const kind = level === "base" ? "structure" : level, t = path.find((x) => x.kind === kind);
-  if (t) return { focus: { kind, id: t.id }, stop: Math.max(MID, t.lo) };
+  if (t) return { focus: { kind, id: t.id }, zoom: Math.max(midOf(ctx, kind), t.lo) };
   if (level === "ship") return !me ? { reason: "NO SHIP YET" } : { reason: "IN THE LANE" };
   if (level === "galaxy" || level === "system") return { reason: OUT_OF_REACH };
   return { reason: { planet: "NOT AT A PLANET", surface: "NOT ON A SURFACE", base: "NOT AT A BASE" }[level] ?? "NO SUCH LEVEL" };
 }
-// The next framing in: the next stop, else the next tier's first stop.
-export function nextIn(ctx) {
-  const { view: v, me } = ctx;
-  if (following(ctx)) return v.stop < CLOSE ? { stop: v.stop + 1 } : { reason: "CLOSEST (Z LEAVES THE COCKPIT)" };
-  const path = pathOf(ctx), i = indexOn(path, v);
+// The next framing in by `by` of a tier: within the tier up to its close end; from the close end, when
+// the zoom may cross (it started there), the next tier's first framing. In build mode the end is a hard stop.
+export function nextIn(ctx, by = ZOOM_STEP, cross = true) {
+  const { view: v, me } = ctx, path = pathOf(ctx), i = indexOn(path, v);
   if (i < 0) return { reason: "NOT HERE" };
-  if (v.stop < CLOSE) return { stop: v.stop + 1 };
+  if (v.zoom < 1 - EPS) return { zoom: snap(v.zoom + by, path[i].lo) };
+  if (v.editing) return { reason: "CLOSEST IN BUILD MODE" };
+  if (!cross) return { reason: "END OF THE TIER", end: true };
   const t = path[i + 1];
-  if (t) return { focus: { kind: t.kind, id: t.id }, stop: t.lo };
+  if (t) return { focus: { kind: t.kind, id: t.id }, zoom: t.lo };
   return { reason: v.kind === "ship" ? "ALREADY AT YOUR SHIP" : !me ? "NO SHIP YET" : "IN THE LANE" };
 }
-// The next framing out: the previous stop, else the previous tier's close stop; out of the
-// cockpit's wide stop, the level beneath.
-export function nextOut(ctx) {
-  const { view: v } = ctx;
-  if (following(ctx)) return v.stop > WIDE ? { stop: v.stop - 1 } : { cockpit: false };
-  const path = pathOf(ctx), i = indexOn(path, v);
+// The next framing out: within the tier down to its wide end; from the wide end, when the zoom may
+// cross, the previous tier's close end. In build mode the step out is Escape.
+export function nextOut(ctx, by = ZOOM_STEP, cross = true) {
+  const { view: v } = ctx, path = pathOf(ctx), i = indexOn(path, v);
   if (i < 0) return { reason: "NOT HERE" };
-  if (v.stop > path[i].lo) return { stop: v.stop - 1 };
+  if (v.zoom > path[i].lo + EPS) return { zoom: snap(v.zoom - by, path[i].lo) };
+  if (v.editing) return { reason: "ESCAPE LEAVES BUILD MODE" };
+  if (!cross) return { reason: "END OF THE TIER", end: true };
   const t = path[i - 1];
-  return t ? { focus: { kind: t.kind, id: t.id }, stop: CLOSE } : { reason: path[0].kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
+  return t ? { focus: { kind: t.kind, id: t.id }, zoom: 1 } : { reason: path[0].kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
 }
-// One tier out (Escape, LEAVE): the previous tier on the path at its close stop.
+// One tier out (Escape, LEAVE): the previous tier on the path at its close end.
 export function tierOut(ctx) {
   const path = pathOf(ctx), i = indexOn(path, ctx.view);
   if (i <= 0) return { reason: path[0]?.kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
-  return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, stop: CLOSE };
+  return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, zoom: 1 };
+}
+// What Edit builds by default (plan 59, Proposed 5): the base in reach when this ship may edit it, else the ship.
+export function editTargetOf(ctx) {
+  const { me, state } = ctx;
+  if (!me || me.warp) return null;
+  const b = shipBase(ctx);
+  return b && !canEdit(state, me, b.id) ? { kind: "structure", id: b.id } : { kind: "ship", id: me.id };
 }
 
 // ---- legality ----
 
+const reachable = (ctx, id) => { const s = structureOf(ctx, id); return !!(ctx.me && s && nearStructure(ctx.state, ctx.me, s)); };
 // What makes a view illegal for the situation, as reasons; empty when legal.
 export function violations(ctx) {
-  const { view: v, me, state } = ctx, out = [], path = pathOf(ctx), i = indexOn(path, v);
-  if (v.editing && !editStop(v)) out.push("EDITING AWAY FROM A BASE OR THE SHIP'S GRID");
-  if (v.editing && v.kind === "structure" && !(me && structureOf(ctx, v.id) && nearStructure(state, me, structureOf(ctx, v.id)))) out.push("EDITING A BASE OUT OF REACH");
+  const { view: v } = ctx, out = [], path = pathOf(ctx), i = indexOn(path, v);
+  if (v.editing && !building(v)) out.push("EDITING AWAY FROM A BASE OR THE SHIP");
+  if (v.editing && v.kind === "structure" && !reachable(ctx, v.id)) out.push("EDITING A BASE OUT OF REACH");
+  if (v.editing && !v.back) out.push("BUILD MODE WITHOUT A RETURN POINT");
+  if (!v.editing && v.back) out.push("A RETURN POINT OUTSIDE BUILD MODE");
   if (i < 0) out.push("NOT HERE");
-  const lo = v.cockpit || i < 0 ? WIDE : path[i].lo;
-  if (!Number.isInteger(v.stop) || v.stop < lo || v.stop > CLOSE) out.push("STOP OUT OF RANGE");
-  if (v.cockpit && (!me || me.warp)) out.push(me ? "COCKPIT IN A LANE" : "COCKPIT WITHOUT A SHIP");
-  if (v.cockpit && (v.kind === "galaxy" || building(v))) out.push("COCKPIT OVER THE GALAXY OR A BUILDING LEVEL");
+  const lo = i < 0 ? 0 : path[i].lo;
+  if (!Number.isFinite(v.zoom) || v.zoom < lo - EPS || v.zoom > 1 + EPS) out.push("ZOOM OUT OF RANGE");
   return out;
 }
 
 // ---- steps ----
 
-function withFocus(v, f, stop) {
-  const editing = v.editing && f.kind === v.kind && (f.id ?? null) === v.id;
-  return { ...v, kind: f.kind, id: f.id ?? null, stop, editing };
-}
-// The deepest map tier on the path (system, planet, surface): where the cockpit sits.
-function deepestMap(path) { return [...path].reverse().find((t) => RANK[t.kind] <= RANK.surface && t.kind !== "galaxy"); }
-// The cockpit sits over a map level and never over the galaxy or a building level: entering it from
-// those steps to the deepest map tier on the path; in a lane there is no cockpit. It opens at the
-// wide stop; leaving it returns to the level beneath at that level's close stop.
-function setCockpit(ctx, on) {
-  const { me } = ctx, v = ctx.view;
-  if (on) {
-    if (!me) return { view: v, reason: "NO SHIP YET" };
-    if (me.warp) return { view: v, reason: "IN THE LANE" };
-    if (v.cockpit) return { view: v };
-    const under = v.kind === "galaxy" || building(v) ? deepestMap(pathOf(ctx)) : v;
-    return { view: { ...v, kind: under.kind, id: under.id ?? null, cockpit: true, editing: false, stop: WIDE } };
-  }
-  if (!v.cockpit) return { view: v };
-  return { view: { ...v, cockpit: false, stop: CLOSE } };
-}
-const moveTo = (v, t) => (t.focus ? withFocus(v, t.focus, t.stop) : { ...v, stop: t.stop });
+// A move to another tier leaves build mode.
+function withFocus(v, f, zoom) { return { ...v, kind: f.kind, id: f.id ?? null, zoom, editing: false, back: null }; }
+// Leaving build mode: back to the tier, the focus and the zoom it was opened from.
+function leaveBuild(v) { return v.back ? { ...v, kind: v.back.kind, id: v.back.id ?? null, zoom: v.back.zoom, editing: false, back: null } : { ...v, editing: false, back: null }; }
+const moveTo = (v, t) => (t.focus ? withFocus(v, t.focus, t.zoom) : { ...v, zoom: t.zoom });
 // One view event to the next view, before repair: { view, reason } where reason says why nothing changed.
-// Events: zoomIn, zoomOut, leave, pick {level}, focus {focus, stop?}, cockpit {on}, edit {on}, escape.
+// Events: zoomIn {by?, cross?}, zoomOut {by?, cross?}, leave, pick {level}, focus {focus, zoom?},
+// edit {on, target?}, escape. `by` is the share of a tier (ZOOM_STEP by default); `cross` (true by
+// default) lets a zoom at a tier's end step to the next tier: the client clears it for the rest of a
+// wheel run or a pinch that did not start at that end, and for a held key's repeats.
 export function step(ctx, ev) {
   const v = ctx.view;
   if (ev.type === "zoomIn" || ev.type === "zoomOut") {
-    const t = ev.type === "zoomIn" ? nextIn(ctx) : nextOut(ctx);
-    if (t.reason) return { view: v, reason: t.reason };
-    if (t.cockpit === false) return setCockpit(ctx, false);
+    const by = ev.by ?? ZOOM_STEP, cross = ev.cross ?? true;
+    const t = ev.type === "zoomIn" ? nextIn(ctx, by, cross) : nextOut(ctx, by, cross);
+    if (t.reason) return { view: v, reason: t.reason, end: !!t.end };
     return { view: moveTo(v, t) };
   }
   if (ev.type === "leave") {
-    if (v.cockpit) return setCockpit(ctx, false);
+    if (v.editing) return { view: leaveBuild(v) };
     const t = tierOut(ctx);
     return t.reason ? { view: v, reason: t.reason } : { view: moveTo(v, t) };
   }
   if (ev.type === "pick") {
     const t = levelTarget(ctx, ev.level);
     if (t.reason) return { view: v, reason: t.reason };
-    return { view: moveTo(setCockpit(ctx, false).view, t) };
+    return { view: moveTo(v, t) };
   }
   if (ev.type === "focus") {
     const path = pathOf(ctx), i = indexOn(path, ev.focus);
     if (i < 0) return { view: v, reason: "NOT HERE" };
-    if (ev.focus.kind === v.kind && (ev.focus.id ?? null) === v.id && !v.cockpit) return { view: v };
-    const base = BUILDING.has(ev.focus.kind) ? setCockpit(ctx, false).view : v;
-    return { view: withFocus(base, ev.focus, Math.max(path[i].lo, ev.stop ?? MID)) };
+    if (ev.focus.kind === v.kind && (ev.focus.id ?? null) === v.id) return { view: v };
+    return { view: withFocus(v, ev.focus, Math.max(path[i].lo, ev.zoom ?? midOf(ctx, ev.focus.kind))) };
   }
-  if (ev.type === "cockpit") return setCockpit(ctx, !!ev.on);
   if (ev.type === "edit") {
-    if (!ev.on) return { view: { ...v, editing: false } };
-    if (v.cockpit || !building(v)) return { view: v, reason: "ENTER A BASE OR YOUR SHIP TO EDIT" };
-    return { view: { ...v, editing: true, stop: v.kind === "ship" ? CLOSE : Math.max(MID, v.stop) } };
+    if (!ev.on) return { view: v.editing ? leaveBuild(v) : v };
+    const { me } = ctx;
+    if (!me) return { view: v, reason: "NO SHIP YET" };
+    if (me.warp) return { view: v, reason: "IN THE LANE" };
+    const target = ev.target ?? editTargetOf(ctx), path = pathOf(ctx), i = indexOn(path, target);
+    if (i < 0) return { view: v, reason: "NOT HERE" };
+    if (target.kind === "structure") { const why = canEdit(ctx.state, me, target.id); if (why) return { view: v, reason: why }; }
+    if (v.editing && v.kind === target.kind && v.id === (target.id ?? null)) return { view: v };
+    const back = v.editing ? v.back : { kind: v.kind, id: v.id, zoom: v.zoom };
+    return { view: { ...v, kind: target.kind, id: target.id ?? null, editing: true, zoom: Math.max(path[i].lo, midOf(ctx, target.kind)), back } };
   }
   if (ev.type === "escape") {
-    if (v.editing) return { view: { ...v, editing: false } };
-    if (v.cockpit) return setCockpit(ctx, false);
+    if (v.editing) return { view: leaveBuild(v) };
     if (RANK[v.kind] > RANK.system) return step(ctx, { type: "leave" });
     return { view: v };
   }
   return { view: v, reason: "NO SUCH EVENT" };
 }
 
-// ---- repair ----
+// ---- the situation's moves ----
 
 // A landing: onto a pad or down to a surface (plan 51); the camera's two phases
 // follow it in main.js.
@@ -283,8 +303,8 @@ export function destinationOf(state, me, msg = null) {
 }
 // The view record while the ship approaches dest: the deepest tier on the path that holds both the
 // ship and the destination (the base itself when in reach, else the planet whose space it is in,
-// else the system), at its mid stop, out of the cockpit and the editor. Legal by construction: every
-// tier it names is on the path, and the repair runs over it anyway.
+// else the system), at its mid zoom, out of build mode. Legal by construction: every tier it names is
+// on the path, and the repair runs over it anyway.
 export function approachView(ctx, dest) {
   const path = pathOf(ctx), has = (kind, id) => path.find((t) => t.kind === kind && t.id === id);
   let t = null;
@@ -293,7 +313,7 @@ export function approachView(ctx, dest) {
     t = has("structure", dest.id) ?? (s && s.planet ? has("planet", spaceOfBody(ctx, planetOf(ctx, s.planet))?.id ?? null) : null);
   } else t = has("planet", spaceOfBody(ctx, planetOf(ctx, dest.id))?.id ?? null);
   t = t ?? path.find((x) => x.kind === "system") ?? path[0];
-  const v = { ...ctx.view, kind: t.kind, id: t.id ?? null, cockpit: false, editing: false, stop: Math.max(MID, t.lo) };
+  const v = { ...ctx.view, kind: t.kind, id: t.id ?? null, editing: false, back: null, zoom: Math.max(midOf(ctx, t.kind), t.lo) };
   return repair({ ...ctx, view: v });
 }
 
@@ -305,33 +325,30 @@ export function reconcile(ctx, prev, { follow = false } = {}) {
   const sit = situationOf(ctx.state, ctx.me);
   let v = ctx.view;
   if (prev && (prev.place !== sit.place || prev.at !== sit.at)) {
-    const near = !v.cockpit && !v.editing && (follow || RANK[v.kind] >= RANK.planet);
-    if (sit.place === "warp" && prev.place !== "warp") v = { ...v, kind: "galaxy", id: null, cockpit: false, editing: false, stop: MID };
-    else if (prev.place === "warp" && sit.place !== "warp" && v.kind === "galaxy") v = { ...v, kind: "system", id: null, stop: MID };
-    else if (landed(prev, sit) && near) v = withFocus(v, landingFocus(sit), MID);
+    const near = !v.editing && (follow || RANK[v.kind] >= RANK.planet);
+    if (sit.place === "warp" && prev.place !== "warp") v = { ...v, kind: "galaxy", id: null, editing: false, back: null, zoom: midZoom("galaxy") };
+    else if (prev.place === "warp" && sit.place !== "warp" && v.kind === "galaxy") v = { ...v, kind: "system", id: null, zoom: midZoom("system") };
+    else if (landed(prev, sit) && near) { const f = landingFocus(sit); v = withFocus(v, f, midOf(ctx, f.kind)); }
   }
   return repair({ ...ctx, view: v });
 }
-// The nearest legal view: each rule drops the least it can (the editor, then the cockpit, then the
-// tier, which falls back to the deepest tier on the path above it, at its close stop).
+// The nearest legal view: each rule drops the least it can (build mode, back to its return point;
+// then the tier, which falls back to the deepest tier on the path above it, at its close end; then
+// the zoom, clamped into the tier).
 export function repair(ctx) {
   let v = ctx.view;
-  const { me, state } = ctx;
   for (let n = 0; n < 6; n++) {
     if (!violations({ ...ctx, view: v }).length) return v;
     const path = pathOf(ctx);
-    if (v.cockpit && (!me || me.warp)) v = { ...v, cockpit: false, stop: CLOSE };
-    if (v.cockpit && (v.kind === "galaxy" || building(v))) { const t = deepestMap(path); v = { ...v, kind: t.kind, id: t.id }; }
+    if (v.editing && (!building(v) || !v.back || (v.kind === "structure" && !reachable(ctx, v.id)))) v = leaveBuild(v);
+    if (!v.editing && v.back) v = { ...v, back: null };
     if (indexOn(path, v) < 0) {
-      const top = v.cockpit ? RANK.surface : RANK[v.kind] ?? 0;
-      const t = [...path].reverse().find((x) => RANK[x.kind] <= top && !(v.cockpit && x.kind === "galaxy")) ?? (path[0].kind === "galaxy" ? path[1] : path[0]);
-      v = withFocus(v, t, v.cockpit || t.kind === v.kind ? v.stop : CLOSE);
+      const top = RANK[v.kind] ?? 0;
+      const t = [...path].reverse().find((x) => RANK[x.kind] <= top) ?? (path[0].kind === "galaxy" ? path[1] : path[0]);
+      v = withFocus(v, t, t.kind === v.kind ? v.zoom : 1);
     }
-    const i = indexOn(path, v), lo = v.cockpit || i < 0 ? WIDE : path[i].lo;
-    if (!Number.isInteger(v.stop) || v.stop < lo || v.stop > CLOSE) v = { ...v, stop: Math.min(CLOSE, Math.max(lo, Number.isInteger(v.stop) ? v.stop : MID)) };
-    if (v.editing && !editStop(v)) v = { ...v, editing: false };
-    const s = v.kind === "structure" ? structureOf(ctx, v.id) : null;
-    if (v.editing && v.kind === "structure" && !(me && s && nearStructure(state, me, s))) v = { ...v, editing: false };
+    const i = indexOn(path, v), lo = i < 0 ? 0 : path[i].lo;
+    if (!Number.isFinite(v.zoom) || v.zoom < lo - EPS || v.zoom > 1 + EPS) v = { ...v, zoom: q(Math.min(1, Math.max(lo, Number.isFinite(v.zoom) ? v.zoom : midOf(ctx, v.kind)))) };
   }
   return v;
 }
