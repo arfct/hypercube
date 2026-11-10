@@ -46,13 +46,15 @@ setTier(1); at(3);
 // Placement: only cells the circle touches, even slightly; an upgrade opens a ring.
 {
   const piece = (id, x, y) => ({ id, x, y, z: 0, kind: "cube", block: undefined, dir: "", profile: "straight", color: "#B7B7FF" });
-  check("the touch rule: cell (14, 7) is tangent to Mk.1's circle (6.0), cell (8, 8) is 7.07 out", S.cellReach(base, 14, 7) === 6 && Math.abs(S.cellReach(base, 8, 8) - Math.SQRT2 * 5) < 1e-9);
-  check("a cell the circle only touches at its edge is allowed", S.placePiece(state, ship, base.id, piece("tangent", 14, 7)) === null);
-  check("a cell the circle crosses (its far corner outside) is allowed", S.placePiece(state, ship, base.id, piece("partial", 9, 9)) === null);
+  check("cell (14, 7) is tangent to Mk.1's circle (6.0), cell (8, 8) is 7.07 out", S.cellReach(base, 14, 7) === 6 && Math.abs(S.cellReach(base, 8, 8) - Math.SQRT2 * 5) < 1e-9);
+  check("the cover rule: at Mk.1 cell (10, 9) is 83% inside, (9, 9) 11%, (14, 7) only tangent", Math.abs(S.cellCoverage(base, 10, 9, 6) - 0.832) < 0.01 && Math.abs(S.cellCoverage(base, 9, 9, 6) - 0.109) < 0.01 && S.cellCoverage(base, 14, 7, 6) === 0);
+  check("a cell the circle only touches at its edge is refused", S.placePiece(state, ship, base.id, piece("tangent", 14, 7)) === "OUTSIDE THE BASE'S AREA");
+  check("a cell under half covered is refused", S.placePiece(state, ship, base.id, piece("partial", 9, 9)) === "OUTSIDE THE BASE'S AREA");
+  check("a cell over half covered is allowed", S.placePiece(state, ship, base.id, piece("most", 10, 9)) === null);
   check("the old 12 x 12 footprint's corner cell is refused at Mk.1", S.placePiece(state, ship, base.id, piece("corner", 8, 8)) === "OUTSIDE THE BASE'S AREA");
   check("the grid's own corner is refused at Mk.1", S.placePiece(state, ship, base.id, piece("far", 0, 0)) === "OUTSIDE THE BASE'S AREA");
   setTier(2);
-  check("after a Computer Mk.2 the old footprint's corner is allowed", S.placePiece(state, ship, base.id, piece("corner", 8, 8)) === null);
+  check("after a Computer Mk.2 the old footprint's corner, 75% covered, is allowed", S.placePiece(state, ship, base.id, piece("corner", 8, 8)) === null);
   check("the grid's own corner is still refused at Mk.2", S.placePiece(state, ship, base.id, piece("far", 0, 0)) === "OUTSIDE THE BASE'S AREA");
   const count = (t) => { setTier(t); let n = 0; for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) if (S.inBaseArea(base, x, y)) n++; return n; };
   const rings = [1, 2, 3, 4, 5].map(count);

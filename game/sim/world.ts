@@ -712,14 +712,27 @@ export function baseDistance(ship: Ship, s: Structure): number {
   const [x, y] = baseCentre(s);
   return Math.hypot(ship.x / K.CELL_UNITS - x, ship.y / K.CELL_UNITS - y);
 }
-// A cell of a surface base's grid (its own x, y) is buildable when the base's area touches it, even
-// slightly: the nearest point of the cell's square lies within the radius of the centre (plan 60).
-// The grid is Mk.5's diameter a side, so each Computer upgrade opens a ring of cells.
+// How far the nearest point of a cell of a surface base's grid (its own x, y) is from the grid's centre, in cells.
 export function cellReach(s: { plane: "surface" | "space" }, x: number, y: number): number {
   const h = gridCells(s) / 2;
   return Math.hypot(Math.max(x - h, 0, h - (x + 1)), Math.max(y - h, 0, h - (y + 1)));
 }
-export function inBaseArea(s: Structure, x: number, y: number): boolean { return s.plane !== "surface" || cellReach(s, x, y) <= baseRadius(s); }
+// The share of a cell's square inside a circle of radius r round the grid's centre, sampled on a
+// 16 x 16 lattice of the cell (sample offsets are multiples of 1/32, exact in binary, so every
+// client and the server agree).
+const COVER_N = 16;
+export function cellCoverage(s: { plane: "surface" | "space" }, x: number, y: number, r: number): number {
+  const h = gridCells(s) / 2, r2 = r * r;
+  let n = 0;
+  for (let i = 0; i < COVER_N; i++) {
+    const dx = x + (i + 0.5) / COVER_N - h;
+    for (let j = 0; j < COVER_N; j++) { const dy = y + (j + 0.5) / COVER_N - h; if (dx * dx + dy * dy <= r2) n++; }
+  }
+  return n / (COVER_N * COVER_N);
+}
+// A cell of a surface base's grid is buildable when the base's area covers more than half of it
+// (plan 60). The grid is Mk.5's diameter a side, so each Computer upgrade opens a ring of cells.
+export function inBaseArea(s: Structure, x: number, y: number): boolean { return s.plane !== "surface" || (cellReach(s, x, y) < baseRadius(s) && cellCoverage(s, x, y, baseRadius(s)) > 0.5); }
 // A ship is near a structure when it shares the structure's plane and planet and, on a surface, is
 // on its face inside its area (plan 60), or, in space, holds anywhere in that planet's space.
 export function nearStructure(state: WorldState, ship: Ship, s: Structure): boolean {
