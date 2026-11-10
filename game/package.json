@@ -3,12 +3,21 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build:sim": "tsc -p sim",
     "build:client": "node scripts/build-client.mjs",
     "build": "npm run build:sim && npm run build:client",
-    "check": "tsc --noEmit -p . && npm run build:sim && node scripts/build-faces.mjs --check && node scripts/check-client.mjs && node scripts/check-catalog.mjs && node scripts/check-stages.mjs && node scripts/check-research.mjs && npm run build:client",
-    "test": "node scripts/sim-run.mjs ci && node scripts/figpath-path.mjs && node scripts/faceground-path.mjs && node scripts/tap-path.mjs && node scripts/faces-path.mjs && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/gobase-path.mjs && node scripts/area-path.mjs && node scripts/view-walk.mjs && node scripts/frame-path.mjs && node scripts/figure-path.mjs && node scripts/thrust-path.mjs && node scripts/predict-path.mjs && node scripts/pose-path.mjs && node scripts/move-path.mjs && node scripts/moons-path.mjs && node scripts/inventory-path.mjs && node scripts/cores-path.mjs && node scripts/coop-path.mjs && node scripts/trade-path.mjs && node scripts/hazard-path.mjs && node scripts/drones-path.mjs && node scripts/goals-path.mjs && node scripts/padnav-path.mjs && node scripts/mcp-path.mjs && node scripts/jobs-path.mjs && node scripts/check-galaxy.mjs && node scripts/start-path.mjs && node scripts/crossing-path.mjs && node scripts/progression-path.mjs ci 3 3 --min=1.5 && node scripts/progression-path.mjs climb 3 3 --min=1.5 && node scripts/score-path.mjs && node scripts/cues-path.mjs && node scripts/pulse-path.mjs && node scripts/crew-path.mjs && node scripts/research-path.mjs && node scripts/console-path.mjs && node scripts/buildmenu-path.mjs && node scripts/orders-path.mjs && node scripts/mass-path.mjs",
+    "check": "tsc --noEmit -p . && npm run build:sim && node scripts/sim-drift.mjs && node scripts/build-faces.mjs --check && node scripts/check-client.mjs && node scripts/check-catalog.mjs && node scripts/check-stages.mjs && node scripts/check-research.mjs && npm run build:client",
+    "check:drift": "npm run build:sim && node scripts/sim-drift.mjs --committed",
+    "pretest": "npm run build:sim",
+    "test": "node scripts/run-tests.mjs",
+    "test:fast": "npm run build:sim && node scripts/run-tests.mjs --tier=fast",
+    "test:slow": "npm run build:sim && node scripts/run-tests.mjs --tier=slow",
+    "test:live": "npm run build && node scripts/run-tests.mjs --tier=live",
+    "test:self": "node scripts/run-tests.mjs --self-test",
     "climb": "for s in ci b d climb a c; do node scripts/progression-path.mjs $s 3 3 --min=1.5 || exit 1; done",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
