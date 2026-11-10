@@ -191,6 +191,18 @@
   #appleButton svg { width:14px; height:17px; fill:currentColor; }
   #away { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.92); z-index:8; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--flag); cursor:pointer; }
   #away[hidden] { display:none; }
+  /* The socket's final ends (plan 64): too many tabs, a full world. One button; nothing retries behind it. */
+  #halt { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(22,22,29,.92); z-index:8; font-size:12px; letter-spacing:.1em; text-transform:uppercase; text-align:center; }
+  #halt[hidden] { display:none; }
+  #haltHead { color:var(--flag); }
+  #haltSub { color:var(--dim); font-size:11px; }
+  #haltRetry { margin-top:8px; min-width:120px; min-height:44px; padding:0 16px; letter-spacing:.1em; text-transform:uppercase; }
+  /* The touch drive's mark (plan 64): a faint ring of the full-throttle radius at the touch start, a dot under the finger. */
+  #dragStick { position:fixed; left:0; top:0; width:0; height:0; pointer-events:none; z-index:1; }
+  #dragStick[hidden] { display:none; }
+  #dragStick::before { content:""; position:absolute; left:-80px; top:-80px; width:160px; height:160px; box-sizing:border-box; border:1px solid var(--lav); border-radius:50%; opacity:.28; }
+  #dragStick::after { content:""; position:absolute; left:-2px; top:-2px; width:4px; height:4px; background:var(--lav); opacity:.4; }
+  #dragStick i { position:absolute; left:-11px; top:-11px; width:22px; height:22px; box-sizing:border-box; border:1px solid var(--flag); border-radius:50%; opacity:.5; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
   #labels .lbl { position:absolute; left:0; top:0; font-size:calc(10px * var(--font-scale, 1)); letter-spacing:.04em; white-space:nowrap; text-transform:uppercase; }
   /* An item symbol on a label: twice the label's size, in the symbol font. */
@@ -212,6 +224,8 @@
     #chatInput { min-height:44px; }
     #gate input, #gate form button:not(.quiet), #gateProviders .pbtn, #googleButton { height:44px; }
     #gate button.quiet { min-height:44px; }
+    /* A finger has no keys: the shortcut tags in the menus and Settings are hidden. */
+    kbd { display:none; }
   }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } #awaylog { max-width:40vw; } }
   /* The inventory sheet (plan 32, client/inventory.js): two columns side by side, stacked on a phone. */
@@ -343,6 +357,8 @@
 <div id="inventory" role="dialog" aria-label="Inventory" hidden></div>
 <div id="tip" hidden role="tooltip"></div>
 <div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
+<div id="halt" hidden role="alertdialog" aria-labelledby="haltHead" aria-describedby="haltSub"><div id="haltHead"></div><div id="haltSub"></div><button id="haltRetry" type="button"></button></div>
+<div id="dragStick" hidden aria-hidden="true"><i></i></div>
 <div id="gate" class="hidden">
   <img id="gateLogo" src="/brand/logo.svg" alt="" width="96" height="96">
   <img id="gateWordmark" src="/brand/wordmark.svg" alt="exo*space" width="242" height="30">

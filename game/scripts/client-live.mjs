@@ -2,7 +2,8 @@
 // Worker, a new player at 1280 x 800 and another at 390 x 844 with touch (DPR 2), each in its own browser
 // context and its own fresh world. Each signs in through the email-code gate, reaches a state message, reads
 // the how-to, opens every sheet and menu, founds a base by console cheats, parks on its pad and drives off it,
-// and the run fails on any console error, any view-record violation, a sheet outside the screen or, on the
+// the phone then drives by a one-finger drag, pinches, pans with two fingers, taps, double-taps and holds, all as
+// real touch events (Input.dispatchTouchEvent), and the run fails on any console error, any view-record violation, a sheet outside the screen or, on the
 // phone, a touch target under 44 px. Built on coop-tabs.mjs (one context per player, codes from the dev log).
 //
 // Usage: node scripts/client-live.mjs [--origin=http://localhost:8787] [--log=<wrangler dev log> | --codes=<url>]
@@ -135,6 +136,16 @@ async function player(name, { w, h, mobile }) {
   const click = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 }); };
   const tap = async (x, y) => { await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }); await sleep(40); await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
   const swipe = async (x, y0, y1) => { await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0, id: 1 }] }); for (let i = 1; i <= 8; i++) { await page.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / 8, id: 1 }] }); await sleep(20); } await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+  // Raw touch: one finger down, moved in steps and left down (the caller lifts it); two fingers from a to b.
+  const touch = (type, pts) => page.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+  const dragTo = async (x0, y0, x1, y1, steps = 10) => { await touch("touchStart", [[x0, y0]]); for (let i = 1; i <= steps; i++) { await touch("touchMove", [[x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps]]); await sleep(20); } };
+  const lift = () => touch("touchEnd", []);
+  const two = async (a0, b0, a1, b1, steps = 10) => {
+    await touch("touchStart", [a0]); await sleep(30); await touch("touchStart", [a0, b0]);
+    const at = (p, q, i) => [p[0] + ((q[0] - p[0]) * i) / steps, p[1] + ((q[1] - p[1]) * i) / steps];
+    for (let i = 1; i <= steps; i++) { await touch("touchMove", [at(a0, a1, i), at(b0, b1, i)]); await sleep(25); }
+    await touch("touchEnd", [a1]); await sleep(30); await touch("touchEnd", []);
+  };
   const double = async (x, y) => {
     if (mobile) { await tap(x, y); await sleep(120); await tap(x, y); return; }
     await click(x, y); await sleep(90);
@@ -155,7 +166,7 @@ async function player(name, { w, h, mobile }) {
     if (await run(`!document.getElementById("gateHandle").hidden`)) await run(`(() => { document.getElementById("handleInput").value = ${JSON.stringify(handle)}; document.getElementById("gateHandle").requestSubmit(); })()`);
   }
   const me = await until(`window.__dbg && window.__dbg("coop")?.me?.id`, 30000);
-  return { name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, me, signedIn: !!gate, handle };
+  return { name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, touch, dragTo, lift, two, me, signedIn: !!gate, handle };
 }
 
 async function session(name, size) {
@@ -176,6 +187,7 @@ async function session(name, size) {
   check(T("the how-to has a close button of 44 px"), !!x && x.w >= 44 && x.h >= 44, x);
   if (p.mobile) {
     check(T("the how-to names gestures, not keys"), /DOUBLE-TAP/.test(how.text) && /PINCH/.test(how.text) && !/WASD|SHIFT|\bESC\b|DOUBLE-CLICK/.test(how.text), how.text.slice(0, 80));
+    check(T("the how-to says a one-finger drag drives and two fingers pan"), /DRAG\s+ONE FINGER, FROM ANYWHERE[^:]*: DRIVE/.test(how.text.replace(/\s+/g, " ")) && /TWO FINGERS PAN/.test(how.text.replace(/\s+/g, " ")) && !/NO STICK/.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));
     await shot("howto");
     const s0 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`);
     await p.swipe(p.w / 2, p.h * 0.7, p.h * 0.25); await sleep(500);
@@ -218,6 +230,10 @@ async function session(name, size) {
       const orbit = Array.isArray(rows) ? rows.find((r) => r.level === "planet") : null;
       check(T("the orbit row is greyed with NEEDS A SENSOR on it"), !!orbit && orbit.grey && /NEEDS A SENSOR/.test(orbit.text), orbit);
     }
+    if (label === "settings" || label === "more menu") {
+      const hints = await run(`[...document.querySelectorAll("kbd")].filter((k) => k.getClientRects().length > 0).map((k) => k.textContent)`);
+      check(T(`the ${label} ${p.mobile ? "shows no key hint" : "shows its key hints"}`), Array.isArray(hints) && (p.mobile ? hints.length === 0 : hints.length > 0), hints);
+    }
     if (label === "build window") {
       // The text-size setting moves the build window's labels; nothing in it is under 11 px.
       const sizes = () => run(`(() => { const px = (e) => parseFloat(getComputedStyle(e).fontSize); const nm = document.querySelector("#buildWin .bw-row .nm"); return { scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font-scale")), nm: nm ? px(nm) : null, least: Math.min(...[...document.querySelectorAll("#buildWin *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !e.classList.contains("ms")).map(px)) }; })()`);
@@ -259,6 +275,93 @@ async function session(name, size) {
     await sleep(1000); await violations("after driving off");
   }
 
+  // No world label is drawn over the HUD's text (the checklist read "TAP A CELLAMISU-MAJOR 3" with a planet's name
+  // under it). The desktop drags the view so the ship's own label lands under the checklist: with the guard off
+  // it overlaps, with it on nothing does.
+  const overlaps = () => run(`(() => { const hud = ["catalog", "ship", "goalsText", "crew"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width && r.height); return [...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.textContent).filter((l) => { const r = l.getBoundingClientRect(); return hud.some((g) => r.right > g.left && r.left < g.right && r.bottom > g.top && r.top < g.bottom); }).map((l) => l.textContent); })()`);
+  if (!p.mobile) {
+    if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
+    await dbg("goals", "full"); await dbg("viewZoom", 0.6); await sleep(900);
+    const sp = await dbg("shipDraw"), g = await live("rect", "#goalsText canvas");
+    if (sp && g) {
+      const from = [Math.round(sp.px), Math.round(sp.py)], to = [g.l + Math.min(120, g.w / 2), g.t + g.h / 2 + 14];
+      await p.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from[0], y: from[1] });
+      await p.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: from[0], y: from[1], button: "left", clickCount: 1 });
+      for (let i = 1; i <= 12; i++) { await p.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from[0] + ((to[0] - from[0]) * i) / 12, y: from[1] + ((to[1] - from[1]) * i) / 12, button: "left", buttons: 1 }); await sleep(20); }
+      await p.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: to[0], y: to[1], button: "left", clickCount: 1 });
+      await dbg("labelGuard", false); await sleep(900);
+      const before = await overlaps(); await shot("label-under-checklist-before");
+      await dbg("labelGuard", true); await sleep(500);
+      const after = await overlaps(); await shot("label-under-checklist-after");
+      check(T("a world label dragged under the checklist is hidden there"), Array.isArray(before) && before.length > 0 && Array.isArray(after) && after.length === 0, { unguarded: before, guarded: after });
+    } else check(T("a world label dragged under the checklist is hidden there"), false, { ship: sp, goals: g });
+    await dbg("pan", [0, 0]); await dbg("goals", "open"); await dbg("viewZoom", 1); await sleep(400);
+  }
+  { const o = await overlaps(); check(T("no world label is over the HUD's text"), Array.isArray(o) && o.length === 0, o); }
+
+  // Touch driving (plan 64): a one-finger drag from anywhere on the ground view is the stick. Real touch events.
+  if (p.mobile) {
+    // Distances are in screen heights (the camera's half height is the unit), so they read the same at any zoom and on any planet.
+    // The ship by the sim's own surface position and speed (the drawn one rides the planet round its orbit).
+    const pose = async () => { const d = await dbg("ship"), v = await dbg("vehiclePose"); return { x: d?.x, y: d?.y, v: d?.v, heading: v?.heading }; };
+    const far = (a, b) => Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+    const camFar = (a, b) => +(Math.hypot(b.centre[0] - a.centre[0], b.centre[1] - a.centre[1]) / (2 * b.halfH)).toFixed(4);
+    const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return Math.abs(d); };
+    const from = [p.w * 0.5, p.h * 0.6];
+    if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
+    check(T("a finger drives here: the surface level, not build mode"), (await dbg("gesture"))?.drives === true && !(await dbg("pilotOn")), await dbg("gesture"));
+    // A drag to the right: the stick is taken, the mark shows at the touch start, the ship moves and faces the drag.
+    const p0 = await pose();
+    await p.dragTo(from[0], from[1], from[0] + 90, from[1]); await sleep(1000);
+    const mid = await dbg("gesture"), mark = await live("rect", "#dragStick i");
+    check(T("a one-finger drag takes the stick"), mid?.gesture === "boost" && mid.pilot === true && !!mid.boost && mid.boost.thrust === 1, mid);
+    check(T("the drag's mark shows at the touch start, its dot at full throw"), mid?.stick === true && !!mark && Math.abs(mark.l + mark.w / 2 - (from[0] + 80)) <= 2 && Math.abs(mark.t + mark.h / 2 - from[1]) <= 2, mark);
+    await shot("drag-drive");
+    await p.lift(); await sleep(300);
+    const p1 = await pose(), g1 = await dbg("gesture");
+    check(T("the ship moved under the drag"), far(p0, p1) > 20, { units: far(p0, p1), heading: [p0.heading, p1.heading] });
+    check(T("lifting the finger ends the drive and hides the mark"), g1?.gesture === null && g1.stick === false && g1.boost === null, g1);
+    await until(`window.__dbg("ship").v === 0`, 8000);
+    const p1b = await pose(); await sleep(1000); const p1c = await pose();
+    check(T("the ship stops after the finger lifts"), far(p1b, p1c) === 0 && p1c.v === 0, { units: far(p1b, p1c), speed: p1c.v });
+    // A drag up the screen: the ship turns to it (a quarter turn from the first) and moves again.
+    await p.dragTo(from[0], from[1], from[0], from[1] - 90); await sleep(1000); await p.lift(); await sleep(300);
+    const p2 = await pose();
+    check(T("a drag the other way turns the ship"), turn(p1.heading, p2.heading) > 1 && turn(p1.heading, p2.heading) < 2.2 && far(p1c, p2) > 20, { first: p1.heading, second: p2.heading, units: far(p1c, p2) });
+    // A short drag is half throttle: the distance is the throttle.
+    await p.dragTo(from[0], from[1], from[0] + 40, from[1]); await sleep(300);
+    const half = await dbg("gesture"); await p.lift(); await sleep(1500);
+    check(T("a shorter drag is less throttle"), !!half?.boost && Math.abs(half.boost.thrust - 0.5) < 0.05, half?.boost);
+    // A pinch still zooms, and is no drive: two fingers moved apart or together by the zoom's room.
+    await until(`window.__dbg("ship").v === 0`, 8000);
+    const z0 = await dbg("viewZoom"), c0 = await dbg("cam"), q0 = await pose(), out = z0.zoom > 0.5, cx = p.w / 2, cy = p.h * 0.5;
+    await p.two(out ? [cx - 140, cy] : [cx - 40, cy], out ? [cx + 140, cy] : [cx + 40, cy], out ? [cx - 50, cy] : [cx - 150, cy], out ? [cx + 50, cy] : [cx + 150, cy]); await sleep(600);
+    const z1 = await dbg("viewZoom"), q1 = await pose();
+    check(T("a pinch still zooms"), z1.kind === z0.kind && Math.abs(z1.zoom - z0.zoom) > 0.1 && (out ? z1.zoom < z0.zoom : z1.zoom > z0.zoom), { from: z0.zoom, to: z1.zoom });
+    check(T("a pinch does not drive"), far(q0, q1) === 0, { units: far(q0, q1) });
+    await shot("after-pinch");
+    // Two fingers moved together pan the ground view; the ship stays where it is.
+    await p.two([cx - 40, cy], [cx + 40, cy], [cx - 40, cy + 120], [cx + 40, cy + 120]); await sleep(600);
+    const c1 = await dbg("cam"), q2 = await pose();
+    check(T("a two-finger drag pans the ground view"), camFar(c0, c1) > 0.05 && far(q1, q2) === 0, { view: camFar(c0, c1), ship: far(q1, q2) });
+    // In build mode there is nothing to drive: one finger pans, the stick is not taken, the ship stays.
+    if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
+    await dbg("edit", true); await sleep(1800);
+    const e0 = await dbg("cam"), q3 = await pose();
+    await p.dragTo(from[0], from[1], from[0] + 90, from[1] - 30); await sleep(300);
+    const eg = await dbg("gesture"); await p.lift(); await sleep(400);
+    const e1 = await dbg("cam"), q4 = await pose();
+    check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
+    await dbg("edit", false); await sleep(1500);
+    // A tap is still a selection, not a drive: on the ship, it selects the ship.
+    await dbg("viewZoom", 0.3); await sleep(900);
+    const sp = await dbg("shipScreen", p.me), on = [Math.round(sp.px), Math.round(sp.py)];
+    await p.tap(on[0], on[1]); await sleep(500);
+    const sel = await dbg("select");
+    check(T("a tap still selects, and takes no stick"), !!sel && sel.kind === "ship" && !(await dbg("pilotOn")), { at: on, selection: sel });
+    await dbg("select", null); await dbg("pan", [0, 0]); await dbg("viewZoom", 0.8); await sleep(900);
+  }
+
   // Feedback toasts: taking the stick with an order running; a frame the pool cannot pay for (desktop: a click on a cell).
   // The order is given as a player gives it: a double-click on the ground, a double-tap on the phone.
   // The surface view follows the ship, so the ground around the middle of the screen is the ground around it.
@@ -267,14 +370,38 @@ async function session(name, size) {
     let ordered = null;
     // Escape hands the stick back (the drive off the pad took it); then open ground near the ship: the first
     // spot that is not a rock, a base or a refused cell.
-    if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
-    for (const [dx, dy] of [[70, 100], [-70, 100], [100, -70], [-100, -70], [40, 140], [-40, -140]]) {
+    // The phone keeps the stick it took by a drag: the double-tap's order hands it back by itself.
+    if (p.mobile) { await p.dragTo(at[0], at[1] + 120, at[0] + 30, at[1] + 120); await p.lift(); await sleep(300); check(T("the stick is in hand before the double-tap"), !!(await dbg("pilotOn"))); }
+    else if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
+    const spots = [[70, 100], [-70, 100], [100, -70], [-100, -70], [40, 140], [-40, -140]];
+    let used = -1;
+    for (const [i, [dx, dy]] of spots.entries()) {
       await p.double(at[0] + dx, at[1] + dy);
       ordered = await until(`!!window.__dbg("orders")?.order`, 2500);
-      if (ordered) break;
+      if (ordered) { used = i; break; }
     }
     check(T(`a ${p.mobile ? "double-tap" : "double-click"} on the ground gives an order`), !!ordered, await live("text", "toast"));
-    if (ordered) { await p.press("KeyW"); await sleep(500); check(T("taking the stick toasts ORDERS CANCELLED"), /ORDERS CANCELLED/.test(await live("text", "toast")), await live("text", "toast")); await p.press("Escape"); }
+    if (ordered && p.mobile) {
+      check(T("the order hands the stick back to the autopilot"), !(await dbg("pilotOn")));
+      // Double-tap and hold the second tap: the order joins the queue.
+      let queued = 0;
+      for (const [i, [dx, dy]] of spots.entries()) {
+        if (i === used) continue;
+        const x = at[0] + dx, y = at[1] + dy;
+        await p.tap(x, y); await sleep(120); await p.touch("touchStart", [[x, y]]); await sleep(650); await p.lift(); await sleep(700);
+        queued = (await dbg("orders"))?.queue?.length ?? 0;
+        if (queued) break;
+      }
+      check(T("a double-tap held on its second tap queues an order"), queued === 1 && !!(await dbg("orders"))?.order, { queued, toast: await live("text", "toast") });
+      await shot("queued-order");
+      // The drag takes the stick: the orders end, and the toast says so.
+      await p.dragTo(at[0], at[1] + 120, at[0] - 70, at[1] + 120); await sleep(500);
+      const said = await live("text", "toast"); await sleep(700);
+      const o = await dbg("orders"); await p.lift();
+      check(T("a drag with orders queued toasts ORDERS CANCELLED"), /ORDERS CANCELLED/.test(said), said);
+      check(T("the drag ends the order and its queue"), !!o && !o.order && o.queue.length === 0, o && { order: o.order, queue: o.queue });
+      await p.press("Escape");
+    } else if (ordered) { await p.press("KeyW"); await sleep(500); check(T("taking the stick toasts ORDERS CANCELLED"), /ORDERS CANCELLED/.test(await live("text", "toast")), await live("text", "toast")); await p.press("Escape"); }
   }
   if (!p.mobile) {
     await con("take all"); await dbg("console", false);
@@ -298,6 +425,16 @@ async function session(name, size) {
     check(T("the More menu is inside the screen in landscape"), !!r && r.t >= 0 && r.b <= p.w, r);
     await shot("more-landscape");
     await dbg("menu", null); await p.metrics(p.w, p.h); await sleep(600);
+  }
+  // The notices of the socket's final ends (net.js; scripts/net-path.mjs tests which closes raise them). Shown here
+  // through the debug hook: this Worker never sends 4002 or a 503.
+  for (const [why, head, button] of [["tabs", "TOO MANY TABS OPEN", "PLAY HERE"], ["full", "WORLD FULL", "RETRY"]]) {
+    const n = await dbg("halt", why); await sleep(300);
+    const b = await live("rect", "#haltRetry");
+    check(T(`the ${why} notice reads ${head} with a ${button} button of 44 px`), !!n && n.open && n.head === head && n.button === button && !!b && b.h >= 44 && b.w >= 44 && (await live("inside", "#haltRetry")), { notice: n, button: b });
+    await shot(`halt-${why}`);
+    await p.hit("#haltRetry"); await sleep(400);
+    check(T(`the ${button} button closes the ${why} notice`), (await dbg("halt"))?.open === false);
   }
   await violations("at the end");
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));

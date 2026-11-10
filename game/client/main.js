@@ -93,7 +93,7 @@ const ui = {
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
-  gate: $("gate"), away: $("away"),
+  gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 // The text regions (plan 24): drawn as vector jgs cells through system-ascii (client/ascii.js), the text
@@ -112,6 +112,16 @@ const ascii = {
 // Under the top-left console, and under the goals panel while it shows.
 // The top-left column (client/topleft.js): telemetry, goals, crew, each under the one above.
 const crewTop = () => stackTopLeft({ catalog: ui.catalog, ship: ui.ship, goals: $("goals") });
+// No world label is drawn under the top-left column or the top-right readout (render/index.js): each
+// panel's drawn text (its canvas; the pre round it is wider), read a few times a second, not each frame.
+let labelGuardOn = true;
+{ let rects = [], at = -1e9;
+  view.labelGuard = () => {
+    if (!labelGuardOn) return [];
+    const now = performance.now();
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, $("goalsText"), $("crew")].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    return rects;
+  }; }
 const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
 
 // The goals panel and the How to play sheet (plan 52, client/goals.js).
@@ -191,7 +201,23 @@ const net = connect(worldId, {
   },
   onClose() { toast("LINK LOST, RECONNECTING"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
+  onStop(why) { linkStopped(why); },
 });
+// The socket's three final ends (net.js, plan 64). Signed out: the gate, as the Sign out row leaves it.
+// The account's fifth socket closed this one, or the world is full: a notice over the game with one
+// button, which opens one new socket; nothing retries behind it.
+const HALTS = { tabs: ["TOO MANY TABS OPEN", "THIS ONE WAS DISCONNECTED", "PLAY HERE"], full: ["WORLD FULL", "TRY AGAIN IN A MOMENT", "RETRY"] };
+function linkStopped(why) {
+  if (pilotOn) dropStick();
+  if (why === "signedOut") {
+    account = null; steering = loadSteering(); if (settingsOpen) setSettings(false);
+    who = null; myShipId = null; net.reconnect(); gate.show("email", { error: "SIGNED OUT. SIGN IN AGAIN" });
+    return;
+  }
+  const [head, sub, button] = HALTS[why] ?? HALTS.full;
+  $("haltHead").textContent = head; $("haltSub").textContent = sub; $("haltRetry").textContent = button;
+  ui.halt.hidden = false; ui.away.hidden = true; $("haltRetry").focus();
+}
 // Your stick, stamped with the client clock, which is the server time it will be applied at, so
 // the prediction replays it there.
 const sendNow = net.send;
@@ -213,7 +239,7 @@ function sendPose(now) {
 // world (the server would cut it at its own limit anyway) and shows a rejoin; any input rejoins.
 const CLIENT_IDLE_MS = 8 * 60 * 1000, HIDDEN_MS = 2 * 60 * 1000;
 let lastInput = performance.now(), hiddenSince = null;
-function noteInput() { lastInput = performance.now(); if (net.isAway() && !ui.away.hidden) rejoin(); }
+function noteInput() { lastInput = performance.now(); if (net.isAway() && !ui.away.hidden && !net.stopped()) rejoin(); }
 function rejoin() { ui.away.hidden = true; lastInput = performance.now(); net.rejoin(); }
 for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, noteInput, { passive: true, capture: true });
 document.addEventListener("visibilitychange", () => { hiddenSince = document.hidden ? performance.now() : null; if (!document.hidden) { noteInput(); sound.handleVisibility(); } else sound.handleVisibility(); });
@@ -256,6 +282,7 @@ setInterval(() => {
   window.exoSound = { ...window.exoSound, speed, thruster, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
 }, 200);
 ui.away.addEventListener("click", rejoin);
+$("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
 
 // New log lines show for 3 s and go; the history stays behind the Log button (plan 15; nothing
 // stays on screen uninvited).
@@ -2395,7 +2422,7 @@ function runAction(id) {
   net.send(a.msg);
   if (id === "go" && selection?.kind !== "sample") { if (selection) rememberDestination(selection); toast(`GOING TO ${selName(state, selection)}`); }
 }
-function dropStick() { pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null; }
+function dropStick() { showStick(null); pilotOn = false; ui.pilot.classList.remove("on"); keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null; }
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
@@ -2890,8 +2917,23 @@ function sendOrder(o, queue) {
 // Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
 // along the drag; with the Edit tool, a tap lays or removes, a drag pans and Shift-drag lays a run. Two pointers:
 // a pan by the midpoint and a pinch that zooms with the fingers' spread, one zoom run a contact (plan 59).
+// A finger (plan 64): at the surface, base and ship levels, outside build mode, a one-finger drag from
+// anywhere on the view drives. It takes the stick as a key does (the orders end, with the toast), the
+// drag's direction on the ground is the heading and its length the throttle, full at BOOST_FULL_PX,
+// and lifting the finger stops. The pan there is the two-finger drag, with the pinch. At the galaxy,
+// system and orbit levels and in build mode a finger pans as before, with or without the stick. A tap,
+// a double-tap and the held second tap never move TAP_SLOP_PX, so they stay what they were; a second
+// finger ends the drive and starts the pinch. A mouse is unchanged: a drag pans, or boosts once the stick is taken.
 const pointers = new Map();
 let gesture = null;
+function touchDrives() { const l = levelOf(); return !editing && !!myShip() && (l === "surface" || l === "base" || l === "ship"); }
+// The faint mark of a touch drive: a ring of the full-throttle radius round the touch start and a dot under the finger.
+function showStick(p) {
+  if (!p) { ui.stick.hidden = true; return; }
+  const dx = p.x - p.startX, dy = p.y - p.startY, d = Math.hypot(dx, dy), k = d > BOOST_FULL_PX ? BOOST_FULL_PX / d : 1;
+  ui.stick.hidden = false; ui.stick.style.transform = `translate(${p.startX}px, ${p.startY}px)`;
+  ui.stick.firstElementChild.style.transform = `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
+}
 function groundPoint(px, py) { return view.unproject(px, py, 0); }
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
@@ -2909,7 +2951,7 @@ canvas.addEventListener("pointerdown", (e) => {
     gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    if (gesture && gesture.kind === "boost") endBoost();
+    if (gesture && gesture.kind === "boost") { endBoost(); showStick(null); }
     // A placement begun by the first finger is taken back when a second lands: the two-finger tap deletes instead.
     if (gesture && gesture.kind === "edit" && drag && editing) { const e0 = history[history.length - 1]; if (e0 === drag.entry && !drag.del) { undo(); } }
     drag = null;
@@ -2925,10 +2967,11 @@ canvas.addEventListener("pointermove", (e) => {
   if (!gesture || gesture.kind === "edit") return;
   if (gesture.kind === "tap" || gesture.kind === "etap") {
     if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
-    gesture = { kind: gesture.kind === "etap" ? "pan" : pilotOn ? "boost" : "pan", id: e.pointerId };
+    const finger = e.pointerType === "touch";
+    gesture = { kind: gesture.kind === "etap" ? "pan" : (finger ? touchDrives() : pilotOn) ? "boost" : "pan", id: e.pointerId, finger };
     if (gesture.kind === "boost" && !pilotOn) setPilot(true);
   }
-  if (gesture.kind === "boost") { sendBoost(p); return; }
+  if (gesture.kind === "boost") { sendBoost(p); if (gesture.finger) showStick(p); return; }
   if (gesture.kind === "pan") { panBy(prev, p); return; }
   if (gesture.kind === "pinch" && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -2954,11 +2997,12 @@ function endPointer(e) {
   if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); drag = null; }
   // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
   if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
-  if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) endBoost();
+  if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) { endBoost(); showStick(null); }
   if (gesture && gesture.kind === "edit") drag = null;
   if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
+  // The finger left after a pinch pans on, except where a finger drives: there it does nothing until it lifts.
   gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
-  if (gesture && pilotOn) gesture = null;
+  if (gesture && (pilotOn || (e.pointerType === "touch" && touchDrives()))) gesture = null;
 }
 canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
 function panBy(from, to) {
@@ -3508,6 +3552,10 @@ window.__dbg = (what, arg) => {
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: viewZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
   if (what === "selectSector") { galaxySelected = arg; return galaxySelected; }
   if (what === "warp") return warpTo(arg);
+  // The guard that keeps world labels off the HUD's text, switched off to show what it prevents.
+  // The notice of a socket's final end as net.js reports it ("tabs", "full", "signedOut"), without the socket having ended.
+  if (what === "halt") { if (arg) linkStopped(arg); return { open: !ui.halt.hidden, head: $("haltHead").textContent, sub: $("haltSub").textContent, button: $("haltRetry").textContent, stopped: net.stopped() }; }
+  if (what === "labelGuard") { if (arg !== undefined) labelGuardOn = !!arg; return labelGuardOn; }
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
   if (what === "morphing") return view.rig.animating;
@@ -3520,7 +3568,7 @@ window.__dbg = (what, arg) => {
   if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
-  if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };
+  if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }

@@ -42,16 +42,17 @@ const HOW = [
   ]],
 ];
 // The same sheet for a coarse pointer (plan 64): the bar's buttons by name and the gestures; no key is named.
-// Touch drives by orders: there is no stick on screen.
+// A finger drives by a drag from anywhere on the view, or by orders.
 const HOW_TOUCH = [
   ["THE GOAL", [
     ["", "Climb from a rover on the home planet to a warp drive, as a crew. The checklist under the top-left readout names the next step; tap it for every step."],
   ]],
   ["DRIVE", [
-    ["DOUBLE-TAP", "the ground: drive there; a rock: harvest it; another ship: follow it. Touch drives by orders: there is no stick"],
+    ["DRAG", "one finger, from anywhere on the ground view: drive. The way you drag is the way you go, further is faster, lift to stop. It ends the autopilot's orders"],
+    ["DOUBLE-TAP", "the ground: drive there; a rock: harvest it; another ship: follow it"],
     ["AND HOLD", "double-tap and hold the second tap: queue the order after the others; the path is drawn on the ground"],
     ["AUTOPILOT", "the first button on the left: Go to what is selected, Haul to your base, Home"],
-    ["DRAG", "one finger pans the view; driving brings it back to your ship"],
+    ["PAN", "two fingers pan the ground view; driving brings it back to your ship. In orbit, the system, the galaxy and build mode one finger pans"],
   ]],
   ["GATHER", [
     ["COLLECT", "the loader button on the right: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
@@ -100,7 +101,7 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
     if (mode === "full") return [head, ...v.steps.flatMap((st, i) => (st.done ? hang("x", st.title.toUpperCase(), "dim") : i === v.next ? hang(">", st.title.toUpperCase(), "accent") : [])), ...hang("", s.how.toUpperCase(), "dim")];
     // A phone: one line, the count and the step; a tap shows every step.
     if (narrow()) return [[[`CHECKLIST ${v.count}/${v.total} `, "flag"], [`> ${s.title.toUpperCase()}`, "accent"]]];
-    const hint = v.count === 0 ? hang("", "TAP FOR EVERY STEP; H: HOW TO PLAY", "dim") : [];
+    const hint = v.count === 0 ? hang("", coarse() ? "TAP FOR EVERY STEP" : "TAP FOR EVERY STEP; H: HOW TO PLAY", "dim") : [];
     return [head, ...hang(">", s.title.toUpperCase(), "accent"), ...hang("", s.how.toUpperCase(), "dim"), ...hint];
   }
   /** Redraws from the state when what it shows changed; returns the panel's text. */
