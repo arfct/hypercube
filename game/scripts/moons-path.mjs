@@ -63,7 +63,8 @@ function holding(seed) {
   const r = act(s, ship, { type: "land", on: true, target: m.id });
   check(`Land on ${m.name} puts the ship on its surface (${r ?? "accepted"})`, r === null && ship.surface === m.id && ship.holding === null && ship.x < layoutOf(s, m, ship.face).side * 256);
   s.goals.tracks[trackOf(s, ship)] = { orbit: 0 }; // it flew here: its track has reached orbit, so the path runs out to the galaxy
-  check("the path on a moon's surface is galaxy, system, the planet's orbit, the moon's surface, the ship", pathOf({ state: { ...s, sector: home(s) }, me: ship, view: {} }).map((t) => `${t.kind}:${t.id ?? ""}`).join(" ") === `galaxy: system: planet:${p.id} surface:${m.id} ship:${ship.id}`);
+  // On a surface the surface tier zooms to the vehicle, so the ship tier is off the path (plan 59's amendment).
+  check("the path on a moon's surface is galaxy, system, the planet's orbit, the moon's surface", pathOf({ state: { ...s, sector: home(s) }, me: ship, view: {} }).map((t) => `${t.kind}:${t.id ?? ""}`).join(" ") === `galaxy: system: planet:${p.id} surface:${m.id}`);
   check("Found on the moon makes a surface base on the moon", act(s, ship, { type: "found" }) === null && s.structures.at(-1).planet === m.id && s.structures.at(-1).plane === "surface");
   const field = layoutOf(s, m, ship.face).fields.findIndex((f) => f.kind === "primary");
   check("a scoop order on a moon field is accepted", giveOrder(s, ship, { kind: "scoop", target: m.id, field }) === null);
