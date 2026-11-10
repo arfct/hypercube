@@ -1,6 +1,6 @@
 # Zoom detents and build mode
 
-Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too many functions were tied to the zoom level, and players could not find them when they needed them. Amends plan 51's stops (three fixed framings per tier become a continuous range with a detent at each end), plan 51's editor stops, plan 20's projection table (three-quarter only while building) and plan 44's bar (no button depends on the zoom). Plan 43's model (`step`, `reconcile`, `repair`, the walk) stays the one way the view changes.
+Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too many functions were tied to the zoom level, and players could not find them when they needed them. Amends plan 51's stops (three fixed framings per tier become a continuous range with a detent at each end), plan 51's editor stops, plan 20's projection table (three-quarter only while building) and plan 44's bar (no button depends on the zoom), and drops plan 43's cockpit level. Plan 43's model (`step`, `reconcile`, `repair`, the walk) stays the one way the view changes.
 
 ## Settled
 
@@ -10,6 +10,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 4. **The three-quarter view is build mode's.** Outside build mode every tier is seen from overhead. Entering build mode is what tilts the camera to the three-quarter view (elevation 30, the dimetric tile) and shows the build grid; leaving it tilts back and hides the grid.
 5. **The build window chooses what is built:** a switch in the window toggles between building the base and building the ship, shown when both are possible here.
 6. **A base is founded from the build window**, not from the bar or the overflow: Place base leaves the action list.
+7. **The cockpit goes, for now.** It was the follow camera at 60 degrees with the 40 degree lens (`pilotPose`), not a first-person view. Flying uses the overhead view of the tier on screen. A first-person view may come back as its own plan.
 
 ## Proposed
 
@@ -23,15 +24,16 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 4. **In build mode the zoom stays in the target's tier:** both ends are hard stops with no step to another tier, and the step out is Escape.
 5. **The target switch** sits at the left of the window's head, `Base` and `Ship`, when both can be built: the ship always (not in a lane), a base when one in reach is editable (`canEdit`). Switching moves the camera to the other target's tier. Edit's default target is the base when there is one, else the ship.
 6. **Founding.** When no base is in reach, the switch's Base side still shows. Choosing it lists one row in the window, `Place base here`, with `canFound`'s reason when it cannot run (founding costs nothing; the base starts as a frame); tapping it sends `found`, and the new base becomes the target.
-7. **The camera control outside build mode** turns the view but does not tilt it; tilt and the view from below are build mode's. The cockpit keeps its own 60 degree pose (plan 20): it is the pilot's view, not a map tier.
+7. **The camera control outside build mode** turns the view but does not tilt it; tilt and the view from below are build mode's.
+8. **Taking the stick changes no view.** Pilot, the keys, a boost drag and the pad fly the ship from the tier and zoom on screen; the ship tier already centres on the ship and follows it. Z is free. The sky's pinned follow camera (plan 39) goes with the cockpit; the sky reads the world camera at every tier.
 
 ## What each rule changes in the code
 
-- `view-state.js`: `zoom` for `stop` with `ZOOM_STEP` and the detent in `nextIn` and `nextOut`; `editStop` goes (editing is legal at any zoom of a base or ship tier); `edit` takes a target and records `back`; the repair keeps `zoom` in its tier's range.
+- `view-state.js`: the `cockpit` field, `setCockpit`, `following` and the cockpit's legality rules go; `zoom` for `stop` with `ZOOM_STEP` and the detent in `nextIn` and `nextOut`; `editStop` goes (editing is legal at any zoom of a base or ship tier); `edit` takes a target and records `back`; the repair keeps `zoom` in its tier's range.
 - `actions.js`: `barActions` and `primaryAction` stop reading `view.level` (Edit is never hidden; the trade and Edit ship acts follow the ship, not the tier); `found` leaves `ACTION_IDS` for the build window.
-- `main.js`: `levelHalfH` interpolates; the wheel and pinch handlers run zoom runs with the detent; `levelElevation()` is overhead unless editing; `buildingMode()` is `editing`.
+- `main.js`: `pilotPose`, `pilotPan`, Z and the zoom menu's cockpit row go, and `setPilot` no longer moves the view; `levelHalfH` interpolates; the wheel and pinch handlers run zoom runs with the detent; `levelElevation()` is overhead unless editing; `buildingMode()` is `editing`.
 - `picker.js`, `buildmenu.js`: the Base/Ship switch and the Place base row.
-- `scripts/view-walk.mjs`: invariant 4 becomes "a zoom run that moved within a tier is undone by one run back; a run from an end steps one tier"; invariant 3 becomes "editing only at a base or ship tier"; a new invariant that the bar is the same at every zoom of one situation.
+- `scripts/view-walk.mjs`: invariant 4 becomes "a zoom run that moved within a tier is undone by one run back; a run from an end steps one tier"; invariant 3 becomes "editing only at a base or ship tier"; a new invariant that the bar is the same at every zoom of one situation; the cockpit event and its invariants go.
 
 ## Open
 
@@ -41,8 +43,9 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 
 1. This plan (its own PR).
 2. The continuous zoom and the detent (`view-state.js`, `main.js`, the walk).
-3. Build mode: overhead outside it, the tilt on entry, the return point, the bar without zoom ties.
-4. The build window's target switch and Place base.
+3. The cockpit's removal.
+4. Build mode: overhead outside it, the tilt on entry, the return point, the bar without zoom ties.
+5. The build window's target switch and Place base.
 
 ## Depends on
 
