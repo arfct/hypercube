@@ -137,10 +137,7 @@ Phase 0 changes nothing on screen and can land first. Phases 1 and 2 each end wi
 4. Build mode beside a base frames the base when building the base; building the vehicle stays on the vehicle.
 5. WebGPU waits, on the three conditions for reopening.
 6. Frame strips may go in `plans/img/`.
-
-## Open
-
-1. In orbit at the ship tier, fade the body (Proposed 3) or keep the outline ring.
+3. In orbit at the ship tier the body keeps its outline ring (Proposed 3's fade is not built); only the swap's timing is smoothed so the ring and the ship's grid arrive without a pop.
 
 ## Not measured
 
