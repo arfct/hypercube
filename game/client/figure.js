@@ -5,6 +5,12 @@ import { C } from "./render/index.js";
 // eighteenth of a cell: a head over a bar of three, a body, two feet with a gap between. The page's
 // palette has no red, so the head takes pink; the rest is chartreuse. Facing +x, centred on the origin.
 export const B = 1 / 18;
+// The builder and the miner are one figure at one size everywhere: FIGURE_HEIGHT_SHIP_BLOCKS of the
+// plane's ship block tall (its feet to the top of its head, 4 B in the model), on a base's grid, on
+// the ship's grid and on the ground at every zoom. figureScale(block) is the scale for a ship block of
+// `block` world units; the load on its back is in the same model units, so it keeps its proportion.
+export const FIGURE_HEIGHT = 4 * B, FIGURE_HEIGHT_SHIP_BLOCKS = 1;
+export const figureScale = (block) => (FIGURE_HEIGHT_SHIP_BLOCKS * block) / FIGURE_HEIGHT;
 // The walk (a waddle): `phase` runs 0 to 1 over one stride. The feet swing forward and back in turn,
 // each lifted on its forward swing; the arms (the bar's ends) swing against the foot on their side;
 // the body bobs up twice a stride and sways toward the foot it stands on. Phase 0 is standing still.
@@ -19,9 +25,10 @@ export function figureModel(phase = 0) {
     block(1, 3, C.PINK, 0, bob, sway),
   ];
 }
-// One stride is FIGURE_STRIDE cells of travel, drawn in WALK_POSES poses; a station is rebuilt only
-// when its pose changes. A figure that stops settles back to standing.
-const FIGURE_STRIDE = 0.6, WALK_POSES = 8;
+// One stride is FIGURE_STRIDE of the figure's heights of travel (each foot swings 0.9 B either way, so
+// the feet do not slide), drawn in WALK_POSES poses; `moved` is in figure heights. A station is
+// rebuilt only when its pose changes. A figure that stops settles back to standing.
+const FIGURE_STRIDE = (4 * 0.9 * B) / FIGURE_HEIGHT, WALK_POSES = 8;
 export function walkFigure(st, w, moved, dt) {
   if (moved > 1e-4) w.phase = (w.phase + moved / FIGURE_STRIDE) % 1;
   else if (w.phase) { const to = w.phase < 0.25 ? 0 : w.phase < 0.75 ? 0.5 : 1; w.phase += Math.sign(to - w.phase) * Math.min(Math.abs(to - w.phase), dt * 2); if (Math.abs(w.phase - to) < 1e-3) w.phase = to % 1; }

@@ -152,7 +152,7 @@ export function createView(canvas, labelLayer) {
   function box(color) {
     const line = new THREE.LineSegments(lineGeometry(boxEdges), lineMaterial(color));
     line.frustumCulled = false; scene.add(line);
-    return { line, place(x, y, z, size = 1) { line.position.set(x, y, z); line.scale.setScalar(size); }, show(on) { line.visible = on; }, remove: () => dispose(line) };
+    return { line, place(x, y, z, size = 1, rot = 0) { line.position.set(x, y, z); line.scale.setScalar(size); line.rotation.z = rot; }, show(on) { line.visible = on; }, remove: () => dispose(line) };
   }
 
   // An outline of points on a horizontal plane: the face of a body projected to the ground.
@@ -188,8 +188,10 @@ export function createView(canvas, labelLayer) {
     scene.add(line);
     return {
       line,
-      place(cx, cy, z, half) {
-        geo.attributes.position.set([cx - half, cy - half, z, cx + half, cy - half, z, cx + half, cy + half, z, cx - half, cy + half, z]);
+      // rot turns the square about its centre (radians, counter-clockwise in game coordinates).
+      place(cx, cy, z, half, rot = 0) {
+        const c = Math.cos(rot) * half, s = Math.sin(rot) * half;
+        geo.attributes.position.set([cx - c + s, cy - s - c, z, cx + c + s, cy + s - c, z, cx + c - s, cy + s + c, z, cx - c - s, cy - s + c, z]);
         geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances(); geo.computeBoundingSphere();
       },
       show(on) { line.visible = on; },
@@ -221,7 +223,7 @@ export function createView(canvas, labelLayer) {
   function starfield(seed) { sky = makeStarfield(seed); return sky; }
   function subcell() {
     const l = makeSubcell(); grids.add(l); scene.add(l);
-    return { line: l, place(x, y, z, size = 1) { l.position.set(x, y, z); l.scale.setScalar(size); }, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } };
+    return { line: l, place(x, y, z, size = 1, rot = 0) { l.position.set(x, y, z); l.scale.setScalar(size); l.rotation.z = rot; }, show(on) { l.visible = on; }, remove: () => { grids.delete(l); dispose(l); } };
   }
 
   // HTML labels in the page's type, placed at a world point each frame. priority orders the
