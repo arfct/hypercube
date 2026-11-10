@@ -101,7 +101,7 @@ Browser support, from the gpuweb implementation status page and not tested on de
 
 1. **One zoom line.** The zoom is one number, the log of the half-height, 18 doublings from vehicle to galaxy. A tier is a named range on it. Plan 59's detents stay as stops on the line.
 2. **Visibility comes from the zoom, not the tier.** Each kind of object has a band on the line and fades in and out over half a doubling at its ends: orbits, the other planets, the galaxy's lanes, labels. This replaces the six tier flags, removes the stepped arrivals (seam 4) and makes both directions the same (seam 3).
-3. **One object per thing at every zoom.** A ship is its block grid, drawn no smaller than a mark and crossing to the mark below about 12 px. A base the same. A body is the one solid on its vertex at every zoom, as now; in orbit at the ship tier it fades rather than swapping to a ring.
+3. **One object per thing at every zoom.** A ship is its block grid, drawn no smaller than a mark and crossing to the mark below about 12 px. A base the same. A body is the one solid on its vertex at every zoom, as now; in orbit at the ship tier it keeps its swap to the outline ring, timed so the ring and the ship's grid arrive without a pop (Settled 3).
 4. **The ground belongs to the body's face.** It is present, at the cells the crew has seen, for the whole descent and the whole ascent, fading with the face blend instead of waiting for it. The surface last shown is kept, not disposed.
 5. **A step's length follows its distance:** about 60 ms a doubling, between 200 and 900 ms.
 6. **Three drawables, not twelve.** `render/index.js` makes twelve kinds of object (station, body, circle, trail, loop, box, outline, flag, square, polyline, lattice, subcell). They become solids (pieces and bodies through one pipeline, rock instanced), strokes (one polyline with dash, fade and pixel width, rings as a unit circle under a transform) and labels. One line style, so a hairline is the same hairline at every level.
@@ -116,7 +116,7 @@ All of it keeps the rules: whole-cell pieces, three layers, a body as a single s
 | 0 | Bar actions on state change; cached label sizes; unit-circle rings; keep the last surface; compile the surface's shader at load | The per-frame `extractorCell` (about a third of a surface frame), 5 to 12 uploads a frame, the 775 KB rebuild on every return, the 35 ms first frame |
 | 1 | The ground shown through the descent and the ascent; the base's disappearance found and fixed; the galaxy faded both ways | Seams 1, 2 and 3; the `settled` gate |
 | 2 | The zoom line, bands and fades; step length by distance | The six tier flags; seams 4 and 7 |
-| 3 | One object per thing: ship and base level of detail, the body's fade in orbit, rock instanced | Seam 5; the separate mark and grid objects; the ring swap |
+| 3 | One object per thing: ship and base level of detail, the ring swap in orbit timed with the grid, rock instanced | Seam 5's pop; the separate mark and grid objects |
 | 4 | Three drawables; the scene code moved out of `main.js` (3,525 lines) into `render/` | Nine object factories |
 
 Phase 0 changes nothing on screen and can land first. Phases 1 and 2 each end with the frame strips recaptured.
