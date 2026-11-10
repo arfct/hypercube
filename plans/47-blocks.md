@@ -1,5 +1,7 @@
 # Blocks
 
+Amended 2026-11-10: mass, the load on Wheels and thrust over mass move to [61-vehicle-mass.md](61-vehicle-mass.md).
+
 Amended 2026-11-08, after that day's playtest thread (thruster names): the six fuel thrusters fold to five rungs with plain names. The Thruster is the Flight engine (S1, flies its face, burns Carbon); the Flight thruster is the Flight engine Mk2 (S2, over ranges and across a face's edge, burns Carbon); the Launch thruster is Launch thrusters (S2) and takes over the Orbital thruster's reach: it lifts off to the planet's space and flies it to its moons and orbital bases. The Orbital thruster is gone; a saved world's Orbital thruster pieces become Launch thrusters (state v23). Thruster Mk3 is Launch thrusters Mk2 (S4, leaves the well); the Warp drive is the Warp core (S5). Block ids stay (`thruster`, `flightThruster`, `launchThruster`, `thrusterMk3`, `warpDrive`). Launch thrusters and Launch thrusters Mk2 burn Propellant (plan 46), 1 per 60 s and 1 per 40 s; the Flight engines keep Carbon; a ship holding both feeds each thruster its own, and keeps a reserve of each. The Warp core costs Gold 10 and Lattice 2 with its metals (was Isotope 1) and burns 1 Quintessence a jump (`NO QUINTESSENCE` without one aboard). The Fabricator costs Lead ingot 10 in place of Gold 10, so no block before stage 5 needs Gold. The Foundry takes Isotope 1 again, so the Depot's Isotope keeps a use before the Warp core. The Condenser is new at stage 4 (800 Data; Titanium ingot 4, Glass 4, Copper ingot 4; at a planet; draws 1 U/s): it draws its planet's gas into the base, one unit per 60 s while lit (plan 46, Gases).
 
 Amended 2026-11-08, after that day's playtest (issue 190): the Generator burns Coal, 1 per 60 s at full draw, or Carbon, 1 per 120 s, when the grid holds no Coal (was 1 Carbon per 30 s). The Extractor moves to stage 3 at 500 Data (was stage 1, 150); the Alembic to stage 2 at 300 (was stage 1, 250); the Sensor is new at stage 2, 200 Data, Glass 2, Copper ingot 2, Iron ingot 1, and opens the orbit, system and galaxy views. Gold moves from the Computer Mk.3 (now Lead ingot 10 in its place) to the Orbital thruster (Gold 2 added). The Foundry costs Tungsten ingot 40 (was 160) and no Isotope (was 1); the Warp drive takes Isotope 1 (was 2) and costs 5,000 Data (was 4,000). The Core's tier no longer gates welding ([50-base-computer.md](50-base-computer.md)): the Computers' Does column says what they run.
@@ -93,6 +95,8 @@ The progression path builds in this order:
 The climb must reach the first warp between 2 and 3 hours of sim time on all six seeds (plan 36).
 
 ## Wheels and thrusters (amended 2026-11-08)
+
+Superseded by [61-vehicle-mass.md](61-vehicle-mass.md) (2026-11-10): mass is in kilograms per block and cargo item, the Wheels carry 350 kg each, the penalty hits acceleration and top speed with floors, the Wheel drag goes, and thrust over mass uses the one mass.
 
 Proposed numbers, in `sim/world.ts` (`driveFactor`, `thrusterBoost`):
 

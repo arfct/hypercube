@@ -3,7 +3,7 @@
 // with no usable thrust is refused with the reason; the autopilot brakes at the same acceleration,
 // so its arrivals still work. Usage: node scripts/thrust-path.mjs [seed]
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { defaultHull, createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX } from "../client/sim/index.js";
+import { defaultHull, createWorld, spawnShip, giveOrder, step, act, upgradeState, planetAt, spaceRadius, shipAccel, shipMass, hullMass, thrustOf, canGo, canPilot, DT, MAIN_ENGINE_ACCEL, ACCEL_MIN, ACCEL_MAX } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "thrust";
 let failures = 0;
@@ -29,13 +29,13 @@ function arrive(state, ship, label, limit = 400) {
   check(label, ship.holding === p.id && d < spaceRadius(p), `${t.toFixed(1)} s, accel ${shipAccel(state, ship).toFixed(0)}, ${state.log.at(-1)}`);
 }
 
-// 1. Mass changes acceleration, within the clamp.
+// 1. Mass changes acceleration, within the clamp. Masses are plan 61's, in kg (the FIG. 03 hull 7,450 kg).
 {
-  const { state, ship } = world(), a0 = shipAccel(state, ship);
-  // Starter has 2 thrusters, so thrusterBonus = 1 + (2-1)*0.05 = 1.05
-  check("the starter accelerates at the main engine's rate (with thruster bonus)", Math.abs(a0 - MAIN_ENGINE_ACCEL * 1.05) < 1e-6, `${a0}, mass ${shipMass(ship.pieces)}`);
+  const { state, ship } = world(), a0 = shipAccel(state, ship), m0 = shipMass(ship), hull = hullMass(ship.pieces);
+  // Starter has 2 thrusters, so thrusterBonus = 1 + (2-1)*0.05 = 1.05; its fuel in the hold counts against it.
+  check("the starter accelerates at the main engine's rate (with thruster bonus), less its cargo's share", hull === 7450 && Math.abs(a0 - MAIN_ENGINE_ACCEL * 1.05 * hull / m0) < 1e-6, `${a0.toFixed(1)}, mass ${m0} kg`);
   add(ship, "heavy", 4); const a1 = shipAccel(state, ship);
-  check("Heavy armor lowers it by its mass", a1 < a0 && Math.abs(a1 / a0 - 39 / 51) < 1e-6, `${a1.toFixed(1)}`);
+  check("Heavy armor lowers it by its mass (600 kg a cube)", a1 < a0 && Math.abs(a1 / a0 - m0 / (m0 + 2400)) < 1e-6, `${a1.toFixed(1)}`);
   add(ship, "heavy", 40); const a2 = shipAccel(state, ship);
   // Very heavy ship is clamped at half, with thruster bonus: MAIN_ENGINE_ACCEL * ACCEL_MIN * 1.05
   check("a very heavy ship is clamped at half (with thruster bonus)", Math.abs(a2 - MAIN_ENGINE_ACCEL * ACCEL_MIN * 1.05) < 1e-6, `${a2}`);
@@ -44,8 +44,8 @@ function arrive(state, ship, label, limit = 400) {
   // accel = MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35 = 2025
   check("more Flight engines raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
   const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk3", 1); const a4 = shipAccel(mk2.state, mk2.ship);
-  // One Launch thrusters Mk2 alone: no count boost, so the thrust over mass matches the starter's two Thrusters'.
-  check("one Launch thrusters Mk2 gives the starter's two Flight engines' thrust", Math.abs(a4 - MAIN_ENGINE_ACCEL * (2 / 38) / (2 / 39)) < 1e-6, `${a4.toFixed(1)}`);
+  // One Launch thrusters Mk2 alone (thrust 2, 260 kg for the two Flight engines' 320): no count boost.
+  check("one Launch thrusters Mk2 gives the starter's two Flight engines' thrust on a lighter hull", Math.abs(a4 - MAIN_ENGINE_ACCEL * hull / shipMass(mk2.ship)) < 1e-6, `${a4.toFixed(1)}`);
   const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
   check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
 }

@@ -11,7 +11,7 @@ import { revealAround, revealBase, isRevealed } from "./fog.js";
 import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, HEAVY_MASS, KIT_FUEL, GAS_OF_KIND, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
+import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, KIT_FUEL, GAS_OF_KIND, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
 import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor, type Reach } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
@@ -30,6 +30,7 @@ import { emptyGoals, tickGoals, trackOf, type GoalsState } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob, type JobsState } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
+import { shipMass, hullMass, encumbrance, wheelSpeedFactor, wheelAccelFactor, hoverAccelFactor } from "./mass.js";
 // Crews (plan 57): the crew record and functions.
 import { createDefaultCrew, arriveInCrew, migrateCrews, renameCrew, type Crew } from "./crew.js";
 import { sampleAt, takeSample, sampleWorth } from "./samples.js";
@@ -1443,36 +1444,39 @@ function powerAvailable(state: WorldState, ship: Ship): number {
   }
   return p;
 }
-// Mass: each welded piece 1, Heavy armor HEAVY_MASS; frames weigh nothing.
-export function shipMass(pieces: Piece[]): number { return pieces.reduce((m, q) => m + (q.welded ? (q.block === "heavy" ? HEAVY_MASS : 1) : 0), 0); }
-// Welded Wheels and welded thrusters on a ship.
+// Mass is plan 61's, in kg: welded blocks plus cargo (`shipMass` in mass.ts).
+// Welded Wheels and welded thrusters on a ship, and the welded thrusters' catalog thrust.
 export function wheelCount(ship: Ship): number { return ship.pieces.reduce((n, q) => n + (q.welded && q.block === "wheels" ? 1 : 0), 0); }
 export function thrusterCount(ship: Ship): number { return ship.pieces.reduce((n, q) => n + (q.welded && blockOf(q.block).thrust ? 1 : 0), 0); }
-// Driving on Wheels (plan 47): each Wheel carries WHEEL_CARRY of load (welded mass plus cargo
-// units / CARGO_PER_MASS); every unit over what the Wheels carry takes LOAD_SLOW off the top speed,
-// down to LOAD_FLOOR. Each Wheel past the rover's four takes WHEEL_DRAG off it, down to WHEEL_FLOOR.
-// The starter rover (6 pieces, 20 units) carries 8 of its 12. A ship flying (thrusters) ignores both.
-const WHEEL_CARRY = 3, CARGO_PER_MASS = 10, LOAD_SLOW = 0.05, LOAD_FLOOR = 0.5, WHEEL_DRAG = 0.02, WHEEL_FLOOR = 0.8;
-export function driveFactor(ship: Ship): number {
-  const wheels = wheelCount(ship);
-  if (!wheels) return 1;
-  const load = shipMass(ship.pieces) + totalOf(ship.items) / CARGO_PER_MASS, over = Math.max(0, load - WHEEL_CARRY * wheels);
-  return Math.max(LOAD_FLOOR, 1 - over * LOAD_SLOW) * Math.max(WHEEL_FLOOR, Math.min(1, 1 - (wheels - 4) * WHEEL_DRAG));
+export function weldedThrust(ship: Ship): number { return ship.pieces.reduce((t, q) => t + (q.welded ? blockOf(q.block).thrust ?? 0 : 0), 0); }
+// Moving on a surface (plan 61): factors on the surface cap and on DRIVE_ACCEL. On Wheels (driving
+// with any welded) mass over what the Wheels carry slows the start and, less, the top speed, each
+// with a floor; thrusters are dead weight there. Flying, or driving with no Wheels (hovering on the
+// thrusters), mass costs only acceleration: thrust over mass against the first rover that flies,
+// clamped, times thrusterBoost.
+export type SurfaceMotion = { speed: number; accel: number; mass: number; e: number };
+export function surfaceMotion(ship: Ship): SurfaceMotion {
+  const mass = shipMass(ship), wheels = wheelCount(ship);
+  if (ship.mode === "fly" || !wheels) return { speed: 1, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship), mass, e: 0 };
+  const e = encumbrance(mass, wheels);
+  return { speed: wheelSpeedFactor(e), accel: wheelAccelFactor(e), mass, e };
 }
+// The top-speed factor alone (the drive cap's share of surfaceMotion).
+export function driveFactor(ship: Ship): number { return surfaceMotion(ship).speed; }
 // Each thruster past the first adds THRUSTER_BOOST to acceleration, in space and flying on a surface.
 const THRUSTER_BOOST = 0.05;
 export function thrusterBoost(ship: Ship): number { return 1 + Math.max(0, thrusterCount(ship) - 1) * THRUSTER_BOOST; }
 let starterRatio = 0;
-// The starter ship's thrust over mass, the reference every ship's acceleration is measured against.
+// The FIG. 03 hull's thrust over mass (kg, no cargo), the reference every ship's acceleration in space is measured against.
 function starterThrustPerMass(): number {
-  if (!starterRatio) { const p = defaultHull("starter"); starterRatio = p.reduce((t, q) => t + (blockOf(q.block).thrust ?? 0), 0) / shipMass(p); }
+  if (!starterRatio) { const p = defaultHull("starter"); starterRatio = p.reduce((t, q) => t + (blockOf(q.block).thrust ?? 0), 0) / hullMass(p); }
   return starterRatio;
 }
-// Acceleration in space: MAIN_ENGINE_ACCEL times thrust over mass against the starter's, clamped; 0 with no usable thrust.
+// Acceleration in space: MAIN_ENGINE_ACCEL times thrust over mass (plan 61's, cargo included) against the starter's, clamped; 0 with no usable thrust.
 // More thrusters accelerate harder (thrusterBoost).
 export function shipAccel(state: WorldState, ship: Ship, report = thrustOf(state, ship)): number {
   if (report.thrust <= 0) return 0;
-  const ratio = report.thrust / Math.max(1, shipMass(ship.pieces)) / starterThrustPerMass();
+  const ratio = report.thrust / Math.max(1, shipMass(ship)) / starterThrustPerMass();
   return K.MAIN_ENGINE_ACCEL * clamp(ratio, ACCEL_MIN, ACCEL_MAX) * thrusterBoost(ship);
 }
 // Burns the fuelled thrusters' share of dt at the thrust asked, each from its own fuel in the cargo.
@@ -2492,14 +2496,15 @@ function surfaceTicks(state: WorldState, ship: Ship, dt: number): void {
   surfaceStateOf(state, p, face); revealAround(state, ship, surfaceKey(p.id, face), layout.side);
   // The tick count comes from the clock, so a 50 ms step runs two ticks then three (the sim's 20 Hz against Bolo's 50).
   const ticks = Math.floor((state.t + dt) / K.SURFACE_TICK + 1e-9) - Math.floor(state.t / K.SURFACE_TICK + 1e-9);
+  const motion = surfaceMotion(ship);
   for (let n = ticks; n > 0; n--) {
     if (ship.drive.turn) {
       ship.turnTicks++;
       const rate = (ship.turnTicks <= K.TURN_WARMUP_TICKS ? 0.5 : 1) * K.TURN_BRADS;
       ship.brad = ((ship.brad + ship.drive.turn * rate) % K.BRADS + K.BRADS) % K.BRADS;
     } else ship.turnTicks = 0;
-    const fly = ship.mode === "fly", cap = (fly ? K.CAP_FLIGHT : (ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS) * driveFactor(ship)) * (ship.drive.fast ? K.FAST_CAP : 1);
-    if (ship.drive.accel > 0) ship.speed = Math.min(ship.speed + K.DRIVE_ACCEL * (fly ? thrusterBoost(ship) : 1), Math.max(cap, Math.min(ship.speed, cap)));
+    const fly = ship.mode === "fly", cap = (fly ? K.CAP_FLIGHT : (ground(cell(ship.x), cell(ship.y)) !== CLEAR ? K.CAP_ROCK : K.CAP_FLATS)) * motion.speed * (ship.drive.fast ? K.FAST_CAP : 1);
+    if (ship.drive.accel > 0) ship.speed = Math.min(ship.speed + K.DRIVE_ACCEL * motion.accel, Math.max(cap, Math.min(ship.speed, cap)));
     else if (ship.drive.accel < 0) ship.speed = Math.max(0, ship.speed - K.DRIVE_BRAKE);
     else if (ship.damping) ship.speed = Math.max(0, ship.speed - K.AUTO_SLOW);
     if (ship.speed > cap) ship.speed = Math.max(cap, ship.speed - K.DRIVE_ACCEL);
