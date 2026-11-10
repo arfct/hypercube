@@ -416,8 +416,13 @@ function runTrade(ship, t) {
 // ---- building: the leader, beside the base (docked for a ship's blocks), welds the next entry ----
 let busyUntil = 0, cellSeq = 0;
 const stashed = new Set(); // composites the leader carries for a block that costs more than a lab's reserve
-function freeCell(pieces, side, layers, flat) {
-  for (let z = 0; z < (flat ? 1 : layers); z++) for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+// A free cell, row by row; on a surface base only where its area reaches (plan 60), and pads from the
+// last row up, so blocks fill from the north and a parked rover keeps the open ground south of it.
+function freeCell(pieces, side, layers, flat, s = null) {
+  const cells = [];
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) if (!s || S.inBaseArea(s, x, y)) cells.push([x, y]);
+  if (s && flat) cells.reverse();
+  for (let z = 0; z < (flat ? 1 : layers); z++) for (const [x, y] of cells) {
     if (pieces.some((q) => q.x === x && q.y === y && (q.z === z || (flat && q.kind !== "flat" && q.z === 0)))) continue;
     if (!flat && z === 0 && pieces.some((q) => q.x === x && q.y === y && q.kind === "flat")) continue;
     return [x, y, z];
@@ -429,7 +434,7 @@ function weld(ship, onto, block) {
   const flat = b.shape === "flat", kind = b.shape === "any" || b.shape === "cube" ? "cube" : b.shape;
   // Research (plan 56): learn the block from the crew's Data first; short of Data, wait for firsts.
   if (!S.isKnown(state, ship, block)) { const why = S.learn(state, ship, block); if (why) { say(`${block}: ${why} (have ${S.dataOf(state, ship)})`); return false; } say(`${ship.name} learned ${b.name} (${S.dataOf(state, ship)} Data left)`); }
-  const at = freeCell(onto.pieces, onShip ? S.SHIP_CELLS : S.STRUCTURE_CELLS, 3, flat);
+  const at = onShip ? freeCell(onto.pieces, S.SHIP_CELLS, 3, flat) : freeCell(onto.pieces, S.gridCells(onto), 3, flat, onto);
   if (!at) { say(`${block}: no free cell`); return false; }
   const piece = { id: `c${++cellSeq}`, x: at[0], y: at[1], z: at[2], kind, dir: kind === "slope" ? "E" : kind === "corner" ? "NE" : "", profile: "straight", color: S.PIECE_COLORS[0], block };
   if (send(ship, { type: "place", structure: id, piece })) return false;

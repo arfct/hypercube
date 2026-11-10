@@ -83,10 +83,12 @@ check("found", found(state, ship) === null && state.structures.length === before
 const mine = state.structures.at(-1);
 check("the structure holds the ship's cell with its welded Computer", mine.plane === "surface" && mine.pieces.length === 1 && mine.pieces[0].welded && mine.pieces[0].block === "computer" && nearStructure(state, ship, mine));
 check("found refused on the same spot", found(state, ship) === "A STRUCTURE IS HERE");
-check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 12, 0)) === "OFF THE GRID");
-const free = [0, 1, 2].find((y) => !mine.pieces.some((q) => q.x === 0 && q.y === y && q.z === 0));
-check("place a frame", placePiece(state, ship, mine.id, piece("a", 0, free)) === null);
-check("cell taken", placePiece(state, ship, mine.id, piece("b", 0, free)) === "CELL TAKEN");
+check("place refuses off the grid", placePiece(state, ship, mine.id, piece("a", 28, 0)) === "OFF THE GRID");
+// A surface base's grid is 28 cells a side; only the cells its Computer's area touches take pieces (plan 60).
+check("place refuses a corner cell outside Mk.1's area", placePiece(state, ship, mine.id, piece("a", 0, 0)) === "OUTSIDE THE BASE'S AREA");
+const free = [10, 11, 12].find((y) => !mine.pieces.some((q) => q.x === 10 && q.y === y && q.z === 0));
+check("place a frame", placePiece(state, ship, mine.id, piece("a", 10, free)) === null);
+check("cell taken", placePiece(state, ship, mine.id, piece("b", 10, free)) === "CELL TAKEN");
 delete ship.items.Stone; // the figure may have brought Stone from a field
 { const why = weldPiece(state, ship, mine.id, "a"); check(`weld refused without its cost (${why})`, why === "NEED 1 STONE, HAVE 0"); }
 ship.items.Stone = 1;
@@ -94,15 +96,15 @@ const cargo = cargoOf(ship);
 check("weld from the ship's cargo", weldPiece(state, ship, mine.id, "a") === null && mine.pieces.find((q) => q.id === "a").welded && cargoOf(ship) === cargo - 1);
 check("grind returns the cost to cargo", removePiece(state, ship, mine.id, "a") === null && cargoOf(ship) === cargo && ship.items.Stone === 1 && !mine.pieces.some((q) => q.id === "a"));
 // The delete shot (plan 21): a remove with a delay leaves the piece until the sim reaches that time.
-check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 1, free)) === null);
+check("place a frame to shoot", placePiece(state, ship, mine.id, piece("s", 11, free)) === null);
 const tShot = state.t;
 check("a delayed remove keeps the piece in place", removePiece(state, ship, mine.id, "s", 0.5) === null && mine.pieces.some((q) => q.id === "s" && q.removeAt > tShot));
 for (let i = 0; i < 6; i++) step(state, DT);
 check("still there before the shot lands", mine.pieces.some((q) => q.id === "s"));
 for (let i = 0; i < 6; i++) step(state, DT);
 check("gone once the shot has landed", !mine.pieces.some((q) => q.id === "s"));
-check("place a pad on the foundation", placePiece(state, ship, mine.id, { id: "pad1", x: 2, y: free, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === null);
-check("a pad off the foundation is refused", placePiece(state, ship, mine.id, { id: "pad2", x: 3, y: free, z: 1, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === "A PAD SITS ON THE FOUNDATION");
+check("place a pad on the foundation", placePiece(state, ship, mine.id, { id: "pad1", x: 12, y: free, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === null);
+check("a pad off the foundation is refused", placePiece(state, ship, mine.id, { id: "pad2", x: 13, y: free, z: 1, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF" }) === "A PAD SITS ON THE FOUNDATION");
 check("a delay past the cap is clamped", removePiece(state, ship, mine.id, "pad1", SHOT_MAX_DELAY * 5) === null && mine.pieces.find((q) => q.id === "pad1").removeAt <= state.t + SHOT_MAX_DELAY + 1e-6);
 mine.pieces = mine.pieces.filter((q) => q.id !== "pad1");
 

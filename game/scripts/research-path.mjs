@@ -43,14 +43,14 @@ check(`the home face has ${S.SAMPLES_HOME} samples on clear ground, apart from e
 check("the same seed lays the same samples", S.sampleCells(S.createWorld("research", 0), home, face).join() === cells.join());
 check("the landing face's samples are worth 25, the moon's 100", S.sampleWorth(s, home, face) === 25 && S.sampleWorth(s, home, (face + 1) % 6) === 50);
 const cell = cells[0], sx = cell % side, sy = Math.floor(cell / side);
-S.act(s, a, { type: "found" }); const base = s.structures.at(-1); base.pieces.push(piece("pad", 5, 5));
+S.act(s, a, { type: "found" }); const base = s.structures.at(-1); base.pieces.push(piece("pad", 14, 10));
 a.x = (sx + 2.5) * S.CELL_UNITS; a.y = (sy + 0.5) * S.CELL_UNITS; S.surfaceStateOf(s, home, face); S.revealCircle(s, S.surfaceKey(home.id, face), crew.id, side, sx, sy, 2);
 check("the figure is sent to a sample in sight", S.act(s, a, { type: "sample", x: sx, y: sy }) === null && a.figure?.task === "sample", s.log.at(-1));
 run(s, 60);
 check(`he brings back its worth unread (${a.unread})`, !a.figure && a.unread === 25 && crew.data === 0, `${crew.data} ${crew.firsts}`);
 check("the sample is gone from the cell", !S.sampleAt(s, home, face, sx, sy) && S.samplesFor(s, home, face).find((q) => q.x === sx && q.y === sy)?.up === false);
 check("the figure is refused an empty cell", S.act(s, a, { type: "sample", x: sx, y: sy }) === "NO SAMPLE THERE");
-a.items = {}; a.x = (base.x + 2) * S.CELL_UNITS; a.y = (base.y - 1) * S.CELL_UNITS; a.speed = 0;
+a.items = {}; a.x = (base.x + 14) * S.CELL_UNITS; a.y = (base.y + 18) * S.CELL_UNITS; a.speed = 0;
 check(`the ship docks at its base (${S.canDock(s, a)})`, S.dock(s, a) === null && a.pad?.structure === base.id);
 check("setting down at a base with a Computer reads it into the crew's Data", a.unread === 0 && crew.data === 25 && s.log.some((l) => l === "SAMPLES READ: +25 DATA"));
 s.t += S.SAMPLE_DAY_SECONDS;
@@ -128,7 +128,7 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   os.pieces.push(piece("orbitalThruster", 9, 9)); os.burn = 0.5; S.defaultCrew(old).known.push("orbitalThruster", "launchThruster");
   S.upgradeState(old);
   const crew = S.defaultCrew(old);
-  check("a v22 Orbital thruster loads as Launch thrusters", old.v === 23 && !os.pieces.some((q) => q.block === "orbitalThruster") && os.pieces.some((q) => q.block === "launchThruster" && q.welded));
+  check("a v22 Orbital thruster loads as Launch thrusters", old.v === 24 && !os.pieces.some((q) => q.block === "orbitalThruster") && os.pieces.some((q) => q.block === "launchThruster" && q.welded));
   check("the crew that knew it knows Launch thrusters, once", !crew.known.includes("orbitalThruster") && crew.known.filter((b) => b === "launchThruster").length === 1);
   check("the ship gets the Propellant reserve and keeps its Carbon burn", os.items.Propellant === S.FUEL_RESERVE && os.burn.Carbon === 0.5, JSON.stringify({ items: os.items, burn: os.burn }));
   const once = JSON.stringify(old); S.upgradeState(old);

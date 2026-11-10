@@ -102,5 +102,6 @@ export function revealAround(state: WorldState, ship: Ship, key: string, side: n
 }
 // A base reveals its grid plus BASE_SIGHT to its owner's crew when founded (plan 54).
 export function revealBase(state: WorldState, ship: Ship, key: string, side: number, x: number, y: number): void {
-  revealCircle(state, key, fogOwner(state, ship), side, x + K.STRUCTURE_CELLS / 2, y + K.STRUCTURE_CELLS / 2, K.STRUCTURE_CELLS / Math.SQRT2 + BASE_SIGHT);
+  const n = K.SURFACE_BASE_CELLS;
+  revealCircle(state, key, fogOwner(state, ship), side, x + n / 2, y + n / 2, K.BASE_RADIUS_CELLS[K.BASE_RADIUS_CELLS.length - 1] + BASE_SIGHT);
 }
