@@ -1,0 +1,55 @@
+# Zoom detents and build mode
+
+Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too many functions were tied to the zoom level, and players could not find them when they needed them. Amends plan 51's stops (three fixed framings per tier become a continuous range with a detent at each end), plan 51's editor stops, plan 20's projection table (three-quarter only while building) and plan 44's bar (no button depends on the zoom). Plan 43's model (`step`, `reconcile`, `repair`, the walk) stays the one way the view changes.
+
+## Settled
+
+1. **No button depends on the zoom.** What the bar, the large button, the overflow and the build window offer comes from the ship's situation and the selection, never from the tier or the zoom shown. Edit is always on the bar; it is greyed with its reason only when there is nothing to build on (in a lane, no ship). Ship status (#200) is a row at every zoom.
+2. **Zoom is continuous within a tier.** The wheel, the pinch and the zoom keys and buttons move the frame's half-height smoothly between the tier's wide and close framings (plan 51's table), not between three stops.
+3. **A detent between tiers.** A zoom that reaches the end of a tier stops there. Only a zoom that starts at the end of a tier, moving outward from it, goes to the next tier: zooming out from the wide end steps out to the previous tier's close end, zooming in from the close end steps in to the next tier's wide end. The step is the one camera tween (`MORPH_MS`).
+4. **The three-quarter view is build mode's.** Outside build mode every tier is seen from overhead. Entering build mode is what tilts the camera to the three-quarter view (elevation 30, the dimetric tile) and shows the build grid; leaving it tilts back and hides the grid.
+5. **The build window chooses what is built:** a switch in the window toggles between building the base and building the ship, shown when both are possible here.
+6. **A base is founded from the build window**, not from the bar or the overflow: Place base leaves the action list.
+
+## Proposed
+
+1. **The view record's `stop` becomes `zoom`,** a number from 0 (the tier's wide end) to 1 (its close end). The half-height is geometric between the two ends, `wide * (close / wide) ** zoom`, so a notch looks the same size anywhere in the tier. Plan 51's mid stops are where a tier opens: the menu's rows, a landing and the approach set `zoom` to the old mid's place in the range. The ship tier after a base starts at the old mid as now (its `lo`).
+2. **What counts as one zoom** (the detent's "starts at the end"):
+   - Wheel: a run of wheel events with less than 250 ms between them. Each event moves `zoom` by `deltaY / 600` (a 100 px notch is a sixth of a tier); a trackpad's stream is one run until the fingers rest.
+   - Pinch: one two-finger contact. The frame follows the fingers' spread one to one.
+   - Zoom buttons, keys (`=`, `-`, `[`, `]`) and the pad's bumpers: each press is one zoom and moves a third of the tier, so three presses cross it, as the stops did. Holding a key repeats within the tier and stops at the end; a new press crosses.
+   A run that ends at an end leaves the view there; the next run in the same direction steps tiers. A run that reverses inside a tier moves back within it.
+3. **Build mode opens from any tier** with Edit (V, the bar's button) and frames its target: the base at the base tier, the ship at the ship tier, each at the old mid zoom, tilting to three-quarter as it zooms (one tween). Leaving it (Edit, Escape) returns to the tier, zoom and overhead view it was opened from. The view record keeps that return point as `back`.
+4. **In build mode the zoom stays in the target's tier:** both ends are hard stops with no step to another tier, and the step out is Escape.
+5. **The target switch** sits at the left of the window's head, `Base` and `Ship`, when both can be built: the ship always (not in a lane), a base when one in reach is editable (`canEdit`). Switching moves the camera to the other target's tier. Edit's default target is the base when there is one, else the ship.
+6. **Founding.** When no base is in reach, the switch's Base side still shows. Choosing it lists one row in the window, `Place base here`, with `canFound`'s reason when it cannot run (founding costs nothing; the base starts as a frame); tapping it sends `found`, and the new base becomes the target.
+7. **The camera control outside build mode** turns the view but does not tilt it; tilt and the view from below are build mode's. The cockpit keeps its own 60 degree pose (plan 20): it is the pilot's view, not a map tier.
+
+## What each rule changes in the code
+
+- `view-state.js`: `zoom` for `stop` with `ZOOM_STEP` and the detent in `nextIn` and `nextOut`; `editStop` goes (editing is legal at any zoom of a base or ship tier); `edit` takes a target and records `back`; the repair keeps `zoom` in its tier's range.
+- `actions.js`: `barActions` and `primaryAction` stop reading `view.level` (Edit is never hidden; the trade and Edit ship acts follow the ship, not the tier); `found` leaves `ACTION_IDS` for the build window.
+- `main.js`: `levelHalfH` interpolates; the wheel and pinch handlers run zoom runs with the detent; `levelElevation()` is overhead unless editing; `buildingMode()` is `editing`.
+- `picker.js`, `buildmenu.js`: the Base/Ship switch and the Place base row.
+- `scripts/view-walk.mjs`: invariant 4 becomes "a zoom run that moved within a tier is undone by one run back; a run from an end steps one tier"; invariant 3 becomes "editing only at a base or ship tier"; a new invariant that the bar is the same at every zoom of one situation.
+
+## Open
+
+1. The wheel's scale (a sixth of a tier per notch) and the 250 ms run gap are first guesses for a phone playthrough.
+
+## Order of work
+
+1. This plan (its own PR).
+2. The continuous zoom and the detent (`view-state.js`, `main.js`, the walk).
+3. Build mode: overhead outside it, the tilt on entry, the return point, the bar without zoom ties.
+4. The build window's target switch and Place base.
+
+## Depends on
+
+- Plan 51 for the tiers, the path and the framings; plan 43 for the view record and the walk; plan 58 for the build window; plan 54 for founding; issue #200 for ship status.
+
+## Exit test
+
+- `npm test` with the walk's amended invariants on three seeds of 2,000 steps.
+- A headless driver: wheel runs at the system tier move the half-height continuously and stop at the end; the next run steps the tier; a pinch does the same.
+- Screenshots at 1280 x 800 and 390 x 844: the base tier overhead, the same base in build mode at three-quarter with the grid, the window's Base/Ship switch, and Place base on a surface with no base.
