@@ -326,7 +326,7 @@ document.getElementById("btnBelow").addEventListener("click", toggleBelow);
 // The More menu: a popover above its button; it closes on a choice, a tap outside, or Escape.
 const more = document.getElementById("btnMore"), menu = document.getElementById("menu");
 let menuOpen = false;
-function setMenu(on) { menuOpen = on; menu.hidden = !on; more.classList.toggle("on", on); more.setAttribute("aria-expanded", String(on)); }
+function setMenu(on) { if (on && picker.windowOpen) { picker.setWindow(false); placePanels(); } menuOpen = on; menu.hidden = !on; more.classList.toggle("on", on); more.setAttribute("aria-expanded", String(on)); }
 more.addEventListener("click", () => setMenu(!menuOpen));
 menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(false); });
 addEventListener("pointerdown", (e) => {

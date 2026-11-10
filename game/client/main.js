@@ -170,7 +170,7 @@ const net = connect(worldId, {
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false });
         // Show How to play on first load (first-time user).
-        if (!localStorage.getItem("exo.howtoSeen")) howto.open();
+        if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
       }
       const switched = !first && idx !== viewedIndex, from = viewedIndex;
       if (switched) switchSector(idx);
@@ -1024,7 +1024,7 @@ function enter() {
   if (a.id === "leave") { go({ type: "leave" }); return; }
   if (a.id === "warp") { warpTo(selection && selection.kind === "sector" ? selection.id : null); return; }
   if (a.id === "editShip") { go({ type: "edit", on: true, target: { kind: "ship", id: me.id } }); return; }
-  if (a.id === "trade") { tradeSheet.open(); return; }
+  if (a.id === "trade") { openTrade(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
   // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
   if (a.id === "descend" && a.msg) { net.send(a.msg); return; }
@@ -1685,13 +1685,13 @@ const blockState = (id) => stateOfNow()(id);
 // The inventory sheet (plan 32): the bottom-left button, the More row and I open it; Escape closes it.
 const inventory = createInventory($("inventory"), {
   state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
-  onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) { setMenu(null); picker.setWindow(false); } },
+  onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); },
   buildWindow: () => toggleBuildWindow(true),
 });
 // The build window (plan 58, which took in the catalog of issue 191): the window button, K, the inventory sheet's head and the
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
 function toggleBuildWindow(on = !picker.windowOpen) {
-  if (on) { setMenu(null); if (inventory.open) inventory.toggle(false); }
+  if (on) closeOthers("window");
   picker.setWindow(on); placePanels();
 }
 $("btnCatalogRow").addEventListener("click", () => toggleBuildWindow(true));
@@ -2794,6 +2794,18 @@ ui.undo.addEventListener("click", undo);
 // outside, or Escape; one open at a time.
 // The Computer's sheet shares the overflow's button as its anchor and has no button of its own.
 // The depot's job board (plan 34) is a sheet on the overflow's button too, opened from its Jobs row.
+// One panel at a time: opening a menu, the inventory, the build window, the trade sheet, Settings or
+// the how-to closes every other one. The goals and crew panels stay; they are part of the screen.
+function closeOthers(keep) {
+  if (keep !== "menu" && menuOpen) setMenu(null);
+  if (keep !== "inventory" && inventory.open) inventory.toggle(false);
+  if (keep !== "window" && picker.windowOpen) { picker.setWindow(false); placePanels(); }
+  if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
+  if (keep !== "settings" && settingsOpen) setSettings(false);
+  if (keep !== "howto" && howto.isOpen) howto.close();
+}
+function openTrade() { closeOthers("trade"); tradeSheet.open(); }
+function openHowTo() { closeOthers("howto"); howto.open(); }
 const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
@@ -2801,6 +2813,7 @@ $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
 let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
+  if (menuOpen) closeOthers("menu");
   for (const [key, [btn, panel, build]] of Object.entries(MENUS)) {
     const on = menuOpen === key, lit = !!menuOpen && MENUS[menuOpen][0] === btn;
     if (on && build) build();
@@ -2936,7 +2949,7 @@ const agentAccess = createAgentAccess(); // Settings, Agent access (plan 52)
 function setSettings(on) {
   settingsOpen = on; ui.dialog.hidden = !on;
   agentAccess.show(on, !!(account && account.user));
-  if (on) { setMenu(null); refreshSettings(); ui.dlgClose.focus(); }
+  if (on) { closeOthers("settings"); refreshSettings(); ui.dlgClose.focus(); }
 }
 function refreshSettings() {
   for (const b of ui.dialog.querySelectorAll("[data-steering]")) { const on = b.dataset.steering === steering; b.classList.toggle("on", on); b.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; b.setAttribute("aria-checked", String(on)); }
@@ -3004,7 +3017,7 @@ ui.dlgSignOut.addEventListener("click", async () => {
 });
 
 // How to play from Settings.
-ui.dlgHowTo.addEventListener("click", () => { setSettings(false); howto.open(); });
+ui.dlgHowTo.addEventListener("click", () => openHowTo());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
@@ -3290,7 +3303,7 @@ window.__dbg = (what, arg) => {
   // The bar as drawn: each action's id, label, greyed reason (null when available) and title.
   if (what === "bar") return [...barButtons].map(([id, b]) => ({ id, label: b.querySelector(".t").textContent, grey: b.classList.contains("grey"), title: b.title, reason: barState.get(id)?.reason ?? null }));
   if (what === "act") { runAction(arg); return ui.toast.textContent; }
-  if (what === "trade") { if (arg === true) tradeSheet.open(); else if (arg === false) tradeSheet.close(); else if (typeof arg === "number") net.send({ type: "trade", row: arg }); return { open: tradeSheet.isOpen, head: tradeSheet.head(), rows: tradeSheet.rows() }; }
+  if (what === "trade") { if (arg === true) openTrade(); else if (arg === false) tradeSheet.close(); else if (typeof arg === "number") net.send({ type: "trade", row: arg }); return { open: tradeSheet.isOpen, head: tradeSheet.head(), rows: tradeSheet.rows() }; }
   if (what === "primary") { const me = myShip(); return me && state ? primaryAction(state, me, barView()) : null; }
   if (what === "world") { view.scene.visible = !!arg; return view.scene.visible; }
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
@@ -3298,7 +3311,7 @@ window.__dbg = (what, arg) => {
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   if (what === "goals") { if (arg === "full") goals.show(true); else if (arg !== undefined) goals.toggle(); return { mode: goals.mode, text: $("goalsText").textContent, hidden: $("goals").hidden }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
-  if (what === "howto") { if (arg) howto.open(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
+  if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
