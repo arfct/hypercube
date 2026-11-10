@@ -192,7 +192,7 @@ async function main() {
       s.close();
     }
     check("the page route refuses the same names", (await c.raw("GET", `/w/${long}`)).status === 404 && (await c.raw("GET", "/w/has.dot")).status === 404 && (await c.raw("GET", `/w/${world}`)).status === 200);
-    check("a plain GET to the socket route is refused, and reaches no world", (await c.raw("GET", `/parties/world/${world}`)).status === 426);
+    check("a plain GET to the socket route is refused, and loads no world", (await c.raw("GET", `/parties/world/${world}`)).status === 426);
   }
 
   // ---- rule 8: the Origin, and the pages' headers ----
@@ -267,6 +267,12 @@ async function main() {
     await sleep(1500);
     const shut = gates.filter((g) => g.refused === 503).length, held = gates.filter((g) => g.syncs === 1 && g.closed === null).length;
     check("a world's sockets without a session are capped, and none of them loads it", shut === 2 && held === 32 && !c.logText().includes(`[${capWorld}]`), `${shut} of 34 refused, ${held} held`);
+    // A browser hides a refused upgrade's status, so the client asks by GET after a socket that never opened.
+    const fullGet = await c.raw("GET", `/parties/world/${capWorld}`), playerGet = await c.raw("GET", `/parties/world/${capWorld}`, { cookie: bob.cookie });
+    const emptyGet = await c.raw("GET", `/parties/world/empty-${run}`), postGet = await c.raw("POST", `/parties/world/${capWorld}`, { body: "{}" });
+    const foreignGet = await c.raw("GET", `/parties/world/${capWorld}`, { headers: { origin: "https://example.com" } });
+    check("a plain GET of a full world answers 503 to the side that is full, and 426 otherwise", fullGet.status === 503 && fullGet.text === "WORLD FULL" && playerGet.status === 426 && emptyGet.status === 426 && postGet.status === 426 && foreignGet.status === 403, `gate ${fullGet.status}, player ${playerGet.status}, empty world ${emptyGet.status}, POST ${postGet.status}, another Origin ${foreignGet.status}`);
+    check("and the GET loads no world", !c.logText().includes(`[${capWorld}]`) && !c.logText().includes(`[empty-${run}]`));
     const p = await c.player(capWorld, bob);
     check("a player still gets in past a full gate", !!p.you && p.ticks > 0);
     p.close();

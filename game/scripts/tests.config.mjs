@@ -21,8 +21,10 @@ export const timeout = {};
 
 // Live scripts that are not named *-live.mjs: an existing script's mode against a running Worker.
 // "$ORIGIN" and "$CODES" are replaced with the started Worker's address and its sign-in code server.
+// The world is named, not a fresh one per run: a world's name is its seed, and the agent mines where
+// its rover lands, so a name made from the clock passed or failed by the terrain it drew.
 export const live = {
-  "mcp-path.mjs": ["--url", "$ORIGIN", "--codes", "$CODES"],
+  "mcp-path.mjs": ["--url", "$ORIGIN", "--codes", "$CODES", "--world", "mcp-live"],
 };
 
 // Matched by name and not run, each with the reason. Empty: the browser drivers that predated the

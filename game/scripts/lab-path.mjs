@@ -118,5 +118,14 @@ const METALS = ["Lead ingot", "Aluminum ingot", "Copper ingot", "Iron ingot", "G
   check("docked, it refines the base's Clay into the ship's cargo", !base.items.Clay && ship.items.Ceramic === 3, JSON.stringify([base.items, ship.items]));
 }
 
+// The Computer's panel: a lab's pause row says what the lab is doing, not only what its switch says.
+{
+  const { pauseRowText, recipesLine } = await import("../client/recipes.js");
+  const lab = { block: "alembic", welded: true }, kit = { block: "cockpit", welded: true };
+  check("an unset lab's pause row reads NO RECIPE SET, not RUNNING", pauseRowText(lab) === "NO RECIPE SET" && recipesLine(lab) === "NO RECIPE SET", pauseRowText(lab));
+  check("with a recipe set it reads RUNNING; paused and dark come first", pauseRowText({ ...lab, recipes: ["Steel"] }) === "RUNNING" && pauseRowText({ ...lab, paused: true }) === "PAUSED" && pauseRowText({ ...lab, recipes: ["Steel"], dark: true }) === "DARK");
+  check("a machine that is not a lab reads RUNNING with no recipe", pauseRowText(kit) === "RUNNING", pauseRowText(kit));
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nok   a lab makes only the recipes set on it");
 process.exit(failures ? 1 : 0);

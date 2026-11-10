@@ -290,7 +290,9 @@ async function live(origin, codes, world) {
   const email = "mcp-path@example.com";
   await http("POST", "/api/auth/email-otp/send-verification-otp", { email, type: "sign-in" });
   await sleep(1500);
-  const code = (await (await fetch(codes)).text()).trim();
+  // The newest code for this address: the live tier's code server narrows by ?email=, and one that does not reads the newest of any.
+  const codeUrl = new URL(codes); codeUrl.searchParams.set("email", email);
+  const code = (await (await fetch(codeUrl)).text()).trim();
   const s = await http("POST", "/api/auth/sign-in/email-otp", { email, otp: code });
   check("signed in by code", s.status === 200 && cookie.includes("better-auth"), `code ${code}`);
   await http("PUT", "/api/me/handle", { handle: "MCPPATH" });

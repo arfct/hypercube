@@ -13,6 +13,8 @@ export function labName(owner, q) {
 }
 // What a lab's recipes read as in one line: MAKES STEEL, GOLD or NO RECIPE SET.
 export function recipesLine(q) { return q.recipes?.length ? `MAKES ${q.recipes.map(up).join(", ")}` : "NO RECIPE SET"; }
+// A machine's pause row in the Computer's panel: a lab with no recipe set is not running, whatever its switch says.
+export function pauseRowText(q) { return q.paused ? "PAUSED" : q.dark ? "DARK" : machineOf(q.block)?.kind === "lab" && !q.recipes?.length ? "NO RECIPE SET" : "RUNNING"; }
 // A key that changes when the panel should be rebuilt.
 export function recipeKey(state, owner, q) {
   if (!owner || !q) return "";

@@ -148,13 +148,16 @@ export class World extends Server<Env> {
 
   // Rule 4: the world's connection caps, checked before a socket is accepted. The gate's sockets
   // and the players' are counted apart, so a crowd at the gate never keeps a player out.
+  // A plain GET gets the same answer and nothing else: a browser hides a refused upgrade's status,
+  // so the client asks again by GET after a socket that never opened (client/net.js) and reads 503
+  // for a full world. It returns before partyserver's own fetch, so it starts and loads nothing.
   async fetch(request: Request): Promise<Response> {
-    if ((request.headers.get("upgrade") ?? "").toLowerCase() === "websocket") {
-      const signedIn = !!request.headers.get(USER_HEADER);
-      let n = 0;
-      for (const c of this.getConnections<ConnState>()) if (signedIn === !!c.state?.userId) n++;
-      if (n >= (signedIn ? MAX_PLAYER_CONNECTIONS : MAX_GATE_CONNECTIONS)) return new Response("WORLD FULL", { status: 503, headers: { "content-type": "text/plain", "retry-after": "30" } });
-    }
+    const upgrade = (request.headers.get("upgrade") ?? "").toLowerCase() === "websocket";
+    const signedIn = !!request.headers.get(USER_HEADER);
+    let n = 0;
+    for (const c of this.getConnections<ConnState>()) if (signedIn === !!c.state?.userId) n++;
+    if (n >= (signedIn ? MAX_PLAYER_CONNECTIONS : MAX_GATE_CONNECTIONS)) return new Response("WORLD FULL", { status: 503, headers: { "content-type": "text/plain", "cache-control": "no-store", "retry-after": "30" } });
+    if (!upgrade) return new Response("WEBSOCKET ONLY", { status: 426, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
     return super.fetch(request);
   }
 
@@ -535,10 +538,15 @@ async function handleSocket(request: Request, env: Env, url: URL): Promise<Respo
   let name = "";
   try { name = m ? decodeURIComponent(m[1]) : ""; } catch { name = ""; }
   if (!validWorldName(name)) return text("NO SUCH WORLD", 404);
-  if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") return text("WEBSOCKET ONLY", 426);
-  if (!fromOwnOrigin(request, env)) return text("FORBIDDEN ORIGIN", 403);
+  const upgrade = (request.headers.get("upgrade") ?? "").toLowerCase() === "websocket";
+  // Anything but an upgrade or a plain read is refused here. A read is the client's question after
+  // a socket that never opened: the world answers it 503 when it is full and 426 otherwise.
+  if (!upgrade && request.method !== "GET") return text("WEBSOCKET ONLY", 426);
+  // A browser sends no Origin with a same-origin GET, so the read is refused only when it names another.
+  if (upgrade ? !fromOwnOrigin(request, env) : !!request.headers.get("origin") && !fromOwnOrigin(request, env)) return text("FORBIDDEN ORIGIN", 403);
   // The socket carries the account the session cookie verifies, as headers only the Worker sets.
-  const routed = await routePartykitRequest(request, env, { onBeforeConnect: (req) => identifySocket(req, env) });
+  const identify = (req: Request) => identifySocket(req, env);
+  const routed = await routePartykitRequest(request, env, { onBeforeConnect: identify, onBeforeRequest: identify });
   return routed ?? text("NO SUCH WORLD", 404);
 }
 

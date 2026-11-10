@@ -26,7 +26,7 @@ import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
-import { buildRecipePanel, recipeKey, recipesLine } from "./recipes.js";
+import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
 import { itemRows } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
 import { createGoals, createHowTo } from "./goals.js";
@@ -2550,7 +2550,7 @@ function buildComputerMenu() {
     const name = machineOf(q.block).name, n = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
     const b = document.createElement("button"); b.type = "button"; b.className = "row keep"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(!q.paused));
     b.innerHTML = `<span class="ms">${q.paused ? "play_arrow" : "pause"}</span><span class="t"></span><span class="v"></span>`;
-    b.querySelector(".t").textContent = name + n; b.querySelector(".v").textContent = q.paused ? "PAUSED" : q.dark ? "DARK" : "RUNNING";
+    b.querySelector(".t").textContent = name + n; b.querySelector(".v").textContent = pauseRowText(q);
     b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
     panel.append(b);
     // A lab's recipes under it (plan 64): what is set on that machine, and the picker for it.
