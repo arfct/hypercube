@@ -1,18 +1,18 @@
 // Trade at an NPC base (plan 33): goods for goods at the table's rates, taken a row at a time while
 // docked on one of its Pads. The base's own pool never joins the ship's: a row takes from the
 // ship's cargo and gives into it. Standing is per player per base, 0 to 10; it rises by one with
-// every trade there, opens the rows that need it, and lowers what a row takes by 5% a point (the
-// rows' rates never move with trade otherwise). The Exotic row gives at most EXOTIC_DAILY a player
+// every trade there, opens the rows that need it, and lowers what a row takes by 5% a point, down to
+// the row's floor (sim/npc.ts: a discount never makes a circle of rows pay; the rows' rates never
+// move with trade otherwise). The Exotic row gives at most EXOTIC_DAILY a player
 // per day of world time. State: state.trade (WorldState v12).
 import * as K from "./constants.js";
-import { reserveOf } from "./catalog.js";
+import { reserveOf, itemOf, NOT_IN_GAME } from "./catalog.js";
 import { totalOf, addItem, takeItem, shipCapacity } from "./economy.js";
 import { galaxyOf } from "./galaxy.js";
-import { npcBaseOf, isNpcId, npcSectorOfId } from "./npc.js";
-export const STANDING_MAX = 10;
-export const STANDING_DISCOUNT = 0.05;
+import { npcBaseOf, isNpcId, npcSectorOfId, rowTakes, STANDING_MAX } from "./npc.js";
 export const EXOTIC_DAILY = 2;
 export const DAY_SECONDS = 86400;
+export { rowTakes, STANDING_MAX, STANDING_DISCOUNT } from "./npc.js";
 export function emptyTrade() { return { standing: {}, exotic: {} }; }
 // The NPC base behind a structure id, derived from the seed; null for anything else.
 export function npcBaseById(state, id) {
@@ -24,8 +24,6 @@ export function npcBaseById(state, id) {
 // The NPC base a ship is docked at (on one of its Pads), or null.
 export function tradeBase(state, ship) { return ship.pad ? npcBaseById(state, ship.pad.structure) : null; }
 export function standingOf(state, baseId, crewId) { return state.trade?.standing[baseId]?.[crewId] ?? 0; }
-// What a row takes at a standing: 5% less a point, rounded up, never under 1.
-export function rowTakes(row, standing) { return Math.max(1, Math.ceil(row.takeN * (1 - STANDING_DISCOUNT * Math.min(standing, STANDING_MAX)) - 1e-9)); }
 const dayOf = (t) => Math.floor(t / DAY_SECONDS);
 export function exoticLeft(state, baseId, crewId) {
     const e = state.trade?.exotic[`${baseId}|${crewId}`];
@@ -45,6 +43,9 @@ export function canTrade(state, ship, i) {
     const row = base.rows[i];
     if (!row)
         return "NO SUCH ROW";
+    // A row that gives an item not in the game yet (plan 64) keeps its place in the table and is refused.
+    if (itemOf(row.give)?.notYet)
+        return `${row.give.toUpperCase()}: ${NOT_IN_GAME}`;
     const crewId = ship.crew?.crewId ?? "unknown";
     const standing = standingOf(state, base.id, crewId);
     if (standing < row.standing)

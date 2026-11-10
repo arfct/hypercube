@@ -118,6 +118,15 @@
   .menu .zrow .zb { flex:1; width:auto; }
   .menu .zrow .zb .t { display:inline; margin-left:6px; font-size:11px; }
   .menu .row.on kbd { color:var(--flag); border-color:var(--flag); }
+  /* The recipe picker (plan 64, client/recipes.js): a recipe a row, its inputs under its name. */
+  #recipeMenu { z-index:7; width:min(340px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100vh - 140px - var(--sat) - var(--sab)); overflow-y:auto; }
+  #recipeMenu .kv.hd .t { color:var(--lav); text-transform:uppercase; letter-spacing:.06em; }
+  #recipeMenu .row.recipe { min-height:44px; height:auto; padding-top:4px; padding-bottom:4px; }
+  #recipeMenu .row.recipe .t { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; white-space:normal; }
+  #recipeMenu .empty { white-space:normal; }
+  #recipeMenu .row.recipe .in { color:var(--dim); font-size:calc(11px * var(--font-scale, 1)); letter-spacing:.04em; text-transform:uppercase; white-space:normal; }
+  #recipeMenu .row.recipe .v { color:var(--dim); }
+  #recipeMenu .row.recipe.set .ms, #recipeMenu .row.recipe.set .v { color:var(--flag); }
   .menu .empty { padding:8px 12px; color:var(--dim); font-size:calc(11px * var(--font-scale, 1)); letter-spacing:.06em; text-transform:uppercase; }
   /* The Settings dialog: a modal in the menus' style, centred, with section heads and radio-style rows. */
   #settings { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.7); z-index:8; }
@@ -274,6 +283,7 @@
 <div id="goMenu" class="menu" role="menu" hidden></div>
 <div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="jobsMenu" class="menu right" role="menu" hidden></div>
+<div id="recipeMenu" class="menu right" role="menu" aria-label="Recipes" hidden></div>
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">inventory_2</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>

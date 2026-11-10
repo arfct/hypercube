@@ -1,5 +1,5 @@
 import { crewOf } from "./crew.js";
-import { blockOf, itemOf, BLOCKS } from "./catalog.js";
+import { blockOf, itemOf, BLOCKS, NOT_IN_GAME } from "./catalog.js";
 import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
 // Known from the start (plan 56, Settled 4).
@@ -39,6 +39,8 @@ export function isKnown(state, ship, block) { return knownFor(state, ship).has(b
 export function dataOf(state, ship) { return crewOf(state, ship.id)?.data ?? 0; }
 // Why a block cannot be welded by this ship's crew yet, or null: the picker's grey reason.
 export function learnReason(state, ship, block) {
+    if (blockOf(block).notYet)
+        return `${blockOf(block).name.toUpperCase()}: ${NOT_IN_GAME}`;
     if (isKnown(state, ship, block))
         return null;
     return `LEARN ${blockOf(block).name.toUpperCase()}: ${priceOf(block)} DATA`;
@@ -47,6 +49,8 @@ export function learnReason(state, ship, block) {
 export function learn(state, ship, block) {
     if (!BLOCKS.some((b) => b.id === block))
         return "UNKNOWN BLOCK";
+    if (blockOf(block).notYet)
+        return `${blockOf(block).name.toUpperCase()}: ${NOT_IN_GAME}`;
     const crew = crewOf(state, ship.id);
     if (!crew)
         return "NO CREW";

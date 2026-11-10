@@ -176,6 +176,19 @@ Not settled by the pass: the climb's time per stage, which needs the rewritten s
 
 `game/scripts/progression-path.mjs` plays a new world headless from the rover start to the first warp; `npm test` runs seeds ci and climb and fails outside 1.5 to 3 hours, and `npm run climb` runs all six. Its times per rung for the R0 to R5 tree are in this file's history at the commit before this rewrite. It is rewritten for the five stages with the code, and the new times go here.
 
+Measured 2026-11-10 (plan 64, workstream D), sim time from the rover start to the first warp. Three players is the bound `npm test` and `npm run climb` hold; one and two players are measurements only and no bound is set for them (plan 64, Decision 5). The bot now sets each lab's recipes itself, since a lab makes nothing until a recipe is set on it; it clears a full hold (home to unload, then jettisons what nothing ahead needs) where it used to stand idle; and a crew of one samples with its only ship.
+
+| Seed | 3 players | 2 players | 1 player |
+|---|---|---|---|
+| ci | 1h58m03s | 2h14m05s | 4h09m35s |
+| b | 1h45m54s | 2h16m42s | 3h46m12s |
+| d | 2h19m07s | 2h28m23s | 7h01m53s |
+| climb | 1h59m05s | not run | not run |
+| a | 1h49m53s | not run | not run |
+| c | 1h44m22s | not run | not run |
+
+Before plan 64 the three-player times ran 1h44m11s to 2h05m07s. One player on seed d is the long one: the Computer Mk.3 lands at 3h33m57s, against 1h19m44s on seed ci. These are the bot's times, not a person's: it never stops to look, and it mines and trades by a fixed rule.
+
 ## Depends on
 
 - Plans 35, 46, 47 and 48 for the shape and catalogs; plan 50 for Core tiers.

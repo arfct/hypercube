@@ -4,7 +4,7 @@
 // are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
 // string the server refuses with, and a tap on a greyed one says why.
 import { textRegion, colsFor, itemRun } from "./ascii.js";
-import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus } from "./sim/index.js";
+import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 export const AMOUNTS = [1, 10, "all"];
@@ -24,18 +24,32 @@ export function itemLine(name, n, cols) {
   const label = name.length > room ? `${name.slice(0, Math.max(1, room - 1))}…` : name;
   return [itemRun(name), [up(label), "accent"], [" ".repeat(Math.max(1, cols - 3 - label.length - count.length)), "accent"], [count, "text"]];
 }
-// A machine's lines: its name and state, then what it waits on as symbols and counts.
-function machineLines(state, owner, pieces) {
+// A machine's lines: its name and state; a lab's set recipes (plan 64: the picker is the machine
+// itself, tapped while editing, or its row in the Computer's panel); then what it waits on, each need
+// with its count, its symbol and its name written out, a raw marked RAW (the symbol alone does not
+// tell Coal from Carbon), wrapped to the column. A docked ship's machines say whose stock they draw on.
+function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [up(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
+const runsWidth = (runs) => runs.reduce((a, r) => a + r[0].length, 0);
+function machineLines(state, owner, pieces, cols = 40) {
   const ms = pieces.filter((q) => q.welded && machineOf(q.block));
   if (!ms.length) return [];
   const lines = [[["MACHINES", "dim"]]], seen = {};
+  const docked = owner.pad ? dockedStructure(state, owner) : null;
+  if (docked && !isNpcBase(docked)) lines.push([["  DOCKED: THEY DRAW ON ", "dim"], [up(docked.name), "accent"], [" TOO", "dim"]]);
   for (const q of ms) {
     const m = machineOf(q.block), st = machineStatus(state, owner, q);
     if (!st) continue;
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
-    const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : "alert";
+    const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : st.state === "unset" ? "flag" : "alert";
     lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
-    if (st.needs.length) lines.push([["  NEEDS ", "dim"], ...st.needs.flatMap(([n, k], j) => [itemRun(n, j ? " " : ""), [String(k), "text"]])]);
+    if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [up(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
+    let line = null, first = true;
+    for (const [n, k] of st.needs) {
+      const runs = needRuns(n, k);
+      if (line && runsWidth(line) + 2 + runsWidth(runs) > cols) { lines.push(line); line = null; }
+      line = line ? [...line, ["  ", "dim"], ...runs] : [[first ? "  NEEDS " : "        ", "dim"], ...runs]; first = false;
+    }
+    if (line) lines.push(line);
   }
   return lines;
 }
@@ -111,7 +125,6 @@ export function createInventory(host, deps) {
     const now = [...sideEl.rows.children];
     if (now.length !== want.length || now.some((c, k) => c !== want[k])) sideEl.rows.replaceChildren(...want);
   }
-
   function update(force = false) {
     if (!open) return;
     const now = performance.now();
@@ -134,7 +147,7 @@ export function createInventory(host, deps) {
       ];
     }, "s");
     arm(unloadB, b ? `Unload all to ${b.name}` : "Unload all", b ? canUnloadAll(st, me, b.id) : "NO BASE IN REACH", () => deps.send({ type: "unloadall", structure: b.id }), deps);
-    ship.machR.set(machineLines(st, me, me.pieces));
+    ship.machR.set(machineLines(st, me, me.pieces, colsFor(ship.mach.clientWidth)));
     // The base in reach: its pool, the load-for-a-build shortcut for the picked block, its machines.
     base.s.classList.toggle("none", !b);
     if (!b) {
@@ -150,7 +163,7 @@ export function createInventory(host, deps) {
       const block = deps.block(), need = loadNeeds(st, me, b.id, block, 1), label = `Load for ${blockOf(block).name}`;
       loadB.hidden = isNpcBase(b); loadB.querySelector(".t").textContent = label;
       arm(loadB, label, typeof need === "string" ? need : null, () => deps.send({ type: "loadfor", structure: b.id, block, n: 1 }), deps);
-      base.machR.set(machineLines(st, b, b.pieces));
+      base.machR.set(machineLines(st, b, b.pieces, colsFor(base.mach.clientWidth)));
     }
   }
   function toggle(on = !open) {

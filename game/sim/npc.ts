@@ -13,8 +13,9 @@ import type { BlockId } from "./catalog.js";
 export type NpcKind = "Depot" | "Works" | "Archive";
 export type RowShape = "Staple" | "Swap" | "Composite" | "Exotic" | "Buy-back" | "Supply" | "Import";
 // A row of a trade table: take takeN of one item from the ship's cargo, give giveN of another;
-// standing is the least standing at this base that may take it (plan 33).
-export type TradeRow = { shape: RowShape; take: string; takeN: number; give: string; giveN: number; standing: number };
+// standing is the least standing at this base that may take it (plan 33). floor: the least the row
+// ever takes, where the standing discount stops (plan 64); absent, 1.
+export type TradeRow = { shape: RowShape; take: string; takeN: number; give: string; giveN: number; standing: number; floor?: number };
 export type NpcBase = { id: string; sectorIndex: number; name: string; kind: NpcKind; region: Region; faction: string; planet: string; sells: string; wants: string; rows: TradeRow[] };
 
 export const NPC_PREFIX = "npc-";
@@ -39,6 +40,48 @@ export const ROW_RATES: Record<RowShape, { takeN: number; giveN: number; standin
   Supply: { takeN: 4, giveN: 3, standing: 0 },
   Import: { takeN: 4, giveN: 1, standing: 3 },
 };
+// Standing (plan 33): 0 to 10 a crew a base, and each point lowers what a row takes by 5%.
+export const STANDING_MAX = 10;
+export const STANDING_DISCOUNT = 0.05;
+// What a row takes at a standing: 5% less a point, rounded up, never under 1 and never under the
+// row's floor.
+export function rowTakes(row: TradeRow, standing: number): number {
+  return Math.max(1, row.floor ?? 1, Math.ceil(row.takeN * (1 - STANDING_DISCOUNT * Math.min(standing, STANDING_MAX)) - 1e-9));
+}
+// A discount never makes a circle of rows at one base pay (plan 64): walking rows that lead back to
+// the goods they started from must return less than it took, at every standing. Standing by
+// standing, a row whose next point of discount would close such a circle keeps the take it had, and
+// that take is its floor. Tables are a dozen rows at most, so every circle is walked.
+function payingCycle(rows: TradeRow[], standing: number): number[] | null {
+  const open = rows.map((r) => standing >= r.standing), rate = rows.map((r) => r.giveN / rowTakes(r, standing));
+  const walk = (start: string, at: string, path: number[], product: number): number[] | null => {
+    for (let i = 0; i < rows.length; i++) {
+      if (!open[i] || rows[i].take !== at || path.includes(i)) continue;
+      if (rows[i].give === start) { if (product * rate[i] >= 1 - 1e-9) return [...path, i]; continue; }
+      if (path.some((k) => rows[k].take === rows[i].give)) continue;
+      const hit = walk(start, rows[i].give, [...path, i], product * rate[i]);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (let i = 0; i < rows.length; i++) { if (!open[i]) continue; const hit = walk(rows[i].take, rows[i].give, [i], rate[i]); if (hit) return hit; }
+  return null;
+}
+export function withFloors(rows: TradeRow[]): TradeRow[] {
+  const out = rows.map((r) => ({ ...r }));
+  for (let standing = 1; standing <= STANDING_MAX; standing++) {
+    const before = out.map((r) => rowTakes(r, standing - 1));
+    for (let guard = 0; guard < 100; guard++) {
+      const cycle = payingCycle(out, standing);
+      if (!cycle) break;
+      const fell = cycle.filter((i) => rowTakes(out[i], standing) < before[i]);
+      if (!fell.length) break; // a circle that pays at the listed rates: no floor mends it (check-trade.mjs fails on it)
+      for (const i of fell) out[i].floor = before[i];
+    }
+  }
+  return out;
+}
+
 // What the home base imports besides its Supply rows (plan 49, amended): what the Warp core needs
 // that the home sector cannot give before its first warp. The Lattice is the middle's exotic, a lane
 // or more away; Hydrogen is drawn only by a Condenser on an exotic world, which a home sector may
@@ -108,7 +151,7 @@ export function npcBaseOf(g: Galaxy, sectorIndex: number, sector: Sector): NpcBa
     const gs = g.sectors[sectorIndex], rng = makeRng(hashSeed(`${gs.seed}:npc:table`)), kind = KIND_OF[gs.region], ex = EXOTIC_OF[kind];
     const name = houseName(rng, kind), faction = FACTION_OF[kind].toUpperCase();
     rng.next(); // the draw the faction once took; kept so no existing base's table moves (plan 33)
-    base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: [...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? [...supplyRows(sector), ...importRows(kind)] : [])] };
+    base = { id: npcIdOf(sectorIndex), sectorIndex, name, kind, region: gs.region, faction, planet: npcPlanet(sector).id, sells: ex.sells, wants: ex.wants, rows: withFloors([...tableOf(rng, sector, kind), ...(sectorIndex === g.home ? [...supplyRows(sector), ...importRows(kind)] : [])]) };
   }
   baseCache.set(key, base);
   return base;

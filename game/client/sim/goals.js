@@ -39,7 +39,7 @@ export const GOALS = [
     { id: "lab", title: "Weld an Alembic", how: costText("alembic"), done: ({ base }) => own(base) && welded(base, "alembic") },
     { id: "mk2", title: "Computer Mk.2", how: `Place it on the base: ${costText("computer2")}`, done: ({ base }) => own(base) && builtTier(base) >= 2 },
     // Stage 2, the home planet's faces.
-    { id: "flight", title: "Weld a Flight engine Mk2", how: `Docked at a Mk.2 base: ${costText("flightThruster")}; it flies over the range`, done: ({ ship }) => ship.pieces.some((q) => q.welded && reach(q.block) >= 2) },
+    { id: "flight", title: "Weld a Flight engine Mk2", how: `${costText("flightThruster")}; it flies over the range`, done: ({ ship }) => ship.pieces.some((q) => q.welded && reach(q.block) >= 2) },
     { id: "cross", title: "Cross to another face", how: "Fly into the face's edge: Aluminum, Zinc and Lead lie past it", done: ({ ship }) => !!ship.crossed },
     { id: "propellant", title: "Make Propellant", how: "The Alembic makes it from Resin and Carbon; Launch thrusters burn it", done: ({ ship, base }) => (ship.items.Propellant ?? 0) > 0 || (!!base && (base.items.Propellant ?? 0) > 0) },
     { id: "mk3", title: "Computer Mk.3", how: `Place it on the base: ${costText("computer3")}`, done: ({ base }) => own(base) && builtTier(base) >= 3 },
