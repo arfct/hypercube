@@ -30,7 +30,7 @@ import { nextInDirection } from "./padnav.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
-import { tradeBase, canAbandon } from "./sim/index.js";
+import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
@@ -456,7 +456,7 @@ function panTo(me, g) { if (!me || !g || me.x == null || g.x == null) return 0; 
 function arriveFromWarp(from) {
   clearTimeout(warpArrival);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { applyView({ ...VS.initialView() }, { animate: false }); return; }
-  applyView({ ...VS.initialView(), kind: "galaxy" }, { animate: false });
+  applyView({ ...VS.initialView(), kind: "galaxy", zoom: VS.midZoom("galaxy") }, { animate: false });
   pan = galaxyPos(from); view.rig.set(levelPose(), { animate: false });
   pan = { x: 0, y: 0 }; view.rig.set(levelPose(), { ms: WARP_LANE_MS });
   warpArrival = setTimeout(() => { if (focus.kind === "galaxy") setFocus({ kind: "system", id: null }); }, WARP_LANE_MS);
@@ -1012,6 +1012,7 @@ function afterState({ animate = true } = {}) {
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
   lastSituation = sit;
+  followFounded();
 }
 // The first state with your ship opens at its planet's orbit, holds there OPEN_HOLD_MS, then zooms
 // to where the ship is: the base whose pad it is on, else the surface it is on (reduced motion cuts there).
@@ -1021,7 +1022,7 @@ function openAtOrbit(me) {
   if (!p) return;
   const there = me.pad ? { kind: "structure", id: me.pad.structure } : me.surface ? { kind: "surface", id: me.surface } : null;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  applyView(VS.repair({ ...viewCtx(), view: { ...VS.initialView(), kind: reduced && there ? there.kind : "planet", id: reduced && there ? there.id : p.id } }), { animate: false });
+  applyView(VS.repair({ ...viewCtx(), view: { ...VS.initialView(), kind: reduced && there ? there.kind : "planet", id: reduced && there ? there.id : p.id, zoom: VS.midZoom(reduced && there ? there.kind : "planet", !!me.surface) } }), { animate: false });
   lastSituation = VS.situationOf(state, me);
   if (!there || reduced) return;
   setTimeout(() => { if (focus.kind === "planet" && focus.id === p.id && !approach) setFocus(there); }, OPEN_HOLD_MS);
@@ -1251,8 +1252,8 @@ function draw(now) {
   // drones (plan 17): in space at the map levels, and the Computer sheet's countdowns.
   droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !onSurface && !buildingMode() });
   if (menuOpen === "computer") tickDroneSheet(state, sim);
-  // The world and surface lattices show only in a building mode (structure or ship level); the
-  // map levels read the orbits, the bodies and the sky instead.
+  // The world and surface lattices show only in build mode (plan 59); every other view reads the
+  // orbits, the bodies and the sky instead.
   // With the camera below ground (a building mode's negative stops) every ground plane hides: the
   // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
   const under = underground();
@@ -1453,15 +1454,15 @@ function poseIntoFace(o, p, cx, cy, R, spin, b) {
   const f = surfaceFrame(p);
   o.body.pose(blendPose({ x: cx, y: cy, z: 0, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
 }
-// The edit view, structure view and the ship level alike (plan 21): the grid outline, and with the
-// Edit tool on, the picked layer's outline, the subcell lattice under the pointer and the figure's trip.
+// The edit view, structure view and the ship level alike (plan 21): in build mode (plan 59) the grid
+// outline, the picked layer's outline and the subcell lattice under the pointer; at every zoom the figure's trip.
 let editOverlay = null;
 function drawEditView(t, dt) {
   const f = t.frame, n = f.n;
   // In space the edit furniture and the figure join the orbiter pass, so a base's block does not hide them.
   const inSpace = t.inSpace;
   if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
-  gridOutline.show(true); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
+  gridOutline.show(editing); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
   layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, pick.layer * f.step, (n / 2) * f.step);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
   const sub = editing && !!hover && !hover.hit && !!hover.cell;
@@ -1632,9 +1633,35 @@ $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
-  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all) : null }; },
+  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all) : null, target: buildSwitch() }; },
   onChange: (what) => { if (what === "window") placePanels(); },
+  onTarget: (side) => chooseBuildSide(side),
+  onFound: () => { const me = myShip(); const why = me && state ? canFound(state, me) : "NO SHIP YET"; if (why) { toast(why); return; } sound.cue("accept"); net.send({ type: "found" }); toast("PLACING A BASE HERE"); },
 });
+// The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
+// Base side builds the base in reach this ship may edit; with none, it lists Place base here
+// (foundSide), and the base founded becomes the target once it is in the state (afterState).
+let foundSide = false;
+function buildSwitch() {
+  const me = myShip(); if (!editing || !state || !me || me.warp) return null;
+  const b = buildTarget(state, me), base = b && b.kind === "structure" ? b : null;
+  const side = focus.kind === "structure" || foundSide ? "base" : "ship";
+  return { side, baseName: base ? base.name : null, shipName: me.name, found: side === "base" && !base ? { reason: canFound(state, me) } : null };
+}
+function chooseBuildSide(side) {
+  const me = myShip(); if (!me || !state) return;
+  const b = buildTarget(state, me);
+  if (side === "ship") { foundSide = false; go({ type: "edit", on: true, target: { kind: "ship", id: me.id } }); }
+  else if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); }
+  else { foundSide = true; }
+  picker.refresh();
+}
+// A base founded from the Base side becomes the build target when it appears in the state.
+function followFounded() {
+  if (!foundSide || !editing || !state) return;
+  const me = myShip(), b = me ? buildTarget(state, me) : null;
+  if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); picker.refresh(); }
+}
 const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG), pickedBox = view.box(C.FLAG);
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
@@ -1808,7 +1835,7 @@ function nextFrame(s, home, me) {
 function setEditing(on) {
   editing = on; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
   setActions();
-  if (!on) { setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; ghost.group.visible = false; }
+  if (!on) { foundSide = false; setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; ghost.group.visible = false; }
   picker.setWindow(false); picker.refresh(); placePanels();
 }
 function setTool(tool) {
@@ -3156,6 +3183,8 @@ window.__dbg = (what, arg) => {
   if (what === "shipDraw") { const a = lastShipDraw, me = myShip(), q = a && view.project(a.x, a.y, a.z), c = view.rig.shown.centre; return me && a && { x: a.x, y: a.y, z: a.z, px: q[0], py: q[1], cam: [c.x, c.y], halfH: view.rig.shown.halfH, face: me.face ?? null, shown: me.surface ? shownFace(planet(me.surface)) : null, hover: sceneObjects.ships.get(myShipId)?.hover ?? null, sim: [me.x, me.y] }; }
   if (what === "landing") { const me = myShip(), fl = flights.get(myShipId), w = me && shipWorld(me), at = fl && fl.last && me && !me.surface ? fl.last : w; const px = at ? view.project(at.x, at.y, at.z || 0) : null; return { sit: VS.situationOf(state, me), order: me && me.order ? me.order.kind : null, approach: approach && { dest: approach.dest, instant: approach.instant, t: performance.now() - approach.t0 }, active: !!landing, easing: !!(landing && landing.easing), t: landing ? performance.now() - landing.t0 : null, ship: px && [Math.round(px[0]), Math.round(px[1])], inFrame: !!px && px[0] >= 0 && px[0] <= view.width && px[1] >= 0 && px[1] <= view.height, halfH: view.rig.shown.halfH, view: viewRecord() }; }
   // The zoom within the tier (plan 59), set when given: { kind, id, zoom, halfH, wide, close }.
+  // The build window's target switch (plan 59): read it, or choose a side ("base" or "ship").
+  if (what === "buildSide") { if (arg) chooseBuildSide(arg); return buildSwitch(); }
   if (what === "viewZoom") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), zoom: arg } }), { animate: false }); return { kind: focus.kind, id: focus.id, zoom: viewZoom, back: viewBack, editing, halfH: view.rig.shown.halfH, target: levelHalfH(focus.kind, focus.id), wide: levelHalfH(focus.kind, focus.id, 0), close: levelHalfH(focus.kind, focus.id, 1) }; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: galaxyZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
@@ -3165,7 +3194,7 @@ window.__dbg = (what, arg) => {
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
   if (what === "morphing") return view.rig.animating;
   if (what === "arrive") { arriveFromWarp(arg); return true; }
-  if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y], pinned: s.pinned }; }
+  if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
   if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }

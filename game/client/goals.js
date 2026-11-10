@@ -23,10 +23,10 @@ const HOW = [
     ["I", "inventory"],
   ]],
   ["BUILD", [
-    ["PLACE", "lay a base on open ground"],
-    ["V", "edit the base or ship you are in: pick a block from the row or the window, tap a cell, Shift-drag a run (a plain drag pans); X deletes, Z undoes"],
-    ["K", "the build window: every block by tab, what it gives and what it takes; All also lists what is not learned yet"],
-    ["ZOOM", "wheel, pinch, - and =; tap a ship or base to step in; Esc steps out"],
+    ["V", "build mode, from any zoom: the base in reach, else your ship; pick a block from the row or the window, tap a cell, Shift-drag a run (a plain drag pans); X deletes, Z undoes; V or Esc goes back"],
+    ["K", "the build window: Base or Ship at its left; every block by tab, what it gives and what it takes; All also lists what is not learned yet"],
+    ["PLACE", "the build window's Base side with no base in reach: Place base here, on open ground"],
+    ["ZOOM", "wheel, pinch, - and =: smooth within a level, a stop at its end; zoom again to step to the next; Esc steps out"],
   ]],
   ["CLIMB", [
     ["", "Copper and Quartz build the first base. Iron and a Flight engine Mk2 cross the mountains to other faces. Launch thrusters burn Propellant to orbit and the moon; the moon's Titanium makes Launch thrusters Mk2 for the system; traders and other planets make the Warp core, and a Condenser's gases its Quintessence."],
