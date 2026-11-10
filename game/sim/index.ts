@@ -25,3 +25,4 @@ export * from "./reach.js";
 export { newCrew, crewOf, crewById, defaultCrew, joinCrew, renameCrew, arriveInCrew, migrateCrews, crewName, type Crew, type CrewHome } from "./crew.js";
 export * from "./research.js";
 export * from "./samples.js";
+export * from "./inbound.js";
