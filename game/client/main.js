@@ -33,7 +33,7 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
@@ -843,7 +843,8 @@ function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   focus = { kind: next.kind, id: next.id };
   viewZoom = next.zoom; viewBack = next.back ?? null;
   if (next.editing && !editing) setEditing(true);
-  if (elev !== null && elev < 0 && !buildingMode()) elev = null;
+  // Entering or leaving build mode tilts to its three-quarter view or back overhead (plan 59), in the one morph.
+  if (prev.editing !== next.editing) elev = null;
   setBelowRow();
   if (state) {
     const now = performance.now(), pose = levelPose(), left = morphUntil - now;
@@ -919,12 +920,13 @@ function goToLevel(level) {
   if (!state) return;
   go({ type: "pick", level });
 }
-// The projection per level (plan 20, the projection table): the planet level is overhead, system,
-// surface and structure are three-quarter; the camera control's tilt overrides at any level.
-function levelElevation() { return focus.kind === "planet" || focus.kind === "galaxy" ? OVERHEAD_ELEVATION : COMPASS_ELEVATION; }
+// The projection (plan 59, amending plan 20's table): every tier is seen from overhead; build mode
+// is the three-quarter view (the dimetric tile), and only there does the camera control tilt.
+function levelElevation() { return editing ? COMPASS_ELEVATION : OVERHEAD_ELEVATION; }
 function levelElevationShown() { return elev ?? levelElevation(); }
-// The elevations the camera may stop at here: below only in a building mode.
-function elevationStops() { return ELEVATIONS.filter((e) => e >= 0 || buildingMode()); }
+// The elevations the camera may stop at here: the ladder, below the ground included, in build
+// mode; overhead alone outside it.
+function elevationStops() { return buildingMode() ? ELEVATIONS : [OVERHEAD_ELEVATION]; }
 // A quarter turn: the camera orbits the focus about the vertical axis over TURN_MS (plan 20, model point 1).
 function rotate(quarters) {
   if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
@@ -941,13 +943,14 @@ function setElevation(e) {
 // One stop up or down the ladder of fixed elevations; down from the lowest stops at the ground
 // except in a building mode, where it goes on to the view from below.
 function tiltStep(dir) {
+  if (!buildingMode()) { toast("TILT ONLY IN BUILD MODE"); return; }
   const stops = elevationStops(), cur = levelElevationShown();
   const next = dir > 0 ? stops.find((e) => e > cur + 1e-6) : [...stops].reverse().find((e) => e < cur - 1e-6);
   if (next === undefined) return;
   setElevation(next);
 }
 // T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
+function toggleTilt() { if (!editing) { toast("TILT ONLY IN BUILD MODE"); return; } setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
@@ -984,7 +987,7 @@ function enter() {
   if (a.reason) { toast(a.reason); return; }
   if (a.id === "leave") { go({ type: "leave" }); return; }
   if (a.id === "warp") { warpTo(selection && selection.kind === "sector" ? selection.id : null); return; }
-  if (a.id === "editShip") { goToShipLevel(); return; }
+  if (a.id === "editShip") { go({ type: "edit", on: true, target: { kind: "ship", id: me.id } }); return; }
   if (a.id === "trade") { tradeSheet.open(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
   // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
@@ -2096,7 +2099,7 @@ const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
 let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
-function barView() { if (myShip()?.surface) landIntent = null; return { level: focus.kind, focusId: focus.id, selection, editing, pilotOn, seen: seenShown, landIntent }; }
+function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent }; }
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
@@ -2150,7 +2153,7 @@ function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
 const NAV_ACTIONS = ["go", "haul"];
-const RELEVANCE = ["scoop", "descend", "dock", "enter", "found", "extractor", "mode"];
+const RELEVANCE = ["scoop", "descend", "dock", "enter", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
@@ -2190,8 +2193,9 @@ function buildMoreMenu() {
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot" && !NAV_ACTIONS.includes(a.id)) row(a.icon, a.label, () => runAction(a.id));
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
-  if (focus.kind === "structure" && structure(focus.id)) row("dns", "Computer", () => openComputer(focus.id));
-  if (focus.kind === "ship" && myShip()) row("dns", "Ship status", () => openComputer(myShipId));
+  // The base's Computer and Ship status at every zoom (plan 59): the base in reach this ship may edit, and your ship.
+  { const b = me && state ? buildTarget(state, me) : null; if (b && b.kind === "structure") row("dns", "Computer", () => openComputer(b.id)); }
+  if (me) row("dns", "Ship status", () => openComputer(myShipId));
   row("groups", crew.open ? "Hide crew (P)" : "Crew (P)", toggleCrew);
   row("forum", "Chat (/)", () => setTimeout(() => crew.openChat()));
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());

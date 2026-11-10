@@ -16,12 +16,13 @@
 //   6. a focus off the path (a tap on a remote planet or base) is refused with NOT HERE and changes nothing;
 //   7. after a landing seen from the planet, base or ship tier, or from any tier while the client
 //      frames its approach (plan 51), the view is at the landing's target;
-//   8. the approach's view for any destination the ship could be docking or landing at is legal.
+//   8. the approach's view for any destination the ship could be docking or landing at is legal;
+//   9. the bar and the large button are the same at every tier and zoom of one situation (plan 59).
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { flyer } from "./flyer.mjs";
 import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
-import { primaryAction, enterBase } from "../client/actions.js";
+import { primaryAction, enterBase, barActions } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
 const args = process.argv.slice(2), at = args.indexOf("--steps");
@@ -43,6 +44,8 @@ function walk(seed) {
   let shipId = flyer(state, orbited(state, spawnShip(state, "WALKER"))).id, view = VS.initialView(), selection = null, pilotOn = false;
   const me = () => state.ships.find((s) => s.id === shipId) ?? null;
   const ctx = () => { const m = me(); state.sector = state.sectors[m ? m.sectorIndex : state.galaxy.home]; return { state, me: m, view, selection }; };
+  // The bar's view: the selection, build mode and the stick; the tier and the zoom ride along so that
+  // invariant 9 catches any action that reads them.
   const barView = (v = view) => ({ level: v.kind, focusId: v.id, zoom: v.zoom, selection, editing: v.editing, pilotOn });
   let prev = VS.situationOf(state, me());
   const recent = [], fail = (i, what) => { throw new Error(`seed ${seed}, step ${i}: ${what}\n  view ${JSON.stringify(view)}\n  situation ${JSON.stringify(VS.situationOf(state, me()))}\n  last events: ${recent.join(" | ")}`); };
@@ -149,6 +152,14 @@ function walk(seed) {
       let v = { ...VS.initialView(), kind: "galaxy", zoom: 0 }, n = 0;
       while (n++ < 40) { const cv = { ...c, view: v }, t = VS.nextIn(cv); if (t.reason) break; v = VS.repair({ ...cv, view: VS.step(cv, { type: "zoomIn" }).view }); }
       if (v.kind !== "ship" || v.zoom < 1 - VS.EPS) fail(i, `zooming in from the galaxy stops at ${v.kind} ${v.zoom}`);
+    }
+    // 9. The bar and the large button read the situation, never the tier or the zoom.
+    if (m) {
+      const want = JSON.stringify([barActions(state, m, barView()), primaryAction(state, m, barView())]);
+      for (const t of path) for (const zoom of [t.lo, (t.lo + 1) / 2, 1]) {
+        const v = { ...view, kind: t.kind, id: t.id, zoom };
+        if (JSON.stringify([barActions(state, m, barView(v)), primaryAction(state, m, barView(v))]) !== want) fail(i, `the bar differs at ${t.kind} zoom ${zoom.toFixed(2)}`);
+      }
     }
     // 7. A landing seen from close by ends at its target.
     const sitNow = VS.situationOf(state, m);

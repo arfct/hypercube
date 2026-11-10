@@ -55,7 +55,7 @@ const situations = [
   ["on a surface at its own base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); found(w.state, w.ship); w.ship.items = { Regolith: 8 }; return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
   ["on a surface, a field selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id, selection: { kind: "field", id: w.p.id, field: 0 } } }; }],
   ["at the ship level, a planet selected", () => { const w = world(); return { ...w, view: { level: "ship", focusId: w.ship.id, selection: { kind: "planet", id: w.p.id } } }; }],
-  ["in the cockpit, home selected, holding elsewhere", () => { const w = world(); holdAt(w.state, w.ship, w.state.sector.planets.find((q) => q.id !== homePlanet(w.state).id)); return { ...w, view: { level: "cockpit", selection: { kind: "home", id: homePlanet(w.state).id } } }; }],
+  ["flying, home selected, holding elsewhere", () => { const w = world(); holdAt(w.state, w.ship, w.state.sector.planets.find((q) => q.id !== homePlanet(w.state).id)); return { ...w, view: { pilotOn: true, selection: { kind: "home", id: homePlanet(w.state).id } } }; }],
   ["holding, own base with the extractor's cost, Furnace welded", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); knowAll(w.state); w.ship.items = { "Aluminum ingot": 4, Ceramic: 2 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
   ["holding with no Thruster, a planet selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); noThrusters(w.ship); return { ...w, view: { level: "planet", focusId: w.p.id, selection: { kind: "planet", id: w.state.sector.planets[1].id } } }; }],
   ["on a surface with no Thruster", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); noThrusters(w.ship); w.ship.items = { Regolith: 3 }; return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
@@ -96,5 +96,7 @@ for (const [name, build] of situations) {
   const undocked = act(state, ship, { type: "undock" }) === null && ship.pad === null && ship.holding === p.id;
   if (!(held && docked && undocked)) { failures++; console.log(`FAIL dock cycle: held ${held} docked ${docked} undocked ${undocked}`); } else console.log("ok   holding with a free pad stays holding; Dock sets down; Undock holds again");
 }
+// Founding is the build window's (plan 59): no bar action sends found.
+if (ACTION_IDS.includes("found")) { failures++; console.log("FAIL found is still on the bar"); } else console.log("ok   Place base is not on the bar");
 console.log(failures ? `${failures} disagreement(s)` : "the bar and the server agree in every situation");
 process.exitCode = failures ? 1 : 0;
