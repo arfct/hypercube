@@ -277,6 +277,12 @@ async function live(origin, codes, world) {
     return { page, csrf };
   };
 
+  // A Client ID Metadata Document client (Claude Code's own id): the server fetches the document and accepts its loopback redirect.
+  const cimd = "https://claude.ai/oauth/claude-code-client-metadata";
+  const cq = new URLSearchParams({ response_type: "code", client_id: cimd, redirect_uri: "http://127.0.0.1:41234/callback", code_challenge: "x".repeat(43), code_challenge_method: "S256", resource: `${origin}/mcp` });
+  const cr = await http("GET", `/oauth/authorize?${cq}`);
+  check("a Client ID Metadata Document client is fetched and sent on to sign-in", cr.status === 302 && (cr.headers.get("location") ?? "").startsWith("/w/home?next="), `${cr.status} ${cr.headers.get("location") ?? cr.text?.slice(0, 160)}`);
+
   // 3. Authorize while signed out: sent to the game's gate with next=, then signed in by code.
   const a1 = await authorize();
   const out = await http("GET", a1.path);

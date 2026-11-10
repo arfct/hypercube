@@ -101,8 +101,9 @@ export function redirectAllowed(registered: string[], candidate: string): boolea
 }
 
 async function fetchClientMetadata(clientId: string): Promise<ClientMetadata> {
-  const res = await fetch(clientId, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000), redirect: "error" });
-  if (!res.ok) throw new Error(`client metadata fetch failed: ${res.status}`);
+  // Workers refuse redirect: "error"; "manual" leaves a 3xx as the response, refused below, so a document is only read from its own URL.
+  const res = await fetch(clientId, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000), redirect: "manual" });
+  if (res.status !== 200) throw new Error(`client metadata fetch failed: ${res.status}`);
   const text = await res.text();
   if (text.length > 20_000) throw new Error("client metadata document too large");
   const doc = JSON.parse(text) as Partial<ClientMetadata>;
