@@ -90,17 +90,18 @@ export function createView(canvas, labelLayer) {
     };
   }
 
-  // A circle on a horizontal plane, faded: orbits (decision 15).
-  function circle(color, opacity = 0.3, segments = 96) {
+  // A circle on a horizontal plane, faded: orbits (decision 15). Dashed in pixels when `dash`
+  // (a base's perimeter, plan 60; the dash ignores the opacity).
+  function circle(color, opacity = 0.3, segments = 96, dash = false) {
     const geo = lineGeometry(new Float32Array(segments * 3));
-    const line = new THREE.LineLoop(geo, lineMaterial(color, opacity));
+    const line = new THREE.LineLoop(geo, dash ? dashedMaterial(color) : lineMaterial(color, opacity));
     scene.add(line);
     return {
       line,
       place(cx, cy, z, r) {
         const a = geo.attributes.position.array;
         for (let i = 0; i < segments; i++) { const t = (i / segments) * 2 * Math.PI; a[i * 3] = cx + r * Math.cos(t); a[i * 3 + 1] = cy + r * Math.sin(t); a[i * 3 + 2] = z; }
-        geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere();
+        geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances(); geo.computeBoundingSphere();
       },
       show(on) { line.visible = on; },
       remove: () => dispose(line),

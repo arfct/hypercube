@@ -51,12 +51,16 @@ check("no field touches the range", bodies.every((b) => { const L = S.layoutOf(s
 const a = S.spawnShip(state, "ALPHA"), b = S.spawnShip(state, "BRAVO");
 check("the first base is founded", S.act(state, a, { type: "found" }) === null);
 const base = state.structures.at(-1);
-check("a base sits on the face, clear of the range", (() => { const L = S.layoutOf(state, home, base.face); for (let y = base.y; y < base.y + 12; y++) for (let x = base.x; x < base.x + 12; x++) if (L.ground(x, y) >= S.RANGE) return false; return true; })());
-b.x = (base.x + 6 + 20) * U; b.y = (base.y + 6) * U;
-check(`a base 20 cells away is refused: ${S.canFound(state, b)}`, S.canFound(state, b) === `TOO CLOSE TO ${base.name.toUpperCase()}`);
+check("a base sits on the face, clear of the range", (() => { const L = S.layoutOf(state, home, base.face); for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) if (S.cellReach(base, x, y) <= 14 && L.ground(base.x + x, base.y + y) >= S.RANGE) return false; return true; })());
+b.x = (base.x + 14 + 30) * U; b.y = (base.y + 14) * U;
+check(`a base 30 cells away (off its 28-cell grid) is refused: ${S.canFound(state, b)}`, S.canFound(state, b) === `TOO CLOSE TO ${base.name.toUpperCase()}`);
 
 // Clearing rock: a rock cell in reach and in sight clears for one Rock a level; the range never clears.
 {
+  // The base's grid is cleared of rock when it is founded (28 cells a side, plan 60): look from just outside it.
+  { const L0 = S.layoutOf(state, home, a.face), G0 = S.groundAt(state, home, a.face), bl = S.blockedAt(state, home, "drive", a.face), [bx, by] = S.baseCentre(base);
+    const near = (x, y) => { for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) if (G0(x + dx, y + dy) === S.ROCK) return true; return false; };
+    out: for (let r = 16; r < 30; r++) for (let k = 0; k < 64; k++) { const t = (k / 64) * 2 * Math.PI, x = Math.floor(bx + r * Math.cos(t)), y = Math.floor(by + r * Math.sin(t)); if (x > 0 && y > 0 && x < L0.side && y < L0.side && !bl(x, y) && near(x, y)) { a.x = (x + 0.5) * U; a.y = (y + 0.5) * U; S.step(state, S.DT); break out; } } }
   const L = S.layoutOf(state, home, a.face), cx = Math.floor(a.x / U), cy = Math.floor(a.y / U);
   const G = S.groundAt(state, home, a.face);
   let rock = null, range = null;

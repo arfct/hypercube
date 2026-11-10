@@ -91,7 +91,7 @@ export function jettisonCount(state: WorldState, ship: Ship, item: string, n: Am
   if (!itemOf(item)) return "NO SUCH ITEM";
   const want = amountOf(n);
   if (want === null) return "BAD AMOUNT";
-  if (ship.pad) return "UNDOCK TO JETTISON";
+  if (ship.pad) return ship.surface ? "DRIVE OFF TO JETTISON" : "UNDOCK TO JETTISON";
   if (ship.surface) { const have = movableFromShip(ship, item); return have > 0 ? Math.min(want, have) : ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`; }
   if (!ship.holding || !planetById(state, ship.holding)) return "JETTISON IN A PLANET'S SPACE";
   const have = movableFromShip(ship, item);

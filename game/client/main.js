@@ -44,7 +44,7 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_CELLS, STRUCTURE_LAYERS, SHIP_CELLS, dockedStructure, shipPool, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -60,7 +60,7 @@ const BOOST_FULL_PX = 80;
 // ZOOM_EASE_MS so the frame follows the wheel without lag; a step between tiers is the morph.
 const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600, ZOOM_EASE_MS = 120;
 const STICK_SEND_MS = 50;
-const N = STRUCTURE_CELLS, SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
+const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The tiers' framings (plan 51's table, view-state.js STOPS): each tier runs continuously from its
 // wide end (zoom 0) to its close end (zoom 1), the half-height geometric between them (plan 59).
 const { LEVELS } = VS;
@@ -346,9 +346,9 @@ function surfaceFrame(p, t = drawTime()) {
 }
 // A structure's grid in world cells: origin and the size of one of its cells.
 function structureFrame(s, t = drawTime()) {
-  if (s.plane === "surface") { const f = surfaceFrame(planet(s.planet), t); return { ox: f.ox + s.x * f.k, oy: f.oy + s.y * f.k, step: f.k, n: N, surface: f }; }
+  if (s.plane === "surface") { const f = surfaceFrame(planet(s.planet), t); return { ox: f.ox + s.x * f.k, oy: f.oy + s.y * f.k, step: f.k, n: gridCells(s), surface: f }; }
   const o = structureOrigin(state, s, t);
-  return { ox: cell(o.x), oy: cell(o.y), step: cell(SPACE_CELL_UNITS), n: N, surface: null };
+  return { ox: cell(o.x), oy: cell(o.y), step: cell(SPACE_CELL_UNITS), n: gridCells(s), surface: null };
 }
 // The ship's own grid (plan 22): SN cells at the small scale, half the cell of a structure on its
 // plane, centred on the ship with the nose along +x; the grid does not turn with the heading.
@@ -383,7 +383,7 @@ const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and rou
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
-let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null;
+let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null, areaOutline = null;
 
 function buildSector() {
   buildSectorStatic();
@@ -391,11 +391,15 @@ function buildSector() {
   figureBody = view.station(); figureLoad = view.station();
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
   layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
+  // A surface base's buildable cells in build mode (plan 60): the outline of the cells its area touches.
+  areaOutline = view.polyline(C.DIM, 4 * SURFACE_BASE_CELLS + 8);
   planetRing = view.circle(C.LAV, 0.4);
   // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
   zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
   // The selection's ring (plan 44), chartreuse, over the bodies.
   selRing = view.circle(C.FLAG, 0.95, 64); view.overlay(selRing, true);
+  // A surface base's area (plan 60): a dashed lavender circle on the ground while the vehicle is inside it.
+  perimeter = view.circle(C.LAV, 1, 160, true);
   buildGalaxy();
   if (bench.n) buildBench();
 }
@@ -740,7 +744,7 @@ function rebasePoses(before, t) {
   for (const ship of state.ships) smoother.rebase(ship.id, poseFrame(ship), before.get(ship.id), modelPose(ship, t), now);
 }
 function focusCentre() {
-  if (focus.kind === "structure") { const s = structure(focus.id); if (!s) return { x: 0, y: 0 }; const f = structureFrame(s); return { x: f.ox + (N / 2) * f.step, y: f.oy + (N / 2) * f.step }; }
+  if (focus.kind === "structure") { const s = structure(focus.id); if (!s) return { x: 0, y: 0 }; const f = structureFrame(s); return { x: f.ox + (f.n / 2) * f.step, y: f.oy + (f.n / 2) * f.step }; }
   if (focus.kind === "ship") { const me = myShip(); if (!me) return { x: 0, y: 0 }; const f = shipFrame(me); return { x: f.ox + (SN / 2) * f.step, y: f.oy + (SN / 2) * f.step }; }
   if (focus.kind === "surface") {
     const me = myShip(), p = planet(focus.id);
@@ -779,7 +783,8 @@ function levelHalfH(kind, id, z = viewZoom) {
 // A tier's framing at one of plan 51's stops (0 wide, 1 mid, 2 close).
 function tierEndHalfH(kind, id, s) {
   const aspect = view.width / view.height, narrow = Math.max(1, 1.47 / aspect), S = VS.STOPS;
-  if (kind === "structure") { const b = structure(id); return (b ? structureFrame(b).step : 0.05) * 7.5 * S.structure[s] * narrow; }
+  // A surface base frames its area's circle, not its whole grid (plan 60): the radius and a margin.
+  if (kind === "structure") { const b = structure(id); return (b ? structureFrame(b).step : 0.05) * (b && b.plane === "surface" ? baseRadius(b) + 1.5 : 7.5) * S.structure[s] * narrow; }
   if (kind === "ship") { const me = myShip(); return (me ? shipStopHalfH(me, s) : 0.1) * narrow; }
   if (kind === "planet") return (cell(planet(id).radius) * S.planet[s] + 0.15) * narrow;
   if (kind === "surface") { const f = surfaceFrame(planet(id)); return f.k * S.surface[s] * narrow; }
@@ -787,8 +792,8 @@ function tierEndHalfH(kind, id, s) {
   return systemHalfH() * S.system[s];
 }
 // The ship tier: cells round the ship, scaled to its surface; the close end frames its small grid
-// one step tighter than a structure: half the cell, SN cells and a margin.
-function shipStopHalfH(me, s) { return s === 2 ? shipFrame(me).step * (SN / 2 + 2) : [VS.SHIP_WIDE_CELLS, VS.SHIP_MID_CELLS][s] * (shipWorld(me).k || 1); }
+// one step tighter than a structure: half the cell, SN cells and a margin in space, the vehicle itself on a surface.
+function shipStopHalfH(me, s) { return s === 2 ? shipFrame(me).step * VS.shipCloseSteps(!!me.surface) : [VS.SHIP_WIDE_CELLS, VS.SHIP_MID_CELLS][s] * (shipWorld(me).k || 1); }
 // The galaxy frame's half-height in lane units: GALAXY_HALF_UNITS, or more where the current sector's
 // longest lane needs it so every neighbour is in view, times the stop's factor, clamped between the minimum and the whole disc.
 function galaxyHalfUnits(s = 1) {
@@ -925,9 +930,9 @@ function goToLevel(level) {
 }
 // The projection (plan 59, amending plan 20's table): every tier is seen from overhead; build mode
 // is the three-quarter view (the dimetric tile); the camera control tilts at every tier.
-function levelElevation() { return editing ? COMPASS_ELEVATION : followView() ? TILT_ELEVATION : OVERHEAD_ELEVATION; }
+function levelElevation() { return editing ? COMPASS_ELEVATION : followView() ? COMPASS_ELEVATION : OVERHEAD_ELEVATION; }
 // The follow camera (plan 59 as amended): on a surface, at the surface and ship tiers outside build
-// mode, the camera looks at your ship from TILT_ELEVATION (60) through the 40 degree lens. A tilt or a
+// mode, the camera looks at your ship from COMPASS_ELEVATION (30, one tilt step below 60) through the 40 degree lens. A tilt or a
 // pan leaves it; driving snaps it back (snapFollow).
 
 function followView() { const me = myShip(); return !editing && !!me && !!me.surface && (focus.kind === "surface" || focus.kind === "ship"); }
@@ -1007,7 +1012,7 @@ function enter() {
   runAction(a.id);
 }
 function goToStructure(s) { setFocus({ kind: "structure", id: s.id }); }
-function nearbyStructure(me) { return state.structures.find((s) => nearStructure(state, me, s)) || null; }
+function nearbyStructure(me) { return nearbyStructures(state, me)[0] || null; }
 // Every change of the ship's situation runs reconcile (plans 43 and 51), which follows the ship's own
 // acts (a landing steps the view to its target, a launch back out) and repairs any view the change
 // left illegal.
@@ -1084,7 +1089,7 @@ function approachTarget(dest) {
   if (dest.kind === "base") {
     const s = structure(dest.id); if (!s) return null;
     const b = drawn.bases && drawn.bases.get(s.id), f = structureFrame(s), step = b ? b.step : f.step;
-    return { x: b ? b.cx : f.ox + (N / 2) * f.step, y: b ? b.cy : f.oy + (N / 2) * f.step, r: (N / 2) * step };
+    return { x: b ? b.cx : f.ox + (f.n / 2) * f.step, y: b ? b.cy : f.oy + (f.n / 2) * f.step, r: (s.plane === "surface" ? baseRadius(s) : f.n / 2) * step };
   }
   const p = planet(dest.id); if (!p) return null;
   const at = drawn.at.get(p.id), R = drawn.planets.get(p.id);
@@ -1197,6 +1202,7 @@ function draw(now) {
   const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
   const anchors = new Map();
   drawn.at.clear();
+  perimeter.show(false); perimeterBase = null;
   const face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
   for (const p of [...sector.planets, ...moonsOf(sector)]) {
     const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
@@ -1250,14 +1256,14 @@ function draw(now) {
     const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet && onShownFace(planet(s.planet), s);
     o.station.group.visible = (s.plane === "space" || !!onShownSurface) && !systemOff;
     let step = f.step;
-    const cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step;
+    const cx = f.ox + (f.n / 2) * f.step, cy = f.oy + (f.n / 2) * f.step;
     if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
     if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
     drawn.bases = drawnBases;
     // A surface base sits a fiftieth of a cell above the ground (and the fog's lit layer at 0.002 of
     // one), so its floor edges do not fight the body's face for depth.
-    o.station.group.position.set(cx - (N / 2) * step, cy - (N / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
-    if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: N * 0.6 * step });
+    o.station.group.position.set(cx - (f.n / 2) * step, cy - (f.n / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
+    if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: (s.plane === "surface" ? baseRadius(s) * 1.2 : f.n * 0.6) * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
@@ -1271,7 +1277,7 @@ function draw(now) {
   const under = underground();
   ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
   const target = editTarget();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); areaOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;
@@ -1335,8 +1341,8 @@ const flights = new Map();
 const ease01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 function hoverZ(x, y, bases) {
   let z = 0;
-  for (const { cx, cy, step } of bases.values()) {
-    const half = (N / 2) * step, d = Math.max(Math.abs(x - cx), Math.abs(y - cy)), inner = half * 1.15, outer = half * 1.8;
+  for (const { s, cx, cy, step } of bases.values()) {
+    const half = (gridCells(s) / 2) * step, d = Math.max(Math.abs(x - cx), Math.abs(y - cy)), inner = half * 1.15, outer = half * 1.8;
     z = Math.max(z, ease01((outer - d) / (outer - inner)) * HOVER_LEVEL * step);
   }
   return z;
@@ -1350,7 +1356,7 @@ function flightPose(ship, x, y, bases, now, ground = false) {
   let goal = { x, y, z: ground ? 0 : hoverZ(x, y, bases) }, hover = ground && ship.pad ? 0 : null;
   if (ship.pad && !ground) {
     const b = bases.get(ship.pad.structure), q = b && b.s.pieces.find((p) => p.id === ship.pad.piece);
-    if (b && q) { goal = { x: b.cx + (q.x + 0.5 - N / 2) * b.step, y: b.cy + (q.y + 0.5 - N / 2) * b.step, z: 0.2 * b.step }; hover = HOVER_LEVEL * b.step; }
+    if (b && q) { goal = { x: b.cx + (q.x + 0.5 - gridCells(b.s) / 2) * b.step, y: b.cy + (q.y + 0.5 - gridCells(b.s) / 2) * b.step, z: 0.2 * b.step }; hover = HOVER_LEVEL * b.step; }
   }
   // A move between planes (space and a surface, or two surfaces) starts afresh: the last pose was in another frame.
   const plane = ship.surface ?? "";
@@ -1429,6 +1435,20 @@ function drawSurface(o, p, settled = true) {
     o.fields[i].label.el.style.color = colour;
   });
   drawSamples(o, p, f, settled, me);
+  drawPerimeter(p, f, settled, me);
+}
+// The perimeter of the base whose area the vehicle is inside (plan 60): a true circle round its
+// footprint's centre at its Computer's radius, on the ground, at the surface, base and ship tiers and
+// in build mode on the base; hidden when the vehicle is outside every area.
+function drawPerimeter(p, f, settled, me) {
+  const v = viewRecord(), editingBase = v.editing && v.kind === "structure" ? state.structures.find((s) => s.id === v.id) : null;
+  const inside = me && me.surface === p.id && onShownFace(p, me) ? nearbyStructures(state, me).find((s) => s.plane === "surface" && s.planet === p.id) : null;
+  const b = editingBase && editingBase.plane === "surface" && editingBase.planet === p.id ? editingBase : inside;
+  const on = !!b && settled && (v.kind === "surface" || v.kind === "structure" || v.kind === "ship");
+  perimeter.show(on); perimeterBase = on ? b.id : null;
+  if (!on) return;
+  const [cx, cy] = baseCentre(b);
+  perimeter.place(f.ox + cx * f.k, f.oy + cy * f.k, 0.02 * f.k, baseRadius(b) * f.k);
 }
 // Samples (plan 56): each one standing on the face shown, where the crew has seen, as a lozenge; in
 // the figure's range of your ship it also reads its worth in Data, so what a tap would fetch shows.
@@ -1474,15 +1494,19 @@ function drawEditView(t, dt) {
   // In space the edit furniture and the figure join the orbiter pass, so a base's block does not hide them.
   const inSpace = t.inSpace;
   if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
-  gridOutline.show(editing); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
-  layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, pick.layer * f.step, (n / 2) * f.step);
+  // On a surface base the grid shown is the cells its area touches (plan 60): their outline, and the
+  // layer's square round them; the cells beyond take no pieces until the Computer is upgraded.
+  const area = t.kind === "structure" && t.structure && t.structure.plane === "surface" ? t.structure : null, span = area ? Math.min(n / 2, Math.ceil(baseRadius(area))) : n / 2;
+  gridOutline.show(editing && !area); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
+  areaOutline.show(editing && !!area); if (editing && area) areaOutline.set(areaLoop(area).map(([x, y]) => [f.ox + x * f.step, f.oy + y * f.step, 0.02 * f.step]));
+  layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, pick.layer * f.step, span * f.step);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
   const sub = editing && !!hover && !hover.hit && !!hover.cell;
   gridSub.show(sub); if (sub) gridSub.place(f.ox + hover.cell[0] * f.step, f.oy + hover.cell[1] * f.step, hover.cell[2] * f.step, f.step);
   drawHover(hover, f);
   // The piece the Select tool holds: a chartreuse outline round its cell, kept while the tool is on.
   { const q = editing ? pickedPiece() : null; pickedBox.show(!!q); if (q) pickedBox.place(f.ox + q.x * f.step, f.oy + q.y * f.step, q.z * f.step, f.step); }
-  drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f);
+  drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f, t.kind === "structure" ? t.structure : null);
   drawShots(f);
   stepFigure(t, f, dt);
   // A figure that just came out faces its way at once; after that it turns toward each new leg.
@@ -1520,12 +1544,26 @@ function drawHover(hover, f) {
     hoverLoop.set([at([x, y, z]), at([x + 1, y, z]), at([x + 1, y + 1, z]), at([x, y + 1, z])]); hoverLoop.show(true);
   } else hoverLoop.show(false);
 }
-function drawGhost(cell, f) {
-  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${pick.dir}|${compass}|${pick.color}` : "";
+// The cells of a surface base's grid its area touches, as one closed outline in grid cells: down the
+// right ends of the rows, back up the left (the touched set is one run per row, symmetric).
+function areaLoop(s) {
+  const n = gridCells(s), rows = [];
+  for (let y = 0; y < n; y++) { let x0 = -1, x1 = -1; for (let x = 0; x < n; x++) if (inBaseArea(s, x, y)) { if (x0 < 0) x0 = x; x1 = x; } if (x0 >= 0) rows.push([y, x0, x1]); }
+  const out = [];
+  for (const [y, , x1] of rows) out.push([x1 + 1, y], [x1 + 1, y + 1]);
+  for (const [y, x0] of rows.slice().reverse()) out.push([x0, y + 1], [x0, y]);
+  if (out.length) out.push(out[0]);
+  return out;
+}
+// A cell of the edit target's grid outside its area (plan 60): the ghost dims and a tap is refused.
+function outsideArea(s, cell) { return !!s && s.plane === "surface" && !!cell && !inBaseArea(s, cell[0], cell[1]); }
+function drawGhost(cell, f, s = null) {
+  const out = outsideArea(s, cell);
+  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${pick.dir}|${compass}|${pick.color}|${out}` : "";
   if (key !== ghostKey) {
     ghostKey = key;
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false }) : []);
+    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, compass), profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? C.EIGENGRAU3 : pick.color, welded: false }) : []);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); }
@@ -1914,6 +1952,8 @@ function targetCell(s, f, sx, sy, del) { return targetInfo(s, f, sx, sy, del).ce
 function placeAt(s, [x, y, z]) {
   if (FLAT(pick.kind)) z = 0;
   if (at(s, x, y, z)) return null;
+  // The server refuses a cell the base's area does not touch (plan 60); say so at once.
+  if (s.kind === "structure" && outsideArea(s.structure, [x, y])) { toast("OUTSIDE THE BASE'S AREA"); return null; }
   const kind = blockShape(pick.block, pick.kind);
   const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: placedDir(kind, pick.dir, compass), profile: pick.profile, color: pick.color };
   pending.set(`${x},${y},${z}`, { ...piece, welded: false, pendingUntil: performance.now() + 2000 });
@@ -2359,7 +2399,7 @@ function orderTarget(me, order) {
   if (order.kind === "move") return order.cell ? { x: (order.cell[0] + 0.5) * CELL_UNITS, y: (order.cell[1] + 0.5) * CELL_UNITS } : null;
   const base = order.kind === "haul" ? structure(order.target) : null;
   if (base) {
-    if (base.plane === "surface" && me.surface === base.planet) return { x: (base.x + N / 2) * CELL_UNITS, y: (base.y + N / 2) * CELL_UNITS };
+    if (base.plane === "surface" && me.surface === base.planet) return { x: (base.x + gridCells(base) / 2) * CELL_UNITS, y: (base.y + gridCells(base) / 2) * CELL_UNITS };
     const p = planet(base.planet); return p ? planetAt(p, state.t).pos : null;
   }
   if (order.target) {
@@ -2385,7 +2425,7 @@ function selectedStructure(me, onSurface) {
   if (me) {
     const w = shipWorld(me);
     let best = null, bd = Infinity;
-    for (const s of shown) { const f = structureFrame(s), d = Math.hypot(f.ox + (N / 2) * f.step - w.x, f.oy + (N / 2) * f.step - w.y); if (d < bd) { bd = d; best = s; } }
+    for (const s of shown) { const f = structureFrame(s), d = Math.hypot(f.ox + (f.n / 2) * f.step - w.x, f.oy + (f.n / 2) * f.step - w.y); if (d < bd) { bd = d; best = s; } }
     if (best) return best;
   }
   return null;
@@ -2437,7 +2477,7 @@ function pick3(px, py) {
   }
   for (const s of state.structures) {
     if ((s.plane === "surface" && (s.planet !== sid || !onShownFace(planet(sid), s))) || sectorIndexOfStructure(state, s) !== viewedIndex) continue;
-    const f = structureFrame(s), cx = f.ox + (N / 2) * f.step, cy = f.oy + (N / 2) * f.step, size = N * f.step;
+    const f = structureFrame(s), cx = f.ox + (f.n / 2) * f.step, cy = f.oy + (f.n / 2) * f.step, size = (s.plane === "surface" ? 2 * baseRadius(s) : f.n) * f.step;
     const q = screen(cx, cy, size * 0.3); hits.push({ kind: "structure", id: s.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(18, (size / wppAt(cx, cy, size * 0.3)) * 0.6) });
   }
   const inRange = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
@@ -2495,7 +2535,7 @@ function tap(px, py) {
   if (!sameSelection(sel, selection)) { setSelection(sel); return; }
   const me = myShip();
   const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
-  if (base && nearStructure(state, me, base)) { goToStructure(base); return; }
+  if (base && nearStructure(state, me, base) && VS.onPath({ state, me }, { kind: "structure", id: base.id })) { goToStructure(base); return; }
   const go = me && sel.kind !== "ship" ? canGo(state, me, sel) : "SELECT A PLANET, BASE OR FIELD";
   if (!go) { runAction("go"); return; }
   if (sel.kind === "sector") { if (sel.id === viewedIndex) setFocus({ kind: "system", id: null }); else toast(go); return; }

@@ -6,7 +6,7 @@
 // build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -76,12 +76,14 @@ function landAction(state, ship, sel, intent = null) {
 // The base Enter means: the selected one, else one in reach.
 export function enterBase(state, ship, sel) {
   if (sel && sel.kind === "structure") return state.structures.find((s) => s.id === sel.id) ?? null;
-  return state.structures.find((s) => nearStructure(state, ship, s)) ?? null;
+  return nearbyStructures(state, ship)[0] ?? null;
 }
 function enterReason(state, ship, sel) {
   const s = enterBase(state, ship, sel);
-  if (sel && sel.kind === "structure") return !s ? "NO SUCH BASE" : nearStructure(state, ship, s) ? null : `${up(s.name)} IS OUT OF REACH`;
-  return canEnter(state, ship);
+  const why = sel && sel.kind === "structure" ? (!s ? "NO SUCH BASE" : nearStructure(state, ship, s) ? null : `${up(s.name)} IS OUT OF REACH`) : canEnter(state, ship);
+  // On a surface the base's tier is the parked vehicle's (plan 60): Park first.
+  if (!why && s && ship.surface && ship.pad?.structure !== s.id) return `PARK AT ${up(s.name)} TO ENTER`;
+  return why;
 }
 // Edit (plan 59) opens build mode from any tier: on the base in reach when this ship may edit it,
 // else on the ship. Greyed only where there is nothing to build on: in a lane.
@@ -91,7 +93,7 @@ export function editTarget(state, ship) {
   if (ship.warp) return null;
   // The base the ship is at, as the view's path names it: its pad's, else the first in reach.
   const pad = ship.pad ? state.structures.find((s) => s.id === ship.pad.structure) : null;
-  const b = [pad, ...state.structures].find((s) => s && nearStructure(state, ship, s));
+  const b = [pad, ...nearbyStructures(state, ship)].find((s) => s && nearStructure(state, ship, s));
   return b && !canEdit(state, ship, b.id) ? { kind: "structure", id: b.id, name: b.name } : { kind: "ship", id: ship.id, name: ship.name };
 }
 
@@ -106,8 +108,9 @@ export function barActions(state, ship, view) {
       : { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
     surface ? { id: "descend", label: "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false } }
       : landAction(state, ship, sel, view.landIntent),
-    pad ? { id: "dock", label: "Undock", icon: "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
-      : { id: "dock", label: "Dock", icon: "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
+    // On a surface Dock is Park, and leaving the pad is Drive off (plan 60).
+    pad ? { id: "dock", label: surface ? "Drive off" : "Undock", icon: surface ? "directions_car" : "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
+      : { id: "dock", label: surface ? "Park" : "Dock", icon: surface ? "local_parking" : "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
@@ -160,7 +163,9 @@ export function primaryAction(state, ship, view) {
   if (ship.holding && !ship.pad && !canDock(state, ship)) return { id: "dock", label: "DOCK", icon: "flight_land", reason: null, msg: { type: "dock" } };
   if (ship.holding) { const here = landAction(state, ship, null, view.landIntent); return { ...here, label: up(here.label) }; }
   if (ship.pad) return { id: "editShip", label: "EDIT SHIP", icon: "build", reason: null };
-  if (near) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
+  // On a surface, inside a base's area: Park when a pad is free (plan 60); the base's tier is the parked vehicle's.
+  if (near && ship.surface && !canDock(state, ship)) return { id: "dock", label: "PARK", icon: "local_parking", reason: null, msg: { type: "dock" } };
+  if (near && !ship.surface) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
   if (ship.surface) {
     const reason = canLaunch(state, ship);
     // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).

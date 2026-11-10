@@ -21,7 +21,7 @@
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { flyer } from "./flyer.mjs";
-import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT } from "../client/sim/index.js";
+import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT, found, CELL_UNITS } from "../client/sim/index.js";
 import { primaryAction, enterBase, barActions } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
@@ -153,6 +153,8 @@ function walk(seed) {
       while (n++ < 40) { const cv = { ...c, view: v }, t = VS.nextIn(cv); if (t.reason) break; v = VS.repair({ ...cv, view: VS.step(cv, { type: "zoomIn" }).view }); }
       if (v.kind !== "ship" || v.zoom < 1 - VS.EPS) fail(i, `zooming in from the galaxy stops at ${v.kind} ${v.zoom}`);
     }
+    // 10. On a surface the base's tier is on the path only while parked at that base (plan 60).
+    if (m && m.surface) for (const t of path) if (t.kind === "structure" && m.pad?.structure !== t.id) fail(i, `base ${t.id} on the path of an unparked vehicle`);
     // 9. The bar and the large button read the situation, never the tier or the zoom.
     if (m) {
       const want = JSON.stringify([barActions(state, m, barView()), primaryAction(state, m, barView())]);
@@ -185,6 +187,36 @@ let failures = 0;
 for (const seed of seeds) {
   try { const hits = walk(seed); console.log(`ok   ${seed}: ${STEPS} steps, levels ${Object.entries(hits).map(([k, n]) => `${k} ${n}`).join(", ")}`); }
   catch (e) { failures++; console.log(`FAIL ${e.message}`, process.env.WALK_STACK ? e.stack : ""); }
+}
+// Plan 60: on a surface, zooming in goes surface then ship; parked, through the base. Build mode on the
+// base frames its tier from anywhere inside its area all the same, and leaving returns to where it opened.
+{
+  const state = createWorld("area-walk", 0), ship = spawnShip(state, "ROVER"); state.sector = state.sectors[ship.sectorIndex];
+  found(state, ship); const base = state.structures.at(-1);
+  base.pieces.push({ id: "pk", x: 14, y: 10, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
+  const kinds = (c) => VS.pathOf(c).map((t) => t.kind).join(">");
+  const c0 = { state, me: ship, view: { ...VS.initialView(), kind: "surface", id: ship.surface, zoom: 0.5 } };
+  const results = [];
+  results.push(["unparked inside the area, the path runs surface then ship", kinds(c0).endsWith("surface>ship")]);
+  const ed = VS.step(c0, { type: "edit", on: true });
+  results.push(["Edit from the surface frames the base in build mode, legally", ed.view.kind === "structure" && ed.view.id === base.id && ed.view.editing && !VS.violations({ ...c0, view: ed.view }).length]);
+  const c1 = { ...c0, view: ed.view };
+  results.push(["zooming in build mode stays on the base", VS.repair({ ...c1, view: VS.step(c1, { type: "zoomIn", by: 1 }).view }).kind === "structure"]);
+  const left = VS.step(c1, { type: "escape" }).view;
+  results.push(["leaving build mode returns to the surface at its zoom", left.kind === "surface" && left.zoom === 0.5 && !left.editing]);
+  results.push(["the zoom menu's Base row says to park", VS.levelTarget(c0, "base").reason === "PARK TO VIEW THE BASE"]);
+  act(state, ship, { type: "dock" });
+  const c2 = { ...c0, me: ship };
+  results.push(["parked, the path runs surface, base, ship", ship.pad?.structure === base.id && kinds(c2).endsWith("surface>structure>ship")]);
+  act(state, ship, { type: "undock" });
+  const c3 = { ...c0, me: ship, view: { ...c0.view, kind: "structure", id: base.id, zoom: 0.5 } };
+  results.push(["driving off, a view of the base repairs to a tier on the path", !kinds(c3).includes("structure") && VS.repair(c3).kind !== "structure"]);
+  ship.x = (base.x + 14) * CELL_UNITS; ship.y = (base.y + 14 + 6.5) * CELL_UNITS;
+  const c4 = { ...c0, me: ship };
+  results.push(["outside the area Edit targets the ship", VS.editTargetOf(c4).kind === "ship"]);
+  const c5 = { ...c4, view: ed.view };
+  results.push(["outside the area, build mode on the base is repaired back to its return point", VS.violations(c5).includes("EDITING A BASE OUT OF REACH") && VS.repair(c5).kind === "surface"]);
+  for (const [what, ok] of results) { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); }
 }
 // A ship that has not reached orbit sees no further out than its planet: the path starts there and
 // zooming out from it is refused.
