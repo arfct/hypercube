@@ -13,7 +13,7 @@
 // home sector may hold no exotic world to draw it from), and warps.
 // It prints the sim time each milestone is reached at and fails past the limit (plan 36's staging).
 // Usage: node scripts/progression-path.mjs [seed=climb] [players=3] [limitHours=3] [--min=hours] [--verbose]
-// npm test runs two seeds with --min=2; npm run climb runs all six.
+// npm test runs two seeds with --min=1.5; npm run climb runs all six.
 // Simplifications (named in plan 36): welding costs WELD_SECONDS per FIGURE_LOAD units of the welding
 // ship's time instead of the figure's walk, and a ship that needs to wait simply waits.
 import * as S from "../client/sim/index.js";
