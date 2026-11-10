@@ -1,7 +1,9 @@
 // The goals panel (plan 52) and the How to play sheet: the goals track of sim/goals.ts as vector jgs
 // text under the top-left telemetry, compact (the step to do and its how) or full (every step, by a
 // tap on it), hidden by its close button or J and shown again from the overflow or J; and a framed
-// sheet of seven lines on the keys and touch, from the overflow or H, closed by a tap or Escape.
+// sheet of short sections, from Settings or H, closed by its button, a tap outside or Escape. The sheet sits in a
+// box no taller than the screen that scrolls (plan 64), and on a coarse pointer it names the bar's buttons and the
+// gestures in place of the keys.
 import { textRegion, colsFor } from "./ascii.js";
 import { goalsFor } from "./sim/index.js";
 import { narrow } from "./topleft.js";
@@ -39,7 +41,38 @@ const HOW = [
     ["H", "this sheet; also in Settings"],
   ]],
 ];
+// The same sheet for a coarse pointer (plan 64): the bar's buttons by name and the gestures; no key is named.
+// Touch drives by orders: there is no stick on screen.
+const HOW_TOUCH = [
+  ["THE GOAL", [
+    ["", "Climb from a rover on the home planet to a warp drive, as a crew. The checklist under the top-left readout names the next step; tap it for every step."],
+  ]],
+  ["DRIVE", [
+    ["DOUBLE-TAP", "the ground: drive there; a rock: harvest it; another ship: follow it. Touch drives by orders: there is no stick"],
+    ["AND HOLD", "double-tap and hold the second tap: queue the order after the others; the path is drawn on the ground"],
+    ["AUTOPILOT", "the first button on the left: Go to what is selected, Haul to your base, Home"],
+    ["DRAG", "one finger pans the view; driving brings it back to your ship"],
+  ]],
+  ["GATHER", [
+    ["COLLECT", "the loader button on the right: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
+    ["INVENTORY", "the box button on the left: cargo, the base in reach and its machines"],
+  ]],
+  ["BUILD", [
+    ["EDIT", "the compass button on the left, from any zoom: the base in reach, else your ship; pick a block from the row or the window, tap a cell; Delete and Undo join the bar; Edit again goes back"],
+    ["WINDOW", "More, then Build window: Base or Ship at its left; every block by tab, what it gives and what it takes; All also lists what is not learned yet"],
+    ["PLACE", "the build window's Base side with no base in reach: Place base here, on open ground"],
+    ["ZOOM", "pinch: smooth within a level, a stop at its end; pinch again to step to the next. The magnifier button lists the levels"],
+  ]],
+  ["CLIMB", HOW[4][1]],
+  ["MORE", [
+    ["...", "the last button on the right: every action that can run here, the checklist, the away log, Settings"],
+    ["CREW", "tap the crew line under the checklist for the crew and chat"],
+    ["THIS SHEET", "More, Settings, How to play"],
+  ]],
+];
 const KEY_COLS = 14;
+/** True where the main pointer is a finger: the how-to names buttons and gestures there, not keys. */
+export const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 
 export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
@@ -93,23 +126,31 @@ export function createGoals(host, textHost, closeBtn, onChange = () => {}) {
 }
 
 export function createHowTo(host) {
-  const cols = () => colsFor(Math.min(innerWidth - 20, 560)) - 4;
-  const region = textRegion(host, { frame: true, left: true, cols: () => cols() + 4 });
+  // The host is the dimmed backdrop; .box is the scrolling sheet (max-height: calc(100dvh - 20px), index.html) with the
+  // text region and a close button that stays at its top right corner while the text scrolls.
+  const box = document.createElement("div"), body = document.createElement("div"), x = document.createElement("button");
+  box.className = "box"; box.tabIndex = 0; body.className = "body";
+  x.type = "button"; x.className = "ib hx"; x.setAttribute("aria-label", "Close how to play"); x.innerHTML = `<span class="ms">close</span>`;
+  box.append(x, body); host.replaceChildren(box);
+  // The box's scrollbar and border take 26 px of the width; the frame takes four columns.
+  const cols = () => colsFor(Math.min(innerWidth - 46, 560)) - 4;
+  const region = textRegion(body, { frame: true, left: true, cols: () => cols() + 4 });
   const wrapTo = (text, n) => { const out = []; let line = ""; for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } if (line) out.push(line); return out; };
   const sheet = () => {
     const out = [[["HOW TO PLAY", "flag"]]];
-    for (const [head, rows] of HOW) {
+    for (const [head, rows] of coarse() ? HOW_TOUCH : HOW) {
       out.push("", [[head, "accent"]]);
       for (const [k, t] of rows) {
         const indent = k ? KEY_COLS : 0, text = wrapTo(t.toUpperCase(), Math.max(10, cols() - indent));
         text.forEach((l, i) => out.push(k ? [[i ? "".padEnd(indent) : k.padEnd(indent), "flag"], [l, "dim"]] : [[l, "dim"]]));
       }
     }
-    out.push("", [["TAP TO CLOSE", "accent"]]);
     return out;
   };
-  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); };
+  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); box.scrollTop = 0; box.focus({ preventScroll: true }); };
   const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); };
-  host.addEventListener("click", () => { close(); });
+  x.addEventListener("click", close);
+  // A tap on the backdrop closes; a tap or a drag on the sheet scrolls it and leaves it open.
+  host.addEventListener("click", (e) => { if (e.target === host) close(); });
   return { open, close, toggle() { if (host.hidden) open(); else close(); }, get isOpen() { return !host.hidden; }, text: () => region.text() };
 }

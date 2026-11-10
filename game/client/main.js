@@ -48,7 +48,7 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -105,7 +105,7 @@ const ascii = {
   catalog: textRegion(ui.catalog, { align: "left", cols: () => colsFor(innerWidthOf(ui.catalog)) }),
   ship: textRegion(ui.ship, { align: "right", cols: () => colsFor(innerWidthOf(ui.ship)) }),
   awaylog: textRegion(ui.awaylog, { align: "left", wrap: true, fg: "dim", cols: () => colsFor(cssPx(ui.awaylog, "maxWidth") - 24) }),
-  toast: textRegion(ui.toast, { align: "right", fg: "flag", cols: () => colsFor(innerWidth / 2 - 24) }),
+  toast: textRegion(ui.toast, { align: "right", fg: "flag", wrap: true, cols: () => colsFor(innerWidth / 2 - 24) }),
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
@@ -163,13 +163,14 @@ const net = connect(worldId, {
       clock.onState(msg.state.t, performance.now());
       const prevState = state;
       state = msg.state; receivedAt = performance.now();
+      // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
+      // It is set before anything reads the new state: the sound, the demo scene and the poses all look at state.sector.
+      const idx = sectorIndexShown();
+      state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
       // Sound never stops a state from landing: a throw here once left state.sector unset and the HUD at SHIP: NONE.
       try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
       if (demo) demo(state);
       rebasePoses(before, at);
-      // The sector the view shows: your ship's, else the home sector (plan 41); the sim's state holds every visited one.
-      const idx = sectorIndexShown();
-      state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false });
         // Show How to play on first load (first-time user).
@@ -273,7 +274,7 @@ function renderLog(fresh, flicker = null) {
   const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
 }
-function toast(text) { ascii.toast.set(text ? [String(text).toUpperCase()] : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
+function toast(text) { ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
 // ---- identity ----
@@ -484,13 +485,15 @@ function soundOnState(prev, next, type) {
   // Products made in this sector (plan 62): one scheduler stamps each with the next half beat, where its block pulses
   // and its tone pair sounds; another player's base is softer and panned.
   const made = productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex, (g) => (next.structures.includes(g) ? gasAt(next, g) : null));
-  if (made.length) for (const p of schedulePulses(made, next.sector)) {
+  // The sector is read from the state given, never from the module's variable: this runs while a new state lands.
+  const sectorOf = (i) => next.sectors[i] ?? next.sector ?? next.sectors[next.galaxy.home];
+  if (made.length) for (const p of schedulePulses(made, sectorOf(me?.sectorIndex))) {
     const g = next.structures.find((x) => x.id === p.owner) ?? next.ships.find((x) => x.id === p.owner);
     sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? { at: p.at } : { at: p.at, level: 0.6, pan: panTo(me, g) });
   }
   if (sit.place === old.place && sit.at === old.at && sit.sector === old.sector) return;
   if (sit.place === "pad") { const s = next.structures.find((x) => x.id === sit.at); sound.arrive("base", s?.name ?? String(sit.at), s?.tune ?? null); }
-  else if (sit.place === "surface" && old.place !== "surface") sound.arrive("planet", planet(sit.at)?.name ?? String(sit.at));
+  else if (sit.place === "surface" && old.place !== "surface") { const sec = sectorOf(sit.sector), body = sec?.planets.find((p) => p.id === sit.at) ?? sec?.moons?.find((p) => p.id === sit.at); sound.arrive("planet", body?.name ?? String(sit.at)); }
   else if (old.place === "warp" && sit.place !== "warp") sound.arrive("system", next.sectors[sit.sector]?.name ?? String(sit.sector));
 }
 // Left or right of the player, for another grid's sounds: -1..1 from the sign and size of the x difference.
@@ -955,7 +958,13 @@ function levelOf() { return VS.levelOf(viewCtx()); }
 // The zoom button's caption: the level in a word or two.
 const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
 function levelName(level) { return (LEVELS.find(([l]) => l === level) || [, level])[1]; }
-function levelTarget(level) { return VS.levelTarget(viewCtx(), level); }
+// A row's target, or why it is shut: off the ship's path (view-state.js), or beyond sight without a Sensor (go()'s own check).
+function levelTarget(level) {
+  const t = VS.levelTarget(viewCtx(), level);
+  if (t.reason || t.focus.kind === focus.kind) return t;
+  const blind = canZoomOut(state, myShip(), t.focus.kind);
+  return blind ? { reason: blind } : t;
+}
 function nextIn() { return VS.nextIn(viewCtx()); }
 function nextOut() { return VS.nextOut(viewCtx()); }
 // Zoom in or out along your ship's path (plans 51 and 59); the path comes from where the ship is, so
@@ -1050,8 +1059,14 @@ function tiltStep(dir) {
   if (next === undefined) return;
   setElevation(next);
 }
-// T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { const own = levelElevation(); setElevation(levelElevationShown() === TILT_ELEVATION ? (own === TILT_ELEVATION ? OVERHEAD_ELEVATION : own) : TILT_ELEVATION); }
+// Why T cannot tilt the view now, or null: the camera control's drag holds the elevation until its release.
+function tiltRefusal() { return !state ? "NOT CONNECTED" : dragView ? "RELEASE THE CAMERA CONTROL TO TILT" : null; }
+// T toggles the level's own elevation (30 following the ship, else 90) and the 60 degree tilt, and says why when it cannot.
+function toggleTilt() {
+  const why = tiltRefusal();
+  if (why) { toast(why); return; }
+  setElevation(levelElevationShown() === TILT_ELEVATION ? levelElevation() : TILT_ELEVATION);
+}
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
@@ -1245,8 +1260,20 @@ function stepLanding(now) {
 // ---- drawing ----
 
 let last = performance.now(), track = null;
+// __dbg("perf") (plan 64): the intervals between the last PERF_FRAMES frames, and the renderer's counts for one
+// whole frame (the renderer draws three passes a frame, so its counters are reset here, not per pass).
+const PERF_FRAMES = 120, perf = { ms: new Float32Array(PERF_FRAMES), n: 0, last: 0 };
+view.renderer.info.autoReset = false;
+function perfReport() {
+  const n = Math.min(perf.n, PERF_FRAMES), ms = [...perf.ms.slice(0, n)].sort((a, b) => a - b), r = view.renderer.info;
+  const at = (q) => (n ? +ms[Math.min(n - 1, Math.floor(q * n))].toFixed(2) : null), mean = n ? ms.reduce((a, b) => a + b, 0) / n : null;
+  return { frames: n, ms: { mean: n ? +mean.toFixed(2) : null, p50: at(0.5), p95: at(0.95), max: n ? +ms[n - 1].toFixed(2) : null }, fps: n ? +(1000 / mean).toFixed(1) : null,
+    calls: r.render.calls, triangles: r.render.triangles, lines: r.render.lines, points: r.render.points, geometries: r.memory.geometries, textures: r.memory.textures, pixelRatio: view.renderer.getPixelRatio() };
+}
 function draw(now) {
   requestAnimationFrame(draw);
+  if (perf.last) perf.ms[perf.n++ % PERF_FRAMES] = now - perf.last;
+  perf.last = now; view.renderer.info.reset();
   pollGamepad();
   trackDirect(now);
   if (!state || !ground) return;
@@ -1950,6 +1977,26 @@ function planTrip(s, home, me, from = figure) {
   if (!best) return { batch: [], note: `${open.length} WAITING: ${costShortfall(shipReach, workCost(open[0]))}` };
   return { batch: best.batch, source: best.source, load: best.load, note: "" };
 }
+// A frame the pool cannot pay for (plan 64): the figure's note says what is short; the toast says it once per
+// material, with where that material comes from, and again only after the shortfall has cleared.
+function sourceOf(name) {
+  const it = ITEMS.find((i) => i.name.toUpperCase() === name);
+  if (!it) return "";
+  if (it.stage === "raw") return `${name} COMES FROM ${it.where.toUpperCase()}`;
+  if (it.stage === "gas") return `${name}: A CONDENSER ON ${it.where.toUpperCase()}`;
+  const raws = ITEMS.filter((i) => i.refinesTo === it.name).map((i) => i.name.toUpperCase());
+  if (raws.length) return `${name}: REFINE ${raws.slice(0, 2).join(" OR ")}`;
+  const r = RECIPES.find((x) => x.name === it.name);
+  return r ? `${name}: ${r.inputs.join(" + ").toUpperCase()} IN THE ${(MACHINES.find((m) => m.id === r.machines[0])?.name ?? "LAB").toUpperCase()}` : "";
+}
+function tellShortfall(note) {
+  const m = /NEED \d+ (.+), HAVE \d+$/.exec(note || "");
+  if (!m) { figure.told = null; return; }
+  if (figure.told === m[1]) return;
+  figure.told = m[1];
+  const from = sourceOf(m[1]);
+  toast(from ? `${m[0]}\n${from}` : m[0]);
+}
 // Starts the trip a plan gives: loading at its source, or at once when the figure is already there.
 function beginTrip(s, home, plan) {
   figure.queue = plan.batch.slice(); figure.source = plan.source; figure.carrying = 0; figure.load = plan.load;
@@ -1967,6 +2014,7 @@ function stepFigure(s, f, dt) {
     figure.x = home.x; figure.y = home.y; figure.z = 0;
     const plan = planTrip(s, home, me);
     figure.note = plan.note;
+    tellShortfall(plan.note);
     if (!plan.batch.length) return;
     beginTrip(s, home, plan);
     return;
@@ -2281,6 +2329,8 @@ function drawTelemetry(me) {
     if (selection && selection.kind === "sample" && me) lines.splice(1, 0, `${pad("FETCH")}: ${sampleReason(state, me, selection, seenShown) ?? SAMPLE_RULE}`);
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
+  // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
+  ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
   updateGoals();
   picker.refreshBlocks(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
@@ -2792,6 +2842,8 @@ function buildViewMenu() {
     b.setAttribute("aria-disabled", String(!!t.reason)); b.title = t.reason || label;
     b.innerHTML = `<span class="ms">${LEVEL_ICONS[level]}</span><span class="t"></span>`;
     b.querySelector(".t").textContent = label;
+    // A shut row carries its reason, so it reads without a hover (touch has none).
+    if (t.reason) { const why = document.createElement("span"); why.className = "why"; why.textContent = t.reason; b.querySelector(".t").append(why); }
     b.classList.toggle("on", level === cur);
     b.addEventListener("click", () => goToLevel(level));
     ui.viewLevels.append(b);
@@ -2807,6 +2859,7 @@ function setZoomButtons() {
   zoomKey = key;
   for (const [b, reason, label] of [[ui.zoomIn, inReason, "Zoom in (= or ])"], [ui.zoomOut, outReason, "Zoom out (- or [)"]]) { b.classList.toggle("grey", !!reason); b.setAttribute("aria-disabled", String(!!reason)); b.title = reason ? `${label}: ${reason}` : label; }
   ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
+  canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
   if (menuOpen === "view") buildViewMenu();
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
 }
@@ -2989,6 +3042,8 @@ addEventListener("pointerdown", (e) => {
 
 // Taking the stick changes no view (plan 59): the ship flies from the tier and zoom on screen.
 function setPilot(on) {
+  // The stick ends the autopilot's orders (the server drops them); say so, or the last order's toast stays up.
+  { const me = myShip(); if (on && !pilotOn && me && (me.order || me.queue?.length)) toast("ORDERS CANCELLED"); }
   pilotOn = on; ui.pilot.classList.toggle("on", on);
   keys = { left: false, right: false, thrust: false, brake: false }; boost = null; padStick = null;
   net.send({ type: "pilot", on, turn: 0, thrust: 0 });
@@ -3320,7 +3375,8 @@ function placePanels() {
   const ph = rh + ch;
   ui.win.style.bottom = `${base + rh + 4}px`; ui.win.style.maxHeight = `${Math.max(200, innerHeight - base - rh - 92)}px`;
   ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
-  for (const [, panel] of Object.values(MENUS)) panel.style.bottom = `${h + 4}px`;
+  // A menu stays inside the screen, the landscape phone included (plan 64): its height is what is left above the bar.
+  for (const [, panel] of Object.values(MENUS)) { panel.style.bottom = `${h + 4}px`; panel.style.maxHeight = `calc(100dvh - ${h + 12}px - var(--sat))`; panel.style.boxSizing = "border-box"; }
   // The inventory sheet sits above the camera control and clears the five telemetry lines at the top.
   const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(200, innerHeight - base - 92)}px`;
 }
@@ -3351,7 +3407,7 @@ placePanels();
 addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
 
-// Screen positions and camera control for the test drivers (scripts/two-tabs.mjs, shots); not used by the game.
+// Screen positions and camera control for the test drivers (scripts/client-live.mjs, shots); not used by the game.
 // __dbg("demo", true): a local-only scene for screenshots, re-applied to every state the server
 // sends: the newest player base carries a Solar panel, a Furnace, an Alembic, a Battery and a Refinery with a
 // pool to work, ticked by the sim's own Power rule, the Furnace unlocked, and your cargo stocked.
@@ -3446,7 +3502,10 @@ window.__dbg = (what, arg) => {
   if (what === "editOutline") { const t = editTarget(); if (!t) return null; const a = gridOutline.line.geometry.attributes.position.array, n = t.frame.n; return { drawn: [0, 1, 2, 3].map((i) => view.project(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]).slice(0, 2).map(Math.round)), frame: [[0, 0], [n, 0], [n, n], [0, n]].map(([x, y]) => view.project(...cellToWorld(t.frame, x, y, 0)).slice(0, 2).map(Math.round)) }; }
   if (what === "viewZoom") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), zoom: arg } }), { animate: false }); return { kind: focus.kind, id: focus.id, zoom: viewZoom, back: viewBack, editing, halfH: view.rig.shown.halfH, target: levelHalfH(focus.kind, focus.id), wide: levelHalfH(focus.kind, focus.id, 0), close: levelHalfH(focus.kind, focus.id, 1) }; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
-  if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: galaxyZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
+  if (what === "perf") return perfReport();
+  // The two telemetry blocks as drawn: the text, the columns the canvas has and the longest line; a line longer than the columns is cut.
+  if (what === "telemetry") { const f = (r) => ({ text: r.text(), cols: r.grid?.cols ?? 0, longest: Math.max(0, ...r.text().split("\n").map((l) => [...l].length)) }); return { catalog: f(ascii.catalog), ship: f(ascii.ship) }; }
+  if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: viewZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
   if (what === "selectSector") { galaxySelected = arg; return galaxySelected; }
   if (what === "warp") return warpTo(arg);
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
