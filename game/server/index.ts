@@ -9,8 +9,10 @@ import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
 import { revealedFor } from "../sim/fog.js";
 import { CoopRelay } from "./coop.js";
 import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HEADER, HANDLE_HEADER, type Env } from "./account.js";
-// Agents over MCP (plan 53): the /mcp endpoint and agent keys, and the world's side of a tool call.
+// Agents over MCP (plan 53): the /mcp endpoint, and the world's side of a tool call.
 import { handleMcp } from "./mcp.js";
+// The OAuth 2.1 server agents sign in through (plan 53): metadata, register, authorize, token, revoke.
+import { handleOAuth } from "./oauth.js";
 import { agentCall, agentsAwake, agentShipIds, loadAgents, type AgentCall } from "./agent-world.js";
 // The debug console (issue #195): a line typed at the back-tick terminal, run by sim/console.ts.
 import { runConsole, CONSOLE_LINE_MAX } from "../sim/console.js";
@@ -33,7 +35,7 @@ const IDLE_MS = 10 * 60 * 1000, IDLE_CODE = 4000, IDLE_CHECK_EVERY = 250;
 // user ids never go out in the state every client receives.
 const OWNERS_KEY = "owners";
 // Raising RESET_EPOCH wipes every world on its next start (a deploy restarts them all): the world,
-// its owners, agents, chat and invites. Accounts and agent keys live in D1 and are kept.
+// its owners, agents, chat and invites. Accounts and agents' OAuth grants live in D1 and are kept.
 // Epoch 2: the ground start (plan 22): no hub, every ship a rover on the home planet.
 // Epoch 3: face surfaces (plan 54): each surface is one face of its body, state v20.
 // Epoch 4: plan 36 tech tree: Stone replaces Compound, new thruster tiers, ore placement.
@@ -239,7 +241,7 @@ export class World extends Server<Env> {
   // The ships an account owns: its own and its agent's (plan 53), which canSee counts as signed in.
   ownedIds(): Set<string> { return new Set([...Object.values(this.owners), ...Object.values(this.agents)]); }
 
-  // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent key (plan 53).
+  // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent's OAuth token (plan 53).
   async agent(call: AgentCall) { return agentCall(this, call); }
   // The world chat for an agent ship, which has no socket: the relay's refusal comes back as the result.
   agentSay(shipId: string, text: string): string | null {
@@ -277,6 +279,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/") return Response.redirect(`${url.origin}/w/home`, 302);
     if (/^\/w\/[A-Za-z0-9_-]{1,32}$/.test(url.pathname)) return env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request));
+    const oauth = await handleOAuth(request, env);
+    if (oauth) return oauth;
     const mcp = await handleMcp(request, env);
     if (mcp) return mcp;
     const api = await handleApi(request, env);

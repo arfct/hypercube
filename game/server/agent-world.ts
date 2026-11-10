@@ -1,4 +1,4 @@
-// The world's side of agents over MCP (plan 53). The Worker verifies the agent key and calls the
+// The world's side of agents over MCP (plan 53). The Worker verifies the agent's OAuth token and calls the
 // world's Durable Object over RPC (World.agent); here the call finds or spawns the account's agent
 // ship, keeps it online and the world ticking for a lease after the call, applies the rate, and
 // runs the tool in sim/agent.ts, which acts through the same act() a socket's messages go through.
@@ -6,8 +6,10 @@ import { spawnShip, log, setPilot, type WorldState, type Ship } from "../sim/ind
 import { runTool, agentShipName, mirrorAccess, type ToolResult } from "../sim/agent.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf } from "../sim/access.js";
+import { runConsoleTool, CONSOLE_TOOL } from "../sim/console.js";
 
-export type AgentCall = { userId: string; handle: string; tool: string; args: Record<string, unknown> };
+// cheats: whether the console tool may run the cheats here (CONSOLE_CHEATS on this deploy).
+export type AgentCall = { userId: string; handle: string; tool: string; args: Record<string, unknown>; cheats?: boolean };
 
 // What the World exposes to this module; kept as an interface so index.ts only adds hooks.
 export interface AgentHost {
@@ -81,7 +83,9 @@ export async function agentCall(w: AgentHost, call: AgentCall): Promise<ToolResu
   if (w.owners[call.userId]) mirrorAccess(w.state, w.owners[call.userId], ship);
   const owned = w.ownedIds();
   const mates = crewmatesOf(w.state, ship.id);
-  const result = runTool(w.state, ship, call.tool, call.args ?? {}, { sees: (o) => canSee(ship.id, o, owned.has(o.id), mates.has(o.id)), say: (text) => w.agentSay(ship.id, text), ping: (kind, id) => w.agentPing(ship.id, kind, id) });
+  const env = { sees: (o: Ship) => canSee(ship.id, o, owned.has(o.id), mates.has(o.id)), say: (text: string) => w.agentSay(ship.id, text), ping: (kind: string, id: string) => w.agentPing(ship.id, kind, id) };
+  // The console tool (the console scope, checked by the Worker) runs a line as the agent ship, as the back-tick terminal does.
+  const result = call.tool === CONSOLE_TOOL.name ? runConsoleTool(w.state, ship, call.args ?? {}, { ...env, cheats: call.cheats !== false }) : runTool(w.state, ship, call.tool, call.args ?? {}, env);
   if (result.broadcast || !was) w.broadcastState();
   return result;
 }

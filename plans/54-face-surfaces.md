@@ -58,7 +58,7 @@ The prototype is `demos/face-surfaces.html` (shapes baked from the renderer by `
 
 ### The world reset
 
-- Raise `RESET_EPOCH` in `game/server/index.ts` (2 to 3) in the same deploy. Every world starts fresh; accounts and agent keys stay in D1 (game README, Resetting the worlds).
+- Raise `RESET_EPOCH` in `game/server/index.ts` (2 to 3) in the same deploy. Every world starts fresh; accounts and agents' sign-ins stay in D1 (game README, Resetting the worlds).
 - State goes to v20: `surfaces` keys become `<body>:<face>`, and each `SurfaceState` gains `cleared` and `revealed`. No migration is written, because the reset clears every stored world.
 - `npm run climb` keeps reaching warp on all six seeds, because the ore-field count now follows the face's area.
 - Plans 16, 18 and 20 are amended to point here. Plan 51's surface stops (112, 56 and 28 cells) are rechecked against the smallest face.

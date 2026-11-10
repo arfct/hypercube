@@ -14,7 +14,7 @@ import { basesInReach } from "./inventory.js";
 import { isNpcBase } from "./npc.js";
 import { setDownHome } from "./home.js";
 import { crewOf } from "./crew.js";
-import { AGENT_TOOLS, runTool, type ToolDef, type ToolEnv } from "./agent.js";
+import { AGENT_TOOLS, runTool, type ToolDef, type ToolEnv, type ToolResult } from "./agent.js";
 import {
   galaxy, visitSector, sectorOf, bodiesOf, allPlanets, planetById, spaceOf, sectorIndexOfPlanet, structureById, structureOrigin, baseDoor,
   layoutOf, blockedAt, nearestFree, faceOf, nearbyStructures, cargoRoom, addToHold, log, fastForward, type WorldState, type Ship, type Structure,
@@ -315,6 +315,21 @@ export function runConsole(state: WorldState, ship: Ship, line: string, env: Con
   }
   if (c.cheat && r.ok && r.changed) log(state, `${ship.name} console: ${words.join(" ")}`);
   return r;
+}
+
+// The console as one MCP tool (plan 53, the console scope): a line run as the agent ship, the same
+// as a player typing it at the back-tick terminal, cheats included unless CONSOLE_CHEATS is off.
+export const CONSOLE_TOOL: ToolDef = {
+  name: "console", title: "Console", readOnly: false,
+  description: "Run one line of the game's debug console as your agent ship, as a player types it at the back-tick terminal. help lists every command; help <command> gives one's usage. Cheats change the world outside its rules and each one is logged for every player: " +
+    BUILTINS.filter((c) => c.cheat).map((c) => c.usage).join("; ") + ". status prints the world's clock, your place and whether cheats are on in this world. Every other tool is a command too, with its arguments by position or as key=value. Quote names with spaces (\"Iron ore\").",
+  inputSchema: { type: "object", properties: { world: { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." }, line: { type: "string", description: `One console line, at most ${CONSOLE_LINE_MAX} characters.` } }, required: ["line"] },
+};
+export function runConsoleTool(state: WorldState, ship: Ship, args: Record<string, unknown>, env: ConsoleEnv = {}): ToolResult {
+  const line = typeof args.line === "string" ? args.line.trim() : "";
+  if (!line) return { ok: false, text: "USAGE: console <line>. HELP LISTS THE COMMANDS" };
+  const r = runConsole(state, ship, line, env);
+  return { ok: r.ok, text: r.lines.join("\n") || "OK", broadcast: r.changed };
 }
 
 // ---- completion ----

@@ -5,12 +5,15 @@
 //     cargo rise, builds on its ship from its cargo, and reads the log. It starts a rover on the home
 //     planet (plan 22) and is refitted to fly for the rest.
 //   node scripts/mcp-path.mjs --url http://localhost:8816 --codes http://127.0.0.1:8916 [--world <id>, default a fresh one]
-//     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): signs
-//     in by code, makes an agent key through the Settings route, then initialize, tools/list, look,
-//     fly_to, land, mine over HTTP until the cargo rises, and revokes the key (then refused with 401).
+//     Against a local Worker (wrangler dev with DEV_LOG_OTP, and a code server reading its log): the
+//     agent's OAuth sign-in as an MCP client does it (401 challenge, metadata, registration, authorize
+//     through the sign-in redirect and the consent page, PKCE token exchange), then initialize,
+//     tools/list, look, fly_to, land, mine over HTTP until the cargo rises, the console tool, a
+//     play-only grant without it, refresh rotation, disconnecting in Settings and revocation (401 after).
 import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
 import { flyer } from "./flyer.mjs";
 import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
+import { CONSOLE_TOOL, runConsoleTool } from "../client/sim/console.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
 import { galaxyOf } from "../client/sim/galaxy.js";
@@ -201,49 +204,116 @@ function inProcess() {
 
   const log = call("away_log", { lines: 5 });
   check("away_log returns the newest lines", log.ok && log.data.lines.length > 0 && log.data.lines.length <= 5, log.data.lines.at(-1));
+
+  // The console tool (the console scope): a line run as the agent ship, cheats logged for the world.
+  check("the console tool takes one required line", CONSOLE_TOOL.name === "console" && CONSOLE_TOOL.inputSchema.required?.includes("line") && /tp <body/.test(CONSOLE_TOOL.description));
+  const ch = runConsoleTool(state, ship, { line: "help" });
+  check("console help lists the commands", ch.ok && /give/.test(ch.text) && /look/.test(ch.text), ch.text.split("\n")[0]);
+  const tk = runConsoleTool(state, ship, { line: "take all" }, { cheats: true });
+  check("console take all empties the cargo", tk.ok && cargoOf(ship) === 0, tk.text);
+  const stone = ship.items.Stone || 0, logged = state.log.length;
+  const gv = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: true });
+  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => /ACE-AI console: give stone 3/i.test(l)), `${gv.text} / ${state.log.at(-1)}`);
+  const off = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: false });
+  check("with CONSOLE_CHEATS off a cheat is refused", !off.ok && off.text === "CHEATS ARE OFF IN THIS WORLD", off.text);
+  const st = runConsoleTool(state, ship, { line: "status" }, { cheats: false });
+  check("status still answers with cheats off", st.ok && /CHEATS OFF/.test(st.text), st.text.split("\n").at(-1));
+  check("an empty line is refused with its usage", !runConsoleTool(state, ship, { line: " " }).ok);
+  const lk = runConsoleTool(state, ship, { line: "look" });
+  check("a tool runs through the console too", lk.ok && /"ship"/.test(lk.text), lk.text.split("\n")[1]);
 }
 
 async function live(origin, codes, world) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let cookie = "";
   const http = async (method, path, body, headers = {}) => {
-    const res = await fetch(origin + path, { method, headers: { origin, ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(origin + path, { method, redirect: "manual", headers: { origin, ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const set = res.headers.getSetCookie?.() ?? [];
     if (set.length) cookie = set.map((c) => c.split(";")[0]).join("; ");
+    const text = await res.text();
+    let data = null; try { data = JSON.parse(text); } catch {}
+    return { status: res.status, data, text, headers: res.headers };
+  };
+  const form = async (path, fields, headers = {}) => {
+    const res = await fetch(origin + path, { method: "POST", redirect: "manual", headers: { origin, "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}), ...headers }, body: new URLSearchParams(fields).toString() });
+    const text = await res.text();
+    let data = null; try { data = JSON.parse(text); } catch {}
+    return { status: res.status, data, headers: res.headers };
+  };
+  let id = 0;
+  const rpc = async (method, params, token) => {
+    const res = await fetch(`${origin}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
     let data = null; try { data = await res.json(); } catch {}
     return { status: res.status, data, headers: res.headers };
   };
+  const b64url = (buf) => Buffer.from(buf).toString("base64url");
+  const pkce = async () => { const verifier = b64url(crypto.getRandomValues(new Uint8Array(32))); return { verifier, challenge: b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))) }; };
+
+  // 1. What an MCP client sees first: a 401 whose challenge points at the protected-resource metadata.
+  const bare = await rpc("tools/list", {});
+  const challenge = bare.headers.get("www-authenticate") ?? "";
+  check("no token is refused with 401 and a resource_metadata challenge", bare.status === 401 && challenge.includes(`resource_metadata="${origin}/.well-known/oauth-protected-resource"`), challenge);
+  check("a GET is refused with 405", (await fetch(`${origin}/mcp`)).status === 405);
+  const prm = await http("GET", "/.well-known/oauth-protected-resource/mcp");
+  check("protected-resource metadata names the resource and this server", prm.data?.resource === `${origin}/mcp` && prm.data?.authorization_servers?.[0] === origin, JSON.stringify(prm.data));
+  const asm = (await http("GET", "/.well-known/oauth-authorization-server")).data;
+  check("authorization-server metadata: S256, public clients, registration, both scopes", asm?.code_challenge_methods_supported?.includes("S256") && asm.token_endpoint_auth_methods_supported?.includes("none") && asm.registration_endpoint && asm.scopes_supported?.includes("console"), JSON.stringify(asm?.scopes_supported));
+
+  // 2. Registration (RFC 7591), as Claude Code does it, with a loopback redirect.
+  const redirect = "http://127.0.0.1:33418/callback";
+  const reg = await http("POST", "/oauth/register", { client_name: "mcp-path", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], token_endpoint_auth_method: "none" });
+  check("dynamic registration returns a public client", reg.status === 201 && reg.data?.client_id?.startsWith("dyn_") && reg.data.token_endpoint_auth_method === "none", reg.data?.client_id);
+  const clientId = reg.data.client_id;
+  check("an https-less non-loopback redirect is refused", (await http("POST", "/oauth/register", { redirect_uris: ["http://evil.example/cb"] })).status === 400);
+
+  const authorize = async (scope) => {
+    const { verifier, challenge } = await pkce();
+    const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "st-1", resource: `${origin}/mcp`, ...(scope ? { scope } : {}) });
+    return { verifier, path: `/oauth/authorize?${q}` };
+  };
+  const consent = async (path) => {
+    const page = await http("GET", path);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(page.text ?? "")?.[1]?.replace(/&amp;/g, "&");
+    return { page, csrf };
+  };
+
+  // 3. Authorize while signed out: sent to the game's gate with next=, then signed in by code.
+  const a1 = await authorize();
+  const out = await http("GET", a1.path);
+  check("authorize signed out redirects to the sign-in gate with next", out.status === 302 && out.headers.get("location") === `/w/home?next=${encodeURIComponent(a1.path)}`, out.headers.get("location"));
   const email = "mcp-path@example.com";
-  // Better Auth refuses a POST without the page's origin.
   await http("POST", "/api/auth/email-otp/send-verification-otp", { email, type: "sign-in" });
   await sleep(1500);
   const code = (await (await fetch(codes)).text()).trim();
   const s = await http("POST", "/api/auth/sign-in/email-otp", { email, otp: code });
   check("signed in by code", s.status === 200 && cookie.includes("better-auth"), `code ${code}`);
   await http("PUT", "/api/me/handle", { handle: "MCPPATH" });
-  const made = await http("POST", "/api/me/agent-tokens");
-  check("an agent key made through the Settings route", made.status === 201 && made.data?.token?.startsWith("exo_"), made.data?.prefix);
-  const key = made.data.token;
-  const list = await http("GET", "/api/me/agent-tokens");
-  check("the key is listed by prefix, without the key", list.data?.tokens?.some((t) => t.id === made.data.id && !("token" in t) && !("hash" in t)));
 
-  let id = 0;
-  const rpc = async (method, params, k = key) => {
-    const res = await fetch(`${origin}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${k}`, "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
-    let data = null; try { data = await res.json(); } catch {}
-    return { status: res.status, data };
-  };
-  const tool = async (name, args = {}) => { const r = await rpc("tools/call", { name, arguments: { world, ...args } }); return r.data?.result; };
+  // 4. Consent, then the code for tokens with the PKCE verifier.
+  const c1 = await consent(a1.path);
+  check("the consent page names the agent, its ship and both scopes", c1.page.status === 200 && /Connect mcp-path/.test(c1.page.text) && /MCPPATH-AI/.test(c1.page.text) && /<code>console<\/code>/.test(c1.page.text) && !!c1.csrf);
+  const allowed = await form("/oauth/authorize", { csrf: c1.csrf, decision: "allow" });
+  const back = new URL(allowed.headers.get("location") ?? "http://x/");
+  check("Allow redirects to the agent with a code and its state", allowed.status === 302 && back.origin + back.pathname === redirect && back.searchParams.get("state") === "st-1" && !!back.searchParams.get("code"), back.toString().slice(0, 60));
+  const wrongPkce = await form("/oauth/token", { grant_type: "authorization_code", code: back.searchParams.get("code"), code_verifier: "x".repeat(43), client_id: clientId, redirect_uri: redirect });
+  check("a wrong code_verifier is refused", wrongPkce.status === 400 && wrongPkce.data?.error === "invalid_grant", wrongPkce.data?.error_description);
+  const c1b = await consent(a1.path);
+  const back2 = new URL((await form("/oauth/authorize", { csrf: c1b.csrf, decision: "allow" })).headers.get("location"));
+  const tok = await form("/oauth/token", { grant_type: "authorization_code", code: back2.searchParams.get("code"), code_verifier: a1.verifier, client_id: clientId, redirect_uri: redirect, resource: `${origin}/mcp` });
+  check("the code is exchanged for tokens scoped play console", tok.status === 200 && tok.data?.access_token?.startsWith("exo_at_") && tok.data.refresh_token?.startsWith("exo_rt_") && tok.data.scope === "play console", tok.data?.scope);
+  const replay = await form("/oauth/token", { grant_type: "authorization_code", code: back2.searchParams.get("code"), code_verifier: a1.verifier, client_id: clientId });
+  check("a used code is refused", replay.status === 400 && replay.data?.error === "invalid_grant");
+  let key = tok.data.access_token;
 
-  check("no key is refused with 401", (await rpc("tools/list", {}, "")).status === 401);
-  check("a GET is refused with 405", (await fetch(`${origin}/mcp`)).status === 405);
-  const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mcp-path", version: "1" } });
-  check("initialize", init.data?.result?.serverInfo?.name === "exospace" && init.data.result.capabilities.tools, init.data?.result?.protocolVersion);
+  // 5. Play over MCP with the access token.
+  const tool = async (name, args = {}, k = key) => { const r = await rpc("tools/call", { name, arguments: { world, ...args } }, k); return r.data?.result ?? r.data; };
+  const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mcp-path", version: "1" } }, key);
+  check("initialize", init.data?.result?.serverInfo?.name === "exospace" && init.data.result.capabilities.tools && /console tool/.test(init.data.result.instructions), init.data?.result?.protocolVersion);
   const note = await fetch(`${origin}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
   check("a notification is accepted with 202", note.status === 202);
-  const tools = await rpc("tools/list", {});
+  const tools = await rpc("tools/list", {}, key);
   const names = tools.data?.result?.tools?.map((t) => t.name) ?? [];
-  check("tools/list", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say", "ping", "repair", "recover", "salvage", "abandon"].every((n) => names.includes(n)), names.join(", "));
+  check("tools/list, with the console", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say", "ping", "repair", "recover", "salvage", "abandon", "console"].every((n) => names.includes(n)), names.join(", "));
 
   let l = (await tool("look")).structuredContent;
   check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
@@ -268,17 +338,53 @@ async function live(origin, codes, world) {
   check("the cargo rises", l.ship.carried > before, `${before} -> ${l.ship.carried} ${JSON.stringify(l.ship.cargo)} in ${((Date.now() - t1) / 1000).toFixed(0)} s, ${l.ship.order?.exe ?? "no order"}, ${l.ship.where}`);
   const said = await tool("say", { text: "mcp-path: mining" });
   check("say reaches the world chat", !said.isError, said.content[0].text);
-  const pinged = await tool("ping", {});
-  check("ping marks the agent ship through the world's relay", !pinged.isError, pinged.content[0].text);
   const nothing = await tool("repair", {});
   check("repair with nothing damaged is refused with the reason", nothing.isError && nothing.content[0].text === "NOTHING TO REPAIR", nothing.content[0].text);
-  const bad = await tool("dock");
-  check("a refused action comes back as a tool error with the reason", bad.isError && /^[A-Z' ]+/.test(bad.content[0].text), bad.content[0].text);
+
+  // 6. The console tool over MCP: a cheat as the agent ship, logged for the world.
+  const had = (await tool("look")).structuredContent.ship.carried;
+  const cg = await tool("console", { line: "give stone 2" });
+  const after = (await tool("look")).structuredContent;
+  check("console give over MCP", !cg.isError && after.ship.carried >= had + 1, `${cg.content?.[0]?.text} (${had} -> ${after.ship.carried})`);
+  const lg = await tool("away_log", { lines: 10 });
+  check("the cheat is in the world's log", /MCPPATH-AI console: give stone 2/i.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
+  const cs = await tool("console", { line: "status" });
+  check("console status over MCP", !cs.isError && /CHEATS (ON|OFF)/.test(cs.content[0].text), cs.content?.[0]?.text.split("\n").at(-1));
 
   const burst = await Promise.all(Array.from({ length: 35 }, () => tool("map")));
   const limited = burst.filter((r) => r?.isError && r.content[0].text.startsWith("RATE LIMITED"));
   check("a burst past the rate is refused with RATE LIMITED", limited.length > 0, `${limited.length} of 35: ${limited[0]?.content[0].text}`);
-  const del = await http("DELETE", `/api/me/agent-tokens/${made.data.id}`);
-  check("the key is revoked", del.status === 200);
-  check("a revoked key is refused with 401", (await rpc("tools/list", {})).status === 401);
+
+  // 7. A play-only grant: no console tool, and calling it names the scope it needs.
+  const a2 = await authorize("play");
+  const c2 = await consent(a2.path);
+  check("a play-only consent lists play alone", /<code>play<\/code>/.test(c2.page.text) && !/<code>console<\/code>/.test(c2.page.text));
+  const back3 = new URL((await form("/oauth/authorize", { csrf: c2.csrf, decision: "allow" })).headers.get("location"));
+  const tok2 = await form("/oauth/token", { grant_type: "authorization_code", code: back3.searchParams.get("code"), code_verifier: a2.verifier, client_id: clientId });
+  const playOnly = tok2.data.access_token;
+  const names2 = (await rpc("tools/list", {}, playOnly)).data?.result?.tools?.map((t) => t.name) ?? [];
+  check("a play-only grant lists no console", names2.includes("look") && !names2.includes("console"), `${names2.length} tools`);
+  const denied = await rpc("tools/call", { name: "console", arguments: { world, line: "status" } }, playOnly);
+  check("a play-only grant calling console gets 403 insufficient_scope", denied.status === 403 && /insufficient_scope/.test(denied.headers.get("www-authenticate") ?? ""), denied.data?.error?.message);
+  const declined = await form("/oauth/authorize", { csrf: (await consent(a2.path)).csrf, decision: "deny" });
+  check("Cancel returns access_denied to the agent", new URL(declined.headers.get("location")).searchParams.get("error") === "access_denied");
+
+  // 8. Refresh rotation: a new pair; the old access and refresh tokens stop working.
+  const ref = await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId });
+  check("refresh returns a new pair", ref.status === 200 && ref.data.access_token !== key && ref.data.refresh_token !== tok.data.refresh_token, ref.data?.scope);
+  check("the old access token is refused after refresh", (await rpc("tools/list", {}, key)).status === 401);
+  check("the old refresh token is refused after rotation", (await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId })).status === 400);
+  key = ref.data.access_token;
+  check("the new access token plays", (await rpc("tools/list", {}, key)).status === 200);
+
+  // 9. Settings lists the agent; disconnecting revokes every token it holds. Then RFC 7009 on the play-only one.
+  const listed = await http("GET", "/api/me/agents");
+  const row = listed.data?.agents?.find((a) => a.id === clientId);
+  check("Settings lists the connected agent by name with its scopes", row?.name === "mcp-path" && row.scopes.includes("play"), JSON.stringify(row));
+  check("a bearer token cannot read the Settings list", (await fetch(`${origin}/api/me/agents`, { headers: { authorization: `Bearer ${key}` } })).status === 401);
+  const del = await http("DELETE", `/api/me/agents/${encodeURIComponent(clientId)}`);
+  check("disconnect in Settings", del.status === 200);
+  check("a disconnected agent's token is refused with 401", (await rpc("tools/list", {}, key)).status === 401);
+  check("so is its play-only token", (await rpc("tools/list", {}, playOnly)).status === 401);
+  check("revoke answers 200 for any token (RFC 7009)", (await form("/oauth/revoke", { token: "exo_at_unknown" })).status === 200);
 }

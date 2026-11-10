@@ -1,3 +1,5 @@
 BETTER_AUTH_SECRET=change-me-32-chars-or-more
 ADMIN_SECRET=dev-admin
 DEV_LOG_OTP=1
+# The OAuth issuer for agents in dev (server/oauth.ts): the port wrangler dev serves on.
+PUBLIC_ORIGIN=http://localhost:8816

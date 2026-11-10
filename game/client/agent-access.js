@@ -1,6 +1,7 @@
-// Settings, Agent access (plan 53): the player's agent keys for the MCP endpoint. Create shows the
-// new key once with a Copy row; each key is listed by its prefix and revoked by two taps (the first
-// arms it). Closing the dialog forgets the shown key, so it is only ever on screen once.
+// Settings, Agent access (plan 53): the MCP address to give an agent, and the agents this player
+// has connected over OAuth (server/oauth.ts). An agent connects from its own side (add the address,
+// sign in, Allow); here each one is listed by name with what it may do, and disconnected by two taps
+// (the first arms it), which revokes its tokens at once.
 const call = async (method, path) => {
   const res = await fetch(path, { method, credentials: "same-origin" });
   let data = null;
@@ -15,64 +16,53 @@ const ago = (ms) => {
 
 export function createAgentAccess() {
   const $ = (id) => document.getElementById(id);
-  const head = $("agentHead"), box = $("dlgAgent"), make = $("dlgAgentNew"), list = $("dlgAgentList");
-  const shownBox = $("dlgAgentKey"), shownV = $("dlgAgentKeyV"), copy = $("dlgAgentCopy"), err = $("dlgAgentErr"), url = $("dlgAgentUrl");
-  let keys = [], shown = null, armed = null, busy = false;
-  url.textContent = `${location.origin}/mcp`;
+  const head = $("agentHead"), box = $("dlgAgent"), list = $("dlgAgentList"), err = $("dlgAgentErr"), url = $("dlgAgentUrl"), copy = $("dlgAgentCopy");
+  let agents = [], armed = null, busy = false;
+  const mcpUrl = `${location.origin}/mcp`;
+  url.textContent = mcpUrl;
 
   const fail = (text) => { err.textContent = text; err.hidden = !text; };
   function render() {
-    shownBox.hidden = !shown;
-    if (shown) shownV.value = shown;
-    make.hidden = keys.length >= 5;
-    list.replaceChildren(...keys.map((k) => {
+    list.replaceChildren(...agents.map((a) => {
       const b = document.createElement("button");
-      b.className = "row keyrow" + (armed === k.id ? " on" : "");
-      b.dataset.key = k.id;
-      b.innerHTML = `<span class="ms">${armed === k.id ? "delete" : "key"}</span><span class="t"></span><span class="v"></span>`;
-      b.querySelector(".t").textContent = armed === k.id ? "Tap again to revoke" : `${k.prefix}…`;
-      b.querySelector(".v").textContent = armed === k.id ? "" : k.last_used_at ? `USED ${ago(k.last_used_at)}` : "UNUSED";
-      b.addEventListener("click", () => revoke(k.id));
+      b.className = "row keyrow" + (armed === a.id ? " on" : "");
+      b.dataset.agent = a.id;
+      b.innerHTML = `<span class="ms">${armed === a.id ? "link_off" : "smart_toy"}</span><span class="t"></span><span class="v"></span>`;
+      // The name, with "+ console" when the grant holds the console scope; the value is when it was last used.
+      b.querySelector(".t").textContent = armed === a.id ? "Tap again to disconnect" : `${a.name}${a.scopes.includes("console") ? " + console" : ""}`;
+      b.querySelector(".v").textContent = armed === a.id ? "" : a.last_used_at ? `USED ${ago(a.last_used_at)}` : "UNUSED";
+      b.title = `${a.name}: ${a.scopes.join(", ")}`;
+      b.addEventListener("click", () => disconnect(a.id));
       return b;
     }));
   }
   async function load() {
-    const r = await call("GET", "/api/me/agent-tokens").catch(() => null);
-    keys = r && r.ok ? r.data.tokens : [];
+    const r = await call("GET", "/api/me/agents").catch(() => null);
+    agents = r && r.ok ? r.data.agents : [];
     render();
   }
-  async function revoke(id) {
+  async function disconnect(id) {
     if (armed !== id) { armed = id; return render(); }
     if (busy) return;
     busy = true;
-    const r = await call("DELETE", `/api/me/agent-tokens/${id}`).catch(() => null);
+    const r = await call("DELETE", `/api/me/agents/${encodeURIComponent(id)}`).catch(() => null);
     busy = false; armed = null;
-    fail(r && r.ok ? "" : "COULD NOT REVOKE");
+    fail(r && r.ok ? "" : "COULD NOT DISCONNECT");
     await load();
   }
-  make.addEventListener("click", async () => {
-    if (busy) return;
-    busy = true;
-    const r = await call("POST", "/api/me/agent-tokens").catch(() => null);
-    busy = false;
-    if (!r || !r.ok) return fail(r && r.status === 409 ? "FIVE KEYS: REVOKE ONE FIRST" : "COULD NOT CREATE A KEY");
-    fail(""); shown = r.data.token; armed = null;
-    await load();
-    shownV.focus(); shownV.select();
-  });
   copy.addEventListener("click", async () => {
-    if (!shown) return;
-    try { await navigator.clipboard.writeText(shown); copy.querySelector(".t").textContent = "Copied"; }
-    catch { shownV.focus(); shownV.select(); copy.querySelector(".t").textContent = "Select and copy"; }
+    // The icon turns to a tick when the address is on the clipboard.
+    try { await navigator.clipboard.writeText(mcpUrl); copy.querySelector(".ms").textContent = "check"; }
+    catch { getSelection().selectAllChildren(url); }
   });
 
   return {
-    // The section shows only signed in; opening the dialog reloads the list, closing it forgets the shown key.
+    // The section shows only signed in; opening the dialog reloads the list.
     show(open, signedIn) {
       head.hidden = box.hidden = !signedIn;
-      if (!open) { shown = null; armed = null; fail(""); copy.querySelector(".t").textContent = "Copy key"; return; }
+      if (!open) { armed = null; fail(""); copy.querySelector(".ms").textContent = "content_copy"; return; }
       if (signedIn) load();
     },
-    state: () => ({ keys: keys.length, shown: !!shown, armed }),
+    state: () => ({ agents: agents.length, armed }),
   };
 }
