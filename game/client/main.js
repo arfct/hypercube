@@ -1275,7 +1275,7 @@ function draw(now) {
   const under = underground();
   ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
   const target = editTarget();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); areaOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;

@@ -62,7 +62,7 @@ The large button (`primaryAction` in `client/actions.js`, which the Enter key ru
 | Select | | a tap on a planet, base, field, ore, sector or ship; a tap on empty space clears | |
 | Go (to the selection) | `near_me` | action bar, 1 | a second tap on the selection |
 | Land / Launch | `south` / `north` | action bar, 2 | a second tap on a moon in your planet's space lands on it |
-| Dock / Undock (Park / Drive off on a surface) | `flight_land` / `flight_takeoff` (`local_parking` / `flight_takeoff`) | action bar, 3 | |
+| Dock / Undock (Park / Drive off on a surface) | `flight_land` / `flight_takeoff` (`local_parking` / `directions_car`) | action bar, 3 | |
 | Enter (the selected base, else one in reach) | `login` | action bar, 4 | a second tap on a base in reach |
 | Place base here | `foundation` | the build window's Base side when no base is in reach (plan 59), with the reason when it cannot run | |
 | Build target: Base, Ship | the switch at the left of the build window's head | build window | |
