@@ -323,6 +323,47 @@ async function main() {
     globalThis.liveAgent = { key, clientId };
   }
 
+  // ---- cheats are on while the game is in development, so each one that runs is told (decision 1) ----
+  {
+    const { key } = globalThis.liveAgent;
+    const b = await c.player(world, bob);
+    const cheats = (p) => p.others.filter((m) => m.type === "cheat"), consoles = (p) => p.others.filter((m) => m.type === "console");
+    const line = async (p, text) => { const n = consoles(p).length; p.send({ type: "console", line: text }); await until(() => consoles(p).length > n, 4000); return consoles(p).at(-1); };
+    const events = () => c.logText().split("\n").map((l) => { const i = l.indexOf('{"evt":"cheat"'); if (i < 0) return null; try { return JSON.parse(l.slice(i)); } catch { return null; } }).filter((e) => e && e.world === world);
+    const text = `${alice.handle} USED CHEAT: GIVE STONE 10`;
+    const gave = await line(a, "give Stone 10");
+    await until(() => cheats(b).length > 0 && b.state?.log?.includes(text), 4000);
+    check("a player's cheat runs", gave?.ok === true, gave?.lines?.join(" "));
+    check("the other player is sent the line at once: who ran it and the command", cheats(b).length === 1 && cheats(b)[0].text === text && cheats(b)[0].by === alice.handle, JSON.stringify(cheats(b)));
+    check("and it is in the world's log for both", b.state.log.includes(text) && (await until(() => a.state.log.includes(text), 3000)), b.state.log.at(-1));
+    check("the one who ran it is not sent it again as a toast", cheats(a).length === 0, JSON.stringify(cheats(a)));
+    check("the server logs it as one JSON line", events().length === 1 && events()[0].by === alice.handle && events()[0].agent === false && events()[0].line === text, JSON.stringify(events()));
+    // What did not run is not told: a refused cheat, and a command that is no cheat.
+    const bad = await line(a, "give unobtainium 3"), st = await line(a, "status");
+    await sleep(600);
+    check("a refused cheat and a command that is no cheat are not told", bad?.ok === false && st?.ok === true && cheats(b).length === 1 && events().length === 1, `${cheats(b).length} messages, ${events().length} log lines`);
+    // A cheat that runs and finds nothing to change is still told.
+    const fixed = await line(b, "fix"), fixText = `${bob.handle} USED CHEAT: FIX`;
+    await until(() => cheats(a).some((m) => m.text === fixText), 3000);
+    check("a cheat with nothing to change is told too, to the other player and not to its own", fixed?.ok === true && cheats(a).length === 1 && cheats(a)[0].text === fixText && cheats(b).length === 1, JSON.stringify(cheats(a)));
+    // An agent's cheat, through its console tool: both players are told, by the agent ship's name.
+    const viaAgent = await c.tool(key, "console", { world, line: "give Stone 3" }), agentText = `${alice.handle}-AI USED CHEAT: GIVE STONE 3`;
+    await until(() => cheats(a).some((m) => m.text === agentText) && cheats(b).some((m) => m.text === agentText), 4000);
+    check("an agent's cheat through the console tool runs", !viaAgent.isError, viaAgent.text.slice(0, 80));
+    check("and every player in the world is told, by the agent ship's name", cheats(a).filter((m) => m.text === agentText).length === 1 && cheats(b).filter((m) => m.text === agentText).length === 1 && cheats(b).at(-1).by === `${alice.handle}-AI`, JSON.stringify(cheats(b).at(-1)));
+    check("it is in the world's log, and the server's as an agent's", (await until(() => b.state.log.includes(agentText), 3000)) && events().some((e) => e.agent === true && e.line === agentText && e.by === `${alice.handle}-AI`), JSON.stringify(events().at(-1)));
+    const notCheat = await c.tool(key, "console", { world, line: "status" });
+    await sleep(500);
+    check("an agent's command that is no cheat is not told", !notCheat.isError && events().length === 3 && cheats(b).length === 2, `${events().length} log lines`);
+    // A socket with no ship (the sign-in gate's) is sent nothing.
+    const gate = c.socket(world);
+    await gate.open; await until(() => gate.syncs > 0, 3000);
+    await line(a, "give Stone 1");
+    await until(() => cheats(b).length === 3, 3000);
+    check("a socket with no session is not sent the line", cheats(b).length === 3 && gate.others.length === 0 && gate.ticks === 0, JSON.stringify(gate.others));
+    gate.close(); b.close();
+  }
+
   // ---- rule 5: the agent's budget is its account's, across worlds ----
   {
     const { key } = globalThis.liveAgent;
@@ -367,7 +408,7 @@ async function main() {
     await until(() => c.logText().includes(`[${quiet}] stored at`), 8000, 200);
     const log = c.logText(), line = log.split("\n").map((l) => { const i = l.indexOf('{"evt":"world"'); if (i < 0) return null; try { return JSON.parse(l.slice(i)); } catch { return null; } }).filter((l) => l && l.world === quiet).at(-1);
     check("when the last player leaves the world is stored and stops", log.includes(`[${quiet}] stored at`) && log.includes(`[${quiet}] ticking`));
-    check("the world's log line: stored bytes, connections, slowest tick, messages, saves failed", line && line.stored_bytes > 1000 && typeof line.connections === "number" && line.slowest_tick_ms > 0 && line.messages > 0 && line.refused > 0 && line.saves_failed === 0, JSON.stringify(line));
+    check("the world's log line: stored bytes, connections, slowest tick, messages, cheats, saves failed", line && line.cheats === 0 && line.stored_bytes > 1000 && typeof line.connections === "number" && line.slowest_tick_ms > 0 && line.messages > 0 && line.refused > 0 && line.saves_failed === 0, JSON.stringify(line));
     if (w1.adminSecret) {
       const r = await c.raw("POST", "/api/admin/cleanup", { headers: { authorization: `Bearer ${w1.adminSecret}` } });
       check("the cleanup runs and reports what it deleted", r.status === 200 && ["verification", "session", "rate_limit", "oauth_code", "oauth_token", "oauth_refresh_token", "oauth_client"].every((k) => typeof r.data?.[k] === "number" && r.data[k] >= 0), r.text);
@@ -398,6 +439,7 @@ async function main() {
     check("and through the agent's console tool, with a token that holds the console scope", /console/.test(tok.scope ?? "") && viaAgent.every((x) => x === ""), viaAgent.filter(Boolean).join(" | "));
     const ast = await c2.tool(tok.access_token, "console", { world: world2, line: "status" });
     check("the agent's status reports cheats off", /CHEATS OFF/.test(ast.text));
+    check("with the cheats off none ran, so none was told or logged", !e.others.some((m) => m.type === "cheat") && !c2.logText().includes('"evt":"cheat"') && !e.state.log.some((l) => l.includes("USED CHEAT")));
     e.close();
   }
   // ---- rule 5: mail and registrations are limited, counted in the database ----

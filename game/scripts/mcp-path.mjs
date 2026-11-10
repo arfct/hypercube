@@ -213,7 +213,7 @@ function inProcess() {
   check("console take all empties the cargo", tk.ok && cargoOf(ship) === 0, tk.text);
   const stone = ship.items.Stone || 0, logged = state.log.length;
   const gv = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: true });
-  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => /ACE-AI console: give stone 3/i.test(l)), `${gv.text} / ${state.log.at(-1)}`);
+  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => l === "ACE-AI USED CHEAT: GIVE STONE 3") && gv.cheat === "ACE-AI USED CHEAT: GIVE STONE 3", `${gv.text} / ${state.log.at(-1)}`);
   const off = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: false });
   check("with CONSOLE_CHEATS off a cheat is refused", !off.ok && off.text === "CHEATS ARE OFF IN THIS WORLD", off.text);
   const st = runConsoleTool(state, ship, { line: "status" }, { cheats: false });
@@ -353,7 +353,7 @@ async function live(origin, codes, world) {
   const after = (await tool("look")).structuredContent;
   check("console give over MCP", !cg.isError && after.ship.carried >= had + 1, `${cg.content?.[0]?.text} (${had} -> ${after.ship.carried})`);
   const lg = await tool("away_log", { lines: 10 });
-  check("the cheat is in the world's log", /MCPPATH-AI console: give stone 2/i.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
+  check("the cheat is in the world's log", /MCPPATH-AI USED CHEAT: GIVE STONE 2/.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
   const cs = await tool("console", { line: "status" });
   check("console status over MCP", !cs.isError && /CHEATS (ON|OFF)/.test(cs.content[0].text), cs.content?.[0]?.text.split("\n").at(-1));
 

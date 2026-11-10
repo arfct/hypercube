@@ -184,6 +184,8 @@ const net = connect(worldId, {
     else if (msg.type === "chat") crew.addChat(msg.line);
     else if (msg.type === "chatlog") crew.setChat(msg.lines);
     else if (msg.type === "console") devConsole.receive(msg);
+    // Another player, or an agent, ran a console cheat in this world: the line is in the log too.
+    else if (msg.type === "cheat") toast(msg.text);
     else if (invites.onMessage(msg)) { /* an invite reply (client/coop.js) */ }
     else if (msg.type === "you") { invites.afterHello(); myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); sound.cue("refuse"); if (approach && approach.instant) endApproach(); }

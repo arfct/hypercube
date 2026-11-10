@@ -26,6 +26,8 @@ export interface AgentHost {
   ensureTicking(): void;
   broadcastState(): void;
   ownedIds(): Set<string>;
+  // A cheat ran at the console: told to the other players and logged (server/index.ts).
+  cheatUsed(ship: Ship, text: string, agent: boolean): void;
 }
 
 // Which account's agent flies which ship in this world, by user id; beside the world like owners.
@@ -100,6 +102,7 @@ export async function agentCall(w: AgentHost, call: AgentCall): Promise<ToolResu
     console.error(`[agent] ${call.tool} threw`, e);
     result = { ok: false, text: BAD_MESSAGE, broadcast: true };
   }
+  if (result.cheat) w.cheatUsed(ship, result.cheat, true);
   if (result.broadcast || !was) w.broadcastState();
   return result;
 }

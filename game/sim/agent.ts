@@ -26,7 +26,8 @@ import {
 } from "./world.js";
 import { homePlanet, landingSite } from "./home.js";
 
-export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean };
+// cheat: the console tool ran a cheat; the line the world is told (sim/console.ts).
+export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean; cheat?: string };
 // What the world gives the tools beyond the state: what the ship may see, and the chat relay
 // (server/coop.ts lives outside the sim), which returns its refusal or null.
 export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) => string | null; ping?: (kind: string, id: string) => string | null };

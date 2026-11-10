@@ -88,7 +88,7 @@ export class World extends Server<Env> {
   lastSessionCheck = 0;
   lastReport = 0;
   // Counted for the minute's log line and reset by it.
-  stats = { slowestTickMs: 0, droppedMs: 0, messages: 0, refused: 0 };
+  stats = { slowestTickMs: 0, droppedMs: 0, messages: 0, refused: 0, cheats: 0 };
   meters = new Map<string, Meter>();
   backdropJson: string | null = null;
   owners: Record<string, string> = {};
@@ -244,14 +244,16 @@ export class World extends Server<Env> {
     if (this.coop.handle(conn, msg)) return;
     const ship = this.shipOf(conn);
     if (!ship) return;
-    // A console line: the output goes back to this socket only; a cheat's log line reaches everyone
-    // with the next broadcast. CONSOLE_CHEATS=off (wrangler.jsonc) keeps the cheats out of a world.
+    // A console line: the output goes back to this socket only. A cheat that runs is told to everyone
+    // else at once (cheatUsed) and its log line goes out with the broadcast. CONSOLE_CHEATS=off
+    // (wrangler.jsonc) keeps the cheats out of a world.
     if (msg.type === "console") {
       const line = typeof msg.line === "string" ? msg.line.slice(0, CONSOLE_LINE_MAX) : "";
       const owned = this.ownedIds(), mates = crewmatesOf(this.state, ship.id);
       const r = runConsole(this.state, ship, line, { cheats: this.env.CONSOLE_CHEATS !== "off", sees: (o) => canSee(ship.id, o, owned.has(o.id), mates.has(o.id)), say: (t) => this.agentSay(ship.id, t), ping: (kind, id) => this.agentPing(ship.id, kind, id) });
       conn.send(JSON.stringify({ type: "console", ok: r.ok, lines: r.lines }));
-      if (r.changed) this.broadcastState();
+      if (r.cheat) this.cheatUsed(ship, r.cheat, false);
+      if (r.changed || r.cheat) this.broadcastState();
       return;
     }
     // The refusal is the validator's reason, the same string the client's bar greys its action with (plan 44).
@@ -400,9 +402,9 @@ export class World extends Server<Env> {
     const conns = [...this.getConnections<ConnState>()], s = this.stats;
     console.log(JSON.stringify({
       evt: "world", world: this.name, t: Math.round(this.state.t), stored_bytes: this.saver.bytes, largest_value_bytes: this.saver.largest, connections: conns.length, players: conns.filter((c) => c.state?.shipId).length,
-      ships: this.state.ships.length, slowest_tick_ms: s.slowestTickMs, dropped_ms: s.droppedMs, messages: s.messages, refused: s.refused, saves_failed: this.saver.failed, save_failing: this.saver.failing,
+      ships: this.state.ships.length, slowest_tick_ms: s.slowestTickMs, dropped_ms: s.droppedMs, messages: s.messages, refused: s.refused, cheats: s.cheats, saves_failed: this.saver.failed, save_failing: this.saver.failing,
     }));
-    this.stats = { slowestTickMs: 0, droppedMs: 0, messages: 0, refused: 0 };
+    this.stats = { slowestTickMs: 0, droppedMs: 0, messages: 0, refused: 0, cheats: 0 };
   }
 
   // The state as one viewer may see it: the world with only the ships canSee allows. The sim keeps
@@ -421,6 +423,17 @@ export class World extends Server<Env> {
   get worldStorage() { return this.ctx.storage; }
   // The ships an account owns: its own and its agent's (plan 53), which canSee counts as signed in.
   ownedIds(): Set<string> { return new Set([...Object.values(this.owners), ...Object.values(this.agents)]); }
+
+  // Cheats are on while the game is in development (plan 64, decision 1), so each one that runs, a
+  // player's at the console or an agent's through its console tool, is told: a message to every other
+  // player in the world, which the client toasts (the log line in the state reaches them too), and
+  // one JSON line in the operator's log, counted in the minute's line.
+  cheatUsed(ship: Ship, text: string, agent: boolean) {
+    this.stats.cheats++;
+    console.log(JSON.stringify({ evt: "cheat", world: this.name, by: ship.name, agent, line: text }));
+    const payload = JSON.stringify({ type: "cheat", by: ship.name, text });
+    for (const c of this.getConnections<ConnState>()) if (c.state?.shipId && c.state.shipId !== ship.id) c.send(payload);
+  }
 
   // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent's OAuth token (plan 53).
   async agent(call: AgentCall) { return agentCall(this, call); }
