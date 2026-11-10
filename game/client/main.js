@@ -212,6 +212,8 @@ function noteInput() { lastInput = performance.now(); if (net.isAway() && !ui.aw
 function rejoin() { ui.away.hidden = true; lastInput = performance.now(); net.rejoin(); }
 for (const t of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(t, noteInput, { passive: true, capture: true });
 document.addEventListener("visibilitychange", () => { hiddenSince = document.hidden ? performance.now() : null; if (!document.hidden) { noteInput(); sound.handleVisibility(); } else sound.handleVisibility(); });
+// Focus counts too: another window in front wraps the music, and its return leads the music in.
+window.addEventListener("blur", () => sound.handleVisibility()); window.addEventListener("focus", () => sound.handleVisibility());
 // Unlock audio on first gesture (gate page or anywhere). Start music at tier 0/1 with neutral seed.
 let audioUnlocked = false;
 async function unlockAudioOnGesture() {

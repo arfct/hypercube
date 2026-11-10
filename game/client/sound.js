@@ -12,7 +12,9 @@ let simBase = 0, offset = 0;
 export function buildGraph(ctx) {
   comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-  comp.connect(analyser).connect(ctx.destination);
+  // The master: everything leaves at half level (-6 dB), so the sliders' top is a comfortable ceiling rather than full scale.
+  const master = ctx.createGain(); master.gain.value = 0.5;
+  comp.connect(analyser).connect(master).connect(ctx.destination);
   bus = {};
   for (const b of ["ui", "world", "music"]) { bus[b] = ctx.createGain(); bus[b].connect(comp); }
   // Music tone control and bell duck.
@@ -244,7 +246,7 @@ function wrapSong() {
   chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
   playSample(P.voices.cell, scaleMidi(P, 0, 3), at, 1.5 * bar, 0.7, bus.music);
   playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
-  wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
@@ -285,10 +287,13 @@ export function product(item, stage = "material", { pan = 0, level = 1 } = {}) {
 export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = songTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }
 
 // Visibility handling.
+// Away is a hidden tab or a window without focus (another app or window in front); either wraps the song, and
+// coming back from either leads it in again.
+const away = () => document.hidden || !document.hasFocus();
 export function handleVisibility() {
   if (!ctx) return;
-  if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; }
-  if (document.hidden) wrapSong(); else if (wrap) unwrapSong();
+  if (!playing) { if (away()) ctx.suspend(); else ctx.resume(); return; }
+  if (away()) wrapSong(); else if (wrap) unwrapSong();
 }
 
 // Arrivals: bell signatures.

@@ -65,7 +65,7 @@
 <section class="panel">
   <div class="row">
     <button id="play" class="big">Start</button>
-    <button id="wrap" title="End the song on the next bar line, as the game does when the tab goes to the background; again to lead back in on the shared bar">Wrap</button>
+    <button id="wrap" title="End the song on the next bar line, as the game does when the tab goes to the background or loses focus; again to lead back in on the shared bar">Wrap</button>
     <label>Sound <input type="range" id="volUi" min="0" max="100" value="50"></label>
     <label>Music <input type="range" id="volMusic" min="0" max="100" value="50"></label>
     <label>Ambience <input type="range" id="volAmb" min="0" max="100" value="50"></label>
@@ -273,7 +273,9 @@ const status = (s) => { $("status").textContent = s; };
 function buildGraph() {
   comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-  comp.connect(analyser).connect(ctx.destination);
+  // The master: everything leaves at half level (-6 dB), so the sliders' top is a comfortable ceiling rather than full scale.
+  const master = ctx.createGain(); master.gain.value = 0.5;
+  comp.connect(analyser).connect(master).connect(ctx.destination);
   bus = {};
   for (const b of ["ui", "world", "music"]) { bus[b] = ctx.createGain(); bus[b].connect(comp); }
   // The music passes through one gentle low-pass (the "tone" control) before the duck; the chip in the music has its own speaker filter,
@@ -719,7 +721,7 @@ function wrapSong(suspend) {
   chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
   playSample(P.voices.cell, scaleMidi(P, 0, 3), at, 1.5 * bar, 0.7, bus.music);
   playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
-  if (suspend) wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+  if (suspend) wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
@@ -807,7 +809,10 @@ function drawMeter() {
   requestAnimationFrame(drawMeter);
 }
 drawMeter(); setInterval(readout, 100);
-document.addEventListener("visibilitychange", () => { if (!ctx) return; if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; } if (document.hidden) wrapSong(true); else if (wrap) unwrapSong(); });
+// Away is a hidden tab or a window without focus; either wraps the song, and coming back from either leads it in.
+const away = () => document.hidden || !document.hasFocus();
+function onAway() { if (!ctx) return; if (!playing) { if (away()) ctx.suspend(); else ctx.resume(); return; } if (away()) wrapSong(true); else if (wrap) unwrapSong(); }
+document.addEventListener("visibilitychange", onAway); window.addEventListener("blur", onAway); window.addEventListener("focus", onAway);
 window.exoSound = { piece, music, position, programs, cellLen, renderOffline, renderVoice, signature, parseTune, tuneOf, unit, get ctx() { return ctx; }, get comp() { return comp; } };
 readUrl();
 </script>
