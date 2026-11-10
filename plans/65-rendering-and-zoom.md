@@ -130,14 +130,17 @@ Phase 0 changes nothing on screen and can land first. Phases 1 and 2 each end wi
 - Tests read `morphing`, `faceBlend` and `settled` through the debug hook and will need the new names.
 - Every number here is from one fast desktop GPU. A phone could put the cost elsewhere, most likely in fill at DPR 2.
 
+## Settled
+
+1. A wheel or a pinch stops at each tier's end, as plan 59 Settled 3 has it; zooming straight through the tiers is left out for now. The step's frames are still made continuous.
+2. A step's length is set by how far it zooms (Proposed 5), not a fixed 500 ms.
+4. Build mode beside a base frames the base when building the base; building the vehicle stays on the vehicle.
+5. WebGPU waits, on the three conditions for reopening.
+6. Frame strips may go in `plans/img/`.
+
 ## Open
 
-1. Should a wheel or a pinch run straight through the tiers on the one line, pausing at a detent, or stop at each tier's end as plan 59 Settled 3 has it? Proposed: keep the stop; make the step's frames continuous.
-2. Step length by distance (Proposed 5), or keep 500 ms.
-3. In orbit at the ship tier, fade the body (Proposed 3) or keep the outline ring.
-4. Should build mode beside a base frame the base (seam 6), or stay on the vehicle until the base is picked?
-5. WebGPU: confirm wait, and the three conditions for reopening.
-6. Whether frame strips go in `plans/img/`, which holds generated SVG only.
+1. In orbit at the ship tier, fade the body (Proposed 3) or keep the outline ring.
 
 ## Not measured
 
