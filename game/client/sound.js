@@ -233,28 +233,28 @@ function startSong(after = ctx.currentTime) {
 }
 
 // The lead-out: when the player goes away the song leaves rather than fades, and quietly. The cells play to the next
-// beat (at least an eighth away); there the song gain closes in 120 ms under a soft root, as a pad in octave 3 with the
-// drone's root below, over one bar, and once that has rung out the context suspends. Coming back, the lead-in starts
-// after that bar and the song joins the shared bar.
-let wrap = null; // { at (audio time of the exit), suspendTimer }
+// eighth; there the song gain closes in 120 ms under a soft root, as a pad in octave 3 with the drone's root below, held
+// to the three-second mark, where the context suspends. Coming back, the lead-in starts and the song joins the shared bar.
+const LEAD_OUT = 3; // seconds from going away to silence
+let wrap = null; // { at (audio time of the exit), end (silence), suspendTimer }
 function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
 function wrapSong() {
   if (!playing || wrap) return;
-  const P = currentPiece(), bar = P.bar * P.eighth, beat = 2 * P.eighth; resyncSim();
-  // The lead-out lands on the next beat at least an eighth away, not the bar line: it is an exit, not an ending.
-  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + P.eighth) / beat) + 1) * beat - now);
-  wrap = { at, suspendTimer: null };
+  const P = currentPiece(); resyncSim();
+  // The lead-out takes three seconds from going away to silence. The cells play to the next eighth (at least 100 ms away), the
+  // root pad holds from there to the three-second mark, and the context suspends then.
+  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + 0.1) / P.eighth) + 1) * P.eighth - now), end = ctx.currentTime + LEAD_OUT;
+  wrap = { at, end, suspendTimer: null };
   bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.12);
-  playPadNote(scaleMidi(P, 0, 3), at, bar, 0.025, bus.music, false);
-  playPadNote(scaleMidi(P, 0, 2), at, bar, 0.008, bus.music, false);
-  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + bar + 1) * 1000);
+  playPadNote(scaleMidi(P, 0, 3), at, end - at - 0.4, 0.025, bus.music, false);
+  playPadNote(scaleMidi(P, 0, 2), at, end - at - 0.4, 0.008, bus.music, false);
+  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, LEAD_OUT * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
-  const P = currentPiece(), bar = P.bar * P.eighth;
   const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
-  // The lead-in starts once the exit's bar has rung out, and the song joins the shared bar after that.
-  resume.then(() => startSong(w.at + bar));
+  // The lead-in starts once the lead-out is over, and the song joins the shared bar after that.
+  resume.then(() => startSong(w.end));
 }
 
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).

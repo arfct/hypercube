@@ -707,27 +707,28 @@ function startSong(after = ctx.currentTime) {
   if (!timer) timer = setInterval(tick, TICK); tick();
 }
 let leadUntil = 0;
-// The lead-out: the song leaves rather than fades, and quietly. The cells play to the next beat (at least an eighth
-// away); there the song gain closes in 120 ms under a soft root (a pad in octave 3, the drone's root below) over one bar.
+// The lead-out: the song leaves rather than fades, and quietly. The cells play to the next eighth; there the
+// song gain closes in 120 ms under a soft root (a pad in octave 3, the drone's root below) held to the three-second mark.
 // In the game this runs when the player goes away and the context then suspends; coming back, the song leads in again.
-let wrap = null;
+const LEAD_OUT = 3; // seconds from going away to silence
+let wrap = null; // { at (audio time of the exit), end (silence), suspendTimer }
 function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
 function wrapSong(suspend) {
   if (!playing || wrap) return;
-  const P = currentPiece(), bar = P.bar * P.eighth, beat = 2 * P.eighth; resyncSim();
-  // The lead-out lands on the next beat at least an eighth away, not the bar line: it is an exit, not an ending.
-  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + P.eighth) / beat) + 1) * beat - now);
-  wrap = { at, suspendTimer: null };
+  const P = currentPiece(); resyncSim();
+  // The lead-out takes three seconds from going away to silence. The cells play to the next eighth (at least 100 ms away), the
+  // root pad holds from there to the three-second mark, and the context suspends then.
+  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + 0.1) / P.eighth) + 1) * P.eighth - now), end = ctx.currentTime + LEAD_OUT;
+  wrap = { at, end, suspendTimer: null };
   bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.12);
-  playPadNote(scaleMidi(P, 0, 3), at, bar, 0.025, bus.music, false);
-  playPadNote(scaleMidi(P, 0, 2), at, bar, 0.008, bus.music, false);
-  if (suspend) wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + bar + 1) * 1000);
+  playPadNote(scaleMidi(P, 0, 3), at, end - at - 0.4, 0.025, bus.music, false);
+  playPadNote(scaleMidi(P, 0, 2), at, end - at - 0.4, 0.008, bus.music, false);
+  if (suspend) wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, LEAD_OUT * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
-  const P = currentPiece(), bar = P.bar * P.eighth;
   const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
-  resume.then(() => startSong(w.at + bar));
+  resume.then(() => startSong(w.end));
 }
 $("wrap").onclick = () => { if (!playing) return; if (wrap) unwrapSong(); else wrapSong(false); };
 $("play").onclick = async () => { if (!started) await start(); setPlaying(!playing); };
