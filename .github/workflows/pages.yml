@@ -98,6 +98,13 @@ jobs:
           cache: npm
           cache-dependency-path: game/package-lock.json
       - run: npm ci --ignore-scripts
+      # client-live.mjs drives a headless Chrome; the runner image carries one. Fail here, by name, if it does not.
+      - name: Find Chrome for the browser test
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
+          test -n "$chrome" || { echo "no Chrome on this runner: install one or set CHROME_PATH"; exit 1; }
+          echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+          "$chrome" --version
       - name: Start the Worker locally and run the live tier
         run: npm run test:live
 
