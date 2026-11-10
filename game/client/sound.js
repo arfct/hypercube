@@ -25,7 +25,7 @@ export function buildGraph(ctx) {
   // Chip path with speaker filter.
   bus.chip = ctx.createGain(); const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 60;
   bus.chipLp = ctx.createBiquadFilter(); bus.chipLp.type = "lowpass"; bus.chipLp.frequency.value = 3200; bus.chipLp.Q.value = 0.5;
-  // The song: everything periodic (cells, chip, pads, drone) passes through one gain the wrap closes at the cadence.
+  // The song: everything periodic (cells, chip, pads, drone) passes through one gain the lead-out closes.
   bus.song = ctx.createGain(); bus.song.connect(bus.music);
   bus.chip.connect(hp).connect(bus.chipLp).connect(bus.song);
   // Ambience: the pads, the drone and the glass, under their own slider (0 to 100, 50 is the demo's level).
@@ -232,29 +232,29 @@ function startSong(after = ctx.currentTime) {
   if (!timer) timer = setInterval(tick, TICK); tick();
 }
 
-// The wrap: when the tab goes to the background the song ends rather than fades. The cells play to the next bar line (at
-// least two eighths away), the song gain closes there in 80 ms under a cadence on the tonic (the triad as a pad over two
-// bars, the root on the cell voice for a bar and a half, the drone root an octave below), and once that has rung out the context
-// suspends. If the tab comes back, the lead-in starts once the cadence has rung out and the song joins the shared bar.
-let wrap = null; // { at (audio time of the cadence), suspendTimer }
+// The lead-out: when the player goes away the song leaves rather than fades, and quietly. The cells play to the next
+// beat (at least an eighth away); there the song gain closes in 120 ms under a soft root, as a pad in octave 3 with the
+// drone's root below, over one bar, and once that has rung out the context suspends. Coming back, the lead-in starts
+// after that bar and the song joins the shared bar.
+let wrap = null; // { at (audio time of the exit), suspendTimer }
 function clearWrap() { if (wrap?.suspendTimer) clearTimeout(wrap.suspendTimer); wrap = null; }
 function wrapSong() {
   if (!playing || wrap) return;
-  const P = currentPiece(), bar = P.bar * P.eighth; resyncSim();
-  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + 2 * P.eighth) / bar) + 1) * bar - now);
+  const P = currentPiece(), bar = P.bar * P.eighth, beat = 2 * P.eighth; resyncSim();
+  // The lead-out lands on the next beat at least an eighth away, not the bar line: it is an exit, not an ending.
+  const now = songTime(ctx.currentTime), at = ctx.currentTime + ((Math.floor((now + P.eighth) / beat) + 1) * beat - now);
   wrap = { at, suspendTimer: null };
-  bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.08);
-  chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
-  playSample(P.voices.cell, scaleMidi(P, 0, 3), at, 1.5 * bar, 0.7, bus.music);
-  playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
-  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+  bus.song.gain.setValueAtTime(1, at); bus.song.gain.setTargetAtTime(0, at, 0.12);
+  playPadNote(scaleMidi(P, 0, 3), at, bar, 0.025, bus.music, false);
+  playPadNote(scaleMidi(P, 0, 2), at, bar, 0.008, bus.music, false);
+  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + bar + 1) * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
   const P = currentPiece(), bar = P.bar * P.eighth;
   const resume = ctx.state === "running" ? Promise.resolve() : ctx.resume();
-  // The lead-in starts once the cadence has rung out (two bars after it landed), and the song joins the shared bar after that.
-  resume.then(() => startSong(w.at + 2 * bar));
+  // The lead-in starts once the exit's bar has rung out, and the song joins the shared bar after that.
+  resume.then(() => startSong(w.at + bar));
 }
 
 // A chip cue now (the player's own input) or at an audio time (world cues, quantized by the caller).
