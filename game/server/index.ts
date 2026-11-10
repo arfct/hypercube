@@ -5,7 +5,7 @@
 // the last save is fast-forwarded. Plan 64 (workstream B) sets who may hold a world open, what a
 // message may be and what a failed save does; its rules are cited below by number.
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
-import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, upgradeState, step, log, DT, type WorldState, type Ship } from "../sim/index.js";
+import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, upgradeState, NewerStateError, STATE_VERSION, step, log, DT, type WorldState, type Ship } from "../sim/index.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf, refreshNames } from "../sim/access.js";
 import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
@@ -116,8 +116,13 @@ export class World extends Server<Env> {
     const stored = await loadWorld(this.ctx.storage);
     const now = Date.now();
     if (stored) {
+      // A state newer than this code is refused (sim/migrate.ts): the world stays unloaded and
+      // nothing is saved over it. Every connection that asks for it is told it is unavailable.
+      try { upgradeState(stored); } catch (e) {
+        if (e instanceof NewerStateError) console.error(JSON.stringify({ evt: "load-refused", world: this.name, v: e.v, reads: STATE_VERSION }));
+        throw e;
+      }
       this.state = stored;
-      upgradeState(this.state);
       const lines = fastForward(this.state, (now - stored.savedAt) / 1000);
       if (lines.length) console.log(`[${this.name}] fast-forward: ${lines.join(" | ")}`);
     } else {

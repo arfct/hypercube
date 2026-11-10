@@ -15,11 +15,25 @@ import { markHome, homePlanet, setDownHome, roverHull } from "./home.js";
 import { migrateCrews } from "./crew.js";
 import { PIECE_COLORS, fuelReserve, planetById, structureById, orbitBase, log, layoutOf, homeSector, hasComputer, extractorPiece, extractorCell, extractorAt, computerPiece, bradOf, baseName, allPlanets, addNpcBase } from "./world.js";
 const HALF = K.STRUCTURE_CELLS / 2;
+/** The version this code writes: upgradeState brings an older state up to it and refuses a newer one. */
+export const STATE_VERSION = 24;
+/** A stored state from a newer build than this one. Nothing in it was changed. */
+export class NewerStateError extends Error {
+    v;
+    constructor(v) {
+        super(`stored state is v${v}; this code reads up to v${STATE_VERSION}`);
+        this.v = v;
+    }
+}
 // A world stored by an earlier build is brought up to v3: ships get the fields added since, the
 // hub becomes a structure carrying the old pile as its pool, ships landed at a planet by contact
 // are set holding in its space, and a sector stored before bodies had shapes, or before orbits
 // were spaced, takes those from a fresh generation of its seed.
+// A state newer than this code (a deploy rolled back) is refused before anything is touched: stamped
+// with this version it would be saved as something it is not. The server leaves that world unloaded.
 export function upgradeState(state) {
+    if (typeof state.v === "number" && state.v > STATE_VERSION)
+        throw new NewerStateError(state.v);
     const old = state;
     // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
     if (!state.sectors && old.sector) {
@@ -194,7 +208,7 @@ export function upgradeState(state) {
                     s.items[f] = fuelReserve(s, f);
     if (state.v < 24)
         migrateBaseGrids(state);
-    state.v = 24;
+    state.v = STATE_VERSION;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.

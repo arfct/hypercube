@@ -17,11 +17,21 @@ import { PIECE_COLORS, fuelReserve, planetById, structureById, orbitBase, log, l
 
 const HALF = K.STRUCTURE_CELLS / 2;
 
+/** The version this code writes: upgradeState brings an older state up to it and refuses a newer one. */
+export const STATE_VERSION = 24;
+/** A stored state from a newer build than this one. Nothing in it was changed. */
+export class NewerStateError extends Error {
+  constructor(public v: number) { super(`stored state is v${v}; this code reads up to v${STATE_VERSION}`); }
+}
+
 // A world stored by an earlier build is brought up to v3: ships get the fields added since, the
 // hub becomes a structure carrying the old pile as its pool, ships landed at a planet by contact
 // are set holding in its space, and a sector stored before bodies had shapes, or before orbits
 // were spaced, takes those from a fresh generation of its seed.
+// A state newer than this code (a deploy rolled back) is refused before anything is touched: stamped
+// with this version it would be saved as something it is not. The server leaves that world unloaded.
 export function upgradeState(state: WorldState): void {
+  if (typeof state.v === "number" && state.v > STATE_VERSION) throw new NewerStateError(state.v);
   const old = state as unknown as { sector?: Sector & { hub: { pile?: number } }; surfaces?: Record<string, unknown> };
   // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
   if (!state.sectors && old.sector) {
@@ -123,7 +133,7 @@ export function upgradeState(state: WorldState): void {
   migrateOrbital(state);
   if (state.v < 23) for (const s of state.ships) for (const f of fuelsOf(s.pieces)) if ((s.items[f] || 0) < fuelReserve(s, f)) s.items[f] = fuelReserve(s, f);
   if (state.v < 24) migrateBaseGrids(state);
-  state.v = 24;
+  state.v = STATE_VERSION;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
