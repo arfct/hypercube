@@ -55,19 +55,42 @@ export function createView(canvas, labelLayer) {
   // one dashed frame set. set(pieces) rebuilds; the frame dash runs in pixels.
   function station() {
     const group = new THREE.Group(); scene.add(group);
+    const content = new THREE.Group(), fxGroup = new THREE.Group(); group.add(content, fxGroup);
     let frameMat = null;
+    const adopt = (o) => o.traverse((c) => { c.layers.mask = group.layers.mask; });
     function set(pieces) {
-      for (const child of [...group.children]) dispose(child);
+      for (const child of [...content.children]) dispose(child);
       const m = mergePieces(pieces);
-      const faces = new THREE.Mesh(facesGeometry(m.faces), faceMaterials); faces.frustumCulled = false; group.add(faces);
-      if (m.lines.length) { const l = new THREE.LineSegments(lineGeometry(m.lines, m.lineColors), vertexLines); l.frustumCulled = false; group.add(l); }
-      if (m.contours.length) { const l = new THREE.LineSegments(lineGeometry(m.contours, m.contourColors), vertexContours); l.frustumCulled = false; group.add(l); }
+      const faces = new THREE.Mesh(facesGeometry(m.faces), faceMaterials); faces.frustumCulled = false; content.add(faces);
+      if (m.lines.length) { const l = new THREE.LineSegments(lineGeometry(m.lines, m.lineColors), vertexLines); l.frustumCulled = false; content.add(l); }
+      if (m.contours.length) { const l = new THREE.LineSegments(lineGeometry(m.contours, m.contourColors), vertexContours); l.frustumCulled = false; content.add(l); }
       if (m.frames.length) {
         if (!frameMat) frameMat = dashedMaterial();
-        const l = new THREE.LineSegments(lineGeometry(m.frames, m.frameColors), frameMat); l.computeLineDistances(); l.frustumCulled = false; group.add(l);
+        const l = new THREE.LineSegments(lineGeometry(m.frames, m.frameColors), frameMat); l.computeLineDistances(); l.frustumCulled = false; content.add(l);
       }
+      adopt(content);
     }
-    return { group, set, remove: () => dispose(group) };
+    // Block status (plan 62): overlays over the merged pieces, one per key, each a piece's models as their own
+    // lines in one colour at an opacity (and their faces when `faces`, so a scaled-up copy hides the block under
+    // it), scaled by `scale` about (px, py, pz). Built once per key; fx(list) shows those listed and drops the rest.
+    const fxs = new Map();
+    function fx(list) {
+      for (const o of fxs.values()) o.seen = false;
+      for (const e of list) {
+        let o = fxs.get(e.key);
+        if (!o) {
+          const m = mergePieces(typeof e.models === "function" ? e.models() : e.models), g = new THREE.Group(), mat = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false });
+          const f = new THREE.Mesh(facesGeometry(m.faces), faceMaterials); f.frustumCulled = false; g.add(f);
+          const l = new THREE.LineSegments(lineGeometry(m.lines), mat); l.frustumCulled = false; g.add(l);
+          o = { g, mat, faces: f }; fxs.set(e.key, o); fxGroup.add(g); adopt(g);
+        }
+        o.seen = true; o.faces.visible = !!e.faces;
+        o.mat.color.set(e.color); o.mat.opacity = e.opacity;
+        o.g.scale.setScalar(e.scale); o.g.position.set(e.px * (1 - e.scale), e.py * (1 - e.scale), e.pz * (1 - e.scale));
+      }
+      for (const [k, o] of fxs) if (!o.seen) { dispose(o.g); o.mat.dispose(); fxs.delete(k); }
+    }
+    return { group, set, fx, remove: () => { for (const o of fxs.values()) o.mat.dispose(); dispose(group); } };
   }
 
   // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in dim lavender
