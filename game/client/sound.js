@@ -277,13 +277,16 @@ export function setDrive(speed, thruster) {
   bus.tremDepth.gain.setTargetAtTime(thruster === "fuel" ? 0.35 * speed : 0, t, 0.8);
 }
 
-// A product made by a machine (plan 25): its tone pair on the next beat, in the music's voices, panned and scaled for
-// another player's base. Quiet by the music volume, like the cells.
-export function product(item, stage = "material", { pan = 0, level = 1 } = {}) {
+// A product made by a machine (plan 25): its tone pair, in the music's voices, panned and scaled for another player's
+// base. Quiet by the music volume, like the cells. at: the wall time (seconds) the block pulses, from pulse.js's
+// scheduler (plan 62: the next half beat), so tone and pulse share one instant; without it, the next eighth.
+export function product(item, stage = "material", { pan = 0, level = 1, at = null } = {}) {
   if (!ctx || ctx.state !== "running" || !playing) return;
-  const P = currentPiece(), at = nextBeat(P), tune = productTune(P, item, stage);
-  for (const n of tune.notes) playSample(tune.inst, n.midi, at + n.t, n.dur, tune.gain * level, bus.music, pan);
+  const P = currentPiece(), when = at == null ? nextEighth() : audioAt(at), tune = productTune(P, item, stage);
+  for (const n of tune.notes) playSample(tune.inst, n.midi, when + n.t, n.dur, tune.gain * level, bus.music, pan);
 }
+// A wall time (seconds, Date.now() / 1000) on the audio clock; song time is wall time mod a day (resyncSim).
+export function audioAt(wall) { return ctx ? ctx.currentTime + (wall - Date.now() / 1000) : 0; }
 // The next eighth of the music's grid, as an audio time (world cues wait for it).
 export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = songTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }
 

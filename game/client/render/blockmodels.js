@@ -1,3 +1,5 @@
+import { TRAY_ORDER } from "../pulse.js";
+
 // Simple models for the functional blocks (plan 47): each block is drawn as a few boxes inside its
 // one cell, in the piece's colour and the page's line style, so a Furnace reads as a furnace without
 // a symbol. Armor keeps its shape (cube, slope, corner, inner) and the Thruster its slope; a flat
@@ -34,6 +36,33 @@ function turbine(dir) {
 }
 const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "ion", "thrusterMk3"]);
 
+// An open bin: a hollow square tube, its walls 8 % of its width (the Cargo bin's).
+const bin = (x, y, z, w, d, h) => ({ kind: "tube", dir: "z4", profile: "0.84", x, y, z, w, d, h });
+const STORAGE_BINS = [[0.05, 0.05], [0.53, 0.05], [0.05, 0.53], [0.53, 0.53]];
+
+// What a bin holds (plan 62): a tray of item cubes inside each of the block's bins, as boxes in the cell. trays
+// come from pulse.js's dealContents ({ fill, cubes: [item] } per bin); colourOf maps an item to its line colour.
+// The tray's floor rises with the fill, so a full bin's cubes stand flush with its rim.
+const TRAYS = {
+  // floor, rim, the inner square's corner and side, per bin; the grid's side (3 x 3 or 2 x 2).
+  cargo: { side: 3, bins: [{ x: 0.08, y: 0.08, w: 0.84, floor: 1 / 3, rim: 1 }] },
+  storage: { side: 2, bins: STORAGE_BINS.map(([x, y]) => ({ x: x + 0.42 * 0.08, y: y + 0.42 * 0.08, w: 0.42 * 0.84, floor: 0.15, rim: 0.95 })) },
+};
+export function contentParts(block, base, trays, colourOf) {
+  const t = TRAYS[block]; if (!t || !trays) return [];
+  const out = [];
+  trays.forEach((tray, b) => {
+    const g = t.bins[b]; if (!g || !tray.cubes.length) return;
+    const pitch = g.w / t.side, c = pitch * 0.8, z = g.floor + (g.rim - g.floor - c) * tray.fill;
+    const order = TRAY_ORDER[t.side * t.side];
+    tray.cubes.forEach((item, n) => {
+      const i = order ? order[n] : n, cx = g.x + (i % t.side) * pitch + (pitch - c) / 2, cy = g.y + Math.floor(i / t.side) * pitch + (pitch - c) / 2;
+      out.push({ kind: "box", dir: "", profile: "straight", x: base.x + cx * base.w, y: base.y + cy * base.d, z: base.z + z * base.h, w: c * base.w, d: c * base.d, h: c * base.h, color: colourOf(item), frame: false });
+    });
+  });
+  return out;
+}
+
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
     // A quarter cylinder: flat floor and back, the windshield one arc from the top at the back down to the nose (+x).
@@ -50,8 +79,8 @@ const PARTS = {
   warpDrive: [box(0.1, 0.1, 0, 0.8, 0.8, 0.14), box(0.3, 0.3, 0.14, 0.4, 0.4, 0.72), { ...box(0.18, 0.18, 0.44, 0.64, 0.64, 0.12), color: SCREEN }, box(0.1, 0.1, 0.86, 0.8, 0.8, 0.14)],
   // A bin: a solid base a third of the height, an open square (one hollow square tube) above it.
   cargo: [box(0, 0, 0, 1, 1, 1 / 3), { kind: "tube", dir: "z4", profile: "0.84", x: 0, y: 0, z: 1 / 3, w: 1, d: 1, h: 2 / 3 }],
-  // Four bins on a plinth.
-  storage: [box(0, 0, 0, 1, 1, 0.15), box(0.05, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.05, 0.15, 0.42, 0.42, 0.8), box(0.05, 0.53, 0.15, 0.42, 0.42, 0.8), box(0.53, 0.53, 0.15, 0.42, 0.42, 0.8)],
+  // Four open bins on a plinth (plan 62: open, so what they hold shows).
+  storage: [box(0, 0, 0, 1, 1, 0.15), ...STORAGE_BINS.map(([x, y]) => bin(x, y, 0.15, 0.42, 0.42, 0.8))],
   // A panel on a post.
   solar: [box(0.42, 0.42, 0, 0.16, 0.16, 0.3), box(0, 0, 0.3, 1, 1, 0.06)],
   // A squat body and a chimney.
