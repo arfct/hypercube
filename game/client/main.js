@@ -921,12 +921,12 @@ function goToLevel(level) {
   go({ type: "pick", level });
 }
 // The projection (plan 59, amending plan 20's table): every tier is seen from overhead; build mode
-// is the three-quarter view (the dimetric tile), and only there does the camera control tilt.
+// is the three-quarter view (the dimetric tile); the camera control tilts at every tier.
 function levelElevation() { return editing ? COMPASS_ELEVATION : OVERHEAD_ELEVATION; }
 function levelElevationShown() { return elev ?? levelElevation(); }
-// The elevations the camera may stop at here: the ladder, below the ground included, in build
-// mode; overhead alone outside it.
-function elevationStops() { return buildingMode() ? ELEVATIONS : [OVERHEAD_ELEVATION]; }
+// The elevations the camera may stop at here: the ladder at every tier (plan 59 as amended), with
+// the view from below the ground only in build mode, where the ground planes hide for it.
+function elevationStops() { return buildingMode() ? ELEVATIONS : ELEVATIONS.filter((e) => e > 0); }
 // A quarter turn: the camera orbits the focus about the vertical axis over TURN_MS (plan 20, model point 1).
 function rotate(quarters) {
   if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
@@ -943,14 +943,13 @@ function setElevation(e) {
 // One stop up or down the ladder of fixed elevations; down from the lowest stops at the ground
 // except in a building mode, where it goes on to the view from below.
 function tiltStep(dir) {
-  if (!buildingMode()) { toast("TILT ONLY IN BUILD MODE"); return; }
   const stops = elevationStops(), cur = levelElevationShown();
   const next = dir > 0 ? stops.find((e) => e > cur + 1e-6) : [...stops].reverse().find((e) => e < cur - 1e-6);
   if (next === undefined) return;
   setElevation(next);
 }
 // T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { if (!editing) { toast("TILT ONLY IN BUILD MODE"); return; } setElevation(levelElevationShown() === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION); }
+function toggleTilt() { setElevation(levelElevationShown() === TILT_ELEVATION ? (editing ? COMPASS_ELEVATION : OVERHEAD_ELEVATION) : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,

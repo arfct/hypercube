@@ -24,7 +24,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 4. **In build mode the zoom stays in the target's tier:** both ends are hard stops with no step to another tier, and the step out is Escape.
 5. **The target switch** sits at the left of the window's head, `Base` and `Ship`, when both can be built: the ship always (not in a lane), a base when one in reach is editable (`canEdit`). Switching moves the camera to the other target's tier. Edit's default target is the base when there is one, else the ship.
 6. **Founding.** When no base is in reach, the switch's Base side still shows. Choosing it lists one row in the window, `Place base here`, with `canFound`'s reason when it cannot run (founding costs nothing; the base starts as a frame); tapping it sends `found`, and the new base becomes the target.
-7. **The camera control outside build mode** turns the view but does not tilt it; tilt and the view from below are build mode's.
+7. **The camera control turns and tilts at every tier, in build mode or not** (amended 2026-11-09). Outside build mode a tier still opens overhead and the tilt stops at the ground; the view from below is build mode's, because only build mode hides the ground planes for it. The galaxy still does not turn.
 8. **Taking the stick changes no view.** Pilot, the keys, a boost drag and the pad fly the ship from the tier and zoom on screen; the ship tier already centres on the ship and follows it. Z is free. The sky's pinned follow camera (plan 39) goes with the cockpit; the sky reads the world camera at every tier.
 
 ## What each rule changes in the code
@@ -44,7 +44,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 1. This plan (its own PR).
 2. Built: the continuous zoom and the detent (`view-state.js`: `zoom`, `midZoom`, `nextIn`/`nextOut` with `cross`; `main.js`: `levelHalfH`, `zoomRun`/`runZoom` for the wheel and the pinch; the walk's invariant 4).
 3. Built: the cockpit's removal (`pilotPose`, `pilotPan`, `setCockpit`, Z and the zoom menu's Z tag go; taking the stick moves no view; a one-finger drag boosts only with the stick taken; the sky's pinned camera goes, `starfield.js` reads the world camera at every tier).
-4. Built: build mode (overhead outside it and no tilt there, the three-quarter tilt on entry in the one morph, the return point `back`, the zoom held in the target's tier) and the bar without zoom ties (`found` leaves `ACTION_IDS`; Edit always shown, greyed only in a lane; the large button reads the selection and the ship; the overflow's Computer and Ship status rows at every zoom; the walk's invariant 9).
+4. Built: build mode (overhead outside it, the three-quarter tilt on entry in the one morph, the return point `back`, the zoom held in the target's tier) and the bar without zoom ties (`found` leaves `ACTION_IDS`; Edit always shown, greyed only in a lane; the large button reads the selection and the ship; the overflow's Computer and Ship status rows at every zoom; the walk's invariant 9).
 5. Built: the build window's target switch and Place base (`picker.js`: the `Base`/`Ship` radio pair at the left of the head and the one-row Base side, `Place base here` with `canFound`'s reason; `main.js`: `buildSwitch`, `chooseBuildSide`, `followFounded`; the README and the how-to card).
 
 ## Depends on
