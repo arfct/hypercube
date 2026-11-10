@@ -31,15 +31,18 @@ const BUILDING = new Set(["structure", "ship"]);
 // ship (cells of its plane) and its own grid at the close end (shipCloseCells). Plan 59 keeps the ends
 // and makes the range continuous; the mid framing is where a tier opens, at its place in the range.
 // The surface tier on a surface is one continuous zoom from 112 cells to the vehicle itself
-// (SURFACE_CLOSE_CELLS, two and a half of its pieces each way), and opens at the middle of that range.
+// (SURFACE_CLOSE_CELLS, its 2 cell hull and a margin), and opens at the middle of that range.
 export const SURFACE_WIDE_CELLS = 112, SURFACE_CLOSE_CELLS = 1.25;
+// On a surface one of the ship's pieces is drawn a third of a surface cell, in flight and in build
+// mode alike, so the vehicle keeps its size entering build mode (plan 59's amendment).
+export const SURFACE_SHIP_STEP = 1 / 3;
 export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6, 3, 1.5], surface: [SURFACE_WIDE_CELLS, Math.sqrt(SURFACE_WIDE_CELLS * SURFACE_CLOSE_CELLS), SURFACE_CLOSE_CELLS], structure: [2.5, 1, 0.75] };
 export const SHIP_WIDE_CELLS = 16, SHIP_MID_CELLS = 4;
-// The ship's close framing in half cells (its small grid's pieces) round its centre: in space its
-// grid and a margin; on a surface the vehicle itself, two and a half pieces each way (the follow camera's close end).
-export function shipCloseSteps(onSurface) { return onSurface ? 2.5 : SHIP_CELLS / 2 + 2; }
+// The ship's close framing in its small grid's pieces round its centre: in space its grid and a
+// margin; on a surface the vehicle itself, the surface tier's close end (SURFACE_CLOSE_CELLS).
+export function shipCloseSteps(onSurface) { return onSurface ? SURFACE_CLOSE_CELLS / SURFACE_SHIP_STEP : SHIP_CELLS / 2 + 2; }
 // The same in cells of its plane.
-export function shipCloseCells(onSurface) { return ((onSurface ? 1 : SPACE_CELL_UNITS / CELL_UNITS) / 2) * shipCloseSteps(onSurface); }
+export function shipCloseCells(onSurface) { return (onSurface ? SURFACE_SHIP_STEP : SPACE_CELL_UNITS / CELL_UNITS / 2) * shipCloseSteps(onSurface); }
 // One press of a zoom button, key or bumper: a third of a tier, so three cross it.
 export const ZOOM_STEP = 1 / 3;
 export const EPS = 1e-6;
