@@ -263,7 +263,7 @@ export function createView(canvas, labelLayer) {
         const [px, py, depth] = rig.project(x, y, z, width, height);
         h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
         if (!h.on) return;
-        h.px = px; h.py = py + dy;
+        h.px = px; h.py = py + dy; h.mid = mid;
         if (h.text !== text || h.sym !== sym) {
           h.text = text; h.sym = sym; el.textContent = "";
           if (sym) { const s = document.createElement("span"); s.className = "sym"; s.textContent = sym; el.appendChild(s); }
@@ -281,14 +281,19 @@ export function createView(canvas, labelLayer) {
   // between them. The check has hysteresis so nothing toggles frame to frame: a label that is
   // shown stays shown until a higher one overlaps it by more than its own height; one that was
   // hidden comes back only after LABEL_CLEAR_MS of clear space.
+  // A label whose box meets a guard (a HUD panel's rect, from main.js) hides at once and returns at
+  // once: the top-left checklist and the telemetry are text too, and a world label under them reads as theirs.
   const LABEL_GAP_PX = 6, LABEL_CLEAR_MS = 500;
+  let labelGuard = null;
   function settleLabels() {
-    const kept = [], now = performance.now();
+    const kept = [], now = performance.now(), guards = labelGuard ? labelGuard() : [];
     for (const h of [...labels].sort((a, b) => b.priority - a.priority)) {
       let visible = h.on;
       if (visible) { h.w = h.el.offsetWidth || h.w || 0; h.h = h.el.offsetHeight || h.h || 0; }
+      if (visible && guards.some((g) => h.px + h.w / 2 > g.left - LABEL_GAP_PX && h.px - h.w / 2 < g.right + LABEL_GAP_PX && (h.mid ? h.py + h.h / 2 : h.py) > g.top - LABEL_GAP_PX && (h.mid ? h.py - h.h / 2 : h.py - h.h - 6) < g.bottom + LABEL_GAP_PX)) { visible = false; h.guarded = true; }
+      else h.guarded = false;
       if (visible) {
-        const was = h.shown;
+        const was = h.shown || h.wasGuarded;
         let clear = true, deep = false;
         for (const k of kept) {
           const dx = Math.abs(k.px - h.px) - (k.w + h.w) / 2, dy = Math.abs(k.py - h.py) - Math.max(k.h, h.h);
@@ -300,6 +305,7 @@ export function createView(canvas, labelLayer) {
         visible = was ? !deep : clear && (!h.blocked || now - h.clearSince >= LABEL_CLEAR_MS);
         h.blocked = !visible;
       } else { h.clearSince = undefined; h.blocked = false; }
+      h.wasGuarded = h.guarded;
       if (visible) kept.push(h);
       h.shown = visible;
       h.el.style.display = visible ? "" : "none";
@@ -346,6 +352,8 @@ export function createView(canvas, labelLayer) {
   return {
     renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
     get width() { return width; }, get height() { return height; },
+    /** fn() returns the rects (CSS pixels) no world label may be drawn over. */
+    set labelGuard(fn) { labelGuard = fn; },
     // World units per CSS pixel at the frame centre's depth; under a perspective lens a point nearer
     // the camera gets fewer, so anything sized in pixels at a point uses worldPerPixelAt there.
     get worldPerPixel() { return worldPerPixel; },
