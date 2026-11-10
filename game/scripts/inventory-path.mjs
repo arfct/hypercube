@@ -139,8 +139,12 @@ function holdAt(state, ship, p) {
   eq([w.state, w.text], ["waiting", "WAITING ON 2 OF ANY RAW IT TAKES"], "an empty furnace waits on a raw");
   ok(w.needs.some(([n, k]) => n === "Clay" && k === 2) && w.needs.some(([n, k]) => n === "Regolith" && k === 4), "its needs list the raws with their batch, Regolith at 4");
   base.items = { "Iron ingot": 3 };
+  // A lab makes nothing until a recipe is set on it (plan 64).
+  const unset = machineStatus(state, base, lab);
+  eq([unset.state, unset.text], ["unset", "NO RECIPE SET"], "a lab with no recipe set says so, whatever is in the pool");
+  lab.recipes = ["Steel"];
   const l = machineStatus(state, base, lab);
-  eq([l.state, l.text], ["waiting", "WAITING ON CARBON FOR STEEL"], "a lab with iron waits on carbon for steel");
+  eq([l.state, l.text], ["waiting", "WAITING ON CARBON FOR STEEL"], "a lab with Steel set and iron in the pool waits on carbon for steel");
   base.items = { Clay: 4 };
   eq(machineStatus(state, base, furnace).state, "running", "with clay in reach the furnace can start");
   for (let i = 0; i < 20; i++) step(state, DT);

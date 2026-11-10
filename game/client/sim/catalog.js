@@ -1,6 +1,10 @@
 // The catalogs of plans 46 (materials), 47 (blocks) and 48 (power): the one place the sim reads
 // items, machines, recipes, blocks, capacity and power from. Every table here mirrors a table in
 // those plans; scripts/check-catalog.mjs fails when they differ, so change both together.
+export const NOT_IN_GAME = "NOT IN THE GAME YET";
+// Methane: the Condenser's gas on arid worlds, with no recipe, cost or burner that takes it.
+// Culture: the Archives' exotic, which nothing takes either.
+const ITEMS_NOT_YET = new Set(["Methane", "Culture"]);
 // Plan 46, Raw, in the table's order (the order breaks a machine's ties).
 const RAW = [
     ["Aluminum ore", "🜲", "every surface", "Aluminum ingot"],
@@ -125,7 +129,7 @@ export const ITEMS = [
     ...MATERIALS.map(([name, symbol]) => ({ name, symbol, colour: colourOf(name), stage: "material", refinesTo: null, hint: hintOf(name) })),
     ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, colour: colourOf(name), stage: "composite", refinesTo: null, hint: hintOf(name) })),
     ...EXOTICS.map((e) => ({ name: e.name, symbol: e.symbol, colour: colourOf(e.name), stage: "exotic", refinesTo: null, hint: hintOf(e.name) })),
-];
+].map((i) => (ITEMS_NOT_YET.has(i.name) ? { ...i, notYet: true } : i));
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name) { return ITEM_BY_NAME.get(name); }
 // Each ore's colour on the surface (its field's tint and symbol), distinct across the ores that share a body.

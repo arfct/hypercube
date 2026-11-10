@@ -26,6 +26,7 @@ import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
+import { buildRecipePanel, recipeKey, recipesLine } from "./recipes.js";
 import { itemRows } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
 import { createGoals, createHowTo } from "./goals.js";
@@ -2132,6 +2133,8 @@ function editPointerDown(e, del = pick.tool === "delete") {
   const tapped = !del && info.hit && at(s, ...info.hit);
   // The grid's Core opens its panel: a base's Computer, or your ship's Cockpit (plan 50).
   if (tapped && tapped.welded && (s.kind === "ship" ? tapped.block === "cockpit" : isBaseCore(tapped.block) && structure(s.id))) { openComputer(s.id); return true; }
+  // A lab opens its recipe picker (plan 64): it makes nothing until a recipe is set on it.
+  if (tapped && tapped.welded && machineOf(tapped.block)?.kind === "lab") { openRecipes(s.id, tapped.id); return true; }
   if (!c) return true;
   const entry = { placed: [], removed: [] };
   const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
@@ -2393,6 +2396,7 @@ function setActions() {
   const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
   if (menuOpen === "computer" && !renaming && computerSheetKey() !== computerKey) buildComputerMenu();
+  if (menuOpen === "recipes") { const g = recipeGrid(); if (!g) setMenu(null); else if (recipeKey(state, g.owner, g.q) !== recipesKey) buildRecipeMenu(); }
   moreKey = mk;
 }
 let moreKey = "";
@@ -2435,10 +2439,15 @@ function buildMoreMenu() {
 function toggleCrew() { crew.toggle(); if (state) crew.update(state, myShipId, (myShip() || {}).sectorIndex); }
 function ping() { const m = coop.markOf(selection, myShipId); if (m) { net.send(m); toast(`PING SENT`); } }
 let computerFor = null, computerKey = "";
+// The recipe picker (plan 64, client/recipes.js): opened for one lab by tapping it while editing, or from its row in the Computer's panel.
+let recipesFor = null, recipesKey = "";
+function openRecipes(gridId, pieceId) { setTimeout(() => { recipesFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("recipes"); }); }
+function recipeGrid() { if (!state || !recipesFor) return null; const owner = recipesFor.grid === myShipId ? myShip() : structure(recipesFor.grid), q = owner?.pieces.find((p) => p.id === recipesFor.piece && p.welded); return owner && q ? { owner, q } : null; }
+function buildRecipeMenu() { const g = recipeGrid(); buildRecipePanel($("recipeMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast }); recipesKey = g ? recipeKey(state, g.owner, g.q) : ""; }
 function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
 // The grid the panel shows: a base, or your own ship when computerFor is its id.
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
-function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
+function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark + (q.recipes || []).join("+")).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + (q.recipes || []).join("+")).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
 // The Core's tier (plan 50), and DARK while a higher Core has no Power and the base works at Mk.1.
 function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.block)); return c ? `MK.${builtTier(s)}${c.dark ? " DARK: MACHINES ABOVE MK.1 PAUSED" : ""}` : "NONE"; }
 // Short of Power: the grid asked for more than it got this tick, with nothing left in store (issue 185).
@@ -2465,6 +2474,14 @@ function buildComputerMenu() {
     b.querySelector(".t").textContent = name + n; b.querySelector(".v").textContent = q.paused ? "PAUSED" : q.dark ? "DARK" : "RUNNING";
     b.addEventListener("click", () => net.send({ type: "pause", structure: s.id, id: q.id, on: !q.paused }));
     panel.append(b);
+    // A lab's recipes under it (plan 64): what is set on that machine, and the picker for it.
+    if (machineOf(q.block).kind === "lab") {
+      const r = document.createElement("button"); r.type = "button"; r.className = "row keep sub"; r.setAttribute("role", "menuitem"); r.dataset.recipesOf = q.id;
+      r.innerHTML = `<span class="ms">science</span><span class="t"></span><span class="v"></span>`;
+      r.querySelector(".t").textContent = `${name + n} recipes`; r.querySelector(".v").textContent = recipesLine(q);
+      r.addEventListener("click", () => openRecipes(s.id, q.id));
+      panel.append(r);
+    }
   }
   if (g.ship) {
     // Abandon (plan 40) lives here, in Ship status, when it can run: a second tap within ABANDON_MS confirms.
@@ -2964,7 +2981,7 @@ function closeOthers(keep) {
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
 function openHowTo() { closeOthers("howto"); howto.open(); }
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
@@ -2979,7 +2996,7 @@ function setMenu(which) {
   }
 }
 for (const [key, [btn, panel]] of Object.entries(MENUS)) {
-  if (key !== "computer" && key !== "jobs") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" ? null : key));
+  if (key !== "computer" && key !== "jobs" && key !== "recipes") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" || menuOpen === "recipes" ? null : key));
   panel.addEventListener("click", (e) => { if (e.target.closest(".row") && !e.target.closest(".keep")) setMenu(null); });
 }
 addEventListener("pointerdown", (e) => {
@@ -3222,7 +3239,7 @@ function barRow() {
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
 function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : null; }
-const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu");
+const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu" || panel.id === "recipeMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
   padFocus = b || null;
@@ -3488,6 +3505,7 @@ window.__dbg = (what, arg) => {
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
+  if (what === "recipes") { if (arg) openRecipes(arg[0], arg[1]); return { open: menuOpen === "recipes", rows: [...$("recipeMenu").querySelectorAll(".row.recipe")].map((b) => ({ recipe: b.dataset.recipe, on: b.getAttribute("aria-checked") === "true", text: b.textContent, reason: b.classList.contains("grey") ? b.title : null })) }; }
   if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const [x, y, z] = cellToWorld(shipFrame(me), arg[0] + 0.5, arg[1] + 0.5, arg[2] + 0.5); return view.project(x, y, z); }
