@@ -16,6 +16,8 @@ export type Env = {
   SITE_NAME: string;
   /** "off" keeps the debug console's cheats (tp, give, time, ...) out of every world on this deploy; unset or "on" allows them (issue #195). */
   CONSOLE_CHEATS?: string;
+  /** The OAuth issuer and MCP resource origin (server/oauth.ts). Unset in production, where it is the request's origin; local dev sets http://localhost:<port>. */
+  PUBLIC_ORIGIN?: string;
   /** Local development only: log sign-in codes instead of sending mail. Never set in production. */
   DEV_LOG_OTP?: string;
   /** Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): this game's Google web client and the shared Apple Services ID. */

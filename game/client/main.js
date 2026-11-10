@@ -278,7 +278,15 @@ const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 // Signed in with a handle, the tab plays the account; else the gate asks. A sign-in, sign-out or
 // handle change opens a fresh socket, which carries the session. The name a tab stored before
 // accounts only prefills the handle.
-const gate = createGate((acct) => playAs("account", acct, true));
+// An agent's OAuth sign-in (server/oauth.ts) sends a signed-out player here with ?next=/oauth/authorize...;
+// once signed in with a handle, the tab goes back to the consent page instead of into the game.
+function oauthReturn() {
+  const next = new URLSearchParams(location.search).get("next");
+  if (!next || !next.startsWith("/oauth/authorize?")) return false;
+  location.replace(next);
+  return true;
+}
+const gate = createGate((acct) => { if (!oauthReturn()) playAs("account", acct, true); });
 function playAs(kind, acct, fresh) {
   const before = who;
   who = kind; account = kind === "account" ? acct : null; myShipId = null;
@@ -294,7 +302,7 @@ function applySettings(settings) {
 }
 loadAccount().then((acct) => {
   if (who && !(acct && acct.handle)) return;
-  if (acct && acct.handle) playAs("account", acct, false);
+  if (acct && acct.handle) { if (!oauthReturn()) playAs("account", acct, false); }
   else if (acct) { account = acct; gate.show("handle", { value: name }); }
   else gate.show("email");
 });
@@ -2945,7 +2953,7 @@ function setSteering(mode) {
 
 // ---- the Settings dialog: Steering, Damping, the controller, Close ----
 let settingsOpen = false;
-const agentAccess = createAgentAccess(); // Settings, Agent access (plan 52)
+const agentAccess = createAgentAccess(); // Settings, Agent access (plan 53)
 function setSettings(on) {
   settingsOpen = on; ui.dialog.hidden = !on;
   agentAccess.show(on, !!(account && account.user));

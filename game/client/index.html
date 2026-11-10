@@ -145,10 +145,15 @@
   #settings .line .t { flex:1; color:var(--dim); }
   #settings button:focus-visible { outline:1px solid var(--flag); outline-offset:2px; }
   #settings .foot { display:flex; justify-content:flex-end; padding:10px 12px 4px; }
-  /* Agent access (plan 52): the new key shown once, read-only, above its Copy row. */
-  #settings .agentkey { padding:2px 12px 0 44px; }
-  #settings .agentkey input { width:100%; box-sizing:border-box; font:inherit; font-size:11px; color:var(--flag); background:var(--fill2); border:1px solid var(--dim); border-radius:2px; padding:5px 6px; }
+  /* Agent access (plan 53): the MCP address and the connected agents. */
   #settings .line .u, #settings .row.keyrow .t { text-transform:none; letter-spacing:0; }
+  /* The MCP address row: label, address, copy. */
+  #settings .agentrow { box-sizing:border-box; }
+  #settings .agentrow .t { flex:none; }
+  #settings .row.keyrow .t { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #settings .row.keyrow .v { flex:none; }
+  #settings .agentrow .u { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-transform:none; letter-spacing:0; color:var(--dim); }
+  #settings .agentrow .ib { min-width:32px; width:32px; height:32px; }
   #settings .err { padding:4px 12px 0 44px; font-size:11px; letter-spacing:.06em; color:var(--pink); }
   #settings .err[hidden], #dlgAgent[hidden], #settings .h[hidden] { display:none; }
   #gate { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
@@ -303,13 +308,7 @@
     <div class="row steprow"><span class="ms">format_size</span><span class="t">Size</span><button id="dlgFontSizeDec" class="ib" aria-label="Smaller text"><span class="ms">remove</span></button><span class="v" id="dlgFontSizeValV"></span><button id="dlgFontSizeInc" class="ib" aria-label="Larger text"><span class="ms">add</span></button></div>
     <div class="h" id="agentHead" hidden>Agent access</div>
     <div id="dlgAgent" hidden>
-      <div class="line"><span class="t">MCP</span><span class="u" id="dlgAgentUrl"></span></div>
-      <div id="dlgAgentKey" hidden>
-        <div class="agentkey"><input id="dlgAgentKeyV" readonly spellcheck="false" aria-label="New agent key"></div>
-        <div class="line"><span class="t">Shown once: copy it now</span></div>
-        <button id="dlgAgentCopy" class="row"><span class="ms">content_copy</span><span class="t">Copy key</span></button>
-      </div>
-      <button id="dlgAgentNew" class="row"><span class="ms">smart_toy</span><span class="t">Create agent key</span></button>
+      <div class="row agentrow"><span class="ms">smart_toy</span><span class="t">MCP</span><span class="u" id="dlgAgentUrl"></span><button id="dlgAgentCopy" class="ib" aria-label="Copy MCP address" title="Copy MCP address"><span class="ms">content_copy</span></button></div>
       <div id="dlgAgentList"></div>
       <div class="err" id="dlgAgentErr" hidden></div>
     </div>
