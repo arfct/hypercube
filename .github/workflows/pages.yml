@@ -1,17 +1,19 @@
 name: Pages
 
 # Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ quote private documents and stay in the repo.
-# game-check checks game/; deploy-worker ships the game's Worker on every push to main that passes both checks.
+# game-check, climb and live test game/ with the commands a person runs (npm run check, npm run test:fast,
+# test:slow, test:live; game/scripts/run-tests.mjs); deploy-worker ships the game's Worker on every push
+# to main that passes all of them.
+# Every action is pinned to a commit; the comment beside it names the tag the commit was read from.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+# Each job gets read access only; the Pages deploy asks for what it needs itself.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Superseded PR runs are cancelled; runs on main are not, so a deploy is never cut off mid-upload.
 concurrency:
@@ -22,55 +24,105 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Syntax-check the page script
         run: |
           node -e "const s=require('fs').readFileSync('index.html','utf8');require('fs').writeFileSync('page.js',s.slice(s.lastIndexOf('<script>')+8,s.lastIndexOf('</script>')))"
           node --check page.js
       - run: mkdir -p _site/demos && cp index.html _site/ && cp demos/*.html _site/demos/ && cp -R demos/fonts _site/demos/ && mkdir -p _site/demos/sound && cp -R demos/sound/samples _site/demos/sound/ && rm -f _site/demos/sound/samples/*/*.wav
       - name: Render the plans
-        run: npm install --no-save marked@^15 && node scripts/build-plans.mjs _site/plans
-      - uses: actions/upload-pages-artifact@v3
+        run: npm install --no-save --ignore-scripts marked@^15 && node scripts/build-plans.mjs _site/plans
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: _site
 
+  # The three game jobs install without running package scripts and read the Node version from .nvmrc.
   game-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: game
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: game/package-lock.json
       - run: npm ci --ignore-scripts
-      - name: Typecheck the server and sim
-        run: npx tsc --noEmit -p .
-      - name: Rebuild the sim for the client and check it is committed
-        run: npx tsc -p sim && git diff --exit-code -- client/sim
-      - name: Check the catalog against plans 46 to 48
-        run: node scripts/check-catalog.mjs
-      - name: Syntax-check the client, bundle it, run the sim headless, the materials, blocks and power tests, and check the action bar against the server and the view walk
-        run: node scripts/check-client.mjs && npm run build:client && node scripts/sim-run.mjs ci && node scripts/figpath-path.mjs && node scripts/blocks-path.mjs && node scripts/actions-path.mjs && node scripts/view-walk.mjs && node scripts/thrust-path.mjs && node scripts/moons-path.mjs && node scripts/cores-path.mjs && node scripts/goals-path.mjs && node scripts/jobs-path.mjs && node scripts/console-path.mjs
+      - name: Typecheck, build the sim and the client, check the catalog, stage and research tables
+        run: npm run check
+      - name: Check the built sim is the committed one, with no file new, missing or orphaned
+        run: npm run check:drift
+      - name: Check the test runner reports every result and fails on any
+        run: npm run test:self
+      - name: Run the fast tier (every check-*.mjs and *-path.mjs not excluded in tests.config.mjs)
+        run: npm run test:fast
+      # deploy-worker installs the same way; this proves wrangler can bundle the Worker after it. No credential is needed or present.
+      - name: Bundle the Worker as a deploy would, without uploading
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
+
+  # The climb to the first warp on two seeds: minutes each, so beside the fast tier, not in it.
+  climb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Run the slow tier
+        run: npm run test:slow
+
+  # The only test that starts the Worker: wrangler dev on a spare port with its own state and secrets
+  # made up inside the run (game/scripts/lib/worker.mjs), then every *-live.mjs against it. No
+  # repository secret is in this job.
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Start the Worker locally and run the live tier
+        run: npm run test:live
 
   deploy:
     if: github.event_name != 'pull_request'
     needs: check
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
   # Every push to main that passes the checks ships the Worker (game/README.md, Deploy): the D1
   # migrations first, confirmed applied, then wrangler deploy. Remote D1 calls sometimes fail with
   # Cloudflare's 7403, so the migration retries and the job stops unless nothing is left pending.
+  # The deploy credential is in the environment of the three steps that call wrangler against
+  # Cloudflare and of nothing else: not the install (which runs no package scripts) and not the build.
   deploy-worker:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, game-check]
+    needs: [check, game-check, climb, live]
     runs-on: ubuntu-latest
     # One at a time, never cancelled: a cancelled upload can't resume, and cancelling could let an
     # older queued commit ship after a newer one.
@@ -81,15 +133,18 @@ jobs:
       run:
         working-directory: game
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: c0912e10eadeaa117b0067ab29b55da6
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
-      - run: npm ci
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - name: Build the sim and the client
+        run: npm run build
       - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           for attempt in 1 2 3; do
             npx wrangler d1 migrations apply exo-space --remote && break
@@ -97,7 +152,12 @@ jobs:
             sleep 10
           done
       - name: Confirm no migrations are pending
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler d1 migrations list exo-space --remote | tee migrations.txt && grep -q "No migrations to apply" migrations.txt
-      - run: npm run deploy
+      - name: Deploy the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy
       - name: Check the live Worker answers
         run: curl -fsS --retry 3 --retry-delay 5 https://exospace.fyi/api/config | grep -q '"google"'
