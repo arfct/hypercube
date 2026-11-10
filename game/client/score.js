@@ -95,7 +95,7 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         let m = scaleMidi(P, tones[toneIdx], ci === 2 ? 4 : 3);           // the horn's register
         if (unit(P.seed, "oct" + ci, i) < 1 / 40) m += 12;                      // one note an octave up
         const inst = ci === 0 ? P.voices.cell : ci === 1 ? P.voices.second : "horn";
-        out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.7 : 0.5, layer: ci });
+        out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.35 : 0.25, layer: ci });
       });
       // Crew: one voice per crewmate present, the first cell's contour shifted a chord tone up per mate, sparse, panned to where they are.
       if (g === 2 && tier >= 2) for (let c = 1; c <= Math.min(3, crew); c++) {
@@ -103,7 +103,7 @@ export function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         if (unit(P.seed, "crewSay" + c, Math.floor(i / len)) > 1 / 4) continue;  // a crewmate's voice, one repeat in four
         if (unit(P.seed, "crew" + c, i) > P.density * 0.5) continue;
         if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) continue;
-        out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 3), dur: step * 0.95, gain: 0.55, pan: P.crewPan[c - 1], layer: 20 + c });
+        out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 3), dur: step * 0.95, gain: 0.28, pan: P.crewPan[c - 1], layer: 20 + c });
       }
       // Machinery, when any runs. From the planet tier so a base's rhythm is heard on approach; the scheduler scales it by distance.
       if (g === 2 && tier >= 2 && machines > 0) out.push(...machinery(P, i, pos, tones, step, machines));

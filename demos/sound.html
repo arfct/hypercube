@@ -229,7 +229,7 @@ function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         let m = scaleMidi(P, tones[toneIdx], ci === 2 ? 4 : 3);           // the horn's register
         if (unit(P.seed, "oct" + ci, i) < 1 / 40) m += 12;                      // one note an octave up
         const inst = ci === 0 ? P.voices.cell : ci === 1 ? P.voices.second : "horn";
-        out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.7 : 0.5, layer: ci });
+        out.push({ t, inst, midi: m, dur: step * 0.95, gain: ci === 0 ? 0.35 : 0.25, layer: ci });
       });
       // Crew: one voice per crewmate present, the first cell's contour shifted a chord tone up per mate, sparse, panned to where they are.
       if (g === 2 && tier >= 2) for (let c = 1; c <= Math.min(3, crew); c++) {
@@ -237,7 +237,7 @@ function music(P, t0, t1, tier, activity, machines = 0, crew = 0) {
         if (unit(P.seed, "crewSay" + c, Math.floor(i / len)) > 1 / 4) continue;  // a crewmate's voice, one repeat in four
         if (unit(P.seed, "crew" + c, i) > P.density * 0.5) continue;
         if (unit(P.seed, "bar", Math.floor(t / (P.bar * P.eighth))) < 1 / 6) continue;
-        out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 3), dur: step * 0.95, gain: 0.55, pan: P.crewPan[c - 1], layer: 20 + c });
+        out.push({ t, inst: c % 2 ? P.voices.second : P.voices.cell, midi: scaleMidi(P, tones[(P.cells[0].shape[k] + c) % 4], 3), dur: step * 0.95, gain: 0.28, pan: P.crewPan[c - 1], layer: 20 + c });
       }
       // Machinery, when any runs. From the planet tier so a base's rhythm is heard on approach; the scheduler scales it by distance.
       if (g === 2 && tier >= 2 && machines > 0) out.push(...machinery(P, i, pos, tones, step, machines));
@@ -464,21 +464,22 @@ async function loadSamples() {
   }
   status(`samples: ${n} notes decoded as ${codec}; reverb synthetic 3 s`);
 }
-// The periodic voices, synthesized and mellow: nothing bright, nothing struck. Horn: a wave whose harmonics fall as
-// 1/k^1.8, two oscillators 4 cents apart, through a low-pass that blooms from 1.2x to 2.6x the fundamental over a
-// 150 ms attack and settles at 2x, no vibrato. Reed: odd harmonics only, falling as 1/k^2 (the hollow clarinet
-// register), a low-pass at 3x, a 100 ms attack, a trace of vibrato after half a second. Both sit in octave 3.
+// The periodic voices, synthesized and muted, as woodwinds at the back of the hall: nothing bright, nothing struck.
+// Horn: a wave whose harmonics fall as 1/k^2.2, two oscillators 4 cents apart, through a low-pass that blooms from 1.1x
+// to 2x the fundamental over a 150 ms attack and settles at 1.6x, no vibrato. Reed: odd harmonics only, falling as
+// 1/k^2.4 (the hollow clarinet register), a low-pass at 2.2x, a 100 ms attack, a trace of vibrato after half a second.
+// Both sit in octave 3.
 let hornWave, reedWave;
 function playVoice(inst, midi, at, dur, gain, outBus, pan = 0) {
   if (!hornWave) {
-    const n = 12, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = 1 / k ** 1.8; hornWave = ctx.createPeriodicWave(re, im);
-    const re2 = new Float32Array(n), im2 = new Float32Array(n); for (let k = 1; k < n; k += 2) im2[k] = 1 / k ** 2; reedWave = ctx.createPeriodicWave(re2, im2);
+    const n = 12, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = 1 / k ** 2.2; hornWave = ctx.createPeriodicWave(re, im);
+    const re2 = new Float32Array(n), im2 = new Float32Array(n); for (let k = 1; k < n; k += 2) im2[k] = 1 / k ** 2.4; reedWave = ctx.createPeriodicWave(re2, im2);
   }
   const f = mtof(midi), env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = pan;
   const end = at + dur, horn = inst === "horn", atk = horn ? 0.15 : 0.1, rel = horn ? 0.4 : 0.25, peak = gain * (horn ? 0.8 : 0.7);
   env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(peak, at + atk); env.gain.setValueAtTime(peak, end); env.gain.linearRampToValueAtTime(0, end + rel);
   const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = horn ? 0.8 : 0.5;
-  if (horn) { lp.frequency.setValueAtTime(f * 1.2, at); lp.frequency.linearRampToValueAtTime(f * 2.6, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 2, at + 0.5); } else lp.frequency.value = f * 3;
+  if (horn) { lp.frequency.setValueAtTime(f * 1.1, at); lp.frequency.linearRampToValueAtTime(f * 2, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 1.6, at + 0.5); } else lp.frequency.value = f * 2.2;
   const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(horn ? 0 : f * 0.003, at + 0.5);
   const oscs = (horn ? [-4, 4] : [0]).map((c) => {
     const o = ctx.createOscillator(); o.setPeriodicWave(horn ? hornWave : reedWave); o.detune.value = c; o.frequency.value = f;
