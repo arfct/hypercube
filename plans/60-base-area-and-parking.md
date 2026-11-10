@@ -13,7 +13,7 @@ Written 2026-11-09, from the playtest of plan 59's follow camera. Amends plan 59
 ## Proposed
 
 1. **The area replaces the surface reach.** `nearStructure` on a surface becomes: on the base's face, within the radius of the centre of its 12 x 12 footprint. Every surface gate reads it (transfer, haul and unload, Enter, Edit, the build window's Base side, the view's base). Space structures keep their rule (the ship holding in that planet's space).
-2. **The radius by the Computer's built tier**, in surface cells from the footprint's centre: Mk.1 12, Mk.2 16, Mk.3 20, Mk.4 24, Mk.5 28. A base with no Computer (a frame just founded) has Mk.1's. The footprint's corners are 8.5 cells out, so Mk.1 covers it with a 3.5 cell margin. Today's reach is a square 12 cells beyond the footprint, 18 to 25 cells from the centre; Mk.1 is smaller than that. The radius lives in `sim/constants.ts` as `BASE_RADIUS_CELLS` and is read by `baseRadius(s)`.
+2. **The radius by the Computer's built tier**, in surface cells from the footprint's centre: Mk.1 6, Mk.2 8, Mk.3 10, Mk.4 12, Mk.5 14 (halved from the first proposal, 2026-11-09). A base with no Computer (a frame just founded) has Mk.1's. The footprint's edges are 6 cells from its centre and its corners 8.5, so the Mk.1 circle touches the edges' midpoints and leaves the corners out; Mk.3 is the first to cover the whole footprint. Today's reach is a square 12 cells beyond the footprint, 18 to 25 cells from the centre. The radius lives in `sim/constants.ts` as `BASE_RADIUS_CELLS` and is read by `baseRadius(s)`.
 3. **The perimeter** is a dashed circle on the ground in the base's colour line (lavender), drawn at the surface, base and ship tiers while the vehicle is inside it and in build mode on the base. It hides when the vehicle leaves.
 4. **Parked** means on one of the base's pads (`ship.pad`). On a surface the act reads `Park` (icon `local_parking`) and, while parked, `Drive off`; the refusal texts say PARK. In space they stay `Dock` and `Undock`.
 5. **The zoom path on a surface:** galaxy, system, planet, surface, ship; with the vehicle parked, surface, base, ship. Build mode on the base still frames the base tier from anywhere inside the area, and leaving returns to where it was opened.
@@ -21,7 +21,7 @@ Written 2026-11-09, from the playtest of plan 59's follow camera. Amends plan 59
 
 ## Open
 
-1. The radii are first guesses for a playthrough.
+1. The radii are first guesses for a playthrough. At Mk.1 and Mk.2 the vehicle can stand on the base's corner cells outside the area.
 
 ## Exit test
 
