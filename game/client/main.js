@@ -48,7 +48,7 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -2241,6 +2241,8 @@ function itemsInline(items, max = 4) {
   return Object.entries(items || {}).filter(([, n]) => n > 0).sort(([a], [b]) => (ITEM_ORDER.get(a) ?? 99) - (ITEM_ORDER.get(b) ?? 99))
     .slice(0, max).map(([n, c]) => `${itemMark(n)}${c}`).join(" ");
 }
+const KMH_PER_UNIT_TICK = (METRES_PER_CELL / CELL_UNITS / SURFACE_TICK) * 3.6;
+function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T`; }
 function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(6);
   let lines;
@@ -2286,6 +2288,8 @@ function drawTelemetry(me) {
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
   s.push(`${me.name}: ${where}`);
+  // Plan 61: on a surface, the speed in km/h at 1 m a block (3 m a cell) and the mass in tonnes, unlabelled so it fits a phone's column.
+  if (me.surface && !me.warp) s.push(speedLine(me));
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}${me.queue?.length ? ` +${me.queue.length} QUEUED` : ""}`); }

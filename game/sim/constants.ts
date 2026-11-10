@@ -66,7 +66,8 @@ export const BASE_RADIUS_CELLS = [6, 8, 10, 12, 14];
 export const PERIMETER_CELLS = 1;
 // The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a
 // cell, a 256 by 256 cell map, headings in brads (256 to the circle) drawn at 16 facings. Speeds
-// are units a tick.
+// are units a tick. Plan 61 sets the surface caps at 150% of Bolo's (flats 12, road and flight 16):
+// at 3 m a cell (a ship's 1 m block is a third of one), the flats are 10.5 m/s, 38 km/h.
 export const SURFACE_TICK = 0.02;
 export const SURFACE_SIDE = 256;
 export const BRADS = 256;
@@ -74,10 +75,10 @@ export const FACINGS = 16;
 export const DRIVE_ACCEL = 0.25;
 export const DRIVE_BRAKE = 0.25;
 export const AUTO_SLOW = 0.25;
-export const CAP_FLATS = 12;
+export const CAP_FLATS = 18;
 export const CAP_ROCK = 0;
-export const CAP_ROAD = 16;
-export const CAP_FLIGHT = 16;
+export const CAP_ROAD = 24;
+export const CAP_FLIGHT = 24;
 // Shift held on the stick raises the speed cap by this factor on a surface.
 export const FAST_CAP = 1.5;
 export const TURN_BRADS = 1;

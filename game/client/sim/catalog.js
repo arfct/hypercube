@@ -210,12 +210,11 @@ export const LIGHT_MIN = 0.25;
 export const LIGHT_MAX = 2;
 export const DRILL_BONUS = 0.5;
 export const DRILLS_MAX = 2;
-// Plan 47, Thrust and mass: acceleration against the starter's, clamped; Heavy armor's mass; the
+// Plan 47, Thrust and mass: acceleration against the starter's, clamped (masses are plan 61's, sim/mass.ts); the
 // reserve of each fuel its thrusters burn a ship keeps when it unloads (and is given new and on
 // migration). The Kit's emergency fuel is the Flight engines' Carbon, the one fuel it can make.
 export const ACCEL_MIN = 0.5;
 export const ACCEL_MAX = 1.5;
-export const HEAVY_MASS = 3;
 export const KIT_FUEL = "Carbon";
 export const FUEL_RESERVE = 6;
 // The fuels a ship's welded pieces burn: each fuel thruster's item, and the Warp core's jump item.

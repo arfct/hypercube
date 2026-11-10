@@ -45,9 +45,9 @@ The starter rover (Cockpit, Cargo, four Wheels) is **910 kg**; with one Flight e
 
 Plan 47 counts cargo in units, every item alike, 10 to a Cockpit or a Cargo block. A unit is taken as a **20 litre tote** (0.02 m³): ten of them, 0.2 m³, sit in a 1 m block with its frame, access and the rest of its volume. A unit's mass is 0.02 m³ times the item's bulk density: loose ore piles at about 0.5 to 0.6 of the solid mineral; ingots stack at 0.8 of the metal; liquids fill a jug to 0.9.
 
-| Item | Taken as | Bulk density | Per unit |
+| Item | Taken as | Bulk density | kg per unit |
 |---|---|---|---|
-| Stone | crushed rock | 1,600 kg/m³ | 32 kg |
+| Stone | crushed rock | 1,600 kg/m³ | 32 |
 | Clay | moist clay | 1,800 | 36 |
 | Quartz | crushed quartz (2,650 solid) | 1,600 | 32 |
 | Coal | lump coal | 800 | 16 |
@@ -132,7 +132,7 @@ A thruster lifts; it does not roll. Mass therefore costs a flying vehicle accele
 
 ### 6. The readout
 
-The top right block (your ship) gains a line under where it is, on a surface only: `SPEED: 38 KM/H 1.6 T`, the speed in km/h at 1 m a block (3 m a cell) and the mass in tonnes, so the cause of a slow vehicle is on screen. km/h because the vehicle is a car; the tonne beside it because mass is the new rule. In space the line is left out (space units have no metre scale yet). The block keeps its five-line cap; the speed line ranks after where and before the order lines.
+The top right block (your ship) gains a line under where it is, on a surface only: `38 KM/H 1.6 T`, without a label so it fits a phone's column (390 px clips `SPEED: 38 KM/H 1.6 T` after the speed), the speed in km/h at 1 m a block (3 m a cell) and the mass in tonnes, so the cause of a slow vehicle is on screen. km/h because the vehicle is a car; the tonne beside it because mass is the new rule. In space the line is left out (space units have no metre scale yet). The block keeps its five-line cap; the speed line ranks after where and before the order lines.
 
 ### 7. Saved worlds
 
@@ -143,6 +143,14 @@ Mass is derived from the pieces and the cargo every tick, so nothing is stored a
 1. The masses are estimates; the playthrough decides whether 350 kg a Wheel and the 80% and 50% floors feel right.
 2. Whether flying should also refuse past some mass (a ship too heavy to lift). Not proposed: the clamp keeps every ship flying.
 3. Space speeds and the system scale have no metres yet; a metre scale there would let the readout show in space too.
+4. **The climb gets shorter.** The scripted climb (`npm run climb`) reaches warp 6 to 22 minutes sooner: ci 2h00m (main 2h06m), b 1h44m (1h50m), d 2h02m (2h24m), climb 2h05m (2h11m), a 1h51m (2h05m), c 1h50m (2h02m). Seeds a, b and c fall under plan 36's two-hour floor (b was already under it on main); the two seeds CI runs (ci, climb) pass, ci by 15 s. Keeping flight at 16 (driving alone faster) gives ci 2h03m and a 2h00m. Proposed: leave the speeds, and retune the floor or the climb's pace in plan 36 rather than slow the vehicle back down.
+
+## Built
+
+2026-11-10, branch `vehicle-mass`: Proposed 1 to 7 as written.
+
+- `sim/mass.ts` holds the tables and the rules (`shipMass`, `encumbrance`, the factors, `FIRST_FLYER_KG`, `METRES_PER_CELL`); `sim/world.ts` reads them in `surfaceMotion` (the factors on the surface cap and on `DRIVE_ACCEL`, computed once per step) and `shipAccel`. `HEAVY_MASS` and plan 47's `WHEEL_CARRY`, `LOAD_SLOW` and Wheel drag are gone; `driveFactor` is the top-speed factor of `surfaceMotion`.
+- The readout is `38 KM/H 0.9 T` under the ship's first line, on a surface; the speed is the predicted ship's `speed`.
 
 ## Depends on
 

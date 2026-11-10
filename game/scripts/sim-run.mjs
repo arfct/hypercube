@@ -2,7 +2,7 @@
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
 import { flyer } from "./flyer.mjs";
 import { knowAll } from "../client/sim/index.js";
-import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, extractorOre, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap } from "../client/sim/index.js";
+import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, extractorOre, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap, roverHull } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
 const state = createWorld(seed, Date.now());
@@ -109,26 +109,28 @@ check("a delay past the cap is clamped", removePiece(state, ship, mine.id, "pad1
 mine.pieces = mine.pieces.filter((q) => q.id !== "pad1");
 
 // Bolo's driving (sources/bolo-reference.md): the key held accelerates 0.25 a tick to the flats'
-// cap of 12; a turn runs 1 brad a tick after ten at half rate; rock stops a driving ship 64 units
+// cap, 18 since plan 61 (Bolo's 12 at 150%), with the hold emptied so its mass does not slow it; a turn runs 1 brad a tick after ten at half rate; rock stops a driving ship 64 units
 // ahead and not a flying one; a structure stops both; positions stay integers.
 const ticks = (n) => { for (let i = 0; i < n / (DT / 0.02); i++) step(state, DT); };
 const drivePress = (turn, accel, n) => { ship.drive = { turn, accel }; ticks(n); };
 const blockedNow = blockedAt(state, planet, "drive");
-const start = (() => { const cx = Math.floor(ship.x / CELL_UNITS), cy = Math.floor(ship.y / CELL_UNITS); for (let r = 3; r < 64; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, y = cy + dy; if (x > 2 && y > 2 && x < layout.side - 6 && y < layout.side - 3 && [0, 1, 2, 3].every((k) => !blockedNow(x + k, y))) return [x, y]; } return [cx, cy]; })();
+const start = (() => { const cx = Math.floor(ship.x / CELL_UNITS), cy = Math.floor(ship.y / CELL_UNITS); for (let r = 3; r < 64; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, y = cy + dy; if (x > 2 && y > 2 && x < layout.side - 12 && y < layout.side - 3 && [0, 1, 2, 3, 4, 5, 6, 7, 8].every((k) => !blockedNow(x + k, y))) return [x, y]; } return [cx, cy]; })();
+// On the starter rover's Wheels, unladen, so mass (plan 61) costs nothing; the hull and hold come back after.
+const heldItems = ship.items, heldPieces = ship.pieces, heldMode = ship.mode; ship.items = {}; ship.pieces = roverHull(ship.id); ship.mode = "drive";
 ship.x = start[0] * CELL_UNITS + 128; ship.y = start[1] * CELL_UNITS + 128; ship.speed = 0; ship.brad = 0; ship.damping = false; ship.pilot = { turn: 0, thrust: 1, aim: null, scoop: false, at: state.t + 1e6 };
-ticks(50);
-check(`the key held 50 ticks reaches ${ship.speed} units a tick (12.5 capped at 12), x,y integers`, ship.speed === 12 && Number.isInteger(ship.x) && Number.isInteger(ship.y));
+ticks(80);
+check(`the key held 80 ticks reaches ${ship.speed} units a tick (20 capped at 18), x,y integers`, ship.speed === 18 && Number.isInteger(ship.x) && Number.isInteger(ship.y));
 ship.pilot.thrust = 0; ticks(20);
-check(`coasts with no key (${ship.speed})`, ship.speed === 12);
+check(`coasts with no key (${ship.speed})`, ship.speed === 18);
 ship.damping = true; ticks(20);
-check(`damping on, no key: slows 0.25 a tick (${ship.speed} after 20 ticks)`, ship.speed === 7);
-ship.pilot.thrust = -1; ticks(30);
+check(`damping on, no key: slows 0.25 a tick (${ship.speed} after 20 ticks)`, ship.speed === 13);
+ship.pilot.thrust = -1; ticks(60);
 check(`the brake stops it (${ship.speed})`, ship.speed === 0);
 ship.pilot.turn = 1; ticks(10);
 check(`a turn's first 10 ticks at half rate: ${ship.brad} brads`, ship.brad === 5);
 ticks(10);
 check(`then 1 brad a tick: ${ship.brad} brads after 20`, ship.brad === 15);
-ship.pilot = null; ship.damping = false;
+ship.pilot = null; ship.damping = false; ship.items = heldItems; ship.pieces = heldPieces; ship.mode = heldMode;
 const rockCell = (() => { for (let y = 0; y < layout.side; y++) for (let x = 2; x < layout.side; x++) if (layout.rockAt(x, y) && !layout.rockAt(x - 1, y) && !layout.rockAt(x - 2, y)) return [x, y]; return null; })();
 if (rockCell) {
   ship.x = (rockCell[0] - 1) * CELL_UNITS; ship.y = rockCell[1] * CELL_UNITS + 128; ship.speed = 12; ship.brad = 0; ship.mode = "drive";
