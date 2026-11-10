@@ -40,6 +40,14 @@
 .bw-data { font-size:10px; letter-spacing:.06em; color:var(--cyan); }
 .bw-data[hidden] { display:none; }
 .bw-x { border:0; background:none; }
+/* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
+.bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
+.bw-target[hidden] { display:none; }
+.bw-target .tgt { height:calc(var(--b, 56px) * .72); padding:0 12px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--bw-muted); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+.bw-target .tgt.on { color:var(--flag); border-bottom-color:var(--flag); background:var(--fill2); }
+.bw-tabs[hidden] { display:none; }
+.bw-row.found .itile { color:var(--lav); }
+.bw-row.found .itile .ms { font-size:26px; }
 .bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
 .bw-all .trk { position:relative; width:26px; height:14px; border-radius:7px; border:1px solid var(--bw-line); background:var(--bg); }
 .bw-all .trk::after { content:""; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--bw-muted); transition:left .12s; }

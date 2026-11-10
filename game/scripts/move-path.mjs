@@ -35,11 +35,12 @@ check("the ship drives there and the order ends", !ship.order && cell(ship.x) ==
 for (let i = 0; i < 40; i++) step(state, DT);
 check("and stops in the cell", cell(ship.x) === to[0] && cell(ship.y) === to[1] && ship.speed === 0, `speed ${ship.speed}`);
 
-// The bar: Edit is left out where it could never run.
+// The bar (plan 59): Edit is always on it, its target the ship here (no base), whatever the tier;
+// greyed only in a lane.
 const editAt = (level) => barActions(state, ship, { level, focusId: null, selection: null, editing: false, pilotOn: false }).find((a) => a.id === "edit");
-for (const level of ["surface", "planet", "system", "galaxy", "cockpit"]) check(`Edit is hidden at the ${level} level`, editAt(level).hidden === true);
-check("Edit shows at the ship level", !editAt("ship").hidden);
-check("Edit shows at the structure level", !editAt("structure").hidden);
+for (const level of ["surface", "planet", "system", "galaxy", "ship"]) check(`Edit shows and can run at the ${level} level`, !!editAt(level) && !editAt(level).hidden && !editAt(level).reason, JSON.stringify(editAt(level)));
+check("Edit is the same at every level", new Set(["surface", "planet", "system", "galaxy", "ship"].map((l) => JSON.stringify(editAt(l)))).size === 1);
+{ const warp = ship.warp; ship.warp = { from: 0, to: 1, t0: 0, t1: 999 }; check("Edit is greyed in a lane", editAt("galaxy").reason === "IN THE LANE"); ship.warp = warp; }
 
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
 console.log("move drives there");

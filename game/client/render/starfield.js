@@ -4,17 +4,10 @@
 // moves nothing and only its turn and its lens move the sky. At the map levels that camera is the
 // world's own (camera.js: one perspective camera standing SKY_DOLLY system radii out on the view
 // axis with the lens that frames the level), read straight from it each frame, so the sky and the
-// world agree by construction: a step of the zoom path narrows the lens about the screen centre
-// and brings the dim stars up, a rotate or a tilt turns the sky, a pan moves it not at all. Only
-// the cockpit keeps a sky camera of its own: the world camera rides with the ship there and would
-// leave the sky frozen, so the sky's camera is pinned, the same point D out on the follow axis
-// from the sun, turning to track the ship with the cockpit's half-height, so the ship's motion
-// turns it and sweeps the sky behind the ship. On a surface the sky is faded out.
-//
-// Into and out of the cockpit the sky tweens on the rig's own tween (its eased progress and its
-// generation) between the world camera's pose and the pinned one: the lens runs geometrically, and
-// the position and the pointing advance by the share of the lens change done so far, s = (1 - r) /
-// (1 - r1) with r = fov / fov_a and r1 = fov_b / fov_a, so the ship stays in frame all the way.
+// world agree by construction: a zoom narrows the lens about the screen centre and brings the
+// dim stars up, a rotate or a tilt turns the sky, a pan moves it not at all. The cockpit's pinned
+// sky camera went with the cockpit (plan 59): every tier reads the world camera. On a surface the
+// sky is faded out.
 //
 // The shader: one full-screen quad; each pixel's ray is built from its NDC, the lens and the
 // basis (right, up, back), mapped to a cube-map face and a tangent-angle cell grid on it, and the
@@ -31,7 +24,7 @@
 // the other face are not checked, so a star within a pixel of a seam can be clipped on one side.
 import * as THREE from "three";
 import { C } from "./palette.js";
-import { SKY_DOLLY, cameraPose } from "./camera.js";
+import { SKY_DOLLY } from "./camera.js";
 
 export { SKY_DOLLY };
 export const OCTAVES = 13, BASE_CELLS = 48, FILL = 0.35, M0 = 3, RAMP = 3;
@@ -104,54 +97,6 @@ void main() {
 // The quad writes to the canvas directly, so the colours go in as the page's sRGB values, not Three's linear ones.
 const glslColor = (hex) => `vec3(${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(", ")})`;
 
-const lerp = (a, b, t) => a + (b - a) * t;
-const lerpAngle = (a, b, t) => { const d = ((b - a + 540) % 360) - 180; return a + d * t; };
-const smooth = (t) => t * t * (3 - 2 * t);
-// The view axis in Three space (camera.js: game y is negated there).
-const axisOf = (az, el, out) => { const a = (az * Math.PI) / 180, l = (el * Math.PI) / 180; return out.set(Math.cos(a) * Math.cos(l), -Math.sin(a) * Math.cos(l), Math.sin(l)); };
-
-// The pinned sky camera's pose for a rig pose {centre, az, el, halfH} (game coordinates): {pos, at,
-// fov, az} in Three space. The sun is the origin; D is the camera's distance from it; it looks at the centre.
-export function pinnedPose(p, D, out = { pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0, az: 0 }) {
-  axisOf(p.az, p.el, out.pos).multiplyScalar(D);
-  out.at.set(p.centre.x, -p.centre.y, p.centre.z || 0);
-  out.fov = 2 * Math.atan(p.halfH / Math.max(1e-6, out.at.distanceTo(out.pos)));
-  out.az = p.az;
-  return out;
-}
-// The world camera's pose for a rig pose {centre, az, el, halfH, dist}: the same point and lens the rig places the camera at.
-export function worldPose(p, out = { pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0, az: 0 }) {
-  cameraPose(p, out);
-  out.fov = 2 * Math.atan(p.halfH / p.dist);
-  out.az = p.az;
-  return out;
-}
-// The lens runs geometrically; the position, the pointing and the azimuth run with it, by the share
-// of the lens change done so far, so the target's offset on screen never exceeds what it was at the start.
-export function mixPose(a, b, t, out) {
-  const fov = Math.exp(lerp(Math.log(a.fov), Math.log(b.fov), t));
-  const r = fov / a.fov, r1 = b.fov / a.fov;
-  const s = Math.abs(1 - r1) < 1e-6 ? t : (1 - r) / (1 - r1);
-  out.pos.lerpVectors(a.pos, b.pos, s); out.at.lerpVectors(a.at, b.at, s); out.fov = fov; out.az = lerpAngle(a.az, b.az, s);
-  return out;
-}
-const _back = new THREE.Vector3(), _hint = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _away = new THREE.Vector3();
-// The basis (right, up, back as columns) of a pose. The up hint is the world's up, blended near
-// overhead to the ground direction away from the view azimuth (the limit the tilt heads for, and
-// the rig's own up), so the view neither rolls at the end of a tilt nor turns with the ship's
-// bearing when the camera is a few degrees off vertical.
-export function basisOf(pose, out) {
-  _back.subVectors(pose.pos, pose.at).normalize();
-  const w = smooth(Math.min(1, Math.max(0, (Math.abs(_back.z) - 0.85) / (0.99 - 0.85))));
-  const a = (pose.az * Math.PI) / 180;
-  _away.set(-Math.cos(a), Math.sin(a), 0);
-  _hint.set(0, 0, 1).lerp(_away, w).normalize();
-  _right.crossVectors(_hint, _back);
-  if (_right.lengthSq() < 1e-12) _right.set(0, 1, 0).cross(_back);
-  _right.normalize(); _up.crossVectors(_back, _right);
-  out.set(_right.x, _up.x, _back.x, _right.y, _up.y, _back.y, _right.z, _up.z, _back.z);
-  return out;
-}
 // The limit magnitude for a lens: the system level's lens on this screen is lens0; a narrower lens
 // raises the limit two magnitudes per halving. Half the ramp is added so a longer ramp keeps the
 // count: the stars in the ramp are dim, not gone.
@@ -169,38 +114,25 @@ export function makeStarfield(seed) {
   const scene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material); quad.frustumCulled = false; scene.add(quad);
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  let D = 1, lens0 = 0.1, opacity = 1, generation = -1, mixing = false, shownPinned = false;
-  const blank = () => ({ pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0.1, az: 45 });
-  const target = blank(), shown = blank(), from = blank();
-  let first = true;
-  const copy = (dst, src) => { dst.pos.copy(src.pos); dst.at.copy(src.at); dst.fov = src.fov; dst.az = src.az; };
+  let D = 1, lens0 = 0.1, opacity = 1;
+  const shown = { pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0.1, az: 45 };
   const _m = new THREE.Matrix4();
   return {
     get fov() { return uniforms.fov.value; },
     get mlim() { return uniforms.mlim.value; },
     // The pose on screen: position and pointing in Three space, lens in radians.
-    get pose() { return { pos: shown.pos.toArray(), at: shown.at.toArray(), fov: shown.fov, az: shown.az, pinned: mixing }; },
+    get pose() { return { pos: shown.pos.toArray(), at: shown.at.toArray(), fov: shown.fov, az: shown.az }; },
     // The system level's frame half-height and the system's radius, which fix D and the system lens.
     frame(systemHalfH, systemRadius) { D = SKY_DOLLY * systemRadius; lens0 = 2 * Math.atan(systemHalfH / D); },
     // The sky's opacity, 1 down to 0 at the surface level.
     fade(o) { opacity = o; },
     // Draws the sky: call after the clear and before the world's render, with autoClear off.
-    // rig is the camera rig and camera the world camera it placed this frame. At the map levels the
-    // sky is the camera's own view; a pinned pose (the cockpit) and the moves into and out of one
-    // mix on the rig's tween (progress, generation) between the settled poses.
+    // rig is the camera rig and camera the world camera it placed this frame: the sky is its view.
     render(renderer, rig, camera, width, height) {
       if (opacity <= 0) return;
-      const p = rig.pose;
-      if (p.pinned) pinnedPose(p, D, target); else worldPose(p, target);
-      if (rig.generation !== generation) { generation = rig.generation; copy(from, first ? target : shown); mixing = p.pinned || shownPinned; }
-      const e = rig.progress;
-      if (e === null) mixing = p.pinned;
-      if (mixing && !first) { if (e === null) copy(shown, target); else mixPose(from, target, e, shown); basisOf(shown, uniforms.basis.value); }
-      else {
-        shown.pos.copy(camera.position); shown.at.set(p.centre.x, -p.centre.y, p.centre.z || 0); shown.fov = (camera.fov * Math.PI) / 180; shown.az = rig.shown.az;
-        uniforms.basis.value.setFromMatrix4(_m.copy(camera.matrixWorld));
-      }
-      first = false; shownPinned = p.pinned;
+      const p = rig.shown;
+      shown.pos.copy(camera.position); shown.at.set(p.centre.x, -p.centre.y, p.centre.z || 0); shown.fov = (camera.fov * Math.PI) / 180; shown.az = p.az;
+      uniforms.basis.value.setFromMatrix4(_m.copy(camera.matrixWorld));
       uniforms.fov.value = shown.fov; uniforms.mlim.value = limitFor(shown.fov, lens0);
       const dpr = renderer.getPixelRatio();
       uniforms.resolution.value.set(width * dpr, height * dpr); uniforms.dpr.value = dpr; uniforms.opacity.value = opacity;

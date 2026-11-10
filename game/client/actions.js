@@ -1,11 +1,14 @@
-// The action bar (plan 44): the same eleven actions at every level, in this order, each available or
+// The action bar (plan 44): the same actions at every level, in this order, each available or
 // greyed with a reason, and the large button's one action (plan 43's primaryAction). Pure: it reads
-// the world state, your ship and the view, and returns what main.js draws and what it would send.
+// the world state, your ship, the selection and whether build mode is on, and returns what main.js
+// draws and what it would send. Nothing here reads the tier or the zoom on screen (plan 59): what
+// the bar offers comes from the ship's situation and the selection only. Founding a base is the
+// build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canFound, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
-export const ACTION_IDS = ["go", "descend", "dock", "enter", "found", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
+export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
 const up = (s) => String(s).toUpperCase();
 // A selection ({kind, id, field}) as a Go target for the sim's canGo.
@@ -80,15 +83,19 @@ function enterReason(state, ship, sel) {
   if (sel && sel.kind === "structure") return !s ? "NO SUCH BASE" : nearStructure(state, ship, s) ? null : `${up(s.name)} IS OUT OF REACH`;
   return canEnter(state, ship);
 }
-function editReason(state, ship, view) {
-  if (view.level === "ship") return null;
-  if (view.level === "structure") return canEdit(state, ship, view.focusId);
-  const s = enterBase(state, ship, view.selection);
-  return s && nearStructure(state, ship, s) ? `ENTER ${up(s.name)} TO EDIT IT` : "ENTER A BASE OR YOUR SHIP TO EDIT";
+// Edit (plan 59) opens build mode from any tier: on the base in reach when this ship may edit it,
+// else on the ship. Greyed only where there is nothing to build on: in a lane.
+function editReason(state, ship) { return ship.warp ? "IN THE LANE" : canEdit(state, ship, ship.id); }
+// What Edit builds: the base in reach this ship may edit, else the ship.
+export function editTarget(state, ship) {
+  if (ship.warp) return null;
+  // The base the ship is at, as the view's path names it: its pad's, else the first in reach.
+  const pad = ship.pad ? state.structures.find((s) => s.id === ship.pad.structure) : null;
+  const b = [pad, ...state.structures].find((s) => s && nearStructure(state, ship, s));
+  return b && !canEdit(state, ship, b.id) ? { kind: "structure", id: b.id, name: b.name } : { kind: "ship", id: ship.id, name: ship.name };
 }
 
-// The bar: [{ id, label, icon, reason, msg, on, hidden }] in ACTION_IDS order. view: { level, focusId, selection, editing, pilotOn, seen }.
-// hidden: the action can never run at this view, so its button is left out rather than greyed (Edit outside a base or ship view).
+// The bar: [{ id, label, icon, reason, msg, on }] in ACTION_IDS order. view: { selection, editing, pilotOn, seen, landIntent }.
 export function barActions(state, ship, view) {
   const sel = view.selection;
   if (!ship) return ACTION_IDS.map((id) => ({ id, label: id, icon: "", reason: "NO SHIP YET", msg: null, on: false }));
@@ -102,11 +109,10 @@ export function barActions(state, ship, view) {
     pad ? { id: "dock", label: "Undock", icon: "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
       : { id: "dock", label: "Dock", icon: "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
-    { id: "found", label: "Place base", icon: "foundation", reason: canFound(state, ship), msg: { type: "found" } },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
     { id: "haul", label: (() => { const b = haulBase(state, ship); return b ? `Haul to ${b.name}` : "Haul to base"; })(), icon: "local_shipping", reason: canHaul(state, ship), msg: { type: "order", kind: "haul" } },
-    { id: "edit", label: view.level === "ship" ? "Edit ship" : "Edit base", icon: "architecture", reason: editReason(state, ship, view), msg: null, on: !!view.editing, hidden: view.level !== "structure" && view.level !== "ship" },
+    { id: "edit", label: view.editing ? "Leave build mode" : ship.warp ? "Edit" : `Edit ${editTarget(state, ship).name}`, icon: "architecture", reason: editReason(state, ship), msg: null, on: !!view.editing },
     { id: "mode", label: ship.mode === "fly" ? "Drive" : "Fly", icon: ship.mode === "fly" ? "directions_car" : "flight", reason: canMode(ship, ship.mode === "fly" ? "drive" : "fly", state), msg: { type: "mode", mode: ship.mode === "fly" ? "drive" : "fly" } },
     { id: "pilot", label: "Pilot", icon: "rocket_launch", reason: view.pilotOn ? null : canPilot(state, ship), msg: view.pilotOn ? null : { type: "pilot", on: true, turn: 0, thrust: 0 }, on: !!view.pilotOn },
   ];
@@ -130,22 +136,23 @@ export function fieldName(state, bodyId, field, face) {
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a
-// reason when it cannot run. Its id is a bar action or one of leave, warp, editShip. Enter runs it.
+// reason when it cannot run. Its id is a bar action or one of warp, editShip, trade. Enter runs it.
+// It reads the selection and the ship, never the tier (plan 59): a selected sector or a warp in
+// flight is the galaxy's act wherever the view is.
 export function primaryAction(state, ship, view) {
   if (!ship) return null;
   const sel = view.selection;
-  if (view.level === "galaxy") {
-    const to = sel && sel.kind === "sector" ? sel.id : ship.warp ? ship.warp.to : null;
-    if (to === null || to === undefined) return null;
+  if ((sel && sel.kind === "sector") || ship.warp) {
+    const to = sel && sel.kind === "sector" ? sel.id : ship.warp.to;
     const name = up(galaxyOf(state.seed, state.galaxy.count).sectors[to]?.name ?? "");
     if (ship.warp) return { id: "warp", label: `WARPING TO ${name}`, icon: "rocket", reason: "IN THE LANE" };
     const reason = canGo(state, ship, { kind: "sector", id: to });
     return { id: "warp", label: reason ? reason : `WARP TO ${name}`, icon: "rocket", reason, msg: { type: "order", kind: "warp", target: String(to) } };
   }
-  // Docked at an NPC base (plan 33), the large act is the trade sheet, outside the ship level.
-  { const npc = view.level !== "ship" && !ship.warp ? tradeBase(state, ship) : null; if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
-  if (view.level === "structure" || view.level === "ship") return null; // LEAVE button removed: use View menu to exit.
-  if (ship.warp) return null;
+  // In build mode the pair is Delete and Undo; there is no large act.
+  if (view.editing) return null;
+  // Docked at an NPC base (plan 33), the large act is the trade sheet.
+  { const npc = tradeBase(state, ship); if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
   const near = enterBase(state, ship, null);
   // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
   const land = ship.holding ? landAction(state, ship, sel, view.landIntent) : null;
