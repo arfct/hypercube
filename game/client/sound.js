@@ -12,7 +12,9 @@ let simBase = 0, offset = 0;
 export function buildGraph(ctx) {
   comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-  comp.connect(analyser).connect(ctx.destination);
+  // The master: everything leaves at half level (-6 dB), so the sliders' top is a comfortable ceiling rather than full scale.
+  const master = ctx.createGain(); master.gain.value = 0.5;
+  comp.connect(analyser).connect(master).connect(ctx.destination);
   bus = {};
   for (const b of ["ui", "world", "music"]) { bus[b] = ctx.createGain(); bus[b].connect(comp); }
   // Music tone control and bell duck.
@@ -125,21 +127,22 @@ export function playSample(inst, midi, at, dur, gain, outBus, pan = 0) {
   src.onended = () => { try { src.disconnect(); g.disconnect(); } catch {}; src.buffer = null; };
 }
 
-// The periodic voices, synthesized and mellow: nothing bright, nothing struck. Horn: a wave whose harmonics fall as
-// 1/k^1.8, two oscillators 4 cents apart, through a low-pass that blooms from 1.2x to 2.6x the fundamental over a
-// 150 ms attack and settles at 2x, no vibrato. Reed: odd harmonics only, falling as 1/k^2 (the hollow clarinet
-// register), a low-pass at 3x, a 100 ms attack, a trace of vibrato after half a second. Both sit in octave 3.
+// The periodic voices, synthesized and muted, as woodwinds at the back of the hall: nothing bright, nothing struck.
+// Horn: a wave whose harmonics fall as 1/k^2.2, two oscillators 4 cents apart, through a low-pass that blooms from 1.1x
+// to 2x the fundamental over a 150 ms attack and settles at 1.6x, no vibrato. Reed: odd harmonics only, falling as
+// 1/k^2.4 (the hollow clarinet register), a low-pass at 2.2x, a 100 ms attack, a trace of vibrato after half a second.
+// Both sit in octave 3.
 let hornWave, reedWave;
 function playVoice(inst, midi, at, dur, gain, outBus, pan = 0) {
   if (!hornWave) {
-    const n = 12, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = 1 / k ** 1.8; hornWave = ctx.createPeriodicWave(re, im);
-    const re2 = new Float32Array(n), im2 = new Float32Array(n); for (let k = 1; k < n; k += 2) im2[k] = 1 / k ** 2; reedWave = ctx.createPeriodicWave(re2, im2);
+    const n = 12, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = 1 / k ** 2.2; hornWave = ctx.createPeriodicWave(re, im);
+    const re2 = new Float32Array(n), im2 = new Float32Array(n); for (let k = 1; k < n; k += 2) im2[k] = 1 / k ** 2.4; reedWave = ctx.createPeriodicWave(re2, im2);
   }
   const f = mtof(midi), env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = pan;
   const end = at + dur, horn = inst === "horn", atk = horn ? 0.15 : 0.1, rel = horn ? 0.4 : 0.25, peak = gain * (horn ? 0.8 : 0.7);
   env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(peak, at + atk); env.gain.setValueAtTime(peak, end); env.gain.linearRampToValueAtTime(0, end + rel);
   const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = horn ? 0.8 : 0.5;
-  if (horn) { lp.frequency.setValueAtTime(f * 1.2, at); lp.frequency.linearRampToValueAtTime(f * 2.6, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 2, at + 0.5); } else lp.frequency.value = f * 3;
+  if (horn) { lp.frequency.setValueAtTime(f * 1.1, at); lp.frequency.linearRampToValueAtTime(f * 2, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 1.6, at + 0.5); } else lp.frequency.value = f * 2.2;
   const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(horn ? 0 : f * 0.003, at + 0.5);
   const oscs = (horn ? [-4, 4] : [0]).map((c) => {
     const o = ctx.createOscillator(); o.setPeriodicWave(horn ? hornWave : reedWave); o.detune.value = c; o.frequency.value = f;
@@ -244,7 +247,7 @@ function wrapSong() {
   chordTones(P, 0).slice(0, 3).forEach((deg, i) => playPadNote(scaleMidi(P, deg, i === 0 ? 3 : 4), at, 2 * bar, 0.05, bus.music, false));
   playSample(P.voices.cell, scaleMidi(P, 0, 3), at, 1.5 * bar, 0.7, bus.music);
   playPadNote(scaleMidi(P, 0, 2), at, 2 * bar, 0.012, bus.music, false);
-  wrap.suspendTimer = setTimeout(() => { if (wrap && document.hidden) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
+  wrap.suspendTimer = setTimeout(() => { if (wrap && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (at - ctx.currentTime + 2 * bar + 1.5) * 1000);
 }
 function unwrapSong() {
   const w = wrap; clearWrap();
@@ -285,10 +288,13 @@ export function product(item, stage = "material", { pan = 0, level = 1 } = {}) {
 export function nextEighth() { if (!ctx) return 0; const P = currentPiece(); resyncSim(); const now = songTime(ctx.currentTime), next = Math.ceil((now + 0.02) / P.eighth) * P.eighth; return ctx.currentTime + (next - now); }
 
 // Visibility handling.
+// Away is a hidden tab or a window without focus (another app or window in front); either wraps the song, and
+// coming back from either leads it in again.
+const away = () => document.hidden || !document.hasFocus();
 export function handleVisibility() {
   if (!ctx) return;
-  if (!playing) { if (document.hidden) ctx.suspend(); else ctx.resume(); return; }
-  if (document.hidden) wrapSong(); else if (wrap) unwrapSong();
+  if (!playing) { if (away()) ctx.suspend(); else ctx.resume(); return; }
+  if (away()) wrapSong(); else if (wrap) unwrapSong();
 }
 
 // Arrivals: bell signatures.
