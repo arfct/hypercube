@@ -18,7 +18,9 @@ import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
-import { blockParts } from "./render/blockmodels.js";
+import { blockParts, contentParts } from "./render/blockmodels.js";
+import { createScheduler, dealContents, contentsKey, breathe, dayEpoch, halfBeat } from "./pulse.js";
+import { piece as scorePiece } from "./score.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
@@ -45,7 +47,7 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -475,10 +477,12 @@ function soundOnState(prev, next, type) {
     if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, sound.nextEighth(), { level: 0.6, pan: panTo(me, s) }); }
     else sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
   }
-  // Products made in this sector: each item's tone pair on the next beat; another player's base is softer and panned.
-  for (const p of productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex)) {
+  // Products made in this sector (plan 62): one scheduler stamps each with the next half beat, where its block pulses
+  // and its tone pair sounds; another player's base is softer and panned.
+  const made = productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex, (g) => (next.structures.includes(g) ? gasAt(next, g) : null));
+  if (made.length) for (const p of schedulePulses(made, next.sector)) {
     const g = next.structures.find((x) => x.id === p.owner) ?? next.ships.find((x) => x.id === p.owner);
-    sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? {} : { level: 0.6, pan: panTo(me, g) });
+    sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? { at: p.at } : { at: p.at, level: 0.6, pan: panTo(me, g) });
   }
   if (sit.place === old.place && sit.at === old.at && sit.sector === old.sector) return;
   if (sit.place === "pad") { const s = next.structures.find((x) => x.id === sit.at); sound.arrive("base", s?.name ?? String(sit.at), s?.tune ?? null); }
@@ -586,12 +590,13 @@ function shipObjects(ship) {
 // footprint with the nose along +x as on its grid, so an edit shows everywhere the ship is drawn;
 // the page's model stands in only for a ship with no pieces.
 function setShipMark(o, ship) {
-  const pieces = ship.pieces || [], key = pieces.length ? piecesKey(pieces, false) : "model";
+  const pieces = ship.pieces || [], key = pieces.length ? piecesKey(pieces, false, ship.items) : "model";
   if (o.markKey === key) return;
   o.markKey = key;
   if (!pieces.length) { o.station.set(shipPieces); return; }
   const [cx, cy] = footprintCentre(pieces);
-  o.station.set(pieceModels(pieces, false).map((m) => ({ ...m, x: m.x - cx, y: m.y - cy })));
+  o.markOffset = { ox: cx, oy: cy };
+  o.station.set(pieceModels(pieces, false, ship.items).map((m) => ({ ...m, x: m.x - cx, y: m.y - cy })));
 }
 function planetObjects(p) {
   let o = sceneObjects.planets.get(p.id);
@@ -706,6 +711,44 @@ function makeFog(layout, key) {
   }
   return { draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
+// ---- block status (plan 62) ----
+// One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 25's
+// tempo, read from the seed and star class as sound.js does, so the grid holds with sound off).
+const pulses = createScheduler(), pulseLog = [];
+let tempoOf = { key: "", tempo: 52 };
+function musicTempo(sector = state?.sector) {
+  const seed = sector?.seed ?? "LIBRA", cls = sector?.star?.cls ?? sector?.cls ?? "G", key = seed + "|" + cls;
+  if (key !== tempoOf.key) tempoOf = { key, tempo: scorePiece(seed, cls).tempo };
+  return tempoOf.tempo;
+}
+function schedulePulses(events, sector) {
+  const now = Date.now() / 1000, tempo = musicTempo(sector), out = pulses.schedule(events, now, tempo);
+  for (const p of out) { pulseLog.push({ seen: now, at: p.at, tempo, item: p.item, owner: p.owner, piece: p.piece }); if (pulseLog.length > 64) pulseLog.shift(); }
+  return out;
+}
+const itemColour = (name) => itemOf(name)?.colour ?? C.DIM;
+const isProducer = (q) => !!machineOf(q.block) || q.block === "condenser";
+// Running: a batch with time left, or a lit Condenser with room; neither dark nor paused (plan 48).
+function runningItem(q, grid) {
+  if (!q.welded || q.dark || q.paused) return null;
+  if (q.block === "condenser") return q.acc != null && q.acc < CONDENSER_SECONDS - 1e-6 && state.structures.includes(grid) ? gasAt(state, grid) : null;
+  return q.batch && q.batch.left > 1e-9 ? q.batch.out : null;
+}
+// The overlays on a grid's producers this frame: a pulse (scaled copy, lines flashing the product's colour), else a
+// running machine's breathing lines in the colour of what it makes. (ox, oy) is the station's offset of the pieces.
+function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
+  const now = Date.now() / 1000, reduced = REDUCED_MOTION.matches, list = [];
+  for (const q of grid.pieces ?? []) {
+    if (!q.welded || !isProducer(q) || (lifted && q.z === LAYERS - 1)) continue;
+    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
+    const at = { px: q.x + 0.5 - ox, py: q.y + 0.5 - oy, pz: q.z };
+    const p = pulses.pulseOf(grid.id, q.id, now, reduced);
+    if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: itemColour(p.item), opacity: p.k, scale: p.scale, ...at }); continue; }
+    const item = runningItem(q, grid);
+    if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), dayEpoch(now), reduced), scale: 1, ...at });
+  }
+  station.fx(list);
+}
 // A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
 // focused one); frames are dashed chartreuse until welded.
 function structureObjects(s) {
@@ -714,10 +757,10 @@ function structureObjects(s) {
   const lifted = roofOff && focus.kind === "structure" && focus.id === s.id;
   // At the ship level the structure the ship is docked at is drawn as dashed frames, so its block does not wall off the small grid.
   const me = myShip(), ghosted = focus.kind === "ship" && !!me && dockedStructure(state, me) === s;
-  const key = piecesKey(s.pieces, lifted) + (ghosted ? "|ghost" : "");
+  const key = piecesKey(s.pieces, lifted, s.items) + (ghosted ? "|ghost" : "");
   if (key !== o.key) {
     o.key = key;
-    o.station.set(pieceModels(s.pieces, lifted).map((m) => (ghosted ? { ...m, frame: true, color: m.frame ? m.color : C.DIM } : m)));
+    o.station.set(pieceModels(s.pieces, lifted, ghosted ? null : s.items).map((m) => (ghosted ? { ...m, frame: true, color: m.frame ? m.color : C.DIM } : m)));
     // Space structures are orbiters: drawn in front of the planet whose space they are in.
     view.overlay(o.station, s.plane === "space");
   }
@@ -726,22 +769,29 @@ function structureObjects(s) {
 // A list of pieces as the station renderer's models: frames dashed chartreuse until welded, the
 // roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
 // Frames (pieces laid but not welded) draw only while editing; outside it a base or ship shows what is built (plan 21).
-function piecesKey(pieces, lifted) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : ""); }
+// items: the grid's pool, dealt over its bins as trays of item cubes (plan 62), so a change in the pool redraws.
+function piecesKey(pieces, lifted, items = null) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : ""); }
 // A piece's models: its block's simple model (render/blockmodels.js) in its cell.
 function pieceParts(q, z = q.z, frame = !q.welded) { return blockParts(q.block, pieceModel(q, z, frame)); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
   const color = frame ? C.FLAG : q.dark || q.paused ? C.DIM : damagedColor(q.block === "extractor" ? C.CYAN : q.color, q);
   return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
-function pieceModels(pieces, lifted) {
-  return pieces.filter((q) => q.welded || editing).flatMap((q) => { const top = lifted && q.z === LAYERS - 1; return pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top); });
+function pieceModels(pieces, lifted, items = null) {
+  const dealt = items ? dealContents(items, pieces) : null;
+  return pieces.filter((q) => q.welded || editing).flatMap((q) => {
+    const top = lifted && q.z === LAYERS - 1, parts = pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top);
+    // What a welded bin holds (plan 62): a tray of item cubes inside it.
+    if (dealt?.has(q.id) && !top) parts.push(...contentParts(q.block, pieceModel(q, q.z, false), dealt.get(q.id), itemColour));
+    return parts;
+  });
 }
 // Your ship's pieces on its grid, drawn at the ship level in place of its mark.
 const shipGrid = { station: null, key: "", overlay: null };
 function shipGridObjects(me) {
   if (!shipGrid.station) shipGrid.station = view.station();
-  const lifted = roofOff, key = piecesKey(me.pieces, lifted);
-  if (key !== shipGrid.key) { shipGrid.key = key; shipGrid.station.set(pieceModels(me.pieces, lifted)); }
+  const lifted = roofOff, key = piecesKey(me.pieces, lifted, me.items);
+  if (key !== shipGrid.key) { shipGrid.key = key; shipGrid.station.set(pieceModels(me.pieces, lifted, me.items)); }
   const inSpace = !me.surface;
   if (shipGrid.overlay !== inSpace) { shipGrid.overlay = inSpace; view.overlay(shipGrid.station, inSpace); }
   return shipGrid.station;
@@ -1292,6 +1342,7 @@ function draw(now) {
     o.station.group.position.set(cx - (f.n / 2) * step, cy - (f.n / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: (s.plane === "surface" ? baseRadius(s) * 1.2 : f.n * 0.6) * step });
     o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
+    blockStatus(o.station, s, { lifted: roofOff && focus.kind === "structure" && focus.id === s.id });
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
   // drones (plan 17): in space at the map levels, and the Computer sheet's countdowns.
@@ -1309,7 +1360,7 @@ function draw(now) {
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;
-  if (grid) { const f = target.frame; grid.group.position.set(f.ox, f.oy, 0); grid.group.scale.setScalar(f.step); grid.group.rotation.z = f.rot; }
+  if (grid) { const f = target.frame; grid.group.position.set(f.ox, f.oy, 0); grid.group.scale.setScalar(f.step); grid.group.rotation.z = f.rot; blockStatus(grid, me, { lifted: roofOff }); }
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
@@ -1339,6 +1390,7 @@ function draw(now) {
     const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
     cx = fly.x; cy = fly.y; const z = fly.z + (ship.surface && !galaxyOn ? o.hover : 0);
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
+    if (ship.pieces?.length && !galaxyOn) blockStatus(o.station, ship, o.markOffset);
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.marker.show(false);
     if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
@@ -3218,6 +3270,13 @@ function demoScene(st) {
   if (g) for (let k = 0; k < 4; k++) base.power = tickGrid(g.grid, 0.5);
 }
 window.__dbg = (what, arg) => {
+  // Block status (plan 62): produce {owner, piece, item} schedules a production as a state diff would (pulse and
+  // tone on the next half beat); pulseLog lists what was scheduled with the grid it landed on; contents deals a
+  // grid's pool over its bins (arg: a structure id, else your ship).
+  if (what === "produce") { const g = state.structures.find((x) => x.id === arg.owner) ?? state.ships.find((x) => x.id === arg.owner); const [p] = schedulePulses([{ owner: arg.owner, piece: arg.piece, item: arg.item, mine: true }], state.sector); sound.product(p.item, itemOf(p.item)?.stage ?? "material", { at: p.at }); return { at: p.at, now: Date.now() / 1000, grid: !!g }; }
+  if (what === "pulseLog") return pulseLog.map((p) => { const h = halfBeat(p.tempo), e = dayEpoch(p.seen); return { ...p, halfBeat: h, wait: p.at - p.seen, index: (p.at - e) / h }; });
+  if (what === "pulses") return pulses.pending();
+  if (what === "contents") { const g = arg ? state.structures.find((x) => x.id === arg) : myShip(); return g ? Object.fromEntries(dealContents(g.items, g.pieces)) : null; }
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
   if (what === "clock") return { t: simNow(), server: state && state.t, rtt: clock.rtt(), rate: clock.rate(), lead: clock.lead(performance.now()) };
   if (what === "track") { const out = track; track = arg ? [] : null; return out; }
