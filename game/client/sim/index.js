@@ -10,6 +10,7 @@ export * from "./cores.js";
 export * from "./goals.js";
 export * from "./jobs.js";
 export * from "./world.js";
+export * from "./mass.js";
 export * from "./inventory.js";
 export * from "./access.js";
 export * from "./npc.js";

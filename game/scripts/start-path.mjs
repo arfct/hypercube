@@ -27,12 +27,10 @@ const blocked = S.blockedAt(state, home, "drive");
 check("none starts on rock", ships.every((s) => !blocked(cellOf(s.x), cellOf(s.y))));
 const kinds = a.pieces.map((q) => q.block).sort().join(",");
 check("the rover: a Cockpit, a Cargo and four Wheels (5x5 grid), holding 20, empty", kinds === "cargo,cockpit,wheels,wheels,wheels,wheels" && S.shipCap(a) === 20 && S.cargoOf(a) === 0, kinds);
-{ // Load on Wheels (plan 47): the full starter rover keeps its top speed; pieces past what four Wheels carry slow it; more Wheels drag.
-  const full = { ...a, items: { Stone: 20 } }, heavy = { ...a, pieces: [...a.pieces, ...Array.from({ length: 8 }, (_, i) => ({ ...a.pieces[0], id: `h${i}`, block: "armor" }))] };
-  const six = { ...a, pieces: [...a.pieces, ...a.pieces.filter((q) => q.block === "wheels").slice(0, 2).map((q, i) => ({ ...q, id: `w${i}` }))] };
-  check("a full starter rover drives at its top speed (load 8 of 12)", S.driveFactor(full) === 1, S.driveFactor(full));
-  check("eight more pieces slow it 5% a unit over the Wheels' 12 (load 14: 90%)", Math.abs(S.driveFactor(heavy) - 0.9) < 1e-9, S.driveFactor(heavy));
-  check("six Wheels carry that load but drag 4%", Math.abs(S.driveFactor({ ...heavy, pieces: [...heavy.pieces, ...six.pieces.slice(a.pieces.length)] }) - 0.96) < 1e-9);
+{ // Load on Wheels (plan 61; scripts/mass-path.mjs has the rest): the empty rover is under what its Wheels carry; a full one is slower, not much.
+  const full = { ...a, items: { Stone: 20 } };
+  check("the empty starter rover drives at its top speed (910 of 1,400 kg)", S.driveFactor(a) === 1, S.driveFactor(a));
+  check("full of Stone it keeps 95% of it", Math.round(S.driveFactor(full) * 100) === 95, S.driveFactor(full));
 }
 
 // ---- ground only ----

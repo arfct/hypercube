@@ -114,12 +114,12 @@ check(`a base 30 cells away (off its 28-cell grid) is refused: ${S.canFound(stat
   check(`the first base is P.0, the next P.1 (${first}, ${S.baseName(c, "P")})`, first === "P.0" && S.baseName(c, "P") === "P.1");
   c.structures.pop();
 }
-// Shift: the surface speed cap 25% higher while the stick asks for it.
+// Shift: the surface speed cap 50% higher while the stick asks for it (18 to 27 since plan 61).
 {
   const top = (fast) => {
     const c = S.createWorld("fast", 0), p = S.spawnShip(c, "P");
     let v = 0;
-    for (let i = 0; i < 40; i++) { S.setPilot(c, p, true, 0, 1, null, false, fast); S.step(c, S.DT); v = Math.max(v, p.speed); }
+    for (let i = 0; i < 60; i++) { S.setPilot(c, p, true, 0, 1, null, false, fast); S.step(c, S.DT); v = Math.max(v, p.speed); }
     return v;
   };
   const slow = top(false), fast = top(true);
