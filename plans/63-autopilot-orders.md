@@ -25,6 +25,7 @@ Reproduced headless (`scripts/orders-path.mjs`, the adjacent-rock case; a scratc
 | The circle | The selection ring for a rock has a radius of one cell, so it is two cells across and drawn over every neighbour (overlay, no depth test): it hides that B is a separate pile. It intercepts no input (it is a WebGL line), but it makes the bug look like occlusion. |
 | The harvest state machine | `clearRock` refuses with THE FIGURE IS OUT while the builder is walking to A or back (about 3 s for an adjacent rock), so even a correct tap on B right after A was refused. |
 | The autopilot's arrival radius | Not involved: harvesting rock gave no order. |
+| Found on the way: the pick behind the camera | From a tilted surface view a planet or a station below the horizon projected with a near-zero depth, so its pick radius came out in the billions of pixels and it won every tap on the ground: a double-click there selected a moon instead of moving. `pick3` now drops points outside the clip depth. |
 
 Fix (Settled 8 to 10): pick rock by marching the pointer's ray down through the pile heights, so the cell picked is the pile drawn under the pointer; the second tap must land on the selected cell itself; the selection drops when its rock is cleared; harvesting a rock is an order that waits for the builder, so a second rock ordered while the builder is out runs when he is back; and the marker is the cell's square.
 

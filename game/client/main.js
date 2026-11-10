@@ -2580,7 +2580,10 @@ function nearestBody(me) {
 function pick3(px, py) {
   if (!state) return null;
   const now = drawTime(), hits = [], sid = shownSurface();
-  const screen = (x, y, z) => view.project(x, y, z), wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
+  // A point behind the camera (a body or a station below the horizon, seen from a surface) has no
+  // place on the screen: its pick radius came out in the billions of pixels and it took every tap
+  // on the ground (found with plan 63's queue). Its distance is NaN, so it is never in reach.
+  const screen = (x, y, z) => { const q = view.project(x, y, z); return q[2] > 1 || q[2] < -1 ? [NaN, NaN, q[2]] : q; }, wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
   if (atGalaxy()) {
     // At the galaxy level: the sectors and the ships' marks.
     for (const ship of state.ships) { const w = galaxyShipPos(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 14 }); }
@@ -3450,6 +3453,7 @@ window.__dbg = (what, arg) => {
   if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
   // Plan 63: the order, the queue and the legs drawn; a rock cell's screen point (the pile's top).
   if (what === "orders") { const me = myShip(); return me ? { order: me.order && { kind: me.order.kind, target: me.order.target, cell: me.order.cell ?? null, exe: me.order.exe }, queue: me.queue ?? [], legs: orderLegs(state, me).map((l) => ({ n: l.n, kind: l.kind, to: l.to.map((v) => +v.toFixed(2)), current: l.current })), drawn: orderObjs ? { cur: orderObjs.cur.line.visible, queued: orderObjs.queued.line.visible, marks: orderObjs.marks.filter((m) => m.sq.line.visible).length } : null, selection, square: !!selSquare?.line.visible, ring: !!selRing?.line.visible } : null; }
+  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, 0.2); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
   if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
