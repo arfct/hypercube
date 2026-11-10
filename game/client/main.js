@@ -16,7 +16,7 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { B, figureModel, walkFigure } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
-import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
+import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts } from "./render/blockmodels.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import * as THREE from "three";
@@ -809,6 +809,7 @@ function levelPose() {
   let x = c.x + pan.x, y = c.y + pan.y;
   // At the galaxy level the pan stays within the disc, and the camera stands off so the lens is the system level's.
   if (focus.kind === "galaxy") { const g = galaxy(), o = galaxyPos(0), gx = o.x - g.sectors[0].x * LANE_CELLS, gy = o.y - g.sectors[0].y * LANE_CELLS, R = g.radius * LANE_CELLS, d = Math.hypot(x - gx, y - gy); if (d > R) { x = gx + ((x - gx) * R) / d; y = gy + ((y - gy) * R) / d; pan.x = x - c.x; pan.y = y - c.y; } }
+  if (followView()) return { centre: { x, y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH, fov: VIEW_FOV };
   return { centre: { x, y, z: 0 }, az: dragView ? dragView.az : compassAzimuth(compass), el: dragView ? dragView.el : levelElevationShown(), halfH, dist: focus.kind === "galaxy" ? (SKY_DOLLY * halfH) / GALAXY_LENS_RATIO : SKY_DOLLY * extent(), span: focus.kind === "galaxy" ? undefined : 2 * extent() };
 }
 // The view record (plans 43, 51 and 59, client/view-state.js): the focus, build mode, the zoom
@@ -829,9 +830,9 @@ function go(ev, opts) {
   return true;
 }
 // A step between tiers (or into or out of build mode) is the one morph (MORPH_MS); a zoom within a
-// tier eases over `ms` (ZOOM_EASE_MS by default, 0 or animate false to cut, as the pinch does), and
-// one that lands while a morph is still running finishes with it rather than cutting it short.
-let morphUntil = 0;
+// tier eases out over `ms` (ZOOM_EASE_MS by default, 0 or animate false to cut, as the pinch does).
+// A zoom that lands while a move is in flight retargets it rather than restarting it, so a wheel
+// or trackpad stream moves the frame with every event.
 function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   const prev = viewRecord();
   if (JSON.stringify(prev) === JSON.stringify(next)) return false;
@@ -847,9 +848,9 @@ function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   if (prev.editing !== next.editing) elev = null;
   setBelowRow();
   if (state) {
-    const now = performance.now(), pose = levelPose(), left = morphUntil - now;
-    if (moved || prev.editing !== next.editing) { morphUntil = now + MORPH_MS; view.rig.set(pose, { animate, ms: MORPH_MS }); }
-    else if (left > 0) view.rig.set(pose, { ms: Math.max(left, ms || 0) });
+    const pose = levelPose();
+    if (moved || prev.editing !== next.editing) view.rig.set(pose, { animate, ms: MORPH_MS });
+    else if (animate && ms > 0) view.rig.retarget(pose, { ms });
     else view.rig.set(pose, { animate: animate && ms > 0, ms });
   }
   return true;
@@ -922,7 +923,17 @@ function goToLevel(level) {
 }
 // The projection (plan 59, amending plan 20's table): every tier is seen from overhead; build mode
 // is the three-quarter view (the dimetric tile); the camera control tilts at every tier.
-function levelElevation() { return editing ? COMPASS_ELEVATION : OVERHEAD_ELEVATION; }
+function levelElevation() { return editing ? COMPASS_ELEVATION : followView() ? TILT_ELEVATION : OVERHEAD_ELEVATION; }
+// The follow camera (plan 59 as amended): on a surface, at the surface and ship tiers outside build
+// mode, the camera looks at your ship from TILT_ELEVATION (60) through the 40 degree lens. A tilt or a
+// pan leaves it; driving snaps it back (snapFollow).
+
+function followView() { const me = myShip(); return !editing && !!me && !!me.surface && (focus.kind === "surface" || focus.kind === "ship"); }
+function snapFollow() {
+  if (!followView() || dragView || (elev === null && !pan.x && !pan.y)) return;
+  elev = null; pan = { x: 0, y: 0 };
+  view.rig.set(levelPose(), { ms: TURN_MS });
+}
 function levelElevationShown() { return elev ?? levelElevation(); }
 // The elevations the camera may stop at here: the ladder at every tier (plan 59 as amended), with
 // the view from below the ground only in build mode, where the ground planes hide for it.
@@ -949,7 +960,7 @@ function tiltStep(dir) {
   setElevation(next);
 }
 // T toggles the three-quarter view and the 60 degree tilt, as before.
-function toggleTilt() { setElevation(levelElevationShown() === TILT_ELEVATION ? (editing ? COMPASS_ELEVATION : OVERHEAD_ELEVATION) : TILT_ELEVATION); }
+function toggleTilt() { const own = levelElevation(); setElevation(levelElevationShown() === TILT_ELEVATION ? (own === TILT_ELEVATION ? OVERHEAD_ELEVATION : own) : TILT_ELEVATION); }
 function setBelow(on) { if (on && !buildingMode()) { toast("BELOW ONLY WHILE BUILDING"); return; } setElevation(on ? BELOW_ELEVATION : levelElevation()); }
 function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
@@ -2810,10 +2821,13 @@ function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
   const fast = !!keys.fast;
-  if (steering === "direct") { net.send({ type: "pilot", on: true, ...directMessage(), fast }); return; }
-  if (boost) net.send({ type: "pilot", on: true, turn: 0, thrust: boost.thrust, aim: boost.aim, fast });
-  else if (padStick) net.send({ type: "pilot", on: true, turn: padStick.turn, thrust: padStick.thrust, fast });
-  else net.send({ type: "pilot", on: true, turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0, fast });
+  const stick = steering === "direct" ? directMessage()
+    : boost ? { turn: 0, thrust: boost.thrust, aim: boost.aim }
+    : padStick ? { turn: padStick.turn, thrust: padStick.thrust }
+    : { turn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), thrust: keys.thrust ? 1 : keys.brake ? -1 : 0 };
+  net.send({ type: "pilot", on: true, ...stick, fast });
+  // Driving puts the follow camera back after a tilt or a pan (plan 59 as amended).
+  if (stick.turn || stick.thrust) snapFollow();
 }
 setInterval(() => { if (pilotOn) sendStick(); }, 500);
 

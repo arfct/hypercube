@@ -7,10 +7,10 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 1. **No button depends on the zoom.** What the bar, the large button, the overflow and the build window offer comes from the ship's situation and the selection, never from the tier or the zoom shown. Edit is always on the bar; it is greyed with its reason only when there is nothing to build on (in a lane, no ship). Ship status (#200) is a row at every zoom.
 2. **Zoom is continuous within a tier.** The wheel, the pinch and the zoom keys and buttons move the frame's half-height smoothly between the tier's wide and close framings (plan 51's table), not between three stops.
 3. **A detent between tiers.** A zoom that reaches the end of a tier stops there. Only a zoom that starts at the end of a tier, moving outward from it, goes to the next tier: zooming out from the wide end steps out to the previous tier's close end, zooming in from the close end steps in to the next tier's wide end. The step is the one camera tween (`MORPH_MS`).
-4. **The three-quarter view is build mode's.** Outside build mode every tier is seen from overhead. Entering build mode is what tilts the camera to the three-quarter view (elevation 30, the dimetric tile) and shows the build grid; leaving it tilts back and hides the grid.
+4. **The three-quarter view is build mode's.** Outside build mode every tier opens overhead, except the follow camera on a surface (Settled 7). Entering build mode is what tilts the camera to the three-quarter view (elevation 30, the dimetric tile) and shows the build grid; leaving it tilts back and hides the grid.
 5. **The build window chooses what is built:** a switch in the window toggles between building the base and building the ship, shown when both are possible here.
 6. **A base is founded from the build window**, not from the bar or the overflow: Place base leaves the action list.
-7. **The cockpit goes, for now.** It was the follow camera at 60 degrees with the 40 degree lens (`pilotPose`), not a first-person view. Flying uses the overhead view of the tier on screen. A first-person view may come back as its own plan.
+7. **The follow camera on a surface** (amended 2026-11-09, after the cockpit's removal confused the next playtest). On a surface, at the surface and ship tiers outside build mode, the camera looks at your ship from 60 degrees through the 40 degree lens, north up, as the cockpit did. A tilt or a pan leaves it; driving (the keys, the stick, a boost drag, direct steering) snaps the elevation and the pan back. A turn is kept. Space and the base tier stay overhead. Z stays free.
 
 ## Proposed
 
@@ -25,7 +25,8 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 5. **The target switch** sits at the left of the window's head, `Base` and `Ship`, when both can be built: the ship always (not in a lane), a base when one in reach is editable (`canEdit`). Switching moves the camera to the other target's tier. Edit's default target is the base when there is one, else the ship.
 6. **Founding.** When no base is in reach, the switch's Base side still shows. Choosing it lists one row in the window, `Place base here`, with `canFound`'s reason when it cannot run (founding costs nothing; the base starts as a frame); tapping it sends `found`, and the new base becomes the target.
 7. **The camera control turns and tilts at every tier, in build mode or not** (amended 2026-11-09). Outside build mode a tier still opens overhead and the tilt stops at the ground; the view from below is build mode's, because only build mode hides the ground planes for it. The galaxy still does not turn.
-8. **Taking the stick changes no view.** Pilot, the keys, a boost drag and the pad fly the ship from the tier and zoom on screen; the ship tier already centres on the ship and follows it. Z is free. The sky's pinned follow camera (plan 39) goes with the cockpit; the sky reads the world camera at every tier.
+8. **Taking the stick changes no tier or zoom.** Pilot, the keys, a boost drag and the pad fly the ship from the tier and zoom on screen; on a surface, driving returns the follow camera (Settled 7).
+9. **A zoom moves the frame with every event.** A zoom that lands while the camera is moving retargets that move rather than restarting it; an in-tier zoom eases out over 120 ms. Restarting an ease-in-out on each event of a 60 Hz wheel or trackpad stream held the frame still until the stream stopped.
 
 ## What each rule changes in the code
 
