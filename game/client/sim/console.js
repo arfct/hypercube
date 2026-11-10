@@ -408,11 +408,11 @@ export function runConsole(state, ship, line, env = {}) {
         log(state, `${ship.name} console: ${words.join(" ")}`);
     return r;
 }
-// The console as one MCP tool (plan 53, the console scope): a line run as the agent ship, the same
+// The console as one MCP tool (plan 53, the console scope): a line run as the player's ship, the same
 // as a player typing it at the back-tick terminal, cheats included unless CONSOLE_CHEATS is off.
 export const CONSOLE_TOOL = {
     name: "console", title: "Console", readOnly: false,
-    description: "Run one line of the game's debug console as your agent ship, as a player types it at the back-tick terminal. help lists every command; help <command> gives one's usage. Cheats change the world outside its rules and each one is logged for every player: " +
+    description: "Run one line of the game's debug console as your ship, as your player types it at the back-tick terminal. help lists every command; help <command> gives one's usage. Cheats change the world outside its rules and each one is logged for every player: " +
         BUILTINS.filter((c) => c.cheat).map((c) => c.usage).join("; ") + ". status prints the world's clock, your place and whether cheats are on in this world. Every other tool is a command too, with its arguments by position or as key=value. Quote names with spaces (\"Iron ore\").",
     inputSchema: { type: "object", properties: { world: { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." }, line: { type: "string", description: `One console line, at most ${CONSOLE_LINE_MAX} characters.` } }, required: ["line"] },
 };

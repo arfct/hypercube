@@ -24,7 +24,7 @@ A crew is a named group of ships with one record: its starter planet, its member
 3. `trade.ts` and `jobs.ts`: standing keyed by crew id; `fog.ts`: revealed keyed by crew id, `fogOwner` returns it; `galaxy.ts`: visited per crew, with the world's visited set kept as the union for sector generation; `research.ts` (plan 56): the pool is the crew's record and nothing is summed.
 4. Migration: every ship into the default crew, its home the world's home planet; every base to that crew; standing, fog and known unioned from the ship keys; `unlocked` seeded as known.
 5. The Core panel's members list becomes the crew list with the base's visitors under it; the crew panel's header.
-6. `agent.ts`: the agent's `-AI` ship is in its player's crew; `status` carries the crew.
+6. `agent.ts`: the agent flies its player's ship, so it is in its player's crew (plan 53, amended 2026-11-10); `status` carries the crew.
 7. `scripts/crew-path.mjs` in `npm test`: two ships arriving without invites in one crew on one planet, a second crew made by the test's own `newCrew` call with a home elsewhere, an invite moving a ship to it and its landing site, standing and fog following the crew, the migration run twice.
 
 ## Open

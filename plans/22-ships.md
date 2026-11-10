@@ -36,7 +36,7 @@ Settled 2026-11-03: the world builds nothing for its players. There is no hub; e
 | A safe dock by drifting in, and the default `landed: hub` | None: a ship holds in a planet's space or sits on a surface or a pad. The `landed` field stays, always null |
 | The loaner's home and a wreck's respawn (plan 40) | The landing site: the loaner (a Cockpit, one Thruster, one Cargo, lent, with the fuel reserve) is set down there |
 | The light reference and the sector's edge (plans 41, 48) | The same point, renamed the sector's `rim`: light is 1 at its distance from the star, and the warp edge is 1.04 times it |
-| The MCP's `hub` target and docking there (plan 53) | An agent ship sets down beside its player's ship on the home planet (at the landing site when the player's ship is elsewhere); `fly_to home` returns home; `haul` goes to your base; `jobs` work at the depot |
+| The MCP's `hub` target and docking there (plan 53) | The agent flies its player's own ship (plan 53, amended 2026-11-10); `goto home` and `fly_to home` return home; `haul` goes to your base; `jobs` work at the depot |
 | A trade point near home | Unchanged: the depot (plan 49) in the home system, the trade point |
 
 - **State v19** removes the hub structure and the sector's `hub` point (kept as `rim`), and sets any ship still docked at the hub down at the landing site. Worlds were reset with the change (`RESET_EPOCH`), so the migration runs only on a world stored in between.
