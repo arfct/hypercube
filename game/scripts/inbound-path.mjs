@@ -4,6 +4,9 @@
 // and that another player's ship and closed base never change. Also checks the boundary's own
 // rules: sizes, types, unknown fields, the world-name rule and an agent tool's arguments.
 // Usage: node scripts/inbound-path.mjs [messages] [seed]
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnFlyer } from "./flyer.mjs";
 import * as sim from "../client/sim/index.js";
 import { runTool } from "../client/sim/agent.js";
@@ -59,8 +62,24 @@ check("and closes it", act(s, bob, { type: "open", structure: base.id, on: false
 bob.items.Regolith = 5;
 
 const nasty = [NaN, Infinity, -Infinity, -1, 0, 1, 1e308, -1e308, 2 ** 53, 0.5, null, undefined, true, false, "", "x".repeat(5000), "__proto__", "constructor", "toString", [], {}, [1, 2], { toString: 1 }, { valueOf: 1 }, bob.id, alice.id, base.id, p.id, "hub", "home", "ship", "base", "all", "Regolith", "armor", "pad", "computer1", "crew", "visitor", "move", "follow", "go", "warp", "scoop", "haul", "return", "clear", 3, 7, 100, 255, -0];
-const fields = { order: ["kind", "target", "field", "face", "x", "y", "queue"], pilot: ["on", "turn", "thrust", "aim", "scoop", "damping", "fast"], pose: ["x", "y", "vx", "vy", "heading", "sector", "surface", "face", "brad", "speed", "turnTicks"], land: ["on", "target", "face"], dock: [], undock: [], found: [], extractor: [], mode: ["mode"], cross: ["edge"], figure: ["field"], clear: ["x", "y"], sample: ["x", "y"], place: ["structure", "piece"], remove: ["structure", "id", "delay"], weld: ["structure", "id"], repair: ["structure", "id"], recover: ["id"], salvage: ["id"], abandon: [], pause: ["structure", "id", "on"], turn: ["structure", "id", "quarters"], recolor: ["structure", "id", "color"], transfer: ["structure", "item", "n", "to"], jettison: ["item", "n"], unloadall: ["structure"], loadfor: ["structure", "block", "n"], access: ["structure", "member", "role"], open: ["structure", "on"], rename: ["structure", "name"], trade: ["row"], job: ["id"], learn: ["block"], crewname: ["text"], drone: ["op", "structure"], standing: ["drone", "order", "cancel", "run"] };
+const fields = { order: ["kind", "target", "field", "face", "x", "y", "queue"], pilot: ["on", "turn", "thrust", "aim", "scoop", "damping", "fast"], pose: ["x", "y", "vx", "vy", "heading", "sector", "surface", "face", "brad", "speed", "turnTicks"], land: ["on", "target", "face"], dock: [], undock: [], found: [], extractor: [], mode: ["mode"], cross: ["edge"], figure: ["field"], clear: ["x", "y"], sample: ["x", "y"], place: ["structure", "piece"], remove: ["structure", "id", "delay"], weld: ["structure", "id"], repair: ["structure", "id"], recover: ["id"], salvage: ["id"], abandon: [], pause: ["structure", "id", "on"], recipe: ["structure", "id", "recipe", "on"], turn: ["structure", "id", "quarters"], recolor: ["structure", "id", "color"], transfer: ["structure", "item", "n", "to"], jettison: ["item", "n"], unloadall: ["structure"], loadfor: ["structure", "block", "n"], access: ["structure", "member", "role"], open: ["structure", "on"], rename: ["structure", "name"], trade: ["row"], job: ["id"], learn: ["block"], crewname: ["text"], drone: ["op", "structure"], standing: ["drone", "order", "cancel", "run"] };
 check("the fuzz covers every ship message type", [...SHIP_MESSAGE_TYPES].every((t) => t in fields) && Object.keys(fields).every((t) => SHIP_MESSAGE_TYPES.has(t)), [...SHIP_MESSAGE_TYPES].filter((t) => !(t in fields)).join(" "));
+// The boundary keeps a list of its own, so a message type added to the sim or sent by the client
+// without a line there is answered BAD MESSAGE on the server while every in-process test passes.
+// Read both lists from the source: the ShipMessage union, and each type the client's send() names.
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  const simTypes = [];
+  for (const f of readdirSync(join(here, "..", "sim")).filter((f) => f.endsWith(".ts")))
+    for (const u of readFileSync(join(here, "..", "sim", f), "utf8").matchAll(/export type (?:Ship|Inventory|Drone)Message =([\s\S]*?);\n/g))
+      for (const m of u[1].matchAll(/\{ type: "([a-z]+)"/g)) simTypes.push(m[1]);
+  check("every type in the sim's ShipMessage has a boundary check", simTypes.length >= 30 && simTypes.every((t) => SHIP_MESSAGE_TYPES.has(t)), `${simTypes.length} types; missing: ${simTypes.filter((t) => !SHIP_MESSAGE_TYPES.has(t)).join(" ") || "none"}`);
+  const sent = new Set();
+  for (const f of readdirSync(join(here, "..", "client")).filter((f) => f.endsWith(".js")))
+    for (const m of readFileSync(join(here, "..", "client", f), "utf8").matchAll(/\bsend\(\{ type: "([a-z]+)"/g)) sent.add(m[1]);
+  check("every message type the client sends has a boundary check", sent.size >= 25 && [...sent].every((t) => t in INBOUND), `${sent.size} types; missing: ${[...sent].filter((t) => !(t in INBOUND)).join(" ") || "none"}`);
+  check("a recipe switch passes the boundary whole", canon(checkInbound({ type: "recipe", structure: "s1", id: "q1", recipe: "Steel", on: true })) === canon({ type: "recipe", structure: "s1", id: "q1", recipe: "Steel", on: true }));
+}
 const piece = () => ({ id: pick(["zz" + Math.floor(rnd() * 1e6), ...nasty]), x: pick(nasty), y: pick(nasty), z: pick(nasty), kind: pick(["cube", "flat", "slope", ...nasty]), dir: pick(["", "N", "E", ...nasty]), profile: pick(["straight", ...nasty]), color: pick([PIECE_COLORS[0], ...nasty]), block: pick(["armor", "pad", "cockpit", "extractor", ...nasty]) });
 const random = () => {
   const type = pick(Object.keys(fields)), msg = { type };

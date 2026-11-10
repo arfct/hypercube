@@ -25,18 +25,6 @@ export const live = {
   "mcp-path.mjs": ["--url", "$ORIGIN", "--codes", "$CODES"],
 };
 
-// Matched by name and not run, each with the reason. These ten drive a browser against a Worker a
-// person started; they predate the sign-in gate and the menus as they are now.
-const browser = "drives headless Chrome against a hand-started Worker; predates the sign-in gate";
-export const exclude = {
-  "builder-path.mjs": browser,
-  "galaxy-path.mjs": browser,
-  "gamepad-path.mjs": browser,
-  "idle-path.mjs": browser,
-  "projection-path.mjs": browser,
-  "shipmark-path.mjs": browser,
-  "surface-path.mjs": browser,
-  "turn-path.mjs": browser,
-  "viewfix-path.mjs": browser,
-  "zoom-path.mjs": browser,
-};
+// Matched by name and not run, each with the reason. Empty: the browser drivers that predated the
+// sign-in gate are deleted, and scripts/client-live.mjs (the live tier) is the signed-in one.
+export const exclude = {};

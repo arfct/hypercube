@@ -55,6 +55,7 @@ const SHAPES: Record<string, Shape> = {
   recover: { id: ID },
   salvage: { id: ID },
   pause: { structure: ID, id: ID, on: B },
+  recipe: { structure: ID, id: ID, recipe: S(), on: B },
   turn: { structure: ID, id: ID, quarters: N },
   recolor: { structure: ID, id: ID, color: S() },
   transfer: { structure: ID, item: S(), n: or(N, "string"), to: S() },
