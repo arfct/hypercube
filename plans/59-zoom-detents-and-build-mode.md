@@ -42,7 +42,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 ## Order of work
 
 1. This plan (its own PR).
-2. The continuous zoom and the detent (`view-state.js`, `main.js`, the walk).
+2. Built: the continuous zoom and the detent (`view-state.js`: `zoom`, `midZoom`, `nextIn`/`nextOut` with `cross`; `main.js`: `levelHalfH`, `zoomRun`/`runZoom` for the wheel and the pinch; the walk's invariant 4).
 3. The cockpit's removal.
 4. Build mode: overhead outside it, the tilt on entry, the return point, the bar without zoom ties.
 5. The build window's target switch and Place base.
