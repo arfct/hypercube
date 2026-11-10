@@ -39,6 +39,7 @@ import { createClock, createOwnShip, createSmoother, motion } from "./predict.js
 import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
+import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
@@ -413,7 +414,7 @@ const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new 
 const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and routes, client/drones.js
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, star = null, shipPieces = null, stars = null, surface = null;
-let selRing = null;
+let selRing = null, selSquare = null;
 let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null;
 
 function buildSector() {
@@ -428,6 +429,9 @@ function buildSector() {
   zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
   // The selection's ring (plan 44), chartreuse, over the bodies.
   selRing = view.circle(C.FLAG, 0.95, 64); view.overlay(selRing, true);
+  // A selected rock is its cell's square at the pile's top (plan 63), not a ring over its neighbours.
+  selSquare = view.square(C.FLAG); view.overlay(selSquare, true);
+  buildOrderMarks();
   // A surface base's area (plan 60): a dashed lavender circle on the ground while the vehicle is inside it.
   perimeter = view.circle(C.LAV, 1, 160, true);
   buildGalaxy();
@@ -1103,6 +1107,8 @@ function afterState({ animate = true } = {}) {
   if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
+  // A harvested rock is gone, and so is its selection (plan 63).
+  if (selection && selection.kind === "rock" && planet(selection.id)) { const p = planet(selection.id), side = surfaceFrame(p).layout.side; if ((state.surfaces[surfaceKeyOf(p)]?.cleared ?? []).includes(selection.y * side + selection.x)) setSelection(null); }
   const next = VS.reconcile(viewCtx(), lastSituation, { follow: !!approach }), sit = VS.situationOf(state, me);
   const want = VS.landingFocus(sit), touched = VS.landed(lastSituation, sit) && next.id === want.id && next.kind === want.kind;
   applyView(next, { animate });
@@ -1406,7 +1412,9 @@ function draw(now) {
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
   const lightAt = { ...levelPose().centre };
   const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
-  selRing.show(!!ring); if (ring) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
+  selRing.show(!!ring && !ring.half); if (ring && !ring.half) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
+  selSquare.show(!!ring?.half); if (ring?.half) selSquare.place(ring.x, ring.y, ring.z, ring.half);
+  drawOrders(me, onSurface, anchors, galaxyOn, minPx);
   pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   sendPose(now);
@@ -1471,8 +1479,10 @@ function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
   }
   if (selection.kind === "rock" || selection.kind === "sample") {
     if (!onSurface || onSurface.id !== selection.id) return null;
-    const f = surfaceFrame(planet(selection.id));
-    return { x: f.ox + (selection.x + 0.5) * f.k, y: f.oy + (selection.y + 0.5) * f.k, z: 0, r: f.k };
+    const p = planet(selection.id), f = surfaceFrame(p), x = f.ox + (selection.x + 0.5) * f.k, y = f.oy + (selection.y + 0.5) * f.k;
+    // A rock: its cell's outline at the pile's top (plan 63); a sample keeps the ring.
+    if (selection.kind === "rock") return { x, y, z: groundTop(p, selection.x, selection.y) * f.k + 0.01 * f.k, r: f.k / 2, half: f.k / 2 };
+    return { x, y, z: 0, r: f.k };
   }
   return anchors.get(`${selection.kind}:${selection.id}`) ?? null;
 }
@@ -1534,6 +1544,42 @@ function drawPerimeter(p, f, settled, me) {
   if (!on) return;
   const [cx, cy] = baseCentre(b);
   perimeter.place(f.ox + cx * f.k, f.oy + cy * f.k, 0.02 * f.k, baseRadius(b) * f.k);
+}
+// Autopilot orders on the ground (plan 63): the current leg solid along the path the ship will drive,
+// the queued legs dashed from one order's end to the next, a numbered square at each end; Follow
+// is a line to the ship followed, in space too. In the ship's cyan, over the ground.
+const ORDER_MARKS = 8;
+let orderObjs = null, orderPathKey = "", orderPathCells = null;
+function buildOrderMarks() {
+  orderObjs = { cur: view.polyline(C.CYAN, 1024), queued: view.polyline(C.CYAN, ORDER_MARKS + 1, true), marks: [] };
+  view.overlay(orderObjs.cur, true); view.overlay(orderObjs.queued, true);
+  for (let i = 0; i < ORDER_MARKS; i++) { const sq = view.square(C.CYAN); view.overlay(sq, true); orderObjs.marks.push({ sq, label: view.label(C.CYAN, 2) }); }
+}
+function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
+  const o = orderObjs; if (!o) return;
+  o.cur.show(false); o.queued.show(false); for (const m of o.marks) { m.sq.show(false); m.label.show(false); }
+  if (!me || galaxyOn || !state || (!me.order && !me.queue?.length)) return;
+  const meAt = anchors.get(`ship:${me.id}`), shipAt = (id) => anchors.get(`ship:${id}`);
+  if (!me.surface) {
+    const t = me.order?.kind === "follow" ? shipAt(me.order.target) : null;
+    if (meAt && t) { o.cur.set([[meAt.x, meAt.y, meAt.z], [t.x, t.y, t.z]]); o.cur.show(true); }
+    return;
+  }
+  const p = planet(me.surface);
+  if (!p || !onSurface || onSurface.id !== p.id || !onShownFace(p, me) || !onSurface.settled) return;
+  const legs = orderLegs(state, me); if (!legs.length) return;
+  const f = surfaceFrame(p), z = 0.03 * f.k, w = (c) => [f.ox + c[0] * f.k, f.oy + c[1] * f.k, z];
+  const ends = legs.map((l) => { const t = l.follow ? shipAt(l.target) : null; return t ? [t.x, t.y, z] : w(l.to); });
+  const start = meAt ? [meAt.x, meAt.y, z] : w(legs[0].from);
+  if (legs[0].current) {
+    const key = `${legs[0].kind}|${legs[0].from.map(Math.floor)}|${legs[0].to.map(Math.floor)}|${(state.surfaces[surfaceKeyOf(p)]?.cleared ?? []).length}`;
+    if (key !== orderPathKey) { orderPathKey = key; orderPathCells = legPath(state, me, legs[0]); }
+    const pts = orderPathCells.map(w); pts[0] = start; pts[pts.length - 1] = ends[0];
+    o.cur.set(pts); o.cur.show(true);
+  }
+  const chain = legs[0].current ? ends : [start, ...ends];
+  if (chain.length > 1) { o.queued.set(chain); o.queued.show(true); }
+  legs.slice(0, ORDER_MARKS).forEach((l, i) => { const [x, y] = ends[i], m = o.marks[i]; m.sq.place(x, y, z, Math.max(0.3 * f.k, minPx(5, x, y))); m.sq.show(true); m.label.place(x, y, z, String(l.n), -4); m.label.show(true); });
 }
 // Samples (plan 56): each one standing on the face shown, where the crew has seen, as a lozenge; in
 // the figure's range of your ship it also reads its worth in Data, so what a tap would fetch shows.
@@ -2242,7 +2288,7 @@ function drawTelemetry(me) {
   s.push(`${me.name}: ${where}`);
   { const hz = shipHazardLine(state, me); if (hz) s.push(hz); const wl = wreckLine(state, me); if (wl) s.push(wl); }
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
-  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}`); }
+  else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}${me.queue?.length ? ` +${me.queue.length} QUEUED` : ""}`); }
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
   { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
   if (near) s.push(`NEAR: ${near.name}`);
@@ -2475,7 +2521,7 @@ const MINING_BAR_CELLS = 5;
 function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? (order.field !== null && order.field !== undefined ? fieldName(state, order.target, order.field, order.face ?? shownFace(planet(order.target))) : planetName(order.target)) : ""; }
+function targetName(order) { if (order.kind === "follow") return `FOLLOW ${(state.ships.find((s) => s.id === order.target)?.name ?? "").toUpperCase()}`; if (order.kind === "clear") return order.cell ? `ROCK ${order.cell[0]},${order.cell[1]}` : "ROCK"; if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? (order.field !== null && order.field !== undefined ? fieldName(state, order.target, order.field, order.face ?? shownFace(planet(order.target))) : planetName(order.target)) : ""; }
 // The target's position now: a planet (or its ore field) for go, build, scoop and return; for a
 // haul, its base (on the ship's own surface) or the base's planet.
 function orderTarget(me, order) {
@@ -2534,7 +2580,10 @@ function nearestBody(me) {
 function pick3(px, py) {
   if (!state) return null;
   const now = drawTime(), hits = [], sid = shownSurface();
-  const screen = (x, y, z) => view.project(x, y, z), wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
+  // A point behind the camera (a body or a station below the horizon, seen from a surface) has no
+  // place on the screen: its pick radius came out in the billions of pixels and it took every tap
+  // on the ground (found with plan 63's queue). Its distance is NaN, so it is never in reach.
+  const screen = (x, y, z) => { const q = view.project(x, y, z); return q[2] > 1 || q[2] < -1 ? [NaN, NaN, q[2]] : q; }, wppAt = (x, y, z) => view.worldPerPixelAt(x, y, z);
   if (atGalaxy()) {
     // At the galaxy level: the sectors and the ships' marks.
     for (const ship of state.ships) { const w = galaxyShipPos(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 14 }); }
@@ -2548,9 +2597,8 @@ function pick3(px, py) {
   if (sid) {
     const p = planet(sid), f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields;
     // Rock under the pointer (plan 54): the builder clears it. It loses to anything else in reach.
-    const g = view.pickPlane(px, py, 0);
-    if (g) { const x = Math.floor((g.x - f.ox) / f.k), y = Math.floor((g.y - f.oy) / f.k), cleared = state.surfaces[surfaceKeyOf(p)]?.cleared ?? [];
-      if (f.layout.ground(x, y) === ROCK && !cleared.includes(y * f.layout.side + x) && surface?.fog?.seen(x, y)) hits.push({ kind: "rock", id: p.id, x, y, d: 13, r: 14 }); }
+    const g = view.pickPlane(px, py, 0), rock = rockCellAt(px, py);
+    if (rock) hits.push({ kind: "rock", id: p.id, x: rock.x, y: rock.y, d: 13, r: 14 });
     // A field is picked only where it is drawn and tapped: with ore left, seen by the crew, and the tap on
     // the field's own disc (tap.js; #174). A field in fog or beside the tap took a double-click on empty
     // ground and sent the ship to it.
@@ -2573,6 +2621,22 @@ function pick3(px, py) {
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
 function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
+// The rock pile drawn under a screen point (plan 63): the pointer's ray marched down through the
+// piles' heights, top first, so the first sample inside a pile is the pile the ray meets. Picking
+// at the ground plane landed a cell behind a tall pile at an angle; the old one-cell slop on the
+// second tap made up for it and ate taps on the neighbouring rock.
+const ROCK_PICK_TOP = 3, ROCK_PICK_STEP = 0.125;
+function rockCellAt(px, py) {
+  const sid = shownSurface(), p = sid && planet(sid);
+  if (!p || !state) return null;
+  const f = surfaceFrame(p), cleared = new Set(state.surfaces[surfaceKeyOf(p)]?.cleared ?? []);
+  for (let h = ROCK_PICK_TOP; h >= 0; h -= ROCK_PICK_STEP) {
+    const g = view.pickPlane(px, py, h * f.k); if (!g) continue;
+    const x = Math.floor((g.x - f.ox) / f.k), y = Math.floor((g.y - f.oy) / f.k);
+    if (f.layout.ground(x, y) === ROCK && !cleared.has(y * f.layout.side + x) && groundTop(p, x, y) >= h && surface?.fog?.seen(x, y)) return { id: p.id, x, y };
+  }
+  return null;
+}
 // The surface cell under a screen point on the face shown, or null.
 function groundCellAt(px, py) {
   const sid = shownSurface(), p = sid && planet(sid), g = p && view.pickPlane(px, py, 0);
@@ -2589,23 +2653,33 @@ function moveCellAt(px, py) {
   if (!me || !c || me.surface !== c.id || shownFace(planet(c.id)) !== (me.face ?? homeFace(planet(c.id)))) return null;
   return c;
 }
-function tap(px, py) {
-  const now = performance.now(), double = !!lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(px - lastTap.x, py - lastTap.y) < TAP_SLOP_PX;
-  lastTap = double ? null : { t: now, x: px, y: py };
-  if (double && !editing && !pick3(px, py)) {
-    const c = moveCellAt(px, py), me = myShip();
-    if (c && me) {
-      const why = canMove(state, me, c.x, c.y);
-      if (why) { toast(why); return; }
-      if (pilotOn) dropStick();
-      net.send({ type: "order", kind: "move", x: c.x, y: c.y });
-      return;
+// mods (plan 63): shift, the pointer's Shift; downAt, when the press began. A double-tap is two
+// presses under DOUBLE_TAP_MS apart, so holding the second (HOLD_MS, the touch Shift) keeps it one.
+function tap(px, py, mods = {}) {
+  const now = performance.now(), at = mods.downAt ?? now, double = !!lastTap && at - lastTap.t < DOUBLE_TAP_MS && Math.hypot(px - lastTap.x, py - lastTap.y) < TAP_SLOP_PX;
+  lastTap = double ? null : { t: at, x: px, y: py };
+  const queue = appends({ shift: !!mods.shift || !!keys.fast, heldMs: now - at });
+  if (double && !editing) {
+    const hit = pick3(px, py), me = myShip();
+    // The target decides the order (plan 63): a rock, another ship and, with Shift, anything orderable;
+    // a plain double-click on a field, a base or a planet keeps the second tap's Go below.
+    const o = hit ? orderForHit(hit.kind === "field" ? { ...hit, face: shownFace(planet(hit.id)) } : hit, myShipId) : null;
+    if (o && me && (queue || o.kind === "clear" || o.kind === "follow")) { setSelection(selectionOf(hit)); sendOrder(o, queue); return; }
+    if (!hit) {
+      const c = moveCellAt(px, py);
+      if (c && me) {
+        const why = queue ? null : canMove(state, me, c.x, c.y);
+        if (why) { toast(why); return; }
+        sendOrder({ kind: "move", x: c.x, y: c.y }, queue);
+        return;
+      }
     }
   }
-  // A second tap within a cell of the selected rock clears it (plan 54), whatever the cell under it.
+  // A second tap on the selected rock harvests it (plans 54 and 63): on that cell only, so a tap
+  // on the rock beside it selects that one.
   if (selection && selection.kind === "rock") {
-    const c = groundCellAt(px, py), me = myShip();
-    if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) net.send({ type: "clear", x: selection.x, y: selection.y }); return; }
+    const c = rockCellAt(px, py);
+    if (isRockSecondTap(selection, c)) { if (myShip()) sendOrder({ kind: "clear", x: c.x, y: c.y }, queue); return; }
   }
   // A second tap on the selected sample sends the figure for it (plan 56); the server refuses by
   // name (out of range, not seen, the figure out). It never falls through to a field or a move.
@@ -2637,12 +2711,13 @@ function zoomToShip() {
   if (me.surface) setFocus({ kind: "surface", id: me.surface });
   else if (me.holding) setFocus({ kind: "planet", id: me.holding });
 }
-function order(hit) {
+function order(hit, queue = false) {
   if (hit.kind === "sector") { warpTo(hit.id); return; }
-  if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id });
-  else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id });
-  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field });
-  else if (hit.kind === "home") net.send({ type: "order", kind: "return" });
+  const q = queue ? { queue: true } : {};
+  if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id, ...q });
+  else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id, ...q });
+  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field, ...q });
+  else if (hit.kind === "home") net.send({ type: "order", kind: "return", ...q });
   else return;
   rememberDestination(hit);
 }
@@ -2676,7 +2751,7 @@ function buildGoMenu() {
     const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
     b.innerHTML = `<span class="ms">${r.home ? "home" : r.kind === "field" || r.kind === "ore" ? "front_loader" : "navigation"}</span><span class="t"></span>`;
     b.querySelector(".t").textContent = r.home ? "Home" : destinationName(r);
-    b.addEventListener("click", () => { const me = myShip(); if (!me) return; navigateTo({ kind: r.kind, id: r.id, field: r.field }); });
+    b.addEventListener("click", (e) => { const me = myShip(); if (!me) return; navigateTo({ kind: r.kind, id: r.id, field: r.field }, e.shiftKey || !!keys.fast); });
     ui.goMenu.append(b);
   }
   // The Warp section (plan 41): the lane neighbours of your ship's sector, each a warp order.
@@ -2732,11 +2807,27 @@ function setZoomButtons() {
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
-function navigateTo(hit) {
+function navigateTo(hit, queue = false) {
   if (hit.kind === "structure") return;
-  order(hit);
+  order(hit, queue);
   if (pilotOn) dropStick();
-  toast(`NAVIGATING TO ${destinationName(hit)}`);
+  toast(queue ? `QUEUED: ${destinationName(hit)}` : `NAVIGATING TO ${destinationName(hit)}`);
+}
+// An order from a double-click or a second tap (plan 63): plain replaces the queue, queue appends.
+function orderLabel(o) {
+  if (o.kind === "move") return `MOVE TO ${o.x},${o.y}`;
+  if (o.kind === "clear") return `HARVEST ROCK ${o.x},${o.y}`;
+  if (o.kind === "follow") return `FOLLOW ${(state.ships.find((s) => s.id === o.target)?.name ?? "SHIP").toUpperCase()}`;
+  if (o.kind === "scoop") return o.field !== undefined ? `HARVEST ${destinationName({ kind: "field", id: o.target, field: o.field, face: o.face })}` : `SCOOP AT ${planetName(o.target)}`;
+  if (o.kind === "go") return `GO TO ${(structure(o.target)?.name ?? planetName(o.target) ?? "").toUpperCase()}`;
+  return o.kind.toUpperCase();
+}
+function sendOrder(o, queue) {
+  const me = myShip();
+  if (pilotOn) dropStick();
+  net.send({ type: "order", ...o, ...(queue ? { queue: true } : {}) });
+  if (queue && me && (me.order || me.queue?.length)) toast(`QUEUED ${(me.order ? 1 : 0) + (me.queue?.length ?? 0) + 1}: ${orderLabel(o)}`);
+  else if (o.kind === "follow") toast(orderLabel(o));
 }
 
 // Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
@@ -2802,7 +2893,7 @@ const TWO_FINGER_TAP_MS = 350;
 function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
-  if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y);
+  if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y, { shift: e.shiftKey, downAt: gesture.t });
   if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); drag = null; }
   // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
   if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
@@ -3359,7 +3450,11 @@ window.__dbg = (what, arg) => {
   if (what === "morphing") return view.rig.animating;
   if (what === "arrive") { arriveFromWarp(arg); return true; }
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
-  if (what === "tap") { tap(arg[0], arg[1]); return { ...focus }; }
+  if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
+  // Plan 63: the order, the queue and the legs drawn; a rock cell's screen point (the pile's top).
+  if (what === "orders") { const me = myShip(); return me ? { order: me.order && { kind: me.order.kind, target: me.order.target, cell: me.order.cell ?? null, exe: me.order.exe }, queue: me.queue ?? [], legs: orderLegs(state, me).map((l) => ({ n: l.n, kind: l.kind, to: l.to.map((v) => +v.toFixed(2)), current: l.current })), drawn: orderObjs ? { cur: orderObjs.cur.line.visible, queued: orderObjs.queued.line.visible, marks: orderObjs.marks.filter((m) => m.sq.line.visible).length } : null, selection, square: !!selSquare?.line.visible, ring: !!selRing?.line.visible } : null; }
+  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, 0.2); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
+  if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
   if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, age: performance.now() - receivedAt };

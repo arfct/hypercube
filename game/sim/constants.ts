@@ -97,6 +97,10 @@ export const FIGURE_LOAD = 4;
 export const FIGURE_RANGE_CELLS = 24;
 // Collect parks the ship this many cells from the field's centre and sends the figure from there.
 export const COLLECT_CELLS = 2;
+// Autopilot orders (plan 63): the most orders a ship holds, the current one included, and how
+// close Follow keeps behind its target on a surface, in cells.
+export const ORDER_QUEUE_MAX = 8;
+export const FOLLOW_CELLS = 3;
 // The hand scoop rate over a field.
 export const HAND_SCOOP_PERIOD = 2;
 export const ORE_PER_RICHNESS_PER_SECOND = 1 / 120;

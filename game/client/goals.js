@@ -15,7 +15,8 @@ const HOW = [
   ]],
   ["DRIVE", [
     ["WASD", "drive; Shift drives fast"],
-    ["DOUBLE-CLICK", "the ground: drive there"],
+    ["DOUBLE-CLICK", "the ground: drive there; a rock: harvest it; another ship: follow it"],
+    ["SHIFT", "with a double-click, queue the order after the others (touch: hold the second tap); the path is drawn on the ground"],
     ["NAVIGATE", "the menu on the left: Go to what is selected, Haul to your base, Home"],
   ]],
   ["GATHER", [
