@@ -213,7 +213,7 @@ function inProcess() {
   check("console take all empties the cargo", tk.ok && cargoOf(ship) === 0, tk.text);
   const stone = ship.items.Stone || 0, logged = state.log.length;
   const gv = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: true });
-  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => /ACE-AI console: give stone 3/i.test(l)), `${gv.text} / ${state.log.at(-1)}`);
+  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => l === "ACE-AI USED CHEAT: GIVE STONE 3") && gv.cheat === "ACE-AI USED CHEAT: GIVE STONE 3", `${gv.text} / ${state.log.at(-1)}`);
   const off = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: false });
   check("with CONSOLE_CHEATS off a cheat is refused", !off.ok && off.text === "CHEATS ARE OFF IN THIS WORLD", off.text);
   const st = runConsoleTool(state, ship, { line: "status" }, { cheats: false });
@@ -353,7 +353,7 @@ async function live(origin, codes, world) {
   const after = (await tool("look")).structuredContent;
   check("console give over MCP", !cg.isError && after.ship.carried >= had + 1, `${cg.content?.[0]?.text} (${had} -> ${after.ship.carried})`);
   const lg = await tool("away_log", { lines: 10 });
-  check("the cheat is in the world's log", /MCPPATH-AI console: give stone 2/i.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
+  check("the cheat is in the world's log", /MCPPATH-AI USED CHEAT: GIVE STONE 2/.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
   const cs = await tool("console", { line: "status" });
   check("console status over MCP", !cs.isError && /CHEATS (ON|OFF)/.test(cs.content[0].text), cs.content?.[0]?.text.split("\n").at(-1));
 
@@ -379,9 +379,17 @@ async function live(origin, codes, world) {
   const ref = await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId });
   check("refresh returns a new pair", ref.status === 200 && ref.data.access_token !== key && ref.data.refresh_token !== tok.data.refresh_token, ref.data?.scope);
   check("the old access token is refused after refresh", (await rpc("tools/list", {}, key)).status === 401);
-  check("the old refresh token is refused after rotation", (await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId })).status === 400);
   key = ref.data.access_token;
   check("the new access token plays", (await rpc("tools/list", {}, key)).status === 200);
+  // A rotated refresh token presented again means two parties hold the grant: all of it is revoked (plan 64, rule 6).
+  check("the old refresh token is refused after rotation", (await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId })).status === 400);
+  check("and the replay revokes the grant: the new pair is dead too", (await rpc("tools/list", {}, key)).status === 401 && (await form("/oauth/token", { grant_type: "refresh_token", refresh_token: ref.data.refresh_token, client_id: clientId })).status === 400);
+  // The agent connects again for the steps below.
+  const a9 = await authorize(), c9 = await consent(a9.path);
+  const back9 = new URL((await form("/oauth/authorize", { csrf: c9.csrf, decision: "allow" })).headers.get("location"));
+  const tok9 = await form("/oauth/token", { grant_type: "authorization_code", code: back9.searchParams.get("code"), code_verifier: a9.verifier, client_id: clientId, redirect_uri: redirect, resource: `${origin}/mcp` });
+  key = tok9.data?.access_token;
+  check("the agent connects again and plays", tok9.status === 200 && (await rpc("tools/list", {}, key)).status === 200);
 
   // 9. Settings lists the agent; disconnecting revokes every token it holds. Then RFC 7009 on the play-only one.
   const listed = await http("GET", "/api/me/agents");

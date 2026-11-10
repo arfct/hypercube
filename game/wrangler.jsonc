@@ -39,5 +39,8 @@
     "GOOGLE_CLIENT_ID": "818010202703-6ndd5hvrakra45kgsqjdhk937lsgkfsd.apps.googleusercontent.com",
     "APPLE_CLIENT_ID": "com.artifact.signin.web"
   },
+  // Once a day the Worker deletes what has run out (server/index.ts, cleanup): sign-in codes, OAuth
+  // codes and tokens, unused client registrations, closed rate-limit windows.
+  "triggers": { "crons": ["17 4 * * *"] },
   "observability": { "enabled": true }
 }

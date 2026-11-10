@@ -6,7 +6,7 @@
 // only, a resource indicator (RFC 8707), RFC 8414 and RFC 9728 metadata, Client ID Metadata
 // Documents and RFC 7591 registration, refresh rotation, RFC 7009 revocation. Clients are public
 // (no secrets). Access tokens are opaque and stored as SHA-256 hashes in D1 (migrations/0003_oauth.sql).
-import { sessionUser, handleOf, type Env } from "./account.js";
+import { sessionUser, handleOf, limit, tooMany, clientIp, refuseForeignOrigin, type Env } from "./account.js";
 
 export type Scope = "play" | "console";
 export const SCOPES: { name: Scope; line: string }[] = [
@@ -21,6 +21,11 @@ export const ACCESS_TOKEN_MS = 24 * 3600_000;
 export const REFRESH_TOKEN_MS = 90 * 86400_000;
 const CODE_MS = 10 * 60_000, CONSENT_MS = 10 * 60_000, CLIENT_REFRESH_MS = 24 * 3600_000;
 const ACCESS_PREFIX = "exo_at_", REFRESH_PREFIX = "exo_rt_";
+// Limits on the routes that take a request without a session (plan 64, rule 5), counted in D1
+// (account.ts, limit): registrations and token requests per asker.
+const REGISTER_PER_IP = 10, REGISTER_WINDOW_MS = 3600_000, TOKEN_PER_IP = 120, TOKEN_WINDOW_MS = 60_000;
+// A registration nobody finished connecting is deleted after a day; a used code, a dead token after theirs.
+const UNUSED_CLIENT_MS = 24 * 3600_000;
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -212,6 +217,32 @@ async function issueTokens(env: Env, clientId: string, userId: string, scopes: s
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_TOKEN_MS / 1000, refresh_token: refresh, scope: scopes };
 }
 
+/** Every live token one client holds for one player, revoked. */
+async function revokeGrant(env: Env, userId: string, clientId: string): Promise<void> {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE oauth_token SET revoked_at = ? WHERE user_id = ? AND client_id = ? AND revoked_at IS NULL").bind(now, userId, clientId),
+    env.DB.prepare("UPDATE oauth_refresh_token SET revoked_at = ? WHERE user_id = ? AND client_id = ? AND revoked_at IS NULL").bind(now, userId, clientId),
+  ]);
+}
+
+/** Deletes what has run out (plan 64, rule 6): codes and tokens past their time, and registrations a day old that hold no token or code. A revoked refresh token is kept until it expires, so a replay of it is still recognised. Called on the schedule (server/index.ts). */
+export async function cleanupOAuth(env: Env): Promise<Record<string, number>> {
+  const now = Date.now(), out: Record<string, number> = {};
+  for (const [name, sql, args] of [
+    ["oauth_code", "DELETE FROM oauth_code WHERE expires_at <= ?1", [now]],
+    ["oauth_token", "DELETE FROM oauth_token WHERE expires_at <= ?1", [now]],
+    ["oauth_refresh_token", "DELETE FROM oauth_refresh_token WHERE expires_at <= ?1", [now]],
+    ["oauth_client", `DELETE FROM oauth_client WHERE substr(id, 1, 4) = 'dyn_' AND created_at <= ?1
+       AND NOT EXISTS (SELECT 1 FROM oauth_refresh_token r WHERE r.client_id = oauth_client.id)
+       AND NOT EXISTS (SELECT 1 FROM oauth_token t WHERE t.client_id = oauth_client.id)
+       AND NOT EXISTS (SELECT 1 FROM oauth_code c WHERE c.client_id = oauth_client.id)`, [now - UNUSED_CLIENT_MS]],
+  ] as [string, string, unknown[]][]) {
+    try { out[name] = (await env.DB.prepare(sql).bind(...args).run()).meta.changes ?? 0; } catch (e) { console.error(`cleanup ${name} failed`, e); out[name] = -1; }
+  }
+  return out;
+}
+
 // ---- pages ----
 
 // The consent page in the game's palette and type (AGENTS.md, Visual system).
@@ -318,6 +349,8 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
   }
 
   if (path === "/oauth/token" && request.method === "POST") {
+    const allowed = await limit(env, `oauth-token:ip:${clientIp(request)}`, TOKEN_PER_IP, TOKEN_WINDOW_MS);
+    if (!allowed.ok) return tooMany(allowed.retryAfter, CORS);
     const form = await readForm(request), grant = String(form.grant_type ?? "");
     const clientId = clientIdOf(form, request.headers.get("authorization"));
     if (!clientId) return oauthError(400, "invalid_client", "client_id is required");
@@ -343,7 +376,9 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
       const row = await env.DB.prepare("SELECT * FROM oauth_refresh_token WHERE id = ?").bind(await sha256Hex(refresh))
         .first<{ id: string; access_token_id: string; client_id: string; user_id: string; scopes: string; expires_at: number; revoked_at: number | null }>();
       if (!row || row.client_id !== clientId) return oauthError(400, "invalid_grant", "Unknown refresh token");
-      if (row.revoked_at || row.expires_at <= Date.now()) return oauthError(400, "invalid_grant", "Refresh token expired or revoked");
+      // A rotated token presented again means two parties hold the grant: all of it is revoked, the tokens issued since included.
+      if (row.revoked_at) { await revokeGrant(env, row.user_id, row.client_id); return oauthError(400, "invalid_grant", "Refresh token expired or revoked"); }
+      if (row.expires_at <= Date.now()) return oauthError(400, "invalid_grant", "Refresh token expired or revoked");
       const granted = row.scopes.split(" ") as Scope[], requested = form.scope ? parseScopes(String(form.scope)) : null;
       const scopes = requested ? requested.filter((s) => granted.includes(s)) : granted;
       // Rotation: the old refresh token and its access token are revoked.
@@ -357,6 +392,8 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
   }
 
   if (path === "/oauth/register" && request.method === "POST") {
+    const allowed = await limit(env, `oauth-register:ip:${clientIp(request)}`, REGISTER_PER_IP, REGISTER_WINDOW_MS);
+    if (!allowed.ok) return tooMany(allowed.retryAfter, CORS);
     let body: Record<string, unknown>;
     try { body = (await request.json()) as Record<string, unknown>; } catch { return oauthError(400, "invalid_client_metadata", "Body must be JSON"); }
     try { return json(await registerClient(env, body), 201); } catch (e) { return oauthError(400, "invalid_redirect_uri", (e as Error).message); }
@@ -394,6 +431,8 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
 export async function handleConnectedAgents(request: Request, env: Env): Promise<Response | null> {
   const path = new URL(request.url).pathname;
   if (path !== "/api/me/agents" && !path.startsWith("/api/me/agents/")) return null;
+  const refused = refuseForeignOrigin(request, env);
+  if (refused) return refused;
   const user = await sessionUser(env, request);
   if (!user) return json({ error: "sign in first" }, 401);
   const now = Date.now();

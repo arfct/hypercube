@@ -18,13 +18,16 @@ import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
 import { needsRepair, hazardReport, hazardOfPlanet, hazardNote } from "./hazard.js";
 import { wrecksOf, wreckById, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
+// Every message a tool sends crosses the same boundary as a socket's (sim/inbound.ts) on its way to act().
+import { actChecked as act } from "./inbound.js";
 import {
-  act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
+  galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
   log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
 } from "./world.js";
 import { homePlanet, landingSite } from "./home.js";
 
-export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean };
+// cheat: the console tool ran a cheat; the line the world is told (sim/console.ts).
+export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean; cheat?: string };
 // What the world gives the tools beyond the state: what the ship may see, and the chat relay
 // (server/coop.ts lives outside the sim), which returns its refusal or null.
 export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) => string | null; ping?: (kind: string, id: string) => string | null };

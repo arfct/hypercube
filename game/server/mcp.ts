@@ -7,12 +7,33 @@
 import { getServerByName } from "partyserver";
 import { AGENT_TOOLS, TOOL_NAMES, agentShipName, type ToolDef, type ToolResult } from "../sim/agent.js";
 import { CONSOLE_TOOL } from "../sim/console.js";
-import { handleOf, type Env } from "./account.js";
+import { handleOf, limit, type Env } from "./account.js";
+import { validWorldName, checkToolArgs } from "../sim/inbound.js";
 import type { AgentCall } from "./agent-world.js";
 import { bearerChallenge, handleConnectedAgents, originOf, tokenGrant, type Scope } from "./oauth.js";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const WORLD_RE = /^[A-Za-z0-9_-]{1,32}$/;
+// An agent's budget is its account's, counted in D1 (account.ts, limit), whichever world a call
+// names (plan 64, rule 5): calls a minute, and worlds it may wake in an hour. The world's own
+// bucket (agent-world.ts) still smooths a burst inside one world.
+const CALLS_PER_MIN = 90, CALL_WINDOW_MS = 60_000, WORLDS_PER_HOUR = 8, WORLD_WINDOW_MS = 3600_000;
+const limited = (wait: number) => ({ ok: false as const, text: `RATE LIMITED: TRY AGAIN IN ${wait} S` });
+
+// The account's budget for one tool call on a world: the refusal, or null. A world the account
+// has called inside the hour costs nothing more; a new one counts against WORLDS_PER_HOUR.
+async function agentBudget(env: Env, userId: string, world: string): Promise<{ ok: false; text: string } | null> {
+  const calls = await limit(env, `mcp:${userId}`, CALLS_PER_MIN, CALL_WINDOW_MS);
+  if (!calls.ok) return limited(calls.retryAfter);
+  const now = Date.now(), key = `mcp-world:${userId}:${world}`;
+  try {
+    const seen = await env.DB.prepare("SELECT reset_at FROM rate_limit WHERE key = ?").bind(key).first<{ reset_at: number }>();
+    if (seen && seen.reset_at > now) return null;
+    const worlds = await limit(env, `mcp-worlds:${userId}`, WORLDS_PER_HOUR, WORLD_WINDOW_MS);
+    if (!worlds.ok) return { ok: false, text: `TOO MANY WORLDS THIS HOUR: TRY AGAIN IN ${worlds.retryAfter} S` };
+    await env.DB.prepare("INSERT INTO rate_limit (key, n, reset_at) VALUES (?1, 1, ?2) ON CONFLICT (key) DO UPDATE SET n = 1, reset_at = ?2").bind(key, now + WORLD_WINDOW_MS).run();
+  } catch (e) { console.error("agent world budget failed", e); }
+  return null;
+}
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS, ...extra } });
 // No cookies are read on /mcp, only the bearer, so any origin may call it (browser-based MCP inspectors).
@@ -47,6 +68,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response | 
   try { msg = await request.json(); } catch { return rpcError(null, -32700, "parse error", 400); }
   if (Array.isArray(msg)) return rpcError(null, -32600, "batches are not supported", 400);
   if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return rpcError(null, -32600, "invalid request", 400);
+  if (msg.params !== undefined && (typeof msg.params !== "object" || msg.params === null || Array.isArray(msg.params))) return rpcError(msg.id ?? null, -32602, "params must be an object", 400);
   // A notification or a response from the client: accepted, nothing to answer.
   if (msg.id === undefined || msg.method === undefined) return new Response(null, { status: 202, headers: CORS });
   const asked = request.headers.get("mcp-protocol-version");
@@ -63,14 +85,19 @@ export async function handleMcp(request: Request, env: Env): Promise<Response | 
     case "tools/list":
       return rpcResult(msg.id, { tools: tools.map(toolEntry) }, version);
     case "tools/call": {
-      const name = String(msg.params?.name ?? ""), args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
+      const name = typeof msg.params?.name === "string" ? msg.params.name : "", args = checkToolArgs(msg.params?.arguments);
+      const refuse = (text: string) => rpcResult(msg.id, { content: [{ type: "text", text }], isError: true }, version);
+      // Arguments are flat: strings, numbers, booleans (sim/inbound.ts), as every tool's schema says.
+      if (!args) return refuse("BAD MESSAGE");
       if (!TOOL_NAMES.has(name) && name !== CONSOLE_TOOL.name) return rpcError(msg.id, -32602, `unknown tool: ${name}`);
       // A known tool outside the grant: the scope it needs, so the agent can ask its player to reconnect.
       if (!names.has(name)) return json({ jsonrpc: "2.0", id: msg.id, error: { code: -32001, message: `${name} needs the ${name === CONSOLE_TOOL.name ? "console" : "play"} scope: reconnect the agent and allow it` } }, 403, { "www-authenticate": `Bearer error="insufficient_scope", scope="${name === CONSOLE_TOOL.name ? "play console" : "play"}"` });
       const handle = await handleOf(env, userId).catch(() => null);
-      if (!handle) return rpcResult(msg.id, { content: [{ type: "text", text: "CHOOSE A HANDLE IN SETTINGS" }], isError: true }, version);
+      if (!handle) return refuse("CHOOSE A HANDLE IN SETTINGS");
       const world = typeof args.world === "string" && args.world ? args.world : "home";
-      if (!WORLD_RE.test(world)) return rpcResult(msg.id, { content: [{ type: "text", text: "NO SUCH WORLD" }], isError: true }, version);
+      if (!validWorldName(world)) return refuse("NO SUCH WORLD");
+      const over = await agentBudget(env, userId, world);
+      if (over) return refuse(over.text);
       const { world: _w, ...rest } = args;
       const stub = (await getServerByName(env.World as never, world)) as unknown as { agent(c: AgentCall): Promise<ToolResult> };
       const r = await stub.agent({ userId, handle, tool: name, args: rest, cheats: env.CONSOLE_CHEATS !== "off" });
