@@ -2,41 +2,15 @@
 // storage double that refuses. A refused save is caught, logged with the size it tried to write,
 // told to the players once, and the next save succeeds and says so.
 // Usage: node scripts/save-path.mjs
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import ts from "typescript";
 import { createWorld, spawnShip } from "../client/sim/index.js";
+import { loadStore, storage, canonical } from "./lib/store-double.mjs";
 
 let failures = 0;
 const check = (name, cond, detail = "") => { if (!cond) failures++; console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); };
 
-// server/store.ts imports types only, so its JavaScript stands alone.
-const dir = mkdtempSync(join(tmpdir(), "exo-store-"));
-const js = ts.transpileModule(readFileSync(new URL("../server/store.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-writeFileSync(join(dir, "store.mjs"), js);
-const { loadWorld, saveWorld, WorldSaver, SaveError, WORLD_KEY, SAVE_FAILED_LINE, SAVE_RECOVERED_LINE } = await import(pathToFileURL(join(dir, "store.mjs")).href);
-rmSync(dir, { recursive: true, force: true });
-
-// A storage double: a map, which refuses every put while `refuse` is set, and any value over `limit`.
-function storage({ limit = Infinity } = {}) {
-  const map = new Map(), s = {
-    refuse: null, puts: 0, map,
-    async get(k) { const v = map.get(k); return v === undefined ? undefined : JSON.parse(v); },
-    async put(k, v) {
-      s.puts++;
-      if (s.refuse) throw new Error(s.refuse);
-      const text = JSON.stringify(v);
-      if (text.length > limit) throw new Error(`value of ${text.length} bytes is over the limit of ${limit}`);
-      map.set(k, text);
-    },
-    async delete(k) { return map.delete(k); },
-    async list() { return new Map([...map].map(([k, v]) => [k, JSON.parse(v)])); },
-    async transaction(fn) { return fn(s); },
-  };
-  return s;
-}
+// The store and a storage double (scripts/lib/store-double.mjs): a map that refuses every put while
+// `refuse` is set, and any value over `limit`. The layout itself is store-path.mjs's.
+const { loadWorld, saveWorld, WorldSaver, SaveError, WORLD_KEY, SAVE_FAILED_LINE, SAVE_RECOVERED_LINE } = await loadStore();
 
 const state = createWorld("save", 1000);
 spawnShip(state, "ALPHA");
@@ -48,7 +22,7 @@ const size = JSON.stringify(state).length;
   check("a world never saved loads as undefined", (await loadWorld(st)) === undefined);
   const r = await saveWorld(st, state);
   check("saveWorld reports what it wrote", r.keys === 1 && Math.abs(r.bytes - size) < 64 && st.map.has(WORLD_KEY), JSON.stringify(r));
-  check("loadWorld returns the state as saved", JSON.stringify(await loadWorld(st)) === JSON.stringify(state));
+  check("loadWorld returns the state as saved", canonical(await loadWorld(st)) === canonical(state));
   st.refuse = "disk full";
   let err = null;
   try { await saveWorld(st, state); } catch (e) { err = e; }

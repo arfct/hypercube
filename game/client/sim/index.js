@@ -27,3 +27,4 @@ export { newCrew, crewOf, crewById, defaultCrew, joinCrew, renameCrew, arriveInC
 export * from "./research.js";
 export * from "./samples.js";
 export * from "./inbound.js";
+export * from "./storage.js";

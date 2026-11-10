@@ -1,6 +1,6 @@
 // One Durable Object per world. The sim ticks in memory while a signed-in player with a ship is
-// connected or an agent's lease runs; the state is kept in DO storage through server/store.ts,
-// saved every few seconds and when the last player leaves. The world is loaded on the first
+// connected or an agent's lease runs; the state is kept in DO storage through server/store.ts (one
+// value for the world and one per surface), saved every few seconds and when the last player leaves. The world is loaded on the first
 // connection that may play (or an agent's call), not when the object starts: on load the gap since
 // the last save is fast-forwarded. Plan 64 (workstream B) sets who may hold a world open, what a
 // message may be and what a failed save does; its rules are cited below by number.
@@ -394,7 +394,7 @@ export class World extends Server<Env> {
     this.lastReport = now;
     const conns = [...this.getConnections<ConnState>()], s = this.stats;
     console.log(JSON.stringify({
-      evt: "world", world: this.name, t: Math.round(this.state.t), stored_bytes: this.saver.bytes, connections: conns.length, players: conns.filter((c) => c.state?.shipId).length,
+      evt: "world", world: this.name, t: Math.round(this.state.t), stored_bytes: this.saver.bytes, largest_value_bytes: this.saver.largest, connections: conns.length, players: conns.filter((c) => c.state?.shipId).length,
       ships: this.state.ships.length, slowest_tick_ms: s.slowestTickMs, dropped_ms: s.droppedMs, messages: s.messages, refused: s.refused, saves_failed: this.saver.failed, save_failing: this.saver.failing,
     }));
     this.stats = { slowestTickMs: 0, droppedMs: 0, messages: 0, refused: 0 };

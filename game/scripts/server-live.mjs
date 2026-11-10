@@ -2,7 +2,8 @@
 // dev code log, signs accounts in over HTTP and asserts each rule against it, as the evaluation's
 // probes ran them. A second Worker runs with CONSOLE_CHEATS=off, to prove the switch, and takes
 // the checks that use a limit up (registrations, sign-in codes), so a Worker shared with other
-// live scripts keeps its budgets.
+// live scripts keeps its budgets. A third holds a world grown past the size one stored value may be,
+// and is restarted over the same storage to prove the world comes back (workstream C).
 // Usage: npm run build && node scripts/server-live.mjs
 //   With EXO_ORIGIN and EXO_WRANGLER_LOG set (scripts/run-tests.mjs sets them in the live tier),
 //   the first Worker is that one and only the second is started here.
@@ -14,6 +15,8 @@ import { mkdtempSync, writeFileSync, readFileSync, openSync, closeSync, existsSy
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { galaxy } from "../client/sim/index.js";
+import { facesOf } from "../client/sim/faces.js";
 
 const GAME = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WebSocket = createRequire(import.meta.url)("ws");
@@ -26,11 +29,13 @@ const run = Date.now().toString(36);
 
 // ---- a local Worker: wrangler dev on a spare port, its own state directory, secrets made up for the run ----
 const sparePort = () => new Promise((resolve, reject) => { const s = createServer(); s.once("error", reject); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-async function startWorker(vars = {}) {
+// `again` is a Worker this function started and stopped: the new one takes its state directory, its
+// secrets and its port, as a deploy restarts a Worker over the same storage.
+async function startWorker(vars = {}, again = null) {
   if (!existsSync(join(GAME, "client", "dist"))) throw new Error("client/dist is missing: run `npm run build` first");
-  const dir = mkdtempSync(join(tmpdir(), "exo-server-live-")), port = await sparePort(), inspector = await sparePort();
-  const origin = `http://localhost:${port}`, adminSecret = randomBytes(24).toString("hex"), envFile = join(dir, "dev.env"), log = join(dir, "wrangler.log"), state = join(dir, "state");
-  writeFileSync(envFile, Object.entries({ BETTER_AUTH_SECRET: randomBytes(32).toString("hex"), ADMIN_SECRET: adminSecret, DEV_LOG_OTP: "1", PUBLIC_ORIGIN: origin, ...vars }).map(([k, v]) => `${k}=${v}\n`).join(""), { mode: 0o600 });
+  const dir = again?.dir ?? mkdtempSync(join(tmpdir(), "exo-server-live-")), port = again?.port ?? (await sparePort()), inspector = await sparePort();
+  const origin = `http://localhost:${port}`, adminSecret = again?.adminSecret ?? randomBytes(24).toString("hex"), envFile = join(dir, "dev.env"), log = join(dir, "wrangler.log"), state = join(dir, "state");
+  if (!again) writeFileSync(envFile, Object.entries({ BETTER_AUTH_SECRET: randomBytes(32).toString("hex"), ADMIN_SECRET: adminSecret, DEV_LOG_OTP: "1", PUBLIC_ORIGIN: origin, ...vars }).map(([k, v]) => `${k}=${v}\n`).join(""), { mode: 0o600 });
   const quiet = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" };
   execFileSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "exo-space", "--local", "--persist-to", state], { cwd: GAME, env: quiet, stdio: ["ignore", "pipe", "pipe"] });
   const fd = openSync(log, "a");
@@ -54,7 +59,7 @@ async function startWorker(vars = {}) {
     let tail = ""; try { tail = readFileSync(log, "utf8").split("\n").slice(-30).join("\n"); } catch {}
     throw new Error(`${e.message}\n--- last lines of ${log} ---\n${tail}`);
   }
-  return { origin, log, adminSecret, stop };
+  return { origin, log, adminSecret, stop, dir, port };
 }
 
 // ---- a client of one Worker: HTTP with a cookie jar per account, sockets, the OAuth flow ----
@@ -415,6 +420,75 @@ async function main() {
     check("an oversized body is refused on a route that takes no session", huge.status === 413, huge.status);
     const r = await c2.raw("POST", "/api/admin/cleanup", { headers: { authorization: `Bearer ${w2.adminSecret}` } });
     check("the cleanup leaves live rows alone: no token, session or fresh registration deleted", r.status === 200 && r.data.oauth_token === 0 && r.data.session === 0 && r.data.oauth_client === 0 && r.data.oauth_refresh_token === 0, r.text);
+  }
+
+  // ================= the third Worker: a world larger than one value may be, stored and read back =================
+  // One ship sets down on more faces than a world stored as one value could hold under the platform's
+  // limit (203, by the evaluation's count), the world is stored, the Worker is stopped and started
+  // again over the same storage, and the world is as it was. The name is fixed: the faces are its seed's.
+  {
+    const LIMIT = 2 * 1024 * 1024, FACES = 215, grow = "grow-live";
+    let w3 = await startWorker();
+    workers.push(w3);
+    console.log(`third Worker at ${w3.origin}, log ${w3.log}`);
+    let c3 = clientOf(w3);
+    const fay = await c3.account("fay", `FA${run.slice(-5)}`.toUpperCase());
+    let f = await c3.player(grow, fay);
+    const line = async (p, text) => { const n = p.others.filter((m) => m.type === "console").length; p.send({ type: "console", line: text }); await until(() => p.others.filter((m) => m.type === "console").length > n, 4000, 5); await sleep(30); return p.others.filter((m) => m.type === "console").at(-1); };
+    const worldLines = (c, name) => c.logText().split("\n").map((l) => { const i = l.indexOf('{"evt":'); if (i < 0) return null; try { return JSON.parse(l.slice(i)); } catch { return null; } }).filter((l) => l && (l.world === name || l.evt === "world-split"));
+    let faces = 0;
+    const visit = async () => {
+      const sector = f.state.sectors[f.me().sectorIndex];
+      for (const body of [...sector.planets, ...(sector.moons ?? [])]) for (let n = 0; n < facesOf(body.shape).length && faces < FACES; n++) { const r = await line(f, `tp "${body.name}" ${n}`); if (r?.ok) faces++; else break; }
+    };
+    await visit();
+    const g = galaxy(f.state);
+    for (let i = 0; i < g.sectors.length && faces < FACES; i++) {
+      if (i === f.state.galaxy.home) continue;
+      if (!(await line(f, `tp "${g.sectors[i].name}"`))?.ok) continue;
+      await until(() => f.state.sectors[f.me()?.sectorIndex] && f.me().sectorIndex === i, 3000);
+      await visit();
+    }
+    await line(f, "give Stone 7");
+    await sleep(500);
+    const seen = Object.keys(f.state.surfaces).length;
+    // A face left again before the next tick has no surface yet, so the state may hold a few fewer.
+    check(`one ship has set down on ${FACES} faces, past what one stored value held`, faces === FACES && seen > 203, `${faces} faces, ${seen} surfaces in the state`);
+    // A periodic save, then the last player leaves: the world is stored and stops.
+    await sleep(6500);
+    const before = { t: f.state.t, surface: f.me().surface, x: Math.round(f.me().x), y: Math.round(f.me().y), stone: f.me().items?.Stone, fog: f.state.fog, surfaces: seen, fields: JSON.stringify(Object.keys(f.state.surfaces).sort().map((k) => [k, f.state.surfaces[k].fields])) };
+    f.close();
+    await until(() => c3.logText().includes(`[${grow}] stored at`), 10_000, 200);
+    const report = worldLines(c3, grow).filter((l) => l.evt === "world").at(-1), log3 = c3.logText();
+    check("the world is stored when its player leaves, with no save refused", log3.includes(`[${grow}] stored at`) && !/save-failed|TOOBIG|too big/i.test(log3), log3.split("\n").find((l) => /save-failed|TOOBIG|too big/i.test(l)));
+    check("its log line: over the limit in all, and its largest value a small part of the limit", report && report.stored_bytes > LIMIT && report.largest_value_bytes > 1000 && report.largest_value_bytes < LIMIT / 20 && report.saves_failed === 0, JSON.stringify(report));
+    console.log(`     stored ${report?.stored_bytes} bytes in all for ${seen} surfaces; the largest value ${report?.largest_value_bytes} bytes (the limit is ${LIMIT} a value)`);
+
+    // The Worker restarts over the same storage: the Durable Object reads the world back.
+    await w3.stop();
+    workers.splice(workers.indexOf(w3), 1);
+    w3 = await startWorker({}, w3);
+    workers.push(w3);
+    c3 = clientOf(w3);
+    f = await c3.player(grow, fay);
+    const me = f.me();
+    check("after a restart the same session joins the same ship", !!f.you && me?.name === fay.handle && c3.logText().includes(`[${grow}] ticking`), me?.name);
+    const after = { surfaces: Object.keys(f.state.surfaces).length, fields: JSON.stringify(Object.keys(f.state.surfaces).sort().map((k) => [k, f.state.surfaces[k].fields])) };
+    check("the world read back has every surface, with its fields as they were", after.surfaces === before.surfaces && after.fields === before.fields, `${after.surfaces} of ${before.surfaces}`);
+    check("the ship is where it was, with its cargo", me?.surface === before.surface && Math.round(me.x) === before.x && Math.round(me.y) === before.y && me.items?.Stone === before.stone && before.stone >= 7, `${me?.surface} ${Math.round(me?.x)},${Math.round(me?.y)} Stone ${me?.items?.Stone}`);
+    check("its crew's seen cells on that face are the ones it had seen", !!before.fog?.bits && f.state.fog?.key === before.fog.key && f.state.fog.bits === before.fog.bits, `${f.state.fog?.key} ${f.state.fog?.bits?.length}`);
+    check("and the world's clock went on from where it was stored", f.state.t >= before.t, `${before.t.toFixed(1)} -> ${f.state.t.toFixed(1)}`);
+    // An earlier face's fog, read by going back to it: the first face of the home planet.
+    const home = f.state.sectors[f.state.galaxy.home].planets.find((p) => p.home);
+    await line(f, "tp home");
+    await until(() => f.me()?.surface === home.id && f.state.fog, 3000);
+    const bits = f.state.fog?.bits ?? "";
+    check("a face seen early is still seen after the restart", f.me()?.surface === home.id && bits.replace(/[A=]/g, "").length > 20, `${bits.replace(/[A=]/g, "").length} characters of seen cells`);
+    await sleep(6000);
+    f.close();
+    await until(() => c3.logText().split(`[${grow}] stored at`).length > 2, 10_000, 200);
+    const again = worldLines(c3, grow).filter((l) => l.evt === "world").at(-1);
+    check("and it is stored again, as large, with no save refused", again && again.stored_bytes > LIMIT && again.saves_failed === 0 && !/save-failed|TOOBIG|too big/i.test(c3.logText()), JSON.stringify(again));
   }
 }
 
