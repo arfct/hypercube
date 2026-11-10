@@ -137,7 +137,7 @@ Machines, Record reading and sample regrowth run on the world's clock, the serve
 7. `agent.ts`: a `learn` tool and the record in `status` (plan 53).
 8. `goals.ts`: tracks per ship instead of per base, every step still completing from the sim's state so a crewmate's Furnace completes it for everyone at the base; "Learn the Thruster" as its own step before "Weld a Thruster"; the steps' how lines name the price.
 9. `game/scripts/check-research.mjs`, run by `npm run check`: the staging table above computed from the catalog and the surface layout (firsts per stage, samples per face, prices), failing when any stage's yield falls under 1.2 × its spine. `game/scripts/research-path.mjs` in `npm test`: a crew earning each source, learning, a crewmate building from it, a visitor refused, the migration.
-10. `progression-path.mjs` learns as it climbs; `npm test` keeps the 2 to 3 hour bound.
+10. `progression-path.mjs` learns as it climbs; `npm test` keeps the 1.5 to 3 hour bound (2 to 3 until plan 61).
 11. `RESET_EPOCH` raised, since every surface is laid again with samples.
 12. The page: the lede's "no research screen" stays true (there is none); the cut-list entry "Research and artifacts" moves out, and the index's decisions table gets the row.
 
@@ -170,4 +170,4 @@ Machines, Record reading and sample regrowth run on the world's clock, the serve
 - A member with 0 Data at a base whose owner holds 200 learns the Thruster (the owner's record falls by 150) and welds one on their own ship away from the base; a visitor at the same base is refused with `LEARN THRUSTER: 150 DATA`; a player crew at two bases sees the sum of both crews' Data.
 - An old world's ships hold its `unlocked` set as known on load.
 - `check-research.mjs` passes on the catalog and the surface layout at the ratios in Staging.
-- The scripted climb reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds, learning every spine block on the way.
+- The scripted climb reaches the first warp between 1.5 and 3 hours of sim time on every one of its six seeds, learning every spine block on the way.

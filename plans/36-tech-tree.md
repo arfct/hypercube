@@ -169,12 +169,12 @@ Not settled by the pass: the climb's time per stage, which needs the rewritten s
 4. The thruster gates and their refusals in the sim's validator (`act`), and the system tier hidden in `view-state.js`.
 5. Face crossing ([plan 55](55-face-crossing.md)).
 6. `RESET_EPOCH` raised, since every home surface is laid again.
-7. `game/scripts/check-stages.mjs`, the coherence pass below as a check on the catalog, run by `npm run check`; `game/scripts/progression-path.mjs` replays the five stages; `npm test` keeps its 2 to 3 hour bound to the first warp.
+7. `game/scripts/check-stages.mjs`, the coherence pass below as a check on the catalog, run by `npm run check`; `game/scripts/progression-path.mjs` replays the five stages; `npm test` keeps its 1.5 to 3 hour bound to the first warp (the floor was 2 hours until plan 61's faster surface speeds).
 8. The page, plan 12's tier table, plan 50's tiers, plan 18's home moon and plan 51's path, amended to point here.
 
 ## The scripted climb
 
-`game/scripts/progression-path.mjs` plays a new world headless from the rover start to the first warp; `npm test` runs seeds ci and climb and fails outside 2 to 3 hours, and `npm run climb` runs all six. Its times per rung for the R0 to R5 tree are in this file's history at the commit before this rewrite. It is rewritten for the five stages with the code, and the new times go here.
+`game/scripts/progression-path.mjs` plays a new world headless from the rover start to the first warp; `npm test` runs seeds ci and climb and fails outside 1.5 to 3 hours, and `npm run climb` runs all six. Its times per rung for the R0 to R5 tree are in this file's history at the commit before this rewrite. It is rewritten for the five stages with the code, and the new times go here.
 
 ## Depends on
 
@@ -192,4 +192,4 @@ Not settled by the pass: the climb's time per stage, which needs the rewritten s
 - An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold. Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
 - The drawer on a Computer Mk.1 base lists no stage 2 block, and lists the Computer Mk.2; on a ship docked there, the same.
 - `scripts/check-stages.mjs` passes on the catalog (Coherence pass, above).
-- The scripted climb reaches the first warp between 2 and 3 hours of sim time on every one of its six seeds.
+- The scripted climb reaches the first warp between 1.5 and 3 hours of sim time on every one of its six seeds.
