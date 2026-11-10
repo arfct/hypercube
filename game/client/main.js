@@ -383,7 +383,7 @@ const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and rou
 const shapeOf = (b) => b.shape || "cube";
 let ground = null, star = null, shipPieces = null, stars = null, surface = null;
 let selRing = null;
-let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null, areaOutline = null;
+let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null;
 
 function buildSector() {
   buildSectorStatic();
@@ -392,7 +392,6 @@ function buildSector() {
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
   layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
   // A surface base's buildable cells in build mode (plan 60): the outline of the cells its area touches.
-  areaOutline = view.polyline(C.DIM, 4 * SURFACE_BASE_CELLS + 8);
   planetRing = view.circle(C.LAV, 0.4);
   // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
   zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
@@ -1277,7 +1276,7 @@ function draw(now) {
   const under = underground();
   ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
   const target = editTarget();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); areaOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // At the ship level your ship's pieces are drawn on its grid in place of its mark.
   const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
   if (shipGrid.station) shipGrid.station.group.visible = !!grid;
@@ -1498,7 +1497,6 @@ function drawEditView(t, dt) {
   // layer's square round them; the cells beyond take no pieces until the Computer is upgraded.
   const area = t.kind === "structure" && t.structure && t.structure.plane === "surface" ? t.structure : null, span = area ? Math.min(n / 2, Math.ceil(baseRadius(area))) : n / 2;
   gridOutline.show(editing && !area); gridOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, 0, (n / 2) * f.step);
-  areaOutline.show(editing && !!area); if (editing && area) areaOutline.set(areaLoop(area).map(([x, y]) => [f.ox + x * f.step, f.oy + y * f.step, 0.02 * f.step]));
   layerOutline.show(editing && pick.layer > 0); layerOutline.place(f.ox + (n / 2) * f.step, f.oy + (n / 2) * f.step, pick.layer * f.step, span * f.step);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
   const sub = editing && !!hover && !hover.hit && !!hover.cell;
@@ -1543,17 +1541,6 @@ function drawHover(hover, f) {
     const [x, y, z] = hover.cell;
     hoverLoop.set([at([x, y, z]), at([x + 1, y, z]), at([x + 1, y + 1, z]), at([x, y + 1, z])]); hoverLoop.show(true);
   } else hoverLoop.show(false);
-}
-// The cells of a surface base's grid its area touches, as one closed outline in grid cells: down the
-// right ends of the rows, back up the left (the touched set is one run per row, symmetric).
-function areaLoop(s) {
-  const n = gridCells(s), rows = [];
-  for (let y = 0; y < n; y++) { let x0 = -1, x1 = -1; for (let x = 0; x < n; x++) if (inBaseArea(s, x, y)) { if (x0 < 0) x0 = x; x1 = x; } if (x0 >= 0) rows.push([y, x0, x1]); }
-  const out = [];
-  for (const [y, , x1] of rows) out.push([x1 + 1, y], [x1 + 1, y + 1]);
-  for (const [y, x0] of rows.slice().reverse()) out.push([x0, y + 1], [x0, y]);
-  if (out.length) out.push(out[0]);
-  return out;
 }
 // A cell of the edit target's grid outside its area (plan 60): the ghost dims and a tap is refused.
 function outsideArea(s, cell) { return !!s && s.plane === "surface" && !!cell && !inBaseArea(s, cell[0], cell[1]); }
