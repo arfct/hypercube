@@ -52,6 +52,9 @@ const situations = [
   ["holding, own base with a pad and ore", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); w.ship.items = { Regolith: 10 }; return { ...w, view: { level: "planet", focusId: w.p.id } }; }],
   ["on a pad in orbit", () => { const w = world(); holdAt(w.state, w.ship, w.p); found(w.state, w.ship); w.state.structures.at(-1).pieces.push(pad("p1")); dock(w.state, w.ship); return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
   ["on a surface away from a base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
+  ["on a surface inside its base's area, a free pad", () => { const w = roverWorld(); found(w.state, w.ship); w.state.structures.at(-1).pieces.push({ ...pad("p1"), x: 14, y: 10 }); return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
+  ["parked at its surface base", () => { const w = roverWorld(); found(w.state, w.ship); w.state.structures.at(-1).pieces.push({ ...pad("p1"), x: 14, y: 10 }); dock(w.state, w.ship); return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
+  ["on a surface just outside its base's area, with cargo", () => { const w = roverWorld(); found(w.state, w.ship); const b = w.state.structures.at(-1); w.ship.x = (b.x + 14) * CELL_UNITS; w.ship.y = (b.y + 14 + 6.3) * CELL_UNITS; w.ship.items = { Clay: 3 }; return { ...w, view: { level: "surface", focusId: w.p.id } }; }],
   ["on a surface at its own base", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); found(w.state, w.ship); w.ship.items = { Regolith: 8 }; return { ...w, view: { level: "structure", focusId: w.state.structures.at(-1).id } }; }],
   ["on a surface, a field selected", () => { const w = world(); holdAt(w.state, w.ship, w.p); setLanded(w.state, w.ship, true); return { ...w, view: { level: "surface", focusId: w.p.id, selection: { kind: "field", id: w.p.id, field: 0 } } }; }],
   ["at the ship level, a planet selected", () => { const w = world(); return { ...w, view: { level: "ship", focusId: w.ship.id, selection: { kind: "planet", id: w.p.id } } }; }],
@@ -95,6 +98,25 @@ for (const [name, build] of situations) {
   const docked = act(state, ship, { type: "dock" }) === null && ship.pad && ship.holding === p.id;
   const undocked = act(state, ship, { type: "undock" }) === null && ship.pad === null && ship.holding === p.id;
   if (!(held && docked && undocked)) { failures++; console.log(`FAIL dock cycle: held ${held} docked ${docked} undocked ${undocked}`); } else console.log("ok   holding with a free pad stays holding; Dock sets down; Undock holds again");
+}
+// Park on a surface, Dock in space (plan 60): the label, the icon and the refusals.
+{
+  const label = (state, ship) => barActions(state, ship, { level: "surface" }).find((a) => a.id === "dock");
+  const surf = roverWorld(); found(surf.state, surf.ship); const b = surf.state.structures.at(-1);
+  const bare = label(surf.state, surf.ship);
+  b.pieces.push({ ...pad("p1"), x: 14, y: 10 });
+  const park = label(surf.state, surf.ship), large = primaryAction(surf.state, surf.ship, { level: "surface" });
+  dock(surf.state, surf.ship);
+  const off = label(surf.state, surf.ship);
+  const space = world(); holdAt(space.state, space.ship, space.p); found(space.state, space.ship); space.state.structures.at(-1).pieces.push(pad("p1"));
+  const dk = label(space.state, space.ship); dock(space.state, space.ship); const un = label(space.state, space.ship);
+  const checks = [
+    ["on a surface with no pad, Park is refused with PARK", bare.label === "Park" && bare.reason === "NO BASE WITH A FREE PAD TO PARK ON"],
+    ["on a surface inside the area with a free pad, Park (local_parking) is offered and is the large act", park.label === "Park" && park.icon === "local_parking" && !park.reason && large?.label === "PARK"],
+    ["parked, the act reads Drive off", off.label === "Drive off" && !off.reason],
+    ["in space the act reads Dock, then Undock", dk.label === "Dock" && dk.icon === "flight_land" && un.label === "Undock"],
+  ];
+  for (const [what, ok] of checks) { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); }
 }
 // Founding is the build window's (plan 59): no bar action sends found.
 if (ACTION_IDS.includes("found")) { failures++; console.log("FAIL found is still on the bar"); } else console.log("ok   Place base is not on the bar");
