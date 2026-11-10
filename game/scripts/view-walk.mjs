@@ -151,7 +151,9 @@ function walk(seed) {
     if (i % 25 === 0 && m && !m.warp) {
       let v = { ...VS.initialView(), kind: "galaxy", zoom: 0 }, n = 0;
       while (n++ < 40) { const cv = { ...c, view: v }, t = VS.nextIn(cv); if (t.reason) break; v = VS.repair({ ...cv, view: VS.step(cv, { type: "zoomIn" }).view }); }
-      if (v.kind !== "ship" || v.zoom < 1 - VS.EPS) fail(i, `zooming in from the galaxy stops at ${v.kind} ${v.zoom}`);
+      // The innermost tier: the ship in space; on a surface the surface itself, zoomed to the vehicle (or the base, parked).
+      const last = VS.pathOf(c).at(-1).kind;
+      if (v.kind !== last || v.zoom < 1 - VS.EPS) fail(i, `zooming in from the galaxy stops at ${v.kind} ${v.zoom}, not ${last}`);
     }
     // 10. On a surface the base's tier is on the path only while parked at that base (plan 60).
     if (m && m.surface) for (const t of path) if (t.kind === "structure" && m.pad?.structure !== t.id) fail(i, `base ${t.id} on the path of an unparked vehicle`);
@@ -197,7 +199,7 @@ for (const seed of seeds) {
   const kinds = (c) => VS.pathOf(c).map((t) => t.kind).join(">");
   const c0 = { state, me: ship, view: { ...VS.initialView(), kind: "surface", id: ship.surface, zoom: 0.5 } };
   const results = [];
-  results.push(["unparked inside the area, the path runs surface then ship", kinds(c0).endsWith("surface>ship")]);
+  results.push(["unparked inside the area, the path ends at the surface, zoomed to the vehicle", kinds(c0).endsWith("surface")]);
   const ed = VS.step(c0, { type: "edit", on: true });
   results.push(["Edit from the surface frames the base in build mode, legally", ed.view.kind === "structure" && ed.view.id === base.id && ed.view.editing && !VS.violations({ ...c0, view: ed.view }).length]);
   const c1 = { ...c0, view: ed.view };
@@ -207,7 +209,7 @@ for (const seed of seeds) {
   results.push(["the zoom menu's Base row says to park", VS.levelTarget(c0, "base").reason === "PARK TO VIEW THE BASE"]);
   act(state, ship, { type: "dock" });
   const c2 = { ...c0, me: ship };
-  results.push(["parked, the path runs surface, base, ship", ship.pad?.structure === base.id && kinds(c2).endsWith("surface>structure>ship")]);
+  results.push(["parked, the path runs surface then base", ship.pad?.structure === base.id && kinds(c2).endsWith("surface>structure")]);
   act(state, ship, { type: "undock" });
   const c3 = { ...c0, me: ship, view: { ...c0.view, kind: "structure", id: base.id, zoom: 0.5 } };
   results.push(["driving off, a view of the base repairs to a tier on the path", !kinds(c3).includes("structure") && VS.repair(c3).kind !== "structure"]);

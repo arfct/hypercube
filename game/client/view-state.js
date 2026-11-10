@@ -30,7 +30,10 @@ const BUILDING = new Set(["structure", "ship"]);
 // frames; planet radii; surface cells. The ship tier is SHIP_WIDE_CELLS and SHIP_MID_CELLS round the
 // ship (cells of its plane) and its own grid at the close end (shipCloseCells). Plan 59 keeps the ends
 // and makes the range continuous; the mid framing is where a tier opens, at its place in the range.
-export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6, 3, 1.5], surface: [112, 56, 28], structure: [2.5, 1, 0.75] };
+// The surface tier on a surface is one continuous zoom from 112 cells to the vehicle itself
+// (SURFACE_CLOSE_CELLS, two and a half of its pieces each way), and opens at the middle of that range.
+export const SURFACE_WIDE_CELLS = 112, SURFACE_CLOSE_CELLS = 1.25;
+export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6, 3, 1.5], surface: [SURFACE_WIDE_CELLS, Math.sqrt(SURFACE_WIDE_CELLS * SURFACE_CLOSE_CELLS), SURFACE_CLOSE_CELLS], structure: [2.5, 1, 0.75] };
 export const SHIP_WIDE_CELLS = 16, SHIP_MID_CELLS = 4;
 // The ship's close framing in half cells (its small grid's pieces) round its centre: in space its
 // grid and a margin; on a surface the vehicle itself, two and a half pieces each way (the follow camera's close end).
@@ -104,16 +107,21 @@ export function pathOf(ctx) {
   if (p && me.surface && spaceOfBody(ctx, planetOf(ctx, me.surface))?.id === p.id) out.push({ kind: "surface", id: me.surface, lo: 0 });
   const based = !!b && baseOnPath(me, b);
   if (based) out.push({ kind: "structure", id: b.id, lo: 0 });
-  out.push({ kind: "ship", id: me.id, lo: based ? midOf(ctx, "ship") : 0 });
+  // On a surface the surface tier zooms all the way to the vehicle, so the ship tier is not on the
+  // path there (it is build mode's, viewPath); in space it is the last tier.
+  if (!onSurfaceTier(out, me)) out.push({ kind: "ship", id: me.id, lo: based ? midOf(ctx, "ship") : 0 });
   return out;
 }
 // The base tier is on the path in space whenever the ship is at the base (holding at its planet or on
 // its pad); on a surface only while parked there (plan 60).
+const onSurfaceTier = (path, me) => !!me.surface && path.some((t) => t.kind === "surface");
 export function baseOnPath(me, b) { return !me.surface || me.pad?.structure === b.id; }
 // The path the view is checked against: the path, plus, in build mode on a base the ship is inside
 // the area of but not parked at, that base's tier before the ship's (plan 60, Proposed 5).
 export function viewPath(ctx, v = ctx.view) {
   const path = pathOf(ctx);
+  // Build mode on the ship on a surface frames the ship tier, which is off the zoom path there.
+  if (v && v.kind === "ship" && v.editing && ctx.me && v.id === ctx.me.id && indexOn(path, v) < 0) return [...path, { kind: "ship", id: ctx.me.id, lo: 0 }];
   if (!v || v.kind !== "structure" || !v.editing || indexOn(path, v) >= 0 || !reachable(ctx, v.id)) return path;
   const out = path.slice(), i = out.findIndex((t) => t.kind === "ship");
   out.splice(i < 0 ? out.length : i, 0, { kind: "structure", id: v.id, lo: 0 });
@@ -162,6 +170,9 @@ export function levelTarget(ctx, level) {
   const kind = level === "base" ? "structure" : level, t = path.find((x) => x.kind === kind);
   if (t) return { focus: { kind, id: t.id }, zoom: Math.max(midOf(ctx, kind), t.lo) };
   if (level === "base" && me && me.surface && shipBase(ctx)) return { reason: "PARK TO VIEW THE BASE" };
+  // On a surface the ship row is the surface tier's close end, on the vehicle.
+  const surf = path.find((x) => x.kind === "surface");
+  if (level === "ship" && me && me.surface && surf) return { focus: { kind: "surface", id: surf.id }, zoom: 1 };
   if (level === "ship") return !me ? { reason: "NO SHIP YET" } : { reason: "IN THE LANE" };
   if (level === "galaxy" || level === "system") return { reason: OUT_OF_REACH };
   return { reason: { planet: "NOT AT A PLANET", surface: "NOT ON A SURFACE", base: "NOT AT A BASE" }[level] ?? "NO SUCH LEVEL" };
