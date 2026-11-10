@@ -18,7 +18,7 @@ import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip, type Wreck } from "./wreck.js";
 import { totalOf, addItem, takeItem, fuelIn, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 import { actInventory, type InventoryMessage } from "./inventory.js";
-import { isCoreFor, isBaseCore, tierOfCore } from "./cores.js";
+import { isCoreFor, isBaseCore, tierOfCore, builtTier } from "./cores.js";
 // NPC bases and trade (plans 33, 49): a station per seeded sector, its table and the trade message.
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade, type TradeState } from "./trade.js";
@@ -94,7 +94,7 @@ export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKi
   damage?: number;
   // lent: a loaner's piece (plan 40, sim/wreck.ts), which returns nothing when ground and drops nothing when it falls.
   lent?: boolean };
-// A structure (plan 16): a 12 x 12 x 3 grid anchored to coordinates. In space, (x, y) is the grid
+// A structure (plan 16): a 12 x 12 x 3 grid (28 x 28 x 3 on a surface, plan 60) anchored to coordinates. In space, (x, y) is the grid
 // origin as an offset from its planet; on a surface it is the origin cell. Every structure is a
 // player's base or an NPC base (plan 49): the world founds none for its players (plan 22). items is the pool by kind, where hauled cargo unloads and what welding draws on.
 // lastPad: per player name, the pad they last set down on here; pads are not owned, the choice only leans on it (plan 23).
@@ -116,7 +116,7 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number };
 export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
@@ -130,6 +130,8 @@ const PIECE_KINDS = ["cube", "slope", "corner", "inner", "flat"], PROFILES = ["s
 const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
+// A structure's grid side in cells: SURFACE_BASE_CELLS on a surface (plan 60), STRUCTURE_CELLS in space.
+export function gridCells(s: { plane: "surface" | "space" }): number { return s.plane === "surface" ? K.SURFACE_BASE_CELLS : K.STRUCTURE_CELLS; }
 
 export function createWorld(seed: string, now: number): WorldState {
   const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
@@ -138,7 +140,7 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 23, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 24, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   createDefaultCrew(state);
   return state;
@@ -235,8 +237,8 @@ export function dockedStructure(state: WorldState, ship: Ship): Structure | null
   return ship.pad ? structureById(state, ship.pad.structure) ?? null : null;
 }
 // The base whose pool a ship's own edits draw on after its cargo, and refund into: the one it is
-// docked at, else the nearest it is beside (nearStructure: on a surface within STRUCTURE_NEAR_CELLS
-// of it, in space holding at its planet). Only a player's base the ship is crew at (mayTake).
+// docked at, else the nearest it is beside (nearStructure: on a surface inside its area, in space
+// holding at its planet). Only a player's base the ship is crew at (mayTake).
 export function shipPool(state: WorldState, ship: Ship): Structure | null {
   const ok = (s: Structure | null | undefined): s is Structure => !!s && !isNpcBase(s) && mayTake(s, ship);
   const d = dockedStructure(state, ship);
@@ -244,7 +246,7 @@ export function shipPool(state: WorldState, ship: Ship): Structure | null {
   let best: Structure | null = null, bd = Infinity;
   for (const s of state.structures) {
     if (!ok(s) || !nearStructure(state, ship, s)) continue;
-    const dist = s.plane === "surface" ? Math.hypot(ship.x / K.CELL_UNITS - (s.x + K.STRUCTURE_CELLS / 2), ship.y / K.CELL_UNITS - (s.y + K.STRUCTURE_CELLS / 2)) : 0;
+    const dist = baseDistance(ship, s);
     if (dist < bd) { bd = dist; best = s; }
   }
   return best;
@@ -691,14 +693,41 @@ function tickFigure(state: WorldState, ship: Ship, p: Planet, blocked: (x: numbe
 
 // ---- structures: founded at the ship's position, edited from nearby, validated here ----
 
-// A ship is near a structure when it shares the structure's plane and planet and sits within
-// STRUCTURE_NEAR_CELLS of its grid (on a surface), or anywhere in that planet's space (in space).
+// A surface base's area (plan 60): the radius, in cells from its footprint's centre, by the built
+// tier of its Computer (a base with none, a frame just founded, has Mk.1's).
+export function baseRadius(s: Structure): number {
+  const r = K.BASE_RADIUS_CELLS;
+  return r[Math.min(r.length, Math.max(1, builtTier(s))) - 1];
+}
+// The centre of a surface base's grid, in surface cells.
+export function baseCentre(s: Structure): [number, number] { const h = gridCells(s) / 2; return [s.x + h, s.y + h]; }
+// How far a ship is from a surface base's centre in cells (0 for a space base, which has no area).
+// On a pad of this surface base, standing on its cell.
+function onPadOf(ship: Ship, s: Structure): boolean {
+  const q = ship.pad?.structure === s.id ? s.pieces.find((p) => p.id === ship.pad!.piece) : null;
+  return !!q && Math.floor(ship.x / K.CELL_UNITS) === s.x + q.x && Math.floor(ship.y / K.CELL_UNITS) === s.y + q.y;
+}
+export function baseDistance(ship: Ship, s: Structure): number {
+  if (s.plane !== "surface") return 0;
+  const [x, y] = baseCentre(s);
+  return Math.hypot(ship.x / K.CELL_UNITS - x, ship.y / K.CELL_UNITS - y);
+}
+// A cell of a surface base's grid (its own x, y) is buildable when the base's area touches it, even
+// slightly: the nearest point of the cell's square lies within the radius of the centre (plan 60).
+// The grid is Mk.5's diameter a side, so each Computer upgrade opens a ring of cells.
+export function cellReach(s: { plane: "surface" | "space" }, x: number, y: number): number {
+  const h = gridCells(s) / 2;
+  return Math.hypot(Math.max(x - h, 0, h - (x + 1)), Math.max(y - h, 0, h - (y + 1)));
+}
+export function inBaseArea(s: Structure, x: number, y: number): boolean { return s.plane !== "surface" || cellReach(s, x, y) <= baseRadius(s); }
+// A ship is near a structure when it shares the structure's plane and planet and, on a surface, is
+// on its face inside its area (plan 60), or, in space, holds anywhere in that planet's space.
 export function nearStructure(state: WorldState, ship: Ship, s: Structure): boolean {
   if (s.plane === "surface") {
     const p = ship.surface === s.planet ? planetById(state, s.planet) : undefined;
     if (!p || faceOf(ship, p) !== faceOf(s, p)) return false;
-    const cx = ship.x / K.CELL_UNITS, cy = ship.y / K.CELL_UNITS, m = K.STRUCTURE_NEAR_CELLS;
-    return cx >= s.x - m && cx <= s.x + K.STRUCTURE_CELLS + m && cy >= s.y - m && cy <= s.y + K.STRUCTURE_CELLS + m;
+    // Parked on one of its pads counts as inside, even on a pad an older grid left outside the area.
+    return onPadOf(ship, s) || baseDistance(ship, s) <= baseRadius(s);
   }
   if (ship.surface || s.planet === null) return false;
   return ship.holding === s.planet;
@@ -708,16 +737,18 @@ function sameFaceAs(state: WorldState, ship: Ship, s: Structure): boolean {
   const p = ship.surface === s.planet ? planetById(state, s.planet) : undefined;
   return !!p && faceOf(ship, p) === faceOf(s, p);
 }
-// At a surface base's perimeter: within PERIMETER_CELLS of its footprint, on its face. Go to a base
-// that has no pad for the ship ends here.
+// At a surface base: inside its area (plan 60), on its face. Go to a base that has no pad for the
+// ship ends here, at the area's edge.
 export function atPerimeter(state: WorldState, ship: Ship, s: Structure): boolean {
-  if (s.plane !== "surface" || !sameFaceAs(state, ship, s)) return false;
-  const cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS), m = K.PERIMETER_CELLS;
-  return cx >= s.x - m && cx < s.x + K.STRUCTURE_CELLS + m && cy >= s.y - m && cy < s.y + K.STRUCTURE_CELLS + m;
+  return s.plane === "surface" && sameFaceAs(state, ship, s) && nearStructure(state, ship, s);
 }
 // The pad Go would set the ship down on: the base's Computer, the ship allowed, a pad free.
 function choosePadFor(state: WorldState, ship: Ship, s: Structure) { return hasComputer(s) && mayDock(s, ship) ? choosePad(state, ship, s) : null; }
-export function nearbyStructures(state: WorldState, ship: Ship): Structure[] { return state.structures.filter((s) => nearStructure(state, ship, s)); }
+// The structures a ship is near, the nearest centre first: where two areas overlap, the acts mean the
+// nearer base (plan 60). The sort is stable, so space bases keep their order.
+export function nearbyStructures(state: WorldState, ship: Ship): Structure[] {
+  return state.structures.filter((s) => nearStructure(state, ship, s)).sort((a, b) => baseDistance(ship, a) - baseDistance(ship, b));
+}
 
 // A structure's grid origin in the plane's units, and a ship's position in its grid cells.
 export function structureOrigin(state: WorldState, s: Structure, t = state.t): Vec {
@@ -737,9 +768,12 @@ export function found(state: WorldState, ship: Ship): string | null {
   if (ship.surface) {
     const p = planetById(state, ship.surface)!, face = faceOf(ship, p), at = basePlace(state, ship)!;
     if (typeof at === "string") return at;
-    const [ox, oy] = at, cx = clamp(Math.floor(ship.x / K.CELL_UNITS), ox, ox + K.STRUCTURE_CELLS - 1), cy = clamp(Math.floor(ship.y / K.CELL_UNITS), oy, oy + K.STRUCTURE_CELLS - 1);
+    const [ox, oy] = at, n = K.SURFACE_BASE_CELLS, h = n / 2, sb = { plane: "surface" as const };
+    let cx = clamp(Math.floor(ship.x / K.CELL_UNITS), ox, ox + n - 1), cy = clamp(Math.floor(ship.y / K.CELL_UNITS), oy, oy + n - 1);
+    // The Computer goes in Mk.1's area (plan 60): a founding cell outside it slides toward the centre.
+    while (cellReach(sb, cx - ox, cy - oy) > K.BASE_RADIUS_CELLS[0]) { cx += Math.sign(ox + h - 0.5 - cx); cy += Math.sign(oy + h - 0.5 - cy); }
     const st = surfaceStateOf(state, p, face), side = layoutOf(state, p, face).side, g = groundAt(state, p, face);
-    for (let y = oy; y < oy + K.STRUCTURE_CELLS; y++) for (let x = ox; x < ox + K.STRUCTURE_CELLS; x++) if (g(x, y) === ROCK) (st.cleared ??= []).push(y * side + x);
+    for (let y = oy; y < oy + n; y++) for (let x = ox; x < ox + n; x++) if (g(x, y) === ROCK) (st.cleared ??= []).push(y * side + x);
     revealBase(state, ship, surfaceKey(p.id, face), side, ox, oy);
     state.structures.push({ id, name: baseName(state, ship.name), planet: p.id, face, plane: "surface", x: ox, y: oy, by: ship.name, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(ship) });
     layCore(state, state.structures.at(-1)!, cx - ox, cy - oy, ship.name);
@@ -781,7 +815,7 @@ export function editable(state: WorldState, ship: Ship, id: string): EditTarget 
   if (isNpcBase(s)) return "NOT YOUR BASE";
   if (!nearStructure(state, ship, s)) return "NOT NEAR THAT STRUCTURE";
   { const why = editRefusal(s, ship); if (why) return why; }
-  return { pieces: s.pieces, cells: K.STRUCTURE_CELLS, ship: null, structure: s };
+  return { pieces: s.pieces, cells: gridCells(s), ship: null, structure: s };
 }
 // What a weld draws on, in order: the ship's cargo, then the structure's pool (plan 32).
 export function reachOf(ship: Ship, s: Structure | null): Items[] { return s ? [ship.items, s.items] : [ship.items]; }
@@ -818,6 +852,7 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   const block = blockOf(piece.block);
   if (t.ship && block.grid !== "both" && block.grid !== "S") return "NOT ON A SHIP";
   if (!t.ship && block.grid === "S") return "ONLY ON A SHIP";
+  if (t.structure && !t.ship && !inBaseArea(t.structure, piece.x, piece.y)) return "OUTSIDE THE BASE'S AREA";
   if (t.pieces.some((q) => q.id === piece.id)) return "DUPLICATE ID";
   if (t.pieces.some((q) => q.x === piece.x && q.y === piece.y && q.z === piece.z)) return "CELL TAKEN";
   const locked = lockReason(state, ship, block.id);
@@ -1079,7 +1114,8 @@ export function upgradeState(state: WorldState): void {
   // Propellant; a ship with them gets the reserve once, so none is stranded in space.
   migrateOrbital(state);
   if (state.v < 23) for (const s of state.ships) for (const f of fuelsOf(s.pieces)) if ((s.items[f] || 0) < fuelReserve(s, f)) s.items[f] = fuelReserve(s, f);
-  state.v = 23;
+  if (state.v < 24) migrateBaseGrids(state);
+  state.v = 24;
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -1229,6 +1265,16 @@ function migrateCores(state: WorldState): void {
     if (at) s.pieces.push(computerPiece(`${s.id}-computer`, at[0], at[1], at[2], s.by));
   }
 }
+// v23 to v24 (plan 60): a surface base's grid grows from 12 to 28 cells a side round the same
+// centre, so its corner moves 8 cells out and its pieces 8 cells in; nothing moves in the world.
+function migrateBaseGrids(state: WorldState): void {
+  const d = (K.SURFACE_BASE_CELLS - K.STRUCTURE_CELLS) / 2;
+  for (const s of state.structures) {
+    if (s.plane !== "surface") continue;
+    s.x -= d; s.y -= d;
+    for (const q of s.pieces) { q.x += d; q.y += d; }
+  }
+}
 // A block a ship lacks goes on the free cell nearest the asked one, welded.
 function addMissing(ship: Ship, block: BlockId, kind: PieceKind, dir: string, [cx, cy, cz]: number[]): void {
   let best: number[] | null = null, bd = Infinity;
@@ -1258,7 +1304,7 @@ export function nearestPlanet(state: WorldState, ship: Ship): Planet | null {
 export function scoopTarget(state: WorldState, ship: Ship): Planet | null { return nearestPlanet(state, ship); }
 // The bases a ship can dock at where it is: the space structures of the planet it holds at.
 export function dockBases(state: WorldState, ship: Ship): Structure[] {
-  if (ship.surface) return state.structures.filter((s) => s.plane === "surface" && nearStructure(state, ship, s));
+  if (ship.surface) return nearbyStructures(state, ship).filter((s) => s.plane === "surface");
   return ship.holding ? state.structures.filter((s) => s.plane === "space" && s.planet === ship.holding) : [];
 }
 // The one extractor at a planet: an extractor piece on any base there.
@@ -1270,20 +1316,21 @@ export function extractorAt(state: WorldState, planetId: string | null): { struc
 // The base Build extractor lays on: yours in the orbit the ship holds in, or yours in reach on the surface.
 export function extractorBase(state: WorldState, ship: Ship): Structure | null {
   if (ship.holding) return state.structures.find((s) => s.plane === "space" && s.planet === ship.holding && s.by === ship.name) ?? null;
-  if (ship.surface) return state.structures.find((s) => s.plane === "surface" && s.planet === ship.surface && s.by === ship.name && nearStructure(state, ship, s)) ?? null;
+  if (ship.surface) return nearbyStructures(state, ship).find((s) => s.plane === "surface" && s.planet === ship.surface && s.by === ship.name) ?? null;
   return null;
 }
 // A free foundation cell for an extractor: nearest the planet's nearest field on a surface, nearest the grid's centre in orbit.
 export function extractorCell(state: WorldState, s: Structure): [number, number] | null {
-  let tx = HALF - 0.5, ty = HALF - 0.5;
+  const n = gridCells(s), h = n / 2;
+  let tx = h - 0.5, ty = h - 0.5;
   const p = planetById(state, s.planet);
   if (p && s.plane === "surface") {
     let bd = Infinity;
-    for (const f of layoutOf(state, p, faceOf(s, p)).fields) { const d = Math.hypot(f.x - (s.x + HALF), f.y - (s.y + HALF)); if (d < bd) { bd = d; tx = f.x - s.x; ty = f.y - s.y; } }
+    for (const f of layoutOf(state, p, faceOf(s, p)).fields) { const d = Math.hypot(f.x - (s.x + h), f.y - (s.y + h)); if (d < bd) { bd = d; tx = f.x - s.x; ty = f.y - s.y; } }
   }
   let best: [number, number] | null = null, bd = Infinity;
-  for (let y = 0; y < K.STRUCTURE_CELLS; y++) for (let x = 0; x < K.STRUCTURE_CELLS; x++) {
-    if (s.pieces.some((q) => q.x === x && q.y === y && q.z === 0)) continue;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (s.pieces.some((q) => q.x === x && q.y === y && q.z === 0) || !inBaseArea(s, x, y)) continue;
     const d = Math.hypot(x - tx, y - ty);
     if (d < bd) { bd = d; best = [x, y]; }
   }
@@ -1431,7 +1478,7 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
     const s = structureById(state, String(target.id));
     if (!s) return "NO SUCH BASE";
     // Go ends docked on a free pad, else at the base's perimeter (goToBase); already there is a refusal.
-    if (ship.pad?.structure === s.id) return `DOCKED AT ${up(s.name)}`;
+    if (ship.pad?.structure === s.id) return `${ship.surface ? "PARKED" : "DOCKED"} AT ${up(s.name)}`;
     const dockable = !!choosePadFor(state, ship, s);
     if (s.plane === "surface" && atPerimeter(state, ship, s) && !dockable) return `ALREADY AT ${up(s.name)}`;
     if (s.plane === "space" && !ship.surface && ship.holding === s.planet && !dockable) return `ALREADY AT ${up(s.name)}: NO FREE PAD`;
@@ -1509,19 +1556,20 @@ export function canDock(state: WorldState, ship: Ship): string | null {
   if (ship.warp) return "IN THE LANE";
   if (ship.pad) return "ALREADY ON A PAD";
   if (!ship.surface && !ship.holding) return "FLY INTO A PLANET'S SPACE TO DOCK";
+  // On a surface the act is Park (plan 60): the refusals say so.
   const padded = dockBases(state, ship).filter((s) => choosePad(state, ship, s));
-  if (!padded.length) return "NO BASE WITH A FREE PAD HERE";
+  if (!padded.length) return ship.surface ? "NO BASE WITH A FREE PAD TO PARK ON" : "NO BASE WITH A FREE PAD HERE";
   const allowed = padded.filter((s) => mayDock(s, ship));
   if (!allowed.length) return dockRefusal(padded[0], ship);
   return allowed.some(hasComputer) ? null : "NO COMPUTER";
 }
-export function canUndock(_state: WorldState, ship: Ship): string | null { return ship.pad ? null : "NOT ON A PAD"; }
+export function canUndock(_state: WorldState, ship: Ship): string | null { return ship.pad ? null : ship.surface ? "NOT PARKED" : "NOT ON A PAD"; }
 export function canEnter(state: WorldState, ship: Ship): string | null { return nearbyStructures(state, ship).length ? null : "NO BASE IN REACH"; }
 export function canFound(state: WorldState, ship: Ship): string | null {
   if (ship.warp) return "IN THE LANE";
   if (ship.surface) {
     const p = planetById(state, ship.surface)!, face = faceOf(ship, p), cx = Math.floor(ship.x / K.CELL_UNITS), cy = Math.floor(ship.y / K.CELL_UNITS);
-    if (state.structures.some((s) => s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && cx >= s.x && cx < s.x + K.STRUCTURE_CELLS && cy >= s.y && cy < s.y + K.STRUCTURE_CELLS)) return "A STRUCTURE IS HERE";
+    if (state.structures.some((s) => s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && cx >= s.x && cx < s.x + gridCells(s) && cy >= s.y && cy < s.y + gridCells(s))) return "A STRUCTURE IS HERE";
     const at = basePlace(state, ship);
     return typeof at === "string" ? at : null;
   }
@@ -1529,17 +1577,27 @@ export function canFound(state: WorldState, ship: Ship): string | null {
   if (!p) { const n = nearestPlanet(state, ship); return `FLY INTO ${n ? up(n.name) + "'S" : "A PLANET'S"} SPACE TO FOUND A BASE`; }
   return state.structures.some((s) => s.plane === "space" && s.planet === p.id && s.by === ship.name) ? `YOU ALREADY HAVE A BASE IN ${up(p.name)}'S ORBIT` : null;
 }
-// Where Found puts a surface base (plan 54): its 12 by 12 cells round the ship, slid inward (toward
-// the face's centroid) until every cell is on the face and clear of the range and of pieces (the
-// interior rock under it is cleared when it is founded); refused
-// when none fits before the centroid (NO ROOM HERE), or within 5 base sizes (60 cells, centre to
-// centre) of another base on the face (TOO CLOSE TO <BASE>). Returns the grid's corner cell.
-export const BASE_SPACING_CELLS = 5 * K.STRUCTURE_CELLS;
-// The cell a ship drives to for a surface base: the middle of its south side, or the clear cell
-// nearest it when that is rock or range (plan 54).
+// Where Found puts a surface base (plan 54): its 28 by 28 grid (plan 60) round the ship, slid inward
+// (toward the face's centroid) until every cell the top tier's area touches is on the face and clear
+// of the range and of pieces (the interior rock under the grid is cleared when it is founded);
+// refused when none fits before the centroid (NO ROOM HERE), or within 60 cells, centre to centre,
+// of another base on the face (TOO CLOSE TO <BASE>). 60 is more than the grids' diagonal (28 x 1.42),
+// so neither grids nor areas can overlap. Returns the grid's corner cell.
+export const BASE_SPACING_CELLS = 60;
+// The cell a ship drives to for a surface base (plan 54): the clear cell nearest the south point of
+// its area whose centre is a cell inside the area (plan 60), so a ship that arrives there can
+// unload, transfer and edit. With no such cell, the clear cell nearest that south point.
 export function baseDoor(state: WorldState, body: Planet, base: Structure): [number, number] {
   const face = faceOf(base, body), layout = layoutOf(state, body, face), blocked = blockedAt(state, body, "drive", face);
-  const x = Math.min(layout.side - 1, base.x + HALF), y = Math.min(layout.side - 1, base.y + K.STRUCTURE_CELLS);
+  const [cx, cy] = baseCentre(base), r = baseRadius(base) - 1, tx = cx, ty = cy + baseRadius(base);
+  let best: [number, number] | null = null, bd = Infinity;
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+    if (x < 0 || y < 0 || x >= layout.side || y >= layout.side || Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > r || blocked(x, y)) continue;
+    const d = Math.hypot(x + 0.5 - tx, y + 0.5 - ty);
+    if (d < bd) { bd = d; best = [x, y]; }
+  }
+  if (best) return best;
+  const x = Math.min(layout.side - 1, Math.floor(tx)), y = Math.min(layout.side - 1, Math.floor(ty));
   return blocked(x, y) ? nearestFree(layout.side, blocked, x, y) : [x, y];
 }
 export function basePlace(state: WorldState, ship: Ship): [number, number] | string | null {
@@ -1548,14 +1606,15 @@ export function basePlace(state: WorldState, ship: Ship): [number, number] | str
   const face = faceOf(ship, p), layout = layoutOf(state, p, face), walls = blockedAt(state, p, "fly", face), ground = groundAt(state, p, face);
   const blocked = (x: number, y: number) => walls(x, y) || ground(x, y) === RANGE;
   const sx = ship.x / K.CELL_UNITS, sy = ship.y / K.CELL_UNITS, [gx, gy] = layout.origin, L = Math.hypot(gx - sx, gy - sy);
-  const fits = (ox: number, oy: number) => { for (let y = oy; y < oy + K.STRUCTURE_CELLS; y++) for (let x = ox; x < ox + K.STRUCTURE_CELLS; x++) if (blocked(x, y)) return false; return true; };
+  const n = K.SURFACE_BASE_CELLS, h = n / 2, top = K.BASE_RADIUS_CELLS[K.BASE_RADIUS_CELLS.length - 1], sb = { plane: "surface" as const };
+  const fits = (ox: number, oy: number) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (cellReach(sb, x, y) <= top && blocked(ox + x, oy + y)) return false; return true; };
   let at: [number, number] | null = null;
   for (let step = 0; step <= Math.ceil(L); step++) {
-    const k = L > 0 ? Math.min(step, L) / L : 0, ox = Math.round(sx + (gx - sx) * k - HALF), oy = Math.round(sy + (gy - sy) * k - HALF);
+    const k = L > 0 ? Math.min(step, L) / L : 0, ox = Math.round(sx + (gx - sx) * k - h), oy = Math.round(sy + (gy - sy) * k - h);
     if (fits(ox, oy)) { at = [ox, oy]; break; }
   }
   if (!at) return "NO ROOM HERE";
-  const near = state.structures.find((s) => s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && Math.hypot(s.x - at![0], s.y - at![1]) < BASE_SPACING_CELLS);
+  const near = state.structures.find((s) => { const [bx, by] = baseCentre(s); return s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && Math.hypot(bx - (at![0] + h), by - (at![1] + h)) < BASE_SPACING_CELLS; });
   return near ? `TOO CLOSE TO ${up(near.name)}` : at;
 }
 export function canBuildExtractor(state: WorldState, ship: Ship): string | null {
@@ -1619,7 +1678,7 @@ export function undock(state: WorldState, ship: Ship): string | null {
   if (why) return why;
   const s = structureById(state, ship.pad!.structure);
   leavePad(ship);
-  log(state, `${ship.name} lifted off a pad at ${s ? s.name : "a base"}`);
+  log(state, `${ship.name} ${ship.surface ? "drove off" : "lifted off"} a pad at ${s ? s.name : "a base"}`);
   return null;
 }
 // Build extractor (plan 44): an extractor piece on your base at this planet, on the free foundation cell nearest its fields.
@@ -1924,6 +1983,8 @@ function controlShip(state: WorldState, ship: Ship, dt: number): void {
     return;
   }
   if (!ship.order) { ship.thrust = 0; ship.drive = { turn: 0, accel: 0 }; return; }
+  // An order that drives a parked vehicle off its pad's cell leaves the pad (plan 60: parked is on it).
+  if (ship.surface && ship.pad) { const s = structureById(state, ship.pad.structure); if (!s || !onPadOf(ship, s)) leavePad(ship); }
   autopilot(state, ship, ship.order, dt);
 }
 
@@ -2093,7 +2154,7 @@ function goToBase(state: WorldState, ship: Ship, order: Order, base: Structure, 
   if (ship.pad) { if (ship.pad.structure === base.id) return finish(); undock(state, ship); }
   if (base.plane === "surface" && ship.surface === body.id) {
     if (!sameFaceAs(state, ship, base)) return crossToward(state, ship, order, body, faceOf(base, body), finish);
-    if (atPerimeter(state, ship, base)) return finish(padOnSurface(state, ship, base) ? `${ship.name} docked at ${base.name}` : `${ship.name} reached ${base.name}`);
+    if (atPerimeter(state, ship, base)) return finish(padOnSurface(state, ship, base) ? `${ship.name} parked at ${base.name}` : `${ship.name} reached ${base.name}`);
     const cell = (v: number) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
     const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
     if (!way) return finish(`${ship.name} found no way to ${base.name}`);
@@ -2113,7 +2174,7 @@ function goToBase(state: WorldState, ship: Ship, order: Order, base: Structure, 
     descend(state, ship, body.id);
     const face = faceOf(base, body), [cx, cy] = baseDoor(state, body, base);
     ship.x = (cx + 0.5) * K.CELL_UNITS; ship.y = (cy + 0.5) * K.CELL_UNITS; ship.face = face;
-    return finish(padOnSurface(state, ship, base) ? `${ship.name} docked at ${base.name}` : `${ship.name} reached ${base.name}`);
+    return finish(padOnSurface(state, ship, base) ? `${ship.name} parked at ${base.name}` : `${ship.name} reached ${base.name}`);
   }
   const { pos, vel } = planetAt(space, state.t);
   if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) { hold(state, ship, space); return; }
@@ -2126,7 +2187,7 @@ export function canMove(state: WorldState, ship: Ship, x: unknown, y: unknown): 
   if (ship.warp) return "IN THE LANE";
   if (!ship.surface) return "ONLY ON A SURFACE";
   { const why = driveReason(ship); if (why) return why; }
-  if (ship.pad) return "UNDOCK FIRST";
+  if (ship.pad) return "DRIVE OFF FIRST";
   const body = planetById(state, ship.surface)!, face = faceOf(ship, body), layout = layoutOf(state, body, face);
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= layout.side || (y as number) >= layout.side) return "OFF THE SURFACE";
   const blocked = shipBlockedAt(state, ship, body, face), to: [number, number] = [x as number, y as number];

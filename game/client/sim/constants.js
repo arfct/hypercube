@@ -45,16 +45,22 @@ export const DOCK_RADIUS = 1200;
 export const PLANET_SPACE_RADII = 2.5;
 export const HOLD_RADII = 2;
 export const ARRIVE_SPEED = 600;
-// Cells (plan 21): one large cell in sim units, the map's and a surface's cell. A structure is a
-// 12 x 12 x 3 grid; in space its cells are drawn at the station scale.
+// Cells (plan 21): one large cell in sim units, the map's and a surface's cell. A structure in space
+// is a 12 x 12 x 3 grid drawn at the station scale; a surface base's grid is SURFACE_BASE_CELLS a
+// side (plan 60: the diameter of the top tier's area), built only where its Computer's area reaches.
 export const CELL_UNITS = 256;
 export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
+export const SURFACE_BASE_CELLS = 28;
 // A ship's own grid (plan 22): SHIP_CELLS a side at the small scale, half a structure's cell, three layers.
 // Six cells, so the page's FIG. 03 hull (six long, three wide) is the default.
 export const SHIP_CELLS = 5;
 export const SPACE_CELL_UNITS = 210;
-export const STRUCTURE_NEAR_CELLS = 12;
+// A surface base's area (plan 60): a circle round the centre of its grid whose radius, in surface
+// cells, grows with the tier of its Computer (Mk.1 to Mk.5; a base with none has Mk.1's). Transfer,
+// haul and unload, Enter and Edit work only inside it, and only the grid cells it touches take new
+// pieces. Mk.5's diameter is the grid's side (SURFACE_BASE_CELLS).
+export const BASE_RADIUS_CELLS = [6, 8, 10, 12, 14];
 // Go to a base with no pad for the ship stops within this many cells of the base's footprint.
 export const PERIMETER_CELLS = 1;
 // The surface runs on Bolo's units (sources/bolo-reference.md, plan 16): a 50 Hz tick, 256 units a

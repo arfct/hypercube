@@ -107,7 +107,7 @@ export function jettisonCount(state, ship, item, n) {
     if (want === null)
         return "BAD AMOUNT";
     if (ship.pad)
-        return "UNDOCK TO JETTISON";
+        return ship.surface ? "DRIVE OFF TO JETTISON" : "UNDOCK TO JETTISON";
     if (ship.surface) {
         const have = movableFromShip(ship, item);
         return have > 0 ? Math.min(want, have) : ship.items[item] ? "KEEPING THE FUEL RESERVE" : `NO ${up(item)} ABOARD`;
