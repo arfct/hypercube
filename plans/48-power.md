@@ -1,5 +1,7 @@
 # Power
 
+Amended 2026-11-10 ([64-evaluation-fixes.md](64-evaluation-fixes.md)): a Generator leaves a docked ship its fuel reserve, and a base whose crew is all offline draws nothing for its Core while nothing else on it draws, so an idle base burns no fuel while its crew is away.
+
 Amended 2026-11-08 (issue 190): the Generator burns Coal, 1 per 60 s at full draw, and Carbon, 1 per 120 s, only when the grid holds no Coal.
 
 Amended 2026-11-07: [36-tech-tree.md](36-tech-tree.md) adds the Fabricator (4 U/s), Computer Mk.5 (10 U/s), and Reactor (20 U/s); renames the Chemistry Lab to Alembic. Mentions of the hub below are history (amended 2026-11-03).

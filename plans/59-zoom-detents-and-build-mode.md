@@ -38,7 +38,7 @@ Written 2026-11-09, from issue #183's Zoom item and the 2026-11-08 playtest: too
 
 ## Open
 
-1. The wheel's scale (a sixth of a tier per notch) and the 250 ms run gap are first guesses for a phone playthrough.
+1. The wheel's scale (a sixth of a tier per notch) and the 250 ms run gap are first guesses for a phone playthrough. **Left for a playthrough by a person; nothing to build** (2026-11-10, plan 64). The exit test's headless driver for the wheel and pinch is `scripts/client-live.mjs`, which pinches and pans with touch events; the wheel run at the system tier is not driven.
 
 ## Order of work
 

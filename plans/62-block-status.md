@@ -27,9 +27,9 @@ The sim keeps cargo as one pool per grid, by kind, not per block: a ship's `item
 
 ## Open
 
-1. The pulse size (1.14) and the breathing range are first guesses for a playtest.
-2. Whether the Extractor's spill (its `acc` wrapping) should pulse too, with a tone for its ore.
-3. #184's progress bar on the block and the recipe display could reuse the running overlay; not in this plan.
+1. The pulse size (1.14) and the breathing range are first guesses for a playtest. **Left for a playthrough by a person; nothing to build** (2026-11-10, plan 64).
+2. Whether the Extractor's spill (its `acc` wrapping) should pulse too, with a tone for its ore. **Not in v1** (2026-11-10, plan 64).
+3. #184's progress bar on the block and the recipe display could reuse the running overlay; not in this plan. **Partly built in plan 64**: the inventory sheet and the Computer's panel list each lab with what it makes and its state; the progress bar on the block is not in v1.
 
 ## Depends on
 

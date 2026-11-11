@@ -199,10 +199,10 @@ Before plan 64 the three-player times ran 1h44m11s to 2h05m07s. One player on se
 ## Exit test
 
 - A fresh world's landing face has no Aluminum ore field, and clearing rock yields only Stone. Every other face of the home planet has Aluminum ore, Zinc ore and Lead ore; the home moon has Titanium ore, Tungsten ore and Silver ore.
-- A crew on the landing face welds a base, a Generator, a Furnace and a T1 Thruster from the landing face alone, in that order, and a ship flying on T1 Thrusters is refused a range cell with `NEEDS A FLIGHT THRUSTER`.
-- With a Flight thruster, a ship crosses a range and a face's edge to the next face; without a Launch thruster it is refused lift-off; with one it lifts off and is refused a moon with `NEEDS AN ORBITAL THRUSTER`.
-- A ship with an Orbital thruster reaches the home moon and is refused a planet outside the home planet's space with `HELD BY THE WELL`; its zoom path has no system tier until a crew ship welds a Thruster Mk3.
-- An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold. Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
+- A crew on the landing face welds a base, a Generator, a Furnace and a Flight engine from the landing face alone, in that order, and a ship flying on Flight engines is refused a range cell with `NEEDS A FLIGHT ENGINE MK2`.
+- With a Flight engine Mk2, a ship crosses a range and a face's edge to the next face; without Launch thrusters it is refused lift-off with `NEEDS LAUNCH THRUSTERS`; with them it lifts off, holds in the planet's space and reaches the home moon.
+- A ship with Launch thrusters is refused a planet outside the home planet's space with `HELD BY THE WELL: WELD LAUNCH THRUSTERS MK2 TO LEAVE`; its zoom path has no system tier until a crew ship welds Launch thrusters Mk2.
+- An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold, once those two recipes are set on it (plan 64: a lab makes nothing until a recipe is set). Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
 - The drawer on a Computer Mk.1 base lists no stage 2 block, and lists the Computer Mk.2; on a ship docked there, the same.
 - `scripts/check-stages.mjs` passes on the catalog (Coherence pass, above).
 - The scripted climb reaches the first warp between 1.5 and 3 hours of sim time on every one of its six seeds.

@@ -1,6 +1,6 @@
 # Face crossing
 
-Stage 2 of [plan 36](36-tech-tree.md) is the home planet's other faces, reached over the mountain ranges by a ship with a Flight thruster. [Plan 54](54-face-surfaces.md) left the face's edge a wall "until crossing exists". This plan sets the crossing: what may cross, where it comes out, and how an order reaches a field on another face.
+Stage 2 of [plan 36](36-tech-tree.md) is the home planet's other faces, reached over the mountain ranges by a ship with a Flight engine Mk2 (this plan's "Flight thruster"; its "T1 Thruster" is the Flight engine, and the refusal reads `NEEDS A FLIGHT ENGINE MK2`; plan 36 has the names). [Plan 54](54-face-surfaces.md) left the face's edge a wall "until crossing exists". This plan sets the crossing: what may cross, where it comes out, and how an order reaches a field on another face.
 
 ## Summary
 
@@ -31,3 +31,7 @@ A ship flying with a Flight thruster (or any thruster above it) that reaches its
 - `cross` from 10 cells inside the edge is refused with `NOT AT THE EDGE`; from 1 cell it crosses.
 - An order to a Lead ore field two faces away arrives with a crossing ship and is refused for a T1 ship.
 - `scripts/crossing-path.mjs` runs these and is in `npm test`.
+
+## Built
+
+Built as written; `scripts/crossing-path.mjs` passes in the fast tier (plan 64's runner finds it by name, so it runs in CI too). Nothing is open.

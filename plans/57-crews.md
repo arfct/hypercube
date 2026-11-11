@@ -29,10 +29,10 @@ A crew is a named group of ships with one record: its starter planet, its member
 
 ## Open
 
-1. Whether a ship may be in more than one crew. Proposed: no; plan 56's "pools across" is met by moving into one crew, and a second membership brings back every join-at-read-time rule this plan removes.
-2. Whether a crew can hold a base in another crew's name (an alliance). Proposed: not in v1; a base given crew role per base (Settled 3) covers two crews sharing a station.
-3. Who may make a second crew, and whether a ship leaves one. Proposed: the world's admin (plan 03's worlds and admin), and no leaving, until a second crew is wanted.
-4. Where a second crew's planet lies: the same sector as another crew's, or a sector of its own. Proposed: its own, a lane or more from every other home, so two crews meet by warp (plan 41).
+1. Whether a ship may be in more than one crew. Proposed: no; plan 56's "pools across" is met by moving into one crew, and a second membership brings back every join-at-read-time rule this plan removes. **Not in v1** (2026-11-10, plan 64).
+2. Whether a crew can hold a base in another crew's name (an alliance). Proposed: not in v1; a base given crew role per base (Settled 3) covers two crews sharing a station. **Not in v1** (2026-11-10, plan 64).
+3. Who may make a second crew, and whether a ship leaves one. Proposed: the world's admin (plan 03's worlds and admin), and no leaving, until a second crew is wanted. **Not in v1** (2026-11-10, plan 64). Newcomers join the world's default crew for now (the owner's decision, plan 64).
+4. Where a second crew's planet lies: the same sector as another crew's, or a sector of its own. Proposed: its own, a lane or more from every other home, so two crews meet by warp (plan 41). **Not in v1** (2026-11-10, plan 64).
 
 ## Depends on
 

@@ -13,6 +13,18 @@ Security findings are stated here as the rule the fix enforces. How each was fou
 5. **No workstream raises `RESET_EPOCH`, changes a balance number, removes content or changes the console's cheats,** except the numbers named under workstream D that close a defect. Those are the decisions at the end.
 6. **A new test is a file, not a line in `package.json`.** Workstream A's runner finds tests by name (Proposed 1), so streams B to E add scripts without touching a shared file.
 
+Settled by the owner on 2026-11-10, answering "Decisions for the owner" below (the numbers in brackets are that table's rows):
+
+7. **The console's cheats stay on in production while the game is in development, and every use is told to the other players in the world** [1]. Built in B: a toast on every other player's screen and a line in the world's log, in the same words, for a player's cheat and for an agent's.
+8. **A docked ship's Kit may draw on the base's stock** [2]. Kept, tested, and said in the inventory sheet. **A lab makes nothing until a recipe is set on it,** chosen by tapping the machine in build mode. Built in D; amends plan 46.
+9. **Content with no use is marked "not in the game yet" or given a use, item by item** [3]. Methane and Culture are marked (`notYet`); the nine blocks the climb never buys are kept, since each does what its row says. The standalone builder is not decided.
+10. **The climb's floor stays at 1.5 hours, and no balance number is retuned** [5].
+11. **No backups for now** [6]. Worlds migrate in place; `RESET_EPOCH` was not raised.
+12. **A newcomer joins the world's default crew, for now** [7].
+13. **Touch drives by a one-finger drag from anywhere** [8], which amends plan 38. Built in E; orders by double-tap stay.
+
+Still open: the length of stage 5 [4]. Nothing changes until it is taken.
+
 ## The merged findings
 
 Priority is the highest any report gave. "Checked" means re-read in the code for this plan; "report" means taken from the report as measured there.
@@ -243,11 +255,59 @@ gh issue comment 178 --body "The rule is explained and mostly fixed in #216. Wha
 gh issue comment 177 --body "Listed as Decision 2 in plans/64-evaluation-fixes.md, with the two options. Nothing changes until it is taken."
 ```
 
+The list above is as planned. As built (2026-11-10), the commands were not run by the builder: the checked list, with issue 177 closed by Settled 8 and issue 184's comment naming the recipe picker, went to the owner to run.
+
 Issues #189, #194, #202, #205, #207 and #208 stay as they are. F opens one `user-action` issue that links the decisions below, and one issue for the later phase.
 
 Tests that prove it: `npm run check` (the catalog, stage and research tables still match); a grep of `game/README.md` for `the hub`, `cockpit`, `GOALS `, `Chemistry Lab` and `still owed` finds only history; every script a plan names exists or is marked unwritten; `gh issue list --state open` reads 16 (17, less the three closed, plus the two F opens).
 
 Depends on: A to E merged. Runs last.
+
+## Built
+
+2026-11-10, on one branch, `eval-integration`: workstreams A to E were built on a branch each, merged in the order A, B with C, D, E with one merge commit each, and F was written on the merged tree. Numbers are from an M4 laptop.
+
+**A, the runner and the deploy gate.** `scripts/run-tests.mjs` finds every `check-*.mjs` and `*-path.mjs`, runs them in parallel and reports every one; `scripts/tests.config.mjs` holds the exceptions; `npm test` builds the sim first. `scripts/sim-drift.mjs` catches a built sim file that differs, is new, is missing or has no source. CI has three jobs for the game, `game-check`, `climb` and `live`, calling the commands a person runs, and the Worker deploys only after all of them; the deploy credential is on the wrangler steps alone, the install runs no package scripts, and every action is pinned to a commit. `scripts/lib/worker.mjs` starts a local Worker for the live tier.
+
+**B, the server's rules.** Every inbound message is checked for size and field types before the sim sees it. Only a signed-in player who has joined a ship holds a world open. Messages, connections, request bodies, sign-in mail, registrations and an agent's calls are limited, the shared counts in a D1 table. Sessions behind open sockets are read again, and a session that ends closes its sockets. The socket route passes only the game's own Origin; pages carry a content security policy. A daily cron and an admin route delete what has run out. The tick steps by wall-clock time. A refused save is caught, logged, told once and retried. Each cheat is told to the world (Settled 7). `scripts/server-live.mjs` asserts each rule from outside against a local Worker: 107 assertions.
+
+**C, storage.** A world is a world value plus one value per surface, written only when changed, in one transaction; a world stored as one value is split in place on load. The migrations moved to `sim/migrate.ts`; two stored worlds (v23 and v24) go through the chain, a fast-forward, play and a save in `scripts/upgrade-path.mjs`; a stored state newer than the code is refused untouched. In the live test a world grown to 3.6 MB stored with its largest single value at 66 KB and came back after a restart with no save refused.
+
+**D, the economy.** No cycle of trade rows at any base kind returns more than it takes (`scripts/check-trade.mjs`, in `npm run check`). Labs are opt-in per machine with a recipe picker (Settled 8). Generators leave a docked ship its fuel reserve; a base whose crew is all offline draws nothing for its Core while idle. The away scoop uses the ship's mass. `notYet` marks Methane and Culture (Settled 9). `scripts/determinism-path.mjs` proves a saved and reloaded world steps the same as one that ran on. The climb's bot sets its labs' recipes and clears a full hold.
+
+**E, the client.** The first state on a surface no longer throws in the sound; the how-to scrolls, closes and names gestures on touch; the zoom menu gives each shut row's reason; touch targets are 44 px; the telemetry stacks under 480 px; the toast and log are announced to screen readers. Touch drives by a one-finger drag (Settled 13). The client stops, instead of retrying, on the server's final closes: signed out, too many tabs, a full world. `scripts/client-live.mjs` signs in a headless Chrome at 1280 x 800 and at 390 x 844 with touch events and checks these; `scripts/net-path.mjs` tests the closes. The 15 browser drivers that predated the sign-in gate are deleted.
+
+**Found when the branches met.** The lab's `recipe` message (D) was not in the inbound boundary (B), so the server answered it `BAD MESSAGE`; it is in, and `scripts/inbound-path.mjs` now reads the message union and the client's sends and fails on a type the boundary lacks. The client's question after a socket that never opened (E) was answered 426 by the server (B) even when the world was full; a plain GET is now answered 503 by a full world, without loading it. The Computer's panel read RUNNING for a lab with no recipe set; it reads NO RECIPE SET. The live agent test named its world from the clock, so its terrain changed each run; the world is named. The runner refuses a config line that names no script.
+
+**F, the records.** The game's README is corrected against the code and gains Tests, The server's rules and Storage; the index rows 20, 34, 44, 45, 50, 52 and 64; plans 03, 17, 36, 40, 44, 46, 48, 49, 53, 55 to 63 and 90 as section F lists.
+
+Measured on the merged tree:
+
+| What | Result |
+|---|---|
+| `npm run check`, `npm run check:drift`, `npm run test:self` | pass |
+| `npm test` | 58 runs (56 fast, 2 slow), all pass, 107 s |
+| `npm run test:live` | 3 runs (`server-live`, `client-live`, `mcp-path` live), all pass, 222 s |
+| `scripts/inbound-path.mjs` | 60,000 fuzzed messages, none throws |
+| `npm run climb`, three players | ci 1h58m03s, b 1h45m54s, d 2h19m07s, climb 1h59m05s, a 1h49m53s, c 1h44m22s: all within 1.5 to 3 h |
+
+One and two players are in plan 36 (measurements, no bound).
+
+Differs from the plan:
+
+- One branch and one review, not six PRs to `main`; F was written on it rather than on a branch of its own.
+- E deleted the old browser drivers rather than repairing any, and built touch driving, which Decision 8's "meanwhile" did not have.
+- C added the guard against a newer state; B added the cheat broadcast; neither was in the workstream as written.
+- The README is corrected, not split; the split stays in "Later".
+- The issue commands in F were not run by the builder. They were checked against the code, updated for the decisions taken (issue 177 closes; one decision is left for the `user-action` issue), and handed to the owner as a list.
+
+Not verified:
+
+- The three CI jobs on GitHub: no PR was opened from the branch, so `game-check`, `climb` and `live` have run only as their commands on a laptop, and the `live` job's use of the runner's Chrome is untried.
+- The deployed Worker: the D1 migration for the limits, the cron trigger, the limits across more than one isolate, and the split of a stored production world have run only locally.
+- A real phone: touch is driven by touch events in headless Chrome at 390 x 844.
+- The climb for one and two players on seeds climb, a and c.
+- Frame rate: `__dbg("perf")` reads it; no headed run was made.
 
 ## Order and overlap
 
@@ -269,7 +329,7 @@ Depends on: A to E merged. Runs last.
 
 ## Decisions for the owner
 
-None of these is built by a workstream. Each row says what the plan does until the decision is taken.
+As asked on 2026-11-10. Seven of the eight were taken the same day and are Settled 7 to 13; row 4 is open. The table is kept as it was put, so the options read as they did when the decisions were made.
 
 | # | Decision | Options, and what differs | Meanwhile |
 |---|---|---|---|
@@ -294,9 +354,11 @@ Not needed by a P0 or P1 fix, so not in a workstream. Each is one or more PRs wi
 
 ## Open
 
-1. Whether fog at rest is run-length encoded. Proposed: not yet; C prints the largest stored value, and the question reopens if one face with many crews comes near the limit.
-2. Whether the live tier runs on every PR or only on `main`. Proposed: every PR; it is the only test of the Worker.
-3. Which shared store backs the limits in B's rule 5 (a D1 table, or the platform's own rate limiting). Proposed: a D1 table, since D1 is already bound; the platform's binding is unverified here.
+1. Whether fog at rest is run-length encoded. Proposed: not yet; the server's minute line prints the largest stored value, and the question reopens if one face with many crews comes near the limit.
+2. The length of stage 5 (Decision 4).
+3. Whether the standalone builder stays (Decision 3's last line).
+
+Closed as built: the live tier runs on every PR and on `main`; the limits are counted in a D1 table.
 
 ## Findings corrected or dropped
 
