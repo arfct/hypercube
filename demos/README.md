@@ -6,6 +6,10 @@ Playable sketches that test one piece of the design. They are not the proposal, 
 
 Live at https://arfct.github.io/exo-space/demos/sound.html. The listening demo for [plans/25-sound.md](../plans/25-sound.md): a four-channel chip on native Web Audio nodes with every cue from the plan's table on a button and its program editable in place, and the score `music(seed, t, tier, activity)` with pickers for star class, seed, tier and activity and a readout of the key, the cycle, the bar and the cells. Sim time is stood in by the wall clock (seconds since midnight UTC), so two tabs with one seed show the same bar. Samples are cut from the Versilian Community Sample Library (CC0) by `sound/build-samples.mjs` into `sound/samples/` (Opus and AAC; the source wavs are not committed). `window.exoSound.renderOffline(seconds, { tier, activity, cues })` renders an excerpt offline for tests and listening.
 
+## `music-v2.html`: the continuous score (plan 66)
+
+The listening demo for [plans/66-music-v2.md](../plans/66-music-v2.md), self-contained and separate from `game/client`. One piece for each sector (seed, star class, lanes from home) on absolute time, so two tabs with the same settings are in the same bar: 16-bar periods of four chords by function with voice-led pads, a two-bar theme chosen by rule from 32 seeded candidates and stated, answered and varied in four-bar phrases, and the sections still, drift, work, travel, arrival and alarm landing on bar or phrase lines under a zoom ceiling. Horn, reed and pads are synthesized; harp, kalimba, frame drum and shaker come from the Versilian Community Sample Library and the viola section from VSCO 2 Community Edition (both CC0), cut by `sound/build-samples.mjs`. The Measure panel renders offline and prints loudness, spectrum and the line's interval and repetition figures beside the plan's targets; `window.exoMusic` exposes `piece`, `plan`, `phrase`, `scoreStats`, `render` and `layerLoudness` for scripts.
+
 ## `resources.html`: the resource chain on a planet
 
 Live at https://arfct.github.io/exo-space/demos/resources.html. Generated in Google AI Studio and committed unchanged on 2026-10-25.

@@ -361,6 +361,8 @@ If 1 to 6 are taken they are one entry in [docs/decisions.md](../docs/decisions.
 
 The demo page is the test bed. Each phase ends with something the demo shows and a script asserts; `score-path.mjs` grows with each.
 
+A first demo of the engine exists at `demos/music-v2.html`, self-contained and separate from `game/client`.
+
 | Phase | Built | The demo shows | Exit test |
 |---|---|---|---|
 | 0 Measure and mend | `game/scripts/music-measure.mjs`; the demo importing `game/client` modules in place of its copy; absolute time; the `.m4a` set or a decision to drop the fallback; device checks | A Measure button that prints the proxies for the current settings | The script prints the proxy table for version 1 on six seeds and the numbers replace every "unknown" above. `score-path` asserts that notes and the drone are continuous across 00:00 UTC. Opus and the `interrupted` state are reported from one iPhone and one Android phone |
