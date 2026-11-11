@@ -31,7 +31,7 @@ const SHAPES = {
     invitecheck: { code: S() },
     join: { code: S() },
     // the ship's (ShipMessage, sim/world.ts)
-    order: { kind: S(), target: or(S(), "null"), field: or(N, "null"), face: or(N, "null"), x: or(N, "null"), y: or(N, "null"), queue: B },
+    order: { kind: S(), target: or(S(), "null"), field: or(N, "null"), face: or(N, "null"), x: or(N, "null"), y: or(N, "null"), land: or(S(), "null"), queue: B },
     pilot: { on: B, turn: N, thrust: N, aim: or(N, "null"), scoop: B, damping: B, fast: B },
     pose: { x: N, y: N, vx: N, vy: N, heading: N, sector: N, surface: or(S(), "null"), face: or(N, "null"), brad: N, speed: N, turnTicks: N },
     land: { on: B, target: or(S(), "null"), face: or(N, "null") },
