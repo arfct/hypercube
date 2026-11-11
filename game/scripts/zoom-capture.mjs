@@ -195,7 +195,8 @@ async function capture(name, size, prep, trigger) {
   // The frame the camera stopped on, and every kind that turned on or off, with the frame's time.
   const on = (v) => v > 0, changes = [];
   let prev = before.vis;
-  for (const f of frames) { for (const k of Object.keys(f.vis)) if (on(f.vis[k]) !== on(prev[k])) changes.push({ t: f.t, i: f.i, kind: k, to: on(f.vis[k]) ? "on" : "off" }); prev = f.vis; }
+  // A change is a kind switched on or off, or (after the camera has stopped) an opacity still moving.
+  for (const f of frames) { for (const k of Object.keys(f.vis)) { if (on(f.vis[k]) !== on(prev[k])) changes.push({ t: f.t, i: f.i, kind: k, to: on(f.vis[k]) ? "on" : "off" }); else if (stopped >= 0 && f.i > stopped && Math.abs(f.vis[k] - prev[k]) > 0.01) changes.push({ t: f.t, i: f.i, kind: k, to: "fading" }); } prev = f.vis; }
   const stopT = stopped >= 0 ? frames[stopped].t : null;
   const r = {
     name, size: size.name, from: before.kind, to: frames.at(-1).kind, halfH: [before.halfH, frames.at(-1).halfH], stop: stopT,

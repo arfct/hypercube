@@ -22,6 +22,7 @@ import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, dayEpoch, halfBeat } from "./pulse.js";
 import { piece as scorePiece } from "./score.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
+import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./render/zoom.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
@@ -420,9 +421,9 @@ function shipPivot(ship) {
   return editPivot.at;
 }
 // Where a ship is drawn: on its surface's plane, or at its place in space.
-function shipWorld(ship) {
+function shipWorld(ship, asGalaxy = atGalaxy()) {
   const p = predicted(ship);
-  if (atGalaxy()) return { ...galaxyShipPos(ship), k: null };
+  if (asGalaxy) return { ...galaxyShipPos(ship), k: null };
   if (ship.surface) { const f = surfaceFrame(planet(ship.surface)); return { x: f.ox + cell(p.x) * f.k, y: f.oy + cell(p.y) * f.k, k: f.k }; }
   return { x: cell(p.x), y: cell(p.y), k: null };
 }
@@ -551,15 +552,15 @@ function buildGalaxy() {
   galaxyObjs.label = view.label(C.LAV, 3);
   galaxyObjs.key = "";
 }
-function drawGalaxy(on, minPx) {
+function drawGalaxy(on, minPx, a = 1) {
   const g = galaxy(), cur = viewedIndex, sel = galaxySelected ?? cur, hotLanes = on ? lanesFrom(g, cur) : [];
   if (on && galaxyObjs.laneKey !== cur) {
     galaxyObjs.laneKey = cur;
     g.lanes.forEach((l, i) => { const a = galaxyPos(l[0]), b = galaxyPos(l[1]); galaxyObjs.lanes[i].set([[a.x, a.y, 0], [b.x, b.y, 0]]); });
   }
-  galaxyObjs.lanes.forEach((l) => l.show(on));
+  galaxyObjs.lanes.forEach((l) => showAt(l, on, a));
   const hotKey = on ? `${cur}|${hotLanes.length}` : galaxyObjs.hotKey;
-  galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; l.show(on && !!h); if (h && hotKey !== galaxyObjs.hotKey) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
+  galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; showAt(l, on && !!h, a); if (h && hotKey !== galaxyObjs.hotKey) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
   galaxyObjs.hotKey = hotKey;
   const withBases = new Set(on ? state.structures.filter((s) => !isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
   // NPC bases, once their sector is known, as pink marks on the other side (plan 49).
@@ -568,21 +569,21 @@ function drawGalaxy(on, minPx) {
   let bases = 0, npcs = 0;
   for (const s of g.sectors) {
     const d = galaxyObjs.dots[s.index], p = galaxyPos(s.index), visited = state.galaxy.visited.includes(s.index), r = on ? minPx(6, p.x, p.y) : 1;
-    d.body.group.visible = on && visited; d.circle.show(on && !visited);
+    showAt(d.body, on && visited, a); showAt(d.circle, on && !visited, a);
     if (!on) continue;
     if (visited) d.body.place(p.x, p.y, 0, r); else d.circle.place(p.x, p.y, 0, r);
     if (withBases.has(s.index)) {
       let b = galaxyObjs.bases[bases]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]); galaxyObjs.bases.push(b); }
-      const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x + r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); bases++;
+      const bs = minPx(5, p.x, p.y); showAt(b, true, a); b.group.position.set(p.x + r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); bases++;
     }
     if (withNpc.has(s.index)) {
       let b = galaxyObjs.npc[npcs]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PINK }]); galaxyObjs.npc.push(b); }
-      const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x - r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); npcs++;
+      const bs = minPx(5, p.x, p.y); showAt(b, true, a); b.group.position.set(p.x - r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); npcs++;
     }
   }
   for (let i = bases; i < galaxyObjs.bases.length; i++) galaxyObjs.bases[i].group.visible = false;
   for (let i = npcs; i < galaxyObjs.npc.length; i++) galaxyObjs.npc[i].group.visible = false;
-  galaxyObjs.ring.show(on); galaxyObjs.flag.show(on); galaxyObjs.label.show(on);
+  showAt(galaxyObjs.ring, on, a); showAt(galaxyObjs.flag, on, a); galaxyObjs.label.show(on && a >= 0.5);
   if (!on) return;
   const c = galaxyPos(cur), h = galaxyPos(g.home), l = galaxyPos(sel);
   galaxyObjs.ring.place(c.x, c.y, 0.02, minPx(12, c.x, c.y));
@@ -733,7 +734,7 @@ function makeFog(layout, key) {
   const owner = new Int16Array(n * n).fill(-1), oreRgb = layout.fields.map((fd) => new THREE.Color(oreColour(fd.ore)));
   layout.fields.forEach((fd, i) => { for (let y = Math.max(0, Math.floor(fd.y - fd.r)); y <= Math.min(n - 1, Math.ceil(fd.y + fd.r)); y++) for (let x = Math.max(0, Math.floor(fd.x - fd.r)); x <= Math.min(n - 1, Math.ceil(fd.x + fd.r)); x++) if (inField(fd, x, y)) owner[y * n + x] = i; });
   // field: the index of the field the ship stands in on this face, or -1.
-  function draw(f, settled, field = -1) {
+  function draw(f, a, field = -1) {
     const bits = seenBits(key, n);
     if (bits !== last || field !== lastField) {
       last = bits; lastField = field;
@@ -747,7 +748,7 @@ function makeFog(layout, key) {
       }
       tex.needsUpdate = true;
     }
-    mesh.visible = settled && !hidden;
+    mesh.visible = view.fade({ mesh }, a) && !hidden;
     mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
   return { mesh, draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
@@ -1311,6 +1312,16 @@ function perfReport() {
   return { frames: n, ms: { mean: n ? +mean.toFixed(2) : null, p50: at(0.5), p95: at(0.95), max: n ? +ms[n - 1].toFixed(2) : null }, fps: n ? +(1000 / mean).toFixed(1) : null,
     calls: r.render.calls, triangles: r.render.triangles, lines: r.render.lines, points: r.render.points, geometries: r.memory.geometries, textures: r.memory.textures, pixelRatio: view.renderer.getPixelRatio() };
 }
+// The frame's place on the zoom line and each kind's opacity there (render/zoom.js). Reduced motion
+// cuts: an opacity is whole or nothing.
+function zoomBands() {
+  const b = bandsAt(zoomOf(view.rig.shown.halfH), { gs: edgeBetween(tierEndHalfH("system", null, 0), tierEndHalfH("galaxy", null, 2)), sp: null, ring: null });
+  if (REDUCED_MOTION.matches) for (const k in b) b[k] = b[k] >= 0.5 ? 1 : 0;
+  return b;
+}
+const cut = (a) => (REDUCED_MOTION.matches ? (a >= 0.5 ? 1 : 0) : a);
+// Shows a handle at an opacity: hidden at none.
+function showAt(h, on, a = 1) { const root = h.group || h.line || h.mesh; root.visible = !!on && view.fade(h, a); return root.visible; }
 function draw(now) {
   requestAnimationFrame(draw);
   if (perf.last) perf.ms[perf.n++ % PERF_FRAMES] = now - perf.last;
@@ -1322,6 +1333,8 @@ function draw(now) {
   const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
   drawnAt = sim;
   if (!(landing && stepLanding(now)) && !(approach && stepApproach(now))) view.rig.follow(levelPose().centre);
+  // The camera is stepped before anything is placed, so what is drawn is a function of the frame shown (plan 65).
+  view.rig.update(now);
   if (me && !atGalaxy()) {
     // At the ship tier your ship is drawn as its grid, not through flightPose; keep its flight's last
     // pose there so a pad landing starts from where the ship was seen, not from an old mark.
@@ -1334,50 +1347,63 @@ function draw(now) {
   // The sky's pinned camera (plan 39) sits SKY_DOLLY system radii out, as the world camera does; the extent is the system's radius.
   stars.frame(systemHalfH(), extent()); stars.fade(skyOpacity());
   const caps = screenCaps(sector, shown.az, shown.el);
-  // At the galaxy level the system's bodies, orbits, ore and structures hide once the step out has run; the galaxy's objects show while it is the focus.
-  const galaxyOn = atGalaxy(), systemOff = galaxyOn && !view.rig.animating;
-  drawGalaxy(galaxyOn, minPx);
+  // What is drawn comes from where the frame is on the zoom line (plan 65, render/zoom.js), not from
+  // the tier the view names: the galaxy's objects and the system's cross-fade between the system's
+  // wide end and the galaxy's close end, the same out as in. Marks that change place between the two
+  // (ships, their labels) are drawn the system's way below the middle of the fade and the galaxy's above it.
+  const bands = zoomBands(), galaxyOn = bands.galaxy > 0.5, systemOff = bands.system <= 0, sysA = bands.system;
+  // A mark that is placed one way in the system and another in the galaxy fades out to the middle and in from it.
+  const markA = galaxyOn ? 2 * bands.galaxy - 1 : 1 - 2 * bands.galaxy;
+  drawn.bands = bands;
+  drawGalaxy(bands.galaxy > 0, minPx, bands.galaxy);
   // Each orbit fades out over one turn behind its planet (plan 20); the planets' orbits show only at
   // the system level.
   const orbitsOn = !systemOff && viewLevel() === "system";
-  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; r.show(orbitsOn); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
+  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; showAt(r, orbitsOn, sysA); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
   drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
-  star.group.visible = !systemOff;
+  showAt(star, true, sysA);
   star.place(0, 0, -drawn.star, drawn.star); star.spin(spinAt(sector.star, sim));
   const targetId = me && me.order && me.order.target;
   // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
   const labelled = selectedPlanet(me)?.id ?? null;
-  const sid = shownSurface(), onSurface = sid ? surfaceObjects(planet(sid)) : null;
+  // The ground belongs to the body's face (plan 65): it is drawn, at the cells the crew has seen, for
+  // as long as the body is turned into its face at all, fading with the blend; so it is there through
+  // the whole descent and the whole ascent, whatever tier the view names.
+  const sid = shownSurface(), face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
+  const gid = systemOff ? null : sid ?? (face.b > 0 ? face.id : null), groundA = gid ? (face.id === gid ? cut(groundOpacity(face.b)) : 1) * sysA : 0;
+  const onSurface = gid && (groundA > 0 || sid) ? surfaceObjects(planet(gid)) : null;
   // The surface last shown is kept, hidden, so the way back builds and uploads nothing (plan 65).
   if (surface) { surface.shown = !!onSurface; if (!onSurface) surface.hide(); }
+  drawn.ground = groundA;
   const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
   // In a building mode in a planet's space the body is replaced by its outline ring.
   const hiddenBody = focusedStructure && focusedStructure.plane === "space" ? focusedStructure.planet : focus.kind === "ship" && me ? me.holding : null;
   // One label per kind on the map (plan 20): the selected structure and your own ship.
-  const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
+  const labelledStructure = selectedStructure(me, sid ? onSurface : null)?.id ?? null;
   const anchors = new Map();
   drawn.at.clear();
   perimeter.show(false); perimeterBase = null;
-  const face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
   for (const p of [...sector.planets, ...moonsOf(sector)]) {
     const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
     drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
-    if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: 0, r: R * 1.4 });
+    if (sid !== p.id && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: 0, r: R * 1.4 });
     const asSurface = onSurface && onSurface.id === p.id;
     // Below ground in a building mode, the ground's body is hidden with the other ground planes.
-    o.body.group.visible = hiddenBody !== p.id && !systemOff && !(underground() && face.id === p.id && face.b > 0);
+    showAt(o.body, hiddenBody !== p.id && !(underground() && face.id === p.id && face.b > 0), sysA);
+    // While the body turns into its face it draws under the world, so the ground is never behind the turning solid.
+    view.under(o.body, face.id === p.id && face.b > 0 && face.b < 1);
     // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
     o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
     const fb = face.id === p.id ? face.b : 0;
     poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
-    if (asSurface) drawSurface(onSurface, p, fb >= 0.98);
-    o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
-    o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 1.6, p.name.toUpperCase());
+    if (asSurface) drawSurface(onSurface, p, groundA);
+    showAt(o.marker, p.id === targetId && sid !== p.id, sysA); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
+    o.label.show(p.id === labelled && sysA >= 0.5); if (p.id === labelled && sysA >= 0.5) o.label.place(cx, cy, sid === p.id ? 0 : R * 1.6, p.name.toUpperCase());
   }
   // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
   moonsOf(sector).forEach((m, i) => {
     const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
-    r.show(!systemOff && !!host && !shownSurface() && viewLevel() !== "system"); if (!host) return;
+    showAt(r, !!host && viewLevel() !== "system", sysA * (1 - (gid ? groundA / Math.max(sysA, 1e-6) : 0))); if (!host) return;
     const a = planetAt(m, sim).pos, b = planetAt(planet(m.parent), sim).pos;
     r.place(host.cx, host.cy, 0, cell(m.orbit) * scale); r.aim(Math.atan2(a.y - b.y, a.x - b.x), Math.sign(m.speed || 1));
   });
@@ -1386,10 +1412,10 @@ function draw(now) {
     const me2 = myShip(), at = me2 && !me2.surface && !me2.warp && inShownSector(me2) && !galaxyOn ? (me2.holding ? planet(me2.holding) : nearestPlanetTo(me2)) : null;
     const zp = at ? planetAt(at, sim).pos : null, R = at ? spaceRadius(at) : 0, w = me2 ? shipWorld(me2) : null;
     const near = !!at && (me2.holding === at.id || Math.hypot(w.x - cell(zp.x), w.y - cell(zp.y)) <= cell(R) * ZONE_NEAR);
-    zoneDim.show(near && !me2.holding); zoneLit.show(near && !!me2.holding);
+    showAt(zoneDim, near && !me2.holding, sysA); showAt(zoneLit, near && !!me2.holding, sysA);
     if (near) (me2.holding ? zoneLit : zoneDim).place(cell(zp.x), cell(zp.y), 0, cell(R));
   }
-  planetRing.show(!!hiddenBody && !systemOff);
+  showAt(planetRing, !!hiddenBody, sysA);
   if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
   hideLabelsOverBodies(sector, wppAt);
   for (const o of sceneObjects.ore.values()) o.seen = false;
@@ -1398,7 +1424,7 @@ function draw(now) {
     const at = orePos(state, ore, sim); if (!at) continue;
     const o = oreObjects(ore.id), ox = cell(at.pos.x), oy = cell(at.pos.y), s = Math.max(minPx(6, ox, oy), 0.035);
     if (!anchors.has(`ore:${ore.planet}`)) anchors.set(`ore:${ore.planet}`, { x: ox, y: oy, z: 0, r: s * 3 });
-    o.group.visible = !(onSurface && ore.planet === onSurface.id) && !systemOff;
+    showAt(o, ore.planet !== sid, sysA);
     o.group.position.set(ox, oy, 0); o.group.scale.setScalar(s);
   }
   for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
@@ -1409,7 +1435,7 @@ function draw(now) {
     live.add(s.id);
     const o = structureObjects(s), f = structureFrame(s, sim);
     const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet && onShownFace(planet(s.planet), s);
-    o.station.group.visible = (s.plane === "space" || !!onShownSurface) && !systemOff;
+    showAt(o.station, s.plane === "space" || !!onShownSurface, s.plane === "space" ? sysA : groundA);
     let step = f.step;
     const cx = f.ox + (f.n / 2) * f.step, cy = f.oy + (f.n / 2) * f.step;
     if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
@@ -1419,19 +1445,19 @@ function draw(now) {
     // one), so its floor edges do not fight the body's face for depth.
     o.station.group.position.set(cx - (f.n / 2) * step, cy - (f.n / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
     if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: (s.plane === "surface" ? baseRadius(s) * 1.2 : f.n * 0.6) * step });
-    o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
+    o.label.show(o.station.group.visible && s.id === labelledStructure && (s.plane === "space" ? sysA : groundA) >= 0.5); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
     blockStatus(o.station, s, { lifted: roofOff && focus.kind === "structure" && focus.id === s.id });
   }
   for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
   // drones (plan 17): in space at the map levels, and the Computer sheet's countdowns.
-  droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !onSurface && !buildingMode() });
+  droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !sid && !buildingMode() });
   if (menuOpen === "computer") tickDroneSheet(state, sim);
   // The world and surface lattices show only in build mode (plan 59); every other view reads the
   // orbits, the bodies and the sky instead.
   // With the camera below ground (a building mode's negative stops) every ground plane hides: the
   // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
   const under = underground();
-  ground.show(buildingMode() && !under); if (surface && surface.shown) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
+  ground.show(buildingMode() && !under); if (surface && surface.shown) { surface.grid.show(buildingMode() && groundA >= 1 && !under); surface.fog.hide(under); }
   const target = editTarget();
   if (editing) syncPickView();
   if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); hoverLoop.show(false); hoverBox.show(false); pickedBox.show(false); for (const l of shotLines) l.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
@@ -1442,7 +1468,7 @@ function draw(now) {
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
-    const o = shipObjects(ship), w = shipWorld(ship); let cx = w.x, cy = w.y;
+    const o = shipObjects(ship), w = shipWorld(ship, galaxyOn); let cx = w.x, cy = w.y;
     const asGrid = !!grid && ship.id === myShipId;
     // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
     const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface && onShownFace(planet(ship.surface), ship)) : true) && !asGrid;
@@ -1450,9 +1476,11 @@ function draw(now) {
     const orbiter = !ship.surface;
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
     // The heading and thrust lines are not drawn (owner's call, 2026-11-08).
-    for (const h of [o.station, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
+    // On the ground a ship fades with it; in space, and as a mark in the galaxy, with the system or the galaxy.
+    const shipA = ship.surface && !galaxyOn ? groundA : markA;
+    const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible, shipA);
     o.heading.show(false); o.thrust.show(false);
-    o.label.show(visible && ship.id === myShipId && !galaxyOn); if (!visible) { o.marker.show(false); continue; }
+    o.label.show(seen && shipA >= 0.5 && ship.id === myShipId && !galaxyOn); if (!visible) { o.marker.show(false); continue; }
     const s = ship.surface ? w.k * VS.SURFACE_SHIP_STEP : shipScale(wppAt(cx, cy));
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
@@ -1476,13 +1504,13 @@ function draw(now) {
     if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (ship.id === myShipId) lastShipDraw = { x: cx, y: cy, z };
     if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
-    drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface, dt);
+    drawShipFigure(ship, seen && shipA >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
-  wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
+  wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || groundA < 0.5 || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
   const lightAt = { ...levelPose().centre };
-  const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
+  const ring = selectionAnchor(anchors, minPx, galaxyOn, sid ? onSurface : null);
   selRing.show(!!ring && !ring.half); if (ring && !ring.half) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   selSquare.show(!!ring?.half); if (ring?.half) selSquare.place(ring.x, ring.y, ring.z, ring.half);
   drawOrders(me, onSurface, anchors, galaxyOn, minPx);
@@ -1582,35 +1610,36 @@ function drawShipFigure(ship, on, dt) {
   o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(sc); o.body.group.rotation.z = o.at.shown;
   o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(sc); o.load.group.rotation.z = o.at.shown;
 }
-// The ground shows once the body has settled into its face (settled), so the plane never cuts a turning solid.
-function drawSurface(o, p, settled = true) {
-  const f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields;
-  o.settled = settled;
+// The ground at opacity a (plan 65): its fill, edge and rock fade with the body's turn into its face;
+// what is written on it (the fields' symbols, the samples, the perimeter, the orders) shows from half.
+function drawSurface(o, p, a = 1) {
+  const f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields, written = a >= 0.5;
+  o.opacity = a;
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
-  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
-  o.edge.line.position.set(f.ox, f.oy, 0); o.edge.line.scale.set(f.k, f.k, 1); o.edge.show(settled);
+  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); showAt(o.rocks, true, a);
+  o.edge.line.position.set(f.ox, f.oy, 0); o.edge.line.scale.set(f.k, f.k, 1); showAt(o.edge, true, a);
   const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
-  o.fog.draw(f, settled, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
+  o.fog.draw(f, a, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
+    const visible = written && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
     const colour = oreColour(fd.ore);
     // The symbol is centred on the field; the field you stand in also reads its ore and amount, below the centre.
     if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);
     o.fields[i].label.show(visible);
     o.fields[i].label.el.style.color = colour;
   });
-  drawSamples(o, p, f, settled, me);
-  drawPerimeter(p, f, settled, me);
+  drawSamples(o, p, f, written, me);
+  drawPerimeter(p, f, written, me);
 }
 // The perimeter of the base whose area the vehicle is inside (plan 60): a true circle round its
 // footprint's centre at its Computer's radius, on the ground, at the surface, base and ship tiers and
 // in build mode on the base; hidden when the vehicle is outside every area.
-function drawPerimeter(p, f, settled, me) {
+function drawPerimeter(p, f, written, me) {
   const v = viewRecord(), editingBase = v.editing && v.kind === "structure" ? state.structures.find((s) => s.id === v.id) : null;
   const inside = me && me.surface === p.id && onShownFace(p, me) ? nearbyStructures(state, me).find((s) => s.plane === "surface" && s.planet === p.id) : null;
   const b = editingBase && editingBase.plane === "surface" && editingBase.planet === p.id ? editingBase : inside;
-  const on = !!b && settled && (v.kind === "surface" || v.kind === "structure" || v.kind === "ship");
+  const on = !!b && written && (v.kind === "surface" || v.kind === "structure" || v.kind === "ship");
   perimeter.show(on); perimeterBase = on ? b.id : null;
   if (!on) return;
   const [cx, cy] = baseCentre(b);
@@ -1637,7 +1666,7 @@ function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
     return;
   }
   const p = planet(me.surface);
-  if (!p || !onSurface || onSurface.id !== p.id || !onShownFace(p, me) || !onSurface.settled) return;
+  if (!p || !onSurface || onSurface.id !== p.id || !onShownFace(p, me) || !(onSurface.opacity >= 0.5)) return;
   const legs = orderLegs(state, me); if (!legs.length) return;
   const f = surfaceFrame(p), z = 0.03 * f.k, w = (c) => [f.ox + c[0] * f.k, f.oy + c[1] * f.k, z];
   const ends = legs.map((l) => { const t = l.follow ? shipAt(l.target) : null; return t ? [t.x, t.y, z] : w(l.to); });
@@ -1655,10 +1684,10 @@ function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
 // Samples (plan 56): each one standing on the face shown, where the crew has seen, as a lozenge; in
 // the figure's range of your ship it also reads its worth in Data, so what a tap would fetch shows.
 const SAMPLE_GLYPH = "\u25CA";
-function drawSamples(o, p, f, settled, me) {
+function drawSamples(o, p, f, written, me) {
   const face = shownFace(p), here = !!me && me.surface === p.id && onShownFace(p, me);
   const worth = here ? sampleValue(state, { id: p.id, face }) : 0, mx = here ? Math.floor(me.x / CELL_UNITS) : 0, my = here ? Math.floor(me.y / CELL_UNITS) : 0;
-  const up = new Set(settled ? samplesFor(state, p, face).filter((q) => q.up && o.fog.seen(q.x, q.y)).map((q) => `${q.x},${q.y}`) : []);
+  const up = new Set(written ? samplesFor(state, p, face).filter((q) => q.up && o.fog.seen(q.x, q.y)).map((q) => `${q.x},${q.y}`) : []);
   for (const [k, label] of o.samples) {
     if (!up.has(k)) { label.show(false); continue; }
     const [sx, sy] = k.split(",").map(Number), near = here && Math.hypot(sx - mx, sy - my) <= FIGURE_RANGE_CELLS;
@@ -1667,23 +1696,26 @@ function drawSamples(o, p, f, settled, me) {
   }
 }
 // The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
-// ship stands on. Its blend into the face follows the frame from the planet tier's mid stop (0) to
-// its close stop (1), eased over FACE_EASE_S when that body changes (a descent, a launch); reduced motion cuts.
+// ship stands on. Its blend into the face is a function of the frame alone (plan 65): 0 at the planet
+// tier's mid stop, 1 at its close stop, so nothing moves once the camera has stopped. Only a change
+// of body (a descent, a launch) eases, over FACE_EASE_S; reduced motion cuts.
 const FACE_EASE_S = 0.15, FACE_DEPTH_CELLS = 0.05, REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
-const faceEase = { id: null, b: 0, t: 0 };
+const faceEase = { id: null, b: 0, t: 0, easing: false };
 function stepFaceBlend(faceId, now) {
   const dt = Math.min(0.1, Math.max(0, (now - (faceEase.t || now)) / 1000)); faceEase.t = now;
-  if (faceEase.b === 0 || REDUCED_MOTION.matches) faceEase.id = faceId;
+  if (faceEase.id !== faceId) { if (faceEase.b === 0 || REDUCED_MOTION.matches) faceEase.id = faceId; faceEase.easing = true; }
   const body = faceEase.id && planet(faceEase.id);
   const target = body && faceEase.id === faceId ? faceBlend(view.rig.shown.halfH, levelHalfH("planet", body.id, 1), levelHalfH("planet", body.id, VS.midZoom("planet"))) : 0;
-  faceEase.b = REDUCED_MOTION.matches ? target : faceEase.b + (target - faceEase.b) * (1 - Math.exp(-dt / FACE_EASE_S));
-  if (Math.abs(faceEase.b - target) < 1e-3) faceEase.b = target;
+  if (faceEase.easing && !REDUCED_MOTION.matches) {
+    faceEase.b += (target - faceEase.b) * (1 - Math.exp(-dt / FACE_EASE_S));
+    if (Math.abs(faceEase.b - target) < 0.02) { faceEase.b = target; faceEase.easing = faceEase.id !== faceId; }
+  } else { faceEase.b = target; faceEase.easing = false; }
   if (!body) faceEase.b = 0;
   return faceEase;
 }
 // Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.
 function poseIntoFace(o, p, cx, cy, R, spin, b) {
-  o.body.showRing(b === 0);
+  o.body.showRing(cut(1 - Math.min(1, b * 4)));
   if (b === 0) return;
   const f = surfaceFrame(p);
   o.body.pose(blendPose({ x: cx, y: cy, z: 0, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
@@ -2376,8 +2408,7 @@ function drawTelemetry(me) {
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
-  // The block's height is read only when its lines or the window change: the read forces a layout.
-  { const ck = innerWidth <= 480 ? `${innerWidth}|${innerHeight}|${getFontScale()}|${Math.min(lines.length, TELEMETRY_LINES)}` : ""; if (ck !== catalogRectKey) { catalogRectKey = ck; ui.ship.style.top = ck ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : ""; } }
+  // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
   updateGoals();
   picker.refreshBlocks(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
@@ -2402,7 +2433,10 @@ function drawTelemetry(me) {
 // The action bar (plan 44): the eleven actions in a fixed order at every level, each available or
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
-let barState = new Map(), barKey = "", catalogRectKey = "";
+let barState = new Map(), barKey = "";
+// Under 480 px the ship's block sits under the catalog block: placed when either changes size, not every frame (plan 65).
+function placeShipBlock() { ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : ""; }
+new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
@@ -3323,7 +3357,7 @@ ui.dlgHowTo.addEventListener("click", () => openHowTo());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
-const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); catalogRectKey = ""; };
+const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); placeShipBlock(); };
 ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
 ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));
 fontLabel();
@@ -3594,15 +3628,17 @@ window.__dbg = (what, arg) => {
   if (what === "perf") return perfReport();
   // What is drawn this frame, by kind, as an opacity (0 hidden, 1 full), with the camera: the zoom capture's timeline (plan 65, scripts/zoom-capture.mjs).
   if (what === "scene") {
-    const me = myShip(), pid = shownSurface() || (me && (me.surface || me.holding)) || (focus.kind === "planet" ? focus.id : null), on = (v) => (v ? 1 : 0), s = view.rig.shown;
-    const bodies = [...sceneObjects.planets].map(([id, o]) => [id, on(o.body.group.visible)]);
+    const me = myShip(), pid = shownSurface() || (me && (me.surface || me.holding)) || (focus.kind === "planet" ? focus.id : null), s = view.rig.shown;
+    // A handle's opacity: 0 hidden, else its fade.
+    const on = (h) => { const r = h && (h.group || h.line || h.mesh); return r && r.visible ? +((r.userData.fade ?? 16) / 16).toFixed(3) : 0; };
+    const bodies = [...sceneObjects.planets].map(([id, o]) => [id, on(o.body)]), most = (list) => Math.max(0, ...list.map(on));
     return { now: performance.now(), kind: focus.kind, editing, halfH: s.halfH, az: s.az, el: s.el, moving: view.rig.animating, vis: {
-      body: on(bodies.find(([id]) => id === pid)?.[1]), ground: on(surface && surface.shown && surface.fog.mesh.visible), rocks: on(surface && surface.shown && surface.rocks.group.visible),
-      base: on(state.structures.some((b) => b.plane === "surface" && sceneObjects.structures.get(b.id)?.station.group.visible)),
-      depot: on(state.structures.some((b) => b.plane === "space" && sceneObjects.structures.get(b.id)?.station.group.visible)),
-      vehicle: on(sceneObjects.ships.get(myShipId)?.station.group.visible), grid: on(shipGrid.station?.group.visible), ring: on(planetRing.line.visible),
-      orbits: on(sceneObjects.orbits.some((r) => r.line.visible)), moonOrbits: on(sceneObjects.moonOrbits.some((r) => r.line.visible)), planets: bodies.filter(([id, v]) => id !== pid && v).length ? 1 : 0,
-      star: on(star.group.visible), galaxy: on(galaxyObjs.lanes[0]?.line.visible), sky: +skyOpacity().toFixed(3) } };
+      body: bodies.find(([id]) => id === pid)?.[1] ?? 0, ground: surface && surface.shown ? on(surface.fog) : 0, rocks: surface && surface.shown ? on(surface.rocks) : 0,
+      base: most(state.structures.filter((b) => b.plane === "surface").map((b) => sceneObjects.structures.get(b.id)?.station)),
+      depot: most(state.structures.filter((b) => b.plane === "space").map((b) => sceneObjects.structures.get(b.id)?.station)),
+      vehicle: on(sceneObjects.ships.get(myShipId)?.station), grid: on(shipGrid.station), ring: on(planetRing),
+      orbits: most(sceneObjects.orbits), moonOrbits: most(sceneObjects.moonOrbits), planets: Math.max(0, ...bodies.filter(([id]) => id !== pid).map(([, v]) => v)),
+      star: on(star), galaxy: on(galaxyObjs.lanes[0]), sky: +skyOpacity().toFixed(3) } };
   }
   // The two telemetry blocks as drawn: the text, the columns the canvas has and the longest line; a line longer than the columns is cut.
   if (what === "telemetry") { const f = (r) => ({ text: r.text(), cols: r.grid?.cols ?? 0, longest: Math.max(0, ...r.text().split("\n").map((l) => [...l].length)) }); return { catalog: f(ascii.catalog), ship: f(ascii.ship) }; }
@@ -3647,7 +3683,7 @@ window.__dbg = (what, arg) => {
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
-  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface && surface.shown ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
+  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, ground: surface && surface.shown ? surface.opacity ?? 0 : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }

@@ -10,6 +10,7 @@ import { polyData } from "./polyhedra.js";
 import { makeLattice, makeSubcell, updateGrids } from "./grid.js";
 import { createRig } from "./camera.js";
 import { makeStarfield } from "./starfield.js";
+import { FADE_LEVELS, fadeLevel } from "./zoom.js";
 
 export { C } from "./palette.js";
 export * from "./camera.js";
@@ -24,6 +25,8 @@ export function createView(canvas, labelLayer) {
   renderer.autoClear = false; // the sky pass draws first, then the world over it
   const scene = new THREE.Scene();
   scene.scale.y = -1; // the page's handedness, see camera.js
+  // render() works the scene's matrices out once a frame, not once a pass: the scene's own is set here.
+  scene.updateMatrix(); scene.matrixWorld.copy(scene.matrix); scene.matrixWorldAutoUpdate = false;
   let width = canvas.clientWidth || innerWidth, height = canvas.clientHeight || innerHeight;
   const rig = createRig(width / height);
   const grids = new Set(), dashed = new Set(), labels = new Set();
@@ -69,6 +72,7 @@ export function createView(canvas, labelLayer) {
         const l = new THREE.LineSegments(lineGeometry(m.frames, m.frameColors), frameMat); l.computeLineDistances(); l.frustumCulled = false; content.add(l);
       }
       adopt(content);
+      if ((group.userData.fade ?? FADE_LEVELS) < FADE_LEVELS) { group.userData.refade = true; fade({ group }, group.userData.fade / FADE_LEVELS); }
     }
     // Block status (plan 62): overlays over the merged pieces, one per key, each a piece's models as their own
     // lines in one colour at an opacity (and their faces when `faces`, so a scaled-up copy hides the block under
@@ -80,6 +84,7 @@ export function createView(canvas, labelLayer) {
         let o = fxs.get(e.key);
         if (!o) {
           const m = mergePieces(typeof e.models === "function" ? e.models() : e.models), g = new THREE.Group(), mat = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false });
+          mat.userData.noFade = true; group.userData.refade = true; // its opacity is its own, set each frame
           const f = new THREE.Mesh(facesGeometry(m.faces), faceMaterials); f.frustumCulled = false; g.add(f);
           const l = new THREE.LineSegments(lineGeometry(m.lines), mat); l.frustumCulled = false; g.add(l);
           o = { g, mat, faces: f }; fxs.set(e.key, o); fxGroup.add(g); adopt(g);
@@ -108,7 +113,8 @@ export function createView(canvas, labelLayer) {
       group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.set(0, 0, a); },
       // A full pose (faceground.js): the centre, the turn as a quaternion and the circumradius; the ring hides while the body is posed into its face.
       pose(p) { group.position.set(p.x, p.y, p.z); group.quaternion.copy(p.q); group.scale.setScalar(p.r); },
-      showRing(on) { if (ringLine) ringLine.visible = on; },
+      // The ring fades out as the body turns into its face.
+      showRing(a) { if (ringLine) ringLine.visible = fade({ line: ringLine }, a); },
       remove: () => dispose(group),
     };
   }
@@ -340,10 +346,44 @@ export function createView(canvas, labelLayer) {
   // Orbiters (ships in space, loose ore, extractors, space structures) draw in a second pass over a
   // cleared depth buffer, so they are never hidden behind a planet (plan 20): overlay(handle, true)
   // moves a handle's objects to that pass.
-  const ORBITER_LAYER = 1;
+  const ORBITER_LAYER = 1, UNDER_LAYER = 2;
+  const rootOf = (handle) => handle.group || handle.line || handle.mesh;
   function overlay(handle, on) {
-    const root = handle.group || handle.line;
-    root.traverse((o) => { if (on) o.layers.set(ORBITER_LAYER); else o.layers.set(0); });
+    rootOf(handle).traverse((o) => { if (on) o.layers.set(ORBITER_LAYER); else o.layers.set(0); });
+  }
+  // The body whose face is the ground draws in a pass of its own before the world while it turns
+  // into the face (plan 65), so the ground and what stands on it are never behind the turning solid:
+  // under(handle, true) moves a handle there. The pass runs only while something is in it.
+  const unders = new Set();
+  function under(handle, on) {
+    const root = rootOf(handle);
+    if (unders.has(root) === on) return;
+    if (on) unders.add(root); else unders.delete(root);
+    root.traverse((o) => { o.layers.set(on ? UNDER_LAYER : 0); });
+  }
+
+  // Fades (plan 65): fade(handle, a) draws a handle's objects at opacity a, in FADE_LEVELS steps so
+  // faded things share materials: each material has one copy per level, made when first used; the
+  // top level is the material itself. Returns whether anything is left to draw.
+  const faded = new Map();
+  function fadedMaterial(m, level) {
+    let set = faded.get(m);
+    if (!set) faded.set(m, (set = new Array(FADE_LEVELS)));
+    if (!set[level]) {
+      const c = m.clone(); c.transparent = true; c.opacity = m.opacity * (level / FADE_LEVELS);
+      if (m.map) c.map = m.map;
+      if (dashed.has(m)) dashed.add(c);
+      c.userData.fadeOf = m; set[level] = c;
+    }
+    return set[level];
+  }
+  const fadeOne = (m, level) => { if (m.userData.noFade) return m; const base = m.userData.fadeOf || m; return level >= FADE_LEVELS ? base : fadedMaterial(base, level); };
+  function fade(handle, a) {
+    const root = rootOf(handle), level = fadeLevel(a);
+    if ((root.userData.fade ?? FADE_LEVELS) === level && !root.userData.refade) return level > 0;
+    root.userData.fade = level; root.userData.refade = false;
+    if (level > 0) root.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map((m) => fadeOne(m, level)) : fadeOne(o.material, level); });
+    return level > 0;
   }
 
   const _subject = new THREE.Vector3();
@@ -359,6 +399,9 @@ export function createView(canvas, labelLayer) {
     const t0 = performance.now();
     renderer.clear();
     if (sky) sky.render(renderer, rig, camera, width, height);
+    // The scene's matrices are worked out once a frame, not once a pass.
+    scene.updateMatrixWorld();
+    if (unders.size) { camera.layers.set(UNDER_LAYER); renderer.render(scene, camera); renderer.clearDepth(); }
     camera.layers.set(0); renderer.render(scene, camera);
     renderer.clearDepth();
     camera.layers.set(ORBITER_LAYER); renderer.render(scene, camera);
@@ -369,7 +412,7 @@ export function createView(canvas, labelLayer) {
 
   resize();
   return {
-    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, labelsChanged, overlay, render, resize,
+    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, labelsChanged, overlay, under, fade, render, resize,
     // Compiles every material in the scene now (hidden objects too), so the first frame that shows one does not wait on its shader.
     compile() { renderer.compile(scene, rig.camera); },
     get width() { return width; }, get height() { return height; },
