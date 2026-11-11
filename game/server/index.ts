@@ -13,7 +13,7 @@ import { handleApi, identifySocket, stripIdentity, handleOf, settingsOf, USER_HE
 import { handleMcp } from "./mcp.js";
 // The OAuth 2.1 server agents sign in through (plan 53): metadata, register, authorize, token, revoke.
 import { handleOAuth } from "./oauth.js";
-import { agentCall, agentsAwake, agentShipIds, loadAgents, type AgentCall } from "./agent-world.js";
+import { agentCall, agentsAwake, agentHolds, foldAgents, VIA_AGENT, type AgentCall } from "./agent-world.js";
 // The debug console (issue #195): a line typed at the back-tick terminal, run by sim/console.ts.
 import { runConsole, CONSOLE_LINE_MAX } from "../sim/console.js";
 
@@ -50,8 +50,6 @@ export class World extends Server<Env> {
   owners: Record<string, string> = {};
   // Pings, the chat and invites for the crew: server/coop.ts.
   coop = new CoopRelay({ state: () => this.state, storage: this.ctx.storage, changed: () => this.broadcastState(), connections: () => this.getConnections<ConnState>(), shipOf: (c) => this.shipOf(c as Connection<ConnState>) });
-  // Plan 53: which account's agent flies which ship here (server/agent-world.ts), stored beside owners.
-  agents: Record<string, string> = {};
 
   async onStart() {
     if ((await this.ctx.storage.get<number>(EPOCH_KEY)) !== RESET_EPOCH) {
@@ -71,7 +69,9 @@ export class World extends Server<Env> {
     } else {
       this.state = createWorld(this.name, now);
     }
-    await loadAgents(this);
+    // Plan 53, amended: the agent ships of before are folded into their players' ships, once.
+    const folded = await foldAgents(this);
+    if (folded.length) console.log(`[${this.name}] agent ships folded: ${folded.join(" | ")}`);
     await this.save();
   }
 
@@ -147,7 +147,8 @@ export class World extends Server<Env> {
     const remaining = [...this.getConnections<ConnState>()].filter((c) => c.id !== conn.id);
     if (shipId && !remaining.some((c) => c.state?.shipId === shipId)) {
       const ship = this.shipOf(conn);
-      if (ship) { ship.online = false; ship.lastSeen = this.state.t; if (ship.pilot) setPilot(this.state, ship, false, 0, 0); }
+      // An agent's lease keeps the ship online (plan 53); the stick lets go either way.
+      if (ship) { if (!agentHolds(this, ship.id)) { ship.online = false; ship.lastSeen = this.state.t; } if (ship.pilot) setPilot(this.state, ship, false, 0, 0); }
     }
     if (remaining.length === 0 && !agentsAwake(this, Date.now())) await this.stopTicking();
   }
@@ -168,7 +169,7 @@ export class World extends Server<Env> {
     let ship = this.owners[userId] ? this.state.ships.find((s) => s.id === this.owners[userId]) : undefined;
     if (!ship) {
       const named = findShip(this.state, handle);
-      if (named && !this.ownerOf(named.id) && !agentShipIds(this).has(named.id)) ship = named;
+      if (named && !this.ownerOf(named.id)) ship = named;
       ship ??= spawnShip(this.state, handle);
       this.owners[userId] = ship.id;
       await this.ctx.storage.put(OWNERS_KEY, this.owners);
@@ -238,15 +239,17 @@ export class World extends Server<Env> {
   }
 
   get worldStorage() { return this.ctx.storage; }
-  // The ships an account owns: its own and its agent's (plan 53), which canSee counts as signed in.
-  ownedIds(): Set<string> { return new Set([...Object.values(this.owners), ...Object.values(this.agents)]); }
+  // The ships accounts own, which canSee counts as signed in.
+  ownedIds(): Set<string> { return new Set(Object.values(this.owners)); }
+  // Whether a socket flies this ship now (plan 53: the agent leaves its online flag to the socket).
+  connected(shipId: string): boolean { return [...this.getConnections<ConnState>()].some((c) => c.state?.shipId === shipId); }
 
   // A tool call from an agent over MCP, by RPC from the Worker after it verified the agent's OAuth token (plan 53).
   async agent(call: AgentCall) { return agentCall(this, call); }
-  // The world chat for an agent ship, which has no socket: the relay's refusal comes back as the result.
+  // The world chat for the agent, which has no socket: the player's name with the agent's mark; the relay's refusal comes back as the result.
   agentSay(shipId: string, text: string): string | null {
     let refusal: string | null = null;
-    this.coop.say({ state: { shipId }, send: (p: string) => { refusal = JSON.parse(p).text ?? null; } } as unknown as Connection<ConnState>, { type: "say", text });
+    this.coop.say({ state: { shipId, via: VIA_AGENT }, send: (p: string) => { refusal = JSON.parse(p).text ?? null; } } as unknown as Connection<ConnState>, { type: "say", text });
     return refusal;
   }
   agentPing(shipId: string, kind: string, id: string): string | null {

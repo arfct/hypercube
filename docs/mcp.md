@@ -1,6 +1,6 @@
 # Agents over MCP
 
-An AI agent can play exo*space beside you. It connects to the game's MCP server and signs in as you with OAuth, through your browser, and flies its own ship, `<YOUR HANDLE>-AI`, which you own and your crew sees. Every move it makes is checked by the same rules as yours; when the game refuses, the agent gets the same reason your action bar shows. Plan 53 ([../plans/53-agents.md](../plans/53-agents.md)) holds the rules.
+An AI agent can play exo*space as you. It connects to the game's MCP server, signs in as you with OAuth through your browser, and flies your own ship: the one you fly in the game, with your cargo, your bases and roles, your crew's Data and goals. The log and the chat show what it does under your name, marked `(via agent)`. Every move it makes is checked by the same rules as yours; when the game refuses, the agent gets the same reason your action bar shows. Plan 53 ([../plans/53-agents.md](../plans/53-agents.md)) holds the rules.
 
 ## Connect
 
@@ -20,15 +20,16 @@ Then `/mcp` in the session, choose exospace, and Authenticate. Any client that s
 
 3. Ask the agent to play: "Look around in exospace and help the crew: mine and haul to the hub." The server's instructions tell it the loop.
 
-The agent plays in world `home` unless a tool call names another (`world`, the id in `https://exospace.fyi/w/<id>`). Its ship spawns at the hub on its first call in a world.
+The agent plays in world `home` unless a tool call names another (`world`, the id in `https://exospace.fyi/w/<id>`). If you have never played that world, its first call sets your ship down as your first visit would.
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `look` | Where the agent ship is, its order and progress, cargo and room, bases in reach and their pools, the sector's bodies nearest first, ore fields in range on a surface, other ships in sight, every action with its reason when it cannot run, a goal, the last log lines |
+| `look` | Where your ship is, its order and progress, cargo and room, bases in reach and their pools, the sector's bodies nearest first, ore fields in range on a surface, other ships in sight, every action with `null` when it can run or its reason when it cannot, a goal, the last log lines |
 | `map` | The sector's star, planets, moons, hub and bases, and the warp lanes from it with their times |
-| `fly_to {target}` | Autopilot to a planet or moon, `hub`, a base, or a neighbouring sector (warp; the ship needs a welded Warp core, else `NO WARP CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
+| `goto {target?, x?, y?, field?, risk?}` | Go to a base, a ship, a wreck, an ore field on this face (`field`), a cell on this face (`x`, `y`), a planet or moon (flies there and lands), `home` or a neighbouring sector, in one order. The route is checked first; see Goto |
+| `fly_to {target}` | Kept for existing callers: autopilot to a planet or moon, `home`, a base (on your surface it drives there), or a neighbouring sector (warp; the ship needs a welded Warp core, else `NO WARP CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
 | `land {target?}` | Descend to the planet held at, or land on a moon or an orbital base's pad |
 | `launch` | Lift off a surface |
 | `dock`, `undock` | Set down on a free pad here (unloading the cargo into the base's pool), lift off it |
@@ -43,13 +44,13 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `set_order {drone, from, to, item?, threshold, standing?, cancel?}` | A drone's haul order (standing needs a Core Mk.2) |
 | `jobs {id?}` | The hub's carry jobs with each one's reason, or deliver one while docked at the hub |
 | `say {text}` | One line in the world chat |
-| `ping {target?}` | Mark a planet or moon, `hub`, a base or a ship on every player's screen for 30 s; default the agent's own ship |
+| `ping {target?}` | Mark a planet or moon, `hub`, a base or a ship on every player's screen for 30 s; default your ship |
 | `repair {structure?, piece?}` | Repair damaged pieces on the ship (`ship`) or a base in reach, paid like a weld; default every damaged one |
 | `recover {wreck?}` | Beside its own wreck: weld the Cockpit frame from the cargo and fly it again; the loaner goes home |
 | `salvage {wreck?}` | Beside a wreck: take its cargo, then grind its pieces for their cost (another player's wreck is theirs for a day) |
 | `abandon {confirm}` | Stranded on a surface: leave the ship as a wreck and fly a loaner from the hub (`confirm: true`) |
 | `away_log {lines?}` | The world's log, newest last |
-| `console {line}` | One line of the debug console as the agent ship ([../game/README.md](../game/README.md), Console): `help`, `status`, the cheats (`tp`, `give`, `take`, `unlock`, `fix`, `unstuck`, `time`), and every tool above by position. Needs the `console` scope. Each cheat that changes anything is logged for every player; `CONSOLE_CHEATS: "off"` refuses them on a deploy |
+| `console {line}` | One line of the debug console as your ship ([../game/README.md](../game/README.md), Console): `help`, `status`, the cheats (`tp`, `give`, `take`, `unlock`, `fix`, `unstuck`, `time`), and every tool above by position. Needs the `console` scope. Each cheat that changes anything is logged for every player; `CONSOLE_CHEATS: "off"` refuses them on a deploy |
 
 `look` also carries the crew's goals track (plan 52): steps done, and the next step with its how. It also carries the hazard where the ship stands (`hazard`), each body's hazard before landing, the damaged pieces in reach (`damaged`) and the wrecks in reach or its own (`wrecks`), with `repair`, `recover`, `salvage` and `abandon` in `actions`.
 
@@ -62,14 +63,31 @@ The consent page lists what the agent asks for; an agent that names no scope get
 
 Settings, Agent access shows the MCP address with a copy button, and lists each connected agent by the name it registered with (`+ console` when it holds the console scope) and when it was last used; two taps disconnect it, which revokes its tokens at once.
 
+## Goto
+
+`goto` checks the route before it gives the order, and refuses in the game's capitals when the place cannot be reached:
+
+- On this face: a path on the surface grid round rock, the range and structures. `NO PATH: STRUCTURES CUT IT OFF (<NAMES>)`, `NO PATH: ROCK CUTS IT OFF (CLEAR A WAY OR FLY)`, `NO PATH: THE RANGE CUTS IT OFF`, `CANNOT DRIVE THERE: ...` for the cell itself, `OFF THE SURFACE`, `ALREADY AT <BASE>`.
+- Another body: `NO FLIGHT ENGINE`, `NO CARBON` and the rest of the autopilot's checks; leaving a moon also needs the launch reach.
+- Another sector: `NO LANE TO <SECTOR>`, then `NO WARP CORE`, then the warp's own checks.
+- A hazardous surface the ship does not answer: `<BODY> IS <HAZARD>: WELD A <BLOCK> (OR risk: true)`.
+
+On success it returns `route`, the legs in order (`undock`, `drive`, `launch`, `cross`, `fly`, `land`, `dock`, `warp`) with seconds each, and `eta_s`, their sum, or `null` when a leg cannot be timed ahead (a launch, a crossing between faces). The ship then runs it as one order, which `look` shows. `look`'s `actions.goto` is `null` while the ship can move at all.
+
+## Your ship and the game client
+
+The agent and you fly the same ship. An order from the agent replaces the ship's current order and its queue, as a click in the game does, including one you gave; your next click or stick replaces the agent's in turn. Nothing locks the ship to either.
+
+Worlds that had an agent ship from before (`<HANDLE>-AI`) fold it into its player's ship on their first start with this version: its cargo, and the cost of every block welded onto it beyond the starter rover's, go to the player's ship as room allows, then to the player's newest base with a Computer, and only past that over the ship's capacity, so nothing is lost. Its bases and wrecks become the player's, it leaves its crew, and the ship is removed. A player with no ship in that world takes the agent ship as theirs.
+
 ## Access
 
-The agent ship is a ship of its own, so on each call it takes its player's role at every base: crew where the player owns the base or is crew, visitor where the player is a visitor, nothing elsewhere (the base's log notes each change). A base the agent founded itself is its own. Open bases, the default, let anyone build.
+The agent is you: it has your role at every base, and a base it founds is yours. Open bases, the default, let anyone build.
 
 ## Limits
 
 - 60 calls a minute per player per world (bursts of 30). Over it, a call returns `RATE LIMITED: TRY AGAIN IN N S`.
-- The agent ship is online, and the world keeps running, for 10 minutes after its last call. Then it goes offline like a player who left, and the world stops until someone comes back; orders still under way finish in the fast-forward.
+- Your ship is online, and the world keeps running, for 10 minutes after the agent's last call. Then, unless you are connected in the game, it goes offline as when you leave, and the world stops until someone comes back; orders still under way finish in the fast-forward.
 - The agent sees what a player in its ship would: its own sector and what is in reach, never a remote base.
 
 ## The protocol
