@@ -102,6 +102,8 @@ Other players' ships and figures play world cues only when on screen, at half le
 
 ## Music
 
+Superseded 2026-11-11 by [plan 66](66-music-v2.md), which redesigns the music (form, harmony, melody, palette, the game's inputs); this section records version 1 as built. The cues, the buses, the settings and the device behaviour in the rest of this plan stand.
+
 A pure function `music(seed, t, tier, activity, machines)` in `game/client/score.js` returns the notes due in a window of sim time, and the sampler, pads and chip play them. There is no sequencer state, so two players in one sector hear the same bar, a reconnect resumes mid-phrase, and a test can list every note of an hour in milliseconds.
 
 The music never stops and never restarts. It is one piece whose arguments change with where the player is and what is happening there; a change of tier, sector or machinery is a change of layers inside the running cycle, not a new track. The drone sits under everything at a level that is felt more than heard, a sixth of the pads' level at most, and it wanders: in segments of a quarter cycle it sits on the root, the fifth or the current chord's root, in octave 2 or 3, at a seeded level between a third and the whole of its ceiling, and one segment in five it is silent. The wine glass over it leaves above the system tier and sounds in half the segments.
