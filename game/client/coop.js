@@ -208,7 +208,7 @@ export function createPings(view) {
   return {
     add(msg) {
       for (const p of live.filter((q) => q.from === msg.from)) p.until = 0;
-      const ring = view.circle(msg.color, 0.95, 48), label = view.label(msg.color, 9);
+      const ring = view.stroke({ shape: "circle", color: msg.color, opacity: 0.95, segments: 48 }), label = view.label(msg.color, 9);
       view.overlay(ring, true);
       live.push({ ...msg, ring, label, born: performance.now(), until: performance.now() + PING_SECONDS * 1000 });
     },

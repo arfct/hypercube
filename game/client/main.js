@@ -456,33 +456,33 @@ let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, g
 function buildSector() {
   buildSectorStatic();
   shipPieces = shipModel();
-  figureBody = view.station(); figureLoad = view.station();
+  figureBody = view.solid(); figureLoad = view.solid();
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
-  layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
+  layerOutline = view.stroke({ shape: "square", color: C.GRID, dash: true }); gridSub = view.stroke({ shape: "subcell" }); gridOutline = view.stroke({ shape: "square", color: C.DIM });
   // A surface base's buildable cells in build mode (plan 60): the outline of the cells its area touches.
-  planetRing = view.circle(C.LAV, 0.4);
+  planetRing = view.stroke({ shape: "circle", color: C.LAV, opacity: 0.4 });
   // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
-  zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
+  zoneDim = view.stroke({ shape: "circle", color: C.LAV, opacity: 0.18, segments: 128 }); zoneLit = view.stroke({ shape: "circle", color: C.FLAG, opacity: 0.85, segments: 128 });
   // The selection's ring (plan 44), chartreuse, over the bodies.
-  selRing = view.circle(C.FLAG, 0.95, 64); view.overlay(selRing, true);
+  selRing = view.stroke({ shape: "circle", color: C.FLAG, opacity: 0.95, segments: 64 }); view.overlay(selRing, true);
   // A selected rock is its cell's square at the pile's top (plan 63), not a ring over its neighbours.
-  selSquare = view.square(C.FLAG); view.overlay(selSquare, true);
+  selSquare = view.stroke({ shape: "square", color: C.FLAG }); view.overlay(selSquare, true);
   buildOrderMarks();
   // A surface base's area (plan 60): a dashed lavender circle on the ground while the vehicle is inside it.
-  perimeter = view.circle(C.LAV, 1, 160, true);
+  perimeter = view.stroke({ shape: "circle", color: C.LAV, segments: 160, dash: true });
   buildGalaxy();
   if (bench.n) buildBench();
 }
 // What is built per sector: the orbits, the world grid at its extent, the sky from the sector's seed, the star.
 function buildSectorStatic() {
   const { sector } = state, E = extent();
-  for (const p of sector.planets) { const ring = view.trail(C.LAV, 0.4); ring.place(0, 0, 0, cell(p.orbit)); sceneObjects.orbits.push(ring); }
-  for (const m of moonsOf(sector)) sceneObjects.moonOrbits.push(view.trail(C.LAV, 0.4));
+  for (const p of sector.planets) { const ring = view.stroke({ shape: "trail", color: C.LAV, opacity: 0.4 }); ring.place(0, 0, 0, cell(p.orbit)); sceneObjects.orbits.push(ring); }
+  for (const m of moonsOf(sector)) sceneObjects.moonOrbits.push(view.stroke({ shape: "trail", color: C.LAV, opacity: 0.4 }));
   // Landroid's world grid: Eigengrau2 lines per cell, every tenth heavier, under the flashlight fade.
-  ground = view.lattice({ cx: 0, cy: 0, n: Math.ceil(E), step: 1, color: C.EIGENGRAU2, opacity: 1, major: 10 });
+  ground = view.stroke({ grid: { cx: 0, cy: 0, n: Math.ceil(E), step: 1, color: C.EIGENGRAU2, opacity: 1, major: 10 } });
   ground.line.userData.radius = E * 4;
   stars = view.starfield(hashSeed(sector.seed + ":stars"));
-  star = view.body(C.FLAG, false, shapeOf(sector.star));
+  star = view.solid({ body: shapeOf(sector.star), color: C.FLAG });
 }
 // The view moves to another sector (your ship warped): the per-sector objects are torn down and
 // rebuilt from the new sector; a focus inside the old sector returns to the system level, and a
@@ -548,11 +548,11 @@ function arriveFromWarp(from) {
 const galaxyObjs = { dots: [], lanes: [], hot: [], bases: [], ring: null, flag: null, label: null, laneKey: -1 };
 function buildGalaxy() {
   const g = galaxy();
-  for (const s of g.sectors) galaxyObjs.dots.push({ body: view.body(STAR_COLORS[s.cls], false, "cube"), circle: view.circle(STAR_COLORS[s.cls], 1, 24) });
-  for (const l of g.lanes) galaxyObjs.lanes.push(view.polyline(C.LAV, 2, false, 0.28));
-  for (let i = 0; i < 8; i++) galaxyObjs.hot.push(view.polyline(C.LAV, 2));
-  galaxyObjs.ring = view.circle(C.FLAG, 1, 48);
-  galaxyObjs.flag = view.square(C.FLAG, true);
+  for (const s of g.sectors) galaxyObjs.dots.push({ body: view.solid({ body: "cube", color: STAR_COLORS[s.cls] }), circle: view.stroke({ shape: "circle", color: STAR_COLORS[s.cls], segments: 24 }) });
+  for (const l of g.lanes) galaxyObjs.lanes.push(view.stroke({ color: C.LAV, max: 2, opacity: 0.28 }));
+  for (let i = 0; i < 8; i++) galaxyObjs.hot.push(view.stroke({ color: C.LAV, max: 2 }));
+  galaxyObjs.ring = view.stroke({ shape: "circle", color: C.FLAG, segments: 48 });
+  galaxyObjs.flag = view.stroke({ shape: "square", color: C.FLAG, dash: true });
   galaxyObjs.label = view.label(C.LAV, 3);
   galaxyObjs.key = "";
 }
@@ -577,11 +577,11 @@ function drawGalaxy(on, minPx, a = 1) {
     if (!on) continue;
     if (visited) d.body.place(p.x, p.y, 0, r); else d.circle.place(p.x, p.y, 0, r);
     if (withBases.has(s.index)) {
-      let b = galaxyObjs.bases[bases]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]); galaxyObjs.bases.push(b); }
+      let b = galaxyObjs.bases[bases]; if (!b) { b = view.solid(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]); galaxyObjs.bases.push(b); }
       const bs = minPx(5, p.x, p.y); showAt(b, true, a); b.group.position.set(p.x + r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); bases++;
     }
     if (withNpc.has(s.index)) {
-      let b = galaxyObjs.npc[npcs]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PINK }]); galaxyObjs.npc.push(b); }
+      let b = galaxyObjs.npc[npcs]; if (!b) { b = view.solid(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PINK }]); galaxyObjs.npc.push(b); }
       const bs = minPx(5, p.x, p.y); showAt(b, true, a); b.group.position.set(p.x - r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); npcs++;
     }
   }
@@ -602,7 +602,7 @@ function turnToward(angle, goal, dt) { return angle + Math.atan2(Math.sin(goal -
 const shipFigures = new Map();
 function shipFigureObjects(id) {
   let o = shipFigures.get(id);
-  if (!o) { o = { body: view.station(), load: view.station() }; o.body.set(figureModel()); o.load.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]); shipFigures.set(id, o); }
+  if (!o) { o = { body: view.solid(), load: view.solid() }; o.body.set(figureModel()); o.load.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]); shipFigures.set(id, o); }
   return o;
 }
 
@@ -625,7 +625,7 @@ function shipObjects(ship) {
   const mine = ship.id === myShipId;
   if (o && o.mine !== mine) { for (const h of Object.values(o)) h?.remove?.(); o = null; }
   if (o) { setShipMark(o, ship); return o; }
-  o = { station: view.station(), heading: view.polyline(mine ? C.CYAN : C.LAV, 2), thrust: view.polyline(C.PEACH, 2), trail: view.polyline(mine ? C.CYAN : C.GRID, TRAIL_LENGTH, true), marker: view.square(C.FLAG, true), label: view.label(mine ? C.CYAN : C.LAV, mine ? 3 : 1), mine };
+  o = { station: view.solid(), heading: view.stroke({ color: mine ? C.CYAN : C.LAV, max: 2 }), thrust: view.stroke({ color: C.PEACH, max: 2 }), trail: view.stroke({ color: mine ? C.CYAN : C.GRID, max: TRAIL_LENGTH, dash: true }), marker: view.stroke({ shape: "square", color: C.FLAG, dash: true }), label: view.label(mine ? C.CYAN : C.LAV, mine ? 3 : 1), mine };
   setShipMark(o, ship);
   sceneObjects.ships.set(ship.id, o);
   return o;
@@ -647,16 +647,16 @@ function setShipMark(o, ship) {
 function planetObjects(p) {
   let o = sceneObjects.planets.get(p.id);
   if (o && o.explored === p.explored) return o;
-  if (o) { o.body.remove(); o.label.remove(); } else o = { marker: view.square(C.FLAG, true) };
+  if (o) { o.body.remove(); o.label.remove(); } else o = { marker: view.stroke({ shape: "square", color: C.FLAG, dash: true }) };
   o.explored = p.explored;
-  o.body = view.body(p.explored ? C.LAV : C.PINK, p.ring, shapeOf(p));
+  o.body = view.solid({ body: shapeOf(p), color: p.explored ? C.LAV : C.PINK, ring: p.ring });
   o.label = view.label(p.explored ? C.LAV : C.PINK, 2);
   sceneObjects.planets.set(p.id, o);
   return o;
 }
 function oreObjects(id) {
   let o = sceneObjects.ore.get(id);
-  if (!o) { o = view.station(); o.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PEACH }]); view.overlay(o, true); sceneObjects.ore.set(id, o); }
+  if (!o) { o = view.solid(); o.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PEACH }]); view.overlay(o, true); sceneObjects.ore.set(id, o); }
   o.seen = true;
   return o;
 }
@@ -683,10 +683,10 @@ function surfaceObjects(p) {
     else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: RANGE_HEIGHT, color: C.DIM });
   }
   // The lattice is drawn every 16 cells (a Bolo map is 256 a side).
-  const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
+  const grid = view.stroke({ grid: { cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 } });
   grid.line.userData.radius = layout.side * 4;
   // Rock is one box drawn once per level (plan 65), not every box's corners.
-  const rocks = view.boxes(); rocks.set(rock);
+  const rocks = view.solid({ instanced: true }); rocks.set(rock);
   // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
   // Labels are created without colour here; drawSurface colours each label by ore type.
   const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
@@ -694,7 +694,7 @@ function surfaceObjects(p) {
   const samples = new Map(samplesFor(state, p, shownFace(p)).map((q) => { const label = view.label(C.CYAN, 1); label.el.classList.add("smp"); return [`${q.x},${q.y}`, label]; }));
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
-  const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
+  const edge = view.stroke({ color: p.explored ? C.LAV : C.PINK, max: 8, closed: true }), fog = makeFog(layout, key);
   edge.set(layout.polygon, 0);
   const hide = () => { grid.show(false); rocks.group.visible = false; edge.show(false); fog.mesh.visible = false; for (const f of fields) f.label.show(false); for (const l of samples.values()) l.show(false); };
   surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, shown: true, hide, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
@@ -805,7 +805,7 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
 // focused one); frames are dashed chartreuse until welded.
 function structureObjects(s) {
   let o = sceneObjects.structures.get(s.id);
-  if (!o) { o = { station: view.station(), label: view.label(C.LAV, 1), key: "" }; sceneObjects.structures.set(s.id, o); }
+  if (!o) { o = { station: view.solid(), label: view.label(C.LAV, 1), key: "" }; sceneObjects.structures.set(s.id, o); }
   const lifted = roofOff && focus.kind === "structure" && focus.id === s.id;
   // At the ship level the structure the ship is docked at is drawn as dashed frames, so its block does not wall off the small grid.
   const me = myShip(), ghosted = focus.kind === "ship" && !!me && dockedStructure(state, me) === s;
@@ -1537,7 +1537,7 @@ function draw(now) {
     o.marker.show(false);
     if (!galaxyOn && mineK < 0.5) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (ship.id === myShipId) lastShipDraw = { x: cx, y: cy, z };
-    if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+    if (!galaxyOn && mineK < 0.5) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, seen && shipA >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
@@ -1685,9 +1685,9 @@ function drawPerimeter(p, f, written, me) {
 const ORDER_MARKS = 8;
 let orderObjs = null, orderPathKey = "", orderPathCells = null;
 function buildOrderMarks() {
-  orderObjs = { cur: view.polyline(C.CYAN, 1024), queued: view.polyline(C.CYAN, ORDER_MARKS + 1, true), marks: [] };
+  orderObjs = { cur: view.stroke({ color: C.CYAN, max: 1024 }), queued: view.stroke({ color: C.CYAN, max: ORDER_MARKS + 1, dash: true }), marks: [] };
   view.overlay(orderObjs.cur, true); view.overlay(orderObjs.queued, true);
-  for (let i = 0; i < ORDER_MARKS; i++) { const sq = view.square(C.CYAN); view.overlay(sq, true); orderObjs.marks.push({ sq, label: view.label(C.CYAN, 2) }); }
+  for (let i = 0; i < ORDER_MARKS; i++) { const sq = view.stroke({ shape: "square", color: C.CYAN }); view.overlay(sq, true); orderObjs.marks.push({ sq, label: view.label(C.CYAN, 2) }); }
 }
 function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
   const o = orderObjs; if (!o) return;
@@ -1838,7 +1838,7 @@ function drawGhost(cell, f, s = null) {
 function drawShots(f) {
   const now = performance.now();
   shots = shots.filter((sh) => now < sh.arrive);
-  while (shotLines.length < shots.length) { const l = view.polyline(C.FLAG, 2); view.overlay(l, true); shotLines.push(l); }
+  while (shotLines.length < shots.length) { const l = view.stroke({ color: C.FLAG, max: 2 }); view.overlay(l, true); shotLines.push(l); }
   shotLines.forEach((l, i) => {
     const sh = shots[i];
     if (!sh || now < sh.depart) { l.show(false); return; }
@@ -1979,10 +1979,10 @@ function followFounded() {
   const me = myShip(), b = me ? buildTarget(state, me) : null;
   if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); picker.refresh(); }
 }
-const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG), pickedBox = view.box(C.FLAG);
+const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
-const ghost = view.station(); let ghostKey = "";
+const ghost = view.solid(); let ghostKey = "";
 // The figure, Bolo's builder with a jetpack (plan 14): IDLE at the ship, then trips. A trip
 // plans a batch: the frames it can build now (unlocked, affordable from what is in reach after the
 // batch's earlier frames and the welds sent but not yet echoed), nearest first from where it loads,
@@ -2373,7 +2373,7 @@ function buildBench() {
     const kind = kinds[i % 4], z = Math.floor(i / (side * side)), r = i % (side * side), x = (r % side) - side / 2, y = Math.floor(r / side) - side / 2;
     pieces.push({ kind, dir: kind === "slope" ? dirs[i % 4] : kind === "box" ? "" : corners[i % 4], profile: profiles[Math.floor(i / 4) % 3], x, y, z, w: 1, d: 1, h: 1, color: colors[i % 4] });
   }
-  bench.station = view.station(); bench.station.set(pieces);
+  bench.station = view.solid(); bench.station.set(pieces);
   const span = extent() * 0.3, s = span / side, gap = cell(840);
   bench.station.group.position.set(cell(state.sector.rim.x) + gap + span / 2, cell(state.sector.rim.y) + gap + span / 2, 0); bench.station.group.scale.setScalar(s);
   ascii.toast.set([`BENCH: ${bench.n} BLOCKS, MEASURING`]);

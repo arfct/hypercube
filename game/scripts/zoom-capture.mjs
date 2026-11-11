@@ -323,6 +323,26 @@ if (STRIPS) {
   console.log(`strips in ${STRIPS}`);
 }
 
+// ---- reduced motion: every step is a cut, with no fade ----
+// The page is loaded again under prefers-reduced-motion: reduce. One frame after each step the camera
+// is still and every kind is drawn whole or not at all.
+const reduced = [];
+if (!args["measure-only"]) {
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }, { name: "prefers-color-scheme", value: "dark" }] });
+  await load(SIZES[0]);
+  await run(`window.__cap.release && window.__cap.release()`);
+  for (const [name, prep, trigger] of SURFACE.filter(([n]) => !/turn|tilt/.test(n))) {
+    for (const a of prep) { await run(a); await sleep(300); }
+    await run(trigger);
+    const s = JSON.parse(await run(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(JSON.stringify(${dbgExpr("scene")})))))`));
+    const part = Object.entries(s.vis).filter(([k, v]) => k !== "sky" && v > 0 && v < 1).map(([k, v]) => `${k} ${v}`);
+    reduced.push({ name, moving: s.moving, part });
+    await sleep(300);
+  }
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: "dark" }] });
+  summary.reduced = reduced;
+}
+
 // ---- the checks ----
 const failures = [];
 const check = (name, ok, detail) => { if (!ok) failures.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); };
@@ -330,6 +350,7 @@ const late = results.filter((r) => r.late.length);
 check("nothing becomes visible or hidden after the camera has stopped", !late.length, late.map((r) => `${r.size} ${r.name} (${r.late.map((c) => `${c.kind} ${c.to} at ${c.t} ms, stop ${r.stop}`).join("; ")})`).join(", "));
 const bare = results.filter((r) => ["surface-planet", "planet-surface"].includes(r.name) && r.bare.length);
 check("no frame between planet and surface draws neither the body nor the ground", !bare.length, bare.map((r) => `${r.size} ${r.name} ${r.bare.length} frames, ${r.bare[0]} to ${r.bare.at(-1)} ms`).join(", "));
+if (!args["measure-only"]) { const moved = reduced.filter((r) => r.moving || r.part.length); check("under reduced motion every step is a cut: the camera is still a frame later and nothing is part drawn", !moved.length, moved.map((r) => `${r.name}${r.moving ? " moving" : ""} ${r.part.join(", ")}`).join("; ")); }
 for (const s of SIZES) {
   if (args["measure-only"]) continue;
   const kb = ["surface-planet", "planet-surface"].reduce((n, name) => n + (results.find((r) => r.name === name && r.size === s.name)?.bytes ?? 0), 0) / 1024;

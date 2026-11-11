@@ -13,7 +13,7 @@ export function createDroneMarks(view, C) {
   function objects(id) {
     let o = marks.get(id);
     if (!o) {
-      o = { mark: view.polyline(C.LAV, 5), route: view.polyline(C.LAV, 2, false, 0.3) };
+      o = { mark: view.stroke({ color: C.LAV, max: 5 }), route: view.stroke({ color: C.LAV, max: 2, opacity: 0.3 }) };
       view.overlay(o.mark, true); view.overlay(o.route, true);
       marks.set(id, o);
     }
