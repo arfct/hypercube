@@ -57,14 +57,18 @@ export function roomIn(items: Items, cap: number): number { return Math.max(0, c
 export type Dest = { items: Items; cap: number };
 // halted: a base with no welded Computer (plan 50), whose machines start nothing and draw nothing.
 // gas: what a Condenser on this member draws (its planet's atmosphere), null where there is none.
-export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null };
-export type Grid = { light: number; members: GridMember[]; fuel: Items[] };
+// away: a base none of whose crew is online (plan 64), whose Core draws only while something else there does.
+export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean };
+// fuel: what the burners take from, in order; keep, beside it, what each of those holds back (a
+// docked ship's reserve of the fuels it burns, plan 64).
+export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?: Items[] };
 
 // What a machine would start now from its reach: a refiner the raw whose material is lowest in
-// reach (ties by the Raw table), a lab the composite lowest under its reserve (ties by the table);
-// null when nothing is in reach or the output would not fit.
+// reach (ties by the Raw table); a lab, of the recipes set on it (plan 64: piece.recipes; with none
+// set it makes nothing), the one lowest under its reserve (ties by the table); null when nothing is
+// in reach, nothing is set or the output would not fit.
 export type Plan = { take: [string, number][]; out: string; n: number };
-export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false): Plan | null {
+export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[]): Plan | null {
   let best: Plan | null = null, bestCount = Infinity;
   // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
   // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
@@ -85,7 +89,7 @@ export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = 
     }
   } else {
     for (const c of RECIPES) {
-      if (!c.machines.includes(m.id)) continue;
+      if (!c.machines.includes(m.id) || !on?.includes(c.name)) continue;
       const have = countIn(reach, c.name);
       if (have >= LAB_RESERVE || c.inputs.some((i) => countIn(reach, i) < 1)) continue;
       if (have < bestCount) { bestCount = have; best = { take: c.inputs.map((i) => [i, m.batchIn] as [string, number]), out: c.name, n: m.batchOut }; }
@@ -115,9 +119,9 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
   let time = dt;
   for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
     if (!q.batch) {
-      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem)), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
+      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
       if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
-      if (plan.out === "Stone") { q.rocks = (q.rocks ?? 0) + 1; plan.out = "Stone"; }
+      if (plan.out === "Stone") q.rocks = (q.rocks ?? 0) + 1;
       q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
     }
     const use = Math.min(time, q.batch.left);
@@ -137,15 +141,16 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
 // Whether a consumer draws Power this tick: a machine with a batch to finish or one it can start, a Drill while its ship mines.
 function wantsPower(q: Piece, mem: GridMember): boolean {
   if (q.paused || mem.halted) return false;
-  // A base Core above Mk.1 draws while it stands (plan 50).
-  if (isBaseCore(q.block)) return true;
+  // A base Core above Mk.1 draws while it stands (plan 50); with none of its crew online, only
+  // while something else on the base draws (plan 64), so an idle base burns nothing while away.
+  if (isBaseCore(q.block)) return !mem.away || mem.pieces.some((o) => o !== q && o.welded && !isBaseCore(o.block) && !!blockOf(o.block).draws && wantsPower(o, mem));
   if (q.block === "drill") return mem.mining;
   if (q.block === "ion") return !!mem.thrusting;
   if (q.block === "condenser") return !!mem.gas && mem.outs.some((o) => totalOf(o.items) + 1 <= o.cap);
   const m = machineOf(q.block);
   if (!m) return false;
   if (q.batch) return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch!.n <= o.cap);
-  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem));
+  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes);
 }
 
 const byWeld = (a: { q: Piece; i: number }, b: { q: Piece; i: number }) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
@@ -164,7 +169,11 @@ export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMembe
   const solar = all.reduce((a, e) => a + (blockOf(e.q.block).solar ? blockOf(e.q.block).makes! * g.light : 0), 0);
   const demand = consumers.reduce((a, e) => a + blockOf(e.q.block).draws!, 0);
   const storeAvail = stores.reduce((a, e) => a + Math.min(blockOf(e.q.block).rate!, (e.q.charge ?? 0) / dt), 0);
-  const burnAvail = burners.reduce((a, e) => { const b = blockOf(e.q.block); return a + ((e.q.fuelLeft ?? 0) > 1e-9 || fuelIn(g.fuel, b.fuel!) ? b.makes! : 0); }, 0);
+  // A burner's fuel: what each inventory holds over what it keeps back, the first that has a unit.
+  const spare = (item: string) => g.fuel.reduce((a, items, k) => a + Math.max(0, (items[item] || 0) - (g.keep?.[k]?.[item] ?? 0)), 0);
+  const fuelNow = (fuel: { item: string; alt?: string }) => (spare(fuel.item) >= 1 ? fuel.item : fuel.alt && spare(fuel.alt) >= 1 ? fuel.alt : null);
+  const burnOne = (item: string) => g.fuel.some((items, k) => (items[item] || 0) - (g.keep?.[k]?.[item] ?? 0) >= 1 && takeItem(items, item, 1) === 1);
+  const burnAvail = burners.reduce((a, e) => { const b = blockOf(e.q.block); return a + ((e.q.fuelLeft ?? 0) > 1e-9 || fuelNow(b.fuel!) ? b.makes! : 0); }, 0);
   const lit = new Set(consumers.map((e) => e.q));
   let served = demand;
   for (let k = consumers.length - 1; k >= 0 && served > solar + storeAvail + burnAvail + 1e-9; k--) { lit.delete(consumers[k].q); served -= blockOf(consumers[k].q.block).draws!; }
@@ -183,7 +192,7 @@ export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMembe
   for (const { q } of burners) {
     if (need <= 1e-9) break;
     const b = blockOf(q.block), want = Math.min(b.makes!, need) * dt;
-    for (let item = fuelIn(g.fuel, b.fuel!); (q.fuelLeft ?? 0) < want - 1e-9 && item && takeFrom(g.fuel, item, 1); item = fuelIn(g.fuel, b.fuel!)) q.fuelLeft = (q.fuelLeft ?? 0) + b.makes! * fuelSeconds(b.fuel!, item);
+    for (let item = fuelNow(b.fuel!); (q.fuelLeft ?? 0) < want - 1e-9 && item && burnOne(item); item = fuelNow(b.fuel!)) q.fuelLeft = (q.fuelLeft ?? 0) + b.makes! * fuelSeconds(b.fuel!, item);
     const give = Math.min(want, q.fuelLeft ?? 0);
     q.fuelLeft = (q.fuelLeft ?? 0) - give; need -= give / dt;
   }

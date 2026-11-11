@@ -151,7 +151,7 @@ Machines, Record reading and sample regrowth run on the world's clock, the serve
 
 ## Open
 
-1. A grind valve from stock: a Lab block that reads ingots for Data at Astroneer's rates, switched on per base. Proposed: not in v1; regrowth is the valve. Reopens if the climb shows a stage waiting on regrowth.
+1. A grind valve from stock: a Lab block that reads ingots for Data at Astroneer's rates, switched on per base. Proposed: not in v1; regrowth is the valve. Reopens if the climb shows a stage waiting on regrowth. **Not in v1** (2026-11-10, plan 64).
 
 ## Depends on
 

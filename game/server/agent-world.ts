@@ -9,6 +9,7 @@ import { runTool, foldAgentShip, type ToolResult } from "../sim/agent.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf } from "../sim/access.js";
 import { runConsoleTool, CONSOLE_TOOL } from "../sim/console.js";
+import { checkToolArgs, BAD_MESSAGE } from "../sim/inbound.js";
 
 // cheats: whether the console tool may run the cheats here (CONSOLE_CHEATS on this deploy).
 export type AgentCall = { userId: string; handle: string; tool: string; args: Record<string, unknown>; cheats?: boolean };
@@ -26,16 +27,20 @@ export interface AgentHost {
   // A ping (server/coop.ts) for the agent: the refusal, or null.
   agentPing(shipId: string, kind: string, id: string): string | null;
   readonly worldStorage: DurableObjectStorage;
+  ensureLoaded(): Promise<void>;
   ensureTicking(): void;
   broadcastState(): void;
   ownedIds(): Set<string>;
+  // A cheat ran at the console: told to the other players and logged (server/index.ts).
+  cheatUsed(ship: Ship, text: string, agent: boolean): void;
 }
 
 // Where the agent ships of before lived (user id -> ship id); read once to fold them, then deleted.
 export const AGENTS_KEY = "agents";
 // The ship is online, and the world ticks with nobody connected, this long after the agent's last call.
 export const AGENT_LEASE_MS = 10 * 60 * 1000;
-// 60 calls a minute per account per world: a bucket of 30, one more each second.
+// 60 calls a minute per account per world: a bucket of 30, one more each second. The account's
+// budget across worlds is counted in D1 by the Worker before the call reaches here (server/mcp.ts).
 const RATE_BURST = 30, RATE_PER_S = 1;
 // The mark on what the agent does, beside the player's name in the log and the chat.
 export const VIA_AGENT = " (via agent)";
@@ -79,6 +84,10 @@ export async function agentCall(w: AgentHost, call: AgentCall): Promise<ToolResu
   const now = Date.now();
   const wait = take(w, call.userId, now);
   if (wait) return { ok: false, text: `RATE LIMITED: TRY AGAIN IN ${wait} S` };
+  // The arguments cross the same boundary as a socket's message (sim/inbound.ts) before a tool reads them.
+  const args = checkToolArgs(call.args);
+  if (!args || typeof call.tool !== "string") return { ok: false, text: BAD_MESSAGE };
+  await w.ensureLoaded();
   const ship = await w.shipFor(call.userId, call.handle);
   const was = ship.online;
   ship.online = true; ship.lastSeen = w.state.t;
@@ -90,7 +99,16 @@ export async function agentCall(w: AgentHost, call: AgentCall): Promise<ToolResu
   // The lines this call adds to the world's log that name the ship are marked as the agent's.
   const before = w.state.log.length, last = w.state.log[before - 1];
   // The console tool (the console scope, checked by the Worker) runs a line as the ship, as the back-tick terminal does.
-  const result = call.tool === CONSOLE_TOOL.name ? runConsoleTool(w.state, ship, call.args ?? {}, { ...env, cheats: call.cheats !== false }) : runTool(w.state, ship, call.tool, call.args ?? {}, env);
+  let result: ToolResult;
+  try {
+    result = call.tool === CONSOLE_TOOL.name ? runConsoleTool(w.state, ship, args, { ...env, cheats: call.cheats !== false }) : runTool(w.state, ship, call.tool, args, env);
+  } catch (e) {
+    // A tool never takes the world down with it: the throw is logged and the agent is refused.
+    console.error(`[agent] ${call.tool} threw`, e);
+    result = { ok: false, text: BAD_MESSAGE, broadcast: true };
+  }
+  // The toast reads as the log line does: the player's name with the agent's mark.
+  if (result.cheat) w.cheatUsed(ship, result.cheat + VIA_AGENT.toUpperCase(), true);
   markAgentLines(w.state, ship, before, last);
   if (result.broadcast || !was) w.broadcastState();
   return result;

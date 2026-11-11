@@ -1,5 +1,7 @@
 # Server and state
 
+Amended 2026-11-10: identity is an account, not a device key. [45-accounts.md](45-accounts.md) settles sign-in by emailed code, Google or Apple, with a handle and no guests, and replaces Proposed 5 below. The event log and replay of Proposed 4 and the daily snapshot of Proposed 7 are not built: the state is a snapshot stored as a world value and one value per surface, with no backup ([64-evaluation-fixes.md](64-evaluation-fixes.md), Built and Settled). The exit tests that name a replay test, a device key and a week's dashboard numbers have not been run.
+
 ## Settled
 
 - A new world builds no structure for its players: each new ship spawns as a rover at the home planet's landing site (plan 22, The ground start). Raising `RESET_EPOCH` starts every world fresh under new rules, keeping accounts.

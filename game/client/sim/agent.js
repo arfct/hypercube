@@ -18,7 +18,9 @@ import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
 import { needsRepair, hazardReport, hazardOfPlanet, hazardNote, exposedPieces } from "./hazard.js";
 import { wrecksOf, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
-import { act, galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, drivePlan, flightSeconds, baseDoor, atPerimeter, reachWhy, spaceOf, laneEdgePoint, sectorIndexOfPlanet, } from "./world.js";
+// Every message a tool sends crosses the same boundary as a socket's (sim/inbound.ts) on its way to act().
+import { actChecked as act } from "./inbound.js";
+import { galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, drivePlan, flightSeconds, baseDoor, atPerimeter, reachWhy, spaceOf, laneEdgePoint, sectorIndexOfPlanet, } from "./world.js";
 import { addItem } from "./economy.js";
 import { REACH } from "./reach.js";
 import { homePlanet, landingSite, driveReason, roverHull } from "./home.js";

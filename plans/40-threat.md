@@ -174,7 +174,7 @@ Every number here is a proposal until a playthrough.
 
 ## Exit test
 
-- `scripts/damage-path.mjs` (headless, beside `blocks-path.mjs`) runs these on the sim:
+- `scripts/damage-path.mjs` (not written: the Gun and the threat are not built; `scripts/hazard-path.mjs` tests the hazards, hit points, repair, wrecks and the loaner that are, see Built) would run these on the sim:
   - A Gun's ray across a base strikes the roof first: a Light armor roof over a Furnace falls to a frame after two shots, drops nothing (half of 1 rounds to 0), and the Furnace reads `BREACHED` and pauses its batch.
   - The figure welds the roof frame from the pool; the Furnace reads lit and finishes its batch with no input lost.
   - A 40-point hit on that roof destroys the Furnace beneath too; a shot along a line of frames passes through to the welded piece behind.

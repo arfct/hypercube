@@ -2,7 +2,7 @@
 // in what state, and what each row says. The window itself (DOM) is client/picker.js; the item side of the
 // Materials tab is catalog.js. A block's state comes from one function, `stateOf(id)`, which main.js builds from
 // the grid being edited (makeStateOf) and the standalone builder leaves open.
-import { BLOCKS, TABS, blockOf } from "./sim/catalog.js";
+import { BLOCKS, TABS, blockOf, NOT_IN_GAME } from "./sim/catalog.js";
 import { learnReason as lockReason } from "./sim/research.js";
 import { itemRows } from "./catalog.js";
 
@@ -33,6 +33,8 @@ export function makeStateOf(state, ship, grid, { tier = () => null, shortfall = 
     if (!state || !ship) return { reason: null, locked: false };
     const never = neverHere(grid, id);
     if (never) return { reason: never, locked: true, hidden: true };
+    // Not in the game yet (plan 64, the catalog's notYet): never learned or built, listed only with All.
+    if (blockOf(id).notYet) return { reason: NOT_IN_GAME, locked: true, notYet: true };
     const locked = lockReason(state, ship, id);
     if (locked) return { reason: locked, locked: true, learn: locked.startsWith("LEARN ") };
     const t = grid ? tier(id) : null;
@@ -48,6 +50,7 @@ const BY_STAGE = (a, b) => stageNo(a) - stageNo(b) || (a.price ?? 0) - (b.price 
 // no `cost` (the details show once the crew has learned it).
 export function blockRow(b, st) {
   const base = { id: b.id, name: b.name, tab: b.tab, stage: b.stage, shape: b.shape, reason: st.reason ?? null };
+  if (st.notYet) return { ...base, status: "notyet", tag: NOT_IN_GAME, price: 0, hint: b.hint };
   if (st.locked) return { ...base, status: "learn", tag: priceText(b), price: b.price ?? 0, hint: b.hint };
   return { ...base, status: st.tier ? "tier" : st.reason ? "short" : "known", tag: st.tier ? st.reason : "KNOWN", does: providesText(b), cost: { ...b.cost } };
 }

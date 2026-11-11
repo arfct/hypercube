@@ -140,10 +140,10 @@ Mass is derived from the pieces and the cargo every tick, so nothing is stored a
 
 ## Open
 
-1. The masses are estimates; the playthrough decides whether 350 kg a Wheel and the 80% and 50% floors feel right.
-2. Whether flying should also refuse past some mass (a ship too heavy to lift). Not proposed: the clamp keeps every ship flying.
-3. Space speeds and the system scale have no metres yet; a metre scale there would let the readout show in space too.
-4. **The climb gets shorter.** The scripted climb (`npm run climb`) reaches warp 6 to 22 minutes sooner: ci 2h00m (main 2h06m), b 1h44m (1h50m), d 2h02m (2h24m), climb 2h05m (2h11m), a 1h51m (2h05m), c 1h50m (2h02m). Seeds a, b and c fall under plan 36's two-hour floor (b was already under it on main); the two seeds CI runs (ci, climb) pass, ci by 15 s. Keeping flight at 16 (driving alone faster) gives ci 2h03m and a 2h00m. Settled: the speeds stay and plan 36's floor drops to 1.5 hours (`--min=1.5`, bound 1.5 to 3 hours). Measured on main with plans 61 to 63: ci 2h00m15s, b 1h44m11s, d 2h01m52s, climb 2h05m07s, a 1h51m18s, c 1h50m16s; the nearest seed (b) is 14 minutes above the floor.
+1. The masses are estimates; the playthrough decides whether 350 kg a Wheel and the 80% and 50% floors feel right. **Left for a playthrough by a person; nothing to build** (2026-11-10, plan 64).
+2. Whether flying should also refuse past some mass (a ship too heavy to lift). Not proposed: the clamp keeps every ship flying. **Not in v1** (2026-11-10, plan 64).
+3. Space speeds and the system scale have no metres yet; a metre scale there would let the readout show in space too. **Not in v1** (2026-11-10, plan 64).
+4. **The climb gets shorter.** The scripted climb (`npm run climb`) reaches warp 6 to 22 minutes sooner: ci 2h00m (main 2h06m), b 1h44m (1h50m), d 2h02m (2h24m), climb 2h05m (2h11m), a 1h51m (2h05m), c 1h50m (2h02m). Seeds a, b and c fall under plan 36's two-hour floor (b was already under it on main); the two seeds CI runs (ci, climb) pass, ci by 15 s (CI did not run the climb when this was written; since plan 64 it does, as its own job, and plan 36 has the six seeds' current times, 1h44m to 2h20m). Keeping flight at 16 (driving alone faster) gives ci 2h03m and a 2h00m. Settled: the speeds stay and plan 36's floor drops to 1.5 hours (`--min=1.5`, bound 1.5 to 3 hours). Measured on main with plans 61 to 63: ci 2h00m15s, b 1h44m11s, d 2h01m52s, climb 2h05m07s, a 1h51m18s, c 1h50m16s; the nearest seed (b) is 14 minutes above the floor.
 
 ## Built
 

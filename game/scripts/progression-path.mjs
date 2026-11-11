@@ -270,9 +270,11 @@ function assign(ship) {
   }
   // Sampling (plan 56): a ship other than the leader goes for samples while the crew's Data is short
   // of the next block it does not know; from stage 3, where prices climb, of the next two, so the Data
-  // is read in before the leader stands waiting.
-  if (ship !== lead && S.dataOf(state, lead) < dataAhead(welded("computer3") ? 2 : 1) && sampleFace(ship) && [...task.values()].filter((q) => q?.kind === "sample").length < 1) return { kind: "sample", ore: "samples", phase: "go" };
-  if (S.cargoRoom(ship) < 6) return null;
+  // is read in before the leader stands waiting. A crew of one samples with its only ship (plan 64).
+  if ((ship !== lead || ships.length === 1) && S.dataOf(state, lead) < dataAhead(welded("computer3") ? 2 : 1) && sampleFace(ship) && [...task.values()].filter((q) => q?.kind === "sample").length < 1) return { kind: "sample", ore: "samples", phase: "go" };
+  // A hold too full to mine with is cleared, not stood beside (plan 64): home to unload, and what the
+  // pool has no room for and the next blocks do not need goes overboard, as a player would do.
+  if (S.cargoRoom(ship) < 6) return { kind: "clear", ore: "its hold", phase: "home" };
   const room = Math.max(4, S.cargoRoom(ship) - 2);
   for (const [ore, n] of Object.entries(mine).sort((a, b) => (placeFor(a[0], reach)?.reach ?? 9) - (placeFor(b[0], reach)?.reach ?? 9) || b[1] - a[1])) {
     const left = n - (taken.get(ore) || 0), at = placeFor(ore, reach);
@@ -388,6 +390,35 @@ function runMine(ship, t) {
   }
   if (t.phase === "home" && goHome(ship)) { unload(ship); t.phase = "done"; }
 }
+function runClear(ship, t) {
+  if (!goHome(ship)) return;
+  unload(ship);
+  // What the blocks ahead are made of, down to its ore, is kept: dropping the Ceramic a Generator costs sent the ship for Clay again.
+  const { mine } = needs(), keep = new Set(Object.keys(mine));
+  const mark = (k) => { if (keep.has(`=${k}`)) return; keep.add(`=${k}`); keep.add(k); if (RAW_FOR[k]) keep.add(RAW_FOR[k]); for (const i of COMP[k] ?? []) mark(i); };
+  for (const e of [nextEntry(), ...PLAN.slice(step, step + 4)]) if (e) for (const k of Object.keys(entryCost(e))) mark(k);
+  for (const r of Object.keys(mine)) if (S.itemOf(r)?.refinesTo) keep.add(S.itemOf(r).refinesTo);
+  const wanted = (k) => keep.has(k);
+  const drop = (k, n) => { if (n > 0 && !send(ship, { type: "jettison", item: k, n })) say(`${ship.name} jettisoned ${n} ${k}`); };
+  // The hold: down to half empty, what nothing ahead needs first, then the biggest stack.
+  const spare = (k) => (ship.items[k] || 0) - Math.max(keepOf(ship, k), k === "Carbon" ? S.FUEL_RESERVE + 2 : 0);
+  const target = Math.max(8, Math.floor((S.cargoRoom(ship) + S.totalOf(ship.items)) / 2));
+  for (let guard = 0; guard < 12 && S.cargoRoom(ship) < target; guard++) {
+    const stacks = Object.keys(ship.items).filter((k) => spare(k) > 0 && !(ship === lead && stashed.has(k)));
+    const free = stacks.filter((k) => !wanted(k)).sort((a, b) => spare(b) - spare(a))[0];
+    const k = free ?? (S.cargoRoom(ship) < 8 ? stacks.sort((a, b) => spare(b) - spare(a))[0] : null);
+    if (!k) break;
+    drop(k, Math.min(spare(k), (free ? target : 8) - S.cargoRoom(ship)));
+  }
+  // The pool: when it is nearly full, its largest stack that nothing ahead needs goes down to 40.
+  for (let guard = 0; guard < 4 && S.structureCapacity(base) - S.totalOf(items()) < 20; guard++) {
+    const k = Object.keys(items()).filter((k) => !wanted(k) && items()[k] > 40).sort((a, b) => items()[b] - items()[a])[0];
+    const n = k ? Math.min(items()[k] - 40, S.cargoRoom(ship)) : 0;
+    if (!n || send(ship, { type: "transfer", structure: base.id, item: k, n, to: "ship" })) break;
+    drop(k, n);
+  }
+  t.phase = "done";
+}
 function runTrade(ship, t) {
   if (t.phase === "load") {
     if (!goHome(ship)) return;
@@ -474,16 +505,35 @@ function build() {
   if (!weld(lead, base, block)) return;
   if (entry === PLAN[step]) { if (MILESTONE[block]) mark(MILESTONE[block]); step++; stashed.clear(); }
 }
-// The labs run only while the next blocks need something they make; the Kits stop once the Furnace
-// refines at 2 to 1, except on a ship short of fuel.
+// The labs make nothing until a recipe is set on them (plan 64), so the crew sets, at each lab, the
+// recipes it needs and unsets the rest: the fuels its ships burn, what the blocks still ahead in the
+// plan cost and the pool is short of, what the trades for them take, and each of those recipes' own
+// inputs that a lab makes (Vitriol for Gold). The labs are never paused. The Kits stop once the
+// Furnace refines at 2 to 1, except on a ship short of fuel.
+let recipesAt = -1;
 function tend(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
-  const fuelLow = (burnsFuel2() && (pool()[FUEL2] || 0) < 10) || ((welded("warpDrive", lead) || PLAN[step]?.[0] === "warpDrive") && (pool()[JUMP.item] || 0) < JUMP.n);
-  const { mine, trade } = needs(), wantAny = fuelLow || Object.keys(COMP).some((c) => [nextEntry(), ...PLAN.slice(step, step + 2)].some((e) => e && entryCost(e)[c] > (pool()[c] || 0))) || Object.keys(trade).length > 0;
-  for (const q of base.pieces.filter((p) => p.welded && (p.block === "alembic" || p.block === "fabricator"))) if (!!q.paused === wantAny) send(ship, { type: "pause", structure: base.id, id: q.id, on: !wantAny });
   const gasDone = (pool()[HOME_GAS] || 0) + (pool()[JUMP.item] || 0) >= 2 * JUMP.n;
   for (const q of base.pieces.filter((p) => p.welded && p.block === "condenser")) if (!!q.paused !== gasDone) send(ship, { type: "pause", structure: base.id, id: q.id, on: gasDone });
-  void mine;
+  if (state.t - recipesAt < 1) return;
+  recipesAt = state.t;
+  const labs = base.pieces.filter((p) => p.welded && S.machineOf(p.block)?.kind === "lab");
+  if (!labs.length) return;
+  const { trade } = needs(), wanted = new Set(), held = pool();
+  const want = (k) => { if (!COMP[k] || wanted.has(k)) return; wanted.add(k); for (const i of COMP[k]) want(i); };
+  if (burnsFuel2() || PLAN.slice(step).some(([b]) => S.blockOf(b).burns?.item === FUEL2)) want(FUEL2);
+  for (const e of [nextEntry(), ...PLAN.slice(step)]) if (e) for (const [k, n] of Object.entries(entryCost(e))) if (n > (held[k] || 0)) want(k);
+  for (const [give, n] of Object.entries(trade)) {
+    const r = rowFor(give), trader = traderFor(give);
+    want(give);
+    if (r >= 0 && trader) for (const k of Object.keys(planTakes(tradePlan(trader, give, Math.ceil(n / rows[r].giveN)), trader))) want(k);
+  }
+  if ((welded("warpDrive", lead) || PLAN.slice(step).some(([b]) => b === "warpDrive")) && (held[JUMP.item] || 0) < JUMP.n) want(JUMP.item);
+  for (const q of labs) for (const c of S.RECIPES) {
+    if (!c.machines.includes(q.block)) continue;
+    const on = wanted.has(c.name);
+    if (!!q.recipes?.includes(c.name) !== on) { if (!send(ship, { type: "recipe", structure: base.id, id: q.id, recipe: c.name, on })) say(`${ship.name} ${on ? "set" : "unset"} ${c.name} on the ${S.machineOf(q.block).name}`); }
+  }
 }
 function kits(ship) {
   const kit = ship.pieces.find((q) => q.block === "cockpit");
@@ -526,6 +576,7 @@ while (state.t < LIMIT && !warped) {
       if (!(ship === lead && entry && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry))) { t = assign(ship); if (t) { t.started = state.t; task.set(ship, t); say(`${ship.name} -> ${t.kind} ${t.ore ?? t.give}${t.body ? ` on ${t.body.name} face ${t.face}` : ""}`); } }
     }
     if (t?.kind === "mine") runMine(ship, t);
+    if (t?.kind === "clear") runClear(ship, t);
     if (t?.kind === "sample") runSample(ship, t);
     else if (t?.kind === "trade") runTrade(ship, t);
     if (S.nearStructure(state, ship, base)) { unload(ship); relieve(ship); refuel(ship); tend(ship); }

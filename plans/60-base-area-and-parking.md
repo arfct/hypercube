@@ -28,7 +28,7 @@ Written 2026-11-09, from the playtest of plan 59's follow camera. Amends plan 59
 
 ## Open
 
-1. The radii are first guesses for a playthrough.
+1. The radii are first guesses for a playthrough. **Left for a playthrough by a person; nothing to build** (2026-11-10, plan 64).
 
 ## Built
 

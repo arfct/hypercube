@@ -176,7 +176,7 @@ export function levelTarget(ctx, level) {
   // On a surface the ship row is the surface tier's close end, on the vehicle.
   const surf = path.find((x) => x.kind === "surface");
   if (level === "ship" && me && me.surface && surf) return { focus: { kind: "surface", id: surf.id }, zoom: 1 };
-  if (level === "ship") return !me ? { reason: "NO SHIP YET" } : { reason: "IN THE LANE" };
+  if (level === "ship") return { reason: !me ? "NO SHIP YET" : me.warp ? "IN THE LANE" : "NO SHIP VIEW HERE" };
   if (level === "galaxy" || level === "system") return { reason: OUT_OF_REACH };
   return { reason: { planet: "NOT AT A PLANET", surface: "NOT ON A SURFACE", base: "NOT AT A BASE" }[level] ?? "NO SUCH LEVEL" };
 }
@@ -190,7 +190,8 @@ export function nextIn(ctx, by = ZOOM_STEP, cross = true) {
   if (!cross) return { reason: "END OF THE TIER", end: true };
   const t = path[i + 1];
   if (t) return { focus: { kind: t.kind, id: t.id }, zoom: t.lo };
-  return { reason: v.kind === "ship" ? "ALREADY AT YOUR SHIP" : !me ? "NO SHIP YET" : "IN THE LANE" };
+  // The path ends here: at the ship, or on a surface at the vehicle (the surface tier's close end); in a lane it ends at the system.
+  return { reason: !me ? "NO SHIP YET" : me.warp ? "IN THE LANE" : v.kind === "ship" || v.kind === "surface" ? "ALREADY AT YOUR SHIP" : "CLOSEST VIEW HERE" };
 }
 // The next framing out: within the tier down to its wide end; from the wide end, when the zoom may
 // cross, the previous tier's close end. In build mode the step out is Escape.

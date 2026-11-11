@@ -176,6 +176,19 @@ Not settled by the pass: the climb's time per stage, which needs the rewritten s
 
 `game/scripts/progression-path.mjs` plays a new world headless from the rover start to the first warp; `npm test` runs seeds ci and climb and fails outside 1.5 to 3 hours, and `npm run climb` runs all six. Its times per rung for the R0 to R5 tree are in this file's history at the commit before this rewrite. It is rewritten for the five stages with the code, and the new times go here.
 
+Measured 2026-11-10 (plan 64, workstream D), sim time from the rover start to the first warp. Three players is the bound `npm test` and `npm run climb` hold; one and two players are measurements only and no bound is set for them (plan 64, Decision 5). The bot now sets each lab's recipes itself, since a lab makes nothing until a recipe is set on it; it clears a full hold (home to unload, then jettisons what nothing ahead needs) where it used to stand idle; and a crew of one samples with its only ship.
+
+| Seed | 3 players | 2 players | 1 player |
+|---|---|---|---|
+| ci | 1h58m03s | 2h14m05s | 4h09m35s |
+| b | 1h45m54s | 2h16m42s | 3h46m12s |
+| d | 2h19m07s | 2h28m23s | 7h01m53s |
+| climb | 1h59m05s | not run | not run |
+| a | 1h49m53s | not run | not run |
+| c | 1h44m22s | not run | not run |
+
+Before plan 64 the three-player times ran 1h44m11s to 2h05m07s. One player on seed d is the long one: the Computer Mk.3 lands at 3h33m57s, against 1h19m44s on seed ci. These are the bot's times, not a person's: it never stops to look, and it mines and trades by a fixed rule.
+
 ## Depends on
 
 - Plans 35, 46, 47 and 48 for the shape and catalogs; plan 50 for Core tiers.
@@ -186,10 +199,10 @@ Not settled by the pass: the climb's time per stage, which needs the rewritten s
 ## Exit test
 
 - A fresh world's landing face has no Aluminum ore field, and clearing rock yields only Stone. Every other face of the home planet has Aluminum ore, Zinc ore and Lead ore; the home moon has Titanium ore, Tungsten ore and Silver ore.
-- A crew on the landing face welds a base, a Generator, a Furnace and a T1 Thruster from the landing face alone, in that order, and a ship flying on T1 Thrusters is refused a range cell with `NEEDS A FLIGHT THRUSTER`.
-- With a Flight thruster, a ship crosses a range and a face's edge to the next face; without a Launch thruster it is refused lift-off; with one it lifts off and is refused a moon with `NEEDS AN ORBITAL THRUSTER`.
-- A ship with an Orbital thruster reaches the home moon and is refused a planet outside the home planet's space with `HELD BY THE WELL`; its zoom path has no system tier until a crew ship welds a Thruster Mk3.
-- An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold. Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
+- A crew on the landing face welds a base, a Generator, a Furnace and a Flight engine from the landing face alone, in that order, and a ship flying on Flight engines is refused a range cell with `NEEDS A FLIGHT ENGINE MK2`.
+- With a Flight engine Mk2, a ship crosses a range and a face's edge to the next face; without Launch thrusters it is refused lift-off with `NEEDS LAUNCH THRUSTERS`; with them it lifts off, holds in the planet's space and reaches the home moon.
+- A ship with Launch thrusters is refused a planet outside the home planet's space with `HELD BY THE WELL: WELD LAUNCH THRUSTERS MK2 TO LEAVE`; its zoom path has no system tier until a crew ship welds Launch thrusters Mk2.
+- An Alembic with Glass, Carbon and Lead ingot makes Vitriol, then Gold, once those two recipes are set on it (plan 64: a lab makes nothing until a recipe is set). Titanium ore in a Furnace's or an Alembic's reach stays raw; in a Fabricator's, with Vitriol, it becomes Titanium ingot.
 - The drawer on a Computer Mk.1 base lists no stage 2 block, and lists the Computer Mk.2; on a ship docked there, the same.
 - `scripts/check-stages.mjs` passes on the catalog (Coherence pass, above).
 - The scripted climb reaches the first warp between 1.5 and 3 hours of sim time on every one of its six seeds.

@@ -119,7 +119,7 @@ Built: the D-pad walks a chartreuse focus ring through the bottom row when both 
 
 ## Exit test
 
-- At every level, the bar shows the same eleven actions in the same order; for each greyed action the tooltip (pointer) and the toast (touch) give a reason, and that reason is the string the server returns if the action is sent anyway.
+- At every level, the bar shows the same ten actions in the same order (eleven until plan 59 moved Found to the build window); for each greyed action the tooltip (pointer) and the toast (touch) give a reason, and that reason is the string the server returns if the action is sent anyway.
 - A scripted pass over the situations (in space, holding with and without a base, on a pad, on a surface near and away from a base, in structure view, at the ship level, in a lane, at the galaxy) finds no action enabled that the server refuses, and none greyed that it would allow.
 - Arriving in a planet's space with a free pad holds; Dock sets down on the pad; Undock returns to holding.
 - A first tap on a planet never moves the ship.
