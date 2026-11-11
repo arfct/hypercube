@@ -302,7 +302,7 @@ async function main() {
     check("authorize, consent and the code for tokens", tok.status === 200 && tok.data?.access_token?.startsWith("exo_at_") && tok.data?.refresh_token?.startsWith("exo_rt_"), tok.status);
     check("a used code is refused", (await c.exchange(g2)).status === 400);
     const look = await c.tool(tok.data.access_token, "look", { world });
-    check("the access token plays: look answers as the agent ship", !look.isError && look.structuredContent?.ship?.name === `${alice.handle}-AI`, look.text.slice(0, 80));
+    check("the access token plays: look answers as the player's own ship", !look.isError && look.structuredContent?.ship?.name === alice.handle, look.text.slice(0, 80));
     const rot = await c.token({ grant_type: "refresh_token", refresh_token: tok.data.refresh_token, client_id: clientId });
     check("a refresh rotates both tokens", rot.status === 200 && rot.data?.refresh_token && rot.data.refresh_token !== tok.data.refresh_token && rot.data.access_token !== tok.data.access_token, rot.status);
     check("the new access token works", !(await c.tool(rot.data.access_token, "look", { world })).isError);
@@ -352,12 +352,12 @@ async function main() {
     const fixed = await line(b, "fix"), fixText = `${bob.handle} USED CHEAT: FIX`;
     await until(() => cheats(a).some((m) => m.text === fixText), 3000);
     check("a cheat with nothing to change is told too, to the other player and not to its own", fixed?.ok === true && cheats(a).length === 1 && cheats(a)[0].text === fixText && cheats(b).length === 1, JSON.stringify(cheats(a)));
-    // An agent's cheat, through its console tool: both players are told, by the agent ship's name.
-    const viaAgent = await c.tool(key, "console", { world, line: "give Stone 3" }), agentText = `${alice.handle}-AI USED CHEAT: GIVE STONE 3`;
-    await until(() => cheats(a).some((m) => m.text === agentText) && cheats(b).some((m) => m.text === agentText), 4000);
+    // An agent's cheat, through its console tool, on its player's ship: the other player is told, by the player's name with the agent's mark.
+    const viaAgent = await c.tool(key, "console", { world, line: "give Stone 3" }), agentText = `${alice.handle} USED CHEAT: GIVE STONE 3 (VIA AGENT)`;
+    await until(() => cheats(b).some((m) => m.text === agentText), 4000);
     check("an agent's cheat through the console tool runs", !viaAgent.isError, viaAgent.text.slice(0, 80));
-    check("and every player in the world is told, by the agent ship's name", cheats(a).filter((m) => m.text === agentText).length === 1 && cheats(b).filter((m) => m.text === agentText).length === 1 && cheats(b).at(-1).by === `${alice.handle}-AI`, JSON.stringify(cheats(b).at(-1)));
-    check("it is in the world's log, and the server's as an agent's", (await until(() => b.state.log.includes(agentText), 3000)) && events().some((e) => e.agent === true && e.line === agentText && e.by === `${alice.handle}-AI`), JSON.stringify(events().at(-1)));
+    check("and the other player is told, not the ship's own socket", cheats(a).filter((m) => m.text === agentText).length === 0 && cheats(b).filter((m) => m.text === agentText).length === 1 && cheats(b).at(-1).by === alice.handle, JSON.stringify(cheats(b).at(-1)));
+    check("it is in the world's log, and the server's as an agent's", (await until(() => b.state.log.includes(agentText), 3000)) && events().some((e) => e.agent === true && e.line === agentText && e.by === alice.handle), JSON.stringify(events().at(-1)));
     const notCheat = await c.tool(key, "console", { world, line: "status" });
     await sleep(500);
     check("an agent's command that is no cheat is not told", !notCheat.isError && events().length === 3 && cheats(b).length === 2, `${events().length} log lines`);

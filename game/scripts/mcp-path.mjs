@@ -12,7 +12,8 @@
 //     play-only grant without it, refresh rotation, disconnecting in Settings and revocation (401 after).
 import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
 import { flyer } from "./flyer.mjs";
-import { runTool, agentShipName, mirrorAccess, AGENT_TOOLS } from "../client/sim/agent.js";
+import { runTool, foldAgentShip, AGENT_TOOLS } from "../client/sim/agent.js";
+import { drivePlan, layoutOf, faceOf, CELL_UNITS, landingSite, cargoRoom, nearStructure, baseDistance } from "../client/sim/index.js";
 import { CONSOLE_TOOL, runConsoleTool } from "../client/sim/console.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
@@ -30,11 +31,12 @@ if (failed) { console.log(`${failed} failed`); process.exit(1); }
 
 function inProcess() {
   const state = createWorld("mcp-path", Date.now());
-  const ship = spawnShip(state, agentShipName("ACE"));
+  const ship = spawnShip(state, "ACE");
   const call = (tool, args = {}) => runTool(state, ship, tool, args);
   const runUntil = (done, limit) => { const t0 = state.t; while (!done() && state.t - t0 < limit) step(state, DT); return state.t - t0; };
 
-  check("the agent ship is named <HANDLE>-AI", ship.name === "ACE-AI");
+  check("the agent acts on the player's own ship: no tool spawns another", ship.name === "ACE" && AGENT_TOOLS.every((t) => !/-AI\b|beside their own/.test(t.description)));
+  check("goto is a tool, and fly_to stays", AGENT_TOOLS.some((t) => t.name === "goto") && AGENT_TOOLS.some((t) => t.name === "fly_to"));
   check("every tool has a name, a description and an object schema", AGENT_TOOLS.every((t) => t.name && t.description && t.inputSchema.type === "object"));
   // The ground start (plan 22): the agent ship is a rover on the home planet; it drives and cannot fly.
   let l = call("look").data;
@@ -47,6 +49,8 @@ function inProcess() {
   check("fly_to an unknown place is refused", !call("fly_to", { target: "nowhere" }).ok);
   const away = l.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
   check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO FLIGHT ENGINE");
+  gotoChecks(state, ship, call, runUntil, away);
+  gotoFlightChecks();
   const m = call("map").data;
   check("map: bodies, lanes and the home landing site", m.bodies.length > 0 && m.lanes.length > 0 && m.home?.planet === homeP.id, `${m.bodies.length} bodies, ${m.lanes.length} lanes`);
 
@@ -129,7 +133,7 @@ function inProcess() {
   check("ping returns the relay's refusal", runTool(state, ship, "ping", {}, { ping: () => "ONE PING A SECOND" }).text === "ONE PING A SECOND");
   check("abandon without confirm is refused", call("abandon").text === "ABANDON NEEDS confirm: true");
   check("salvage with no wreck in reach is refused", call("salvage").text === "NO WRECK IN REACH");
-  const other = spawnShip(state, agentShipName("BEE"));
+  const other = spawnShip(state, "BEE");
   Object.assign(other, { landed: null, pad: null, holding: null, surface: ship.surface, face: ship.face, sectorIndex: ship.sectorIndex, x: ship.x, y: ship.y });
   other.items = { Glass: 2 };
   const ab = runTool(state, other, "abandon", { confirm: true });
@@ -138,13 +142,13 @@ function inProcess() {
   l = call("look").data;
   check("look lists the wreck in reach", l.wrecks.some((x) => x.id === wreck.id && x.inReach && x.owner === other.name), JSON.stringify(l.wrecks));
   check("recover of another's wreck is refused", call("recover").text === `THAT WRECK IS ${other.name}'S`);
-  check("salvage of another's wreck waits a day", /^BEE-AI'S FOR \d+ H MORE$/.test(call("salvage").text), call("salvage").text);
+  check("salvage of another's wreck waits a day", /^BEE'S FOR \d+ H MORE$/.test(call("salvage").text), call("salvage").text);
   wreck.at -= 25 * 3600;
   const had2 = cargoOf(ship), sv = call("salvage");
   check("after a day it salvages: the wreck's cargo comes aboard", sv.ok && cargoOf(ship) > had2, `${sv.text} ${had2} -> ${cargoOf(ship)}`);
 
   // Drones (plan 17): build one at the new base from its pool and give it an order to another base.
-  const dest = { id: "kb", name: "KEEP", planet: state.sectors[state.galaxy.home].planets[0].id, plane: "space", x: 0, y: 0, by: "ACE-AI", pieces: [{ id: "kb-c", x: 6, y: 6, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ACE-AI", block: "computer" }], items: {}, foundedAt: 0, lastPad: {}, access: { owner: { id: ship.id, name: ship.name }, members: {}, open: false } };
+  const dest = { id: "kb", name: "KEEP", planet: state.sectors[state.galaxy.home].planets[0].id, plane: "space", x: 0, y: 0, by: "ACE", pieces: [{ id: "kb-c", x: 6, y: 6, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ACE", block: "computer" }], items: {}, foundedAt: 0, lastPad: {}, access: { owner: { id: ship.id, name: ship.name }, members: {}, open: false } };
   state.structures.push(dest);
   check("build_drone short of goods is refused with the validator's string", /^NEED /.test(call("build_drone").text), call("build_drone").text);
   Object.assign(base.items, { "Aluminum ingot": 3, Ceramic: 1, Glass: 1 });
@@ -163,17 +167,9 @@ function inProcess() {
   check("say hands the line to the world's chat", sayOk.ok && said === "mining here");
   check("say returns the relay's refusal", runTool(state, ship, "say", { text: "x" }, { say: () => "SLOW DOWN: FIVE LINES IN TEN SECONDS" }).text.startsWith("SLOW DOWN"));
 
-  // Access (plan 23): the agent mirrors its player's role at each base.
-  // Plan 57: a base of the agent's own crew is the agent's already; the mirror is for bases of other crews.
-  const human = spawnShip(state, "ACE");
-  check("the agent is crew at its player's base", roleOf(base, ship) === "owner");
-  base.access.crew = "crew-other"; base.access.open = false; base.access.members[human.id] = { name: human.name, role: "crew" };
-  mirrorAccess(state, human.id, ship);
-  check("at another crew's base it mirrors its player's role", base.access.members[ship.id]?.role === "crew");
-  delete base.access.members[human.id];
-  mirrorAccess(state, human.id, ship);
-  check("and leaves it when its player is no longer a member", !base.access.members[ship.id]);
-  base.access.crew = ship.crew.crewId; base.access.open = true;
+  // The roles are the player's own: the agent acts as the ship, so the base it founded is the player's.
+  check("the base the agent founded is the player's, owner role", roleOf(base, ship) === "owner" && base.by === "ACE");
+  foldChecks();
 
   // Trade (plan 33): warp to the NPC base a lane from home, land on its pad, read the rows, take one or be refused.
   const g = galaxyOf(state.seed, state.galaxy.count), npc = [...npcSectors(g)];
@@ -213,7 +209,7 @@ function inProcess() {
   check("console take all empties the cargo", tk.ok && cargoOf(ship) === 0, tk.text);
   const stone = ship.items.Stone || 0, logged = state.log.length;
   const gv = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: true });
-  check("console give adds to the agent ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => l === "ACE-AI USED CHEAT: GIVE STONE 3") && gv.cheat === "ACE-AI USED CHEAT: GIVE STONE 3", `${gv.text} / ${state.log.at(-1)}`);
+  check("console give adds to the ship's cargo and logs the cheat", gv.ok && gv.broadcast && (ship.items.Stone || 0) === stone + 3 && state.log.slice(logged).some((l) => l === "ACE USED CHEAT: GIVE STONE 3") && gv.cheat === "ACE USED CHEAT: GIVE STONE 3", `${gv.text} / ${state.log.at(-1)}`);
   const off = runConsoleTool(state, ship, { line: "give stone 3" }, { cheats: false });
   check("with CONSOLE_CHEATS off a cheat is refused", !off.ok && off.text === "CHEATS ARE OFF IN THIS WORLD", off.text);
   const st = runConsoleTool(state, ship, { line: "status" }, { cheats: false });
@@ -221,6 +217,96 @@ function inProcess() {
   check("an empty line is refused with its usage", !runConsoleTool(state, ship, { line: " " }).ok);
   const lk = runConsoleTool(state, ship, { line: "look" });
   check("a tool runs through the console too", lk.ok && /"ship"/.test(lk.text), lk.text.split("\n")[1]);
+}
+
+// goto (plan 53): a drive on this face to a base without a flight engine, and the refusals, each with its reason.
+function gotoChecks(state, ship, call, runUntil, away) {
+  const body = state.sectors[state.galaxy.home].planets.find((p) => p.id === ship.surface), face = faceOf(ship, body), side = layoutOf(state, body, face).side;
+  const at = () => [Math.floor(ship.x / CELL_UNITS), Math.floor(ship.y / CELL_UNITS)];
+  check("look: goto is open for a rover on a surface", call("look").data.actions.goto === null, call("look").data.actions.goto);
+  // A base a short drive away on this face, on a cell the ship can reach.
+  let spot = null;
+  for (let r = 10; r <= 30 && !spot; r += 4) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r]]) { const c = [at()[0] + dx, at()[1] + dy]; if (typeof drivePlan(state, ship, c) !== "string") { spot = c; break; } }
+  check("a reachable cell on this face", !!spot);
+  const owner = { owner: { id: "s-bee", name: "BEE" }, members: {}, open: true };
+  const fb = { id: "goto-base", name: "OUTPOST", planet: body.id, face, plane: "surface", x: spot[0], y: spot[1], by: "BEE", pieces: [{ id: "gb-c", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "BEE", block: "computer" }], items: {}, foundedAt: 0, lastPad: {}, access: owner };
+  state.structures.push(fb);
+  const fl = call("fly_to", { target: "OUTPOST" });
+  check("fly_to a base on this surface drives to it, not ALREADY AT the planet", fl.ok && ship.order?.kind === "go" && ship.order.target === fb.id, fl.text);
+  ship.order = null;
+  const g = call("goto", { target: "outpost" });
+  check("goto a base on this surface without a flight engine: one drive leg and an ETA", g.ok && g.data.route.length === 1 && g.data.route[0].leg === "drive" && g.data.eta_s > 0 && ship.order?.kind === "go", g.text);
+  check("look follows the goto as the ship's order", call("look").data.ship.order?.kind === "go");
+  const took = runUntil(() => !ship.order, 600);
+  check("it arrives beside the base, inside its area", !ship.order && nearStructure(state, ship, fb) && ship.surface === body.id, `${baseDistance(ship, fb).toFixed(1)} cells from its centre after ${took.toFixed(1)} s (ETA ${g.data.eta_s} s)`);
+  const again = call("goto", { target: "OUTPOST" });
+  check("goto it again: ALREADY AT", again.text === "ALREADY AT OUTPOST", again.text);
+  state.structures = state.structures.filter((x) => x !== fb);
+  // A cell walled off by a ring of structure pieces: NO PATH, naming the structure.
+  // The pen goes round a cell the ship could reach in the open.
+  let tgt = null;
+  for (let r = 8; r <= 30 && !tgt; r += 2) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const c = [at()[0] + dx, at()[1] + dy]; if (typeof drivePlan(state, ship, c) !== "string") { tgt = c; break; } }
+  const pieces = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) pieces.push({ id: `w${dx}${dy}`, x: dx + 2, y: dy + 2, z: 0, kind: "cube", dir: "", profile: "straight", color: "#999", welded: true, by: "BEE", block: "armor" });
+  const ring = { id: "ring", name: "PEN", planet: body.id, face, plane: "surface", x: tgt[0] - 2, y: tgt[1] - 2, by: "BEE", pieces, items: {}, foundedAt: 0, lastPad: {}, access: owner };
+  state.structures.push(ring);
+  const np = call("goto", { x: tgt[0], y: tgt[1] });
+  check("goto a walled-off cell is refused: NO PATH and the blocker", !np.ok && /^NO PATH: STRUCTURES CUT IT OFF \(.*PEN/.test(np.text) && ship.order === null, np.text);
+  check("goto off the surface is refused", call("goto", { x: side + 5, y: 1 }).text === "OFF THE SURFACE");
+  state.structures = state.structures.filter((x) => x !== ring);
+  // Another planet without a flight engine; a sector with no lane; a sector a lane away without a Warp core.
+  const ap = call("goto", { target: away.name });
+  check("goto another planet without a flight engine is refused", ap.text === "NO FLIGHT ENGINE", ap.text);
+  const m = call("map").data, lanes = new Set(m.lanes.map((x) => x.index));
+  let far = -1;
+  for (let i = 0; i < state.galaxy.count && far < 0; i++) if (i !== ship.sectorIndex && !lanes.has(i)) far = i;
+  if (far >= 0) { const r = call("goto", { target: String(far) }); check("goto a sector with no lane from here is refused: NO LANE TO <SECTOR>", !r.ok && /^NO LANE TO /.test(r.text), r.text); }
+  else check("a sector with no lane from home exists to test", false, `${state.galaxy.count} sectors`);
+  const nw = call("goto", { target: m.lanes[0].name });
+  check("goto a sector a lane away without a Warp core is refused: NO WARP CORE", !nw.ok && nw.text === "NO WARP CORE", nw.text);
+  check("goto nowhere is refused", /^NO SUCH PLACE/.test(call("goto", { target: "nowhere" }).text));
+  check("goto with nothing is refused", call("goto").text === "GOTO NEEDS A target, A field OR x AND y");
+  ship.order = null;
+}
+
+// The migration (plan 53, amended): an agent ship of before folds into its player's ship and is gone.
+function foldChecks() {
+  const st = createWorld("mcp-fold", 7);
+  const player = spawnShip(st, "ALCOR"), agent = spawnShip(st, "ALCOR-AI");
+  const site = landingSite(st);
+  const base = { id: "fb", name: "HOLD", planet: site.planet.id, plane: "surface", x: site.x + 8, y: site.y, by: "ALCOR-AI", pieces: [{ id: "fb-c", x: 0, y: 0, z: 0, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: "ALCOR-AI", block: "computer" }], items: {}, foundedAt: 1, lastPad: {}, access: { owner: { id: agent.id, name: agent.name }, crew: player.crew?.crewId, members: { [agent.id]: { name: agent.name, role: "crew" } }, open: false } };
+  st.structures.push(base);
+  agent.items = { Stone: 3, Carbon: 4, "Iron ore": 2 };
+  agent.pieces.push({ id: "ag-a", x: 0, y: 0, z: 2, kind: "cube", dir: "", profile: "straight", color: "#999", welded: true, by: agent.name, block: "armor" });
+  player.items = {};
+  const sum = (o) => Object.values(o).reduce((a, n) => a + n, 0);
+  const total = 3 + 4 + 2 + sum(blockOf("armor").cost), room = cargoRoom(player);
+  const line = foldAgentShip(st, agent, player);
+  check("fold: the agent ship is gone from the world", !st.ships.some((s) => s.id === agent.id || /-AI$/.test(s.name)), line);
+  check("fold: nothing lost: its cargo and its fitted blocks' cost are on the player's ship or base", sum(player.items) + sum(base.items) === total, `${JSON.stringify(player.items)} + ${JSON.stringify(base.items)} of ${total}, room ${room}`);
+  check("fold: its base is the player's, its role gone", base.by === "ALCOR" && base.pieces[0].by === "ALCOR" && !base.access.members[agent.id]);
+  check("fold: it leaves its crew", !st.crews.some((c) => c.members.includes(agent.id)));
+  const l = runTool(st, player, "look").data;
+  check("after the fold look returns the player's ship", l.ship.name === "ALCOR");
+  const lone = spawnShip(st, "SOLO-AI");
+  foldAgentShip(st, lone, null);
+  check("fold with no player ship keeps the agent ship for the player to take", st.ships.includes(lone));
+}
+
+// goto another body with a flight engine and Carbon: one order that launches, flies and lands.
+function gotoFlightChecks() {
+  const st = createWorld("mcp-goto", 11), sh = spawnShip(st, "ACE");
+  const call = (tool, args = {}) => runTool(st, sh, tool, args);
+  flyer(st, sh);
+  const homeP = homePlanet(st);
+  const to = call("look").data.bodies.find((p) => !p.moonOf && p.id !== homeP.id && !p.hazard) ?? call("look").data.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
+  const g = call("goto", { target: to.name, risk: true });
+  check(`goto ${to.name} with a flight engine: the route's legs end in a landing`, g.ok && g.data.route.at(-1).leg === "land" && g.data.route.some((l) => l.leg === "fly"), g.text);
+  const t0 = st.t;
+  while (sh.surface !== to.id && st.t - t0 < 900) step(st, DT);
+  check(`it lands on ${to.name} in one order`, sh.surface === to.id && !sh.order, `${(st.t - t0).toFixed(1)} s, ETA ${g.data?.eta_s} s; ${st.log.at(-1)}`);
+  const back = call("goto", { target: "home" });
+  check("goto home plans the flight back and the landing", back.ok && back.data.route.at(-1).leg === "land", back.text);
 }
 
 async function live(origin, codes, world) {
@@ -299,7 +385,7 @@ async function live(origin, codes, world) {
 
   // 4. Consent, then the code for tokens with the PKCE verifier.
   const c1 = await consent(a1.path);
-  check("the consent page names the agent, its ship and both scopes", c1.page.status === 200 && /Connect mcp-path/.test(c1.page.text) && /MCPPATH-AI/.test(c1.page.text) && /<code>console<\/code>/.test(c1.page.text) && !!c1.csrf);
+  check("the consent page names the agent, its ship and both scopes", c1.page.status === 200 && /Connect mcp-path/.test(c1.page.text) && /MCPPATH/.test(c1.page.text) && !/MCPPATH-AI/.test(c1.page.text) && /<code>console<\/code>/.test(c1.page.text) && !!c1.csrf);
   const allowed = await form("/oauth/authorize", { csrf: c1.csrf, decision: "allow" });
   const back = new URL(allowed.headers.get("location") ?? "http://x/");
   check("Allow redirects to the agent with a code and its state", allowed.status === 302 && back.origin + back.pathname === redirect && back.searchParams.get("state") === "st-1" && !!back.searchParams.get("code"), back.toString().slice(0, 60));
@@ -321,10 +407,10 @@ async function live(origin, codes, world) {
   check("a notification is accepted with 202", note.status === 202);
   const tools = await rpc("tools/list", {}, key);
   const names = tools.data?.result?.tools?.map((t) => t.name) ?? [];
-  check("tools/list, with the console", ["look", "map", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say", "ping", "repair", "recover", "salvage", "abandon", "console"].every((n) => names.includes(n)), names.join(", "));
+  check("tools/list, with the console", ["look", "map", "goto", "fly_to", "land", "mine", "haul", "build", "transfer", "trade", "drones", "set_order", "jobs", "say", "ping", "repair", "recover", "salvage", "abandon", "console"].every((n) => names.includes(n)), names.join(", "));
 
   let l = (await tool("look")).structuredContent;
-  check("look: the agent ship is MCPPATH-AI", l?.ship?.name === "MCPPATH-AI", l?.ship?.where);
+  check("look: the player's own ship, MCPPATH", l?.ship?.name === "MCPPATH", l?.ship?.where);
   // A new agent ship is a rover on the home planet (plan 22): it mines where it stands. One left in
   // space by an earlier run flies to the nearest planet and lands.
   const target = l.bodies.find((p) => !p.moonOf);
@@ -355,7 +441,7 @@ async function live(origin, codes, world) {
   const after = (await tool("look")).structuredContent;
   check("console give over MCP", !cg.isError && after.ship.carried >= had + 1, `${cg.content?.[0]?.text} (${had} -> ${after.ship.carried})`);
   const lg = await tool("away_log", { lines: 10 });
-  check("the cheat is in the world's log", /MCPPATH-AI USED CHEAT: GIVE STONE 2/.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
+  check("the cheat is in the world's log", /MCPPATH USED CHEAT: GIVE STONE 2/.test(lg.content[0].text), lg.structuredContent?.lines?.at(-1));
   const cs = await tool("console", { line: "status" });
   check("console status over MCP", !cs.isError && /CHEATS (ON|OFF)/.test(cs.content[0].text), cs.content?.[0]?.text.split("\n").at(-1));
 

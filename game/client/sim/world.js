@@ -356,7 +356,7 @@ export function findShip(state, name) {
 }
 // A new ship is the starter rover (plan 22, The ground start), set down at the home planet's landing
 // site beside the others, empty, driving; `near` sets it down beside another ship on the home planet
-// instead (an agent ship beside its player's, plan 53).
+// instead.
 export function spawnShip(state, name, near = null, inviteCrew = null) {
     const ship = {
         id: `s${state.nextId++}`, name, x: 0, y: 0,
@@ -400,6 +400,8 @@ function cleanOrder(o) {
     const c = { kind: o.kind };
     if (typeof o.target === "string")
         c.target = o.target;
+    if (typeof o.land === "string")
+        c.land = o.land;
     for (const k of ["field", "face", "x", "y"])
         if (Number.isInteger(o[k]))
             c[k] = o[k];
@@ -462,6 +464,8 @@ function startOrder(state, ship, o) {
     const target = o.kind === "warp" ? String(Number(o.target)) : o.kind === "haul" ? haulBase(state, ship).id : o.kind === "return" ? homePlanet(state).id : base ? base.id : planet?.id ?? null;
     const face = o.kind === "scoop" && field !== null && Number.isInteger(o.face) ? o.face : null;
     ship.order = { kind: o.kind, target, field, face, issuedAt: state.t, exe: "SELECTING" };
+    if (o.kind === "go" && body && typeof o.land === "string" && planetById(state, o.land))
+        ship.order.land = o.land;
     return null;
 }
 // An order is refused with the reason the bar greys its action with (plan 44).
@@ -1890,7 +1894,7 @@ const idOf = (s) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state, ship, msg) {
     switch (msg.type) {
         case "order": {
-            const o = { kind: msg.kind, target: msg.target, field: msg.field, face: msg.face, x: msg.x, y: msg.y };
+            const o = { kind: msg.kind, target: msg.target, field: msg.field, face: msg.face, x: msg.x, y: msg.y, land: msg.land };
             return msg.queue === true ? queueOrder(state, ship, o) : giveOrder(state, ship, o);
         }
         case "pilot": {
@@ -2336,6 +2340,13 @@ function autopilot(state, ship, order, dt) {
         if (there || inSpace) {
             if (!there)
                 hold(state, ship, planet);
+            const body = order.land ? planetById(state, order.land) : undefined;
+            if (body && ship.surface !== body.id) {
+                finish();
+                const why = land(state, ship, body.id);
+                log(state, why ? `${ship.name} arrived at ${planet.name} and could not land on ${body.name}: ${why.toLowerCase()}` : `${ship.name} landed on ${body.name}`);
+                return;
+            }
             return finish(`${ship.name} arrived at ${planet.name}`);
         }
         steer(state, ship, order, pos, vel, planet.radius * K.HOLD_RADII, dt);
@@ -2527,6 +2538,64 @@ export function canMove(state, ship, x, y) {
     if (from[0] === to[0] && from[1] === to[1])
         return "ALREADY THERE";
     return surfaceWaypoint(layout.side, blocked, from, to) ? null : "NO WAY THERE";
+}
+export function drivePlan(state, ship, to) {
+    if (ship.warp)
+        return "IN THE LANE";
+    if (!ship.surface)
+        return "ONLY ON A SURFACE";
+    {
+        const why = driveReason(ship);
+        if (why)
+            return why;
+    }
+    const body = planetById(state, ship.surface), face = faceOf(ship, body), layout = layoutOf(state, body, face), side = layout.side;
+    const [x, y] = to;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= side || y >= side)
+        return "OFF THE SURFACE";
+    const ground = groundAt(state, body, face), blocked = shipBlockedAt(state, ship, body, face);
+    const cell = (v) => Math.floor(v / K.CELL_UNITS), from = [cell(ship.x), cell(ship.y)];
+    if (from[0] === x && from[1] === y)
+        return "ALREADY THERE";
+    const g = ground(x, y);
+    if (g === OFF)
+        return "OFF THE SURFACE";
+    const flying = ship.mode === "fly";
+    if (blocked(x, y))
+        return g === RANGE ? "CANNOT DRIVE THERE: THE RANGE" : g !== CLEAR && !flying ? "CANNOT DRIVE THERE: ROCK (CLEAR IT OR FLY OVER)" : "CANNOT DRIVE THERE: A STRUCTURE STANDS THERE";
+    const path = findPath(side, blocked, from, [x, y], Infinity, false);
+    if (path) {
+        const cells = pathLength(path);
+        return { path, cells, seconds: driveSeconds(ship, cells) };
+    }
+    // No way: name what cuts it off, by finding the path again with each blocker lifted in turn.
+    const cellsOf = new Set();
+    for (const s of state.structures)
+        if (s.plane === "surface" && s.planet === body.id && faceOf(s, body) === face)
+            for (const q of s.pieces)
+                if (q.block !== "pad")
+                    cellsOf.add((s.y + q.y) * side + s.x + q.x);
+    const without = (keep) => findPath(side, (gx, gy) => (cellsOf.has(gy * side + gx) || blocked(gx, gy)) && keep(gx, gy), from, [x, y], Infinity, false);
+    if (without((gx, gy) => !cellsOf.has(gy * side + gx))) {
+        const names = state.structures.filter((s) => s.plane === "surface" && s.planet === body.id && faceOf(s, body) === face).map((s) => s.name.toUpperCase());
+        return `NO PATH: STRUCTURES CUT IT OFF${names.length ? ` (${names.slice(0, 3).join(", ")})` : ""}`;
+    }
+    if (!flying && without((gx, gy) => { const gg = ground(gx, gy); return gg === OFF || gg === RANGE || cellsOf.has(gy * side + gx); }))
+        return "NO PATH: ROCK CUTS IT OFF (CLEAR A WAY OR FLY)";
+    return "NO PATH: THE RANGE CUTS IT OFF";
+}
+// Seconds to drive `cells` on the flats at the ship's top speed, turns and the start left out.
+export function driveSeconds(ship, cells) {
+    const perTick = (ship.mode === "fly" ? K.CAP_FLIGHT : K.CAP_FLATS) * Math.max(0.05, surfaceMotion(ship).speed);
+    return Math.ceil((cells * K.CELL_UNITS) / perTick * K.SURFACE_TICK);
+}
+// Seconds of a flight to a point in the sector, as the fast-forward counts it; null when the ship cannot fly.
+export function flightSeconds(state, ship, to) {
+    const accel = shipAccel(state, ship);
+    if (accel <= 0)
+        return null;
+    const d = Math.hypot(to.x - ship.x, to.y - ship.y);
+    return Math.ceil(2 * Math.sqrt(d / brakeOf(accel)) * 1.3 + LAUNCH_THRUST_TIME + 5);
 }
 function driveToCell(state, ship, order, finish) {
     const body = planetById(state, order.target), c = order.cell;
@@ -3177,8 +3246,13 @@ function completeOrder(state, ship, order, elapsed, t1) {
             return [...lifted, `${ship.name} still under way to ${planet.name}`];
         const { pos, vel } = planetAt(planet, t1);
         const a = Math.atan2(ship.y - pos.y, ship.x - pos.x);
+        const onto = order.land ? planetById(state, order.land) : undefined;
         settle({ x: pos.x + Math.cos(a) * planet.radius * K.HOLD_RADII, y: pos.y + Math.sin(a) * planet.radius * K.HOLD_RADII }, null, planet.id, vel);
         planet.explored = true;
+        if (onto) {
+            const why = land(state, ship, onto.id);
+            return [...lifted, why ? `${ship.name} arrived at ${planet.name} and could not land on ${onto.name}: ${why.toLowerCase()}` : `${ship.name} landed on ${onto.name}`];
+        }
         return [...lifted, `${ship.name} arrived at ${planet.name}`];
     }
     if (order.kind === "scoop") {

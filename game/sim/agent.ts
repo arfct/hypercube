@@ -6,7 +6,7 @@ import * as K from "./constants.js";
 import { blockOf, BLOCKS, isBlockId, type BlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt, type Planet } from "./universe.js";
-import { fieldCentre } from "./surface.js";
+import { fieldCentre, homeFace } from "./surface.js";
 import { basesInReach } from "./inventory.js";
 import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
 import { isNpcBase } from "./npc.js";
@@ -16,15 +16,18 @@ import { learn } from "./research.js";
 import { goalsFor } from "./goals.js";
 import { canDeliver, paysText } from "./jobs.js";
 import { roleOf } from "./access.js";
-import { needsRepair, hazardReport, hazardOfPlanet, hazardNote } from "./hazard.js";
+import { needsRepair, hazardReport, hazardOfPlanet, hazardNote, exposedPieces } from "./hazard.js";
 import { wrecksOf, wreckById, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
 // Every message a tool sends crosses the same boundary as a socket's (sim/inbound.ts) on its way to act().
 import { actChecked as act } from "./inbound.js";
 import {
   galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure,
   log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, type WorldState, type Ship, type ShipMessage, type Structure,
+  drivePlan, flightSeconds, baseDoor, atPerimeter, reachWhy, spaceOf, laneEdgePoint, sectorIndexOfPlanet, type DrivePlan,
 } from "./world.js";
-import { homePlanet, landingSite } from "./home.js";
+import { addItem } from "./economy.js";
+import { REACH } from "./reach.js";
+import { homePlanet, landingSite, driveReason, roverHull } from "./home.js";
 
 // cheat: the console tool ran a cheat; the line the world is told (sim/console.ts).
 export type ToolResult = { ok: boolean; text: string; data?: unknown; broadcast?: boolean; cheat?: string };
@@ -39,9 +42,10 @@ const props = (p: Record<string, unknown> = {}): Record<string, unknown> => ({ w
 
 // The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.
 export const AGENT_TOOLS: ToolDef[] = [
-  { name: "look", title: "Look", readOnly: true, description: "Your agent ship's situation: where it is, its order and progress, cargo and room, the bases in reach and their pools, the bodies of this sector nearest first, ore fields in range on a surface, other ships in sight, every action with the reason it cannot run now, and the next goal. Call it first and after each action.", inputSchema: { type: "object", properties: props() } },
+  { name: "look", title: "Look", readOnly: true, description: "Your ship's situation (the player's own ship, the one they fly in the game): where it is, its order and progress, cargo and room, the bases in reach and their pools, the bodies of this sector nearest first, ore fields in range on a surface, other ships in sight, every action with null when it can run now or the reason it cannot, the next goal and the crew's goals track. Call it first and after each action.", inputSchema: { type: "object", properties: props() } },
   { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the home planet and its landing site, every base, and the warp lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
-  { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name) or a neighbouring sector (name or index, warps along the lane). Every flight needs a Thruster and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
+  { name: "goto", title: "Go to", readOnly: false, description: "Go to a place in one order: a base (id or name), a ship (name), a wreck (id), an ore field on this face (field: index from look), a cell on this face (x and y, cells from look's where), a planet or moon (id or name: flies there and lands), 'home' (the home planet's landing site) or a neighbouring sector (name or index: warps along the lane). Checked before it is given: it refuses with the game's reason when the place cannot be reached (NO PATH and what cuts it off on a surface; NO FLIGHT ENGINE or NO CARBON for another body; NO WARP CORE or NO LANE for a sector; a surface hazard the ship does not answer, naming the block that would, unless risk is true). On success it returns the route as legs (undock, drive, launch, cross, fly, land, dock, warp) with seconds each and the ETA, null where unknown; the ship then runs it and look follows the order. Like a click in the game, it replaces the ship's current order and queue, including one your player gave; a click or the stick in the game replaces it in turn.", inputSchema: { type: "object", properties: props({ target: { type: "string" }, x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, field: { type: "integer", minimum: 0 }, risk: { type: "boolean", description: "Land on a hazardous surface the ship does not answer anyway." } }) } },
+  { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name; on your surface it drives there) or a neighbouring sector (name or index, warps along the lane). Every flight needs a Flight engine and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land. goto does the same with the route checked first and the landing included. Replaces the ship's current order, as a click in the game does.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
   { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
   { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
   { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
@@ -72,8 +76,6 @@ export const AGENT_TOOLS: ToolDef[] = [
 ];
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
 
-// The agent ship's name for a handle (plan 53): the handle with -AI.
-export const agentShipName = (handle: string) => `${handle}-AI`;
 
 const round = (n: number) => Math.round(n);
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
@@ -97,6 +99,7 @@ function itemsList(items: Record<string, number>): Record<string, number> {
 function actionsOf(state: WorldState, ship: Ship): Record<string, string | null> {
   const surface = planetById(state, ship.surface);
   return {
+    goto: gotoReason(state, ship),
     fly_to: ship.warp ? "IN THE LANE" : null,
     land: canLand(state, ship),
     launch: canLaunch(state, ship),
@@ -122,10 +125,10 @@ function goalOf(state: WorldState, ship: Ship, a: Record<string, string | null>)
   const flies = !thrustReason(state, ship);
   if (room <= 0) return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
   if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Flight engine on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Flight engine on your ship to fly.";
-  if (ship.surface) return a.mine ? `${a.mine}. Launch and fly to another planet.` : "Mine a field here (mine), then haul.";
+  if (ship.surface) return a.mine ? `${a.mine}. Go to another planet (goto).` : "Mine a field here (mine), then haul.";
   if (ship.holding) return a.land ? a.land : "Land to reach the ore fields, then mine.";
   if (carried > 0) return a.haul ? a.haul : "Haul to unload at your base.";
-  return "Fly to the nearest planet (fly_to), land, mine, then haul to your base.";
+  return "Go to the nearest planet (goto), mine, then haul to your base.";
 }
 
 // The crew's goals track (plan 52): how far along it is and the next step with its how.
@@ -293,6 +296,9 @@ function flyTo(state: WorldState, ship: Ship, args: Record<string, unknown>): To
   if (t.kind === "base") {
     const why = canGo(state, ship, { kind: "structure", id: t.s.id });
     if (why) return { ok: false, text: why };
+    // On the ship's surface the order names the base itself, so it drives there (goToBase) instead of
+    // refusing ALREADY AT the planet; anywhere else it flies to the base's body as it always has.
+    if (t.s.plane === "surface" && ship.surface === t.s.planet) return send(state, ship, { type: "order", kind: "go", target: t.s.id }, `Going to ${t.s.name}`);
     return send(state, ship, { type: "order", kind: "go", target: t.s.planet ?? undefined }, `Flying to ${t.s.name}`);
   }
   return send(state, ship, { type: "order", kind: "go", target: t.id }, `Flying to ${planetById(state, t.id)?.name}`);
@@ -423,21 +429,238 @@ function awayLog(state: WorldState, args: Record<string, unknown>): ToolResult {
   return { ok: true, text: lines.join("\n") || "(empty)", data: { lines } };
 }
 
-// An agent acts as a member of the bases its player is a member of (plan 53, Proposed 2): before
-// each call its role at every base mirrors its player's ship's, the owner's as crew. A base the
-// agent ship founded itself is its own and is left alone.
-export function mirrorAccess(state: WorldState, playerId: string, agent: Ship): void {
-  for (const s of state.structures) {
-    const a = s.access;
-    if (!a || a.crew === agent.crew?.crewId) continue;
-    const role = a.members[playerId]?.role ?? null, had = a.members[agent.id]?.role ?? null;
-    if (role === had) continue;
-    if (role) a.members[agent.id] = { name: agent.name, role }; else delete a.members[agent.id];
-    log(state, role ? `${agent.name} joined ${s.name} as ${role}, as its player's agent` : `${agent.name} left ${s.name} with its player`);
-  }
+// ---- goto (plan 53): one entry point for driving, flying, landing and warping, checked first ----
+
+// A leg of the route goto plans, with its seconds (null where the game cannot say ahead of time).
+type Leg = { leg: "undock" | "drive" | "launch" | "cross" | "fly" | "land" | "dock" | "warp"; to: string; seconds: number | null };
+type GotoPlan = { msg: ShipMessage; legs: Leg[]; label: string; undock?: boolean };
+const cellOf = (v: number) => Math.floor(v / K.CELL_UNITS);
+const upper = (t: string) => t.toUpperCase();
+
+// What look's actions say for goto: null while the ship can move at all.
+function gotoReason(state: WorldState, ship: Ship): string | null {
+  if (ship.warp) return "IN THE LANE";
+  if (ship.surface) return driveReason(ship) && thrustReason(state, ship) ? driveReason(ship) : null;
+  return thrustReason(state, ship);
 }
 
-// One tool call on the agent's ship. Unknown tools are the caller's to refuse; here they are a failure.
+// A surface hazard on `bodyId` the ship does not answer: the refusal naming the block that would.
+function hazardBlock(state: WorldState, ship: Ship, bodyId: string, risk: boolean): string | null {
+  const h = hazardOfPlanet(state, bodyId), body = planetById(state, bodyId);
+  if (!h || !body || risk) return null;
+  if (exposedPieces(ship, h).length === 0) return null;
+  return `${upper(body.name)} IS ${h.label}: WELD A ${upper(h.answer)} (OR risk: true)`;
+}
+
+// A drive on this face to `to`, or the nearest cell beside it the ship can reach (a ship, a wreck,
+// an ore field, a door), as the refusal for the cell itself when none is.
+function driveNear(state: WorldState, ship: Ship, to: [number, number], ring: number): DrivePlan | string {
+  const exact = drivePlan(state, ship, to);
+  if (typeof exact !== "string" || ring === 0) return exact;
+  const from: [number, number] = [cellOf(ship.x), cellOf(ship.y)];
+  if (Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) <= ring) return "ALREADY THERE";
+  const around: [number, number][] = [];
+  for (let r = 1; r <= ring; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) around.push([to[0] + dx, to[1] + dy]);
+  around.sort((a, c) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(c[0] - from[0], c[1] - from[1]));
+  let why: string | null = null;
+  for (const c of around) { const plan = drivePlan(state, ship, c); if (typeof plan !== "string") return plan; if (plan === "ALREADY THERE") return plan; if (plan.startsWith("NO PATH")) why ??= plan; }
+  return why ?? exact;
+}
+function driveTo(state: WorldState, ship: Ship, to: [number, number], ring: number, label: string): GotoPlan | string {
+  const plan = driveNear(state, ship, to, ring);
+  if (typeof plan === "string") return plan;
+  const [x, y] = plan.path[plan.path.length - 1];
+  return { msg: { type: "order", kind: "move", x, y }, legs: [{ leg: "drive", to: `${label} (cell ${x},${y}, ${Math.round(plan.cells)} cells)`, seconds: plan.seconds }], label, undock: !!ship.pad };
+}
+
+// The legs of a flight from where the ship is into `space` (and down onto `land`): launch off a surface, fly.
+function flightLegs(state: WorldState, ship: Ship, spaceId: string, spaceName: string): Leg[] {
+  const legs: Leg[] = [];
+  if (ship.pad && !ship.surface) legs.push({ leg: "undock", to: structureById(state, ship.pad.structure)?.name ?? "the pad", seconds: 0 });
+  if (ship.surface) legs.push({ leg: "launch", to: `${planetById(state, ship.surface)?.name ?? "?"}'s space`, seconds: null });
+  const space = planetById(state, spaceId);
+  legs.push({ leg: "fly", to: spaceName, seconds: space ? flightSeconds(state, ship, posOf(state, space)) : null });
+  return legs;
+}
+
+function planGoto(state: WorldState, ship: Ship, args: Record<string, unknown>, env: ToolEnv): GotoPlan | string {
+  if (ship.warp) return "IN THE LANE";
+  const risk = args.risk === true;
+  const here = planetById(state, ship.surface);
+  // A cell or an ore field on the face the ship is on.
+  if (Number.isInteger(args.x) || Number.isInteger(args.y)) {
+    if (!here) return "A CELL IS ON A SURFACE: LAND FIRST";
+    if (!Number.isInteger(args.x) || !Number.isInteger(args.y)) return "A CELL NEEDS x AND y";
+    return driveTo(state, ship, [args.x as number, args.y as number], 0, `cell ${args.x},${args.y}`);
+  }
+  if (Number.isInteger(args.field)) {
+    if (!here) return "AN ORE FIELD IS ON A SURFACE: LAND FIRST";
+    const f = layoutOf(state, here, faceOf(ship, here)).fields[args.field as number];
+    if (!f) return "NO SUCH FIELD ON THIS FACE (look lists them)";
+    const c = fieldCentre(f);
+    return driveTo(state, ship, [cellOf(c.x), cellOf(c.y)], 2, `field ${args.field} (${f.ore})`);
+  }
+  const raw = typeof args.target === "string" ? args.target.trim() : typeof args.target === "number" ? String(args.target) : "";
+  if (!raw) return "GOTO NEEDS A target, A field OR x AND y";
+  { const m = /^(\d+)\s*,\s*(\d+)$/.exec(raw); if (m) return planGoto(state, ship, { ...args, target: undefined, x: Number(m[1]), y: Number(m[2]) }, env); }
+  const sees = env.sees ?? (() => true);
+  // A ship by name or id, then a wreck by id, before the places resolve() knows.
+  const other = state.ships.find((o) => (same(o.name, raw) || o.id === raw) && (o.id === ship.id || sees(o)));
+  if (other) return gotoShip(state, ship, other);
+  const wreck = wrecksOf(state).find((w) => same(w.id, raw));
+  if (wreck) {
+    const body = planetById(state, wreck.surface);
+    if (wreck.sectorIndex !== ship.sectorIndex) return `THE WRECK IS IN ${upper(galaxy(state).sectors[wreck.sectorIndex]?.name ?? "ANOTHER SECTOR")}`;
+    if (!here || here.id !== wreck.surface) return `THE WRECK IS ON ${upper(body?.name ?? "?")}: GOTO ${upper(body?.name ?? "IT")} FIRST`;
+    if ((wreck.face ?? faceOf(ship, here)) !== faceOf(ship, here)) return `THE WRECK IS ON ANOTHER FACE OF ${upper(here.name)}`;
+    return driveTo(state, ship, [cellOf(wreck.x), cellOf(wreck.y)], 2, `wreck ${wreck.id}`);
+  }
+  const t = resolve(state, ship, raw);
+  if (!t) return "NO SUCH PLACE: USE AN ID OR NAME FROM look OR map, A FIELD, OR x AND y";
+  if (t.kind === "sector") {
+    // The place first, then the ship: a sector with no lane from here, then the Warp core, then the rest of canGo.
+    const gx = galaxy(state);
+    if (t.index !== ship.sectorIndex && gx.sectors[t.index] && !laneBetween(gx, ship.sectorIndex, t.index)) return `NO LANE TO ${upper(gx.sectors[t.index].name)}`;
+    if (t.index !== ship.sectorIndex && !ship.pieces.some((q) => q.welded && q.block === "warpDrive")) return "NO WARP CORE";
+    const why = canGo(state, ship, { kind: "sector", id: t.index });
+    if (why) return why;
+    const g = galaxy(state), lane = laneBetween(g, ship.sectorIndex, t.index)!, edge = laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, t.index);
+    const legs: Leg[] = [];
+    if (ship.surface) legs.push({ leg: "launch", to: "space", seconds: null });
+    legs.push({ leg: "fly", to: "the lane's edge", seconds: flightSeconds(state, ship, edge) }, { leg: "warp", to: g.sectors[t.index].name, seconds: round(warpSeconds(lane)) });
+    return { msg: { type: "order", kind: "warp", target: String(t.index) }, legs, label: g.sectors[t.index].name };
+  }
+  if (t.kind === "home") {
+    const site = landingSite(state);
+    if (ship.sectorIndex !== state.galaxy.home) return canGo(state, ship, { kind: "home", id: site.planet.id }) ?? "HOME IS IN ANOTHER SECTOR";
+    // On the home planet already: drive to the landing site when it is on this face.
+    if (here?.id === site.planet.id) {
+      if (faceOf(ship, here) !== homeFace(here)) return `ON ANOTHER FACE OF ${upper(here.name)}: GOTO A BASE OR FLY TO CROSS`;
+      return driveTo(state, ship, [site.x, site.y], 1, "the home landing site");
+    }
+    const why = canGo(state, ship, { kind: "home", id: site.planet.id }) ?? hazardBlock(state, ship, site.planet.id, risk);
+    if (why) return why;
+    return { msg: { type: "order", kind: "return" }, legs: [...flightLegs(state, ship, site.planet.id, `${site.planet.name}'s space`), { leg: "land", to: "the home landing site", seconds: 0 }], label: "home" };
+  }
+  if (t.kind === "base") return gotoBase(state, ship, t.s, risk);
+  // A planet or moon: fly to its space and land on it.
+  const body = planetById(state, t.id)!;
+  if (ship.surface === body.id) return `ALREADY ON ${upper(body.name)}`;
+  if (sectorIndexOfPlanet(state, body.id) !== ship.sectorIndex) return `${upper(body.name)} IS IN ${upper(galaxy(state).sectors[sectorIndexOfPlanet(state, body.id)]?.name ?? "ANOTHER SECTOR")}: GOTO THE SECTOR FIRST`;
+  const space = spaceOf(state, body);
+  const hz = hazardBlock(state, ship, body.id, risk);
+  if (!ship.surface && ship.holding === space.id) {
+    const why = canLand(state, ship, body.id) ?? hz;
+    if (why) return why;
+    return { msg: { type: "land", on: true, target: body.id }, legs: [{ leg: "land", to: body.name, seconds: 0 }], label: body.name };
+  }
+  const why = canGo(state, ship, { kind: "planet", id: body.id }) ?? (body.parent ? reachWhy(state, ship, REACH.launch) : null) ?? hz;
+  if (why) return why;
+  return { msg: { type: "order", kind: "go", target: body.id, land: body.id }, legs: [...flightLegs(state, ship, space.id, `${space.name}'s space`), { leg: "land", to: body.name, seconds: 0 }], label: body.name };
+}
+
+function gotoBase(state: WorldState, ship: Ship, s: Structure, risk: boolean): GotoPlan | string {
+  const body = planetById(state, s.planet);
+  if (!body) return "NO SUCH BASE";
+  if (sectorIndexOfStructure(state, s) !== ship.sectorIndex) return `${upper(s.name)} IS IN ${upper(galaxy(state).sectors[sectorIndexOfStructure(state, s)]?.name ?? "ANOTHER SECTOR")}: GOTO THE SECTOR FIRST`;
+  const msg: ShipMessage = { type: "order", kind: "go", target: s.id };
+  const why = canGo(state, ship, { kind: "structure", id: s.id });
+  // On its face: the drive to its door, checked on the grid. canGo's "ALREADY AT" stands.
+  if (s.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(s, body)) {
+    if (why) return why;
+    if (atPerimeter(state, ship, s)) return `ALREADY AT ${upper(s.name)}`;
+    const plan = driveNear(state, ship, baseDoor(state, body, s), 0);
+    if (typeof plan === "string") return plan === "ALREADY THERE" ? `ALREADY AT ${upper(s.name)}` : plan;
+    return { msg, legs: [...(ship.pad ? [{ leg: "undock" as const, to: structureById(state, ship.pad.structure)?.name ?? "the pad", seconds: 0 }] : []), { leg: "drive", to: `${s.name} (${Math.round(plan.cells)} cells)`, seconds: plan.seconds }], label: s.name };
+  }
+  if (why) return why;
+  if (s.plane === "surface" && ship.surface === body.id) return { msg, legs: [{ leg: "cross", to: `the face of ${body.name} ${s.name} stands on`, seconds: null }, { leg: "drive", to: s.name, seconds: null }], label: s.name };
+  if (s.plane === "surface") { const hz = hazardBlock(state, ship, body.id, risk); if (hz) return hz; }
+  const space = s.plane === "space" ? body : spaceOf(state, body);
+  const legs = ship.holding === space.id && !ship.surface ? [] : flightLegs(state, ship, space.id, `${space.name}'s space`);
+  legs.push(s.plane === "space" ? { leg: "dock", to: s.name, seconds: 0 } : { leg: "land", to: `beside ${s.name}`, seconds: 0 });
+  return { msg, legs, label: s.name };
+}
+
+function gotoShip(state: WorldState, ship: Ship, other: Ship): GotoPlan | string {
+  if (other.id === ship.id) return "THAT IS YOU";
+  if (other.warp || other.sectorIndex !== ship.sectorIndex) return `${upper(other.name)} IS NOT IN THIS SECTOR`;
+  if (other.surface) {
+    const body = planetById(state, other.surface)!;
+    if (ship.surface !== body.id) return `${upper(other.name)} IS ON ${upper(body.name)}: GOTO ${upper(body.name)} FIRST`;
+    if (faceOf(other, body) !== faceOf(ship, body)) return `${upper(other.name)} IS ON ANOTHER FACE OF ${upper(body.name)}`;
+    return driveTo(state, ship, [cellOf(other.x), cellOf(other.y)], 2, other.name);
+  }
+  const at = planetById(state, other.holding);
+  if (!at) return `${upper(other.name)} IS IN FLIGHT: GOTO IT WHEN IT HOLDS AT A PLANET`;
+  if (ship.holding === at.id && !ship.surface) return `ALREADY WITH ${upper(other.name)} IN ${upper(at.name)}'S SPACE`;
+  const why = canGo(state, ship, { kind: "planet", id: at.id });
+  if (why) return why;
+  return { msg: { type: "order", kind: "go", target: at.id }, legs: flightLegs(state, ship, at.id, `${at.name}'s space, where ${other.name} holds`), label: other.name };
+}
+
+function gotoTool(state: WorldState, ship: Ship, args: Record<string, unknown>, env: ToolEnv): ToolResult {
+  const plan = planGoto(state, ship, args, env);
+  if (typeof plan === "string") return { ok: false, text: plan };
+  // A ship parked on a surface pad drives off it first (the move order refuses on a pad).
+  if (plan.undock && ship.pad && ship.surface) { const why = act(state, ship, { type: "undock" }); if (why) return { ok: false, text: why }; }
+  const why = act(state, ship, plan.msg);
+  if (why) return { ok: false, text: why };
+  const eta = plan.legs.every((l) => l.seconds !== null) ? plan.legs.reduce((n, l) => n + (l.seconds ?? 0), 0) : null;
+  const data = { to: plan.label, route: plan.legs, eta_s: eta, where: whereOf(state, ship), order: ship.order ? { kind: ship.order.kind, target: ship.order.target, exe: ship.order.exe } : null };
+  const route = plan.legs.map((l) => `${l.leg} to ${l.to}${l.seconds !== null ? ` (${l.seconds} s)` : ""}`).join(", then ");
+  return { ok: true, text: `Going to ${plan.label}: ${route}. ETA ${eta === null ? "unknown" : `${eta} s`}; follow it with look.`, data, broadcast: true };
+}
+
+// ---- the agent ships from before (plan 53, amended 2026-11-10): folded into their players' ships ----
+
+// An agent ship (<HANDLE>-AI) folded into its player's ship: its cargo, and the cost of every welded
+// piece the rover hull did not come with, go to the player's ship as room allows, then to the
+// player's newest base with a Computer, then to a base the agent founded, and only then over the
+// ship's capacity, so nothing is lost. Its bases, wrecks and roles pass to the player, it leaves its
+// crew, and the ship is removed. With no player ship in this world the agent ship becomes the
+// player's (renamed to the handle by the caller). Returns the log line.
+export function foldAgentShip(state: WorldState, agent: Ship, player: Ship | null): string {
+  if (!player) {
+    for (const s of state.structures) if (s.access) delete s.access.members[agent.id];
+    log(state, `${agent.name} is now its player's own ship`);
+    return state.log[state.log.length - 1];
+  }
+  const items: Record<string, number> = {};
+  const add = (k: string, n: number) => { if (n > 0) items[k] = (items[k] ?? 0) + n; };
+  for (const [k, n] of Object.entries(agent.items)) add(k, n);
+  const hull = roverHull(agent.id);
+  for (const q of agent.pieces) {
+    if (!q.welded || q.lent || hull.some((h) => h.x === q.x && h.y === q.y && h.z === q.z && h.block === q.block)) continue;
+    for (const [k, n] of Object.entries(blockOf(q.block).cost)) add(k, n);
+  }
+  const bases = state.structures.filter((s) => !isNpcBase(s) && hasComputer(s));
+  const theirs = bases.filter((s) => s.by === player.name || (s.access?.crew && s.access.crew === player.crew?.crewId)).sort((a, c) => c.foundedAt - a.foundedAt);
+  const agents = bases.filter((s) => s.by === agent.name).sort((a, c) => c.foundedAt - a.foundedAt);
+  const sink = theirs[0] ?? agents[0] ?? null;
+  const moved: Record<string, number> = { ship: 0, base: 0, over: 0 };
+  for (const [k, n] of Object.entries(items)) {
+    const fit = Math.max(0, Math.min(n, cargoRoom(player)));
+    if (fit) { addItem(player.items, k, fit); moved.ship += fit; }
+    const rest = n - fit;
+    if (rest > 0 && sink) { addItem(sink.items, k, rest); moved.base += rest; }
+    else if (rest > 0) { addItem(player.items, k, rest); moved.over += rest; }
+  }
+  // Its bases and wrecks are the player's; its mirrored roles go; it leaves its crew.
+  for (const s of state.structures) {
+    if (s.by === agent.name) s.by = player.name;
+    for (const q of s.pieces) if (q.by === agent.name) q.by = player.name;
+    if (s.access) delete s.access.members[agent.id];
+  }
+  for (const w of wrecksOf(state)) if (w.owner === agent.name) w.owner = player.name;
+  for (const c of state.crews) { c.members = c.members.filter((id) => id !== agent.id); if (c.founder === agent.id) c.founder = player.id; }
+  for (const o of state.ships) if (o.order?.kind === "follow" && o.order.target === agent.id) o.order = null;
+  state.ships = state.ships.filter((o) => o.id !== agent.id);
+  log(state, `${agent.name} folded into ${player.name}: ${moved.ship} to its cargo${moved.base ? `, ${moved.base} to ${sink!.name}` : ""}${moved.over ? `, ${moved.over} over its capacity` : ""}`);
+  return state.log[state.log.length - 1];
+}
+
+// One tool call on the player's ship (the agent acts as its player). Unknown tools are the caller's to refuse; here they are a failure.
 export function runTool(state: WorldState, ship: Ship, tool: string, args: Record<string, unknown> = {}, env: ToolEnv = {}): ToolResult {
   switch (tool) {
     case "look": return look(state, ship, env.sees);
@@ -463,6 +686,7 @@ export function runTool(state: WorldState, ship: Ship, tool: string, args: Recor
       return why ? { ok: false, text: why } : { ok: true, text: "Said" };
     }
     case "map": return map(state, ship);
+    case "goto": return gotoTool(state, ship, args, env);
     case "fly_to": return flyTo(state, ship, args);
     case "land": return land(state, ship, args);
     case "launch": return send(state, ship, { type: "land", on: false }, "Lifted off");

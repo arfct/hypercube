@@ -10,8 +10,8 @@ import { sessionUser, handleOf, limit, tooMany, clientIp, refuseForeignOrigin, t
 
 export type Scope = "play" | "console";
 export const SCOPES: { name: Scope; line: string }[] = [
-  { name: "play", line: "fly your agent ship <HANDLE>-AI: look, fly, mine, build, trade and talk to the crew, by the same rules as you" },
-  { name: "console", line: "run the debug console as your agent ship, cheats included (tp, give, unlock, fix, time); every cheat is logged for the world" },
+  { name: "play", line: "fly your ship as you: look, go, mine, build, trade and talk to the crew, by the same rules as you; its orders replace yours, as a click does" },
+  { name: "console", line: "run the debug console as your ship, cheats included (tp, give, unlock, fix, time); every cheat is logged for the world" },
 ];
 const SCOPE_NAMES = SCOPES.map((s) => s.name);
 // What a client gets when it names no scope of ours. Both: the console is part of what an agent may do here.
@@ -318,13 +318,13 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
     if (v instanceof Response) return v;
     const user = await sessionUser(env, request);
     const handle = user ? await handleOf(env, user.id).catch(() => null) : null;
-    // Not signed in, or no handle yet (the agent ship is named for it): the game's gate, then back here.
+    // Not signed in, or no handle yet (the ship is named for it): the game's gate, then back here.
     if (!user || !handle) return new Response(null, { status: 302, headers: { location: `/w/home?next=${encodeURIComponent(path + url.search)}`, "cache-control": "no-store" } });
     const saved: Saved = { u: user.id, c: v.client.id, r: v.params.redirect_uri, s: v.scopes, st: v.params.state ?? "", cc: v.params.code_challenge, res: v.params.resource, exp: Date.now() + CONSENT_MS };
     const csrf = await sign(env.BETTER_AUTH_SECRET, JSON.stringify(saved));
     const from = v.client.origin ? ` <span class="muted">(${escape(v.client.origin)})</span>` : "";
     return html(page(`Connect to ${env.SITE_NAME}`, `<div class="card"><h1>Connect ${escape(v.client.name)}</h1>${from ? `<p class="muted">${from}</p>` : ""}
-<p class="muted">Signed in as <strong>${escape(handle)}</strong>. The agent flies its own ship, <strong>${escape(handle)}-AI</strong>, which you own. It will be able to:</p>
+<p class="muted">Signed in as <strong>${escape(handle)}</strong>. The agent flies your ship, <strong>${escape(handle)}</strong>, as you; what it does shows in the log under your name, marked (via agent). It will be able to:</p>
 <ul>${v.scopes.map((s) => `<li><code>${s}</code><span>${escape(SCOPES.find((x) => x.name === s)!.line.replace("<HANDLE>", handle))}</span></li>`).join("")}</ul>
 <p class="muted">Disconnect it any time in Settings, Agent access.</p>
 <form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${escape(csrf)}">
