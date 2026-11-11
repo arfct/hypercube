@@ -53,21 +53,21 @@ const at = (x, y, z) => state.pieces.find((p) => p.x === x && p.y === y && p.z =
 
 // ---- the scene: ground lattice, layer outline, the station, the figure, the pad ----
 
-const ground = view.lattice({ cx: N / 2, cy: N / 2, n: N / 2, step: 1, opacity: 1 });
-const sub = view.subcell();
-const layerOutline = view.square(C.GRID, true);
-const station = view.station();
-const figureBody = view.station(), figureLoad = view.station();
+const ground = view.stroke({ grid: { cx: N / 2, cy: N / 2, n: N / 2, step: 1, opacity: 1 } });
+const sub = view.stroke({ shape: "subcell" });
+const layerOutline = view.stroke({ shape: "square", color: C.GRID, dash: true });
+const station = view.solid();
+const figureBody = view.solid(), figureLoad = view.solid();
 figureBody.set([{ kind: "box", x: -0.3, y: -0.3, z: 0.1, w: 0.6, d: 0.6, h: 0.12, color: C.FLAG }]);
 figureLoad.set([{ kind: "box", x: -0.15, y: -0.15, z: 0.22, w: 0.3, d: 0.3, h: 0.3, color: C.PEACH }]);
-const pad = view.station();
+const pad = view.solid();
 pad.set([{ kind: "box", x: ANCHOR.x - 0.5, y: ANCHOR.y - 0.5, z: 0, w: 2, d: 2, h: 0.3, color: C.LAV }]);
-const padFlag = view.flag(); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 0.9);
+const padFlag = view.solid({ flag: true }); padFlag.place(ANCHOR.x + 0.5, ANCHOR.y + 0.5, 0.3, 0.9);
 const compass = ["N", "E", "S", "W"].map(() => view.label(C.DIM));
 const COMPASS_AT = [[N / 2, -0.8], [N + 0.8, N / 2], [N / 2, N + 1.2], [-0.8, N / 2]];
-const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG);
+const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG });
 // The ghost: the picked piece drawn as a dashed frame in the cell a tap would fill, so the profile and the low side show before the tap.
-const ghost = view.station(); let ghostKey = "";
+const ghost = view.solid(); let ghostKey = "";
 
 function pose() {
   const aspect = view.width / view.height, halfW = (N / Math.SQRT2) * 1.12;
@@ -156,7 +156,7 @@ function drawGhost(cell) {
 function stepShots(now) {
   for (const sh of shots.filter((sh) => now >= sh.arrive)) { const q = state.pieces.find((p) => p === sh.piece); if (q) { state.pieces = state.pieces.filter((p) => p !== q); if (q.welded) state.pool++; if (figure.target === q && figure.mode === "GOING") { startLeg("RETURN"); state.pool++; figure.carrying = 0; } save(); } }
   for (let i = shots.length - 1; i >= 0; i--) if (now >= shots[i].arrive) shots.splice(i, 1);
-  while (shotLines.length < shots.length) shotLines.push(view.polyline(C.FLAG, 2));
+  while (shotLines.length < shots.length) shotLines.push(view.stroke({ color: C.FLAG, max: 2 }));
   shotLines.forEach((l, i) => {
     const sh = shots[i];
     if (!sh || now < sh.depart) { l.show(false); return; }

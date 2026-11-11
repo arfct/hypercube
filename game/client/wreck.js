@@ -28,7 +28,7 @@ export function createWreckLayer(view, C) {
       const live = new Set();
       for (const w of wrecks) {
         let o = objs.get(w.id);
-        if (!o) { o = { station: view.station(), label: view.label(C.DIM, 1), key: "" }; objs.set(w.id, o); }
+        if (!o) { o = { station: view.solid(), label: view.label(C.DIM, 1), key: "" }; objs.set(w.id, o); }
         live.add(w.id);
         const at = place(w);
         o.station.group.visible = !!at; o.label.show(!!at);
