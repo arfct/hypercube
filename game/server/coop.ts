@@ -58,7 +58,8 @@ export class CoopRelay {
     return true;
   }
 
-  say(conn: Connection<{ shipId?: string }>, msg: Msg): void {
+  // via: the agent's mark beside the player's name (server/agent-world.ts) when the line is the agent's.
+  say(conn: Connection<{ shipId?: string; via?: string }>, msg: Msg): void {
     const ship = this.host.shipOf(conn);
     if (!ship) return;
     const text = cleanChat(msg.text);
@@ -66,7 +67,7 @@ export class CoopRelay {
     const now = Date.now(), recent = (this.said.get(ship.id) ?? []).filter((t) => now - t < CHAT_WINDOW_MS);
     if (recent.length >= CHAT_BURST) { conn.send(JSON.stringify({ type: "error", text: "SLOW DOWN: FIVE LINES IN TEN SECONDS" })); return; }
     recent.push(now); this.said.set(ship.id, recent);
-    const line: ChatLine = { from: ship.id, name: ship.name, color: playerColor(ship.id), text, at: now };
+    const line: ChatLine = { from: ship.id, name: ship.name + (conn.state?.via ?? ""), color: playerColor(ship.id), text, at: now };
     this.chat.push(line);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     void this.host.storage.put(CHAT_KEY, this.chat);
