@@ -491,7 +491,7 @@ function switchSector(idx) {
   if (surface) { surface.remove(); surface = null; }
   ground.remove(); star.remove(); trails.clear(); drawn.planets.clear();
   buildSectorStatic();
-  galaxyObjs.laneKey = -1;
+  galaxyObjs.laneKey = -1; galaxyObjs.hotKey = "";
   // A focus left in the old sector is repaired by afterState's reconcile (plan 43); the pose jumps to the new sector here.
   view.rig.set(levelPose(), { animate: false });
 }
@@ -558,7 +558,9 @@ function drawGalaxy(on, minPx) {
     g.lanes.forEach((l, i) => { const a = galaxyPos(l[0]), b = galaxyPos(l[1]); galaxyObjs.lanes[i].set([[a.x, a.y, 0], [b.x, b.y, 0]]); });
   }
   galaxyObjs.lanes.forEach((l) => l.show(on));
-  galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; l.show(on && !!h); if (h) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
+  const hotKey = on ? `${cur}|${hotLanes.length}` : galaxyObjs.hotKey;
+  galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; l.show(on && !!h); if (h && hotKey !== galaxyObjs.hotKey) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
+  galaxyObjs.hotKey = hotKey;
   const withBases = new Set(on ? state.structures.filter((s) => !isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
   // NPC bases, once their sector is known, as pink marks on the other side (plan 49).
   const withNpc = new Set(on ? state.structures.filter((s) => isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
@@ -685,7 +687,9 @@ function surfaceObjects(p) {
   // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
+  edge.set(layout.polygon, 0);
+  const hide = () => { grid.show(false); rocks.group.visible = false; edge.show(false); fog.mesh.visible = false; for (const f of fields) f.label.show(false); for (const l of samples.values()) l.show(false); };
+  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, shown: true, hide, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
   return surface;
 }
 // Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
@@ -746,7 +750,7 @@ function makeFog(layout, key) {
     mesh.visible = settled && !hidden;
     mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
-  return { draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
+  return { mesh, draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
 // ---- block status (plan 62) ----
 // One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 25's
@@ -1149,7 +1153,7 @@ let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
-  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); }
+  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); warmSurface(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   // A harvested rock is gone, and so is its selection (plan 63).
@@ -1161,6 +1165,13 @@ function afterState({ animate = true } = {}) {
   else watchApproach(me, sit);
   lastSituation = sit;
   followFounded();
+}
+// At load the surface your ship stands on is built, hidden, and every material in the scene is
+// compiled (plan 65), so the first frame that shows the ground does not wait on its geometry or its shader.
+function warmSurface(me) {
+  const p = me.surface && inShownSector(me) ? planet(me.surface) : null;
+  if (p && !surface) { surfaceObjects(p); surface.shown = false; surface.hide(); }
+  view.compile();
 }
 // The first state with your ship opens at its planet's orbit, holds there OPEN_HOLD_MS, then zooms
 // to where the ship is: the base whose pad it is on, else the surface it is on (reduced motion cuts there).
@@ -1337,7 +1348,8 @@ function draw(now) {
   // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
   const labelled = selectedPlanet(me)?.id ?? null;
   const sid = shownSurface(), onSurface = sid ? surfaceObjects(planet(sid)) : null;
-  if (!onSurface && surface) { surface.remove(); surface = null; }
+  // The surface last shown is kept, hidden, so the way back builds and uploads nothing (plan 65).
+  if (surface) { surface.shown = !!onSurface; if (!onSurface) surface.hide(); }
   const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
   // In a building mode in a planet's space the body is replaced by its outline ring.
   const hiddenBody = focusedStructure && focusedStructure.plane === "space" ? focusedStructure.planet : focus.kind === "ship" && me ? me.holding : null;
@@ -1419,7 +1431,7 @@ function draw(now) {
   // With the camera below ground (a building mode's negative stops) every ground plane hides: the
   // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
   const under = underground();
-  ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
+  ground.show(buildingMode() && !under); if (surface && surface.shown) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
   const target = editTarget();
   if (editing) syncPickView();
   if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); hoverLoop.show(false); hoverBox.show(false); pickedBox.show(false); for (const l of shotLines) l.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
@@ -1445,7 +1457,9 @@ function draw(now) {
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
     // On a surface the trail is off: it is kept in world cells and the planet moves under it.
-    if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
+    // The line is rewritten only when the trail has a new point (tr.rev), not every frame.
+    const trailOn = !!tr && tr.length > 1 && !ship.surface && !galaxyOn, trailKey = trailOn ? `${tr.plane}|${tr.rev}` : "";
+    if (trailKey !== o.trailKey) { o.trailKey = trailKey; o.trail.set(trailOn ? tr.map(([x, y]) => [x, y, 0.02]) : []); }
     // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
     const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
     // On a surface a flying ship off a pad floats one rock level above the ground under it (a pile's
@@ -1574,7 +1588,7 @@ function drawSurface(o, p, settled = true) {
   o.settled = settled;
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
   o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
-  o.edge.set(f.layout.polygon.map(([x, y]) => [f.ox + x * f.k, f.oy + y * f.k]), 0); o.edge.show(settled);
+  o.edge.line.position.set(f.ox, f.oy, 0); o.edge.line.scale.set(f.k, f.k, 1); o.edge.show(settled);
   const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
   o.fog.draw(f, settled, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
   o.layout.fields.forEach((fd, i) => {
@@ -1829,7 +1843,7 @@ function rememberTrail(ship, cx, cy) {
   const plane = atGalaxy() ? "galaxy" : `${ship.surface || "space"}:${ship.sectorIndex}`;
   if (!tr || tr.plane !== plane) { trails.set(ship.id, (tr = [])); tr.plane = plane; } // a plane change: the trail starts over
   const last = tr[tr.length - 1];
-  if (!last || Math.hypot(last[0] - cx, last[1] - cy) > 0.05) { tr.push([cx, cy]); if (tr.length > TRAIL_LENGTH) tr.shift(); }
+  if (!last || Math.hypot(last[0] - cx, last[1] - cy) > 0.05) { tr.push([cx, cy]); if (tr.length > TRAIL_LENGTH) tr.shift(); tr.rev = (tr.rev ?? 0) + 1; }
 }
 
 // ---- the Edit tool (plan 21 gestures, plan 14 figure), in structure view and at the ship level ----
@@ -2362,10 +2376,11 @@ function drawTelemetry(me) {
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
-  ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
+  // The block's height is read only when its lines or the window change: the read forces a layout.
+  { const ck = innerWidth <= 480 ? `${innerWidth}|${innerHeight}|${getFontScale()}|${Math.min(lines.length, TELEMETRY_LINES)}` : ""; if (ck !== catalogRectKey) { catalogRectKey = ck; ui.ship.style.top = ck ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : ""; } }
   updateGoals();
   picker.refreshBlocks(); refreshPickedControls();
-  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
+  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
@@ -2382,22 +2397,33 @@ function drawTelemetry(me) {
   ascii.ship.set(consoleLines(s));
   tradeSheet.update(state, me);
   setDampingRow(damping(me));
-  setStrip(me);
-  setEnterButton(me);
+  if (barChanged(me)) { setStrip(me); setEnterButton(me); }
 }
 // The action bar (plan 44): the eleven actions in a fixed order at every level, each available or
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
-let barState = new Map(), barKey = "";
+let barState = new Map(), barKey = "", catalogRectKey = "";
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
-const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
+const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
 let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
 function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent }; }
+// The bar is interface work, not frame work (plan 65): its actions, the large act and the pair are
+// worked out when something they read changes (a state message, the selection, the view, build
+// mode, the stick, the roof, the land intent), not every frame.
+let barStamp = "", barPrimary = null;
+function barChanged(me) {
+  const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
+  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}`;
+  if (stamp === barStamp) return false;
+  barStamp = stamp;
+  return true;
+}
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
+  barPrimary = me && state ? primaryAction(state, me, barView()) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
   const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
@@ -2431,7 +2457,7 @@ function dropStick() { showStick(null); pilotOn = false; ui.pilot.classList.remo
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
-  const a = me && state ? primaryAction(state, me, barView()) : null;
+  const a = me && state ? barPrimary : null;
   setActions();
   const label = a ? a.label : "", icon = a ? a.icon : "", disabled = !!(a && a.reason);
   const key = `${label}|${disabled}`;
@@ -2454,7 +2480,7 @@ function actionPair() {
   const me = myShip();
   if (editing) return [ui.del, ui.undo];
   if (!me || !state) return [];
-  const prim = primaryAction(state, me, barView()), out = [];
+  const prim = barPrimary, out = [];
   if (prim && !prim.reason) out.push(barButtons.has(prim.id) && prim.id !== "edit" && barState.get(prim.id) && !barState.get(prim.id).reason ? barButtons.get(prim.id) : ui.enter);
   const order = pilotOn && me.surface ? ["scoop", ...RELEVANCE] : RELEVANCE;
   for (const id of order) {
@@ -2720,7 +2746,7 @@ function pick3(px, py) {
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
-function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
+function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; barStamp = ""; }
 // The rock pile drawn under a screen point (plan 63): the pointer's ray marched down through the
 // piles' heights, top first, so the first sample inside a pile is the pile the ray meets. Picking
 // at the ground plane landed a cell behind a tall pile at an angle; the old one-cell slop on the
@@ -3297,7 +3323,7 @@ ui.dlgHowTo.addEventListener("click", () => openHowTo());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
-const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); };
+const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); catalogRectKey = ""; };
 ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
 ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));
 fontLabel();
@@ -3533,7 +3559,7 @@ window.__dbg = (what, arg) => {
     return { count: pts.length, points: pts.slice(0, 400) };
   }
   // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
-  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: !!surface?.fog?.seen(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
+  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: seenShown(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
@@ -3562,10 +3588,22 @@ window.__dbg = (what, arg) => {
   if (what === "vehiclePose") { const me = myShip(); if (!me) return null; const o = sceneObjects.ships.get(myShipId), g = shipGrid.station?.group, f = shipFrame(me), [fx, fy] = footprintCentre(me.pieces), mark = o && o.station.group.visible ? o.station.group : null, grid = g && g.visible ? g : null, at = (grp) => { const c = Math.cos(grp.rotation.z), s = Math.sin(grp.rotation.z), u = fx * grp.scale.x, v = fy * grp.scale.x; return [grp.position.x + u * c - v * s, grp.position.y + u * s + v * c]; };
     return { heading: predicted(me).heading, mark: mark && { at: [mark.position.x, mark.position.y], rot: mark.rotation.z, scale: mark.scale.x }, grid: grid && { at: at(grid), rot: grid.rotation.z, scale: grid.scale.x }, frame: { cx: f.cx, cy: f.cy, px: f.px, py: f.py, step: f.step, rot: f.rot }, quarter: editQuarter(), compass }; }
   // The edit grid's outline on screen, as drawn and as the frame puts the grid's corners (they must agree).
-  if (what === "editOutline") { const t = editTarget(); if (!t) return null; const a = gridOutline.line.geometry.attributes.position.array, n = t.frame.n; return { drawn: [0, 1, 2, 3].map((i) => view.project(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]).slice(0, 2).map(Math.round)), frame: [[0, 0], [n, 0], [n, n], [0, n]].map(([x, y]) => view.project(...cellToWorld(t.frame, x, y, 0)).slice(0, 2).map(Math.round)) }; }
+  if (what === "editOutline") { const t = editTarget(); if (!t) return null; const a = gridOutline.corners(), n = t.frame.n; return { drawn: a.map((c) => view.project(c[0], c[1], c[2]).slice(0, 2).map(Math.round)), frame: [[0, 0], [n, 0], [n, n], [0, n]].map(([x, y]) => view.project(...cellToWorld(t.frame, x, y, 0)).slice(0, 2).map(Math.round)) }; }
   if (what === "viewZoom") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), zoom: arg } }), { animate: false }); return { kind: focus.kind, id: focus.id, zoom: viewZoom, back: viewBack, editing, halfH: view.rig.shown.halfH, target: levelHalfH(focus.kind, focus.id), wide: levelHalfH(focus.kind, focus.id, 0), close: levelHalfH(focus.kind, focus.id, 1) }; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
   if (what === "perf") return perfReport();
+  // What is drawn this frame, by kind, as an opacity (0 hidden, 1 full), with the camera: the zoom capture's timeline (plan 65, scripts/zoom-capture.mjs).
+  if (what === "scene") {
+    const me = myShip(), pid = shownSurface() || (me && (me.surface || me.holding)) || (focus.kind === "planet" ? focus.id : null), on = (v) => (v ? 1 : 0), s = view.rig.shown;
+    const bodies = [...sceneObjects.planets].map(([id, o]) => [id, on(o.body.group.visible)]);
+    return { now: performance.now(), kind: focus.kind, editing, halfH: s.halfH, az: s.az, el: s.el, moving: view.rig.animating, vis: {
+      body: on(bodies.find(([id]) => id === pid)?.[1]), ground: on(surface && surface.shown && surface.fog.mesh.visible), rocks: on(surface && surface.shown && surface.rocks.group.visible),
+      base: on(state.structures.some((b) => b.plane === "surface" && sceneObjects.structures.get(b.id)?.station.group.visible)),
+      depot: on(state.structures.some((b) => b.plane === "space" && sceneObjects.structures.get(b.id)?.station.group.visible)),
+      vehicle: on(sceneObjects.ships.get(myShipId)?.station.group.visible), grid: on(shipGrid.station?.group.visible), ring: on(planetRing.line.visible),
+      orbits: on(sceneObjects.orbits.some((r) => r.line.visible)), moonOrbits: on(sceneObjects.moonOrbits.some((r) => r.line.visible)), planets: bodies.filter(([id, v]) => id !== pid && v).length ? 1 : 0,
+      star: on(star.group.visible), galaxy: on(galaxyObjs.lanes[0]?.line.visible), sky: +skyOpacity().toFixed(3) } };
+  }
   // The two telemetry blocks as drawn: the text, the columns the canvas has and the longest line; a line longer than the columns is cut.
   if (what === "telemetry") { const f = (r) => ({ text: r.text(), cols: r.grid?.cols ?? 0, longest: Math.max(0, ...r.text().split("\n").map((l) => [...l].length)) }); return { catalog: f(ascii.catalog), ship: f(ascii.ship) }; }
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: viewZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
@@ -3609,7 +3647,7 @@ window.__dbg = (what, arg) => {
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
-  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
+  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface && surface.shown ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }

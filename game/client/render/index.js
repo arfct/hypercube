@@ -47,7 +47,7 @@ export function createView(canvas, labelLayer) {
     return g;
   }
   function dispose(obj) {
-    obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    obj.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     obj.parent?.remove(obj);
   }
 
@@ -113,19 +113,30 @@ export function createView(canvas, labelLayer) {
     };
   }
 
+  // Unit shapes, built once and shared: a ring, a square and a trail are one of these under a
+  // transform, so placing one each frame uploads nothing (plan 65).
+  const unitCircles = new Map();
+  function unitCircle(segments) {
+    let g = unitCircles.get(segments);
+    if (!g) {
+      const a = new Float32Array(segments * 3);
+      for (let i = 0; i < segments; i++) { const t = (i / segments) * 2 * Math.PI; a[i * 3] = Math.cos(t); a[i * 3 + 1] = Math.sin(t); }
+      g = lineGeometry(a); g.userData.shared = true; unitCircles.set(segments, g);
+    }
+    return g;
+  }
+  const unitSquare = lineGeometry(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0])); unitSquare.userData.shared = true;
+
   // A circle on a horizontal plane, faded: orbits (decision 15). Dashed in pixels when `dash`
-  // (a base's perimeter, plan 60; the dash ignores the opacity).
+  // (a base's perimeter, plan 60; the dash ignores the opacity): the dash is measured on the unit
+  // circle, so the material's scale carries the radius.
   function circle(color, opacity = 0.3, segments = 96, dash = false) {
-    const geo = lineGeometry(new Float32Array(segments * 3));
-    const line = new THREE.LineLoop(geo, dash ? dashedMaterial(color) : lineMaterial(color, opacity));
+    const line = new THREE.LineLoop(unitCircle(segments), dash ? dashedMaterial(color) : lineMaterial(color, opacity));
+    if (dash) line.computeLineDistances();
     scene.add(line);
     return {
       line,
-      place(cx, cy, z, r) {
-        const a = geo.attributes.position.array;
-        for (let i = 0; i < segments; i++) { const t = (i / segments) * 2 * Math.PI; a[i * 3] = cx + r * Math.cos(t); a[i * 3 + 1] = cy + r * Math.sin(t); a[i * 3 + 2] = z; }
-        geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances(); geo.computeBoundingSphere();
-      },
+      place(cx, cy, z, r) { line.position.set(cx, cy, z); line.scale.set(r, r, 1); if (dash) line.material.scale = r; },
       show(on) { line.visible = on; },
       remove: () => dispose(line),
     };
@@ -134,7 +145,7 @@ export function createView(canvas, labelLayer) {
   // An orbit that fades out over one turn (decision 15): full opacity at the body, falling to nothing
   // a whole turn behind it, so the ring reads as the path the body has come along. Built once round
   // the origin; aim(angle, dir) turns it so the bright end sits at the body's angle with the fade
-  // trailing against its direction of travel (dir +1 for anticlockwise).
+  // trailing against its direction of travel (dir +1 for anticlockwise). A unit ring under a transform.
   function trail(color, opacity = 0.3, segments = 128) {
     const pos = new Float32Array((segments + 1) * 3), rgba = new Float32Array((segments + 1) * 4), c = new THREE.Color(color);
     for (let i = 0; i <= segments; i++) { const u = i / segments; rgba.set([c.r, c.g, c.b, opacity * (1 - u)], i * 4); }
@@ -142,15 +153,16 @@ export function createView(canvas, labelLayer) {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(rgba, 4));
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
     scene.add(line);
-    let dir = 1, r = 0;
+    let dir = 1;
     const build = () => {
       const a = geo.attributes.position.array;
-      for (let i = 0; i <= segments; i++) { const t = -dir * (i / segments) * 2 * Math.PI; a[i * 3] = r * Math.cos(t); a[i * 3 + 1] = r * Math.sin(t); a[i * 3 + 2] = 0; }
+      for (let i = 0; i <= segments; i++) { const t = -dir * (i / segments) * 2 * Math.PI; a[i * 3] = Math.cos(t); a[i * 3 + 1] = Math.sin(t); a[i * 3 + 2] = 0; }
       geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere();
     };
+    build();
     return {
       line,
-      place(cx, cy, z, radius) { r = radius; line.position.set(cx, cy, z); build(); },
+      place(cx, cy, z, radius) { line.position.set(cx, cy, z); line.scale.set(radius, radius, 1); },
       aim(angle, d = 1) { const nd = d >= 0 ? 1 : -1; if (nd !== dir) { dir = nd; build(); } line.rotation.z = angle; },
       show(on) { line.visible = on; },
       remove() { scene.remove(line); geo.dispose(); line.material.dispose(); },
@@ -204,19 +216,18 @@ export function createView(canvas, labelLayer) {
     return { group, place(x, y, z, h) { group.position.set(x, y, z); group.scale.setScalar(h); }, remove: () => dispose(group) };
   }
 
-  // A square on a horizontal plane: orbits, markers, ranges. Solid or dashed in pixels.
+  // A square on a horizontal plane: orbits, markers, ranges. Solid or dashed in pixels. The unit
+  // square under a transform; corners() gives its corners in world coordinates.
   function square(color, dash = false) {
-    const geo = lineGeometry(new Float32Array(12));
-    const line = new THREE.LineLoop(geo, dash ? dashedMaterial(color) : lineMaterial(color));
+    const line = new THREE.LineLoop(unitSquare, dash ? dashedMaterial(color) : lineMaterial(color));
+    if (dash) line.computeLineDistances();
     scene.add(line);
+    let at = { cx: 0, cy: 0, z: 0, half: 1, rot: 0 };
     return {
       line,
       // rot turns the square about its centre (radians, counter-clockwise in game coordinates).
-      place(cx, cy, z, half, rot = 0) {
-        const c = Math.cos(rot) * half, s = Math.sin(rot) * half;
-        geo.attributes.position.set([cx - c + s, cy - s - c, z, cx + c + s, cy + s - c, z, cx + c - s, cy + s + c, z, cx - c - s, cy - s + c, z]);
-        geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances(); geo.computeBoundingSphere();
-      },
+      place(cx, cy, z, half, rot = 0) { at = { cx, cy, z, half, rot }; line.position.set(cx, cy, z); line.scale.set(half, half, 1); line.rotation.z = rot; if (dash) line.material.scale = half; },
+      corners() { const c = Math.cos(at.rot) * at.half, s = Math.sin(at.rot) * at.half; return [[at.cx - c + s, at.cy - s - c, at.z], [at.cx + c + s, at.cy + s - c, at.z], [at.cx + c - s, at.cy + s + c, at.z], [at.cx - c - s, at.cy - s + c, at.z]]; },
       show(on) { line.visible = on; },
       remove: () => dispose(line),
     };
@@ -229,10 +240,13 @@ export function createView(canvas, labelLayer) {
     const line = new THREE.Line(geo, dash ? dashedMaterial(color) : lineMaterial(color, opacity));
     line.frustumCulled = false;
     scene.add(line);
+    let drawn = 0;
     return {
       line,
       set(points) {
         const a = geo.attributes.position.array, n = Math.min(points.length, max);
+        if (!n && !drawn) return; // nothing drawn before or now: nothing to upload
+        drawn = n;
         for (let i = 0; i < n; i++) { a[i * 3] = points[i][0]; a[i * 3 + 1] = points[i][1]; a[i * 3 + 2] = points[i][2]; }
         geo.setDrawRange(0, n); geo.attributes.position.needsUpdate = true; if (dash) line.computeLineDistances();
       },
@@ -255,7 +269,7 @@ export function createView(canvas, labelLayer) {
     const el = document.createElement("div");
     el.className = "lbl"; el.style.color = color; labelLayer.appendChild(el);
     const h = {
-      el, priority, px: 0, py: 0, w: 0, h: 0, on: false, shown: false, blocked: false, clearSince: undefined,
+      el, priority, px: 0, py: 0, w: 0, h: 0, stale: true, on: false, shown: false, blocked: false, clearSince: undefined,
       // dy: a screen offset in pixels, down positive, for a label that sits below its point.
       // sym: an item symbol drawn before the text at twice its size.
       // mid: centre the label on its point instead of standing it above.
@@ -265,7 +279,7 @@ export function createView(canvas, labelLayer) {
         if (!h.on) return;
         h.px = px; h.py = py + dy; h.mid = mid;
         if (h.text !== text || h.sym !== sym) {
-          h.text = text; h.sym = sym; el.textContent = "";
+          h.text = text; h.sym = sym; h.stale = true; el.textContent = "";
           if (sym) { const s = document.createElement("span"); s.className = "sym"; s.textContent = sym; el.appendChild(s); }
           if (text) el.append(sym ? ` ${text}` : text);
         }
@@ -289,7 +303,9 @@ export function createView(canvas, labelLayer) {
     const kept = [], now = performance.now(), guards = labelGuard ? labelGuard() : [];
     for (const h of [...labels].sort((a, b) => b.priority - a.priority)) {
       let visible = h.on;
-      if (visible) { h.w = h.el.offsetWidth || h.w || 0; h.h = h.el.offsetHeight || h.h || 0; }
+      // A label's size is read when its text changes (or the type's size, labelsChanged), not every
+      // frame: the read forces a layout. A hidden label reads 0, so it stays stale until it is shown.
+      if (visible && (h.stale || !h.w)) { const w = h.el.offsetWidth, hh = h.el.offsetHeight; if (w) { h.w = w; h.h = hh; h.stale = false; } }
       if (visible && guards.some((g) => h.px + h.w / 2 > g.left - LABEL_GAP_PX && h.px - h.w / 2 < g.right + LABEL_GAP_PX && (h.mid ? h.py + h.h / 2 : h.py) > g.top - LABEL_GAP_PX && (h.mid ? h.py - h.h / 2 : h.py - h.h - 6) < g.bottom + LABEL_GAP_PX)) { visible = false; h.guarded = true; }
       else h.guarded = false;
       if (visible) {
@@ -312,10 +328,13 @@ export function createView(canvas, labelLayer) {
     }
   }
 
+  // The type changed size (the window, the font scale): every label is measured again.
+  function labelsChanged() { for (const h of labels) h.stale = true; }
   function resize() {
     width = canvas.clientWidth || innerWidth; height = canvas.clientHeight || innerHeight;
     renderer.setSize(width, height, false);
     rig.resize(width / height);
+    labelsChanged();
   }
 
   // Orbiters (ships in space, loose ore, extractors, space structures) draw in a second pass over a
@@ -350,7 +369,9 @@ export function createView(canvas, labelLayer) {
 
   resize();
   return {
-    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, overlay, render, resize,
+    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, labelsChanged, overlay, render, resize,
+    // Compiles every material in the scene now (hidden objects too), so the first frame that shows one does not wait on its shader.
+    compile() { renderer.compile(scene, rig.camera); },
     get width() { return width; }, get height() { return height; },
     /** fn() returns the rects (CSS pixels) no world label may be drawn over. */
     set labelGuard(fn) { labelGuard = fn; },
