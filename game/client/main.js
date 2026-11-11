@@ -22,7 +22,7 @@ import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, dayEpoch, halfBeat } from "./pulse.js";
 import { piece as scorePiece } from "./score.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
-import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./render/zoom.js";
+import { zoomOf, edgeBetween, bandsAt, groundOpacity, stepMs } from "./render/zoom.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
@@ -923,10 +923,11 @@ function galaxyHalfUnits(s = 1) {
   return Math.min(g.radius + 0.5, Math.max(GALAXY_MIN_UNITS, Math.max(GALAXY_HALF_UNITS, longest * 1.1) * VS.STOPS.galaxy[s]));
 }
 // The sky is full at the system and planet levels and gone on a surface, fading with the zoom
-// between the planet and surface framings.
+// between the planet and surface framings, the same out as in.
 function skyOpacity() {
-  const sid = shownSurface();
-  if (!sid) return 1;
+  // The body whose ground is drawn, whatever tier the view names (plan 65).
+  const sid = shownSurface() ?? (faceEase.b > 0 ? faceEase.id : null);
+  if (!sid || !planet(sid)) return 1;
   const surfH = levelHalfH("surface", sid, 1), planetH = levelHalfH("planet", sid, VS.midZoom("planet")), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - surfH) / (planetH - surfH)));
   return t * t * (3 - 2 * t);
 }
@@ -958,7 +959,9 @@ function go(ev, opts) {
   applyView(VS.repair({ ...viewCtx(), view: r.view }), opts);
   return true;
 }
-// A step between tiers (or into or out of build mode) is the one morph (MORPH_MS); a zoom within a
+// A step between tiers (or into or out of build mode) is one move whose length follows its distance
+// on the zoom line (plan 65, render/zoom.js: 60 ms a doubling, 200 to 900 ms; build mode's tilt takes
+// at least a turn's time); a zoom within a
 // tier eases out over `ms` (ZOOM_EASE_MS by default, 0 or animate false to cut, as the pinch does).
 // A zoom that lands while a move is in flight retargets it rather than restarting it, so a wheel
 // or trackpad stream moves the frame with every event.
@@ -978,7 +981,8 @@ function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   setBelowRow();
   if (state) {
     const pose = levelPose();
-    if (moved || prev.editing !== next.editing) view.rig.set(pose, { animate, ms: MORPH_MS });
+    const step = stepMs(view.rig.shown.halfH, pose.halfH);
+    if (moved || prev.editing !== next.editing) view.rig.set(pose, { animate, ms: prev.editing !== next.editing ? Math.max(TURN_MS, step) : step });
     else if (animate && ms > 0) view.rig.retarget(pose, { ms });
     else view.rig.set(pose, { animate: animate && ms > 0, ms });
   }
@@ -1312,10 +1316,21 @@ function perfReport() {
   return { frames: n, ms: { mean: n ? +mean.toFixed(2) : null, p50: at(0.5), p95: at(0.95), max: n ? +ms[n - 1].toFixed(2) : null }, fps: n ? +(1000 / mean).toFixed(1) : null,
     calls: r.render.calls, triangles: r.render.triangles, lines: r.render.lines, points: r.render.points, geometries: r.memory.geometries, textures: r.memory.textures, pixelRatio: view.renderer.getPixelRatio() };
 }
-// The frame's place on the zoom line and each kind's opacity there (render/zoom.js). Reduced motion
-// cuts: an opacity is whole or nothing.
+// The frame's place on the zoom line and each kind's opacity there (render/zoom.js). The edges are
+// where the tiers on the ship's path meet: the system and the galaxy; the system and the tier under
+// it (the planet the view is at or was last at, else the ship in open space). Reduced motion cuts:
+// an opacity is whole or nothing.
+let zoomPlanet = null;
+function zoomEdges() {
+  const me = myShip(), s = focus.kind === "structure" ? structure(focus.id) : null;
+  const at = focus.kind === "planet" || focus.kind === "surface" ? focus.id : s ? s.planet : focus.kind === "ship" && me ? me.surface || me.holding : null;
+  if (at) zoomPlanet = at;
+  if (zoomPlanet && !planet(zoomPlanet)) zoomPlanet = null;
+  const under = zoomPlanet ? tierEndHalfH("planet", zoomPlanet, 0) : me ? tierEndHalfH("ship", null, 0) : null;
+  return { gs: edgeBetween(tierEndHalfH("system", null, 0), tierEndHalfH("galaxy", null, 2)), sp: under ? edgeBetween(under, tierEndHalfH("system", null, 2)) : null, ring: null };
+}
 function zoomBands() {
-  const b = bandsAt(zoomOf(view.rig.shown.halfH), { gs: edgeBetween(tierEndHalfH("system", null, 0), tierEndHalfH("galaxy", null, 2)), sp: null, ring: null });
+  const b = bandsAt(zoomOf(view.rig.shown.halfH), zoomEdges());
   if (REDUCED_MOTION.matches) for (const k in b) b[k] = b[k] >= 0.5 ? 1 : 0;
   return b;
 }
@@ -1356,10 +1371,9 @@ function draw(now) {
   const markA = galaxyOn ? 2 * bands.galaxy - 1 : 1 - 2 * bands.galaxy;
   drawn.bands = bands;
   drawGalaxy(bands.galaxy > 0, minPx, bands.galaxy);
-  // Each orbit fades out over one turn behind its planet (plan 20); the planets' orbits show only at
-  // the system level.
-  const orbitsOn = !systemOff && viewLevel() === "system";
-  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; showAt(r, orbitsOn, sysA); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
+  // Each orbit fades out over one turn behind its planet (plan 20); the planets' orbits are drawn from
+  // the system out, the moons' from the planet in, crossing between the two tiers.
+  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; showAt(r, true, bands.orbits); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
   drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
   showAt(star, true, sysA);
   star.place(0, 0, -drawn.star, drawn.star); star.spin(spinAt(sector.star, sim));
@@ -1403,7 +1417,7 @@ function draw(now) {
   // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
   moonsOf(sector).forEach((m, i) => {
     const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
-    showAt(r, !!host && viewLevel() !== "system", sysA * (1 - (gid ? groundA / Math.max(sysA, 1e-6) : 0))); if (!host) return;
+    showAt(r, !!host, bands.near * (1 - (gid ? groundA / Math.max(sysA, 1e-6) : 0))); if (!host) return;
     const a = planetAt(m, sim).pos, b = planetAt(planet(m.parent), sim).pos;
     r.place(host.cx, host.cy, 0, cell(m.orbit) * scale); r.aim(Math.atan2(a.y - b.y, a.x - b.x), Math.sign(m.speed || 1));
   });
@@ -3652,6 +3666,8 @@ window.__dbg = (what, arg) => {
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
   if (what === "morphing") return view.rig.animating;
+  // The zoom line (plan 65): the frame's place on it, the edges, each kind's opacity and the ground's.
+  if (what === "zoom") return { z: zoomOf(view.rig.shown.halfH), halfH: view.rig.shown.halfH, edges: zoomEdges(), bands: zoomBands(), ground: drawn.ground ?? 0, planet: zoomPlanet, stepTo: arg ? stepMs(view.rig.shown.halfH, arg) : null };
   if (what === "arrive") { arriveFromWarp(arg); return true; }
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
   if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
