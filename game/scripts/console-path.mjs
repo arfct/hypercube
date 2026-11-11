@@ -33,7 +33,7 @@ const run = (state, ship, line, env) => runConsole(state, ship, line, env);
   const before = state.log.length;
   const g = run(state, ship, "give iron_ore 5");
   check("give adds to the cargo", g.ok && g.changed && ship.items["Iron ore"] === 5, JSON.stringify(g.lines));
-  check("give logs for everyone", state.log.length === before + 1 && state.log[state.log.length - 1].includes("CONSOLE: GIVE IRON_ORE 5"), state.log[state.log.length - 1]);
+  check("give is told to everyone: who ran it and the command", state.log.length === before + 1 && state.log[state.log.length - 1] === "ALPHA USED CHEAT: GIVE IRON_ORE 5" && g.cheat === "ALPHA USED CHEAT: GIVE IRON_ORE 5", state.log[state.log.length - 1]);
   const g2 = run(state, ship, "give Carbon 1000");
   check("give caps at the cargo room", g2.ok && g2.lines[0].includes("ROOM FOR") && totalOf(ship.items) <= 20, JSON.stringify(g2.lines));
   check("give a full cargo refused", !run(state, ship, "give Carbon 1").ok);
@@ -133,6 +133,24 @@ const run = (state, ship, line, env) => runConsole(state, ship, line, env);
   check("completes ship for structure", c("build 1 1 0 armor sh").candidates.includes("ship"));
   check("nothing past a tool's last argument", c("launch ").candidates.length === 0);
   check("nothing for a number", c("tp 3 ").candidates.length === 0);
+}
+
+// Every cheat that runs is told (plan 64, decision 1): the result carries the line and the log has it.
+{
+  const { state, ship } = world();
+  const told = (line, env) => { const n = state.log.length, r = run(state, ship, line, env); return { r, lines: state.log.slice(n).filter((l) => l.includes("USED CHEAT")) }; };
+  for (const [line, text] of [["give Stone 10", "ALPHA USED CHEAT: GIVE STONE 10"], ['give "Iron ore" 2', "ALPHA USED CHEAT: GIVE IRON ORE 2"], ["take all", "ALPHA USED CHEAT: TAKE ALL"], ["unlock alembic", "ALPHA USED CHEAT: UNLOCK ALEMBIC"], ["fix", "ALPHA USED CHEAT: FIX"], ["unstuck", "ALPHA USED CHEAT: UNSTUCK"], ["tp home", "ALPHA USED CHEAT: TP HOME"], ["time 1m", "ALPHA USED CHEAT: TIME 1M"]]) {
+    const { r, lines } = told(line);
+    check(`${line.split(" ")[0]} is told as ${text}`, r.ok && r.cheat === text && lines.length === 1 && lines[0] === text, `${r.cheat} / ${lines.join(" | ")}`);
+  }
+  const again = told("unlock alembic");
+  check("a cheat that ran and found nothing to change is told too", again.r.ok && !again.r.changed && again.r.cheat === "ALPHA USED CHEAT: UNLOCK ALEMBIC" && again.lines.length === 1);
+  for (const [name, line, env] of [["a refused cheat", "give unobtainium"], ["a cheat with cheats off", "give Stone 1", { cheats: false }], ["status", "status"], ["help", "help"], ["a tool", "look"], ["an unknown command", "xyzzy"]]) {
+    const { r, lines } = told(line, env);
+    check(`${name} is not told`, r.cheat === undefined && lines.length === 0, lines.join(" | "));
+  }
+  ship.name = "Nova";
+  check("the line is in capitals whatever was typed", told("Give stone 10").r.cheat === "NOVA USED CHEAT: GIVE STONE 10");
 }
 
 console.log(failures ? `console-path: ${failures} FAILED` : "console-path: all passed");

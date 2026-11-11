@@ -93,8 +93,10 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   // The Alembic is stage 2, so its base runs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Alembic's 2.
   const { state, base } = world(["solar", "solar", "solar", "solar", "storage", "alembic"], { "Iron ingot": 12, Carbon: 12 });
   machine(base, "computer").block = "computer2";
+  // A lab makes nothing until a recipe is set on it (plan 64): Steel is set on this Alembic.
+  machine(base, "alembic").recipes = ["Steel"];
   run(state, 200);
-  check("an Alembic with 12 Iron ingot and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items["Iron ingot"] === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
+  check("an Alembic with Steel set, 12 Iron ingot and 12 Carbon stops at 10 Steel", base.items.Steel === 10 && base.items["Iron ingot"] === 2 && base.items.Carbon === 2, JSON.stringify(base.items));
 }
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 4 });
@@ -112,6 +114,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   // A Computer Mk.2 (2 U/s) for the stage 2 Alembic, on two more panels, so the Furnace and Alembic still share one.
   const { state, base } = world(["solar", "solar", "solar", "storage", "furnace", "alembic"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
   machine(base, "computer").block = "computer2";
+  machine(base, "alembic").recipes = ["Steel"];
   run(state, 22);
   const furnace = machine(base, "furnace"), lab = machine(base, "alembic");
   check("Solar 1 runs the Furnace; the Alembic, welded last, is dark", !furnace.dark && lab.dark && base.items["Aluminum ingot"] === 2 && !base.items.Steel, `POWER ${base.power.supply}/${base.power.demand}`);

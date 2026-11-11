@@ -132,6 +132,6 @@ Exotics have no quality and do not refine. The core's exotic is reserved for the
 
 ## Exit test
 
-- `scripts/check-npc.mjs` over 20 world seeds: about a third of non-home sectors hold an NPC base, none the home sector, at least one in a neighbour of home; every rim base has an Isotope row and every middle base a Lattice row; the client and the server derive the same bases and tables from the seed.
+- `scripts/trade-path.mjs` (the plan's `check-npc.mjs` was never written under that name; this script holds its checks) over 20 world seeds: about a third of non-home sectors hold an NPC base, none the home sector, at least one in a neighbour of home; every rim base has an Isotope row and every middle base a Lattice row; the client and the server derive the same bases and tables from the seed.
 - In a running world: a ship warps to a neighbour, docks at the Depot's Pad, sees the catalog entry and the table, and its cargo stays its own.
 - A grazer that comes within 8 cells of an NPC base is killed by its Turrets, with the log line plan 40 gives.

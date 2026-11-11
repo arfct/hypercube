@@ -2,6 +2,8 @@
 
 Amended 2026-11-10, later: the agent flies its player's own ship, not a `<HANDLE>-AI` ship beside it, and `goto` is a tool; Which ship, Goto and the tools table have the rules, and Open 1 is settled.
 
+Amended 2026-11-10 (plan 64): an agent's calls are also counted per account across worlds, and each console cheat an agent runs is told to the other players in the world ([64-evaluation-fixes.md](64-evaluation-fixes.md)).
+
 Amended 2026-11-10: agents sign in with OAuth instead of a key from Settings, and the debug console is a tool (`console`, its own scope); Who it acts for and the tools table have the rules.
 
 Amended 2026-11-03: there is no hub ([22-ships.md](22-ships.md), The ground start, has the table of what replaced each of its services). Mentions of the hub below are history.

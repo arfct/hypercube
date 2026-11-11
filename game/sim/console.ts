@@ -1,8 +1,9 @@
 // The debug console (the back-tick terminal, issue #195): its commands as pure functions over the
 // world, so the server runs a line, the client completes one against its copy of the state, and
 // scripts/console-path.mjs runs them headless. The cheats (tp, give, take, unlock, fix, unstuck,
-// time) change the world outside its rules, so each one that changes anything writes an away-log
-// line every player sees. Every agent tool (sim/agent.ts) is a command too, with its arguments by
+// time) change the world outside its rules, so each one that runs, a player's or an agent's, writes
+// an away-log line every player sees, naming who ran it and the command (cheatLine); the server
+// also sends it to the other players as a toast and logs it. Every agent tool (sim/agent.ts) is a command too, with its arguments by
 // position or as key=value, so a player can type what an agent calls.
 import * as K from "./constants.js";
 import { BLOCKS, ITEMS, blockOf } from "./catalog.js";
@@ -21,7 +22,10 @@ import {
 } from "./world.js";
 
 export type ConsoleEnv = ToolEnv & { cheats?: boolean };
-export type ConsoleResult = { ok: boolean; lines: string[]; changed: boolean };
+// cheat: the line told to the world when the command was a cheat and it ran.
+export type ConsoleResult = { ok: boolean; lines: string[]; changed: boolean; cheat?: string };
+/** What the world is told when a cheat runs: who ran it and the command as typed. */
+export const cheatLine = (name: string, words: string[]): string => `${name} USED CHEAT: ${words.join(" ")}`.toUpperCase();
 // What the completer lists for an argument.
 export type ArgKind = "command" | "place" | "item" | "block" | "base" | "ship" | "literal" | "none";
 export type ArgSpec = { name: string; kind: ArgKind; optional?: boolean; literals?: string[] };
@@ -313,7 +317,8 @@ export function runConsole(state: WorldState, ship: Ship, line: string, env: Con
     case "time": r = timeAhead(state, rest); break;
     default: r = runToolCommand(state, ship, c, rest, env);
   }
-  if (c.cheat && r.ok && r.changed) log(state, `${ship.name} console: ${words.join(" ")}`);
+  // Every cheat that runs is told, whether or not it found anything to change.
+  if (c.cheat && r.ok) { const cheat = cheatLine(ship.name, words); log(state, cheat); r = { ...r, cheat }; }
   return r;
 }
 
@@ -329,7 +334,7 @@ export function runConsoleTool(state: WorldState, ship: Ship, args: Record<strin
   const line = typeof args.line === "string" ? args.line.trim() : "";
   if (!line) return { ok: false, text: "USAGE: console <line>. HELP LISTS THE COMMANDS" };
   const r = runConsole(state, ship, line, env);
-  return { ok: r.ok, text: r.lines.join("\n") || "OK", broadcast: r.changed };
+  return { ok: r.ok, text: r.lines.join("\n") || "OK", broadcast: r.changed || !!r.cheat, cheat: r.cheat };
 }
 
 // ---- completion ----

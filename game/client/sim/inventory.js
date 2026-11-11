@@ -211,6 +211,13 @@ export function machineGrid(state, owner) {
     const ship = owner, s = dockedStructure(state, ship), cargo = { items: ship.items, cap: shipCap(ship) };
     return { reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], halted: false };
 }
+export function recipeRows(state, owner, q) {
+    const m = machineOf(q.block);
+    if (!m || m.kind !== "lab" || !q.welded)
+        return [];
+    const g = machineGrid(state, owner);
+    return RECIPES.filter((c) => c.machines.includes(m.id)).map((c) => ({ name: c.name, inputs: c.inputs, on: !!q.recipes?.includes(c.name), have: countIn(g.reach, c.name), upTo: LAB_RESERVE, missing: c.inputs.filter((i) => countIn(g.reach, i) < 1) }));
+}
 export function machineStatus(state, owner, q) {
     const m = machineOf(q.block);
     if (!m || !q.welded)
@@ -224,7 +231,7 @@ export function machineStatus(state, owner, q) {
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
     if (q.batch)
         return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces })))
+    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
     if (m.kind === "refiner") {
         const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && !ALCHEMY_ONLY.includes(raw));
@@ -233,9 +240,13 @@ export function machineStatus(state, owner, q) {
             return { state: "full", text: "OUTPUT FULL", needs: [] };
         return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
     }
-    const open = RECIPES.filter((c) => c.machines.includes(m.id) && countIn(g.reach, c.name) < LAB_RESERVE);
+    // A lab makes only the recipes set on it (plan 64): with none set it says so.
+    const set = RECIPES.filter((c) => c.machines.includes(m.id) && q.recipes?.includes(c.name));
+    if (!set.length)
+        return { state: "unset", text: "NO RECIPE SET", needs: [] };
+    const open = set.filter((c) => countIn(g.reach, c.name) < LAB_RESERVE);
     if (!open.length)
-        return { state: "stocked", text: `STOCKED: ${LAB_RESERVE} OF EACH`, needs: [] };
+        return { state: "stocked", text: `STOCKED: ${LAB_RESERVE} OF ${set.length === 1 ? up(set[0].name) : "EACH"}`, needs: [] };
     const missing = open.map((c) => ({ c, miss: c.inputs.filter((i) => countIn(g.reach, i) < 1) }));
     if (missing.some((x) => !x.miss.length))
         return { state: "full", text: "OUTPUT FULL", needs: [] };

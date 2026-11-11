@@ -5,7 +5,13 @@
 export type Stage = "raw" | "gas" | "material" | "composite" | "exotic";
 // refinesTo: the material a raw becomes, or null for a raw used as it is.
 // hint: the item's riddle in the Reader's voice (plan 11), one line that says what it is for and never a number (plan 58).
-export type Item = { name: string; symbol: string; colour: string; stage: Stage; refinesTo: string | null; where?: string; hint: string };
+// notYet: in the catalog but not in the game yet (plan 64): nothing costs, burns or takes it, so no
+// machine draws it and no base sells it; the build window lists it only with All, labelled so.
+export type Item = { name: string; symbol: string; colour: string; stage: Stage; refinesTo: string | null; where?: string; hint: string; notYet?: boolean };
+export const NOT_IN_GAME = "NOT IN THE GAME YET";
+// Methane: the Condenser's gas on arid worlds, with no recipe, cost or burner that takes it.
+// Culture: the Archives' exotic, which nothing takes either.
+const ITEMS_NOT_YET = new Set(["Methane", "Culture"]);
 
 // Plan 46, Raw, in the table's order (the order breaks a machine's ties).
 const RAW: [string, string, string, string | null][] = [
@@ -139,7 +145,7 @@ export const ITEMS: Item[] = [
   ...MATERIALS.map(([name, symbol]) => ({ name, symbol, colour: colourOf(name), stage: "material" as Stage, refinesTo: null, hint: hintOf(name) })),
   ...COMPOSITES.map(({ name, symbol }) => ({ name, symbol, colour: colourOf(name), stage: "composite" as Stage, refinesTo: null, hint: hintOf(name) })),
   ...EXOTICS.map((e) => ({ name: e.name, symbol: e.symbol, colour: colourOf(e.name), stage: "exotic" as Stage, refinesTo: null, hint: hintOf(e.name) })),
-];
+].map((i: Item) => (ITEMS_NOT_YET.has(i.name) ? { ...i, notYet: true } : i));
 const ITEM_BY_NAME = new Map(ITEMS.map((i) => [i.name, i]));
 export function itemOf(name: string): Item | undefined { return ITEM_BY_NAME.get(name); }
 
@@ -195,6 +201,10 @@ export type Block = {
   // The build window (plan 58): the tab the block lives in (exactly one) and its riddle, shown in place of what it
   // provides and takes until the crew has learned it.
   tab: BlockTab; hint: string;
+  // notYet: in the catalog but with no working function in the sim yet (plan 64): it cannot be learned
+  // or placed, and the build window lists it only with All, labelled NOT IN THE GAME YET. No block
+  // carries it today: every block in the table does what its row says.
+  notYet?: boolean;
 };
 // Plan 58: the window's tabs, in the order of its bottom row, each an icon (Material Symbols Sharp). Materials holds
 // the items, not blocks.

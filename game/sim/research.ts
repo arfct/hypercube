@@ -5,7 +5,7 @@
 // until learned. The Computer-tier gate (cores.ts) sits above this one.
 import type { Ship, WorldState } from "./world.js";
 import { crewOf } from "./crew.js";
-import { blockOf, itemOf, BLOCKS } from "./catalog.js";
+import { blockOf, itemOf, BLOCKS, NOT_IN_GAME } from "./catalog.js";
 import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
 
@@ -45,12 +45,14 @@ export function isKnown(state: WorldState, ship: Ship, block: string): boolean {
 export function dataOf(state: WorldState, ship: Ship): number { return crewOf(state, ship.id)?.data ?? 0; }
 // Why a block cannot be welded by this ship's crew yet, or null: the picker's grey reason.
 export function learnReason(state: WorldState, ship: Ship, block: string): string | null {
+  if (blockOf(block).notYet) return `${blockOf(block).name.toUpperCase()}: ${NOT_IN_GAME}`;
   if (isKnown(state, ship, block)) return null;
   return `LEARN ${blockOf(block).name.toUpperCase()}: ${priceOf(block)} DATA`;
 }
 // `learn {block}`: spends the crew's Data and writes the block into what it knows.
 export function learn(state: WorldState, ship: Ship, block: string): string | null {
   if (!BLOCKS.some((b) => b.id === block)) return "UNKNOWN BLOCK";
+  if (blockOf(block).notYet) return `${blockOf(block).name.toUpperCase()}: ${NOT_IN_GAME}`;
   const crew = crewOf(state, ship.id);
   if (!crew) return "NO CREW";
   if (crew.known.includes(block)) return "ALREADY KNOWN";

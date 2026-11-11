@@ -51,6 +51,7 @@ Fix (Settled 8 to 10): pick rock by marching the pointer's ray down through the 
 8. **The path on the ground.** On a surface, with the ship on the face shown: the current leg solid, along the path the ship will drive (the sim's `findPath` round rock and structures); the queued legs dashed, straight from one order's end to the next; a numbered square at each order's end (1 the current). Follow is a solid line to the target ship, at every tier where both are drawn. Lines and markers are the ship's cyan, drawn over the ground (overlay).
 9. **The rock marker is the cell's square:** the selection of a rock is the outline of its cell at the pile's top, chartreuse, not a ring. Samples and everything else keep the ring.
 10. **The second tap on a selected rock must hit that cell** (the ray pick of Settled 8's fix); it sends Harvest rock, plain or appended by Settled 2 and 3. A tap on a neighbouring rock selects it.
+11. **The queue's count is in the telemetry** (was Open 1; built): the EXE line reads `+N QUEUED`, since the corner is capped at five lines.
 
 ## Proposed
 
@@ -63,8 +64,7 @@ Fix (Settled 8 to 10): pick rock by marching the pointer's ray down through the 
 
 ## Open
 
-1. Whether the queue should show in the top-right telemetry as a count (`QUEUE: 3`). Proposed: yes, on the EXE line, since the corner is capped at five lines.
-2. Whether agents (plan 53) get a `queue` flag on their order tools. Not built; their orders still replace.
+1. Whether agents (plan 53) get a `queue` flag on their order tools. Not built; their orders still replace.
 
 ## Depends on
 

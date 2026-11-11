@@ -162,7 +162,7 @@ The smallest version a group can play, in `game/sim/drones.ts` and `game/client/
 
 ## Exit test
 
-- `scripts/drone-path.mjs` (headless, beside `blocks-path.mjs`): a drone founded at a planet base and welded with its core, a Thruster and two Cargo; a standing Haul to the hub with threshold 20 Aluminum ingot; 24 hours of away time move every whole load the base's Furnace made, to within one load; the hub filled to capacity blocks the drone with `DEST FULL` at the hour the log names.
+- `scripts/drones-path.mjs` (headless, beside `blocks-path.mjs`; it tests what Built in v1 lists, so the grazer line below has no test): a drone founded at a planet base and welded with its core, a Thruster and two Cargo; a standing Haul to the hub with threshold 20 Aluminum ingot; 24 hours of away time move every whole load the base's Furnace made, to within one load; the hub filled to capacity blocks the drone with `DEST FULL` at the hour the log names.
 - The same drone bitten by a grazer to a wreck: the order reads `DRONE LOST`, the wreck holds its cargo, and welding a new core resumes the route.
 - Each message in the table refused with its string by the validator and accepted when the reason clears.
 - A crew sees `DRONE KITE: 6 TRIPS` on drop-in after a night away.

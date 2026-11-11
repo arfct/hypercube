@@ -11,7 +11,7 @@ import { revealAround, revealBase, isRevealed } from "./fog.js";
 import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, KIT_FUEL, GAS_OF_KIND, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
+import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, KIT_FUEL, GAS_OF_KIND, NOT_IN_GAME, itemOf, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
 import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor, type Reach } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
@@ -95,6 +95,8 @@ export type Profile = "straight" | "convex" | "concave";
 // removeAt: the sim time a delete shot lands, when one is in flight for the piece; removeBy the ship that fired it.
 export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKind; dir: string; profile: Profile; color: string; welded: boolean; by: string; block: BlockId; removeAt?: number | null; removeBy?: string; acc?: number; rocks?: number;
   weldedAt?: number; batch?: Batch | null; dark?: boolean; charge?: number; fuelLeft?: number; paused?: boolean;
+  // recipes: the recipes set on a lab (plan 64); absent is none, and it then makes nothing.
+  recipes?: string[];
   // damage: points lost of the block's hit points (plan 40, sim/hazard.ts); absent is none.
   damage?: number;
   // lent: a loaner's piece (plan 40, sim/wreck.ts), which returns nothing when ground and drops nothing when it falls.
@@ -216,7 +218,7 @@ function arriveWarp(state: WorldState, ship: Ship): void {
   log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 
-const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
+export const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 // The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
 // against (plan 47) and no longer anyone's starter (plan 22, The ground start): the page's FIG. 03 ship as pieces on the ship's grid, nose
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
@@ -873,7 +875,7 @@ export function baseName(state: WorldState, by: string): string {
   for (let n = 0; ; n++) { const name = `${by}.${n}`; if (!taken.has(name)) return name; }
 }
 // A base in a planet's space centred at an offset from the planet.
-function orbitBase(state: WorldState, id: string, by: string, p: Planet, dx: number, dy: number): Structure {
+export function orbitBase(state: WorldState, id: string, by: string, p: Planet, dx: number, dy: number): Structure {
   return { id, name: baseName(state, by), planet: p.id, plane: "space", x: dx - HALF * K.SPACE_CELL_UNITS, y: dy - HALF * K.SPACE_CELL_UNITS, by, pieces: [], items: {}, foundedAt: state.t, lastPad: {}, access: newAccess(state.ships.find((q) => q.name === by)) };
 }
 
@@ -933,7 +935,7 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
   const onShip = !!t.ship, core = isCoreFor(block.id, onShip) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, onShip)) : undefined;
   // A Core placed where one stands is welded at once (below), so its cost is checked here, not at the weld.
   if (core) { const why = coreSwapShortfall(ship, t, core, block.id); if (why) return why; }
-  if (block.id === "condenser" && !gasAt(state, t.structure!)) return "NO ATMOSPHERE HERE";
+  if (block.id === "condenser" && !gasAt(state, t.structure!)) { const gas = gasHere(state, t.structure!); return gas ? `${gas.toUpperCase()}: ${NOT_IN_GAME}` : "NO ATMOSPHERE HERE"; }
   if (block.id === "extractor") {
     const p = planetById(state, t.structure!.planet);
     if (!p) return "NO EXTRACTOR HERE";
@@ -1070,6 +1072,28 @@ export function pauseMachine(state: WorldState, ship: Ship, id: string, pieceId:
   if (on) { piece.paused = true; piece.dark = false; } else delete piece.paused;
   return null;
 }
+// Setting a recipe (plan 64): a welded lab on a grid the ship may edit makes a recipe of its own, up
+// to the reserve, only while it is set on that machine; with none set it makes nothing.
+// Why the switch is refused, or the piece it would set (the client greys its control with this).
+export function recipeSwitch(state: WorldState, ship: Ship, id: string, pieceId: string, recipe: string): Piece | string {
+  const t = editable(state, ship, id);
+  if (typeof t === "string") return t;
+  const piece = t.pieces.find((q) => q.id === pieceId);
+  if (!piece) return "NO SUCH PIECE";
+  const m = machineOf(piece.block);
+  if (!m || m.kind !== "lab") return "NOT A LAB";
+  if (!piece.welded) return "NOT WELDED YET";
+  if (!RECIPES.some((c) => c.name === recipe && c.machines.includes(m.id))) return `NOT A RECIPE OF THE ${m.name.toUpperCase()}`;
+  return piece;
+}
+export function setRecipe(state: WorldState, ship: Ship, id: string, pieceId: string, recipe: string, on: boolean): string | null {
+  const piece = recipeSwitch(state, ship, id, pieceId, recipe);
+  if (typeof piece === "string") return piece;
+  const set = (piece.recipes ?? []).filter((r) => r !== recipe);
+  if (on) set.push(recipe);
+  if (set.length) piece.recipes = set; else delete piece.recipes;
+  return null;
+}
 
 export function setPilot(state: WorldState, ship: Ship, on: boolean, turn: number, thrust: number, aim: number | null = null, scoop = false, fast = false): string | null {
   if (!on) { if (!ship.warp) { ship.pilot = null; ship.thrust = 0; } return null; }
@@ -1081,284 +1105,6 @@ export function setPilot(state: WorldState, ship: Ship, on: boolean, turn: numbe
 }
 
 export function setDamping(ship: Ship, on: boolean): void { ship.damping = on; }
-
-// A world stored by an earlier build is brought up to v3: ships get the fields added since, the
-// hub becomes a structure carrying the old pile as its pool, ships landed at a planet by contact
-// are set holding in its space, and a sector stored before bodies had shapes, or before orbits
-// were spaced, takes those from a fresh generation of its seed.
-export function upgradeState(state: WorldState): void {
-  const old = state as unknown as { sector?: Sector & { hub: { pile?: number } }; surfaces?: Record<string, unknown> };
-  // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
-  if (!state.sectors && old.sector) {
-    const g = galaxyOf(old.sector.seed, K.GALAXY_SECTORS);
-    state.seed = old.sector.seed; state.galaxy = { count: g.count, home: g.home, visited: [g.home] }; state.sectors = { [g.home]: old.sector };
-    delete old.sector;
-  }
-  const home = homeSector(state);
-  // v18 to v19 (plan 22, The ground start): the sector's hub point is its rim. Before anything reads it.
-  for (const sector of Object.values(state.sectors)) {
-    const old = sector as Sector & { hub?: Vec };
-    if (!sector.rim && old.hub) sector.rim = { x: old.hub.x, y: old.hub.y };
-    delete old.hub;
-  }
-  if (!Array.isArray(state.structures)) { state.structures = []; state.surfaces = {}; }
-  for (const s of state.ships) {
-    if (typeof s.sectorIndex !== "number" || !state.sectors[s.sectorIndex]) s.sectorIndex = state.galaxy.home;
-    if (s.warp === undefined) s.warp = null;
-    if (typeof s.damping !== "boolean") s.damping = true;
-    if (typeof s.holding !== "string") s.holding = null;
-    if (typeof s.surface !== "string") s.surface = null;
-    if (typeof s.mining !== "number") s.mining = 0;
-    if (s.mode !== "drive" && s.mode !== "fly") s.mode = "drive";
-    if (s.figure === undefined) s.figure = null;
-    if (s.figure && typeof s.figure.leg !== "number") { s.figure.leg = 0; s.figure.legTicks = 1; }
-    if (s.pad === undefined) s.pad = null;
-    if (typeof s.speed !== "number") { s.speed = 0; s.brad = bradOf(s.heading); s.turnTicks = 0; s.drive = { turn: 0, accel: 0 }; }
-    if (s.pilot && typeof s.pilot.scoop !== "boolean") s.pilot.scoop = false;
-    if (s.order && s.order.field === undefined) s.order.field = null;
-    if (s.order && (s.order.kind as string) === "build") s.order.kind = "go";
-    if (s.landed && s.landed !== "hub") { s.holding = s.landed; s.landed = null; }
-    if (!Array.isArray(s.pieces) || !s.pieces.length) s.pieces = roverHull(s.id);
-    // A ship stored with one burn number burnt Carbon; since the Launch thrusters burn Propellant it is kept per fuel.
-    if (typeof s.burn === "number") s.burn = (s.burn as number) > 1e-9 ? { [KIT_FUEL]: s.burn as number } : {};
-    else if (!s.burn || typeof s.burn !== "object") s.burn = {};
-  }
-  for (const s of state.structures) {
-    if (typeof s.lastPad !== "object" || s.lastPad === null) s.lastPad = {};
-  }
-  if (state.v < 5) migrateBlocks(state);
-  migrateExtractors(state);
-  if (state.v < 6) migrateNames(state);
-  if (state.v < 7) migrateBaseNames(state);
-  // v7 to v8 (plan 47, Thrust and mass): fuel thrusters burn Carbon, so every ship gets the starter's reserve.
-  if (state.v < 8) for (const s of state.ships) if ((s.items[KIT_FUEL] || 0) < fuelReserve(s, KIT_FUEL)) s.items[KIT_FUEL] = fuelReserve(s, KIT_FUEL);
-  // v8 to v9 (plan 50): every base without a welded Computer gets one.
-  if (state.v < 9) migrateCores(state);
-  if (state.v < 10) slowOrbits(state);
-  reshapeHome(state, home);
-  // v10 to v11 (plan 18): every stored sector gets its moons from its seed; nothing that exists moves.
-  // Every load copies each planet's orbit into its moons, after anything above re-timed the planets.
-  for (const sector of Object.values(state.sectors)) {
-    if (!Array.isArray(sector.moons)) sector.moons = generateMoons(sector.seed, sector.planets);
-    { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first && !sector.moons.some((m) => m.homeMoon)) first.homeMoon = true; }
-    hostMoons(sector);
-  }
-  // v11 to v12 (plan 23): every base gets access, its founder the owner, open to all; names follow renames.
-  migrateAccess(state);
-  refreshNames(state);
-  // v12 to v13 (plans 33, 49): trade state, and every stored sector the seed gives an NPC base gets
-  // it; nothing that exists moves. Idempotent: the field and each base are checked, not the version.
-  if (!state.trade || typeof state.trade !== "object") state.trade = emptyTrade();
-  state.trade.standing ??= {}; state.trade.exotic ??= {};
-  for (const i of Object.keys(state.sectors)) addNpcBase(state, Number(i));
-  // v13 to v14 (plan 40): pieces carry damage and ships the hazard where they are; both start absent.
-  for (const s of state.ships) if (s.hazard === undefined) s.hazard = null;
-  // v14 to v15 (plan 17, drones): every world gets a drone list.
-  migrateDrones(state);
-  // v15 to v16 (plan 52): the goals track, empty; the first ticks fill in what every crew has already done.
-  state.goals ??= emptyGoals();
-  // v16 to v17 (plan 34): the job board (the hub's then, the home depot's since v19), empty; the first tick posts its jobs.
-  state.jobs ??= emptyJobs();
-  // v17 to v18 (plan 40, wrecks): every world gets a wreck list.
-  if (!Array.isArray(state.wrecks)) state.wrecks = [];
-  // v18 to v19 (plan 22, The ground start): no hub. The home planet is marked; the hub structure
-  // goes (its pool with it), and a ship docked or on a pad there sets down at the landing site.
-  // Idempotent: each step checks the state, not the version.
-  if (!home.planets.some((p) => p.home)) markHome(home, state.seed);
-  const hub = state.structures.find((s) => s.id === "hub");
-  if (hub) state.structures.splice(state.structures.indexOf(hub), 1);
-  for (const s of state.ships) if (s.landed === "hub" || s.pad?.structure === "hub") { setDownHome(state, s); log(state, `${s.name} set down on ${homePlanet(state).name}: the hub is gone`); }
-  for (const d of state.drones) if (d.order && (d.order.to === "hub" || d.order.from === "hub")) { d.order = null; d.phase = "idle"; d.reason = null; d.at = d.dest = d.base; }
-  // Fields added to a layout after a face was first worked (the home planet's Quartz) take their
-  // full amounts at the end of its list; the fields before them keep their indices and what is left.
-  for (const [key, st] of Object.entries(state.surfaces ?? {})) {
-    const m = /^(.+):f(\d+)$/.exec(key), p = m ? planetById(state, m[1]) : undefined;
-    if (!p || !Array.isArray(st.fields)) continue;
-    const all = layoutOf(state, p, Number(m![2])).fields;
-    for (let i = st.fields.length; i < all.length; i++) st.fields.push(all[i].amount);
-  }
-  // v19 to v20 (plan 54, face surfaces): no migration. Surfaces are filed by face and their ground
-  // changed, so RESET_EPOCH 3 wipes every world; a v19 state never reaches here on a server.
-  // v20 to v21 (plans 57 and 56): crews and research.
-  if (state.v < 21 || !state.crews?.length) migrateCrews(state);
-  // v21 to v22 (plan 46, Coal): the Graphite raw is Coal.
-  if (state.v < 22) migrateCoal(state);
-  // v22 to v23 (plan 36, amended): the Orbital thruster folds into Launch thrusters, which burn
-  // Propellant; a ship with them gets the reserve once, so none is stranded in space.
-  migrateOrbital(state);
-  if (state.v < 23) for (const s of state.ships) for (const f of fuelsOf(s.pieces)) if ((s.items[f] || 0) < fuelReserve(s, f)) s.items[f] = fuelReserve(s, f);
-  if (state.v < 24) migrateBaseGrids(state);
-  state.v = 24;
-}
-// A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
-// fresh generation of its seed.
-function reshapeHome(state: WorldState, sector: Sector): void {
-  const shaped = sector.planets.every((p) => typeof p.shape === "string");
-  const spaced = sector.planets.every((p, i) => (i === 0 ? p.orbit >= sector.star.radius * K.INNER_ORBIT_STAR_RADII : p.orbit - sector.planets[i - 1].orbit >= K.ORBIT_MIN_GAP - 1));
-  if (shaped && spaced) return;
-  const fresh = generateSector(sector.seed);
-  if (!shaped) {
-    sector.star.shape = fresh.star.shape; sector.star.spin = fresh.star.spin;
-    sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[0]; p.shape = f.shape; p.spin = f.spin; });
-  }
-  if (!spaced) {
-    sector.planets.forEach((p, i) => { const f = fresh.planets[i] ?? fresh.planets[fresh.planets.length - 1]; p.orbit = f.orbit; p.period = f.period; p.speed = f.speed; });
-    sector.rim = { ...fresh.rim };
-  }
-  for (const s of state.ships) {
-    if (s.sectorIndex !== state.galaxy.home) continue;
-    const p = planetById(state, s.holding);
-    if (!p) continue;
-    const { pos, vel } = planetAt(p, state.t);
-    s.x = pos.x + Math.cos(s.heading) * p.radius * K.HOLD_RADII; s.y = pos.y + Math.sin(s.heading) * p.radius * K.HOLD_RADII; s.vx = vel.x; s.vy = vel.y;
-  }
-}
-
-// v9 to v10 (plan 13): orbits take days. A planet's new angle differs from its old one at the
-// switch, so ships holding in its space (stored in sector units) move by the planet's jump;
-// bases, loose ore and surfaces are stored relative to the planet and follow it unchanged.
-function slowOrbits(state: WorldState): void {
-  for (const sector of Object.values(state.sectors)) {
-    const before = new Map(sector.planets.map((p) => [p.id, planetAt(p, state.t).pos]));
-    timeOrbits(sector.planets);
-    for (const s of state.ships) {
-      const p = sector.planets.find((q) => q.id === s.holding);
-      if (!p) continue;
-      const was = before.get(p.id)!, { pos, vel } = planetAt(p, state.t);
-      s.x += pos.x - was.x; s.y += pos.y - was.y; s.vx = vel.x; s.vy = vel.y;
-    }
-  }
-}
-
-// v4 to v5 (plan 47, Moving old worlds): inventories by kind (Ore is Regolith, a mined Lithium the
-// raw Lithium ore, Scrap stays Scrap), a block on every piece (on ships the first cyan cube is the
-// Cockpit and peach slopes Thrusters, each added when missing), and the blocks players already
-// welded count as unlocked. Nothing is taken away, over capacity or not.
-const OLD_NAMES: Record<string, string> = { Ore: "Regolith", Lithium: "Lithium ore" };
-// v5 to v6: metals take plain names, the ore as "<metal> ore" and the refined metal as "<metal> ingot".
-const NAMES_V6: Record<string, string> = {
-  Laterite: "Aluminum ore", Sphalerite: "Zinc ore", Malachite: "Copper ore", Wolframite: "Tungsten ore", Hematite: "Iron ore", Titanite: "Titanium ore",
-  Aluminum: "Aluminum ingot", Zinc: "Zinc ingot", Copper: "Copper ingot", Tungsten: "Tungsten ingot", Iron: "Iron ingot", Titanium: "Titanium ingot", Lithium: "Lithium ingot",
-};
-const renamed = (n: string): string => NAMES_V6[n] ?? n;
-function renameItems(items: Items | undefined): void {
-  if (!items) return;
-  for (const [k, n] of Object.entries(items)) { const to = renamed(k); if (to !== k) { delete items[k]; items[to] = (items[to] || 0) + n; } }
-}
-function migrateNames(state: WorldState): void {
-  const pieces = (ps: Piece[]) => { for (const q of ps) if (q.batch) q.batch.out = renamed(q.batch.out); };
-  for (const s of state.ships) { renameItems(s.items); if (s.figure) s.figure.ore = renamed(s.figure.ore); pieces(s.pieces); }
-  for (const s of state.structures) { renameItems(s.items); pieces(s.pieces); }
-  for (const o of state.ore) if (o.kind) o.kind = renamed(o.kind);
-}
-// v21 to v22 (plan 46): the raw once called Graphite is Coal, in every inventory, batch, figure's
-// load, loose chunk and crew's firsts, so a crew is not paid a second first for it.
-function migrateCoal(state: WorldState): void {
-  const coal = (n: string) => (n === "Graphite" ? "Coal" : n);
-  const items = (it: Items | undefined) => { if (it && "Graphite" in it) { it.Coal = (it.Coal || 0) + it.Graphite; delete it.Graphite; } };
-  const pieces = (ps: Piece[]) => { for (const q of ps) if (q.batch) q.batch.out = coal(q.batch.out); };
-  for (const s of state.ships) { items(s.items); if (s.figure?.ore) s.figure.ore = coal(s.figure.ore); pieces(s.pieces); }
-  for (const s of state.structures) { items(s.items); pieces(s.pieces); }
-  for (const d of state.drones ?? []) items(d.items);
-  for (const o of state.ore) if (o.kind) o.kind = coal(o.kind);
-  for (const c of state.crews ?? []) c.firsts = c.firsts.map(coal).filter((n, i, a) => a.indexOf(n) === i);
-}
-// v22 to v23 (plan 36): the Orbital thruster is gone; Launch thrusters take its reach. Every
-// Orbital thruster piece (on a ship, a base or a wreck) becomes Launch thrusters where it stands, and
-// a crew that knew it knows Launch thrusters. Checks the pieces, not the version, so a second run
-// changes nothing.
-function migrateOrbital(state: WorldState): void {
-  const fold = (ps: Piece[] | undefined) => { for (const q of ps ?? []) if ((q.block as string) === "orbitalThruster") q.block = "launchThruster"; };
-  for (const s of state.ships) fold(s.pieces);
-  for (const s of state.structures) fold(s.pieces);
-  for (const w of state.wrecks ?? []) fold(w.pieces);
-  for (const c of state.crews ?? []) c.known = c.known.map((b) => (b === "orbitalThruster" ? "launchThruster" : b)).filter((b, i, a) => a.indexOf(b) === i);
-}
-// v6 to v7 (plan 43): bases named <ship> <planet> or <ship> <planet> ORBIT take <ship> BASE names.
-function migrateBaseNames(state: WorldState): void {
-  for (const s of state.structures) {
-    const p = planetById(state, s.planet);
-    if (!p || (s.name !== `${s.by} ${p.name}` && s.name !== `${s.by} ${p.name} ORBIT`)) continue;
-    s.name = ""; s.name = baseName(state, s.by);
-  }
-}
-function migrateBlocks(state: WorldState): void {
-  const renamed = (k: string) => OLD_NAMES[k] ?? k;
-  for (const s of state.ships) {
-    const old = s as unknown as { cargo?: number; hold?: Record<string, number> }, items: Items = {};
-    for (const [k, n] of Object.entries(old.hold ?? {})) if (n > 0) addItem(items, renamed(k), n);
-    if ((old.cargo ?? 0) > totalOf(items)) addItem(items, "Regolith", old.cargo! - totalOf(items));
-    s.items = items; delete old.cargo; delete old.hold;
-    if (s.figure) s.figure.ore = renamed(s.figure.ore);
-    for (const q of s.pieces) migratePiece(q);
-    const cockpit = s.pieces.find((q) => q.kind === "cube" && q.color === PIECE_COLORS[1]);
-    if (cockpit) cockpit.block = "cockpit";
-    else addMissing(s, "cockpit", "cube", "", [K.SHIP_CELLS / 2, K.SHIP_CELLS / 2, 1]);
-    const thrusters = s.pieces.filter((q) => q.kind === "slope" && q.color === PIECE_COLORS[2]);
-    for (const q of thrusters) q.block = "thruster";
-    if (!thrusters.length) addMissing(s, "thruster", "slope", "W", [0, K.SHIP_CELLS / 2, 0]);
-  }
-  for (const s of state.structures) {
-    const old = s as unknown as { pool?: number };
-    if (!s.items) s.items = (old.pool ?? 0) > 0 ? { Regolith: old.pool! } : {};
-    delete old.pool;
-    for (const q of s.pieces) migratePiece(q);
-  }
-  for (const o of state.ore) o.kind ??= "Regolith";
-  const welded = new Set<BlockId>();
-  for (const s of state.structures) for (const q of s.pieces) if (q.welded && q.by) welded.add(q.block);
-  for (const sh of state.ships) for (const q of sh.pieces) if (q.welded && q.by) welded.add(q.block);
-  (state as unknown as { unlocked?: BlockId[] }).unlocked = [...welded];
-}
-function migratePiece(q: Piece): void {
-  const kind = q.kind as string;
-  if (kind === "pad" || kind === "extractor") { q.block = kind; q.kind = "flat"; q.dir = ""; }
-  else if (!isBlockId(q.block)) q.block = "armor";
-}
-// A welded Computer for each structure lacking one: on the lowest free layer of the first welded piece's column, else the first piece's, else the grid
-// centre's (a column holding a Pad or an Extractor is skipped), else the free cell nearest the centre.
-function migrateCores(state: WorldState): void {
-  for (const s of state.structures) {
-    if (hasComputer(s)) continue;
-    const taken = (x: number, y: number, z: number) => s.pieces.some((q) => q.x === x && q.y === y && q.z === z);
-    const column = (x: number, y: number): number[] | null => {
-      if (s.pieces.some((q) => q.x === x && q.y === y && q.kind === "flat")) return null;
-      for (let z = 0; z < K.STRUCTURE_LAYERS; z++) if (!taken(x, y, z)) return [x, y, z];
-      return null;
-    };
-    const first = s.pieces.find((q) => q.welded), any = s.pieces[0];
-    let at: number[] | null = (first && column(first.x, first.y)) || (any && column(any.x, any.y)) || column(HALF, HALF);
-    if (!at) {
-      let bd = Infinity;
-      for (let z = 0; z < K.STRUCTURE_LAYERS; z++) for (let y = 0; y < K.STRUCTURE_CELLS; y++) for (let x = 0; x < K.STRUCTURE_CELLS; x++) {
-        const d = Math.hypot(x - HALF, y - HALF, z * 2);
-        if (!taken(x, y, z) && d < bd) { bd = d; at = [x, y, z]; }
-      }
-    }
-    if (at) s.pieces.push(computerPiece(`${s.id}-computer`, at[0], at[1], at[2], s.by));
-  }
-}
-// v23 to v24 (plan 60): a surface base's grid grows from 12 to 28 cells a side round the same
-// centre, so its corner moves 8 cells out and its pieces 8 cells in; nothing moves in the world.
-function migrateBaseGrids(state: WorldState): void {
-  const d = (K.SURFACE_BASE_CELLS - K.STRUCTURE_CELLS) / 2;
-  for (const s of state.structures) {
-    if (s.plane !== "surface") continue;
-    s.x -= d; s.y -= d;
-    for (const q of s.pieces) { q.x += d; q.y += d; }
-  }
-}
-// A block a ship lacks goes on the free cell nearest the asked one, welded.
-function addMissing(ship: Ship, block: BlockId, kind: PieceKind, dir: string, [cx, cy, cz]: number[]): void {
-  let best: number[] | null = null, bd = Infinity;
-  for (let z = 0; z < K.STRUCTURE_LAYERS; z++) for (let y = 0; y < K.SHIP_CELLS; y++) for (let x = 0; x < K.SHIP_CELLS; x++) {
-    if (ship.pieces.some((q) => q.x === x && q.y === y && q.z === z)) continue;
-    const d = Math.hypot(x - cx, y - cy, (z - cz) * 2);
-    if (d < bd) { bd = d; best = [x, y, z]; }
-  }
-  if (!best) { const q = ship.pieces.find((p) => p.block === "armor" && p.kind === kind) ?? ship.pieces.find((p) => p.block === "armor"); if (q) { q.block = block; q.kind = kind; q.dir = dir; } return; }
-  ship.pieces.push({ id: `${ship.id}-m${block}`, x: best[0], y: best[1], z: best[2], kind, dir, profile: "straight", color: block === "cockpit" ? PIECE_COLORS[1] : PIECE_COLORS[2], welded: true, by: "", block });
-}
 
 // ---- the actions (plan 44): one validator each, null or the reason; the server refuses with it and the bar greys with it ----
 
@@ -1769,24 +1515,7 @@ export function buildExtractor(state: WorldState, ship: Ship): string | null {
   log(state, `${ship.name} built an extractor at ${p.name}`);
   return null;
 }
-const extractorPiece = (id: string, x: number, y: number, by: string, acc = 0): Piece => ({ id, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
-// A world stored with planet-flag extractors: each becomes an extractor piece on a base in that
-// planet's orbit owned by its builder, founded for it when there is none.
-function migrateExtractors(state: WorldState): void {
-  for (const p of allPlanets(state)) {
-    const flag = (p as Planet & { extractor?: { by: string; acc: number; at?: { structure: string; piece: string } } | null }).extractor;
-    delete (p as { extractor?: unknown }).extractor;
-    if (!flag) continue;
-    const laid = flag.at && structureById(state, flag.at.structure)?.pieces.find((q) => q.id === flag.at!.piece);
-    if (laid) { laid.acc = flag.acc; continue; }
-    if (extractorAt(state, p.id)) continue;
-    let base = state.structures.find((s) => s.plane === "space" && s.planet === p.id && s.by === flag.by);
-    if (!base) { base = orbitBase(state, `t${state.nextId++}`, flag.by, p, p.radius * K.HOLD_RADII, 0); state.structures.push(base); }
-    const at = extractorCell(state, base);
-    if (at) base.pieces.push(extractorPiece(`${base.id}-x${state.nextId++}`, at[0], at[1], flag.by, flag.acc));
-  }
-}
-
+export const extractorPiece = (id: string, x: number, y: number, by: string, acc = 0): Piece => ({ id, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
 // What a ship's messages do: the server's dispatch, kept here so a driver can ask the sim what the
 // server would answer (scripts/actions-path.mjs). Returns the refusal, or null.
 export type ShipMessage =
@@ -1806,6 +1535,7 @@ export type ShipMessage =
   | { type: "repair"; structure: string; id: string }
   | { type: "recover"; id: string } | { type: "salvage"; id: string } | { type: "abandon" }
   | { type: "pause"; structure: string; id: string; on: boolean }
+  | { type: "recipe"; structure: string; id: string; recipe: string; on: boolean }
   | { type: "turn"; structure: string; id: string; quarters: number }
   | { type: "recolor"; structure: string; id: string; color: string }
   | InventoryMessage
@@ -1848,6 +1578,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "salvage": return salvageWreck(state, ship, idOf(msg.id));
     case "abandon": return abandonShip(state, ship);
     case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
+    case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
     case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
     // Inventory management (plan 32): sim/inventory.ts.
@@ -2015,16 +1746,38 @@ export function gridsOf(state: WorldState): { grid: Grid; structure: Structure |
   for (const s of state.structures) {
     if (isNpcBase(s)) continue;
     const ships = docked.get(s.id) ?? [];
-    const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s) }, ...ships.map((sh) => shipMember(sh, s))];
-    out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)] }, structure: s, ships });
+    const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s), away: !attended(state, s, ships) }, ...ships.map((sh) => shipMember(sh, s))];
+    // The burners take the pool, then a docked ship's cargo over the reserve of each fuel it burns (plan 64).
+    out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)], keep: [{}, ...ships.map(reservesOf)] }, structure: s, ships });
   }
   return out;
 }
+// What a ship keeps of each fuel its pieces burn (reserveOf), by item.
+function reservesOf(ship: Ship): Items {
+  const keep: Items = {};
+  for (const f of fuelsOf(ship.pieces)) keep[f] = reserveOf(ship.pieces, f);
+  return keep;
+}
+// The ships a base's Core answers to: the ones docked at it and its crew's, wherever they are.
+function shipsOf(state: WorldState, s: Structure, docked: Ship[]): Ship[] {
+  const crew = s.access?.crew;
+  return crew ? state.ships.filter((sh) => docked.includes(sh) || sh.crew?.crewId === crew) : docked;
+}
+// Whether anyone is there to run a base for (plan 64): one of its ships is online. A base with no
+// crew on record (stored before plan 57) counts every ship in the world.
+function attended(state: WorldState, s: Structure, docked: Ship[]): boolean {
+  return (s.access?.crew ? shipsOf(state, s, docked) : state.ships).some((sh) => sh.online);
+}
 // The gas a Condenser on a base draws (plan 46, Gases): its planet's atmosphere by kind; a moon, or a
 // base at no planet, has none.
-export function gasAt(state: WorldState, s: Structure): string | null {
+// A gas not in the game yet (plan 64: Methane, on arid worlds) is not drawn: gasHere names it, gasAt gives none.
+export function gasHere(state: WorldState, s: Structure): string | null {
   const p = planetById(state, s.planet);
   return !p || p.parent ? null : GAS_OF_KIND[surfaceType(p)] ?? null;
+}
+export function gasAt(state: WorldState, s: Structure): string | null {
+  const gas = gasHere(state, s);
+  return gas && !itemOf(gas)?.notYet ? gas : null;
 }
 // While fastForward runs, the first time each machine goes dark, with the sim time.
 let darkWatch: Map<string, { line: string; at: number }> | null = null;
@@ -2701,8 +2454,8 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
   if (order.kind === "clear" || order.kind === "follow") return [];
   // Away, a flight takes its profile's time at the ship's acceleration and burns its fuel thrusters
   // for the accelerating and braking legs; a ship that cannot fly ends the order.
+  // (A scoop or a haul on the ship's own surface is a drive, which a rover on Wheels makes too.)
   const report = thrustOf(state, ship), accel = shipAccel(state, ship, report);
-  if (accel <= 0) { ship.order = null; return [`${ship.name} stopped: ${report.reason}`]; }
   const flightTime = (to: Vec) => { const d = Math.hypot(to.x - ship.x, to.y - ship.y); if (report.fuel > 0) { ship.thrust = 1; burnFuel(ship, 2 * Math.sqrt(d / accel)); ship.thrust = 0; } return 2 * Math.sqrt(d / brakeOf(accel)) * 1.3 + LAUNCH_THRUST_TIME + 5; };
   const settle = (at: Vec, landed: string | null, holding: string | null, vel: Vec) => {
     ship.x = at.x; ship.y = at.y; ship.vx = vel.x; ship.vy = vel.y; ship.landed = landed; ship.holding = holding; ship.thrust = 0; ship.order = null; leavePad(ship);
@@ -2711,8 +2464,11 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
     const i = targetField(state, ship, planet, order), left = fieldsLeft(state, planet, faceOf(ship, planet));
     if (i < 0) { ship.order = null; return [`${ship.name} found no ore left on ${planet.name}`]; }
     const f = layoutOf(state, planet, faceOf(ship, planet)).fields[i], centre = { x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS };
-    const flight = (Math.hypot(centre.x - ship.x, centre.y - ship.y) / (K.CAP_FLATS / K.SURFACE_TICK)) * 1.3 + 5;
-    const take = Math.min(cargoRoom(ship), left[i], Math.max(0, Math.floor((elapsed - flight) / K.HAND_SCOOP_PERIOD)));
+    // The trip at the ship's own top speed (its mass on its Wheels, or the flight cap; plan 61) and a
+    // unit a trip at the rate live play collects, Drills counted.
+    const top = (ship.mode === "fly" ? K.CAP_FLIGHT : K.CAP_FLATS) * surfaceMotion(ship).speed;
+    const flight = (Math.hypot(centre.x - ship.x, centre.y - ship.y) / (top / K.SURFACE_TICK)) * 1.3 + 5;
+    const take = Math.min(cargoRoom(ship), left[i], Math.max(0, Math.floor(((elapsed - flight) * drillBonus(ship)) / K.HAND_SCOOP_PERIOD)));
     addToHold(ship, f.ore, take); left[i] -= take;
     ship.x = centre.x; ship.y = centre.y; ship.vx = ship.vy = 0; ship.thrust = 0;
     if (cargoRoom(ship) <= 0 || left[i] <= 0) ship.order = null;
@@ -2729,6 +2485,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
       return [unloadAtBase(state, ship, base)];
     }
   }
+  if (accel <= 0) { ship.order = null; return [`${ship.name} stopped: ${report.reason}`]; }
   const lifted: string[] = [];
   if (ship.surface) { liftOff(state, ship); lifted.push(state.log.pop()!.toLowerCase()); elapsed -= LAUNCH_THRUST_TIME; }
   if (order.kind === "warp") {

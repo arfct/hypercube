@@ -1,8 +1,9 @@
 // The debug console (the back-tick terminal, issue #195): its commands as pure functions over the
 // world, so the server runs a line, the client completes one against its copy of the state, and
 // scripts/console-path.mjs runs them headless. The cheats (tp, give, take, unlock, fix, unstuck,
-// time) change the world outside its rules, so each one that changes anything writes an away-log
-// line every player sees. Every agent tool (sim/agent.ts) is a command too, with its arguments by
+// time) change the world outside its rules, so each one that runs, a player's or an agent's, writes
+// an away-log line every player sees, naming who ran it and the command (cheatLine); the server
+// also sends it to the other players as a toast and logs it. Every agent tool (sim/agent.ts) is a command too, with its arguments by
 // position or as key=value, so a player can type what an agent calls.
 import * as K from "./constants.js";
 import { BLOCKS, ITEMS, blockOf } from "./catalog.js";
@@ -16,6 +17,8 @@ import { setDownHome } from "./home.js";
 import { crewOf } from "./crew.js";
 import { AGENT_TOOLS, runTool } from "./agent.js";
 import { galaxy, visitSector, sectorOf, bodiesOf, allPlanets, planetById, spaceOf, sectorIndexOfPlanet, structureById, structureOrigin, baseDoor, layoutOf, blockedAt, nearestFree, faceOf, nearbyStructures, cargoRoom, addToHold, log, fastForward, } from "./world.js";
+/** What the world is told when a cheat runs: who ran it and the command as typed. */
+export const cheatLine = (name, words) => `${name} USED CHEAT: ${words.join(" ")}`.toUpperCase();
 export const CONSOLE_LINE_MAX = 200;
 const TIME_MIN_S = 10, TIME_MAX_S = 24 * 3600, GIVE_DEFAULT = 10, PRETTY_LINES = 60;
 const BUILTINS = [
@@ -404,8 +407,12 @@ export function runConsole(state, ship, line, env = {}) {
             break;
         default: r = runToolCommand(state, ship, c, rest, env);
     }
-    if (c.cheat && r.ok && r.changed)
-        log(state, `${ship.name} console: ${words.join(" ")}`);
+    // Every cheat that runs is told, whether or not it found anything to change.
+    if (c.cheat && r.ok) {
+        const cheat = cheatLine(ship.name, words);
+        log(state, cheat);
+        r = { ...r, cheat };
+    }
     return r;
 }
 // The console as one MCP tool (plan 53, the console scope): a line run as the player's ship, the same
@@ -421,7 +428,7 @@ export function runConsoleTool(state, ship, args, env = {}) {
     if (!line)
         return { ok: false, text: "USAGE: console <line>. HELP LISTS THE COMMANDS" };
     const r = runConsole(state, ship, line, env);
-    return { ok: r.ok, text: r.lines.join("\n") || "OK", broadcast: r.changed };
+    return { ok: r.ok, text: r.lines.join("\n") || "OK", broadcast: r.changed || !!r.cheat, cheat: r.cheat };
 }
 // ---- completion ----
 const quoted = (s) => (/\s/.test(s) ? `"${s}"` : s);

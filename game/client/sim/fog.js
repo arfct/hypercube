@@ -118,9 +118,13 @@ export function revealAround(state, ship, key, side) {
     if (lastCell.get(ship) === at && state.surfaces[key]?.revealed?.[crew])
         return;
     lastCell.set(ship, at);
-    revealCircle(state, key, crew, side, c(ship.x), c(ship.y), SHIP_SIGHT);
+    // From the centre of the cell entered, not the point within it: lastCell is not saved, so a world
+    // loaded again reveals once more from wherever the ship then is, and must reveal the same cells
+    // (plan 64, scripts/determinism-path.mjs).
+    const mid = (v) => Math.floor(c(v)) + 0.5;
+    revealCircle(state, key, crew, side, mid(ship.x), mid(ship.y), SHIP_SIGHT);
     if (f)
-        revealCircle(state, key, crew, side, c(f.x), c(f.y), FIGURE_SIGHT);
+        revealCircle(state, key, crew, side, mid(f.x), mid(f.y), FIGURE_SIGHT);
 }
 // A base reveals its grid plus BASE_SIGHT to its owner's crew when founded (plan 54).
 export function revealBase(state, ship, key, side, x, y) {

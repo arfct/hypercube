@@ -82,9 +82,9 @@ Items get a riddle the same way (`hint` on each item), written with the item cat
 
 ## Open
 
-1. Whether Materials splits by refinement tier (raw, refined, composite) to match issue 191's tiers.
-2. Touch: whether a long press on a recent opens its tab.
-3. Controller (plan 38): LB and RB step the tabs, the D-pad walks the variants, A picks or learns, B closes, Y flips All.
+1. Whether Materials splits by refinement tier (raw, refined, composite) to match issue 191's tiers. **Not in v1**; issue 191 holds icons by refinement tier (2026-11-10, plan 64).
+2. Touch: whether a long press on a recent opens its tab. **Not in v1** (2026-11-10, plan 64).
+3. Controller (plan 38): LB and RB step the tabs, the D-pad walks the variants, A picks or learns, B closes, Y flips All. **Not in v1** (2026-11-10, plan 64). The game's README lists it under what does not work yet.
 
 ## What changes in the code
 

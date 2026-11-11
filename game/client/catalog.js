@@ -4,7 +4,7 @@
 // the sim's tables (sim/catalog.ts: the raws' refinesTo, the refining machines, the two-input
 // recipes); nothing here is typed twice. Pure text, no DOM: client/buildmenu.js turns it into rows.
 // (The catalog sheet that drew these as jgs cells went with plan 58; the blocks are the window's.)
-import { ITEMS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, itemOf } from "./sim/catalog.js";
+import { ITEMS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, NOT_IN_GAME, itemOf } from "./sim/catalog.js";
 import { RECORD_WORTH } from "./sim/research.js";
 import { crewOf } from "./sim/crew.js";
 
@@ -53,6 +53,8 @@ export function recipeLines(name) {
 export function itemRows(state, ship, all) {
   const found = new Set(discovered(state, ship)), rows = [];
   for (const it of ITEMS) {
+    // Not in the game yet (plan 64): listed only with All, by name, labelled so, found or not.
+    if (it.notYet) { if (all) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: NOT_IN_GAME, found: true, notYet: true, lines: [it.hint] }); continue; }
     if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name) });
     else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
   }
