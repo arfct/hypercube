@@ -4,7 +4,7 @@
 // only moves objects and renders.
 import * as THREE from "three";
 import { C, SHADES } from "./palette.js";
-import { mergePieces } from "./pieces.js";
+import { mergePieces, pieceData } from "./pieces.js";
 import { facesGeometry } from "./bodies.js";
 import { polyData } from "./polyhedra.js";
 import { makeLattice, makeSubcell, updateGrids } from "./grid.js";
@@ -96,6 +96,37 @@ export function createView(canvas, labelLayer) {
       for (const [k, o] of fxs) if (!o.seen) { dispose(o.g); o.mat.dispose(); fxs.delete(k); }
     }
     return { group, set, fx, remove: () => { for (const o of fxs.values()) o.mat.dispose(); dispose(group); } };
+  }
+
+  // Boxes by the thousand (the ground's rock, plan 65): one unit box drawn once per box, so a
+  // surface uploads a matrix a box instead of every box's corners. set(boxes) takes the station's
+  // box pieces ({ x, y, z, w, d, h, color }); the lines are in each box's colour.
+  function boxes() {
+    const group = new THREE.Group(); scene.add(group);
+    const unit = pieceData("box", "", "straight");
+    const faceGeo = facesGeometry(unit.tris), lineGeo = lineGeometry(new Float32Array(unit.lines));
+    faceGeo.userData.shared = lineGeo.userData.shared = true;
+    // Instanced objects have materials of their own: one material drawn both ways makes the renderer
+    // swap its program every frame.
+    const boxFaces = faceMaterials.map((fm) => fm.clone()), boxLines = new Map();
+    const boxLine = (color) => { if (!boxLines.has(color)) boxLines.set(color, new THREE.LineBasicMaterial({ color })); return boxLines.get(color); };
+    const m = new THREE.Matrix4();
+    function set(list) {
+      for (const child of [...group.children]) { group.remove(child); child.dispose?.(); }
+      const byColor = new Map();
+      for (const b of list) { if (!byColor.has(b.color)) byColor.set(b.color, []); byColor.get(b.color).push(b); }
+      for (const [color, bs] of byColor) {
+        const faces = new THREE.InstancedMesh(faceGeo, boxFaces, bs.length);
+        bs.forEach((b, i) => { m.makeScale(b.w, b.d, b.h).setPosition(b.x, b.y, b.z); faces.setMatrixAt(i, m); });
+        // The lines are line segments drawn the same way: the renderer instances any object that says it is instanced.
+        const lines = new THREE.LineSegments(lineGeo, boxLine(color));
+        lines.isInstancedMesh = true; lines.instanceMatrix = faces.instanceMatrix; lines.instanceColor = null; lines.morphTexture = null; lines.count = bs.length;
+        faces.frustumCulled = lines.frustumCulled = false;
+        group.add(faces, lines);
+      }
+      if ((group.userData.fade ?? FADE_LEVELS) < FADE_LEVELS) { group.userData.refade = true; fade({ group }, group.userData.fade / FADE_LEVELS); }
+    }
+    return { group, set, remove() { for (const child of [...group.children]) child.dispose?.(); faceGeo.dispose(); lineGeo.dispose(); scene.remove(group); } };
   }
 
   // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in dim lavender
@@ -412,7 +443,7 @@ export function createView(canvas, labelLayer) {
 
   resize();
   return {
-    renderer, scene, rig, station, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, labelsChanged, overlay, under, fade, render, resize,
+    renderer, scene, rig, station, boxes, body, circle, trail, outline, loop, box, flag, square, polyline, lattice, starfield, subcell, label, labelsChanged, overlay, under, fade, render, resize,
     // Compiles every material in the scene now (hidden objects too), so the first frame that shows one does not wait on its shader.
     compile() { renderer.compile(scene, rig.camera); },
     get width() { return width; }, get height() { return height; },

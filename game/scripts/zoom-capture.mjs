@@ -3,7 +3,7 @@
 //
 // Usage: node scripts/zoom-capture.mjs [--tag=after] [--out=<dir>] [--strips=<dir>] [--shots=<dir>]
 //                                      [--origin=http://localhost:8787 --codes=<url>] [--chrome-port=9631]
-//                                      [--only=desktop|phone] [--headed] [--frame-limit] [--measure-only] [--no-check]
+//                                      [--only=desktop|phone] [--headed] [--frame-limit] [--measure-only] [--profile[=tier]] [--no-check]
 //   --out     the timelines (one JSON per transition and size) and summary.json; default a temp folder.
 //   --strips  one PNG per transition, <tag>-<transition>.png: the desktop frames over the phone frames.
 //   --shots   one screenshot per tier and size, <tag>-<size>-<tier>.png.
@@ -243,6 +243,20 @@ async function scriptTime(level) {
   return run(`(() => { const t = window.__cap.times.slice(0, 600).sort((a, b) => a - b); const iv = window.__cap.stamps.slice(0, 600).map((v, i, a) => (i ? v - a[i - 1] : 0)).slice(1).sort((a, b) => a - b); return { frames: t.length, interval: +iv[Math.floor(iv.length / 2)].toFixed(2), median: +t[Math.floor(t.length / 2)].toFixed(2), p95: +t[Math.floor(t.length * 0.95)].toFixed(2), max: +t.at(-1).toFixed(2) }; })()`);
 }
 
+// --profile: where a surface frame's script time goes. Chrome's sampling profiler over 4 s at the
+// surface tier, as self time per function in ms a frame.
+async function profile(level) {
+  await act(L(level)); await sleep(500);
+  await page.send("Profiler.enable"); await page.send("Profiler.setSamplingInterval", { interval: 100 });
+  await run(`window.__cap.times.length = 0`);
+  await page.send("Profiler.start"); await sleep(4000);
+  const { profile: pr } = (await page.send("Profiler.stop")).result, frames = await run(`window.__cap.times.length`);
+  const self = new Map(), dt = (pr.endTime - pr.startTime) / pr.samples.length / 1000, byId = new Map(pr.nodes.map((n) => [n.id, n]));
+  for (const id of pr.samples) { const f = byId.get(id).callFrame, k = `${f.functionName || "(anonymous)"} ${f.url.split("/").pop()}:${f.lineNumber + 1}`; self.set(k, (self.get(k) || 0) + dt); }
+  console.log(`profile at ${level}: ${frames} frames, self time in ms a frame`);
+  for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 32)) console.log(`  ${(v / frames).toFixed(3)}  ${k}`);
+}
+
 const results = [], summary = { tag: TAG, at: new Date().toISOString(), sizes: {} };
 // ---- the world: a base beside the ship; a Sensor and Launch thrusters Mk2 on the ship (the views past the surface and past the well need them) ----
 const first = await load(SIZES[0]);
@@ -266,6 +280,7 @@ for (const size of SIZES) {
   const l = size === SIZES[0] ? first : await load(size);
   summary.sizes[size.name] = { firstLoadWorstFrame: +l.worst.toFixed(1) };
   if (!args["measure-only"]) for (const [name, prep, trigger] of SURFACE) results.push(await capture(name, size, prep, trigger));
+  if (args.profile) await profile(typeof args.profile === "string" ? args.profile : "surface");
   summary.sizes[size.name].script = { surface: await scriptTime("surface"), ship: await scriptTime("ship"), planet: await scriptTime("planet"), system: await scriptTime("system"), galaxy: await scriptTime("galaxy") };
   console.log(`${size.name} script ms a frame (real clock, ${summary.mode}):`, JSON.stringify(summary.sizes[size.name].script));
   await tierShots(size, "", [...TIERS, "build"]);

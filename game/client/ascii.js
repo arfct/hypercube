@@ -183,8 +183,8 @@ export function textRegion(host, o) {
     /** Sets the lines; draws only when they or the column budget changed. */
     set(next, { flicker: which } = {}) {
       const k = JSON.stringify(next);
-      sr.textContent = next.map(plain).join("\n");
-      if (k !== key) { key = k; lines = next; if (!animating(performance.now())) draw(performance.now()); }
+      // The text for screen readers is written with the lines, not every frame: a write dirties the page's layout.
+      if (k !== key) { key = k; lines = next; sr.textContent = next.map(plain).join("\n"); if (!animating(performance.now())) draw(performance.now()); }
       if (which !== undefined && which !== false) flicker(which === true ? null : which);
     },
     flicker,
