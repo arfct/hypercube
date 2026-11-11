@@ -22,6 +22,7 @@ import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, dayEpoch, halfBeat } from "./pulse.js";
 import { piece as scorePiece } from "./score.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
+import { zoomOf, edgeBetween, bandsAt, groundOpacity, stepMs } from "./render/zoom.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
@@ -51,13 +52,21 @@ import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
+import {
+  PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
+  extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
+  moonsOf, myShip, onShownFace, orderObjs, outsideArea, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
+  schedulePulses, sectorIndexShown, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
+  star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
+  zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
+} from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
 // the origin, framed at GALAXY_HALF_UNITS of half-height so the neighbours are in view; the pinch
 // zooms it continuously between GALAXY_MIN_UNITS and the whole disc. Its camera stands off so the
 // lens is the system level's.
-const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
-const TRAIL_LENGTH = 48;
+export const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
+export const TRAIL_LENGTH = 48;
 const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
@@ -65,16 +74,16 @@ const BOOST_FULL_PX = 80;
 // ZOOM_EASE_MS so the frame follows the wheel without lag; a step between tiers is the morph.
 const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600, ZOOM_EASE_MS = 120;
 const STICK_SEND_MS = 50;
-const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
+export const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The tiers' framings (plan 51's table, view-state.js STOPS): each tier runs continuously from its
 // wide end (zoom 0) to its close end (zoom 1), the half-height geometric between them (plan 59).
 const { LEVELS } = VS;
 // Flat blocks (pads, solar panels, extractors) sit on the foundation whatever the layer button says.
-const FLAT = (kind) => kind === "flat";
+export const FLAT = (kind) => kind === "flat";
 // The welding figure walks at Bolo's 16 units a tick, 3.125 cells a second (sources/bolo-reference.md); the pause there is 20 ticks.
 const FIGURE_SPEED = (FIGURE_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, WELD_TIME = 0.4, FIGURE_RANGE = 10, SNAP = 1 / 3, UNDO_DEPTH = 50;
 // A delete is a shot from the figure at twice its pace (plan 21); the segment drawn is SHOT_LENGTH cells long.
-const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGTH = 0.5, FLASH_MS = 180;
+export const SHOT_SPEED = (SHOT_UNITS_PER_TICK / CELL_UNITS) / SURFACE_TICK, SHOT_LENGTH = 0.5, FLASH_MS = 180;
 // The fixed elevations the camera control steps through and snaps to; below only in a building mode (plan 20).
 const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEVATION, TILT_ELEVATION, OVERHEAD_ELEVATION];
 const RECENT_GO = 5;
@@ -82,9 +91,6 @@ const RECENT_GO = 5;
 const ABANDON_MS = 4000;
 let abandonAsked = 0;
 
-const canvas = document.getElementById("map");
-const view = createView(canvas, document.getElementById("labels"));
-const renderer = view.renderer;
 const $ = (id) => document.getElementById(id);
 disablePageZoom();
 const ui = {
@@ -112,7 +118,11 @@ const ascii = {
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
 // Under the top-left console, and under the goals panel while it shows.
 // The top-left column (client/topleft.js): telemetry, goals, crew, each under the one above.
-const crewTop = () => stackTopLeft({ catalog: ui.catalog, ship: ui.ship, goals: $("goals") });
+// The column is measured when one of its blocks changes size or the window does, not every frame (plan 65):
+// the measuring forces a layout.
+let crewTopAt = null;
+const crewTop = () => (crewTopAt ??= stackTopLeft({ catalog: ui.catalog, ship: ui.ship, goals: $("goals") }));
+{ const stale = () => { crewTopAt = null; }, ro = new ResizeObserver(stale); for (const e of [ui.catalog, ui.ship, $("goals")]) if (e) ro.observe(e); addEventListener("resize", stale); }
 // No world label is drawn under the top-left column or the top-right readout (render/index.js): each
 // panel's drawn text (its canvas; the pre round it is wider), read a few times a second, not each frame.
 let labelGuardOn = true;
@@ -123,7 +133,7 @@ let labelGuardOn = true;
     if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, $("goalsText"), $("crew")].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
-const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
+export const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
 
 // The goals panel and the How to play sheet (plan 52, client/goals.js).
 const goals = createGoals($("goals"), $("goalsText"), $("goalsClose"), () => crew.redraw()), howto = createHowTo($("howto"));
@@ -138,10 +148,10 @@ let name = localStorage.getItem("exo.name") || "";
 // Who this tab plays as: null until the account check returns, then "account" (the server names
 // the ship from the handle); `account` is { user, handle, settings }. There are no guests.
 let who = null, account = null;
-let state = null, receivedAt = 0, myShipId = null;
-const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
+export let state = null, receivedAt = 0, myShipId = null;
+export const clock = createClock(), own = createOwnShip(), smoother = createSmoother();
 // The selection (plan 44): what the last tap picked, {kind, id, field}, ringed in chartreuse; Go and the bar act on it.
-let selection = null;
+export let selection = null;
 let pilotOn = false, keys = { left: false, right: false, thrust: false, brake: false }, boost = null;
 let steering = loadSteering();
 let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
@@ -151,15 +161,17 @@ let compass = 0, elev = null;
 // A drag on the camera control turns and tilts freely until the release snaps it.
 let dragView = null;
 // The focus of the zoom path: {kind: galaxy | system | planet | surface | structure | ship, id}; a structure or the ship remembers where it was entered from.
-let focus = { kind: "system", id: null, from: null };
+export let focus = { kind: "system", id: null, from: null };
 // Where the frame sits in its tier (plan 59): 0 the wide end, 1 the close end; and build mode's return point.
 let viewZoom = VS.midZoom("system"), viewBack = null;
 // The galaxy level: the sector shown at the system level and below (your ship's, else home), the
 // tapped sector (the label and the telemetry's selection), and the warp whose end steps the view
 // into the new sector.
-let viewedIndex = -1, galaxySelected = null;
-let pan = { x: 0, y: 0 };
-const trails = new Map();
+export let viewedIndex = -1, galaxySelected = null;
+export const setViewedIndex = (v) => { viewedIndex = v; };
+export let pan = { x: 0, y: 0 };
+export const setPan = (v) => { pan = v; };
+export const trails = new Map();
 
 // ---- net ----
 
@@ -230,7 +242,7 @@ net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order"
 // ship's, sent every POSE_MS while it changes, and once more when it comes to rest.
 const POSE_MS = 100;
 let poseSentAt = 0, poseSentKey = "";
-function sendPose(now) {
+export function sendPose(now) {
   if (!state || !own.owned() || now - poseSentAt < POSE_MS) return;
   const pose = poseOf(own.ship()), key = [pose.x, pose.y, pose.vx, pose.vy, pose.heading, pose.face, pose.brad, pose.speed].map((v) => (typeof v === "number" ? Math.round(v * 100) : v)).join();
   if (key === poseSentKey) return;
@@ -341,515 +353,19 @@ loadAccount().then((acct) => {
   else gate.show("email");
 });
 
-// ---- the scene ----
-
-function myShip() { return state && state.ships.find((s) => s.id === myShipId); }
-function cell(v) { return v / CELL_UNITS; }
-function extent() { return cell(Math.abs(state.sector.rim.x)) * 1.04; }
-// The client clock (predict.js, docs/netcode.md): the server time your input lands at, advancing
-// every frame and eased toward the server's, never backward. Planets, spins, ore and warps are
-// functions of it; your ship is predicted to it; other ships are carried to it along their velocity.
-function simNow() { return clock.now(performance.now()) ?? state.t; }
-// The sim time the last frame was drawn at: picking between frames uses it, so a tap lands where
-// the camera showed the moving surface, not where the surface has slid to since.
-let drawnAt = 0;
-function drawTime() { return drawnAt || simNow(); }
-function planet(id) { return state.sector.planets.find((p) => p.id === id) ?? state.sector.moons?.find((p) => p.id === id); }
-function moonsOf(sector) { return sector.moons ?? []; }
-function sectorIndexShown() { const me = state && state.ships.find((s) => s.id === myShipId); return me ? me.sectorIndex : state.galaxy.home; }
-function galaxy() { return galaxyOf(state.seed, state.galaxy.count); }
-function curSector() { return galaxy().sectors[viewedIndex]; }
-// A sector's place at the galaxy level, in world cells: lane units from the current sector, which sits at the origin.
-function galaxyPos(index) { const g = galaxy(), s = g.sectors[index], c = curSector(); return { x: (s.x - c.x) * LANE_CELLS, y: (s.y - c.y) * LANE_CELLS }; }
-function atGalaxy() { return focus.kind === "galaxy"; }
-function inShownSector(ship) { return ship.sectorIndex === viewedIndex; }
-function structure(id) { return state.structures.find((s) => s.id === id); }
-// The face of a body that is shown as its surface (plan 54): the one the focused base or your ship
-// is on, else the body's home face.
-function shownFace(p) {
-  const s = focus.kind === "structure" ? structure(focus.id) : null;
-  if (s && s.plane === "surface" && s.planet === p.id) return s.face ?? homeFace(p);
-  const me = myShip();
-  if (me && me.surface === p.id && me.face != null) return me.face;
-  return homeFace(p);
-}
-function layoutOf(p, face = shownFace(p)) { return surfaceLayout(state.sector.seed, p, face); }
-const surfaceKeyOf = (p) => surfaceKey(p.id, shownFace(p));
-// Is a thing on a body's surface on the face shown?
-const onShownFace = (p, thing) => (thing.face ?? homeFace(p)) === shownFace(p);
-function faceHalf(p) { return cell(p.radius) * 1.2; }
-
-// The surface plane of a planet is drawn under the planet and moves with it (plans 16, 54): the face
-// shown, its square of cells faceHalf in half-width, the face's area centroid at the planet's
-// centre; k world cells per surface cell, (ox, oy) the world point of cell (0, 0)'s corner; R the
-// solid's circumradius in world cells at that scale.
-function surfaceFrame(p, t = drawTime()) {
-  const layout = layoutOf(p), { pos } = planetAt(p, t), half = faceHalf(p), k = (2 * half) / layout.side, cx = cell(pos.x), cy = cell(pos.y);
-  return { layout, k, half, cx, cy, ox: cx - layout.origin[0] * k, oy: cy - layout.origin[1] * k, R: layout.scale * k };
-}
-// A structure's grid in world cells: origin and the size of one of its cells.
-function structureFrame(s, t = drawTime()) {
-  if (s.plane === "surface") { const f = surfaceFrame(planet(s.planet), t); return axisFrame(f.ox + s.x * f.k, f.oy + s.y * f.k, f.k, gridCells(s), { surface: f }); }
-  const o = structureOrigin(state, s, t);
-  return axisFrame(cell(o.x), cell(o.y), cell(SPACE_CELL_UNITS), gridCells(s), { surface: null });
-}
-// The ship's own grid (plan 22), SN cells with the nose along +x (client/frame.js). In space it is
-// half a structure's cell, centred on the ship and axis-aligned. On a surface (plan 59's amendment)
-// it is the vehicle as drawn in flight: a piece SURFACE_SHIP_STEP of a surface cell, the pieces'
-// footprint centred on the ship's point, turned to its heading, so build mode neither turns nor
-// moves nor resizes the vehicle in the world.
-function shipFrame(ship) {
-  const w = shipWorld(ship);
-  if (!ship.surface || w.k == null) return gridFrame({ cx: w.x, cy: w.y, px: SN / 2, py: SN / 2, step: cell(SPACE_CELL_UNITS) / 2, n: SN, surface: null });
-  const [px, py] = shipPivot(ship);
-  return gridFrame({ cx: w.x, cy: w.y, px, py, step: w.k * VS.SURFACE_SHIP_STEP, rot: predicted(ship).heading, n: SN, surface: null });
-}
-// The grid point a ship's mark turns about: the centre of its pieces' footprint (setShipMark), the
-// grid's centre with none. Held while build mode is on, so a piece laid at the edge does not slide
-// the vehicle under the pointer; the mark takes up the new footprint when build mode ends.
-let editPivot = null;
-function footprintCentre(pieces) {
-  if (!pieces || !pieces.length) return [SN / 2, SN / 2];
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const q of pieces) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x + 1); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y + 1); }
-  return [(x0 + x1) / 2, (y0 + y1) / 2];
-}
-function shipPivot(ship) {
-  if (!(editing && focus.kind === "ship" && ship.id === myShipId)) return footprintCentre(ship.pieces);
-  if (!editPivot || editPivot.id !== ship.id) editPivot = { id: ship.id, at: footprintCentre(ship.pieces) };
-  return editPivot.at;
-}
-// Where a ship is drawn: on its surface's plane, or at its place in space.
-function shipWorld(ship) {
-  const p = predicted(ship);
-  if (atGalaxy()) return { ...galaxyShipPos(ship), k: null };
-  if (ship.surface) { const f = surfaceFrame(planet(ship.surface)); return { x: f.ox + cell(p.x) * f.k, y: f.oy + cell(p.y) * f.k, k: f.k }; }
-  return { x: cell(p.x), y: cell(p.y), k: null };
-}
-// A ship's mark at the galaxy level: at its sector, or along the lane by the warp's progress.
-function galaxyShipPos(ship) {
-  if (!ship.warp) return galaxyPos(ship.sectorIndex);
-  const a = galaxyPos(ship.warp.from), b = galaxyPos(ship.warp.to), t = Math.min(1, Math.max(0, (simNow() - ship.warp.t0) / Math.max(ship.warp.t1 - ship.warp.t0, 1e-6)));
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-}
-// Which surface plane is shown: the focused planet's, or the one a focused structure stands on.
-function shownSurface() {
-  if (focus.kind === "surface") return focus.id;
-  if (focus.kind === "structure") { const s = structure(focus.id); return s && s.plane === "surface" ? s.planet : null; }
-  if (focus.kind === "ship") { const me = myShip(); return me ? me.surface : null; }
-  return null;
-}
-
-const wreckLayer = createWreckLayer(view, C);
-const sceneObjects = { orbits: [], moonOrbits: [], planets: new Map(), ore: new Map(), ships: new Map(), structures: new Map() };
-const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and routes, client/drones.js
-const shapeOf = (b) => b.shape || "cube";
-let ground = null, star = null, shipPieces = null, stars = null, surface = null;
-let selRing = null, selSquare = null;
-let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null;
-
-function buildSector() {
-  buildSectorStatic();
-  shipPieces = shipModel();
-  figureBody = view.station(); figureLoad = view.station();
-  figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
-  layerOutline = view.square(C.GRID, true); gridSub = view.subcell(); gridOutline = view.square(C.DIM);
-  // A surface base's buildable cells in build mode (plan 60): the outline of the cells its area touches.
-  planetRing = view.circle(C.LAV, 0.4);
-  // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
-  zoneDim = view.circle(C.LAV, 0.18, 128); zoneLit = view.circle(C.FLAG, 0.85, 128);
-  // The selection's ring (plan 44), chartreuse, over the bodies.
-  selRing = view.circle(C.FLAG, 0.95, 64); view.overlay(selRing, true);
-  // A selected rock is its cell's square at the pile's top (plan 63), not a ring over its neighbours.
-  selSquare = view.square(C.FLAG); view.overlay(selSquare, true);
-  buildOrderMarks();
-  // A surface base's area (plan 60): a dashed lavender circle on the ground while the vehicle is inside it.
-  perimeter = view.circle(C.LAV, 1, 160, true);
-  buildGalaxy();
-  if (bench.n) buildBench();
-}
-// What is built per sector: the orbits, the world grid at its extent, the sky from the sector's seed, the star.
-function buildSectorStatic() {
-  const { sector } = state, E = extent();
-  for (const p of sector.planets) { const ring = view.trail(C.LAV, 0.4); ring.place(0, 0, 0, cell(p.orbit)); sceneObjects.orbits.push(ring); }
-  for (const m of moonsOf(sector)) sceneObjects.moonOrbits.push(view.trail(C.LAV, 0.4));
-  // Landroid's world grid: Eigengrau2 lines per cell, every tenth heavier, under the flashlight fade.
-  ground = view.lattice({ cx: 0, cy: 0, n: Math.ceil(E), step: 1, color: C.EIGENGRAU2, opacity: 1, major: 10 });
-  ground.line.userData.radius = E * 4;
-  stars = view.starfield(hashSeed(sector.seed + ":stars"));
-  star = view.body(C.FLAG, false, shapeOf(sector.star));
-}
-// The view moves to another sector (your ship warped): the per-sector objects are torn down and
-// rebuilt from the new sector; a focus inside the old sector returns to the system level, and a
-// warp the view waited for at the galaxy level steps into the new system.
-function switchSector(idx) {
-  viewedIndex = idx; state.sector = state.sectors[idx];
-  for (const r of sceneObjects.orbits) r.remove(); sceneObjects.orbits = [];
-  for (const r of sceneObjects.moonOrbits) r.remove(); sceneObjects.moonOrbits = [];
-  for (const o of sceneObjects.planets.values()) { o.body.remove(); o.label.remove(); o.marker.remove(); } sceneObjects.planets.clear();
-  for (const o of sceneObjects.ore.values()) o.remove(); sceneObjects.ore.clear();
-  if (surface) { surface.remove(); surface = null; }
-  ground.remove(); star.remove(); trails.clear(); drawn.planets.clear();
-  buildSectorStatic();
-  galaxyObjs.laneKey = -1;
-  // A focus left in the old sector is repaired by afterState's reconcile (plan 43); the pose jumps to the new sector here.
-  view.rig.set(levelPose(), { animate: false });
-}
-// Arrival from a warp (plan 41) is one fast transition of about WARP_ARRIVAL_MS: the galaxy view,
-// framed where the ship left (the old sector, now off the origin), runs along the lane to the new
-// sector, then the standard morph steps in to its system level. Reduced motion cuts straight there
-// (the rig cuts every tween then).
-const WARP_ARRIVAL_MS = 1200, WARP_LANE_MS = WARP_ARRIVAL_MS - MORPH_MS;
-let warpArrival = 0;
-// Sound from the state diff (plan 25, Where cues come from): the first state and a resync are a
-// baseline and play nothing; situation changes play their cue and, for a base, planet or system,
-// its arrival signature; the rest of cuesOf's cues are quantized to the next eighth.
-function soundOnState(prev, next, type) {
-  if (!prev || type === "sync" || !myShipId) return;
-  const me = next.ships.find((s) => s.id === myShipId), was = prev.ships.find((s) => s.id === myShipId);
-  const sit = VS.situationOf(next, me), old = VS.situationOf(prev, was);
-  for (const c of cuesOf(prev, next, myShipId)) {
-    if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, sound.nextEighth(), { level: 0.6, pan: panTo(me, s) }); }
-    else sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
-  }
-  // Products made in this sector (plan 62): one scheduler stamps each with the next half beat, where its block pulses
-  // and its tone pair sounds; another player's base is softer and panned.
-  const made = productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex, (g) => (next.structures.includes(g) ? gasAt(next, g) : null));
-  // The sector is read from the state given, never from the module's variable: this runs while a new state lands.
-  const sectorOf = (i) => next.sectors[i] ?? next.sector ?? next.sectors[next.galaxy.home];
-  if (made.length) for (const p of schedulePulses(made, sectorOf(me?.sectorIndex))) {
-    const g = next.structures.find((x) => x.id === p.owner) ?? next.ships.find((x) => x.id === p.owner);
-    sound.product(p.item, itemOf(p.item)?.stage ?? "material", p.mine ? { at: p.at } : { at: p.at, level: 0.6, pan: panTo(me, g) });
-  }
-  if (sit.place === old.place && sit.at === old.at && sit.sector === old.sector) return;
-  if (sit.place === "pad") { const s = next.structures.find((x) => x.id === sit.at); sound.arrive("base", s?.name ?? String(sit.at), s?.tune ?? null); }
-  else if (sit.place === "surface" && old.place !== "surface") { const sec = sectorOf(sit.sector), body = sec?.planets.find((p) => p.id === sit.at) ?? sec?.moons?.find((p) => p.id === sit.at); sound.arrive("planet", body?.name ?? String(sit.at)); }
-  else if (old.place === "warp" && sit.place !== "warp") sound.arrive("system", next.sectors[sit.sector]?.name ?? String(sit.sector));
-}
-// Left or right of the player, for another grid's sounds: -1..1 from the sign and size of the x difference.
-function panTo(me, g) { if (!me || !g || me.x == null || g.x == null) return 0; return Math.max(-1, Math.min(1, (g.x - me.x) / 20000)); }
-function arriveFromWarp(from) {
-  clearTimeout(warpArrival);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { applyView({ ...VS.initialView() }, { animate: false }); return; }
-  applyView({ ...VS.initialView(), kind: "galaxy", zoom: VS.midZoom("galaxy") }, { animate: false });
-  pan = galaxyPos(from); view.rig.set(levelPose(), { animate: false });
-  pan = { x: 0, y: 0 }; view.rig.set(levelPose(), { ms: WARP_LANE_MS });
-  warpArrival = setTimeout(() => { if (focus.kind === "galaxy") setFocus({ kind: "system", id: null }); }, WARP_LANE_MS);
-}
-// The galaxy's objects (plan 41): a dot per sector in its class colour (a small body once visited, an
-// outline until then), the lanes faded with the current sector's at full, the current sector's ring,
-// the home sector's chartreuse dashed square (a flag is edge-on from overhead), a station mark
-// beside a sector that holds one of the crew's structures, one label.
-const galaxyObjs = { dots: [], lanes: [], hot: [], bases: [], ring: null, flag: null, label: null, laneKey: -1 };
-function buildGalaxy() {
-  const g = galaxy();
-  for (const s of g.sectors) galaxyObjs.dots.push({ body: view.body(STAR_COLORS[s.cls], false, "cube"), circle: view.circle(STAR_COLORS[s.cls], 1, 24) });
-  for (const l of g.lanes) galaxyObjs.lanes.push(view.polyline(C.LAV, 2, false, 0.28));
-  for (let i = 0; i < 8; i++) galaxyObjs.hot.push(view.polyline(C.LAV, 2));
-  galaxyObjs.ring = view.circle(C.FLAG, 1, 48);
-  galaxyObjs.flag = view.square(C.FLAG, true);
-  galaxyObjs.label = view.label(C.LAV, 3);
-  galaxyObjs.key = "";
-}
-function drawGalaxy(on, minPx) {
-  const g = galaxy(), cur = viewedIndex, sel = galaxySelected ?? cur, hotLanes = on ? lanesFrom(g, cur) : [];
-  if (on && galaxyObjs.laneKey !== cur) {
-    galaxyObjs.laneKey = cur;
-    g.lanes.forEach((l, i) => { const a = galaxyPos(l[0]), b = galaxyPos(l[1]); galaxyObjs.lanes[i].set([[a.x, a.y, 0], [b.x, b.y, 0]]); });
-  }
-  galaxyObjs.lanes.forEach((l) => l.show(on));
-  galaxyObjs.hot.forEach((l, i) => { const h = hotLanes[i]; l.show(on && !!h); if (h) { const a = galaxyPos(h[0]), b = galaxyPos(h[1]); l.set([[a.x, a.y, 0.01], [b.x, b.y, 0.01]]); } });
-  const withBases = new Set(on ? state.structures.filter((s) => !isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
-  // NPC bases, once their sector is known, as pink marks on the other side (plan 49).
-  const withNpc = new Set(on ? state.structures.filter((s) => isNpcId(s.id)).map((s) => sectorIndexOfStructure(state, s)) : []);
-  galaxyObjs.npc ??= [];
-  let bases = 0, npcs = 0;
-  for (const s of g.sectors) {
-    const d = galaxyObjs.dots[s.index], p = galaxyPos(s.index), visited = state.galaxy.visited.includes(s.index), r = on ? minPx(6, p.x, p.y) : 1;
-    d.body.group.visible = on && visited; d.circle.show(on && !visited);
-    if (!on) continue;
-    if (visited) d.body.place(p.x, p.y, 0, r); else d.circle.place(p.x, p.y, 0, r);
-    if (withBases.has(s.index)) {
-      let b = galaxyObjs.bases[bases]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.LAV }]); galaxyObjs.bases.push(b); }
-      const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x + r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); bases++;
-    }
-    if (withNpc.has(s.index)) {
-      let b = galaxyObjs.npc[npcs]; if (!b) { b = view.station(); b.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PINK }]); galaxyObjs.npc.push(b); }
-      const bs = minPx(5, p.x, p.y); b.group.visible = true; b.group.position.set(p.x - r * 2.2, p.y + r * 2.2, 0); b.group.scale.setScalar(bs); npcs++;
-    }
-  }
-  for (let i = bases; i < galaxyObjs.bases.length; i++) galaxyObjs.bases[i].group.visible = false;
-  for (let i = npcs; i < galaxyObjs.npc.length; i++) galaxyObjs.npc[i].group.visible = false;
-  galaxyObjs.ring.show(on); galaxyObjs.flag.show(on); galaxyObjs.label.show(on);
-  if (!on) return;
-  const c = galaxyPos(cur), h = galaxyPos(g.home), l = galaxyPos(sel);
-  galaxyObjs.ring.place(c.x, c.y, 0.02, minPx(12, c.x, c.y));
-  galaxyObjs.flag.place(h.x, h.y, 0.02, minPx(9, h.x, h.y));
-  galaxyObjs.label.place(l.x, l.y, minPx(14, l.x, l.y), `${g.sectors[sel].name.toUpperCase()}  ${g.sectors[sel].cls}`);
-}
-
-// The figure turns to face where it walks, easing over about 0.15 s (three time constants).
-const FIGURE_TURN_TAU = 0.05;
-function turnToward(angle, goal, dt) { return angle + Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle)) * (1 - Math.exp(-dt / FIGURE_TURN_TAU)); }
-// A second figure model for the trips the sim steps (mining), one per ship.
-const shipFigures = new Map();
-function shipFigureObjects(id) {
-  let o = shipFigures.get(id);
-  if (!o) { o = { body: view.station(), load: view.station() }; o.body.set(figureModel()); o.load.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]); shipFigures.set(id, o); }
-  return o;
-}
-
-// The page's ship: three full-height cube layers, foundation with two thruster slopes, interior,
-// roof with the cockpit and gun in cyan, a convex nose. Centred on the origin, nose along +x.
-function shipModel() {
-  const L = C.LAV, cells = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
-  const pieces = [], at = (i, j, z, p) => pieces.push({ x: i - 3, y: j - 1.5, z, w: 1, d: 1, h: 1, ...p });
-  for (const [i, j] of cells) for (const z of [0, 1, 2]) {
-    const roofColor = z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? C.CYAN : L;
-    if (i === 1 && (j === 0 || j === 2)) at(i, j, z, z === 0 ? { kind: "slope", dir: "W", color: C.PEACH } : { kind: "slope", dir: "W", color: L });
-    else at(i, j, z, { kind: "box", color: roofColor });
-  }
-  for (const z of [0, 1, 2]) at(5, 1, z, z === 1 ? { kind: "box", color: L } : { kind: "slope", dir: "E", profile: "convex", color: L });
-  return pieces;
-}
-
-function shipObjects(ship) {
-  let o = sceneObjects.ships.get(ship.id);
-  const mine = ship.id === myShipId;
-  if (o && o.mine !== mine) { for (const h of Object.values(o)) h?.remove?.(); o = null; }
-  if (o) { setShipMark(o, ship); return o; }
-  o = { station: view.station(), heading: view.polyline(mine ? C.CYAN : C.LAV, 2), thrust: view.polyline(C.PEACH, 2), trail: view.polyline(mine ? C.CYAN : C.GRID, TRAIL_LENGTH, true), marker: view.square(C.FLAG, true), label: view.label(mine ? C.CYAN : C.LAV, mine ? 3 : 1), mine };
-  setShipMark(o, ship);
-  sceneObjects.ships.set(ship.id, o);
-  return o;
-}
-// A ship's mark at the map levels is drawn from its own pieces (plan 22), centred on the pieces'
-// footprint with the nose along +x as on its grid, so an edit shows everywhere the ship is drawn;
-// the page's model stands in only for a ship with no pieces.
-function setShipMark(o, ship) {
-  const pieces = ship.pieces || [], key = pieces.length ? piecesKey(pieces, false, ship.items) : "model";
-  if (o.markKey === key) return;
-  o.markKey = key;
-  if (!pieces.length) { o.station.set(shipPieces); return; }
-  const [cx, cy] = footprintCentre(pieces);
-  o.markOffset = { ox: cx, oy: cy };
-  o.station.set(pieceModels(pieces, false, ship.items).map((m) => ({ ...m, x: m.x - cx, y: m.y - cy })));
-}
-function planetObjects(p) {
-  let o = sceneObjects.planets.get(p.id);
-  if (o && o.explored === p.explored) return o;
-  if (o) { o.body.remove(); o.label.remove(); } else o = { marker: view.square(C.FLAG, true) };
-  o.explored = p.explored;
-  o.body = view.body(p.explored ? C.LAV : C.PINK, p.ring, shapeOf(p));
-  o.label = view.label(p.explored ? C.LAV : C.PINK, 2);
-  sceneObjects.planets.set(p.id, o);
-  return o;
-}
-function oreObjects(id) {
-  let o = sceneObjects.ore.get(id);
-  if (!o) { o = view.station(); o.set([{ kind: "box", x: -0.5, y: -0.5, z: 0, w: 1, d: 1, h: 1, color: C.PEACH }]); view.overlay(o, true); sceneObjects.ore.set(id, o); }
-  o.seen = true;
-  return o;
-}
-// The surface plane (plan 16), built once per planet shown: the ground lattice, the wall at the
-// edge, rock as low dark blocks, ore fields as peach rings with what is left, all in surface cells
-// under one scale. The body stays drawn under it, posed so its top face is the ground (faceground.js).
-// The surface's drawn things, rebuilt when the face, its cleared cells or (at most every
-// FOG_REBUILD_MS) the crew's seen cells change.
-let fogBuiltAt = 0;
-function surfaceObjects(p) {
-  const key = surfaceKeyOf(p), n = layoutOf(p).side, bits = seenBits(key, n), now = performance.now();
-  const base = `${key}|${state.surfaces[key]?.cleared?.length ?? 0}`;
-  if (surface && surface.key === base && (surface.bits === bits || now - fogBuiltAt < FOG_REBUILD_MS)) return surface;
-  fogBuiltAt = now;
-  if (surface) surface.remove();
-  const { layout } = surfaceFrame(p), rock = [], cleared = new Set(state.surfaces[key]?.cleared ?? []);
-  // Interior rock low and dark, the border range (plan 54) higher and in the body's line colour,
-  // each only where the crew has seen.
-  for (let y = 0; y < layout.side; y++) for (let x = 0; x < layout.side; x++) {
-    if (!isSeen(bits, n, x, y)) continue;
-    const g = layout.ground(x, y);
-    // A rock pile stacks one ROCK_LEVEL box a level (rock clusters, 2 to 5 levels).
-    if (g === ROCK && !cleared.has(y * layout.side + x)) for (let l = 0; l < Math.max(1, layout.height[y * layout.side + x]); l++) rock.push({ kind: "box", x, y, z: l * ROCK_LEVEL, w: 1, d: 1, h: ROCK_LEVEL, color: C.EIGENGRAU3 });
-    else if (g === RANGE) rock.push({ kind: "box", x, y, z: 0, w: 1, d: 1, h: RANGE_HEIGHT, color: C.DIM });
-  }
-  // The lattice is drawn every 16 cells (a Bolo map is 256 a side).
-  const grid = view.lattice({ cx: layout.side / 2, cy: layout.side / 2, n: layout.side / 32, step: 16, opacity: 0.9 });
-  grid.line.userData.radius = layout.side * 4;
-  const rocks = view.station(); rocks.set(rock);
-  // A field is its ore symbol (plan 54); its ground is tinted only while your ship stands in it.
-  // Labels are created without colour here; drawSurface colours each label by ore type.
-  const fields = layout.fields.map(() => ({ label: view.label(C.PEACH, 1) }));
-  // Samples (plan 56): a cyan lozenge on each sample cell, keyed by cell, shown while it stands and is seen.
-  const samples = new Map(samplesFor(state, p, shownFace(p)).map((q) => { const label = view.label(C.CYAN, 1); label.el.classList.add("smp"); return [`${q.x},${q.y}`, label]; }));
-  // The ground's outline is the body's top face (render/faceground.js), in the body's line colour;
-  // the sim's square map sits inside it, its wall a dim hairline.
-  const edge = view.outline(p.explored ? C.LAV : C.PINK, 8), fog = makeFog(layout, key);
-  surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
-  return surface;
-}
-// Fog of war (plan 54): the ground your crew has seen is lit, a texture of one texel per surface
-// cell in the ground colour; ground nobody has seen stays the background,
-// and its rock, range and fields are not drawn (surfaceObjects). The server sends the crew's seen
-// cells for the surface your ship is on (state.fog); any other face shown is unseen.
-// The texture lies FOG_DEPTH_CELLS under the plane, between it and the body's face (FACE_DEPTH_CELLS
-// under), so the lines and flat pieces on the plane draw over it.
-const ROCK_LEVEL = 0.5, FOG_DEPTH_CELLS = 0.025, RANGE_HEIGHT = 1.5, HOVER_TAU = 0.12, CROSS_HOVER_TAU = 0.4, CROSS_EASE_MS = 900;
-// The ground's top at a surface cell, in cells: a rock pile's levels (none once cleared), the range's crest, else 0.
-function groundTop(p, x, y) {
-  const layout = layoutOf(p), g = layout.ground(Math.floor(x), Math.floor(y)), i = Math.floor(y) * layout.side + Math.floor(x);
-  // Past the face's edge (OFF) the ship is mid-crossing: it keeps the range's crest height, so the edge is not a step down (#179).
-  if (g === RANGE || g === OFF) return RANGE_HEIGHT;
-  if (g !== ROCK || (state.surfaces[surfaceKeyOf(p)]?.cleared ?? []).includes(i)) return 0;
-  return Math.max(1, layout.height[i]) * ROCK_LEVEL;
-}
-const SEEN_RGB = new THREE.Color(C.TOP), FIELD_RGB = new THREE.Color(C.PEACH), FOG_REBUILD_MS = 400;
-// Seen ground is square tiles, each a little brighter or darker than the ground colour (plan 54):
-// TILE_SHADE either way, hashed from the cell so it never changes. The field the ship stands in is
-// tinted FIELD_TINT toward the ore colour; the others show only as their ore's symbol.
-const TILE_SHADE = 0.06, FIELD_TINT = 0.16;
-const tileShade = (x, y) => { let h = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; };
-// The crew's seen cells of a surface, decoded, or null when none have come.
-let fogCache = { raw: null, key: null, n: 0, bits: null };
-function seenBits(key, n) {
-  const raw = state.fog && state.fog.key === key ? state.fog.bits : null;
-  if (raw !== fogCache.raw || key !== fogCache.key || n !== fogCache.n) fogCache = { raw, key, n, bits: raw ? decodeBits(raw, Math.ceil((n * n) / 8)) : null };
-  return fogCache.bits;
-}
-const isSeen = (bits, n, x, y) => !!bits && x >= 0 && y >= 0 && x < n && y < n && !!(bits[(y * n + x) >> 3] & (1 << ((y * n + x) & 7)));
-function makeFog(layout, key) {
-  const n = layout.side, data = new Uint8Array(n * n * 4), tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  mesh.frustumCulled = false; mesh.renderOrder = -1; view.scene.add(mesh);
-  let last, lastField, hidden = false;
-  const seen = (x, y) => isSeen(seenBits(key, n), n, x, y);
-  const inField = (fd, x, y) => Math.hypot(x - fd.x, y - fd.y) <= fd.r;
-  // Each cell's field (or -1), and each field's ore colour: every field is tinted toward its ore's colour, the one you stand in more.
-  const owner = new Int16Array(n * n).fill(-1), oreRgb = layout.fields.map((fd) => new THREE.Color(oreColour(fd.ore)));
-  layout.fields.forEach((fd, i) => { for (let y = Math.max(0, Math.floor(fd.y - fd.r)); y <= Math.min(n - 1, Math.ceil(fd.y + fd.r)); y++) for (let x = Math.max(0, Math.floor(fd.x - fd.r)); x <= Math.min(n - 1, Math.ceil(fd.x + fd.r)); x++) if (inField(fd, x, y)) owner[y * n + x] = i; });
-  // field: the index of the field the ship stands in on this face, or -1.
-  function draw(f, settled, field = -1) {
-    const bits = seenBits(key, n);
-    if (bits !== last || field !== lastField) {
-      last = bits; lastField = field;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const o = (y * n + x) * 4, lit = layout.onFace(x, y) && isSeen(bits, n, x, y), s = 1 + TILE_SHADE * tileShade(x, y), k = owner[y * n + x];
-        const c = k >= 0 ? oreRgb[k] : FIELD_RGB, t = k < 0 ? 0 : k === field ? FIELD_TINT * 2 : FIELD_TINT;
-        data[o] = Math.min(255, Math.round(255 * s * (SEEN_RGB.r + (c.r - SEEN_RGB.r) * t)));
-        data[o + 1] = Math.min(255, Math.round(255 * s * (SEEN_RGB.g + (c.g - SEEN_RGB.g) * t)));
-        data[o + 2] = Math.min(255, Math.round(255 * s * (SEEN_RGB.b + (c.b - SEEN_RGB.b) * t)));
-        data[o + 3] = lit ? 255 : 0;
-      }
-      tex.needsUpdate = true;
-    }
-    mesh.visible = settled && !hidden;
-    mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
-  }
-  return { draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
-}
-// ---- block status (plan 62) ----
-// One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 25's
-// tempo, read from the seed and star class as sound.js does, so the grid holds with sound off).
-const pulses = createScheduler(), pulseLog = [];
-let tempoOf = { key: "", tempo: 52 };
-function musicTempo(sector = state?.sector) {
-  const seed = sector?.seed ?? "LIBRA", cls = sector?.star?.cls ?? sector?.cls ?? "G", key = seed + "|" + cls;
-  if (key !== tempoOf.key) tempoOf = { key, tempo: scorePiece(seed, cls).tempo };
-  return tempoOf.tempo;
-}
-function schedulePulses(events, sector) {
-  const now = Date.now() / 1000, tempo = musicTempo(sector), out = pulses.schedule(events, now, tempo);
-  for (const p of out) { pulseLog.push({ seen: now, at: p.at, tempo, item: p.item, owner: p.owner, piece: p.piece }); if (pulseLog.length > 64) pulseLog.shift(); }
-  return out;
-}
-const itemColour = (name) => itemOf(name)?.colour ?? C.DIM;
-const flashColour = new THREE.Color(), flashTo = new THREE.Color();
-const isProducer = (q) => !!machineOf(q.block) || q.block === "condenser";
-// Running: a batch with time left, or a lit Condenser with room; neither dark nor paused (plan 48).
-function runningItem(q, grid) {
-  if (!q.welded || q.dark || q.paused) return null;
-  if (q.block === "condenser") return q.acc != null && q.acc < CONDENSER_SECONDS - 1e-6 && state.structures.includes(grid) ? gasAt(state, grid) : null;
-  return q.batch && q.batch.left > 1e-9 ? q.batch.out : null;
-}
-// The overlays on a grid's producers this frame: a pulse (scaled copy, lines flashing the product's colour), else a
-// running machine's breathing lines in the colour of what it makes. (ox, oy) is the station's offset of the pieces.
-function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
-  const now = Date.now() / 1000, reduced = REDUCED_MOTION.matches, list = [];
-  for (const q of grid.pieces ?? []) {
-    if (!q.welded || !isProducer(q) || (lifted && q.z === LAYERS - 1)) continue;
-    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
-    const at = { px: q.x + 0.5 - ox, py: q.y + 0.5 - oy, pz: q.z };
-    const p = pulses.pulseOf(grid.id, q.id, now, reduced);
-    // The scaled copy hides the block under it, so its lines run at full opacity from the product's colour back to
-    // the block's own; under reduced motion the flash is lines over the block, fading.
-    if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: reduced ? itemColour(p.item) : "#" + flashColour.set(pieceModel(q).color).lerp(flashTo.set(itemColour(p.item)), p.k).getHexString(), opacity: reduced ? p.k : 1, scale: p.scale, ...at }); continue; }
-    const item = runningItem(q, grid);
-    if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), dayEpoch(now), reduced), scale: 1, ...at });
-  }
-  station.fx(list);
-}
-// A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
-// focused one); frames are dashed chartreuse until welded.
-function structureObjects(s) {
-  let o = sceneObjects.structures.get(s.id);
-  if (!o) { o = { station: view.station(), label: view.label(C.LAV, 1), key: "" }; sceneObjects.structures.set(s.id, o); }
-  const lifted = roofOff && focus.kind === "structure" && focus.id === s.id;
-  // At the ship level the structure the ship is docked at is drawn as dashed frames, so its block does not wall off the small grid.
-  const me = myShip(), ghosted = focus.kind === "ship" && !!me && dockedStructure(state, me) === s;
-  const key = piecesKey(s.pieces, lifted, s.items) + (ghosted ? "|ghost" : "");
-  if (key !== o.key) {
-    o.key = key;
-    o.station.set(pieceModels(s.pieces, lifted, ghosted ? null : s.items).map((m) => (ghosted ? { ...m, frame: true, color: m.frame ? m.color : C.DIM } : m)));
-    // Space structures are orbiters: drawn in front of the planet whose space they are in.
-    view.overlay(o.station, s.plane === "space");
-  }
-  return o;
-}
-// A list of pieces as the station renderer's models: frames dashed chartreuse until welded, the
-// roof lifted when asked; a flat block is the pad's outline, an extractor's cyan; a dark machine is dimmed (plan 48).
-// Frames (pieces laid but not welded) draw only while editing; outside it a base or ship shows what is built (plan 21).
-// items: the grid's pool, dealt over its bins as trays of item cubes (plan 62), so a change in the pool redraws.
-function piecesKey(pieces, lifted, items = null) { return pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing ? "|edit" : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : ""); }
-// A piece's models: its block's simple model (render/blockmodels.js) in its cell.
-function pieceParts(q, z = q.z, frame = !q.welded) { return blockParts(q.block, pieceModel(q, z, frame)); }
-function pieceModel(q, z = q.z, frame = !q.welded) {
-  const color = frame ? C.FLAG : q.dark || q.paused ? C.DIM : damagedColor(q.block === "extractor" ? C.CYAN : q.color, q);
-  return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
-}
-function pieceModels(pieces, lifted, items = null) {
-  const dealt = items ? dealContents(items, pieces) : null;
-  return pieces.filter((q) => q.welded || editing).flatMap((q) => {
-    const top = lifted && q.z === LAYERS - 1, parts = pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top);
-    // What a welded bin holds (plan 62): a tray of item cubes inside it.
-    if (dealt?.has(q.id) && !top) parts.push(...contentParts(q.block, pieceModel(q, q.z, false), dealt.get(q.id), itemColour));
-    return parts;
-  });
-}
-// Your ship's pieces on its grid, drawn at the ship level in place of its mark.
-const shipGrid = { station: null, key: "", overlay: null };
-function shipGridObjects(me) {
-  if (!shipGrid.station) shipGrid.station = view.station();
-  const lifted = roofOff, key = piecesKey(me.pieces, lifted, me.items);
-  if (key !== shipGrid.key) { shipGrid.key = key; shipGrid.station.set(pieceModels(me.pieces, lifted, me.items)); }
-  const inSpace = !me.surface;
-  if (shipGrid.overlay !== inSpace) { shipGrid.overlay = inSpace; view.overlay(shipGrid.station, inSpace); }
-  return shipGrid.station;
-}
-
 // ---- the focus and the camera ----
 
 // Where a ship is drawn now, in its plane's units, with its heading and thrust: your own ship from
 // the prediction, the others carried along their velocity from the last state; both eased from
 // where they were drawn when a new state arrives (predict.js).
 const OTHERS_EXTRAPOLATE_S = 0.5;
-function modelPose(ship, t) {
+export function modelPose(ship, t) {
   if (ship.id === myShipId) { const p = own.pose(t); if (p) return p; }
   return { ...motion(state, ship, t - state.t, OTHERS_EXTRAPOLATE_S), heading: ship.heading, thrust: ship.thrust };
 }
 const poseFrame = (ship) => `${ship.sectorIndex}|${ship.surface ?? ""}|${ship.warp ? "warp" : ""}`;
 // Poses are taken at the frame's clock (drawTime), so everything in a frame is drawn at one instant.
-function predicted(ship, t = drawTime()) { return smoother.apply(ship.id, poseFrame(ship), modelPose(ship, t), performance.now()); }
+export function predicted(ship, t = drawTime()) { return smoother.apply(ship.id, poseFrame(ship), modelPose(ship, t), performance.now()); }
 function drawnPoses(t) { return state ? new Map(state.ships.map((s) => [s.id, predicted(s, t)])) : new Map(); }
 // corrections: while the track is on, how far each server state moves your ship's model from where it was drawn, in sim units.
 let corrections = null;
@@ -889,16 +405,16 @@ function leanTo(c, to, kind) {
   return { x: c.x + (to.x - c.x) * e, y: c.y + (to.y - c.y) * e };
 }
 // The system level frames the extent: 0.8 E of half-height on wide screens, 1.2 E of half-width on narrow ones.
-function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.2) / aspect); }
+export function systemHalfH() { const E = extent(), aspect = view.width / view.height; return Math.max(E * 0.8, (E * 1.2) / aspect); }
 function focusHalfH() { return levelHalfH(focus.kind, focus.id); }
 // A tier's frame half-height at a zoom (plan 59): geometric between the wide end (0) and the close
 // end (1) of plan 51's table, wide * (close / wide) ** zoom, so a notch looks the same size anywhere.
-function levelHalfH(kind, id, z = viewZoom) {
+export function levelHalfH(kind, id, z = viewZoom) {
   const wide = tierEndHalfH(kind, id, 0), close = tierEndHalfH(kind, id, 2);
   return wide * (close / wide) ** Math.min(1, Math.max(0, z));
 }
 // A tier's framing at one of plan 51's stops (0 wide, 1 mid, 2 close).
-function tierEndHalfH(kind, id, s) {
+export function tierEndHalfH(kind, id, s) {
   const aspect = view.width / view.height, narrow = Math.max(1, 1.47 / aspect), S = VS.STOPS;
   // A surface base frames its area's circle, not its whole grid (plan 60): the radius and a margin.
   if (kind === "structure") { const b = structure(id); return (b ? structureFrame(b).step : 0.05) * (b && b.plane === "surface" ? baseRadius(b) + 1.5 : 7.5) * S.structure[s] * narrow; }
@@ -918,17 +434,18 @@ function galaxyHalfUnits(s = 1) {
   return Math.min(g.radius + 0.5, Math.max(GALAXY_MIN_UNITS, Math.max(GALAXY_HALF_UNITS, longest * 1.1) * VS.STOPS.galaxy[s]));
 }
 // The sky is full at the system and planet levels and gone on a surface, fading with the zoom
-// between the planet and surface framings.
-function skyOpacity() {
-  const sid = shownSurface();
-  if (!sid) return 1;
+// between the planet and surface framings, the same out as in.
+export function skyOpacity() {
+  // The body whose ground is drawn, whatever tier the view names (plan 65).
+  const sid = shownSurface() ?? (faceEase.b > 0 ? faceEase.id : null);
+  if (!sid || !planet(sid)) return 1;
   const surfH = levelHalfH("surface", sid, 1), planetH = levelHalfH("planet", sid, VS.midZoom("planet")), t = Math.min(1, Math.max(0, (view.rig.shown.halfH - surfH) / (planetH - surfH)));
   return t * t * (3 - 2 * t);
 }
 // A level's pose (plan 39's rule for the world camera): SKY_DOLLY system radii out on the view
 // axis, the lens following the level's half-height, so the system level sees about 18 degrees
 // and every closer level a fraction of one.
-function levelPose() {
+export function levelPose() {
   const c = focusCentre(), halfH = focusHalfH();
   let x = c.x + pan.x, y = c.y + pan.y;
   // At the galaxy level the pan stays within the disc, and the camera stands off so the lens is the system level's.
@@ -939,7 +456,7 @@ function levelPose() {
 // The view record (plans 43, 51 and 59, client/view-state.js): the focus, build mode, the zoom
 // within the tier and build mode's return point. go(event) is the one way to change it: the event's step, then the repair to the
 // nearest legal view, then applyView, which writes the variables and moves the camera once.
-function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, editing, zoom: viewZoom, back: viewBack }; }
+export function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, editing, zoom: viewZoom, back: viewBack }; }
 function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection }; }
 function go(ev, opts) {
   if (!state) return false;
@@ -953,11 +470,13 @@ function go(ev, opts) {
   applyView(VS.repair({ ...viewCtx(), view: r.view }), opts);
   return true;
 }
-// A step between tiers (or into or out of build mode) is the one morph (MORPH_MS); a zoom within a
+// A step between tiers (or into or out of build mode) is one move whose length follows its distance
+// on the zoom line (plan 65, render/zoom.js: 60 ms a doubling, 200 to 900 ms; build mode's tilt takes
+// at least a turn's time); a zoom within a
 // tier eases out over `ms` (ZOOM_EASE_MS by default, 0 or animate false to cut, as the pinch does).
 // A zoom that lands while a move is in flight retargets it rather than restarting it, so a wheel
 // or trackpad stream moves the frame with every event.
-function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
+export function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   const prev = viewRecord();
   if (JSON.stringify(prev) === JSON.stringify(next)) return false;
   if (prev.editing && !next.editing) setEditing(false);
@@ -973,17 +492,18 @@ function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   setBelowRow();
   if (state) {
     const pose = levelPose();
-    if (moved || prev.editing !== next.editing) view.rig.set(pose, { animate, ms: MORPH_MS });
+    const step = stepMs(view.rig.shown.halfH, pose.halfH);
+    if (moved || prev.editing !== next.editing) view.rig.set(pose, { animate, ms: prev.editing !== next.editing ? Math.max(TURN_MS, step) : step });
     else if (animate && ms > 0) view.rig.retarget(pose, { ms });
     else view.rig.set(pose, { animate: animate && ms > 0, ms });
   }
   return true;
 }
-function setFocus(next, { animate = true, back = false } = {}) { go({ type: "focus", focus: next, back }, { animate }); }
+export function setFocus(next, { animate = true, back = false } = {}) { go({ type: "focus", focus: next, back }, { animate }); }
 // The view from below and the lattice exist only in build mode (plan 59).
-function buildingMode() { return editing; }
+export function buildingMode() { return editing; }
 // The camera below the ground plane: a building mode at a negative elevation.
-function underground() { return buildingMode() && levelElevationShown() < 0; }
+export function underground() { return buildingMode() && levelElevationShown() < 0; }
 function levelOf() { return VS.levelOf(viewCtx()); }
 // The zoom button's caption: the level in a word or two.
 const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
@@ -1149,7 +669,7 @@ let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
-  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); }
+  if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); warmSurface(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
   if (selection && selection.kind === "structure" && !structure(selection.id)) setSelection(null);
   // A harvested rock is gone, and so is its selection (plan 63).
@@ -1162,9 +682,16 @@ function afterState({ animate = true } = {}) {
   lastSituation = sit;
   followFounded();
 }
+// At load the surface your ship stands on is built, hidden, and every material in the scene is
+// compiled (plan 65), so the first frame that shows the ground does not wait on its geometry or its shader.
+function warmSurface(me) {
+  const p = me.surface && inShownSector(me) ? planet(me.surface) : null;
+  if (p && !surface) { surfaceObjects(p); surface.shown = false; surface.hide(); }
+  view.compile();
+}
 // The first state with your ship opens at its planet's orbit, holds there OPEN_HOLD_MS, then zooms
 // to where the ship is: the base whose pad it is on, else the surface it is on (reduced motion cuts there).
-const OPEN_HOLD_MS = 600, SURFACE_BASE_LIFT = 0.02;
+export const OPEN_HOLD_MS = 600, SURFACE_BASE_LIFT = 0.02;
 function openAtOrbit(me) {
   const p = VS.shipPlanet(viewCtx());
   if (!p) return;
@@ -1183,7 +710,7 @@ function openAtOrbit(me) {
 // a zoom ends it, and the camera returns to the view record's own pose, which is legal throughout.
 // Reduced motion cuts: the view record steps, and the landing's own cut follows at touchdown.
 const APPROACH_WAIT_MS = 2500;
-let approach = null, approachOrder = null;
+export let approach = null, approachOrder = null;
 function approachSent(msg) {
   if (msg.type !== "dock" && !(msg.type === "land" && msg.on) && !(msg.type === "order" && (msg.kind === "haul" || msg.kind === "return"))) return;
   const me = myShip(), dest = VS.destinationOf(state, me, msg);
@@ -1242,7 +769,7 @@ function approachPose() {
   return { ...levelPose(), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 }, halfH };
 }
 // Each frame of an approach: follow the framing; an instant act not landed by the wait was refused.
-function stepApproach(now) {
+export function stepApproach(now) {
   const me = myShip();
   if (!me || (approach.instant && now - approach.t0 > APPROACH_WAIT_MS)) { endApproach(); return false; }
   if (approach.still) return false;
@@ -1254,7 +781,8 @@ function stepApproach(now) {
 // ease in to the target's stop as it sets down. The tween's pointing rule (camera.js) keeps the
 // target on screen through the ease.
 const LAND_SURFACE_FRAME_MS = 600, LAND_SURFACE_EASE_MS = 700;
-let landing = null, lastShipDrawn = null;
+export let landing = null, lastShipDrawn = null;
+export const setLastShipDrawn = (v) => { lastShipDrawn = v; };
 function startLanding(sit) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const pad = sit.place === "pad";
@@ -1278,7 +806,7 @@ function landingPose() {
   return { ...levelPose(), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 }, halfH };
 }
 // Each frame of a landing: follow the framing, then hand over to the target's stop.
-function stepLanding(now) {
+export function stepLanding(now) {
   const me = myShip();
   if (!me || landing.at !== VS.situationOf(state, me).at) { landing = null; return false; }
   if (now - landing.t0 < landing.frameMs) { const p = landingPose(); view.rig.follow(p.centre, undefined, p.halfH); return true; }
@@ -1287,557 +815,14 @@ function stepLanding(now) {
   return false;
 }
 
-// ---- drawing ----
-
-let last = performance.now(), track = null;
-// __dbg("perf") (plan 64): the intervals between the last PERF_FRAMES frames, and the renderer's counts for one
-// whole frame (the renderer draws three passes a frame, so its counters are reset here, not per pass).
-const PERF_FRAMES = 120, perf = { ms: new Float32Array(PERF_FRAMES), n: 0, last: 0 };
-view.renderer.info.autoReset = false;
-function perfReport() {
-  const n = Math.min(perf.n, PERF_FRAMES), ms = [...perf.ms.slice(0, n)].sort((a, b) => a - b), r = view.renderer.info;
-  const at = (q) => (n ? +ms[Math.min(n - 1, Math.floor(q * n))].toFixed(2) : null), mean = n ? ms.reduce((a, b) => a + b, 0) / n : null;
-  return { frames: n, ms: { mean: n ? +mean.toFixed(2) : null, p50: at(0.5), p95: at(0.95), max: n ? +ms[n - 1].toFixed(2) : null }, fps: n ? +(1000 / mean).toFixed(1) : null,
-    calls: r.render.calls, triangles: r.render.triangles, lines: r.render.lines, points: r.render.points, geometries: r.memory.geometries, textures: r.memory.textures, pixelRatio: view.renderer.getPixelRatio() };
-}
-function draw(now) {
-  requestAnimationFrame(draw);
-  if (perf.last) perf.ms[perf.n++ % PERF_FRAMES] = now - perf.last;
-  perf.last = now; view.renderer.info.reset();
-  pollGamepad();
-  trackDirect(now);
-  if (!state || !ground) return;
-  const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
-  drawnAt = sim;
-  if (!(landing && stepLanding(now)) && !(approach && stepApproach(now))) view.rig.follow(levelPose().centre);
-  if (me && !atGalaxy()) {
-    // At the ship tier your ship is drawn as its grid, not through flightPose; keep its flight's last
-    // pose there so a pad landing starts from where the ship was seen, not from an old mark.
-    const w = shipWorld(me);
-    if (focus.kind === "ship" && !me.surface) { const fl = flights.get(myShipId) || { pad: me.pad ? `${me.pad.structure}:${me.pad.piece}` : null, last: null, anim: null }; fl.last = { x: w.x, y: w.y, z: 0 }; flights.set(myShipId, fl); }
-    const fl = flights.get(myShipId); lastShipDrawn = fl && fl.last ? { x: fl.last.x, y: fl.last.y } : { x: w.x, y: w.y };
-  }
-  // Pixel sizes are taken at the point's own depth: under the lens a near thing gets fewer world units a pixel than a far one.
-  const wpp = view.worldPerPixel, wppAt = (x, y, z = 0) => view.worldPerPixelAt(x, y, z), minPx = (px, x, y, z = 0) => px * wppAt(x, y, z), shown = view.rig.shown;
-  // The sky's pinned camera (plan 39) sits SKY_DOLLY system radii out, as the world camera does; the extent is the system's radius.
-  stars.frame(systemHalfH(), extent()); stars.fade(skyOpacity());
-  const caps = screenCaps(sector, shown.az, shown.el);
-  // At the galaxy level the system's bodies, orbits, ore and structures hide once the step out has run; the galaxy's objects show while it is the focus.
-  const galaxyOn = atGalaxy(), systemOff = galaxyOn && !view.rig.animating;
-  drawGalaxy(galaxyOn, minPx);
-  // Each orbit fades out over one turn behind its planet (plan 20); the planets' orbits show only at
-  // the system level.
-  const orbitsOn = !systemOff && viewLevel() === "system";
-  sceneObjects.orbits.forEach((r, i) => { const p = sector.planets[i]; r.show(orbitsOn); if (!p) return; const { pos } = planetAt(p, sim); r.aim(Math.atan2(pos.y, pos.x), Math.sign(p.speed || 1)); });
-  drawn.star = bodyRadius(sector.star.radius, wppAt(0, 0, 0), caps.star);
-  star.group.visible = !systemOff;
-  star.place(0, 0, -drawn.star, drawn.star); star.spin(spinAt(sector.star, sim));
-  const targetId = me && me.order && me.order.target;
-  // One planet label on the map: the selected planet (focused, or the order's target) or else the nearest to the ship.
-  const labelled = selectedPlanet(me)?.id ?? null;
-  const sid = shownSurface(), onSurface = sid ? surfaceObjects(planet(sid)) : null;
-  if (!onSurface && surface) { surface.remove(); surface = null; }
-  const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
-  // In a building mode in a planet's space the body is replaced by its outline ring.
-  const hiddenBody = focusedStructure && focusedStructure.plane === "space" ? focusedStructure.planet : focus.kind === "ship" && me ? me.holding : null;
-  // One label per kind on the map (plan 20): the selected structure and your own ship.
-  const labelledStructure = selectedStructure(me, onSurface)?.id ?? null;
-  const anchors = new Map();
-  drawn.at.clear();
-  perimeter.show(false); perimeterBase = null;
-  const face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
-  for (const p of [...sector.planets, ...moonsOf(sector)]) {
-    const o = planetObjects(p), { cx, cy, R } = bodyPlace(p, sim, wppAt, caps), side = R * 1.15;
-    drawn.planets.set(p.id, R); drawn.at.set(p.id, { cx, cy });
-    if (!asSurfaceOf(onSurface, p) && hiddenBody !== p.id && !systemOff) anchors.set(`planet:${p.id}`, { x: cx, y: cy, z: 0, r: R * 1.4 });
-    const asSurface = onSurface && onSurface.id === p.id;
-    // Below ground in a building mode, the ground's body is hidden with the other ground planes.
-    o.body.group.visible = hiddenBody !== p.id && !systemOff && !(underground() && face.id === p.id && face.b > 0);
-    // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
-    o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
-    const fb = face.id === p.id ? face.b : 0;
-    poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
-    if (asSurface) drawSurface(onSurface, p, fb >= 0.98);
-    o.marker.show(p.id === targetId && !asSurface && !galaxyOn); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
-    o.label.show(p.id === labelled && !galaxyOn); if (p.id === labelled && !galaxyOn) o.label.place(cx, cy, asSurface ? 0 : R * 1.6, p.name.toUpperCase());
-  }
-  // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
-  moonsOf(sector).forEach((m, i) => {
-    const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
-    r.show(!systemOff && !!host && !shownSurface() && viewLevel() !== "system"); if (!host) return;
-    const a = planetAt(m, sim).pos, b = planetAt(planet(m.parent), sim).pos;
-    r.place(host.cx, host.cy, 0, cell(m.orbit) * scale); r.aim(Math.atan2(a.y - b.y, a.x - b.x), Math.sign(m.speed || 1));
-  });
-  // The zone shows within ZONE_NEAR of the planet's space, dimly, and lights while holding there.
-  {
-    const me2 = myShip(), at = me2 && !me2.surface && !me2.warp && inShownSector(me2) && !galaxyOn ? (me2.holding ? planet(me2.holding) : nearestPlanetTo(me2)) : null;
-    const zp = at ? planetAt(at, sim).pos : null, R = at ? spaceRadius(at) : 0, w = me2 ? shipWorld(me2) : null;
-    const near = !!at && (me2.holding === at.id || Math.hypot(w.x - cell(zp.x), w.y - cell(zp.y)) <= cell(R) * ZONE_NEAR);
-    zoneDim.show(near && !me2.holding); zoneLit.show(near && !!me2.holding);
-    if (near) (me2.holding ? zoneLit : zoneDim).place(cell(zp.x), cell(zp.y), 0, cell(R));
-  }
-  planetRing.show(!!hiddenBody && !systemOff);
-  if (hiddenBody) { const p = planet(hiddenBody), { pos } = planetAt(p, sim); planetRing.place(cell(pos.x), cell(pos.y), 0, cell(p.radius)); }
-  hideLabelsOverBodies(sector, wppAt);
-  for (const o of sceneObjects.ore.values()) o.seen = false;
-  for (const ore of state.ore) {
-    if (!planet(ore.planet)) continue; // ore in another sector
-    const at = orePos(state, ore, sim); if (!at) continue;
-    const o = oreObjects(ore.id), ox = cell(at.pos.x), oy = cell(at.pos.y), s = Math.max(minPx(6, ox, oy), 0.035);
-    if (!anchors.has(`ore:${ore.planet}`)) anchors.set(`ore:${ore.planet}`, { x: ox, y: oy, z: 0, r: s * 3 });
-    o.group.visible = !(onSurface && ore.planet === onSurface.id) && !systemOff;
-    o.group.position.set(ox, oy, 0); o.group.scale.setScalar(s);
-  }
-  for (const [id, o] of sceneObjects.ore) if (!o.seen) { o.remove(); sceneObjects.ore.delete(id); }
-  // Structures: every base, at its anchor; a space structure keeps a pixel floor as a mark.
-  const live = new Set(), drawnBases = new Map();
-  for (const s of state.structures) {
-    if (sectorIndexOfStructure(state, s) !== viewedIndex) continue; // in another sector: drawn at the galaxy level as a mark
-    live.add(s.id);
-    const o = structureObjects(s), f = structureFrame(s, sim);
-    const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet && onShownFace(planet(s.planet), s);
-    o.station.group.visible = (s.plane === "space" || !!onShownSurface) && !systemOff;
-    let step = f.step;
-    const cx = f.ox + (f.n / 2) * f.step, cy = f.oy + (f.n / 2) * f.step;
-    if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
-    if (s.plane === "space") drawnBases.set(s.id, { s, cx, cy, step });
-    drawn.bases = drawnBases;
-    // A surface base sits a fiftieth of a cell above the ground (and the fog's lit layer at 0.002 of
-    // one), so its floor edges do not fight the body's face for depth.
-    o.station.group.position.set(cx - (f.n / 2) * step, cy - (f.n / 2) * step, s.plane === "surface" ? SURFACE_BASE_LIFT * step : 0); o.station.group.scale.setScalar(step);
-    if (o.station.group.visible) anchors.set(`structure:${s.id}`, { x: cx, y: cy, z: 0, r: (s.plane === "surface" ? baseRadius(s) * 1.2 : f.n * 0.6) * step });
-    o.label.show(o.station.group.visible && s.id === labelledStructure && !galaxyOn); if (o.label.on) o.label.place(cx, cy, step * LAYERS, s.name.toUpperCase());
-    blockStatus(o.station, s, { lifted: roofOff && focus.kind === "structure" && focus.id === s.id });
-  }
-  for (const [id, o] of sceneObjects.structures) if (!live.has(id)) { o.station.remove(); o.label.remove(); sceneObjects.structures.delete(id); }
-  // drones (plan 17): in space at the map levels, and the Computer sheet's countdowns.
-  droneMarks.draw({ state, t: sim, cell, minPx, sector: viewedIndex, on: !galaxyOn && !onSurface && !buildingMode() });
-  if (menuOpen === "computer") tickDroneSheet(state, sim);
-  // The world and surface lattices show only in build mode (plan 59); every other view reads the
-  // orbits, the bodies and the sky instead.
-  // With the camera below ground (a building mode's negative stops) every ground plane hides: the
-  // lattices, the surface fog fill and the body posed into the face (above), so the build reads from under.
-  const under = underground();
-  ground.show(buildingMode() && !under); if (surface) { surface.grid.show(buildingMode() && surface.settled !== false && !under); surface.fog.hide(under); }
-  const target = editTarget();
-  if (editing) syncPickView();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); hoverLoop.show(false); hoverBox.show(false); pickedBox.show(false); for (const l of shotLines) l.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
-  // At the ship level your ship's pieces are drawn on its grid in place of its mark.
-  const grid = target && target.kind === "ship" ? shipGridObjects(me) : null;
-  if (shipGrid.station) shipGrid.station.group.visible = !!grid;
-  if (grid) { const f = target.frame; grid.group.position.set(f.ox, f.oy, 0); grid.group.scale.setScalar(f.step); grid.group.rotation.z = f.rot; blockStatus(grid, me, { lifted: roofOff }); }
-  const liveShips = new Set();
-  for (const ship of state.ships) {
-    liveShips.add(ship.id);
-    const o = shipObjects(ship), w = shipWorld(ship); let cx = w.x, cy = w.y;
-    const asGrid = !!grid && ship.id === myShipId;
-    // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
-    const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface && onShownFace(planet(ship.surface), ship)) : true) && !asGrid;
-    // In space a ship is an orbiter, drawn over the bodies; on a surface it sits among the structures.
-    const orbiter = !ship.surface;
-    if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
-    // The heading and thrust lines are not drawn (owner's call, 2026-11-08).
-    for (const h of [o.station, o.trail]) h.group ? (h.group.visible = visible) : h.show(visible);
-    o.heading.show(false); o.thrust.show(false);
-    o.label.show(visible && ship.id === myShipId && !galaxyOn); if (!visible) { o.marker.show(false); continue; }
-    const s = ship.surface ? w.k * VS.SURFACE_SHIP_STEP : shipScale(wppAt(cx, cy));
-    rememberTrail(ship, cx, cy);
-    const tr = trails.get(ship.id);
-    // On a surface the trail is off: it is kept in world cells and the planet moves under it.
-    if (tr && tr.length > 1 && !ship.surface && !galaxyOn) o.trail.set(tr.map(([x, y]) => [x, y, 0.02])); else o.trail.set([]);
-    // The heading is drawn as it is, on a surface too: Bolo's 16 facings were its sprite sheet, not a rule.
-    const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
-    // On a surface a flying ship off a pad floats one rock level above the ground under it (a pile's
-    // top, the range's crest), easing between heights; a driving or padded ship sits on the ground.
-    if (ship.surface && !galaxyOn) { const want = ship.mode === "fly" && !ship.pad ? (groundTop(planet(ship.surface), cell(pose.x), cell(pose.y)) + ROCK_LEVEL) * w.k : 0; const face = ship.face ?? null; if (o.hoverFace !== undefined && o.hoverFace !== face) o.hoverEase = now + CROSS_EASE_MS; o.hoverFace = face;
-      // A face crossing eases the hover height slowly, so the ship is carried over the edge, not dropped a step (#179).
-      o.hover = o.hover === undefined ? want : o.hover + (want - o.hover) * (1 - Math.exp(-dt / (now < (o.hoverEase ?? 0) ? CROSS_HOVER_TAU : HOVER_TAU))); }
-    const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
-    cx = fly.x; cy = fly.y; const z = fly.z + (ship.surface && !galaxyOn ? o.hover : 0);
-    o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
-    if (ship.pieces?.length && !galaxyOn) blockStatus(o.station, ship, o.markOffset);
-    const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
-    o.marker.show(false);
-    if (!galaxyOn) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
-    if (ship.id === myShipId) lastShipDraw = { x: cx, y: cy, z };
-    if (!galaxyOn) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
-    drawShipFigure(ship, visible && !galaxyOn && !!ship.figure && !!ship.surface, dt);
-  }
-  // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
-  wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
-  for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
-  const lightAt = { ...levelPose().centre };
-  const ring = selectionAnchor(anchors, minPx, galaxyOn, onSurface);
-  selRing.show(!!ring && !ring.half); if (ring && !ring.half) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
-  selSquare.show(!!ring?.half); if (ring?.half) selSquare.place(ring.x, ring.y, ring.z, ring.half);
-  drawOrders(me, onSurface, anchors, galaxyOn, minPx);
-  pings.draw(anchors, minPx, now);
-  if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
-  sendPose(now);
-  const drawMs = view.render(now, lightAt);
-  drawTelemetry(me);
-  inventory.update();
-  bench.frame(now, drawMs);
-}
-// A ship in space flies at level 4 over a base (plan 12): a cell above its three layers, so it
-// passes over the base, never into it, as it passes in front of a planet. Near a base it rises to
-// that height and away from one it settles to the plane. Setting down on a pad it first moves to
-// hover over the pad, then descends onto it; lifting off it rises first.
-const HOVER_LEVEL = LAYERS + 1, PAD_MOVE_MS = 700, PAD_DROP_MS = 600, LIFT_MS = 500;
-const flights = new Map();
-const ease01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
-function hoverZ(x, y, bases) {
-  let z = 0;
-  for (const { s, cx, cy, step } of bases.values()) {
-    const half = (gridCells(s) / 2) * step, d = Math.max(Math.abs(x - cx), Math.abs(y - cy)), inner = half * 1.15, outer = half * 1.8;
-    z = Math.max(z, ease01((outer - d) / (outer - inner)) * HOVER_LEVEL * step);
-  }
-  return z;
-}
-// On a surface (ground) there is no base hover: the ship is drawn where it is (draw adds the fly
-// height over the ground), and a dock slides it along the ground from where it was seen onto the
-// pad, which the server put it on at once.
-function flightPose(ship, x, y, bases, now, ground = false) {
-  const f = flights.get(ship.id) || { pad: null, last: null, anim: null };
-  const padKey = ship.pad ? `${ship.pad.structure}:${ship.pad.piece}` : null;
-  let goal = { x, y, z: ground ? 0 : hoverZ(x, y, bases) }, hover = ground && ship.pad ? 0 : null;
-  if (ship.pad && !ground) {
-    const b = bases.get(ship.pad.structure), q = b && b.s.pieces.find((p) => p.id === ship.pad.piece);
-    if (b && q) { goal = { x: b.cx + (q.x + 0.5 - gridCells(b.s) / 2) * b.step, y: b.cy + (q.y + 0.5 - gridCells(b.s) / 2) * b.step, z: 0.2 * b.step }; hover = HOVER_LEVEL * b.step; }
-  }
-  // A move between planes (space and a surface, or two surfaces) starts afresh: the last pose was in another frame.
-  const plane = ship.surface ?? "";
-  if (f.plane !== plane) { f.plane = plane; f.last = null; f.anim = null; }
-  if (padKey !== f.pad && f.last) f.anim = padKey ? { kind: "land", from: f.last, t0: now } : { kind: "lift", from: f.last, t0: now };
-  f.pad = padKey;
-  let pose = goal;
-  if (f.anim) {
-    const t = now - f.anim.t0, a = f.anim.from;
-    if (f.anim.kind === "land" && hover !== null && t < PAD_MOVE_MS + PAD_DROP_MS) {
-      if (t < PAD_MOVE_MS) { const k = ease01(t / PAD_MOVE_MS); pose = { x: a.x + (goal.x - a.x) * k, y: a.y + (goal.y - a.y) * k, z: a.z + (hover - a.z) * k }; }
-      else pose = { x: goal.x, y: goal.y, z: hover + (goal.z - hover) * ease01((t - PAD_MOVE_MS) / PAD_DROP_MS) };
-    } else if (f.anim.kind === "lift" && t < LIFT_MS) { const k = ease01(t / LIFT_MS); pose = { x: a.x + (goal.x - a.x) * k, y: a.y + (goal.y - a.y) * k, z: a.z + (goal.z - a.z) * k }; }
-    else f.anim = null;
-  }
-  f.last = pose; flights.set(ship.id, f);
-  return pose;
-}
-function asSurfaceOf(onSurface, p) { return !!onSurface && onSurface.id === p.id; }
-// Where the selection's ring goes this frame, or null when the selection is not drawn.
-function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
-  if (!selection) return null;
-  if (selection.kind === "sector") { if (!galaxyOn) return null; const p = galaxyPos(selection.id); return { x: p.x, y: p.y, z: 0, r: minPx(14, p.x, p.y) }; }
-  if (galaxyOn) return null;
-  if (selection.kind === "field") {
-    if (!onSurface || onSurface.id !== selection.id) return null;
-    const f = surfaceFrame(planet(selection.id)), fd = f.layout.fields[selection.field];
-    return fd ? { x: f.ox + (fd.x + 0.5) * f.k, y: f.oy + (fd.y + 0.5) * f.k, z: 0, r: fd.r * f.k } : null;
-  }
-  if (selection.kind === "rock" || selection.kind === "sample") {
-    if (!onSurface || onSurface.id !== selection.id) return null;
-    const p = planet(selection.id), f = surfaceFrame(p), x = f.ox + (selection.x + 0.5) * f.k, y = f.oy + (selection.y + 0.5) * f.k;
-    // A rock: its cell's outline at the pile's top (plan 63); a sample keeps the ring.
-    if (selection.kind === "rock") return { x, y, z: groundTop(p, selection.x, selection.y) * f.k + 0.01 * f.k, r: f.k / 2, half: f.k / 2 };
-    return { x, y, z: 0, r: f.k };
-  }
-  return anchors.get(`${selection.kind}:${selection.id}`) ?? null;
-}
-// The figure out mining (sim-stepped): drawn at its surface point, the load on its back on the way
-// home. The sim moves it 10 times a second, so the drawn point follows the state's with a short
-// ease (FIGURE_FOLLOW_TAU) and the figure faces the way the drawn point moves.
-const FIGURE_FOLLOW_TAU = 0.1;
-function drawShipFigure(ship, on, dt) {
-  const o = shipFigureObjects(ship.id);
-  o.body.group.visible = on; o.load.group.visible = on && ship.figure.phase === "return" && ship.figure.load > 0;
-  if (!on) { o.at = null; return; }
-  const fig = ship.figure, k = 1 - Math.exp(-dt / FIGURE_FOLLOW_TAU);
-  if (!o.at) o.at = { x: fig.x, y: fig.y, facing: null, shown: 0 };
-  const dx = (fig.x - o.at.x) * k, dy = (fig.y - o.at.y) * k;
-  o.at.x += dx; o.at.y += dy;
-  if (Math.hypot(dx, dy) > 0.5) o.at.facing = Math.atan2(dy, dx);
-  if (!o.walk) o.walk = { phase: 0, pose: 0 };
-  // The walk counts figure heights: a surface cell is 1 / SURFACE_SHIP_STEP ship blocks.
-  walkFigure(o.body, o.walk, Math.hypot(dx, dy) / CELL_UNITS / VS.SURFACE_SHIP_STEP / FIGURE_HEIGHT_SHIP_BLOCKS, dt);
-  // A walk to a cell (clearing rock, fetching a sample) faces the cell; a mining trip faces its field.
-  if (o.at.facing === null) { const L = layoutOf(planet(ship.surface)), c = fig.cell !== undefined && fig.field < 0 ? { x: ((fig.cell % L.side) + 0.5) * CELL_UNITS, y: (Math.floor(fig.cell / L.side) + 0.5) * CELL_UNITS } : fieldCentre(L.fields[fig.field]); o.at.facing = o.at.shown = Math.atan2(c.y - fig.y, c.x - fig.x); }
-  o.at.shown = turnToward(o.at.shown, o.at.facing, dt);
-  const f = surfaceFrame(planet(ship.surface)), x = f.ox + cell(o.at.x) * f.k, y = f.oy + cell(o.at.y) * f.k;
-  // One ship block tall at every zoom, as the builder is (figure.js's figureScale).
-  const sc = figureScale(f.k * VS.SURFACE_SHIP_STEP);
-  o.body.group.position.set(x, y, 0); o.body.group.scale.setScalar(sc); o.body.group.rotation.z = o.at.shown;
-  o.load.group.position.copy(o.body.group.position); o.load.group.scale.setScalar(sc); o.load.group.rotation.z = o.at.shown;
-}
-// The ground shows once the body has settled into its face (settled), so the plane never cuts a turning solid.
-function drawSurface(o, p, settled = true) {
-  const f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields;
-  o.settled = settled;
-  o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
-  o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); o.rocks.group.visible = settled;
-  o.edge.set(f.layout.polygon.map(([x, y]) => [f.ox + x * f.k, f.oy + y * f.k]), 0); o.edge.show(settled);
-  const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
-  o.fog.draw(f, settled, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
-  o.layout.fields.forEach((fd, i) => {
-    const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    const visible = settled && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
-    const colour = oreColour(fd.ore);
-    // The symbol is centred on the field; the field you stand in also reads its ore and amount, below the centre.
-    if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);
-    o.fields[i].label.show(visible);
-    o.fields[i].label.el.style.color = colour;
-  });
-  drawSamples(o, p, f, settled, me);
-  drawPerimeter(p, f, settled, me);
-}
-// The perimeter of the base whose area the vehicle is inside (plan 60): a true circle round its
-// footprint's centre at its Computer's radius, on the ground, at the surface, base and ship tiers and
-// in build mode on the base; hidden when the vehicle is outside every area.
-function drawPerimeter(p, f, settled, me) {
-  const v = viewRecord(), editingBase = v.editing && v.kind === "structure" ? state.structures.find((s) => s.id === v.id) : null;
-  const inside = me && me.surface === p.id && onShownFace(p, me) ? nearbyStructures(state, me).find((s) => s.plane === "surface" && s.planet === p.id) : null;
-  const b = editingBase && editingBase.plane === "surface" && editingBase.planet === p.id ? editingBase : inside;
-  const on = !!b && settled && (v.kind === "surface" || v.kind === "structure" || v.kind === "ship");
-  perimeter.show(on); perimeterBase = on ? b.id : null;
-  if (!on) return;
-  const [cx, cy] = baseCentre(b);
-  perimeter.place(f.ox + cx * f.k, f.oy + cy * f.k, 0.02 * f.k, baseRadius(b) * f.k);
-}
-// Autopilot orders on the ground (plan 63): the current leg solid along the path the ship will drive,
-// the queued legs dashed from one order's end to the next, a numbered square at each end; Follow
-// is a line to the ship followed, in space too. In the ship's cyan, over the ground.
-const ORDER_MARKS = 8;
-let orderObjs = null, orderPathKey = "", orderPathCells = null;
-function buildOrderMarks() {
-  orderObjs = { cur: view.polyline(C.CYAN, 1024), queued: view.polyline(C.CYAN, ORDER_MARKS + 1, true), marks: [] };
-  view.overlay(orderObjs.cur, true); view.overlay(orderObjs.queued, true);
-  for (let i = 0; i < ORDER_MARKS; i++) { const sq = view.square(C.CYAN); view.overlay(sq, true); orderObjs.marks.push({ sq, label: view.label(C.CYAN, 2) }); }
-}
-function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
-  const o = orderObjs; if (!o) return;
-  o.cur.show(false); o.queued.show(false); for (const m of o.marks) { m.sq.show(false); m.label.show(false); }
-  if (!me || galaxyOn || !state || (!me.order && !me.queue?.length)) return;
-  const meAt = anchors.get(`ship:${me.id}`), shipAt = (id) => anchors.get(`ship:${id}`);
-  if (!me.surface) {
-    const t = me.order?.kind === "follow" ? shipAt(me.order.target) : null;
-    if (meAt && t) { o.cur.set([[meAt.x, meAt.y, meAt.z], [t.x, t.y, t.z]]); o.cur.show(true); }
-    return;
-  }
-  const p = planet(me.surface);
-  if (!p || !onSurface || onSurface.id !== p.id || !onShownFace(p, me) || !onSurface.settled) return;
-  const legs = orderLegs(state, me); if (!legs.length) return;
-  const f = surfaceFrame(p), z = 0.03 * f.k, w = (c) => [f.ox + c[0] * f.k, f.oy + c[1] * f.k, z];
-  const ends = legs.map((l) => { const t = l.follow ? shipAt(l.target) : null; return t ? [t.x, t.y, z] : w(l.to); });
-  const start = meAt ? [meAt.x, meAt.y, z] : w(legs[0].from);
-  if (legs[0].current) {
-    const key = `${legs[0].kind}|${legs[0].from.map(Math.floor)}|${legs[0].to.map(Math.floor)}|${(state.surfaces[surfaceKeyOf(p)]?.cleared ?? []).length}`;
-    if (key !== orderPathKey) { orderPathKey = key; orderPathCells = legPath(state, me, legs[0]); }
-    const pts = orderPathCells.map(w); pts[0] = start; pts[pts.length - 1] = ends[0];
-    o.cur.set(pts); o.cur.show(true);
-  }
-  const chain = legs[0].current ? ends : [start, ...ends];
-  if (chain.length > 1) { o.queued.set(chain); o.queued.show(true); }
-  legs.slice(0, ORDER_MARKS).forEach((l, i) => { const [x, y] = ends[i], m = o.marks[i]; m.sq.place(x, y, z, Math.max(0.3 * f.k, minPx(5, x, y))); m.sq.show(true); m.label.place(x, y, z, String(l.n), -4); m.label.show(true); });
-}
-// Samples (plan 56): each one standing on the face shown, where the crew has seen, as a lozenge; in
-// the figure's range of your ship it also reads its worth in Data, so what a tap would fetch shows.
-const SAMPLE_GLYPH = "\u25CA";
-function drawSamples(o, p, f, settled, me) {
-  const face = shownFace(p), here = !!me && me.surface === p.id && onShownFace(p, me);
-  const worth = here ? sampleValue(state, { id: p.id, face }) : 0, mx = here ? Math.floor(me.x / CELL_UNITS) : 0, my = here ? Math.floor(me.y / CELL_UNITS) : 0;
-  const up = new Set(settled ? samplesFor(state, p, face).filter((q) => q.up && o.fog.seen(q.x, q.y)).map((q) => `${q.x},${q.y}`) : []);
-  for (const [k, label] of o.samples) {
-    if (!up.has(k)) { label.show(false); continue; }
-    const [sx, sy] = k.split(",").map(Number), near = here && Math.hypot(sx - mx, sy - my) <= FIGURE_RANGE_CELLS;
-    label.place(f.ox + (sx + 0.5) * f.k, f.oy + (sy + 0.5) * f.k, 0, near ? `${SAMPLE_GLYPH} ${worth}` : SAMPLE_GLYPH, 0, "", true);
-    label.show(true);
-  }
-}
-// The body whose face is the ground (plans 16 and 20): the planet whose surface is shown or your
-// ship stands on. Its blend into the face follows the frame from the planet tier's mid stop (0) to
-// its close stop (1), eased over FACE_EASE_S when that body changes (a descent, a launch); reduced motion cuts.
-const FACE_EASE_S = 0.15, FACE_DEPTH_CELLS = 0.05, REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
-const faceEase = { id: null, b: 0, t: 0 };
-function stepFaceBlend(faceId, now) {
-  const dt = Math.min(0.1, Math.max(0, (now - (faceEase.t || now)) / 1000)); faceEase.t = now;
-  if (faceEase.b === 0 || REDUCED_MOTION.matches) faceEase.id = faceId;
-  const body = faceEase.id && planet(faceEase.id);
-  const target = body && faceEase.id === faceId ? faceBlend(view.rig.shown.halfH, levelHalfH("planet", body.id, 1), levelHalfH("planet", body.id, VS.midZoom("planet"))) : 0;
-  faceEase.b = REDUCED_MOTION.matches ? target : faceEase.b + (target - faceEase.b) * (1 - Math.exp(-dt / FACE_EASE_S));
-  if (Math.abs(faceEase.b - target) < 1e-3) faceEase.b = target;
-  if (!body) faceEase.b = 0;
-  return faceEase;
-}
-// Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.
-function poseIntoFace(o, p, cx, cy, R, spin, b) {
-  o.body.showRing(b === 0);
-  if (b === 0) return;
-  const f = surfaceFrame(p);
-  o.body.pose(blendPose({ x: cx, y: cy, z: 0, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
-}
-// The edit view, structure view and the ship level alike (plan 21): in build mode (plan 59) the grid
-// outline, the picked layer's outline and the subcell lattice under the pointer; at every zoom the figure's trip.
-let editOverlay = null;
-function drawEditView(t, dt) {
-  const f = t.frame, n = f.n;
-  // In space the edit furniture and the figure join the orbiter pass, so a base's block does not hide them.
-  const inSpace = t.inSpace;
-  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
-  // On a surface base the grid shown is the cells its area touches (plan 60): their outline, and the
-  // layer's square round them; the cells beyond take no pieces until the Computer is upgraded.
-  const area = t.kind === "structure" && t.structure && t.structure.plane === "surface" ? t.structure : null, span = area ? Math.min(n / 2, Math.ceil(baseRadius(area))) : n / 2;
-  // Everything here is placed through the frame (client/frame.js): a ship's grid on a surface turns with its heading.
-  const [mx, my] = cellToWorld(f, n / 2, n / 2);
-  gridOutline.show(editing && !area); gridOutline.place(mx, my, 0, (n / 2) * f.step, f.rot);
-  layerOutline.show(editing && pick.layer > 0); layerOutline.place(mx, my, pick.layer * f.step, span * f.step, f.rot);
-  const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
-  const sub = editing && !!hover && !hover.hit && !!hover.cell;
-  gridSub.show(sub); if (sub) gridSub.place(...cellToWorld(f, ...hover.cell), f.step, f.rot);
-  drawHover(hover, f);
-  // The piece the Select tool holds: a chartreuse outline round its cell, kept while the tool is on.
-  { const q = editing ? pickedPiece() : null; pickedBox.show(!!q); if (q) pickedBox.place(...cellToWorld(f, q.x, q.y, q.z), f.step, f.rot); }
-  drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f, t.kind === "structure" ? t.structure : null);
-  drawShots(f);
-  stepFigure(t, f, dt);
-  // A figure that just came out faces its way at once; after that it turns toward each new leg.
-  figure.shown = figureBody.group.visible ? turnToward(figure.shown, figure.facing, dt) : figure.facing;
-  // The legs and arms pump with the distance walked, so the pace of the steps follows the eased speed.
-  const walked = figure.walk ? Math.hypot(figure.x - figure.walk.x, figure.y - figure.walk.y, figure.z - figure.walk.z) : 0;
-  if (!figure.walk) figure.walk = { phase: 0, pose: 0 };
-  const block = shipBlockOf(t);
-  walkFigure(figureBody, figure.walk, walked < 1 ? (walked * f.step) / (block * FIGURE_HEIGHT_SHIP_BLOCKS) : 0, dt); figure.walk.x = figure.x; figure.walk.y = figure.y; figure.walk.z = figure.z;
-  figureBody.group.visible = figure.mode !== "IDLE"; figureLoad.group.visible = figureBody.group.visible && !!figure.carrying;
-  figureBody.group.position.set(...cellToWorld(f, figure.x + 0.5, figure.y + 0.5, figure.z)); figureBody.group.scale.setScalar(figureScale(block)); figureBody.group.rotation.z = f.rot + figure.shown;
-  figureLoad.group.position.copy(figureBody.group.position); figureLoad.group.scale.setScalar(figureScale(block)); figureLoad.group.rotation.z = f.rot + figure.shown;
-}
-
-
-// The ship block of an edit target's plane in world units: the ship's own grid step, or on a base's
-// grid the step the ship's grid has on that plane (half a structure's cell in space, SURFACE_SHIP_STEP
-// of a surface cell on a surface). The figure is sized by it (figure.js's figureScale).
-function shipBlockOf(t) { return t.kind === "ship" ? t.frame.step : t.frame.step * (t.inSpace ? 0.5 : VS.SURFACE_SHIP_STEP); }
-// The lit outline under the pointer (plan 21): the face a placement would attach to, as a chartreuse
-// loop on that face of the block it was found on; the whole block when the delete tool is on or a
-// right-click would remove it; a square on the layer plane when the tap would land on nothing.
-function drawHover(hover, f) {
-  const at = (c) => cellToWorld(f, c[0], c[1], c[2]);
-  if (!editing || !hover) { hoverLoop.show(false); hoverBox.show(false); return; }
-  if (hover.del) {
-    hoverLoop.show(false); hoverBox.show(!!hover.hit); if (hover.hit) { const [x, y, z] = at(hover.hit); hoverBox.place(x, y, z, f.step, f.rot); }
-    return;
-  }
-  hoverBox.show(false);
-  if (hover.hit && hover.cell) {
-    const a = [0, 1, 2].find((k) => hover.hit[k] !== hover.cell[k]);
-    if (a === undefined) { hoverLoop.show(false); return; }
-    const [b, c] = [0, 1, 2].filter((k) => k !== a), base = hover.hit.slice();
-    base[a] += hover.cell[a] > hover.hit[a] ? 1 : 0;
-    const pts = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const q = base.slice(); q[b] += u; q[c] += v; return at(q); });
-    hoverLoop.set(pts); hoverLoop.show(true);
-  } else if (hover.cell) {
-    const [x, y, z] = hover.cell;
-    hoverLoop.set([at([x, y, z]), at([x + 1, y, z]), at([x + 1, y + 1, z]), at([x, y + 1, z])]); hoverLoop.show(true);
-  } else hoverLoop.show(false);
-}
-// A cell of the edit target's grid outside its area (plan 60): the ghost dims and a tap is refused.
-function outsideArea(s, cell) { return !!s && s.plane === "surface" && !!cell && !inBaseArea(s, cell[0], cell[1]); }
-function drawGhost(cell, f, s = null) {
-  const out = outsideArea(s, cell);
-  const quarter = editQuarter(), key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${pick.dir}|${quarter}|${pick.color}|${out}` : "";
-  if (key !== ghostKey) {
-    ghostKey = key;
-    const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, quarter), profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? C.EIGENGRAU3 : pick.color, welded: false }) : []);
-  }
-  ghost.group.visible = !!cell;
-  if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); ghost.group.rotation.z = f.rot; }
-}
-// Shots in flight: a chartreuse segment SHOT_LENGTH cells long running from the figure to the block.
-function drawShots(f) {
-  const now = performance.now();
-  shots = shots.filter((sh) => now < sh.arrive);
-  while (shotLines.length < shots.length) { const l = view.polyline(C.FLAG, 2); view.overlay(l, true); shotLines.push(l); }
-  shotLines.forEach((l, i) => {
-    const sh = shots[i];
-    if (!sh || now < sh.depart) { l.show(false); return; }
-    const p = (now - sh.depart) / (sh.arrive - sh.depart), d = Math.hypot(...sh.to.map((v, k) => v - sh.from[k]));
-    const q = Math.max(0, p - SHOT_LENGTH / Math.max(d, 1e-6)), lerp = (t) => sh.from.map((v, k) => v + (sh.to[k] - v) * t);
-    const a = lerp(q), b = lerp(p);
-    l.set([cellToWorld(f, ...a), cellToWorld(f, ...b)]); l.show(true);
-  });
-}
-
-// Body sizes on screen. A body is drawn at its world circumradius with a pixel floor so it stays a
-// mark at the system level, capped so that no two bodies can meet on screen at any orbit phase:
-// the gap between adjacent orbits, in screen pixels along the ground's depth axis (foreshortened
-// by sin of the elevation, the tightest direction), is shared out, each planet taking GAP_SHARE
-// of the smallest gap it touches and the star STAR_SHARE of the innermost orbit (the outermost's
-// outer gap runs to the rim point). When the cap bites, the floor drops to BODY_MIN_PX.
-// The pixel scale is taken at the far edge of the system, where the lens makes a cell smallest.
-const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6;
-const GAP_SHARE = 0.4, STAR_SHARE = 0.5, MIN_FORESHORTENING = 0.2;
-const drawn = { star: 0, planets: new Map(), at: new Map() };
-// Where a body is drawn: a planet at its place, raised to its pixel floor and held under its cap; a
-// moon (plan 18) offset from its drawn planet by its true offset times the planet's scale, so it
-// stays outside a planet drawn larger than life at the system tier, and at least MOON_MIN_PX.
-const MOON_MIN_PX = 3;
-function moonScale(m) { const p = planet(m.parent), R = p && drawn.planets.get(p.id); return R ? R / cell(p.radius) : 1; }
-function bodyPlace(p, t, wppAt, caps) {
-  const { pos } = planetAt(p, t);
-  if (!p.parent) { const cx = cell(pos.x), cy = cell(pos.y); return { cx, cy, R: bodyRadius(p.radius, wppAt(cx, cy, 0), caps ? caps.planets.get(p.id) : Infinity) }; }
-  const host = planet(p.parent), at = drawn.at.get(p.parent), hp = planetAt(host, t).pos, k = moonScale(p);
-  const hx = at ? at.cx : cell(hp.x), hy = at ? at.cy : cell(hp.y), cx = hx + cell(pos.x - hp.x) * k, cy = hy + cell(pos.y - hp.y) * k;
-  return { cx, cy, R: Math.max(cell(p.radius) * k, MOON_MIN_PX * wppAt(cx, cy, 0)) };
-}
-function screenCaps(sector, azimuthDeg, elevationDeg) {
-  // In world cells, not pixels: no two bodies may meet at any orbit phase, which is a fact about the
-  // orbits; the elevation shortens the gaps on screen. Taken from the camera's depth, as before,
-  // the caps swung with the cockpit's distance and lens and a planet could fill the screen (plan 43).
-  const k = Math.max(Math.abs(Math.sin((elevationDeg * Math.PI) / 180)), MIN_FORESHORTENING);
-  const orbits = sector.planets.map((p) => cell(p.orbit));
-  const rimDist = Math.hypot(cell(sector.rim.x), cell(sector.rim.y));
-  const gaps = [orbits[0], ...orbits.slice(1).map((r, i) => r - orbits[i]), rimDist - orbits[orbits.length - 1]].map((g) => g * k);
-  const planets = new Map(sector.planets.map((p, i) => [p.id, GAP_SHARE * Math.min(gaps[i], gaps[i + 1])]));
-  return { star: STAR_SHARE * gaps[0], planets, world: true };
-}
-// A planet's label hides when its box would sit on another body (the star or a planet), so a
-// label is only ever read against its own body.
-const LABEL_LIFT_PX = 6;
-function hideLabelsOverBodies(sector, wppAt) {
-  const discs = [{ id: null, q: view.project(0, 0, drawn.star), r: drawn.star / wppAt(0, 0, drawn.star) }];
-  const bodies = [...sector.planets, ...moonsOf(sector)];
-  for (const p of bodies) { const o = sceneObjects.planets.get(p.id); if (o && o.body.group.visible) { const g = o.body.group.position; discs.push({ id: p.id, q: view.project(g.x, g.y, g.z), r: drawn.planets.get(p.id) / wppAt(g.x, g.y, g.z) }); } }
-  for (const p of bodies) {
-    const l = sceneObjects.planets.get(p.id)?.label; if (!l || !l.on) continue;
-    const w = l.el.offsetWidth, h = l.el.offsetHeight, x0 = l.px - w / 2, y1 = l.py - LABEL_LIFT_PX, y0 = y1 - h;
-    for (const d of discs) {
-      if (d.id === p.id) continue;
-      const nx = Math.max(x0, Math.min(d.q[0], x0 + w)), ny = Math.max(y0, Math.min(d.q[1], y1));
-      if (Math.hypot(nx - d.q[0], ny - d.q[1]) < d.r) { l.show(false); break; }
-    }
-  }
-}
-// The body's drawn radius: its world radius, raised to a pixel floor, held under its world cap (screenCaps), never under BODY_MIN_PX.
-function bodyRadius(radius, wpp, capWorld = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capWorld, BODY_MIN_PX * wpp)); }
-// The ship mark in space by level: a pixel floor as a mark.
-function shipScale(wpp) {
-  // At the galaxy, where a sector is a dot, the mark is sized in pixels (the hull is six cells long, so about 13 px).
-  return atGalaxy() ? 2.2 * wpp : Math.min(0.45, (focus.kind === "system" ? 4 : 6) * wpp);
-}
-
-function rememberTrail(ship, cx, cy) {
-  let tr = trails.get(ship.id);
-  const plane = atGalaxy() ? "galaxy" : `${ship.surface || "space"}:${ship.sectorIndex}`;
-  if (!tr || tr.plane !== plane) { trails.set(ship.id, (tr = [])); tr.plane = plane; } // a plane change: the trail starts over
-  const last = tr[tr.length - 1];
-  if (!last || Math.hypot(last[0] - cx, last[1] - cy) > 0.05) { tr.push([cx, cy]); if (tr.length > TRAIL_LENGTH) tr.shift(); }
-}
-
 // ---- the Edit tool (plan 21 gestures, plan 14 figure), in structure view and at the ship level ----
 
-const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tool: "build" };
-let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
+export const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tool: "build" };
+export let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
-let shots = [], shotQueueEnd = 0; const shotLines = [];
+export let shots = [], shotQueueEnd = 0;
+export const setShots = (v) => { shots = v; };
+export const shotLines = [];
 // A block in the build window is greyed when locked (unlearned, plan 56), refused on this grid, or short of its cost
 // (plan 47); a block this grid can never hold is left out while editing. The Core's tier does not hide or refuse a block
 // (plan 50). Outside editing no grid is asked: the window lists what the crew knows, and with All, what it does not.
@@ -1849,7 +834,7 @@ function stateOfNow() {
 }
 const blockState = (id) => stateOfNow()(id);
 // The inventory sheet (plan 32): the bottom-left button, the More row and I open it; Escape closes it.
-const inventory = createInventory($("inventory"), {
+export const inventory = createInventory($("inventory"), {
   state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); },
   buildWindow: () => toggleBuildWindow(true),
@@ -1895,10 +880,12 @@ function followFounded() {
   const me = myShip(), b = me ? buildTarget(state, me) : null;
   if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); picker.refresh(); }
 }
-const hoverLoop = view.loop(C.FLAG, 4), hoverBox = view.box(C.FLAG), pickedBox = view.box(C.FLAG);
+export const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
-const ghost = view.station(); let ghostKey = "";
+export const ghost = view.solid();
+export let ghostKey = "";
+export const setGhostKey = (v) => { ghostKey = v; };
 // The figure, Bolo's builder with a jetpack (plan 14): IDLE at the ship, then trips. A trip
 // plans a batch: the frames it can build now (unlocked, affordable from what is in reach after the
 // batch's earlier frames and the welds sent but not yet echoed), nearest first from where it loads,
@@ -1913,13 +900,13 @@ const ghost = view.station(); let ghostKey = "";
 // any piece, frame or welded, never through one, ending at the free cell closest to the piece it
 // works on. A piece placed or removed mid-leg replans the leg from where the figure is.
 const FIGURE_CARRY = 4;
-const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, queue: [], source: null, t: 0, carrying: 0, note: "", facing: 0, shown: 0, leg: null };
+export const figure = { x: 0, y: 0, z: 0, mode: "IDLE", target: null, queue: [], source: null, t: 0, carrying: 0, note: "", facing: 0, shown: 0, leg: null };
 const pendingWelds = new Set();
 const smooth = (t) => t * t * (3 - 2 * t);
 function shipCell(me, f) { const w = shipWorld(me); return { x: (w.x - f.ox) / f.step - 0.5, y: (w.y - f.oy) / f.step - 0.5 }; }
 // What the Edit tool works on: the focused structure, or your own ship at the ship level, as one
 // shape (id, pieces, the pool beside the cargo, the grid's frame), so one editor serves both.
-function editTarget() {
+export function editTarget() {
   if (focus.kind === "structure") {
     const s = structure(focus.id), me = myShip(); if (!s) return null;
     return { kind: "structure", id: s.id, name: s.name, pieces: s.pieces, items: s.items, cap: structureCapacity(s), power: s.power, structure: s, frame: structureFrame(s), inSpace: s.plane === "space", near: !!me && nearStructure(state, me, s) };
@@ -2034,7 +1021,7 @@ function beginTrip(s, home, plan) {
   if (there) { figure.carrying = plan.load; figure.target = figure.queue.shift(); startLeg("GOING", s, home); }
   else startLeg("LOADING", s, home);
 }
-function stepFigure(s, f, dt) {
+export function stepFigure(s, f, dt) {
   const me = myShip(); if (!me || !editing) { figure.mode = "IDLE"; figure.carrying = 0; figure.queue = []; return; }
   const home = figureHome(s, f);
   // Out of reach the figure starts no trip, but one under way finishes: a server state that reads
@@ -2087,7 +1074,7 @@ function nextFrame(s, home, me) {
   beginTripOrHome(s, home, me);
 }
 function setEditing(on) {
-  editing = on; editPivot = null; ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
+  editing = on; setEditPivot(null); ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
   setActions();
   if (!on) { foundSide = false; setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; ghost.group.visible = false; pick.view = compass; }
   picker.setWindow(false); picker.refresh(); placePanels();
@@ -2100,7 +1087,7 @@ function setTool(tool) {
 // The Select tool (plan 58): a tap on a placed piece picks it (a chartreuse outline); Colour then recolours it and Orientation
 // turns it, through the same messages as E and the sim's recolor, both undoable. pickedId is the piece's id on the edited grid.
 let pickedId = null;
-function pickedPiece() { const s = pick.tool === "select" ? editedStructure() : null; return s && pickedId ? s.pieces.find((q) => q.id === pickedId) ?? null : null; }
+export function pickedPiece() { const s = pick.tool === "select" ? editedStructure() : null; return s && pickedId ? s.pieces.find((q) => q.id === pickedId) ?? null : null; }
 function modifyPicked(what, v) {
   const s = editedStructure(), q = pickedPiece(); if (!s || !q) return false;
   if (what === "color") {
@@ -2128,8 +1115,8 @@ const editedStructure = () => (editing ? editTarget() : null);
 // The compass view relative to the edited grid's own axes (client/frame.js): the compass itself on an
 // axis-aligned grid; on your ship's grid on a surface, turned back by its heading. A placed piece's
 // side and the picker's thumbnails follow it, so "toward the camera" stays toward the camera.
-function editQuarter() { const t = editing ? editTarget() : null; return t && t.frame.rot ? gridQuarter(t.frame, compassAzimuth(compass)) : compass; }
-function syncPickView() { const q = editQuarter(); if (pick.view !== q) { pick.view = q; picker.refresh(); } }
+export function editQuarter() { const t = editing ? editTarget() : null; return t && t.frame.rot ? gridQuarter(t.frame, compassAzimuth(compass)) : compass; }
+export function syncPickView() { const q = editQuarter(); if (pick.view !== q) { pick.view = q; picker.refresh(); } }
 // Pieces placed in this tab that the server has not yet echoed, so a drag's cells read as taken.
 const pending = new Map();
 let pieceSeq = 0;
@@ -2266,7 +1253,7 @@ setInterval(sweepPending, 1000);
 // ---- bench: ?bench=N lays N mixed pieces beside the rim point and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
 
 const BENCH_WARMUP_MS = 1000, BENCH_MS = 5000;
-const bench = {
+export const bench = {
   n: Number(new URLSearchParams(location.search).get("bench")) || 0, frames: 0, drawMs: 0, start: 0, done: false, station: null,
   frame(now, drawMs) {
     if (!this.station || this.done) return;
@@ -2282,14 +1269,14 @@ const bench = {
     }
   },
 };
-function buildBench() {
+export function buildBench() {
   const kinds = ["box", "slope", "corner", "inner"], profiles = ["straight", "convex", "concave"], dirs = ["N", "E", "S", "W"], corners = ["NE", "SE", "SW", "NW"], colors = [C.LAV, C.CYAN, C.PEACH, C.PINK];
   const side = Math.ceil(Math.sqrt(bench.n / 3)), pieces = [];
   for (let i = 0; i < bench.n; i++) {
     const kind = kinds[i % 4], z = Math.floor(i / (side * side)), r = i % (side * side), x = (r % side) - side / 2, y = Math.floor(r / side) - side / 2;
     pieces.push({ kind, dir: kind === "slope" ? dirs[i % 4] : kind === "box" ? "" : corners[i % 4], profile: profiles[Math.floor(i / 4) % 3], x, y, z, w: 1, d: 1, h: 1, color: colors[i % 4] });
   }
-  bench.station = view.station(); bench.station.set(pieces);
+  bench.station = view.solid(); bench.station.set(pieces);
   const span = extent() * 0.3, s = span / side, gap = cell(840);
   bench.station.group.position.set(cell(state.sector.rim.x) + gap + span / 2, cell(state.sector.rim.y) + gap + span / 2, 0); bench.station.group.scale.setScalar(s);
   ascii.toast.set([`BENCH: ${bench.n} BLOCKS, MEASURING`]);
@@ -2323,7 +1310,7 @@ function itemsInline(items, max = 4) {
 }
 const KMH_PER_UNIT_TICK = (METRES_PER_CELL / CELL_UNITS / SURFACE_TICK) * 3.6;
 function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T`; }
-function drawTelemetry(me) {
+export function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(6);
   let lines;
   const fs = editTarget();
@@ -2362,10 +1349,10 @@ function drawTelemetry(me) {
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
-  ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
+  // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
   updateGoals();
   picker.refreshBlocks(); refreshPickedControls();
-  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); setStrip(null); setEnterButton(null); return; }
+  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
@@ -2382,22 +1369,37 @@ function drawTelemetry(me) {
   ascii.ship.set(consoleLines(s));
   tradeSheet.update(state, me);
   setDampingRow(damping(me));
-  setStrip(me);
-  setEnterButton(me);
+  if (barChanged(me)) { setStrip(me); setEnterButton(me); }
 }
 // The action bar (plan 44): the eleven actions in a fixed order at every level, each available or
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
+// Under 480 px the ship's block sits under the catalog block: placed when either changes size, not every frame (plan 65).
+function placeShipBlock() { ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : ""; }
+new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
-const seenShown = (x, y) => !!surface?.fog?.seen(x, y);
+const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
-let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
+export let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
+export const setLastShipDraw = (v) => { lastShipDraw = v; };
 function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent }; }
+// The bar is interface work, not frame work (plan 65): its actions, the large act and the pair are
+// worked out when something they read changes (a state message, the selection, the view, build
+// mode, the stick, the roof, the land intent), not every frame.
+let barStamp = "", barPrimary = null;
+function barChanged(me) {
+  const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
+  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}`;
+  if (stamp === barStamp) return false;
+  barStamp = stamp;
+  return true;
+}
 function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
+  barPrimary = me && state ? primaryAction(state, me, barView()) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
   const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
@@ -2431,7 +1433,7 @@ function dropStick() { showStick(null); pilotOn = false; ui.pilot.classList.remo
 // The large contextual button above the bar (plan 43): primaryAction's label; Enter does the same.
 let enterLabel = "", enterKey = "";
 function setEnterButton(me) {
-  const a = me && state ? primaryAction(state, me, barView()) : null;
+  const a = me && state ? barPrimary : null;
   setActions();
   const label = a ? a.label : "", icon = a ? a.icon : "", disabled = !!(a && a.reason);
   const key = `${label}|${disabled}`;
@@ -2454,7 +1456,7 @@ function actionPair() {
   const me = myShip();
   if (editing) return [ui.del, ui.undo];
   if (!me || !state) return [];
-  const prim = primaryAction(state, me, barView()), out = [];
+  const prim = barPrimary, out = [];
   if (prim && !prim.reason) out.push(barButtons.has(prim.id) && prim.id !== "edit" && barState.get(prim.id) && !barState.get(prim.id).reason ? barButtons.get(prim.id) : ui.enter);
   const order = pilotOn && me.surface ? ["scoop", ...RELEVANCE] : RELEVANCE;
   for (const id of order) {
@@ -2646,10 +1648,10 @@ function orderEta(me, order) {
   return flightEta(dist, (me.vx * dx + me.vy * dy) / dist, shipAccel(state, me));
 }
 // The one planet the label, the telemetry and the zoom menu's rows all mean (view-state.js).
-function selectedPlanet() { return state ? VS.selectedPlanet(viewCtx()) : null; }
+export function selectedPlanet() { return state ? VS.selectedPlanet(viewCtx()) : null; }
 // The one structure the map labels: the focused one, else the nearest to the ship among those
 // drawn (space structures, and those on the shown surface), else none.
-function selectedStructure(me, onSurface) {
+export function selectedStructure(me, onSurface) {
   const shown = state.structures.filter((s) => sectorIndexOfStructure(state, s) === viewedIndex && (s.plane === "space" || (onSurface && onSurface.id === s.planet && onShownFace(planet(s.planet), s))));
   if (focus.kind === "structure") { const s = shown.find((s) => s.id === focus.id); if (s) return s; }
   if (me) {
@@ -2660,8 +1662,8 @@ function selectedStructure(me, onSurface) {
   }
   return null;
 }
-const ZONE_NEAR = 2;
-function nearestPlanetTo(me) {
+export const ZONE_NEAR = 2;
+export function nearestPlanetTo(me) {
   let best = null, bd = Infinity;
   for (const p of state.sector.planets) { const { pos } = planetAt(p, state.t); const d = Math.hypot(pos.x - me.x, pos.y - me.y) / spaceRadius(p); if (d < bd) { bd = d; best = p; } }
   return best;
@@ -2720,7 +1722,7 @@ function pick3(px, py) {
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
-function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; }
+function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; barStamp = ""; }
 // The rock pile drawn under a screen point (plan 63): the pointer's ray marched down through the
 // piles' heights, top first, so the first sample inside a pile is the pile the ray meets. Picking
 // at the ground plane landed a cell behind a tall pile at an angle; the old one-cell slop on the
@@ -3084,7 +2086,7 @@ const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMe
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
-let menuOpen = null;
+export let menuOpen = null;
 function setMenu(which) {
   menuOpen = which && menuOpen === which ? null : which;
   if (menuOpen) closeOthers("menu");
@@ -3208,7 +2210,7 @@ function directMessage() {
   if (!want || !me) return { turn: 0, thrust: padStick && !want ? Math.max(0, padStick.thrust) : 0 };
   return directStick(predicted(me).heading, want.heading, want.strength, turnRateOf(me));
 }
-function trackDirect(now) {
+export function trackDirect(now) {
   if (!pilotOn || steering !== "direct" || !state || !directWant() || now - lastStickSend < STICK_SEND_MS) return;
   lastStickSend = now; sendStick();
 }
@@ -3297,7 +2299,7 @@ ui.dlgHowTo.addEventListener("click", () => openHowTo());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
-const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); };
+const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); placeShipBlock(); };
 ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
 ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));
 fontLabel();
@@ -3407,7 +2409,7 @@ function stickCamera(pad, now) {
     if (!on) { camctl.handlers.dragEnd(stickCam); stickCam = null; }
   }
 }
-function pollGamepad() {
+export function pollGamepad() {
   const pad = gamepad.poll();
   if (!pad.connected || !state) return;
   if (pad.active && (pad.turn || pad.thrust || pad.rx || pad.ry)) { noteInput(); if (padFocus && !padPanel()) setPadFocus(null); }
@@ -3496,7 +2498,7 @@ window.__dbg = (what, arg) => {
   if (what === "contents") { const g = arg ? state.structures.find((x) => x.id === arg) : myShip(); return g ? Object.fromEntries(dealContents(g.items, g.pieces)) : null; }
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
   if (what === "clock") return { t: simNow(), server: state && state.t, rtt: clock.rtt(), rate: clock.rate(), lead: clock.lead(performance.now()) };
-  if (what === "track") { const out = track; track = arg ? [] : null; return out; }
+  if (what === "track") { const out = track; setTrack(arg ? [] : null); return out; }
   if (what === "corrections") { const out = corrections; corrections = arg ? [] : null; return out; }
   if (what === "demo") { demo = arg ? demoScene : null; return !!demo; }
   if (what === "rotate") { rotate(arg); return compass; }
@@ -3533,7 +2535,7 @@ window.__dbg = (what, arg) => {
     return { count: pts.length, points: pts.slice(0, 400) };
   }
   // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
-  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: !!surface?.fog?.seen(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
+  if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: seenShown(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
@@ -3558,14 +2560,28 @@ window.__dbg = (what, arg) => {
   // The zoom within the tier (plan 59), set when given: { kind, id, zoom, halfH, wide, close }.
   // The build window's target switch (plan 59): read it, or choose a side ("base" or "ship").
   if (what === "buildSide") { if (arg) chooseBuildSide(arg); return buildSwitch(); }
-  // Your vehicle as drawn: the mark (flight) or the grid (ship tier, build mode), each as the world point of its pieces' footprint centre, its turn and scale, and the ship's grid frame.
-  if (what === "vehiclePose") { const me = myShip(); if (!me) return null; const o = sceneObjects.ships.get(myShipId), g = shipGrid.station?.group, f = shipFrame(me), [fx, fy] = footprintCentre(me.pieces), mark = o && o.station.group.visible ? o.station.group : null, grid = g && g.visible ? g : null, at = (grp) => { const c = Math.cos(grp.rotation.z), s = Math.sin(grp.rotation.z), u = fx * grp.scale.x, v = fy * grp.scale.x; return [grp.position.x + u * c - v * s, grp.position.y + u * s + v * c]; };
-    return { heading: predicted(me).heading, mark: mark && { at: [mark.position.x, mark.position.y], rot: mark.rotation.z, scale: mark.scale.x }, grid: grid && { at: at(grid), rot: grid.rotation.z, scale: grid.scale.x }, frame: { cx: f.cx, cy: f.cy, px: f.px, py: f.py, step: f.step, rot: f.rot }, quarter: editQuarter(), compass }; }
+  // Your vehicle as drawn (one object, plan 65): as the mark (flight) or on its grid (ship tier, build mode), the world point of its pieces' footprint centre, its turn and scale, how far it is between the two, and the ship's grid frame.
+  if (what === "vehiclePose") { const me = myShip(); if (!me) return null; const o = sceneObjects.ships.get(myShipId), f = shipFrame(me), g = o && o.station.group.visible ? o.station.group : null, pose = g && { at: [g.position.x, g.position.y], rot: g.rotation.z, scale: g.scale.x }, k = drawn.grid ?? 0;
+    return { heading: predicted(me).heading, mark: k < 1 ? pose : null, grid: k >= 1 ? pose : null, blend: k, frame: { cx: f.cx, cy: f.cy, px: f.px, py: f.py, step: f.step, rot: f.rot }, quarter: editQuarter(), compass }; }
   // The edit grid's outline on screen, as drawn and as the frame puts the grid's corners (they must agree).
-  if (what === "editOutline") { const t = editTarget(); if (!t) return null; const a = gridOutline.line.geometry.attributes.position.array, n = t.frame.n; return { drawn: [0, 1, 2, 3].map((i) => view.project(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]).slice(0, 2).map(Math.round)), frame: [[0, 0], [n, 0], [n, n], [0, n]].map(([x, y]) => view.project(...cellToWorld(t.frame, x, y, 0)).slice(0, 2).map(Math.round)) }; }
+  if (what === "editOutline") { const t = editTarget(); if (!t) return null; const a = gridOutline.corners(), n = t.frame.n; return { drawn: a.map((c) => view.project(c[0], c[1], c[2]).slice(0, 2).map(Math.round)), frame: [[0, 0], [n, 0], [n, n], [0, n]].map(([x, y]) => view.project(...cellToWorld(t.frame, x, y, 0)).slice(0, 2).map(Math.round)) }; }
   if (what === "viewZoom") { if (arg !== undefined && arg !== null) applyView(VS.repair({ ...viewCtx(), view: { ...viewRecord(), zoom: arg } }), { animate: false }); return { kind: focus.kind, id: focus.id, zoom: viewZoom, back: viewBack, editing, halfH: view.rig.shown.halfH, target: levelHalfH(focus.kind, focus.id), wide: levelHalfH(focus.kind, focus.id, 0), close: levelHalfH(focus.kind, focus.id, 1) }; }
   // The galaxy level (plan 41): the layout, the shown sector, the selection, and the sectors' screen positions.
   if (what === "perf") return perfReport();
+  // What is drawn this frame, by kind, as an opacity (0 hidden, 1 full), with the camera: the zoom capture's timeline (plan 65, scripts/zoom-capture.mjs).
+  if (what === "scene") {
+    const me = myShip(), pid = shownSurface() || (me && (me.surface || me.holding)) || (focus.kind === "planet" ? focus.id : null), s = view.rig.shown;
+    // A handle's opacity: 0 hidden, else its fade.
+    const on = (h) => { const r = h && (h.group || h.line || h.mesh); return r && r.visible ? +((r.userData.fade ?? 16) / 16).toFixed(3) : 0; };
+    const bodies = [...sceneObjects.planets].map(([id, o]) => [id, on(o.body)]), most = (list) => Math.max(0, ...list.map(on));
+    return { now: performance.now(), kind: focus.kind, editing, halfH: s.halfH, az: s.az, el: s.el, moving: view.rig.animating, vis: {
+      body: bodies.find(([id]) => id === pid)?.[1] ?? 0, ground: surface && surface.shown ? on(surface.fog) : 0, rocks: surface && surface.shown ? on(surface.rocks) : 0,
+      base: most(state.structures.filter((b) => b.plane === "surface").map((b) => sceneObjects.structures.get(b.id)?.station)),
+      depot: most(state.structures.filter((b) => b.plane === "space").map((b) => sceneObjects.structures.get(b.id)?.station)),
+      vehicle: on(sceneObjects.ships.get(myShipId)?.station), grid: +(drawn.grid ?? 0).toFixed(3), ring: on(planetRing),
+      orbits: most(sceneObjects.orbits), moonOrbits: most(sceneObjects.moonOrbits), planets: Math.max(0, ...bodies.filter(([id]) => id !== pid).map(([, v]) => v)),
+      star: on(star), galaxy: on(galaxyObjs.lanes[0]), sky: +skyOpacity().toFixed(3) } };
+  }
   // The two telemetry blocks as drawn: the text, the columns the canvas has and the longest line; a line longer than the columns is cut.
   if (what === "telemetry") { const f = (r) => ({ text: r.text(), cols: r.grid?.cols ?? 0, longest: Math.max(0, ...r.text().split("\n").map((l) => [...l].length)) }); return { catalog: f(ascii.catalog), ship: f(ascii.ship) }; }
   if (what === "galaxy") { const g = galaxy(), me = myShip(); return { home: g.home, count: g.count, radius: g.radius, viewed: viewedIndex, selected: galaxySelected, visited: state.galaxy.visited, neighbours: neighboursOf(g, viewedIndex), zoom: viewZoom, halfUnits: galaxyHalfUnits(), warp: me ? me.warp : null, sectorIndex: me ? me.sectorIndex : null, sectors: g.sectors.map((s) => ({ index: s.index, name: s.name, cls: s.cls, region: s.region, at: (() => { const p = galaxyPos(s.index); return view.project(p.x, p.y, 0); })() })) }; }
@@ -3578,6 +2594,8 @@ window.__dbg = (what, arg) => {
   if (what === "labels") return [...document.querySelectorAll("#labels .lbl")].filter((el) => el.style.display !== "none" && el.textContent).map((el) => el.textContent);
   if (what === "shipPieces") { const me = myShip(); return me ? me.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, welded: q.welded })) : null; }
   if (what === "morphing") return view.rig.animating;
+  // The zoom line (plan 65): the frame's place on it, the edges, each kind's opacity and the ground's.
+  if (what === "zoom") return { z: zoomOf(view.rig.shown.halfH), halfH: view.rig.shown.halfH, edges: zoomEdges(), bands: zoomBands(), ground: drawn.ground ?? 0, planet: zoomPlanet, stepTo: arg ? stepMs(view.rig.shown.halfH, arg) : null };
   if (what === "arrive") { arriveFromWarp(arg); return true; }
   if (what === "cam") { const c = view.rig.camera, s = view.rig.shown; return { fov: c.fov, dist: view.rig.distance(), animating: view.rig.animating, az: s.az, el: s.el, halfH: s.halfH, centre: [s.centre.x, s.centre.y] }; }
   if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
@@ -3609,7 +2627,7 @@ window.__dbg = (what, arg) => {
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
-  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, settled: surface ? surface.settled !== false : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
+  if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, ground: surface && surface.shown ? surface.opacity ?? 0 : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }

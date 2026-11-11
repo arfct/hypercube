@@ -152,3 +152,43 @@ Plan 20 (the scene, the camera, the zoom path), plan 39 (the sky), plan 54 (fog 
 - A capture script in `scripts/` that records the per-frame timeline and a frame strip of every transition at 1280 x 800 and 390 x 844.
 - In that timeline: nothing becomes visible or hidden after the camera has stopped; no frame between planet and surface draws neither the body nor the ground; surface to planet and back uploads under 50 KB.
 - The surface tier's script time is at or under 1.0 ms median on the machine above.
+
+## Built
+
+2026-11-11, on the branch `render-phases`, the five phases in order, one or two commits each. Numbers are from `game/scripts/zoom-capture.mjs` on an Apple M5 Ultra, Chrome headed on a 90 Hz display with the frame limit on and `prefers-reduced-motion: no-preference` emulated, real clock, 600 frames a tier, at 1280 x 800 (DPR 1) and 390 x 844 (DPR 2, emulated on the same machine). "Before" is `main` at `adc76ba` with only the capture hook added. The world differs from run to run (a new seed each), so a step's length moves by a frame or two with the planet's size. The frame strips of every step, before and after, are in `plans/img/65/` (`before-*.png`, `after-*.png`: the top row 1280 x 800, the bottom 390 x 844).
+
+| Phase | Built |
+|---|---|
+| 0 | The bar's actions are worked out when what they read changes (the state received, the selection, the focus, the mode), not each frame, which takes `extractorCell` out of the frame. A label's size is read when its text or the type's size changes. Rings, squares, the block outline and orbit trails are unit shapes under a transform; a polyline with nothing to draw uploads nothing; a ship's trail is rewritten only when it has a new point. The surface last shown is kept hidden instead of disposed. Every material in the scene is compiled at load. `__dbg("galaxy")` no longer throws. |
+| 1 | The ground (fill, lattice, edge, rock, fog, fields, bases, vehicles) is drawn for as long as the body is turned into its face at all, its opacity following the turn and whole by half of it; the turn is a function of the frame alone, so nothing changes after the camera stops, and the `settled` gate is gone. The base going and coming back on the way down had one cause: the body, while turning, was drawn in the same pass as the ground, and its faces hid the base on some frames. The body now draws in a pass of its own under the world while it turns. The galaxy and the system cross-fade on the zoom line, the same out as in. |
+| 2 | `render/zoom.js`: the zoom as one number, an edge in the middle of the gap between two tiers' framings with a fade of at most half a doubling, and a band per kind (the galaxy; the system; the planets' orbits; the moons' orbits; the close band). The orbits no longer arrive in steps. A step's length is 60 ms a doubling, between 200 and 900 ms; build mode's tilt takes at least a turn's 350 ms. Under reduced motion every opacity is whole or nothing and every step is a cut. |
+| 3 | Your ship is one solid at every zoom: a mark of its own pieces far off, the same pieces on its grid at the ship tier, its place, turn and size blended between the two across the close band; the separate grid object is gone. In a planet's space the body gives way to its outline ring over the same fade (Settled 3). Rock is one unit box drawn once per block. A base was already one object at every zoom and is unchanged. Also out of the frame: the key of a grid's pieces (once per state), the screen-reader text of the telemetry (written on change), the measuring of the top-left column (on resize). |
+| 4 | Three drawables: `view.solid()` (`render/solids.js`), `view.stroke()` (`render/strokes.js`), `view.label()` (`render/labels.js`); the twelve factories are gone and `render/index.js` is 159 lines (the renderer, the passes, the fades). The map's scene and its frame are in `render/scene.js` (1,154 lines); `main.js` is 2,670 lines, from 3,766. |
+
+| Measure | Before | After |
+|---|---|---|
+| Script time a frame at the surface tier, median (p95), 1280 x 800 | 1.4 ms (2.0) | 0.9 ms (1.3) |
+| The same at 390 x 844 | 1.6 ms (2.1) | 0.9 ms (1.4) |
+| Script time, median, ship, planet, system, galaxy, 1280 x 800 | 1.5, 1.3, 1.3, 1.5 ms | 0.9, 0.8, 0.8, 0.9 ms |
+| Uploaded to the GPU, surface to planet and back | 991 KB (181 out, 810 back) | 0 KB |
+| Uploaded during a zoom inside the surface tier, a turn, a tilt | 124 to 174 KB each | 0 KB |
+| Uploaded, system to galaxy; galaxy to the vehicle | 420 KB; 792 KB | 5 KB; 0 KB |
+| Uploaded entering build mode on a base; leaving it | 709 KB; 584 KB | 132 KB; 0 KB |
+| Frames between planet and surface drawing neither body nor ground | 13 out, 11 back (12 and 14 at 390 x 844) | 0 |
+| Things shown or hidden after the camera stopped | planet to surface: ground and rock, 233 ms after; system to galaxy: the star, planets, bodies, depot and moon orbits, a frame after | none in any step |
+| Worst frame's script time, planet to surface | 9.3 ms | 1.5 ms |
+| Step length: zoom inside the surface tier; surface to planet; planet to system; system to galaxy; galaxy to vehicle | 133; 517; 517; 517; 517 ms | 133; 233 to 317; 300 to 433; 233 to 250; 900 to 917 ms |
+| Worst frame of the first load, 1280 x 800; 390 x 844 | 25.5; 47.5 ms | 24.6; 43.3 ms |
+
+The exit test, as `zoom-capture.mjs` asserts it (it exits non-zero otherwise): nothing becomes visible or hidden after the camera has stopped, in any of the 16 steps at either size; no frame between planet and surface draws neither the body nor the ground; surface to planet and back uploads 0 KB at both sizes; the surface tier's script time is 0.9 ms median at both sizes (headed, frame limit on; over four runs it was 0.8 to 0.9 ms at 1280 x 800 and 0.9 to 1.0 ms at 390 x 844, which is at the limit, not clear of it); under reduced motion each of 12 steps is a cut, the camera still and nothing part drawn two frames later. `npm test` is 59 files (57 fast, 2 slow), `npm run test:live` 3, with `scripts/zoom-path.mjs` added for the zoom line's arithmetic.
+
+Not done, or not as proposed:
+
+- Two booleans derived from the bands remain in the frame (`galaxyOn`, the galaxy's band over a half; `systemOff`, the system's band at nothing) where a thing has two forms rather than an opacity: the ship's mark at the galaxy's scale, labels, picking anchors. `orbitsOn`, `settled`, `asGrid` and the tier test behind `hiddenBody` are gone.
+- Entering build mode on a base still uploads about 130 KB in one frame of 18 ms at 1280 x 800: the base's pieces are rebuilt with their frames and the picker opens. It was not looked into.
+- The first load's worst frame is not better at 390 x 844 (43 ms); compiling the materials at load moved no cost that the capture can see there.
+- `render/scene.js` and `main.js` import each other: the scene reads 67 of the app's bindings (the state, the focus, the selection, the edit tool's objects, the frame's other steps such as the telemetry and the gamepad) and writes 6 through setters, and `main.js` imports 65 names back. The frame loop moved whole; splitting input and telemetry out of `draw()` and narrowing what the scene reads is left.
+- A line's pixel width is still WebGL's one pixel; strokes have no width option.
+- Labels do not fade: a label shows from half of its thing's opacity.
+- Proposed 3's "crossing to the mark below about 12 px" is built as a blend across the close band, not a pixel threshold.
+- Not measured: a real phone, Safari, Firefox, headless timings (headless Chrome throttles frames; the capture's timings are headed), a warp, landing and docking.
