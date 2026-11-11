@@ -86,7 +86,7 @@ function cdp(url) {
 }
 
 if (!origin) await startWorker();
-const chrome = spawn(chromePath(), ["--headless=new", `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "client-live-"))}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "--window-size=1280,800", ...(process.env.CHROME_FLAGS ?? "").split(" ").filter(Boolean)], { stdio: "ignore" });
+const chrome = spawn(chromePath(), ["--headless=new", `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "client-live-"))}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "--window-size=1280,800"], { stdio: "ignore" });
 children.push(chrome);
 let browser;
 for (let i = 0; i < 75 && !browser; i++) { try { browser = (await (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(200); } }
@@ -119,7 +119,6 @@ async function player(name, { w, h, mobile }) {
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
   await page.send("Runtime.enable"); await page.send("Log.enable"); await page.send("Page.enable");
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  if (process.env.CPU_THROTTLE) await page.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU_THROTTLE) });
   const metrics = (mw, mh) => page.send("Emulation.setDeviceMetricsOverride", { width: mw, height: mh, deviceScaleFactor: mobile ? 2 : 1, mobile });
   await metrics(w, h);
   if (mobile) await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
