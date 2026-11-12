@@ -1,10 +1,9 @@
 // The goals track (plan 52): a short first-session ladder from the first ore to the first warp,
 // each step with one line of how, completed from the sim's state. It starts on the ground (plan 22,
 // The ground start): a rover mines, smelts, founds, and builds its way to a Thruster and orbit.
-// Progress is shared by a crew: it is kept per base, and a ship's track is the base it last set down
-// on a pad at, else the newest base it founded or is crew at, else its own (keyed by its ship id),
-// which every new ship starts on. A base founded or joined from a track starts with that track's
-// steps, so nothing a crew has done is asked again.
+// Each player has one checklist (amended 2026-11-11), kept by ship id. A base step counts at any
+// base the ship is at (in its area, on its pad, or in its planet's space for an orbital base) or
+// belongs to (founded, or crew), so visiting a crewmate's base completes what that base has.
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { priceOf, isKnown } from "./research.js";
 import { itemOf, blockOf } from "./catalog.js";
@@ -50,9 +49,11 @@ export const GOALS = [
     { id: "mk4", title: "Computer Mk.4", how: `Place it on the base: ${costText("computer4")}`, done: ({ base }) => own(base) && builtTier(base) >= 4 },
     // Stage 4, the system.
     { id: "leave", title: "Leave the well", how: `Launch thrusters Mk2 (${costText("thrusterMk3")}) fly out of the planet's space on Propellant`, done: ({ state, ship, base }) => {
-            if (!own(base) || !base.planet)
+            // Out of the well of the base it counts at, else of the home planet.
+            const from = base?.planet ?? state.sectors[state.galaxy.home]?.planets.find((p) => p.home)?.id ?? null;
+            if (!from)
                 return false;
-            const home = bodyOf(state, base.planet), space = home?.parent ?? home?.id;
+            const home = bodyOf(state, from), space = home?.parent ?? home?.id;
             const body = bodyOf(state, ship.surface ?? ship.holding);
             return !!body && (body.parent ?? body.id) !== space;
         } },
@@ -63,51 +64,51 @@ export const GOALS = [
     { id: "warp", title: "Warp", how: `Weld a Warp core (${costText("warpDrive")}); with Quintessence aboard, zoom out to the galaxy, tap a lane, Warp`, done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 export function emptyGoals() { return { tracks: {}, of: {} }; }
-// The id of the base whose track a ship is on, else the ship's own track (its ship id).
-export function trackOf(state, ship) {
-    const id = state.goals?.of[ship.name];
-    return id && state.structures.some((s) => s.id === id) ? id : ship.id;
+// A ship's checklist: its own, by ship id.
+export function trackOf(_state, ship) { return ship.id; }
+// The bases whose steps count for a ship: those it is at (near, as the sim decides) and those it
+// founded or is crew at.
+function basesOf(state, ship, near) {
+    return state.structures.filter((s) => !isNpcId(s.id) && (s.by === ship.name || s.access?.members?.[ship.id]?.role === "crew" || near(ship, s)));
 }
-const onOwnTrack = (state, ship, at) => !state.structures.some((s) => s.id === at);
-function join(g, ship, from, to) {
-    g.tracks[to] ??= { ...(g.tracks[from] ?? {}) };
-    g.of[ship.name] = to;
+// A ship that followed a base's track before keeps every step that track had (the earlier time wins).
+function mergeOld(g, ship) {
+    const from = g.of?.[ship.name];
+    if (from === undefined)
+        return;
+    const mine = (g.tracks[ship.id] ??= {});
+    for (const [id, t] of Object.entries(g.tracks[from] ?? {}))
+        if (mine[id] === undefined || t < mine[id])
+            mine[id] = t;
+    delete g.of[ship.name];
 }
-// A ship joins the track of the base it sets down at, or of the newest base it founded while on its own.
-function follow(state, g, ship) {
-    const at = trackOf(state, ship);
-    if (ship.pad && ship.pad.structure !== at && !isNpcId(ship.pad.structure) && state.structures.some((s) => s.id === ship.pad.structure)) {
-        join(g, ship, at, ship.pad.structure);
-        return ship.pad.structure;
-    }
-    if (onOwnTrack(state, ship, at)) {
-        // The newest base it founded, else the newest it is crew at (joined by an invite or added by the owner).
-        const mine = state.structures.filter((s) => !isNpcId(s.id) && s.by === ship.name).sort((a, b) => b.foundedAt - a.foundedAt)[0]
-            ?? state.structures.filter((s) => !isNpcId(s.id) && s.access?.members?.[ship.id]?.role === "crew").sort((a, b) => b.foundedAt - a.foundedAt)[0];
-        if (mine) {
-            join(g, ship, at, mine.id);
-            return mine.id;
-        }
-    }
-    return at;
-}
-// Checks every ship's track once (the server's tick calls it about once a second) and returns the
-// log lines for the steps done: `GOAL 3/11: FOUND A BASE (SHOT)`.
-export function tickGoals(state) {
+// Checks every ship's checklist once (the server's tick calls it about once a second) and returns the
+// log lines for the steps done: `GOAL 3/11: FOUND A BASE (SHOT)`. near: whether a ship is at a base
+// (world.ts's nearStructure, passed in so this module needs nothing at run time from world.ts).
+export function tickGoals(state, near = () => false) {
     const g = (state.goals ??= emptyGoals()), lines = [];
+    g.of ??= {};
     for (const ship of state.ships) {
-        const id = follow(state, g, ship), done = (g.tracks[id] ??= {}), base = state.structures.find((s) => s.id === id) ?? null;
+        mergeOld(g, ship);
+        const done = (g.tracks[ship.id] ??= {});
+        const bases = basesOf(state, ship, near);
+        if (!bases.length)
+            bases.push(null);
         for (const goal of GOALS) {
-            if (done[goal.id] !== undefined || (goal.after && done[goal.after] === undefined) || !goal.done({ state, ship, base }))
+            if (done[goal.id] !== undefined || (goal.after && done[goal.after] === undefined) || !bases.some((base) => goal.done({ state, ship, base })))
                 continue;
             done[goal.id] = state.t;
             lines.push(`GOAL ${Object.keys(done).length}/${GOALS.length}: ${goal.title.toUpperCase()} (${ship.name})`);
         }
     }
+    // Base tracks from before have been merged into every ship that followed them.
+    for (const id of Object.keys(g.tracks))
+        if (!state.ships.some((s) => s.id === id) && Object.values(g.of).every((t) => t !== id))
+            delete g.tracks[id];
     return lines;
 }
 export function goalsFor(state, ship) {
-    const id = trackOf(state, ship), done = state.goals?.tracks[id] ?? {}, base = state.structures.find((s) => s.id === id);
+    const done = state.goals?.tracks[ship.id] ?? {};
     const steps = GOALS.map((g) => ({ id: g.id, title: g.title, how: g.how, done: done[g.id] !== undefined }));
-    return { base: base ? base.name : ship.name, count: steps.filter((s) => s.done).length, total: steps.length, steps, next: steps.findIndex((s) => !s.done) };
+    return { base: ship.name, count: steps.filter((s) => s.done).length, total: steps.length, steps, next: steps.findIndex((s) => !s.done) };
 }

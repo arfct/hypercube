@@ -1,5 +1,7 @@
 # First session: the goals track and How to play
 
+Amended 2026-11-11: one checklist per player, never per base. A base step counts at any base the player's ship is at or founded or is crew at, so visiting a base is enough; the per-base tracks of before merge into each follower's checklist. Leave the well counts from the base's planet, else the home planet.
+
 Amended 2026-11-08: the ladder gains "Learn the Thruster" before the weld, and tracks become per player, every step still completing from the sim's state so a crewmate's work finishes it ([56-research.md](56-research.md), Decided 5).
 
 A new group opens a world link and needs to know what to do next without a tutorial screen. This plan settles the two things that tell them: a goals track, a short ladder of steps from the first ore to the first warp shown in a compact panel, and a How to play sheet of seven lines. It fills the "First session" gap of [90-gaps.md](90-gaps.md). The climb's numbers and the time it takes are [36-tech-tree.md](36-tech-tree.md)'s; the generated jobs at the hub are [34-quests.md](34-quests.md)'s.

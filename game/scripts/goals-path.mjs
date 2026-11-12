@@ -1,6 +1,6 @@
-// The goals track (plan 52), headless: each step completing from the sim's state, the log line, a
-// new ship on a track of its own, a crew sharing a base's track (founding copies the founder's steps, setting down on a crewmate's pad
-// joins theirs), the order not mattering, and the v15 to v16 migration.
+// The goals track (plan 52), headless: each step completing from the sim's state, the log line, one
+// checklist per ship whatever base it is at, a base's steps counting for a ship at it or crew at it,
+// the order not mattering, base tracks from before merged in, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
 import { knowAll } from "../client/sim/index.js";
 import { defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
@@ -26,16 +26,16 @@ check("the orbit step names Propellant and the warp step Quintessence", /Propell
   // Docking at an NPC base keeps the ship on its own track.
   const npc = w.structures.find((q) => q.id.startsWith("npc-")), npad = npc.pieces.find((q) => q.block === "pad");
   c.landed = null; c.pad = { structure: npc.id, piece: npad.id }; run(w, 1);
-  check("setting down on an NPC base's pad keeps the ship's own track", trackOf(w, c) === c.id && goalsFor(w, c).base === c.name, trackOf(w, c));
-  // Crew by an invite: a ship on its own track that becomes crew at a base moves to its track.
+  check("setting down on an NPC base's pad keeps the ship's own checklist", trackOf(w, c) === c.id && goalsFor(w, c).base === c.name, trackOf(w, c));
+  // Crew by an invite: the base's steps count for the crew member, on its own checklist.
   const d = spawnShip(w, "DELTA"), home = w.sectors[w.galaxy.home].planets[0], at = planetAt(home, w.t).pos;
   Object.assign(d, { landed: null, surface: null, holding: home.id, x: at.x, y: at.y });
   found(w, d); run(w, 1);
   const theirs = w.structures.at(-1), e = spawnShip(w, "ECHO");
   run(w, 1);
-  check("a ship that only joined nothing stays on its own track", trackOf(w, e) === e.id);
+  check("a ship away from every base has no base step", !done(w, e).includes("found"), done(w, e).join());
   theirs.access.members[e.id] = { name: e.name, role: "crew" }; run(w, 1);
-  check("joined as crew, it moves to that base's track with the crew's steps", trackOf(w, e) === theirs.id && done(w, e).includes("found"), `${trackOf(w, e)}: ${done(w, e).join()}`);
+  check("joined as crew, the base's steps count on its own checklist", trackOf(w, e) === e.id && done(w, e).includes("found"), `${trackOf(w, e)}: ${done(w, e).join()}`);
 }
 
 const state = createWorld("goals", Date.now());
@@ -50,14 +50,14 @@ check("the Kit's ingot completes Smelt at the Kit", done(state, a).includes("sme
 check("another new ship's track is its own: nothing done", done(state, b).length === 0);
 check("the rover on the ground has not reached orbit", !done(state, a).includes("orbit"));
 
-const home = state.sectors[state.galaxy.home].planets[0], other = state.sectors[state.galaxy.home].planets[1];
+const home = state.sectors[state.galaxy.home].planets[0], other = state.sectors[state.galaxy.home].planets.find((p) => p.id !== home.id && !p.home);
 a.landed = null; a.surface = null; a.holding = home.id; const at = planetAt(home, state.t).pos; a.x = at.x; a.y = at.y;
 check("founding is accepted", found(state, a) === null);
 run(state, 1);
 const base = state.structures.at(-1);
 check("off the ground, Reach orbit completes", done(state, a).includes("orbit"));
-check("the founder moves to the new base's track, which starts with the founder's own steps", trackOf(state, a) === base.id && done(state, a).join() === "mine,smelt,found,orbit", done(state, a).join());
-check("another ship's own track does not gain the base", trackOf(state, b) === b.id && !done(state, b).includes("found"));
+check("the founder keeps one checklist, with the base's step on it", trackOf(state, a) === a.id && done(state, a).join() === "mine,smelt,found,orbit", done(state, a).join());
+check("a ship away from the base does not gain it", trackOf(state, b) === b.id && !done(state, b).includes("found"));
 
 base.pieces.push(piece("furnace", 1)); run(state, 1);
 check("a welded Furnace completes its step", done(state, a).includes("furnace"));
@@ -68,7 +68,7 @@ check("the base's Furnace at work completes Refine", done(state, a).includes("re
 
 const pad = base.pieces.find((q) => q.block === "pad");
 b.landed = null; b.surface = null; b.holding = home.id; b.pad = { structure: base.id, piece: pad.id }; run(state, 1);
-check("setting down on a crewmate's pad joins their track", trackOf(state, b) === base.id && done(state, b).join() === done(state, a).join());
+check("visiting a crewmate's base completes its base steps on the visitor's own checklist", trackOf(state, b) === b.id && ["found", "power", "furnace", "refine"].every((id) => done(state, b).includes(id)), done(state, b).join());
 
 state.drones = [...(state.drones ?? []), { id: "dz", name: "TEST", base: base.id, order: null, phase: "idle", reason: null, since: state.t, at: base.id, dest: base.id, t0: state.t, t1: state.t, items: {}, trips: 0, moved: 0 }];
 run(state, 1);
@@ -80,7 +80,7 @@ base.pieces.push(piece("alembic", 6)); run(state, 1);
 check("steps done out of order count: the Alembic before leaving", done(state, a).includes("lab") && !done(state, a).includes("leave"));
 const there = planetAt(other, state.t).pos;
 b.pad = null; b.holding = other.id; b.x = there.x; b.y = there.y; run(state, 1);
-check("a crewmate holding at another planet completes Leave the well for the crew", done(state, a).includes("leave") && state.log.some((l) => /LEAVE THE WELL \(BRAVO\)/.test(l)));
+check("holding at another planet completes Leave the well for that ship only", done(state, b).includes("leave") && !done(state, a).includes("leave") && state.log.some((l) => /LEAVE THE WELL \(BRAVO\)/.test(l)));
 
 knowAll(state);
 Object.assign(base.items, { Stone: 6, Glass: 4, "Copper ingot": 20, "Iron ingot": 20 });
@@ -100,11 +100,20 @@ if (moon) {
   const why = descend(state, b, moon.id); if (why) console.log("     descend:", why);
   run(state, 1);
 }
-check("a crewmate on the home planet's moon completes Land on the moon", !moon || done(state, a).includes("moon"), moon?.name ?? "no moon");
+check("landing on the home planet's moon completes Land on the moon for that ship", !moon || (done(state, b).includes("moon") && !done(state, a).includes("moon")), moon?.name ?? "no moon");
 check("a Flight engine welded on the ship completes Weld a Flight engine", done(state, a).includes("thruster"));
 a.sectorIndex = (state.galaxy.home + 1) % state.galaxy.count; run(state, 1);
 const v = goalsFor(state, a);
-check("being in another sector completes Warp, and the ladder", done(state, a).includes("warp") && v.count === v.total && v.next === -1, JSON.stringify(v.steps.filter((s) => !s.done)));
+check("being in another sector completes Warp, and every step but the two this ship did not fly", done(state, a).includes("warp") && v.steps.filter((s) => !s.done).map((s) => s.id).sort().join() === (moon ? "leave,moon" : "leave"), JSON.stringify(v.steps.filter((s) => !s.done).map((s) => s.id)));
+
+// A world saved with base tracks: a ship that followed one keeps every step it had, on its own checklist.
+{
+  const w = createWorld("goals merge", 0), f = spawnShip(w, "FOXTROT");
+  run(w, 1.1);
+  w.goals.tracks["old-base"] = { mine: 5, smelt: 6, power: 7 }; w.goals.tracks[f.id] = { mine: 9 }; w.goals.of[f.name] = "old-base";
+  run(w, 1);
+  check("a base track from before merges into its follower's checklist, the earlier time kept", ["mine", "smelt", "power"].every((id) => done(w, f).includes(id)) && w.goals.tracks[f.id].mine === 5 && w.goals.of[f.name] === undefined && !w.goals.tracks["old-base"], JSON.stringify(w.goals));
+}
 
 // v15 to v16: the goals field arrives empty and the first ticks fill it from the state.
 {
