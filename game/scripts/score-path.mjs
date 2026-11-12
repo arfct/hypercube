@@ -112,12 +112,12 @@ console.log("ok   a piece for every star class: mode, whole tempo 44 to 58, root
   console.log("ok   mixOf and nightAmount: Distance, Night, the sliders");
 }
 
-// Kept from plan 25: a product's tone pair in the piece's voices and mode; an owner's ABC tune as an arrival signature.
+// Kept from plan 25: a product's tone pair in the piece's mode, struck (marimba for a raw, vibes for what is made); an owner's ABC tune as an arrival signature.
 {
   const P = piece("LIBRA", "G", 1);
   for (const [item, stage] of [["Iron ingot", "material"], ["Ice", "raw"], ["Lattice", "composite"], ["Glass", "material"]]) {
     const t = productTune(P, item, stage); assert.deepEqual(t, productTune(P, item, stage));
-    assert(t.notes.length >= 1 && t.notes.length <= 2 && t.notes.every((n) => inMode(P, n.midi)) && [P.voices.line, P.voices.answer].includes(t.inst));
+    assert(t.notes.length >= 1 && t.notes.length <= 2 && t.notes.every((n) => inMode(P, n.midi)) && t.inst === (stage === "raw" ? "marimba" : "vibes") && t.notes.every((n) => n.midi >= 60 && n.midi <= 84));
   }
   const tune = parseTune("bells: C E G c2 | [CEG]4", P);
   assert(tune.inst === "bells" && tune.notes.length === 7 && tune.notes[0].midi === 60 + P.root && tune.notes[3].midi === 72 + P.root && tune.notes[1].t === P.eighth);

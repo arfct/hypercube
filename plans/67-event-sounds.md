@@ -35,8 +35,11 @@ Eight ids have a program but no caller in the client today: select, toast, zoomi
 | dock | world | situation becomes pad | 0.1 to 0.5; more when driving over pads | yes: arrival bells for a base |
 | warpout | world | situation becomes warp | under 0.1 | yes: lead-out, pivot note |
 | warpin | world | situation leaves warp | under 0.1 | yes: the new key joins |
-| mine | world | a unit scooped (unwired) | 30 while scooping, one unit each 2 s | no |
+| mine | world | a unit scooped into the hold | 30 while scooping, one unit each 2 s | no |
 | pickup, drop | world | the figure turns home with a load; the figure is home | 15 to 35 each while the figure collects | no |
+| rock | world | the figure reaches its rock or deposit and sets to work | 15 to 35 while the figure collects; one for each rock cleared | no |
+| scrap | world | something of the player's deleted: a piece or frame taken off a grid, cargo jettisoned, a wreck salvaged, the ship abandoned | 0 to 10; 5 a second when a line of pieces is deleted | no |
+| material tone | world | an item reaches the hold (scoop, collect, the figure's haul) or a machine's batch ends | 30 while scooping; 2 to 12 at a working base | no |
 | weld | world | a piece welded | 5 to 20 while building | no |
 | break | world | a piece broke | 0 to 2 on a hazard | alarm section |
 | hit | world | `ship.damage` rose | 0 today (nothing in the sim sets `ship.damage`); 1 a second on a hazard if wired to block damage | alarm section |
@@ -62,6 +65,9 @@ The practice is the one Wwise and FMOD build in (random and sequence containers,
 Mixed, decided by frequency.
 
 - **Ticks are key-neutral or root and fifth.** Select is a 28 ms band of noise with a soft sine tip; toast and log are noise flicks; mine, pickup and drop are the frame drum, shaker and hand tap already in the samples, low-passed; refuse is two dull knocks; hit is a sine thump. None has a pitch that can clash with a chord, and little of their energy is above 4 kHz (0.5 % of each cue bus in the busy minute). Accept and chat are single kalimba notes on the root, fifth or second; weld is a marimba chord tone.
+- **Rock is the one tick with a place in the key.** A frame-drum knock and a chip of noise over a low marimba root or fifth (G2 to F#3), so a string of rocks reads with the pulse. It sounds as the figure sets to work; the pickup follows about a second later when the load comes up.
+- **Scrap is unpitched and is not refuse.** One dull knock on the high drum and a 160 ms band of noise falling from about 1.7 kHz to a fifth of that: something let go. Refuse is two knocks on the UI bus and means no; scrap is one, on the world bus, and means gone. Three variants (the sweep starts at 1.7, 2.1 or 1.4 kHz), a 120 ms cooldown, and 2 dB down a repeat inside 1.5 s to -8 dB, so a line of pieces deleted is a run that settles. It plays at once, not on the eighth: it answers a tap. A piece, a wreck and an abandoned ship sound when the state confirms them, since each can be refused; jettison sounds as it is sent, since its row is only live when the sim allows it.
+- **Material tones name the item.** Plan 25's product tones, kept: an item's own scale degree and, for three items in four, a second note an eighth later (a third up for a raw, a fifth for a material, an octave for a composite). They are struck and belong to no layer of the song: marimba for what is mined, vibes for what is made, the first note between C4 and C5. They were the line's horn and reed in octave 3, under the music's level and tone filter, which put them inside the pads and under the Music slider. They now run on the cue bus under the Sound slider, do not wait for the song, and step down 2 dB a repeat inside 12 s to -8 dB. A scooped unit or a haul sounds its item's tone on the eighth with the mine or drop tick; a machine's tone sounds with its block's pulse.
 - **Gestures are in the music's voices and key.** Arrive is a harp root, fifth and octave of the chord sounding at that moment. Land and launch are a marimba fifth and root, falling and rising. Goal is the first four notes of the sector's theme on marimba, the last moved to a chord tone and doubled by harp; found is the first three notes rolled on harp over a bass root. These keep plan 25's "one motif" rule. Warp out rises an octave from the root on the pad's wave; warp in falls to the root of the key being arrived at. Link lost is the reed, fifth to root, quiet: plan 25's tritone was an alarm for something the player cannot act on.
 - **Bells, chimes, glockenspiel and glass stay out of the cues.** They are the arrival signatures and the texture bed of plan 66; a cue in the same timbre would spend them.
 - **Why not keep the chip at a low level.** A pulse wave at 12.5 % duty has most of its energy in harmonics the v2 music deliberately leaves empty (it measures under 0.01 % of its energy above 4 kHz here), so a chip cue is audible at any level and reads as a different product. The identity plan 25 wanted from the chip now comes from the theme and the key.
@@ -78,7 +84,7 @@ Mixed, decided by frequency.
 
 ## Loudness
 
-Plan 25 mastered the cues above the music. Here the frequent ones sit under it. Peaks of a single cue, alone: gestures at about -15 dBFS, answers to the player (accept, refuse, chat, weld, break, hit) at -20 to -24, ticks at -26 to -34, loops at -33.
+Plan 25 mastered the cues above the music. Here the frequent ones sit under it. Peaks of a single cue, alone: gestures at about -15 dBFS, answers to the player (accept, refuse, chat, weld, break, hit) at -20 to -24, ticks at -21 to -34, loops at -33.
 
 Plan 66's targets are the music bus at -26 LUFS within 2 and a busy mix at -20 to -16 LUFS. The music bus measures -24.3 here. The mix measures -24.1, under the target: the cues add 0.2 LU to it, by design, and the demo has no product tones or machines, which is what a busy base adds in the game. The mix target is not met by this render and should not be met by raising the cues.
 
@@ -109,14 +115,18 @@ Each cue alone, and a burst of ten asked in two seconds:
 | dock | gesture | -16.1 | 0.32 | 1 | 0.5 | -16.1 | 0 | 9 cooldown |
 | warpout | gesture | -14.6 | 2.54 | 1 | 0.5 | -14.6 | 0 | 9 cooldown |
 | warpin | gesture | -15.0 | 2.49 | 1 | 0.5 | -15.0 | 0 | 9 cooldown |
-| mine | tick | -28.0 | 0.09 | 4 | 2 | -27.9 | -4.5 | 6 same eighth |
-| pickup | tick | -29.9 | 0.13 | 4 | 2 | -28.8 | -4.5 | 6 same eighth |
-| drop | tick | -26.2 | 0.17 | 4 | 2 | -26.2 | -4.5 | 6 same eighth |
+| mine | tick | -23.0 | 0.09 | 4 | 2 | -22.9 | -4.5 | 6 same eighth |
+| pickup | tick | -25.0 | 0.13 | 4 | 2 | -23.8 | -4.5 | 6 same eighth |
+| drop | tick | -21.2 | 0.17 | 4 | 2 | -21.2 | -4.5 | 6 same eighth |
+| rock | tick | -21.9 | 0.33 | 4 | 2 | -21.9 | -4.5 | 6 same eighth |
+| scrap | tick | -21.4 | 0.63 | 10 | 5 | -20.9 | -8 | none |
 | weld | tick | -24.2 | 1.28 | 4 | 2 | -24.2 | -4.5 | 6 same eighth |
 | break | tick | -19.7 | 0.37 | 4 | 2 | -19.7 | -9 | 6 same eighth |
 | hit | tick | -19.9 | 0.52 | 5 | 2.5 | -19.9 | -12 | 5 cooldown |
 
 World ticks play 4 of 10 because an eighth at 56 bpm is 0.536 s; at a faster tempo more would pass.
+
+Mine, pickup and drop are 5 dB over their first measure (-28.0, -29.9, -26.2): at those levels a haul was not heard in play. The rows for mine, pickup, drop, rock and scrap, and the material tones, were measured in the game's modules, whose master is 6 dB under the demo's, and are given here at the demo's level; in the game each is 6 dB lower. A material tone alone peaks at -15 to -18 dBFS on this scale (marimba pair 1.7 to 2.0 s, vibes pair 2.6 to 2.8 s), between the answers and the gestures. The busy minute below predates these changes.
 
 The busy minute: 60 s of the work section at the base tier, with a dock and its bells at 6 s, thrust for 5 s and drive for 10 s, a goal at 40 s, a launch at 55 s, and per minute 20 select, 10 accept, 2 refuse, 5 toast, 3 of each zoom, 5 log, 2 chat, 10 mine, 15 pickup and drop, 12 weld, 1 break, 3 hit at seeded random times. Rendered four times from one schedule: the mix, and each bus alone through the same compressor.
 
@@ -149,7 +159,7 @@ The busy minute: 60 s of the work section at the base tier, with a dock and its 
 2. The owner listens; levels and variants are adjusted from that.
 3. Port with Music v2 (plan 66, phase of the game port): `makeCues` replaces `playCue` in `game/client/chip.js` behind `sound.cue(id, when, { pan, level })`, which keeps its signature, so `cuesOf` and the call sites do not change.
 
-The game port exists: `game/client/cueset.js` behind `sound.cue` and `sound.loop`, with select, toast, zoomin, zoomout, found, linklost, mine, thrust and drive wired; hit stays unwired.
+The game port exists: `game/client/cueset.js` behind `sound.cue` and `sound.loop`, with select, toast, zoomin, zoomout, found, linklost, mine, rock, scrap, thrust and drive wired; hit stays unwired. Nothing in the game is called a blueprint or can be forgotten: a learned block stays learned. The nearest thing is an unwelded frame, and deleting one is a scrap.
 
 ## Depends on
 

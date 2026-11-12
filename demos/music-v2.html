@@ -383,7 +383,7 @@ function scoreStats(P, { section = "work", activity = 1, bar0 = 0, seconds = 360
 }
 
 // ---------- samples ----------
-const SAMPLES = {}, USED = ["harp", "kalimba", "marimba", "viola", "perc", "glass", "bells", "chimes", "glock"];
+const SAMPLES = {}, USED = ["harp", "kalimba", "marimba", "viola", "perc", "glass", "bells", "chimes", "glock", "vibes"];
 let samplesReady = null, sampleInfo = "samples: not loaded";
 function loadSamples(decoder) {
   return samplesReady ??= (async () => {
@@ -698,7 +698,7 @@ function wavBytes(L, R, sr) {
 }
 
 // ---------- event sounds (plan 67) ----------
-// The 25 cue ids of game/client/chip.js, rewritten for repetition. Two families. Ticks are what happens often: short, soft,
+// The cue ids of game/client/chip.js (and scrap and rock, added since), rewritten for repetition. Two families. Ticks are what happens often: short, soft,
 // unpitched or held to the key's root and fifth, each with variants, a little random pitch and level, a cooldown, and a level
 // that settles as the cue repeats. Gestures are what happens rarely and with a change in the music: pitched from the piece's
 // key, chord and theme, in the music's own voices. Bells, chimes and glockenspiel stay with the arrival signatures.
@@ -772,12 +772,17 @@ const CUES = {
     play: (x) => { const f0 = mtof(fold(sm(x.P, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0, f1: f0 * 2, dur: 1.5, g: 0.3, atk: 0.6, rel: 0.25 }); grain(x.E, x.t, x.out, { f: 250, f1: 2200, q: 0.8, dur: 1.5, g: 0.22, atk: 0.9, rel: 0.2, off: x.r() }); return 1.5; } },
   warpin:   { label: "Warp in", bus: "world", cls: "gesture", pri: 3, gain: -15.5, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
     play: (x) => { const f0 = mtof(fold(sm(x.Q, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0: f0 * 2, f1: f0, dur: 1.5, g: 0.3, atk: 0.15, rel: 0.9 }); grain(x.E, x.t, x.out, { f: 2200, f1: 250, q: 0.8, dur: 1.5, g: 0.22, atk: 0.15, rel: 0.9, off: x.r() }); return 1.5; } },
-  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 6.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s)", busy: 10,
+  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 11.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s)", busy: 10,
     play: (x) => { voice(x.E, "perc", 2, x.t, 0.03, 0.5, lpTo(x.E, x.out, 1500), 0, { rate: [1.3, 1.36, 1.42, 1.33][x.v] * x.rate, rel: 0.06 }); return 0.12; } },
-  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -11.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -6.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
     play: (x) => { voice(x.E, "perc", 3 + x.v, x.t, 0.04, 0.45, x.out, -0.1, { rate: 1.1 * x.rate, rel: 0.06 }); return 0.12; } },
-  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -14, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -9, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
     play: (x) => { voice(x.E, "perc", 0, x.t, 0.05, 0.5, lpTo(x.E, x.out, 500), 0.1, { rate: [1.5, 1.62, 1.4][x.v] * x.rate, rel: 0.1 }); return 0.18; } },
+  rock:     { label: "Rock", bus: "world", cls: "tick", pri: 1, gain: -13, cooldown: 0.05, variants: 3, cents: 8, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects; one for each rock cleared", busy: 15,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.06, 0.6, lpTo(x.E, x.out, 800), -0.1, { rate: [1.0, 0.92, 1.08][x.v], rel: 0.1 }); grain(x.E, x.t, x.out, { f: [2600, 2200, 3000][x.v], q: 1.4, dur: 0.02, g: 0.16, off: x.r() });
+      voice(x.E, "marimba", fold(sm(x.P, [0, 4, 0][x.v], 2), 43, 54) + x.cents / 100, x.t, 0.06, 0.3, x.out, -0.1, { rel: 0.12 }); return 0.25; } },
+  scrap:    { label: "Scrap", bus: "world", cls: "tick", pri: 2, gain: -10.5, cooldown: 0.12, variants: 3, cents: 50, db: 1, again: [1.5, 2, 8], quant: "now", est: "0 to 10 / min; 5 / s when a line of pieces is deleted", busy: 3,
+    play: (x) => { const f = [1700, 2100, 1400][x.v] * x.rate; voice(x.E, "perc", 1, x.t, 0.05, 0.5, lpTo(x.E, x.out, 900), 0, { rate: [0.9, 0.84, 0.96][x.v] * x.rate, rel: 0.1 }); grain(x.E, x.t + 0.015, x.out, { f, f1: f * 0.2, q: 1.1, dur: 0.16, g: 0.32, atk: 0.012, off: x.r() }); return 0.26; } },
   weld:     { label: "Weld", bus: "world", cls: "tick", pri: 1, gain: -12, cooldown: 0.05, variants: 2, cents: 6, db: 1, again: [2.5, 1.5, 6], quant: "eighth", est: "5 to 20 / min while building; one a state at most", busy: 12,
     play: (x) => { const k = [2, 4, 7, 4][x.n % 4]; voice(x.E, "marimba", chordMidi(x, k, 55, 66) + x.cents / 100, x.t, 0.12, 0.5, x.out, [-0.15, 0.15][x.v], { rel: 0.25 }); grain(x.E, x.t, x.out, { f: 3400, q: 2, dur: 0.015, g: 0.06, off: x.r() }); return 0.45; } },
   break:    { label: "Break", bus: "world", cls: "tick", pri: 2, gain: -14.5, cooldown: 0.5, variants: 2, cents: 60, db: 1, again: [4, 3, 9], quant: "eighth", est: "0 to 2 / min on a hazard", busy: 1,
@@ -1069,7 +1074,7 @@ const CUE_HINT = {
   select: "Soft tip, every tap.", accept: "Kalimba on the root or fifth.", refuse: "Two dull knocks; one when repeated.", toast: "Two paper flicks.", zoomin: "A breath rising over the morph.", zoomout: "A breath falling over the morph.",
   found: "The theme's first three notes, harp.", goal: "The theme's first four notes, marimba.", log: "Faintest tick; silent after a louder cue.", chat: "One kalimba note.", linklost: "Reed, fifth to root, quiet.",
   thrust: "Held low noise.", drive: "Held low noise with a 4 Hz tremor.", arrive: "Harp root and fifth of the chord.", land: "Marimba fifth to root, then a thud.", launch: "Marimba root to fifth over a swell.", dock: "Clunk and click, before the bells.",
-  warpout: "Rises an octave over 1.5 s.", warpin: "Falls to the new root over 1.5 s.", mine: "Muted hand tap on the eighth.", pickup: "Shaker on the eighth.", drop: "Soft thud on the eighth.", weld: "Marimba chord tone; a run climbs.", break: "Low drum and a crumble.", hit: "Dull thump; recedes when repeated.",
+  warpout: "Rises an octave over 1.5 s.", warpin: "Falls to the new root over 1.5 s.", mine: "Muted hand tap on the eighth.", pickup: "Shaker on the eighth.", drop: "Soft thud on the eighth.", rock: "The figure sets to its rock: a knock, a chip and a low marimba root or fifth.", scrap: "Something deleted: a dull knock and a falling sweep of noise.", weld: "Marimba chord tone; a run climbs.", break: "Low drum and a crumble.", hit: "Dull thump; recedes when repeated.",
 };
 function hint(el, text) {
   const host = el.closest("label") ?? el, w = document.createElement("span"), h = document.createElement("span"); w.className = "ctl"; h.className = "hint"; h.textContent = text;
@@ -1146,11 +1151,32 @@ async function cueClick(id) {
   if ($("burst").checked) { const t0 = ctx.currentTime + 0.02, shots = Array.from({ length: 10 }, (_, i) => C.fire(id, { at: t0 + i * 0.2 })); shots.forEach((x, i) => flash(id, x.played, i * 0.2)); lastBurst = { id, shots }; lastShot = shots[shots.length - 1]; return; }
   lastShot = C.fire(id); lastBurst = null; flash(id, lastShot.played); if (lastShot.played) follow(id);
 }
+// Material tones (plan 25's products, as the game plays them): an item mined or made has a tone pair in the key, struck,
+// marimba for a raw and vibes for what is made, on the cues' level. The game sounds one as the item reaches the hold or
+// as a machine's batch ends.
+function productTune(P, item, stage = "material", t = 0) {
+  const u = (k) => unit("item", item, k), deg = Math.floor(u(1) * 7);
+  const up = stage === "raw" ? 2 : stage === "composite" ? 7 : 4, single = u(2) < 1 / 4, inst = stage === "raw" ? "marimba" : "vibes";
+  const low = sm(P, deg, 4) > 72 ? 3 : 4, notes = [{ t, midi: sm(P, deg, low), dur: P.eighth * 3 }];
+  if (!single) notes.push({ t: t + P.eighth, midi: sm(P, deg + up, low), dur: P.eighth * 3 });
+  return { inst, gain: inst === "vibes" ? 0.42 : 0.8, notes };
+}
+const MATERIALS = [["Ice", "raw"], ["Stone", "raw"], ["Iron ore", "raw"], ["Quartz", "raw"], ["Glass", "material"], ["Iron ingot", "material"], ["Aluminum ingot", "material"], ["Steel", "composite"]];
+async function materialClick(item, stage) {
+  await ensureCues();
+  if (!E.products) { E.products = E.ctx.createGain(); E.products.gain.value = 0.3; const lp = lpTo(E, E.cues, 3200, 0.4); E.products.connect(lp); const send = E.ctx.createGain(); send.gain.value = 0.3; E.products.connect(send).connect(E.reverb); }
+  const P = liveEnv.piece(), tune = productTune(P, item, stage), when = ctx.currentTime + 0.03;
+  for (const n of tune.notes) voice(E, tune.inst, n.midi, when + n.t, n.dur, tune.gain, E.products, 0);
+  return tune;
+}
 for (const bus of ["ui", "world"]) {
   const g = document.createElement("span"), set = document.createElement("div"); g.className = "grp"; g.textContent = bus; set.className = "set";
   for (const id of CUE_IDS.filter((x) => CUES[x].bus === bus)) { const b = document.createElement("button"); b.textContent = CUES[id].label; b.dataset.cue = id; b.onclick = () => cueClick(id); set.append(b); hint(b, CUE_HINT[id]); }
   $("cues").append(g, set);
 }
+{ const g = document.createElement("span"), set = document.createElement("div"); g.className = "grp"; g.textContent = "material"; set.className = "set";
+  for (const [item, stage] of MATERIALS) { const b = document.createElement("button"); b.textContent = item; b.onclick = () => materialClick(item, stage); set.append(b); hint(b, stage === "raw" ? "Mined: marimba, a third." : stage === "composite" ? "Made: vibes, an octave." : "Refined: vibes, a fifth."); }
+  $("cues").append(g, set); }
 const signed = (x, n = 1) => (x >= 0 ? "+" : "") + x.toFixed(n), nth = (n) => n + (["TH", "ST", "ND", "RD"][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]);
 function cueReadout() {
   if (!cues || !lastShot) return;
@@ -1173,7 +1199,7 @@ let lastCueMeasure = null, lastMix = null;
 const cueJob = async (btn, f) => { $(btn).disabled = true; $("cueNote").textContent = "rendering"; try { await f(); $("cueNote").textContent = ""; } catch (e) { $("cueNote").textContent = String(e.message ?? e); } $(btn).disabled = false; $("cueMeasureOut").hidden = false; $("cueMeasureOut").innerHTML = [lastCueMeasure && cueTable(lastCueMeasure), lastMix && mixTable(lastMix)].filter(Boolean).join("\n\n"); };
 $("cueMeasure").onclick = () => cueJob("cueMeasure", async () => { lastCueMeasure = await measureCues(); });
 $("cueMix").onclick = () => cueJob("cueMix", async () => { lastMix = await renderMix(); });
-window.exoCues = { CUES, ids: CUE_IDS, fire: async (id, o) => (await ensureCues()).fire(id, o), click: cueClick, measure: measureCues, renderMix, cueTable, mixTable, busyMinute, get engine() { return cues; }, get last() { return lastShot; }, get burst() { return lastBurst; } };
+window.exoCues = { CUES, ids: CUE_IDS, material: materialClick, productTune, fire: async (id, o) => (await ensureCues()).fire(id, o), click: cueClick, measure: measureCues, renderMix, cueTable, mixTable, busyMinute, get engine() { return cues; }, get last() { return lastShot; }, get burst() { return lastBurst; } };
 
 // ---------- telemetry ----------
 const where = (P, s) => { const e = s / P.eighth, bar = Math.floor(e / 8), per = Math.floor(bar / 16), grp = Math.floor(per / 4); return { e, bar, beat: Math.floor(mod(e, 8) / 2) + 1, per, grp, pi: per - grp * 4, barIn: e / 8 - per * 16, k: Math.floor((bar - per * 16) / 4) }; };

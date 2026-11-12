@@ -275,16 +275,19 @@ export const sectionAt = (S, e) => { let s = S.timeline[0]; for (const x of S.ti
 export function joinLine(P, s) { const e = s / P.eighth + 2, ph = Math.ceil(e / 32) * 32, br = Math.ceil(e / 8) * 8; return ph - e < 16 ? ph : br; }
 
 // ---------- owner tunes and products (kept from plan 25) ----------
-// A product made by a machine: each item has a tone, usually a pair. The first note is the item's own scale degree
-// (its name hashed), the second follows at the next eighth: a third up for raw, a fifth for a material, an octave for a
-// composite, and one item in four is a single note. In the piece's own two voices.
+// A material tone: an item mined or made. Each item has a tone, usually a pair. The first note is the item's own scale
+// degree (its name hashed), the second follows at the next eighth: a third up for raw, a fifth for a material, an octave
+// for a composite, and one item in four is a single note. Struck, in voices the song's line never uses, so it is heard as
+// an event and not as two more notes of the melody: marimba for what is mined, vibes for what is made, the first note between
+// C4 and C5 (the vibes are sampled to E5). Plan 25 had it in the line's own horn and reed in octave 3, where it sat inside the music.
 export function productTune(P, item, stage = "material", t = 0) {
-  const u = (k) => unit("item", item, k), deg = Math.floor(u(1) * 7), oct = stage === "composite" ? 4 : 3;
+  const u = (k) => unit("item", item, k), deg = Math.floor(u(1) * 7);
   const up = stage === "raw" ? 2 : stage === "composite" ? 7 : 4, single = u(2) < 1 / 4;
-  const inst = u(3) < 0.5 ? P.voices.line : P.voices.answer;
-  const notes = [{ t, midi: sm(P, deg, oct), dur: P.eighth * 3 }];
-  if (!single) notes.push({ t: t + P.eighth, midi: sm(P, deg + up, oct), dur: P.eighth * 3 });
-  return { inst, gain: 0.8, notes };
+  const inst = stage === "raw" ? "marimba" : "vibes";
+  const low = sm(P, deg, 4) > 72 ? 3 : 4;                 // the first note from C4 to C5 in any key, the second no higher than C6
+  const notes = [{ t, midi: sm(P, deg, low), dur: P.eighth * 3 }];
+  if (!single) notes.push({ t: t + P.eighth, midi: sm(P, deg + up, low), dur: P.eighth * 3 });
+  return { inst, gain: inst === "vibes" ? 0.42 : 0.8, notes };     // the vibes ring longer and louder than the marimba: evened by rendering each alone
 }
 
 // A base's arrival tune in ABC, written by its owner: it replaces the seeded signature when the base is reached.

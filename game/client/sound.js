@@ -11,7 +11,7 @@
 //   machines, crew           running machines at the base in reach, other ships in the sector, each 0 to 3
 import { piece, plan, phrase, signature, parseTune, productTune, sm, mtof, NAMES, roman, newSong, sectionAt, joinLine, layerLevel, LAYERS, mixOf, nightAmount, depthOf } from "./music.js";
 import { makeEngine, loadSamples, sampleInfo, sampled, sched, voice, padNote, playSignature } from "./engine.js";
-import { CUES, makeCues } from "./cueset.js";
+import { CUES, makeCues, dbg } from "./cueset.js";
 import { galaxyOf } from "./sim/index.js";
 
 let ctx = null, E = null, S = null, cues = null, mix = null;
@@ -230,7 +230,7 @@ export function handleVisibility() {
 // ---------- cues ----------
 const cueEnv = { base: baseNow, piece: () => S?.P ?? currentPiece(), target: () => currentPiece(), away: () => !!wrapState,
   section: (t) => (S ? sectionAt(S, Math.floor((S.base + t) / S.P.eighth)).sec : sectionWanted()) };
-// A cue by id (cueset.js has the 25). `when` is an audio time, or null for now; the cue's own row says whether it then
+// A cue by id (cueset.js has the 27). `when` is an audio time, or null for now; the cue's own row says whether it then
 // waits for the next eighth, so callers pass null. pan and level are for another player's cues.
 export function cue(id, when = null, { pan = 0, level = 1 } = {}) {
   if (!cues || ctx.state !== "running" || !CUES[id] || CUES[id].cls === "loop") return null;
@@ -248,12 +248,27 @@ export function loop(id, on) {
   const want = !!on && ctx.state === "running" && !wrapState && num("exo.sound", 50) > 0;
   if (!!cues.loops[id] !== want) cues.loop(id, want);
 }
-// A product made by a machine (plan 25): its tone pair, in the piece's voices, panned and scaled for another player's
-// base. at: the wall time (seconds) the block pulses, from pulse.js's scheduler, so tone and pulse share one instant.
+// A material tone (plan 25's products): an item mined or made, its tone pair (music.js, productTune), panned and scaled
+// for another player's base. at: the wall time (seconds) the block pulses, from pulse.js's scheduler, so tone and pulse
+// share one instant; without it, the next eighth, where the world's ticks land. It is an event sound: its level is the
+// Sound slider's and it does not wait for the song. The same item twice on one eighth is one sound, and an item that
+// repeats inside AGAIN[0] seconds steps down AGAIN[1] dB a time to AGAIN[2], as a tick does.
+const AGAIN = [12, 2, 8], made = { asked: 0, played: 0, dropped: 0, last: null }, madeBy = new Map();
 export function product(item, stage = "material", { pan = 0, level = 1, at = null } = {}) {
-  if (!ctx || ctx.state !== "running" || !playing || !S || wrapState) return;
-  const P = S.P, when = at == null ? nextEighth() : audioAt(at), tune = productTune(P, item, stage);
-  for (const n of tune.notes) voice(E, tune.inst, n.midi, Math.max(ctx.currentTime, when + n.t), n.dur, tune.gain * level, E.products, pan);
+  made.asked++;
+  const drop = (reason) => { made.dropped++; made.last = { item, stage, played: false, reason }; return made.last; };
+  if (!ctx) return drop("NO CONTEXT");
+  if (ctx.state !== "running") return drop("CONTEXT " + ctx.state.toUpperCase());
+  if (wrapState) return drop("THE SONG HAS LED OUT");
+  if (num("exo.sound", 50) <= 0) return drop("SOUND AT 0");
+  const P = S?.P ?? currentPiece(), when = Math.max(ctx.currentTime, at == null ? nextEighth() : audioAt(at)), tune = productTune(P, item, stage);
+  const s = madeBy.get(item) ?? { last: -Infinity, n: 0 };
+  if (when - s.last < P.eighth - 0.01) return drop("SAME EIGHTH");
+  s.n = when - s.last < AGAIN[0] ? s.n + 1 : 0; s.last = when; madeBy.set(item, s);
+  const againDb = -Math.min(AGAIN[2], AGAIN[1] * s.n), g = tune.gain * level * dbg(againDb);
+  for (const n of tune.notes) voice(E, tune.inst, n.midi, when + n.t, n.dur, g, E.products, pan);
+  made.played++; made.last = { item, stage, played: true, inst: tune.inst, midi: tune.notes.map((n) => n.midi), wait: +(when - ctx.currentTime).toFixed(3), level, againDb };
+  return made.last;
 }
 
 // ---------- telemetry (window.exoAudio) ----------
@@ -264,7 +279,7 @@ function telemetry() {
     params: E && { music: E.music.gain.value, tone: E.tone.frequency.value, reverb: E.rg.gain.value, cues: E.cues.gain.value, away: E.away.gain.value, songGate: E.songGate.gain.value, bedGate: E.bedGate.gain.value },
     wrap: wrapState ? { at: wrapState.at, suspendedMs: wrapState.suspendedMs } : null, nodes: E?.nodes, voices: E?.voices,
     cues: cues && { ...cues.counts, last: cues.last && { id: cues.last.id, played: cues.last.played, reason: cues.last.reason, wait: cues.last.wait }, loops: Object.keys(cues.loops) },
-    cue, loop, arrive, product, wrapSong, unwrapSong, handleVisibility };
+    products: { ...made }, cue, loop, arrive, product, wrapSong, unwrapSong, handleVisibility };
   if (S && ctx) {
     const sec = sectionAt(S, Math.floor(e)).sec, st = S.st;
     Object.assign(t, { section: sec, wanted, tier: st.inp.tier, join: { e: S.joinE, bar: S.joinE / 8, onPhraseLine: S.joinE % 32 === 0, onBarLine: S.joinE % 8 === 0, at: S.joinE * P.eighth, in: +Math.max(0, S.joinE * P.eighth - s).toFixed(2) },

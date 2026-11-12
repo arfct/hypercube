@@ -853,7 +853,9 @@ function stateOfNow() {
 const blockState = (id) => stateOfNow()(id);
 // The inventory sheet (plan 32): the bottom-left button, the More row and I open it; Escape closes it.
 export const inventory = createInventory($("inventory"), {
-  state: () => state, ship: () => myShip(), block: () => pick.block, send: (msg) => net.send(msg), toast: (t) => toast(t),
+  state: () => state, ship: () => myShip(), block: () => pick.block, toast: (t) => toast(t),
+  // Jettison sounds as it is sent (the scrap cue): the row is only live when the sim's own jettisonCount allows it, and a refusal answers with refuse.
+  send: (msg) => { if (msg.type === "jettison") sound.cue("scrap"); net.send(msg); },
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); },
   buildWindow: () => toggleBuildWindow(true),
 });
