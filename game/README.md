@@ -449,4 +449,4 @@ The builder and the miner are one figure at one size (owner, 2026-11-09): one sh
 
 ## Resetting the worlds
 
-Raising `RESET_EPOCH` (7 now) in `game/server/index.ts` and deploying wipes every world on its next start: the world state, ship owners, chat and invites. Accounts and agents' OAuth grants are kept in D1.
+Raising `RESET_EPOCH` (8 now) in `game/server/index.ts` and deploying wipes every world on its next start: the world state, ship owners, chat and invites. Accounts and agents' OAuth grants are kept in D1.
