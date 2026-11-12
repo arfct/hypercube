@@ -11,13 +11,13 @@
   :root { --bg:#16161D; --bg2:#1C1C26; --bg3:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --chart:#C6FF00; --dim:#6E6E8C; }
   * { box-sizing:border-box }
   html, body { margin:0; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; font-size:12px; line-height:1.5; letter-spacing:.03em; }
-  body { padding:16px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); max-width:960px; margin:0 auto; }
+  body { padding:16px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); max-width:1280px; margin:0 auto; }
   h1 { font-size:12px; font-weight:500; text-transform:uppercase; margin:0 0 14px; color:var(--lav); }
   h1 span { color:var(--dim) }
   h1 .back { float:right; text-transform:none; color:var(--dim); font-weight:400 }
   h1 .back:hover { color:var(--cyan) }
   h2 { font-size:11px; font-weight:500; text-transform:uppercase; color:var(--dim); margin:24px 0 8px; }
-  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:6px 0 }
+  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:flex-start; margin:6px 0 }
   label { text-transform:uppercase; color:var(--dim); display:inline-flex; gap:6px; align-items:center }
   select, input[type=text], input[type=number], button { font:inherit; letter-spacing:inherit; color:var(--lav); background:var(--bg2); border:1px solid var(--bg3); border-radius:0; padding:4px 8px; }
   .panel select, .panel input[type=text], .panel input[type=number], .panel button { background:var(--bg) }
@@ -43,12 +43,30 @@
   #layers .db { color:var(--dim); text-align:right }
   canvas#scope { width:100%; height:32px; display:block; background:var(--bg); border:1px solid var(--bg3); margin:0 0 10px }
   .note { color:var(--dim); max-width:76ch }
+  .cols { display:grid; grid-template-columns:minmax(0, 1fr) 320px; column-gap:14px; align-items:start }
+  .cols > * { grid-column:1; min-width:0 }
+  .cols > #layersPanel { grid-column:2; grid-row:1 / span 40; position:sticky; top:12px }
+  @media (max-width:900px) { .cols { grid-template-columns:minmax(0, 1fr) } .cols > #layersPanel { grid-column:1; grid-row:auto; position:static } }
+  .ctl { display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; max-width:24ch }
+  .hint { color:var(--dim); font-size:10px; line-height:1.3; text-transform:none; letter-spacing:.02em }
+  #layers .hint { grid-column:3 / -1; margin:-3px 0 3px }
+  #cues .ctl { width:12.5em }
+  #cues { display:grid; grid-template-columns:4em 1fr; gap:6px 8px; align-items:start; margin:8px 0 }
+  #cues .grp { text-transform:uppercase; color:var(--dim); padding-top:5px }
+  #cues .set { display:flex; flex-wrap:wrap; gap:8px 14px }
+  #cues button { min-height:28px; padding:2px 8px }
+  #cues button.hit { color:var(--chart); border-color:var(--chart) }
+  #cues button.drop { color:var(--pink); border-color:var(--pink) }
+  #cues button.cool { color:var(--dim) }
+  #cueOut { min-height:92px; margin:0 0 8px; white-space:pre-wrap }
+  #cueMeasureOut { overflow-x:auto }
   a { color:var(--cyan) }
 </style>
 </head>
 <body>
 <h1>exo*space <span>· plan 66 · music v2</span> <a class="back" href="../plans/66-music-v2.html">the plan</a></h1>
 
+<div class="cols">
 <section class="panel">
   <div class="row">
     <button id="play" class="big">Start</button>
@@ -58,7 +76,6 @@
     <label title="The mix from 22:00 to 06:00: the tone filter at 2.2 kHz and the music 3 dB lower. Never the notes."><input type="checkbox" id="night"> Night mix</label>
     <label title="Walks the sections by itself, one period each, then warps to a neighbour and starts again."><input type="checkbox" id="tour"> Tour</label>
   </div>
-  <p class="note">Wrap: lead out to silence on the next bar line, as when the tab goes to the background; again to lead back in on the shared clock. Texture: the bed's three wine-glass loops and filtered air under the drone; off leaves the drone alone. Night mix: the mix from 22:00 to 06:00 on the device's clock, the tone filter at 2.2 kHz and the music 3 dB lower, never the notes. Tour: walks the sections by itself, one period each, then warps to a neighbour and starts again. The event sounds (UI and world cues) are unchanged from plan 25 and live in the <a href="sound.html">v1 demo</a>; the events here are Arrive and Warp below.</p>
 </section>
 
 <section class="panel">
@@ -84,7 +101,7 @@
   </div>
 </section>
 
-<section class="panel">
+<section class="panel" id="layersPanel">
   <h2>Layers</h2>
   <div id="layers"></div>
 </section>
@@ -92,6 +109,22 @@
 <canvas id="scope"></canvas>
 <div id="console" class="out">MUSIC: OFF
 TAP START</div>
+
+<section class="panel">
+  <h2>Events</h2>
+  <div class="row">
+    <label>Level <input type="range" id="cueVol" min="0" max="100" value="70"></label>
+    <label title="A button fires its cue ten times in two seconds, to hear what the cooldown, the variants and the settling level do with a run."><input type="checkbox" id="burst"> Burst, 10 in 2 s</label>
+    <label title="While the music plays: Arrive asks for the arrival section, Dock and Land also ring the place's bells, Warp out warps to a neighbour and Warp in sounds as the new key joins."><input type="checkbox" id="follow" checked> Music follows</label>
+    <button id="cueMeasure" title="Renders each cue alone and as a burst, offline, and prints peak, length and what the limiter let through.">Measure cues</button>
+    <button id="cueMix" title="Renders a busy minute at a base four times offline: the mix, and the music, UI and world buses alone.">Render busy minute</button>
+    <span id="cueNote" class="note"></span>
+  </div>
+  <div id="cues"></div>
+  <div id="cueOut" class="out">CUE: NONE YET</div>
+  <div id="cueMeasureOut" class="out" hidden></div>
+  <p class="note">World cues wait for the next eighth of the music. A button flashes green when its cue played and pink when the limiter dropped it. The chip versions of plan 25 stay in the <a href="sound.html">v1 demo</a>.</p>
+</section>
 
 <section class="panel">
   <h2>Measure</h2>
@@ -108,6 +141,7 @@ TAP START</div>
 <p class="note">One piece for each sector on absolute time: the bar is 240 / tempo seconds counted from the Unix epoch, so two tabs with the same seed, star and depth are in the same bar of the same chord. A period is 16 bars: four chords of four bars drawn by function from the mode's table, the first half ending open and the second on the tonic. Four periods make a group, A A′ B A″. The theme is two bars, chosen from 32 seeded candidates by rule; a phrase is the theme and an answer; A′ and A″ vary the theme with the group's operator. The section picks which layers sound and how many phrases the line takes, never the harmony, and lands on a bar or phrase line.</p>
 <p class="note">Voices: horn, reed and pads are synthesized. Harp, kalimba, marimba, frame drum, shaker, wine glass, bells and chimes are from the Versilian Community Sample Library, and the viola section from VSCO 2 Community Edition, both CC0, cut by <code>sound/build-samples.mjs</code>. No model generates anything here.</p>
 <p class="note" id="status"></p>
+</div>
 
 <script type="module">
 // ---------- seeded rng (pure, so the score is a function of the sector and the time) ----------
@@ -380,11 +414,13 @@ function makeEngine(ctx, live) {
   const N = (n) => { E.nodes++; return n; }, G = (v = 1) => { const g = N(ctx.createGain()); g.gain.value = v; return g; };
   const LP = (f, q = 0.5) => { const b = N(ctx.createBiquadFilter()); b.type = "lowpass"; b.frequency.value = f; b.Q.value = q; return b; };
   const comp = N(ctx.createDynamicsCompressor()); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
-  E.master = G(MASTER); E.music = G(1); E.music.connect(comp).connect(E.master).connect(ctx.destination);
+  E.master = G(MASTER); E.music = G(1); E.cueDuck = G(1); E.music.connect(E.cueDuck).connect(comp).connect(E.master).connect(ctx.destination);
+  // Event sounds (plan 67): a UI bus, dry, and a world bus that also feeds the music's reverb; both under one level, beside the music.
+  E.cues = G(1); E.ui = G(1); E.world = G(1); E.ui.connect(E.cues); E.world.connect(E.cues); E.cues.connect(comp);
   if (live) { E.scope = ctx.createAnalyser(); E.scope.fftSize = 1024; E.master.connect(E.scope); }
   // Everything but the bells passes one gentle low-pass, the tone, and a gain the bells dip while they ring.
   E.tone = LP(3200, 0.4); E.duck = G(1); E.tone.connect(E.duck).connect(E.music);
-  E.reverb = N(ctx.createConvolver()); E.reverb.buffer = syntheticIR(ctx, 3); const rg = G(0.35); E.duck.connect(E.reverb); E.reverb.connect(rg).connect(E.music);
+  E.reverb = N(ctx.createConvolver()); E.reverb.buffer = syntheticIR(ctx, 3); const rg = G(0.35); E.duck.connect(E.reverb); E.reverb.connect(rg).connect(E.music); E.world.connect(G(0.3)).connect(E.reverb);
   E.bells = G(1); E.bells.connect(E.music); E.bells.connect(E.reverb);
   // Two gates: the song (every layer that follows the score) and the bed. The lead-in opens the bed first; the lead-out closes the song on a cadence.
   E.songGate = G(live ? 0 : 1); E.songGate.connect(E.tone);
@@ -660,6 +696,209 @@ function wavBytes(L, R, sr) {
   return new Uint8Array(out.buffer);
 }
 
+// ---------- event sounds (plan 67) ----------
+// The 25 cue ids of game/client/chip.js, rewritten for repetition. Two families. Ticks are what happens often: short, soft,
+// unpitched or held to the key's root and fifth, each with variants, a little random pitch and level, a cooldown, and a level
+// that settles as the cue repeats. Gestures are what happens rarely and with a change in the music: pitched from the piece's
+// key, chord and theme, in the music's own voices. Bells, chimes and glockenspiel stay with the arrival signatures.
+const dbg = (d) => 10 ** (d / 20);
+const fold = (m, lo, hi) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
+const lpTo = (E, out, f, q = 0.5) => { const b = E.ctx.createBiquadFilter(); b.type = "lowpass"; b.frequency.value = f; b.Q.value = q; b.connect(out); return b; };
+// A grain of noise through a filter that may sweep. With `rel` the envelope is a swell (in, hold, out); without, a decay.
+function grain(E, t, out, { f = 2000, f1 = null, q = 1.2, type = "bandpass", dur = 0.03, g = 0.2, atk = 0.003, rel = null, off = 0 }) {
+  const ctx = E.ctx, src = ctx.createBufferSource(), bq = ctx.createBiquadFilter(), env = ctx.createGain();
+  src.buffer = E.noise; src.loop = true; bq.type = type; bq.Q.value = q; bq.frequency.setValueAtTime(f, t); if (f1) bq.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk);
+  if (rel) { env.gain.setValueAtTime(g, t + dur - rel); env.gain.linearRampToValueAtTime(0, t + dur); } else env.gain.setTargetAtTime(0, t + atk, Math.max(0.002, (dur - atk) / 4));
+  src.connect(bq).connect(env).connect(out); src.start(t, off % 1.9); src.stop(t + dur + 0.03);
+  ended(E, src, 3, [src, bq, env]);
+}
+// A sine that may glide, with a decay: the body of a thump or a tip.
+function blip(E, t, out, { f = 440, f1 = null, dur = 0.06, g = 0.2, atk = 0.004 }) {
+  const ctx = E.ctx, o = ctx.createOscillator(), env = ctx.createGain();
+  o.frequency.setValueAtTime(f, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk); env.gain.setTargetAtTime(0, t + atk, Math.max(0.002, (dur - atk) / 4));
+  o.connect(env).connect(out); o.start(t); o.stop(t + dur + 0.03); ended(E, o, 2, [o, env]);
+}
+// The warp: the pad's wave on two oscillators gliding between two pitches under a low-pass, with a swell.
+function sweep(E, t, out, { f0, f1, dur, g, atk, rel }) {
+  const ctx = E.ctx, lp = ctx.createBiquadFilter(), env = ctx.createGain(); lp.type = "lowpass"; lp.Q.value = 0.6;
+  lp.frequency.setValueAtTime(f0 * 2.2, t); lp.frequency.exponentialRampToValueAtTime(f1 * 2.2, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk); env.gain.setValueAtTime(g, t + dur - rel); env.gain.linearRampToValueAtTime(0, t + dur);
+  const oscs = [-5, 5].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(E.waves.pad); o.detune.value = c; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(lp); o.start(t); o.stop(t + dur + 0.05); return o; });
+  lp.connect(env).connect(out); ended(E, oscs[0], 4, [lp, env, ...oscs]);
+}
+const chordMidi = (x, off, lo, hi) => { const root = fold(sm(x.P, x.c, 3), lo, hi); return root + sm(x.P, x.c + off, 3) - sm(x.P, x.c, 3); };
+// Each cue: its bus, class (tick, gesture or loop), priority (3 a change of state, 2 an answer to the player, 1 a tick),
+// `gain` in dB (set by measuring each cue alone, see exoCues.measure), `cooldown` in seconds, `variants`, `cents` and `db` of
+// random spread, `again` [window s, dB down for each repeat inside it, the most it falls], `quant` (now or the next eighth),
+// `duck` (dB the music dips), `est` (the rate read from the game's code) and `busy` (events in the busy minute of the mix render).
+const CUES = {
+  select:   { label: "Select", bus: "ui", cls: "tick", pri: 1, gain: -17, cooldown: 0.06, variants: 4, cents: 60, db: 1.5, again: [0.6, 2, 8], quant: "now", est: "10 to 30 / min, 3 / s in a run", busy: 20,
+    play: (x) => { grain(x.E, x.t, x.out, { f: [2100, 2500, 1900, 2300][x.v] * x.rate, q: 1.6, dur: 0.028, g: 0.5, off: x.r() }); blip(x.E, x.t, x.out, { f: 990 * x.rate, f1: 760 * x.rate, dur: 0.035, g: 0.18 }); return 0.06; } },
+  accept:   { label: "Accept", bus: "ui", cls: "tick", pri: 2, gain: -12, cooldown: 0.08, variants: 3, cents: 8, db: 1, again: [0.8, 2.5, 7.5], quant: "now", est: "4 to 12 / min", busy: 10,
+    play: (x) => { voice(x.E, "kalimba", fold(sm(x.P, [0, 4, 0][x.v], 3), 55, 68) + x.cents / 100, x.t, 0.07, 0.5, x.out, 0, { atk: 0.004, rel: 0.14 }); return 0.25; } },
+  refuse:   { label: "Refuse", bus: "ui", cls: "tick", pri: 2, gain: 12, cooldown: 0.35, variants: 2, cents: 50, db: 1, again: [2, 3, 9], quant: "now", est: "0 to 3 / min, 5 / s when a refused button is hammered", busy: 2,
+    play: (x) => { const lp = lpTo(x.E, x.out, 700), r0 = [0.66, 0.62][x.v] * x.rate; voice(x.E, "perc", 2, x.t, 0.05, 0.6, lp, 0, { rate: r0, rel: 0.09 }); if (x.n < 2) voice(x.E, "perc", 2, x.t + 0.12, 0.05, 0.45, lp, 0, { rate: r0 * 0.88, rel: 0.09 }); return 0.32; } },
+  toast:    { label: "Toast", bus: "ui", cls: "tick", pri: 1, gain: -13, cooldown: 0.25, variants: 3, cents: 80, db: 1.5, again: [3, 3, 9], quant: "now", est: "2 to 8 / min", busy: 5,
+    play: (x) => { const f = [2600, 2300, 2900][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f * 0.65, dur: 0.04, g: 0.35, off: x.r() }); grain(x.E, x.t + 0.045, x.out, { f: f * 0.9, f1: f * 0.6, dur: 0.04, g: 0.24, off: x.r() }); return 0.1; } },
+  zoomin:   { label: "Zoom in", bus: "ui", cls: "tick", pri: 1, gain: -15, cooldown: 0.18, variants: 2, cents: 60, db: 1, again: [1.5, 2, 6], quant: "now", group: "zoom", voices: 1, est: "4 to 10 / min, 4 in 2 s on the wheel", busy: 3,
+    play: (x) => { const f = [420, 470][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f * 2.5, q: 0.9, dur: 0.5, g: 0.3, atk: 0.09, rel: 0.25, off: x.r() }); return 0.5; } },
+  zoomout:  { label: "Zoom out", bus: "ui", cls: "tick", pri: 1, gain: -16.5, cooldown: 0.18, variants: 2, cents: 60, db: 1, again: [1.5, 2, 6], quant: "now", group: "zoom", voices: 1, est: "4 to 10 / min, 4 in 2 s on the wheel", busy: 3,
+    play: (x) => { const f = [1050, 1170][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f / 2.5, q: 0.9, dur: 0.5, g: 0.3, atk: 0.09, rel: 0.25, off: x.r() }); return 0.5; } },
+  found:    { label: "Found", bus: "ui", cls: "gesture", pri: 3, gain: -10, cooldown: 4, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "eighth", duck: 2, est: "a few a session", busy: 0,
+    play: (x) => { voice(x.E, "harp", fold(sm(x.P, 0, 2), 36, 47), x.t, 2.5, 0.5, x.out, 0); x.P.theme.slice(0, 3).forEach((n, i) => voice(x.E, "harp", degMidi(x.P, n.deg), x.t + 0.07 * (i + 1), 2.5, 0.42, x.out, PANS[i + 1])); return 3; } },
+  goal:     { label: "Goal", bus: "ui", cls: "gesture", pri: 3, gain: -7.5, cooldown: 6, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "eighth", duck: 2, est: "11 a world, most in the first half hour", busy: 1,
+    play: (x) => { const step = x.P.eighth / 2; x.P.theme.slice(0, 4).forEach((n, i) => { let d = n.deg; if (i === 3 && !isChordTone(d, x.c)) d = isChordTone(d - 1, x.c) ? d - 1 : d + 1; let m = degMidi(x.P, d) + 12; if (m > 86) m -= 12;
+      voice(x.E, "marimba", m, x.t + i * step, 1.2, i === 3 ? 0.5 : 0.42, x.out, [-0.2, 0.1, -0.1, 0.2][i]); if (i === 3) voice(x.E, "harp", m - 12, x.t + i * step, 2.5, 0.35, x.out, 0); }); return 3 * step + 2.5; } },
+  log:      { label: "Log", bus: "ui", cls: "tick", pri: 1, gain: -12, cooldown: 1, variants: 3, cents: 80, db: 1.5, again: [10, 3, 12], quant: "now", mask: 0.4, est: "1 to 6 / min", busy: 4,
+    play: (x) => { grain(x.E, x.t, x.out, { f: [1500, 1700, 1350][x.v] * x.rate, q: 2, dur: 0.022, g: 0.3, off: x.r() }); return 0.04; } },
+  chat:     { label: "Chat / Ping", bus: "ui", cls: "tick", pri: 2, gain: -12, cooldown: 1.5, variants: 2, cents: 6, db: 1, again: [10, 3, 9], quant: "now", est: "0 to 5 / min", busy: 2,
+    play: (x) => { voice(x.E, "kalimba", fold(sm(x.P, [4, 1][x.v], 4), 62, 74) + x.cents / 100, x.t, 0.25, 0.5, x.out, 0, { atk: 0.004, rel: 0.4 }); return 0.7; } },
+  linklost: { label: "Link lost", bus: "ui", cls: "gesture", pri: 3, gain: -16, cooldown: 10, variants: 1, cents: 0, db: 0, again: [60, 6, 12], quant: "now", est: "rare; again on every failed reconnect", busy: 0,
+    play: (x) => { synth(x.E, "reed", sm(x.P, 4, 3), x.t, 0.26, 0.5, x.out); synth(x.E, "reed", sm(x.P, 0, 3), x.t + 0.3, 0.5, 0.5, x.out); return 1.1; } },
+  thrust:   { label: "Thrust", bus: "world", cls: "loop", pri: 1, gain: -28.5, est: "held while piloting or under an order", busy: 6 },
+  drive:    { label: "Drive", bus: "world", cls: "loop", pri: 1, gain: -24.5, est: "held while the rover moves", busy: 10 },
+  arrive:   { label: "Arrive", bus: "world", cls: "gesture", pri: 3, gain: -9, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.2 to 1 / min", busy: 0,
+    play: (x) => { const m = chordMidi(x, 0, 36, 47); [m, m + sm(x.P, x.c + 4, 3) - sm(x.P, x.c, 3), m + 12].forEach((n, i) => voice(x.E, "harp", n, x.t + 0.11 * i, 3, 0.5 - 0.07 * i, x.out, [-0.2, 0.2, 0][i])); return 3.3; } },
+  land:     { label: "Descend / Land", bus: "world", cls: "gesture", pri: 3, gain: -7, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.1 to 0.5 / min", busy: 0,
+    play: (x) => { voice(x.E, "marimba", chordMidi(x, 4, 55, 66), x.t, 0.5, 0.45, x.out, -0.15); voice(x.E, "marimba", chordMidi(x, 0, 55, 66), x.t + 0.15, 0.9, 0.5, x.out, 0.15); voice(x.E, "perc", 0, x.t + 0.3, 0.12, 0.5, lpTo(x.E, x.out, 500), 0, { rate: 0.7, rel: 0.2 }); return 1.3; } },
+  launch:   { label: "Launch / Undock", bus: "world", cls: "gesture", pri: 3, gain: -6.5, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.1 to 0.5 / min", busy: 1,
+    play: (x) => { grain(x.E, x.t, x.out, { f: 300, f1: 1400, q: 0.8, dur: 0.6, g: 0.25, atk: 0.3, rel: 0.25, off: x.r() }); voice(x.E, "marimba", chordMidi(x, 0, 48, 59), x.t, 0.5, 0.5, x.out, -0.15); voice(x.E, "marimba", chordMidi(x, 4, 48, 59), x.t + 0.13, 0.9, 0.45, x.out, 0.15); return 1.2; } },
+  dock:     { label: "Dock", bus: "world", cls: "gesture", pri: 3, gain: -6.5, cooldown: 2, variants: 2, cents: 30, db: 0, again: [20, 3, 9], quant: "now", duck: 2, est: "0.1 to 0.5 / min; more when driving over pads", busy: 1,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.12, 0.7, lpTo(x.E, x.out, 600), 0, { rate: [0.8, 0.76][x.v] * x.rate, rel: 0.2 }); voice(x.E, "perc", 2, x.t + 0.085, 0.05, 0.4, lpTo(x.E, x.out, 1800), 0.1, { rate: 1.1 * x.rate, rel: 0.08 }); return 0.5; } },
+  warpout:  { label: "Warp out", bus: "world", cls: "gesture", pri: 3, gain: -16, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
+    play: (x) => { const f0 = mtof(fold(sm(x.P, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0, f1: f0 * 2, dur: 1.5, g: 0.3, atk: 0.6, rel: 0.25 }); grain(x.E, x.t, x.out, { f: 250, f1: 2200, q: 0.8, dur: 1.5, g: 0.22, atk: 0.9, rel: 0.2, off: x.r() }); return 1.5; } },
+  warpin:   { label: "Warp in", bus: "world", cls: "gesture", pri: 3, gain: -15.5, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
+    play: (x) => { const f0 = mtof(fold(sm(x.Q, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0: f0 * 2, f1: f0, dur: 1.5, g: 0.3, atk: 0.15, rel: 0.9 }); grain(x.E, x.t, x.out, { f: 2200, f1: 250, q: 0.8, dur: 1.5, g: 0.22, atk: 0.15, rel: 0.9, off: x.r() }); return 1.5; } },
+  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 6.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s)", busy: 10,
+    play: (x) => { voice(x.E, "perc", 2, x.t, 0.03, 0.5, lpTo(x.E, x.out, 1500), 0, { rate: [1.3, 1.36, 1.42, 1.33][x.v] * x.rate, rel: 0.06 }); return 0.12; } },
+  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -11.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+    play: (x) => { voice(x.E, "perc", 3 + x.v, x.t, 0.04, 0.45, x.out, -0.1, { rate: 1.1 * x.rate, rel: 0.06 }); return 0.12; } },
+  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -14, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.05, 0.5, lpTo(x.E, x.out, 500), 0.1, { rate: [1.5, 1.62, 1.4][x.v] * x.rate, rel: 0.1 }); return 0.18; } },
+  weld:     { label: "Weld", bus: "world", cls: "tick", pri: 1, gain: -12, cooldown: 0.05, variants: 2, cents: 6, db: 1, again: [2.5, 1.5, 6], quant: "eighth", est: "5 to 20 / min while building; one a state at most", busy: 12,
+    play: (x) => { const k = [2, 4, 7, 4][x.n % 4]; voice(x.E, "marimba", chordMidi(x, k, 55, 66) + x.cents / 100, x.t, 0.12, 0.5, x.out, [-0.15, 0.15][x.v], { rel: 0.25 }); grain(x.E, x.t, x.out, { f: 3400, q: 2, dur: 0.015, g: 0.06, off: x.r() }); return 0.45; } },
+  break:    { label: "Break", bus: "world", cls: "tick", pri: 2, gain: -14.5, cooldown: 0.5, variants: 2, cents: 60, db: 1, again: [4, 3, 9], quant: "eighth", est: "0 to 2 / min on a hazard", busy: 1,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.15, 0.7, lpTo(x.E, x.out, 500), 0, { rate: [0.55, 0.5][x.v] * x.rate, rel: 0.25 }); grain(x.E, x.t, x.out, { type: "lowpass", f: 1400, f1: 250, q: 0.7, dur: 0.38, g: 0.3, atk: 0.006, off: x.r() }); return 0.5; } },
+  hit:      { label: "Hit", bus: "world", cls: "tick", pri: 2, gain: -16, cooldown: 0.3, variants: 2, cents: 80, db: 1, again: [3, 3, 12], quant: "now", est: "0 today (ship.damage is never set); 1 / s on a hazard if wired to block damage", busy: 3,
+    play: (x) => { const f = [120, 108][x.v] * x.rate; blip(x.E, x.t, x.out, { f, f1: f * 0.46, dur: 0.11, g: 0.7 }); if (x.n < 1) grain(x.E, x.t, x.out, { type: "lowpass", f: 900, q: 0.7, dur: 0.04, g: 0.3, off: x.r() }); return 0.15; } },
+};
+const CUE_IDS = Object.keys(CUES), CUE_VOICES = 6, TICKS_PER_S = 8, SECTION_TRIM = { arrival: -3, alarm: -4 };
+// The cue engine for one graph. `env` gives the song's base (song time less audio time), the piece, the piece a warp is going
+// to, the section at an audio time and whether the song has led out. Every decision is made on the time the cue is asked for, so
+// a list of times can be scheduled ahead (the burst, the offline renders) and gives the same result as playing it live.
+function makeCues(E, env) {
+  const ctx = E.ctx, r = mulberry(hash32("cues")), st = {}, C = { voices: [], ticks: [], last: null, lastLoud: -Infinity, loops: {}, counts: { asked: 0, played: 0, dropped: 0 } };
+  if (!E.noise) { const n = 2 * ctx.sampleRate, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0), q = mulberry(23); for (let i = 0; i < n; i++) d[i] = q() * 2 - 1; E.noise = buf; }
+  const eighthAfter = (P, t) => Math.ceil((env.base() + t + 0.02) / P.eighth - 1e-9) * P.eighth - env.base();
+  C.state = (id) => st[id] ??= { last: -Infinity, n: 0, bag: [], v: -1, asked: 0, played: 0, dropped: 0 };
+  C.fire = (id, { at = null, level = 1, pan = 0 } = {}) => {
+    const spec = CUES[id]; if (!spec || spec.cls === "loop") return null;
+    const s = C.state(id), now = at ?? ctx.currentTime + 0.005, P = env.piece(), t = spec.quant === "eighth" ? eighthAfter(P, now) : now;
+    const res = { id, asked: now, at: t, wait: t - now, played: false, reason: null };
+    s.asked++; C.counts.asked++; C.last = res;
+    const drop = (why) => { res.reason = why; s.dropped++; C.counts.dropped++; return res; };
+    if (t - s.last < spec.cooldown - 1e-6) return drop(spec.quant === "eighth" && t - s.last < 1e-6 ? "SAME EIGHTH" : "COOLDOWN");
+    if (spec.mask && t - C.lastLoud < spec.mask) return drop("MASKED BY A LOUDER CUE");
+    if (spec.cls === "tick" && spec.bus === "world" && env.away?.()) return drop("THE SONG HAS LED OUT");
+    C.ticks = C.ticks.filter((x) => x > t - 1);
+    if (spec.pri === 1 && C.ticks.length >= TICKS_PER_S) return drop("TICK BUDGET");
+    // Voices: a cue's own oldest goes first; past the total, the oldest of the lowest priority at or under this one's.
+    C.voices = C.voices.filter((v) => v.end > t);
+    const steal = (v) => { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.012); C.voices.splice(C.voices.indexOf(v), 1); res.stole = v.id; };
+    const group = spec.group ?? id, own = C.voices.filter((v) => v.group === group);
+    if (own.length >= (spec.voices ?? 2)) steal(own[0]);
+    else if (C.voices.length >= CUE_VOICES) { const c = C.voices.filter((v) => v.pri <= spec.pri).sort((a, b) => a.pri - b.pri || a.t - b.t)[0]; if (!c) return drop("NO VOICE FREE"); steal(c); }
+    s.n = t - s.last < spec.again[0] ? s.n + 1 : 0;
+    if (!s.bag.length) { s.bag = Array.from({ length: spec.variants }, (_, i) => i); for (let i = s.bag.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]]; } if (spec.variants > 1 && s.bag[s.bag.length - 1] === s.v) s.bag.unshift(s.bag.pop()); }
+    const v = s.bag.pop(), cents = (r() * 2 - 1) * spec.cents, db = (r() * 2 - 1) * spec.db, againDb = -Math.min(spec.again[2], spec.again[1] * s.n);
+    const secDb = spec.pri === 1 ? SECTION_TRIM[env.section(t)] ?? 0 : 0;
+    const g = ctx.createGain(); g.gain.value = dbg(spec.gain + db + againDb + secDb) * level;
+    if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(E[spec.bus]); } else g.connect(E[spec.bus]);
+    const dur = spec.play({ E, P, Q: env.target?.() ?? P, t, out: g, v, n: s.n, c: chordAt(P, Math.floor((env.base() + t) / P.bar + 1e-9)).deg, cents, rate: 2 ** (cents / 1200), r });
+    C.voices.push({ id, group, pri: spec.pri, t, end: t + dur, g });
+    if (spec.duck) { const d = E.cueDuck.gain; d.setTargetAtTime(dbg(-spec.duck), t, 0.015); d.setTargetAtTime(1, t + 0.2, 0.25); }
+    if (spec.pri >= 2) C.lastLoud = t; if (spec.pri === 1) C.ticks.push(t);
+    s.last = t; s.v = v; s.played++; C.counts.played++;
+    return Object.assign(res, { played: true, variant: v + 1, variants: spec.variants, cents, db, againDb, repeat: s.n, secDb, voices: C.voices.length, ticks: C.ticks.length });
+  };
+  // The two loops are states, not events: one voice each, in over 150 ms and out over 400 ms, never retriggered.
+  C.loop = (id, on, at = ctx.currentTime) => {
+    const spec = CUES[id], L = C.loops[id]; if (!spec || spec.cls !== "loop") return;
+    if (!on) { if (L) { L.g.gain.cancelScheduledValues(at); L.g.gain.setTargetAtTime(0, at, 0.13); L.src.forEach((x) => x.stop(at + 0.9)); delete C.loops[id]; } return; }
+    if (L) return;
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), all = [src]; src.buffer = E.noise; src.loop = true; lp.type = "lowpass"; lp.Q.value = 0.7;
+    g.gain.setValueAtTime(0, at); g.gain.setTargetAtTime(dbg(spec.gain), at, 0.05);
+    if (id === "thrust") { lp.frequency.value = 420; src.connect(lp).connect(g); }
+    else { lp.frequency.value = 260; const trem = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(); trem.gain.value = 0.65; lfo.frequency.value = 4; depth.gain.value = 0.35; lfo.connect(depth).connect(trem.gain); lfo.start(at); all.push(lfo); src.connect(lp).connect(trem).connect(g); }
+    g.connect(E.world); src.start(at); C.loops[id] = { g, src: all };
+  };
+  return C;
+}
+
+// Each cue alone, rendered offline with the music silent: its peak, its length (first to last sample within 40 dB of its
+// own peak, the world bus's reverb included), and the same for a burst of ten in two seconds.
+async function measureCues(ids = CUE_IDS) {
+  await loadSamples(new OfflineAudioContext(1, 1, 48000));
+  const P = currentPiece(), base = 16000 * P.bar, rows = [];
+  const one = async (id, burst) => {
+    const off = new OfflineAudioContext(2, 6 * 48000, 48000), E = makeEngine(off, false); for (const n of LAYERS) E.L[n].mute.gain.value = 0;
+    const C = makeCues(E, { base: () => base, piece: () => P, target: () => P, section: () => "work" });
+    let shots = [];
+    if (CUES[id].cls === "loop") { C.loop(id, true, 0.05); C.loop(id, false, 2.05); }
+    else shots = burst ? Array.from({ length: 10 }, (_, i) => C.fire(id, { at: 0.05 + i * 0.2 })) : [C.fire(id, { at: 0.05 })];
+    const buf = await off.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1); let pk = 0; for (let i = 0; i < L.length; i++) { const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > pk) pk = a; }
+    let a = -1, b = -1; const thr = pk * 0.01; for (let i = 0; i < L.length; i++) if (Math.abs(L[i]) > thr || Math.abs(R[i]) > thr) { if (a < 0) a = i; b = i; }
+    return { peakDb: +(20 * Math.log10(Math.max(pk, 1e-9))).toFixed(1), seconds: +((b - a) / 48000).toFixed(2), shots };
+  };
+  for (const id of ids) {
+    const spec = CUES[id], single = await one(id, false), row = { id, bus: spec.bus, cls: spec.cls, pri: spec.pri, peakDb: single.peakDb, seconds: single.seconds };
+    if (spec.cls !== "loop") { const b = await one(id, true), played = b.shots.filter((x) => x.played), why = {}; for (const x of b.shots) if (!x.played) why[x.reason] = (why[x.reason] ?? 0) + 1;
+      Object.assign(row, { burstPlayed: played.length, burstRate: +(played.length / 2).toFixed(1), burstPeakDb: b.peakDb, burstLastDb: +(played[played.length - 1].againDb).toFixed(1), burstDropped: why }); }
+    rows.push(row);
+  }
+  return { key: `${NAMES[P.root]} ${P.modeName}`, seed: P.seed, rows };
+}
+function cueTable(m) {
+  const head = `${"CUE".padEnd(10)}${"BUS".padEnd(7)}${"CLASS".padEnd(9)}${"PEAK DBFS".padStart(10)}${"LENGTH S".padStart(10)}   BURST OF 10 IN 2 S: ${"PLAYED".padStart(6)}${"PER S".padStart(7)}${"PEAK DBFS".padStart(11)}${"LAST DB".padStart(9)}  DROPPED BY`;
+  return [`CUES ALONE, MUSIC SILENT, ${m.seed}, ${m.key}`, `<span class="k">${head}</span>`, ...m.rows.map((r) => `${r.id.padEnd(10)}${r.bus.padEnd(7)}${r.cls.padEnd(9)}${String(r.peakDb).padStart(10)}${String(r.seconds).padStart(10)}` +
+    (r.cls === "loop" ? "   HELD 2 S" : `${"".padEnd(23)}${String(r.burstPlayed).padStart(6)}${String(r.burstRate).padStart(7)}${String(r.burstPeakDb).padStart(11)}${String(r.burstLastDb).padStart(9)}  ${Object.entries(r.burstDropped).map(([k, n]) => `${n} ${k}`).join(", ") || "NONE"}`))].join("\n");
+}
+// A busy minute at a base, from the rates read out of the game's code: a dock with its bells at 6 s, then selecting, building,
+// the figure collecting, a goal, a few hits, and a launch at 55 s, over the work section at the base tier. Rendered four times
+// from one schedule: the whole mix, and the music, UI and world buses each alone through the same compressor.
+function busyMinute(seconds = 60) {
+  const r = mulberry(hash32("busy minute")), ev = [{ t: 0.5, loop: "thrust", on: true }, { t: 5.5, loop: "thrust", on: false }, { t: 6, id: "dock" }, { t: 6.02, id: "log" }, { t: 20, loop: "drive", on: true }, { t: 30, loop: "drive", on: false }, { t: 40, id: "goal" }, { t: seconds - 5, id: "launch" }];
+  for (const id of CUE_IDS) { const spec = CUES[id]; if (spec.cls === "loop" || ev.some((e) => e.id === id && id !== "log")) continue; for (let i = 0; i < Math.round(spec.busy * seconds / 60); i++) ev.push({ t: 8 + r() * (seconds - 14), id }); }
+  for (const e of ev.filter((x) => x.id === "pickup")) ev.push({ t: e.t + 0.9, id: "drop", paired: true });
+  return ev.filter((e) => e.id !== "drop" || e.paired).sort((a, b) => a.t - b.t);
+}
+async function renderMix({ seconds = 60, startBar = 16000 } = {}) {
+  const t0 = performance.now(); await loadSamples(new OfflineAudioContext(1, 1, 48000));
+  const P = currentPiece(), bars = Math.ceil(seconds / P.bar), base = startBar * P.bar, events = busyMinute(seconds), inp = { tier: 3, act: 0.7, mach: 2, crew: 1, progress: 0.3, texture: true }, out = { seed: P.seed, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, seconds, events: events.filter((e) => e.id).length };
+  for (const solo of [null, "music", "ui", "world"]) {
+    const off = new OfflineAudioContext(2, Math.ceil((seconds + 3) * 48000), 48000), E = makeEngine(off, false), S = newSong(P, base, startBar * 8, "work", inp);
+    if (solo === "ui" || solo === "world") for (const n of LAYERS) E.L[n].mute.gain.value = 0;
+    E.ui.gain.value = solo == null || solo === "ui" ? 1 : 0; E.world.gain.value = solo == null || solo === "world" ? 1 : 0;
+    const C = makeCues(E, { base: () => base, piece: () => P, target: () => P, section: () => "work" }), by = {};
+    const beat = 2 * P.eighth; playSignature(E, P, signature(P, "base", P.seed), Math.ceil((base + 6.4) / beat) * beat - base);
+    for (let b = 0; b < bars; b++) sched(E, S, b * P.bar, (b + 1) * P.bar, inp);
+    for (const e of events) { if (e.loop) { C.loop(e.loop, e.on, e.t); continue; } const x = C.fire(e.id, { at: e.t }), k = by[e.id] ??= { asked: 0, played: 0 }; k.asked++; if (x.played) k.played++; }
+    const buf = await off.startRendering(), m = metrics(buf.getChannelData(0), buf.getChannelData(1), 48000, seconds);
+    out[solo ?? "mix"] = m; if (solo == null) { out.byCue = by; out.played = C.counts.played; out.dropped = C.counts.dropped; }
+  }
+  out.renderMs = Math.round(performance.now() - t0); return out;
+}
+function mixTable(x) {
+  const row = (k, m, note) => `${k.padEnd(12)}${(m.lufs + " LUFS").padStart(12)}${(m.peakDb + " DBFS").padStart(13)}${(m.lra + " LU").padStart(9)}${(m.above4k + " %").padStart(10)}   <span class="k">${note}</span>`;
+  return [`BUSY MINUTE: ${x.seconds} S, WORK AT BASE, ${x.seed}, ${x.key}, ${x.events} CUES ASKED, ${x.played} PLAYED, ${x.dropped} DROPPED  <span class="k">(${x.renderMs} MS)</span>`,
+    `<span class="k">${"BUS".padEnd(12)}${"INTEGRATED".padStart(12)}${"PEAK".padStart(13)}${"RANGE".padStart(9)}${"OVER 4K".padStart(10)}</span>`,
+    row("MIX", x.mix, "TARGET PEAK -1 DBFS OR UNDER"), row("MUSIC", x.music, "TARGET -26 LUFS, WITHIN 2"),
+    row("UI", x.ui, `${(x.ui.lufs - x.music.lufs).toFixed(1)} LU FROM THE MUSIC`), row("WORLD", x.world, `${(x.world.lufs - x.music.lufs).toFixed(1)} LU FROM THE MUSIC`),
+    `PLAYED OF ASKED: ${Object.entries(x.byCue).map(([k, v]) => `${k} ${v.played}/${v.asked}`).join("  ")}`].join("\n");
+}
+
 // ---------- controls ----------
 const inputs = () => ({ tier: +$("tier").value, act: +$("act").value / 100, mach: +$("mach").value, crew: +$("crew").value, progress: +$("prog").value / 100, texture: $("tex").checked });
 let _piece = null;
@@ -711,7 +950,7 @@ async function ensureContext() {
 }
 function setMix() {
   if (!E) return; const now = ctx.currentTime, night = $("night").checked, v = +$("vol").value / 70;
-  E.music.gain.setTargetAtTime(v * v * (night ? 0.708 : 1), now, 0.05); E.tone.frequency.setTargetAtTime(night ? 2200 : 3200, now, 0.3); E.tex.gain.setTargetAtTime($("tex").checked ? 1 : 0, now, 0.5);
+  E.music.gain.setTargetAtTime(v * v * (night ? 0.708 : 1), now, 0.05); E.cues.gain.setTargetAtTime((+$("cueVol").value / 70) ** 2, now, 0.05); E.tone.frequency.setTargetAtTime(night ? 2200 : 3200, now, 0.3); E.tex.gain.setTargetAtTime($("tex").checked ? 1 : 0, now, 0.5);
   for (const name of LAYERS) E.L[name].mute.gain.setTargetAtTime((solo ? solo === name : !mutes.has(name)) ? 1 : 0, now, 0.03);
 }
 // The lead-in: the bed rises at once with a held fifth, and the song joins the shared clock on a line.
@@ -813,19 +1052,39 @@ function onAway() { if (!ctx) return; if (!playing) { if (away()) ctx.suspend();
 document.addEventListener("visibilitychange", onAway); window.addEventListener("blur", onAway); window.addEventListener("focus", onAway);
 
 // ---------- interface ----------
+// One short line under each control, in place of tooltips and paragraphs.
+const HINTS = {
+  play: "Starts or stops the piece.", wrap: "Leads out on the next bar line; again leads back in.", vol: "Music level.", tex: "Glass loops and air under the drone.", night: "The 22:00 to 06:00 mix: darker, 3 dB lower.", tour: "Walks the sections, then warps.",
+  seed: "Names the sector; picks tempo and theme.", cls: "Star class; picks the mode.", depth: "Each lane moves the root a fifth.", warp: "Leads out, holds a pivot note, joins the new key.",
+  sec: "Which layers and phrases sound.", tier: "A ceiling on the layers.", act: "Density inside a section.", prog: "Travel rises and grows with it.", mach: "Machines running; they drive the pulse.", crew: "Crewmates answer the line.", arrive: "The place's bells, then the arrival section.",
+  cueVol: "Level of both cue buses.", burst: "A button fires its cue ten times in two seconds.", follow: "Cues also move the music, as in the game.", cueMeasure: "Each cue alone and as a burst, offline.", cueMix: "A busy minute at a base, bus by bus, offline.",
+  bars: "Length of the render.", render: "Renders from the period's first bar and measures.", save: "The last render as a wav.",
+};
+const CUE_HINT = {
+  select: "Soft tip, every tap.", accept: "Kalimba on the root or fifth.", refuse: "Two dull knocks; one when repeated.", toast: "Two paper flicks.", zoomin: "A breath rising over the morph.", zoomout: "A breath falling over the morph.",
+  found: "The theme's first three notes, harp.", goal: "The theme's first four notes, marimba.", log: "Faintest tick; silent after a louder cue.", chat: "One kalimba note.", linklost: "Reed, fifth to root, quiet.",
+  thrust: "Held low noise.", drive: "Held low noise with a 4 Hz tremor.", arrive: "Harp root and fifth of the chord.", land: "Marimba fifth to root, then a thud.", launch: "Marimba root to fifth over a swell.", dock: "Clunk and click, before the bells.",
+  warpout: "Rises an octave over 1.5 s.", warpin: "Falls to the new root over 1.5 s.", mine: "Muted hand tap on the eighth.", pickup: "Shaker on the eighth.", drop: "Soft thud on the eighth.", weld: "Marimba chord tone; a run climbs.", break: "Low drum and a crumble.", hit: "Dull thump; recedes when repeated.",
+};
+function hint(el, text) {
+  const host = el.closest("label") ?? el, w = document.createElement("span"), h = document.createElement("span"); w.className = "ctl"; h.className = "hint"; h.textContent = text;
+  host.removeAttribute("title"); el.removeAttribute("title"); host.replaceWith(w); w.append(host, h);
+}
+for (const [id, text] of Object.entries(HINTS)) hint($(id), text);
 const mutes = new Set(); let solo = null;
 for (const name of LAYERS) {
   const m = document.createElement("button"), s = document.createElement("button"), nm = document.createElement("span"), bar = document.createElement("div"), db = document.createElement("span");
-  m.textContent = "M"; m.title = "Mute"; s.textContent = "S"; s.title = "Solo"; nm.className = "name"; nm.textContent = name; nm.title = LAYER_NOTE[name]; bar.className = "bar"; bar.innerHTML = "<i></i>"; db.className = "db"; db.textContent = "";
+  m.textContent = "M"; m.title = "Mute"; s.textContent = "S"; s.title = "Solo"; nm.className = "name"; nm.textContent = name; bar.className = "bar"; bar.innerHTML = "<i></i>"; db.className = "db"; db.textContent = "";
   m.dataset.mute = name; s.dataset.solo = name; bar.dataset.meter = name; db.dataset.db = name;
   m.onclick = () => { mutes.has(name) ? mutes.delete(name) : mutes.add(name); syncLayers(); writeUrl(); };
   s.onclick = () => { solo = solo === name ? null : name; syncLayers(); writeUrl(); };
-  $("layers").append(m, s, nm, bar, db);
+  const hn = document.createElement("span"); hn.className = "hint"; hn.textContent = LAYER_NOTE[name][0].toUpperCase() + LAYER_NOTE[name].slice(1) + ".";
+  $("layers").append(m, s, nm, bar, db, hn);
 }
 function syncLayers() { for (const b of document.querySelectorAll("[data-mute]")) b.classList.toggle("on", mutes.has(b.dataset.mute)); for (const b of document.querySelectorAll("[data-solo]")) b.classList.toggle("on", solo === b.dataset.solo); setMix(); }
 $("play").onclick = async () => { await ensureContext(); await ctx.resume(); setPlaying(!playing); };
 $("wrap").onclick = () => { if (!playing) return; if (wrapState) unwrapSong(); else wrapSong(false); };
-$("vol").oninput = setMix; $("night").onchange = setMix; $("tex").onchange = setMix;
+$("vol").oninput = setMix; $("cueVol").oninput = setMix; $("night").onchange = setMix; $("tex").onchange = setMix;
 $("mach").oninput = () => { $("machN").textContent = $("mach").value; }; $("crew").oninput = () => { $("crewN").textContent = $("crew").value; };
 $("sec").onchange = () => { if ($("sec").value === "arrival") arrive(); else requestSection($("sec").value); };
 $("arrive").onclick = async () => { if (!playing) { await ensureContext(); await ctx.resume(); setPlaying(true); } arrive(); };
@@ -844,7 +1103,7 @@ function tourCheck(w) {
 }
 
 // The state lives in the URL: every control, defaults left out, so a link reproduces the piece and the view.
-const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "tex", "night", "tour", "bars"];
+const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
 const valueOf = (id) => $(id).type === "checkbox" ? String($(id).checked) : $(id).value;
 const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, valueOf(id)]));
 function writeUrl() {
@@ -861,6 +1120,55 @@ function readUrl() {
   $("machN").textContent = $("mach").value; $("crewN").textContent = $("crew").value; syncLayers();
 }
 document.addEventListener("input", writeUrl); document.addEventListener("change", writeUrl);
+
+// ---------- the events panel ----------
+let cues = null, lastShot = null, lastBurst = null;
+const liveEnv = { base: () => (S ? S.base : wall() - ctx.currentTime), piece: () => S?.P ?? currentPiece(), target: () => currentPiece(), away: () => !!wrapState,
+  section: (t) => (S ? sectionAt(S, Math.floor((S.base + t) / S.P.eighth)).sec : $("sec").value) };
+async function ensureCues() { await ensureContext(); await ctx.resume(); await samplesReady; cues ??= makeCues(E, liveEnv); return cues; }
+const cueButton = (id) => document.querySelector(`[data-cue="${id}"]`);
+function flash(id, played, after = 0) { setTimeout(() => { const b = cueButton(id), c = played ? "hit" : "drop"; b.classList.add(c); setTimeout(() => b.classList.remove(c), 140); }, Math.max(0, after * 1000)); }
+// What the music does with a cue, as the game would: the cue sounds at once and the structure follows on its line.
+function follow(id) {
+  if (!$("follow").checked || !playing || !S || wrapState) return;
+  if (id === "arrive") { requestSection("arrival"); $("sec").value = "arrival"; writeUrl(); }
+  else if (id === "dock" || id === "land") { arrive(); writeUrl(); }
+  else if (id === "warpout" && !S.next) { warp(); if (S.next) { const at = S.next.inA - 1.5; setTimeout(() => { if (cues && playing) flash("warpin", cues.fire("warpin", { at: Math.max(ctx.currentTime, at) }).played); }, Math.max(0, (at - ctx.currentTime - 0.2) * 1000)); } }
+}
+async function cueClick(id) {
+  const C = await ensureCues(), spec = CUES[id];
+  if (spec.cls === "loop") { const on = !C.loops[id]; C.loop(id, on); cueButton(id).classList.toggle("on", on); lastShot = { id, loop: on }; lastBurst = null; return; }
+  if ($("burst").checked) { const t0 = ctx.currentTime + 0.02, shots = Array.from({ length: 10 }, (_, i) => C.fire(id, { at: t0 + i * 0.2 })); shots.forEach((x, i) => flash(id, x.played, i * 0.2)); lastBurst = { id, shots }; lastShot = shots[shots.length - 1]; return; }
+  lastShot = C.fire(id); lastBurst = null; flash(id, lastShot.played); if (lastShot.played) follow(id);
+}
+for (const bus of ["ui", "world"]) {
+  const g = document.createElement("span"), set = document.createElement("div"); g.className = "grp"; g.textContent = bus; set.className = "set";
+  for (const id of CUE_IDS.filter((x) => CUES[x].bus === bus)) { const b = document.createElement("button"); b.textContent = CUES[id].label; b.dataset.cue = id; b.onclick = () => cueClick(id); set.append(b); hint(b, CUE_HINT[id]); }
+  $("cues").append(g, set);
+}
+const signed = (x, n = 1) => (x >= 0 ? "+" : "") + x.toFixed(n), nth = (n) => n + (["TH", "ST", "ND", "RD"][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]);
+function cueReadout() {
+  if (!cues || !lastShot) return;
+  const x = lastShot, spec = CUES[x.id], L = [], s = cues.state(x.id), now = ctx.currentTime;
+  for (const id of CUE_IDS) if (CUES[id].cls !== "loop") cueButton(id).classList.toggle("cool", now < cues.state(id).last + CUES[id].cooldown);
+  L.push(`CUE: <span class="c">${spec.label}</span>  BUS: ${spec.bus}  CLASS: ${spec.cls}  PRIORITY: ${spec.pri}  RATE IN PLAY: ${spec.est}`);
+  if (spec.cls === "loop") L.push(`LOOP: <span class="${x.loop ? "g" : "k"}">${x.loop ? "HELD" : "RELEASED"}</span>  ONE VOICE, IN OVER 150 MS, OUT OVER 400 MS, NEVER RETRIGGERED`);
+  else {
+    L.push(x.played ? `LAST: <span class="g">PLAYED</span> ${spec.quant === "eighth" ? `ON THE NEXT EIGHTH, ${signed(x.wait, 2)} S` : "AT ONCE"}  VARIANT ${x.variant}/${x.variants}  PITCH ${signed(x.cents, 0)} C  LEVEL ${signed(x.db)} DB  AGAIN ${x.againDb ? x.againDb.toFixed(1) : "0"} DB${x.repeat ? ` (${nth(x.repeat + 1)} IN ${spec.again[0]} S)` : ""}${x.secDb ? `  SECTION ${x.secDb} DB` : ""}${x.stole ? `  STOLE ${x.stole}` : ""}`
+      : `LAST: <span class="e">DROPPED, ${x.reason}</span>`);
+    L.push(`LIMIT: COOLDOWN ${spec.cooldown} S, READY IN ${Math.max(0, s.last + spec.cooldown - now).toFixed(2)} S  VOICES ${cues.voices.filter((v) => v.end > now).length}/${CUE_VOICES}  TICKS ${cues.ticks.filter((t) => t > now - 1 && t <= now).length}/${TICKS_PER_S} IN THE LAST SECOND${spec.duck ? `  MUSIC DIPS ${spec.duck} DB` : ""}`);
+    if (lastBurst) { const p = lastBurst.shots.filter((y) => y.played), why = {}; for (const y of lastBurst.shots) if (!y.played) why[y.reason] = (why[y.reason] ?? 0) + 1;
+      L.push(`BURST: 10 ASKED IN 2 S  <span class="g">${p.length} PLAYED</span>  ${10 - p.length} DROPPED${Object.keys(why).length ? ` (${Object.entries(why).map(([k, n]) => `${n} ${k}`).join(", ")})` : ""}  EFFECTIVE ${(p.length / 2).toFixed(1)} / S`);
+      L.push(`BURST LEVELS: ${p.map((y) => (y.againDb + y.db).toFixed(1)).join(" ")} DB  VARIANTS: ${p.map((y) => y.variant).join(" ")}`); }
+  }
+  L.push(`TOTAL: ${cues.counts.asked} ASKED  ${cues.counts.played} PLAYED  ${cues.counts.dropped} DROPPED  <span class="k">THIS CUE: ${s.played}/${s.asked}</span>`);
+  $("cueOut").innerHTML = L.join("\n");
+}
+let lastCueMeasure = null, lastMix = null;
+const cueJob = async (btn, f) => { $(btn).disabled = true; $("cueNote").textContent = "rendering"; try { await f(); $("cueNote").textContent = ""; } catch (e) { $("cueNote").textContent = String(e.message ?? e); } $(btn).disabled = false; $("cueMeasureOut").hidden = false; $("cueMeasureOut").innerHTML = [lastCueMeasure && cueTable(lastCueMeasure), lastMix && mixTable(lastMix)].filter(Boolean).join("\n\n"); };
+$("cueMeasure").onclick = () => cueJob("cueMeasure", async () => { lastCueMeasure = await measureCues(); });
+$("cueMix").onclick = () => cueJob("cueMix", async () => { lastMix = await renderMix(); });
+window.exoCues = { CUES, ids: CUE_IDS, fire: async (id, o) => (await ensureCues()).fire(id, o), click: cueClick, measure: measureCues, renderMix, cueTable, mixTable, busyMinute, get engine() { return cues; }, get last() { return lastShot; }, get burst() { return lastBurst; } };
 
 // ---------- telemetry ----------
 const where = (P, s) => { const e = s / P.eighth, bar = Math.floor(e / 8), per = Math.floor(bar / 16), grp = Math.floor(per / 4); return { e, bar, beat: Math.floor(mod(e, 8) / 2) + 1, per, grp, pi: per - grp * 4, barIn: e / 8 - per * 16, k: Math.floor((bar - per * 16) / 4) }; };
@@ -951,7 +1259,7 @@ window.exoMusic = { piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, 
   start: async () => { await ensureContext(); await ctx.resume(); if (!playing) setPlaying(true); }, stop: () => { if (playing) setPlaying(false); },
   wrap: () => $("wrap").click(), arrive: () => arrive(), warp, section: (s) => { $("sec").value = s; $("sec").dispatchEvent(new Event("change", { bubbles: true })); },
   get ctx() { return ctx; }, get song() { return S; }, get samples() { return sampleInfo; } };
-readUrl(); draw(); setInterval(readout, 100); readout();
+readUrl(); draw(); setInterval(() => { readout(); cueReadout(); }, 100); readout();
 </script>
 </body>
 </html>
