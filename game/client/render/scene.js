@@ -10,8 +10,8 @@ import { gridFrame, axisFrame, cellToWorld } from "../frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "../figure.js";
 import { createView, C, MORPH_MS, SKY_DOLLY } from "./index.js";
 import { blockParts, contentParts } from "./blockmodels.js";
-import { createScheduler, dealContents, contentsKey, breathe, dayEpoch } from "../pulse.js";
-import { piece as scorePiece } from "../score.js";
+import { createScheduler, dealContents, contentsKey, breathe, EPOCH } from "../pulse.js";
+import { tempoOf as scoreTempo } from "../music.js";
 import { facePoseOf, blendPose, faceBlend } from "./faceground.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./zoom.js";
 import * as THREE from "three";
@@ -204,14 +204,17 @@ const WARP_ARRIVAL_MS = 1200, WARP_LANE_MS = WARP_ARRIVAL_MS - MORPH_MS;
 let warpArrival = 0;
 // Sound from the state diff (plan 25, Where cues come from): the first state and a resync are a
 // baseline and play nothing; situation changes play their cue and, for a base, planet or system,
-// its arrival signature; the rest of cuesOf's cues are quantized to the next eighth.
+// its arrival signature; the world's ticks wait for the next eighth (each cue's row in cueset.js says).
 export function soundOnState(prev, next, type) {
+  const me = myShipId ? next.ships.find((s) => s.id === myShipId) : null;
+  // The music's sector first (the one a warp is going to, while in warp), so a warp's cues and bells are in the right key.
+  sound.place(next, me);
   if (!prev || type === "sync" || !myShipId) return;
-  const me = next.ships.find((s) => s.id === myShipId), was = prev.ships.find((s) => s.id === myShipId);
+  const was = prev.ships.find((s) => s.id === myShipId);
   const sit = VS.situationOf(next, me), old = VS.situationOf(prev, was);
   for (const c of cuesOf(prev, next, myShipId)) {
-    if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, sound.nextEighth(), { level: 0.6, pan: panTo(me, s) }); }
-    else sound.cue(c.cue, c.source === "situation" ? null : sound.nextEighth());
+    if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, null, { level: 0.6, pan: panTo(me, s) }); }
+    else sound.cue(c.cue);
   }
   // Products made in this sector (plan 62): one scheduler stamps each with the next half beat, where its block pulses
   // and its tone pair sounds; another player's base is softer and panned.
@@ -457,13 +460,13 @@ function makeFog(layout, key) {
   return { mesh, draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
 // ---- block status (plan 62) ----
-// One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 25's
+// One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 66's
 // tempo, read from the seed and star class as sound.js does, so the grid holds with sound off).
 export const pulses = createScheduler(), pulseLog = [];
 let tempoOf = { key: "", tempo: 52 };
 function musicTempo(sector = state?.sector) {
   const seed = sector?.seed ?? "LIBRA", cls = sector?.star?.cls ?? sector?.cls ?? "G", key = seed + "|" + cls;
-  if (key !== tempoOf.key) tempoOf = { key, tempo: scorePiece(seed, cls).tempo };
+  if (key !== tempoOf.key) tempoOf = { key, tempo: scoreTempo(seed, cls) };
   return tempoOf.tempo;
 }
 export function schedulePulses(events, sector) {
@@ -493,7 +496,7 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
     // the block's own; under reduced motion the flash is lines over the block, fading.
     if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: reduced ? itemColour(p.item) : "#" + flashColour.set(pieceModel(q).color).lerp(flashTo.set(itemColour(p.item)), p.k).getHexString(), opacity: reduced ? p.k : 1, scale: p.scale, ...at }); continue; }
     const item = runningItem(q, grid);
-    if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), dayEpoch(now), reduced), scale: 1, ...at });
+    if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), EPOCH, reduced), scale: 1, ...at });
   }
   station.fx(list);
 }

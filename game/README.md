@@ -4,7 +4,32 @@ The page's v0 toy (section 08) on the map layer, plus piloting, the planet surfa
 
 ## Sound
 
-The sound module (`client/sound.js`, `chip.js`, `score.js`) provides music and chip cues. Music starts on the login (gate) page at tier 0/1 with a neutral seed, then mutates with game state. Chip cues fire on UI actions (select, accept, refuse) and world events (dock, land, launch, warp, the mining figure's pickup and drop). Arrival signatures (bells/chimes/glock) play only on arrivals; the periodic voices are a synthesized horn and reed in octave 3, so no bell is struck outside an arrival. Machinery is percussion while a machine is processing; each product made plays its tone pair (`productTune`) on the next half beat, the instant its block pulses (plan 62); other players' docks, launches, warps and products in the sector are heard softer and panned; the drone opens with speed and trembles on a burning thruster. Long silences are by design. Settings has Sound, Music and Ambience sliders stored in `localStorage` keys `exo.sound` (default 50), `exo.music` (default 50) and `exo.ambience` (default 50; the pads, drone and glass under the music volume). Samples are CC0 from VCSL (https://github.com/sgossner/VCSL), loaded from `client/sound/samples/`.
+Music v2 (plan 66) and event cues v2 (plan 67), ported from `demos/music-v2.html`. Four modules in `client/`: `music.js` is the score, pure functions a Node test can run (the piece, the plan of chords, phrases, voicings, signatures, the section mapping, the mix); `engine.js` is the audio graph, the voices, the sample loader and the scheduler; `cueset.js` is the 25 cues and their limiter; `sound.js` owns the AudioContext, the settings and the song's life.
+
+**The piece.** One for each sector: the sector's seed gives the tempo (44 to 58, whole) and the theme, the star class the mode, and the root moves a fifth for each lane from the home sector. Song time is Unix seconds and a bar is 240 / tempo seconds counted from the epoch, so every player in a sector is in the same bar of the same chord, and nothing restarts at 00:00 UTC. The block pulses (plan 62) are on the same grid. Sound starts on the first pointer or key, on the gate page too, with a lead-in: the bed rises at once and the song joins on the next phrase line when that is under two bars away, otherwise the next bar line.
+
+**Sections.** The game writes `window.exoSound` five times a second (`main.js`); `sectionOf` in `music.js` turns it into a section, and a change lands on a line (alarm on the next beat):
+
+| Section | Game state |
+|---|---|
+| alarm | Danger over 0.5: the ship on a hazardous surface with a piece exposed |
+| still | The galaxy view, no ship yet (the gate), in warp, or no input for 10 minutes |
+| travel | In open space and moving (an order under way, or thrust held) for 8 s or more |
+| work | On a surface, on a pad or beside a base, with activity over 0.5 (build mode, the figure out, a mining or driving order, input in the last 20 s) or a machine running there |
+| drift | Everything else: holding over a planet, parked, coasting |
+| arrival | An event, not a state: one period after the arrive cue, a dock, a landing or a warp in, then back to the row above |
+
+The view's tier is the ceiling on the layers: the bed alone at the galaxy, the pads from the system, the figure and the line from the planet, the pulse at the base (from the planet in travel and alarm). A warp leads the song out on a bar line under a note both keys share, and the new sector's piece joins on its own line with the system's bells.
+
+**Arrivals and products.** A system, a planet and a base each have a seeded signature (bells, glock, chimes) that rings only on arrival; a base whose owner wrote an ABC tune plays that instead. Each product a machine makes plays its tone pair (`productTune`) on the half beat its block pulses; other players' docks, launches, warps and products in the sector are softer and panned.
+
+**Cues.** The same 25 ids as before, `sound.cue(id)`; `thrust` and `drive` are held loops, `sound.loop(id, on)`. Each cue has variants that never repeat twice running, a random detune and level, a cooldown, a step down in level on a quick repeat, and a priority; six voices in all and eight ticks a second. The world's ticks wait for the next eighth of the music, gestures duck the music, and the world's ticks are silent while the song has led out. Wired: all but `hit` (the sim never sets a ship's damage, so its emit site in `cues.js` never fires).
+
+**Leaving the tab.** Away is a hidden tab or a window without focus. The notes stop at once, the music closes in about 150 ms under one soft root note, and the AudioContext suspends when that note ends: under half a second, one second at the latest. Coming back resumes and leads in on the shared clock.
+
+**Settings.** Sound, Music, Ambience (the bed and the pads) and Distance sliders, in `localStorage` as `exo.sound`, `exo.music`, `exo.ambience` (default 50) and `exo.distance` (default 0). Distance is the music as if from another room: at 100 it is 12 dB lower, its low-pass closes from 3.2 kHz to 300 Hz and the reverb rises; the cues do not move. From 22:00 to 06:00 on the device's clock the music is 3 dB lower and darker (the night mix).
+
+**Samples.** CC0 from VCSL (https://github.com/sgossner/VCSL), cut by `demos/sound/build-samples.mjs` into `client/sound/samples/` (a copy of `demos/sound/samples/`): 65 notes of ten instruments, 2.3 MB as Opus in WebM with an AAC `.m4a` set beside it for browsers without Opus; a browser fetches one of the two. They load after the context starts, an instrument at a time; until an instrument is in, and with no files at all, its voice is a synthesized stand-in, so the first cue never waits. `window.exoAudio` is a read-only debug handle (state, section, bar, join, wrap, mix, params, cue counts).
 
 ## Play
 

@@ -2,9 +2,9 @@
 // envelope, a running machine's breathing, the dealing of a grid's pool over its bins, and productsOf's piece ids.
 
 import assert from "assert/strict";
-import { halfBeat, nextHalfBeat, dayEpoch, createScheduler, envelope, breathe, dealContents, PULSE, LEAD } from "../client/pulse.js";
+import { halfBeat, nextHalfBeat, EPOCH, createScheduler, envelope, breathe, dealContents, PULSE, LEAD } from "../client/pulse.js";
 import { productsOf } from "../client/cues.js";
-import { piece } from "../client/score.js";
+import { piece } from "../client/music.js";
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 const onGrid = (t, tempo, epoch) => { const k = (t - epoch) / halfBeat(tempo); return near(k, Math.round(k), 1e-6); };
@@ -33,8 +33,8 @@ const onGrid = (t, tempo, epoch) => { const k = (t - epoch) / halfBeat(tempo); r
   assert(near(nextHalfBeat(10.1, 60, 0), 10.5) && near(nextHalfBeat(10.47, 60, 0), 10.5) && near(nextHalfBeat(10.4999, 60, 0), 11) && near(nextHalfBeat(10, 60, 0), 10.5));
   // An epoch shifts the grid: epoch 0.2 puts the half beats at 10.2, 10.7.
   assert(near(nextHalfBeat(10.1, 60, 0.2), 10.2) && near(nextHalfBeat(10.19, 60, 0.2), 10.7));
-  // The default epoch is the UTC day's start, plan 25's song time.
-  assert(dayEpoch(86400 * 3 + 5) === 86400 * 3 && onGrid(nextHalfBeat(86400 * 3 + 5.01, 52), 52, 86400 * 3));
+  // The default epoch is the Unix epoch, plan 66's song time: the grid does not restart at a UTC midnight.
+  assert(EPOCH === 0 && onGrid(nextHalfBeat(86400 * 3 + 5.01, 52), 52, 0) && onGrid(nextHalfBeat(86400 * 3 - 0.2, 52), 52, 0));
   console.log("ok   nextHalfBeat lands on the grid, after now by the lead, within one half beat");
 }
 

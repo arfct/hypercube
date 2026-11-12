@@ -2,14 +2,14 @@
 // envelope, a running machine's breathing, and the dealing of a grid's cargo pool over its bins. No DOM, no audio:
 // importable by node tests (scripts/pulse-path.mjs).
 
-// The music's grid (plan 25): the beat is a quarter at `tempo` bpm, the half beat an eighth, 30 / tempo seconds.
+// The music's grid (plans 25 and 66): the beat is a quarter at `tempo` bpm, the half beat an eighth, 30 / tempo seconds.
 export const halfBeat = (tempo) => 30 / tempo;
-// Song time's origin: plan 25's song time is wall seconds mod 86400, so the grid starts at each UTC midnight.
-export const dayEpoch = (now) => Math.floor(now / 86400) * 86400;
+// Song time's origin: the Unix epoch (plan 66), so the grid never restarts; version 1's began again at each UTC midnight.
+export const EPOCH = 0;
 // Lead: a production seen closer than this to a half beat waits for the next one, so the tone can still be scheduled.
 export const LEAD = 0.02;
 // The first half beat at least `lead` after `now` (wall seconds), on the grid that starts at `epoch`.
-export function nextHalfBeat(now, tempo, epoch = dayEpoch(now), lead = LEAD) {
+export function nextHalfBeat(now, tempo, epoch = EPOCH, lead = LEAD) {
   const h = halfBeat(tempo);
   return epoch + Math.ceil((now - epoch + lead) / h) * h;
 }
@@ -24,7 +24,7 @@ export function envelope(dt, reduced = false) {
 }
 // A running machine's overlay opacity (Proposed 8): 0.1 to 0.35 once per beat, in phase with the grid (brightest
 // on the beat); held at 0.25 under reduced motion.
-export function breathe(now, tempo, epoch = dayEpoch(now), reduced = false) {
+export function breathe(now, tempo, epoch = EPOCH, reduced = false) {
   if (reduced) return 0.25;
   const beat = 2 * halfBeat(tempo), ph = (((now - epoch) / beat) % 1 + 1) % 1;
   return 0.1 + 0.25 * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph));
@@ -36,7 +36,7 @@ export function createScheduler() {
   const pulses = new Map();
   return {
     // events: [{ owner, piece, item, ... }] seen at wall time `now`; returns them with `at`, all on one half beat.
-    schedule(events, now, tempo, epoch = dayEpoch(now)) {
+    schedule(events, now, tempo, epoch = EPOCH) {
       const at = nextHalfBeat(now, tempo, epoch);
       return events.map((e) => { const s = { ...e, at }; if (e.piece != null) pulses.set(`${e.owner}|${e.piece}`, s); return s; });
     },
