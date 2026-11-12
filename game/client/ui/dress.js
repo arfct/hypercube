@@ -35,7 +35,7 @@ export const BUILD_RULES = [
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
   { sel: "#inventory .ihead .ia, #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
   { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat, .bw-all", chip: true },
-  { sel: "#picker .ib, #pickctl .ib", ib: "bar" },
+  { sel: "#picker .ib, #pickctl .ib", ib: "fit" },
   // The window's tabs: the icon unboxed at the 44 px button's size, filled and in the selected colour when on.
   { sel: "#buildWin .bw-tab", ib: { box: 44, icon: 22, boxed: false } },
   { sel: "#buildWin .bw-x", ib: "close" },

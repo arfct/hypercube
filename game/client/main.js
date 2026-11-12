@@ -2729,3 +2729,5 @@ new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNo
 dressAll(BUILD_RULES);
 // Text entry (EX-5): framed fields over the native inputs, the console framed.
 dressAll(TEXT_RULES);
+// The base bar (EX-6): each action an icon alone in a frame at the bar's button size.
+dressAll([{ sel: "#bar .ib", ib: "fit" }]);

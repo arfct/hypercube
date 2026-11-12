@@ -45,7 +45,7 @@ export function accessRows(panel, s, me, state, send) {
   row("link", "New invite link", "RENEW", () => send({ type: "invite", structure: s.id, renew: true }));
   if (lastInvite && lastInvite.structure === s.id) {
     const f = document.createElement("input"); f.type = "text"; f.readOnly = true; f.value = lastInvite.link; f.className = "invitelink"; f.setAttribute("aria-label", "Invite link");
-    f.style.cssText = "margin:4px 12px 8px; width:calc(100% - 24px); box-sizing:border-box; font:11px 'IBM Plex Mono', monospace; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:6px 8px; user-select:text; -webkit-user-select:text;";
+    f.style.cssText = "margin:4px 12px 8px; width:calc(100% - 24px); box-sizing:border-box; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:6px 8px; user-select:text; -webkit-user-select:text;";
     f.addEventListener("focus", () => f.select()); f.addEventListener("click", (e) => e.stopPropagation());
     panel.append(f);
   }

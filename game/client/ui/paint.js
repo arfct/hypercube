@@ -34,13 +34,12 @@ export function setFontScale(s) {
   redrawAll();
   dispatchEvent(new Event("resize"));
 }
-// The size in CSS: --cell-w and --cell-h for the surfaces laid out in cells, and --font-scale for
-// the HTML that plan 68's later phases have not converted yet.
+// The size in CSS: --cell-w and --cell-h for the surfaces laid out in cells, --cell-font for the face
+// at the cell size, --font-px for one font pixel (focus rings, the touch stick).
 function cssScale() {
   const s = document.documentElement.style;
   s.setProperty("--cell-w", `${cell().w}px`);
   s.setProperty("--cell-h", `${cell().h}px`);
-  s.setProperty("--font-scale", String(scale));
   // The face at the cell size, for the app's own inputs over field slots (renderDOM's --sa-font).
   s.setProperty("--cell-font", `${faces[FACE].size * scale}px`);
   s.setProperty("--font-px", `${scale}px`);

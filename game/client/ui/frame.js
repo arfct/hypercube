@@ -93,7 +93,8 @@ export function dressChip(btn) {
     const at = (outer, inner) => `${Math.max(0, Math.round(((outer - inner) / 2) * dpr) / dpr)}px`;
     layer.host.style.left = at(btn.clientWidth, d.width);
     layer.host.style.top = at(btn.clientHeight, d.height);
-    btn.style.minWidth = `${Math.ceil(d.width)}px`;
+    // The chip's hit area stays at least 44 px (plan 68, Settled 10).
+    btn.style.minWidth = `${Math.max(44, Math.ceil(d.width))}px`;
   });
   new MutationObserver(draw).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-checked", "aria-disabled"], childList: true, subtree: true, characterData: true });
   onRedraw(draw);
