@@ -235,8 +235,9 @@ async function session(name, size) {
       check(T(`the ${label} ${p.mobile ? "shows no key hint" : "shows its key hints"}`), Array.isArray(hints) && (p.mobile ? hints.length === 0 : hints.length > 0), hints);
     }
     if (label === "build window") {
-      // The text-size setting moves the build window's labels; nothing in it is under 11 px.
-      const sizes = () => run(`(() => { const px = (e) => parseFloat(getComputedStyle(e).fontSize); const nm = document.querySelector("#buildWin .bw-row .nm"); return { scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font-scale")), nm: nm ? px(nm) : null, least: Math.min(...[...document.querySelectorAll("#buildWin *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !e.classList.contains("ms")).map(px)) }; })()`);
+      // The text-size setting moves the build window's labels; nothing in it is under 11 px. The scale is
+      // read from --font-px (one font pixel, client/ui/paint.js; plan 68 removed --font-scale).
+      const sizes = () => run(`(() => { const px = (e) => parseFloat(getComputedStyle(e).fontSize); const nm = document.querySelector("#buildWin .bw-row .nm"); return { scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font-px")), nm: nm ? px(nm) : null, least: Math.min(...[...document.querySelectorAll("#buildWin *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !e.classList.contains("ms")).map(px)) }; })()`);
       const a = await sizes();
       await shot("buildwin");
       await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(400);
