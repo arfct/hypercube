@@ -6,6 +6,7 @@
 // hairlines in unit-cell coordinates; mergePieces() lays them into one geometry per station.
 import * as THREE from "three";
 import { shadeOf } from "./palette.js";
+import { ORIENTS } from "../sim/orient.js";
 
 export const CURVE_STEPS = 8;
 export const CREASE_COS = Math.cos((25 * Math.PI) / 180);
@@ -116,16 +117,25 @@ function triangulate(pts, n) {
   return out;
 }
 
+// A face turned by an orientation's matrix (row-major, integer) about the unit cell's centre.
+const turnVec = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+function tiltFace(f, m) {
+  return { ...f, pts: f.pts.map((p) => turnVec(m, [p[0] - 0.5, p[1] - 0.5, p[2] - 0.5]).map((v) => Math.round((v + 0.5) * 1e9) / 1e9 + 0)), out: turnVec(m, f.out) };
+}
+
 const cache = new Map();
 // Unit-cell arrays for one piece: tris by shade (0 top, 1 left, 2 background), crease lines, and
 // contour hairlines. Edges are creases past 25 degrees between two faces; curved facets get a
 // contour every second step. Silhouettes of curves are view-dependent and are not stroked.
-export function pieceData(kind, dir, profile) {
-  const key = `${kind}|${dir}|${profile}`;
+// tilt (plan 42, sim/orient.ts): 0 to 5, where the model's top goes (up, +x, +y, -x, -y, down); the
+// model is turned about the cell's centre before shading, so a slope on a wall is lit as a wall.
+export function pieceData(kind, dir, profile, tilt = 0) {
+  const key = `${kind}|${dir}|${profile}|${tilt}`;
   if (cache.has(key)) return cache.get(key);
   if (kind === "pad") { const d = padData(); cache.set(key, d); return d; }
   const tris = [[], [], []], lines = [], contours = [], edges = new Map();
-  for (const f of kind === "tube" ? tubeFaces(dir, Number(profile)) : solid(topSurface(kind, dir, profile))) {
+  const faces = kind === "tube" ? tubeFaces(dir, Number(profile)) : solid(topSurface(kind, dir, profile));
+  for (const f of tilt ? faces.map((f) => tiltFace(f, ORIENTS[4 * tilt])) : faces) {
     let n = newell(f.pts); if (!n) continue;
     if (dot(n, f.out) < 0) n = [-n[0], -n[1], -n[2]];
     tris[shadeOf(n)].push(...triangulate(f.pts, n));
@@ -163,7 +173,7 @@ function padData() {
   return { tris: [new Float32Array(), new Float32Array(), new Float32Array()], lines: new Float32Array(lines), contours: new Float32Array() };
 }
 
-// Lays a list of pieces into merged arrays. A piece is {kind, dir, profile, x, y, z, w, d, h,
+// Lays a list of pieces into merged arrays. A piece is {kind, dir, profile, tilt, x, y, z, w, d, h,
 // color, frame}: the unit cell is scaled by (w, d, h) and moved to (x, y, z). Frames have no
 // fill, dashed lines and no contours. Returns typed arrays for faces (with one group per
 // shade), lines with per-vertex colour, contours, and frame lines with colour.
@@ -173,7 +183,7 @@ export function mergePieces(pieces) {
   const put = (src, dst, p) => { for (let i = 0; i < src.length; i += 3) dst.push(p.x + src[i] * p.w, p.y + src[i + 1] * p.d, p.z + src[i + 2] * p.h); };
   const putColor = (count, dst, c) => { color.set(c); for (let i = 0; i < count; i++) dst.push(color.r, color.g, color.b); };
   for (const p of pieces) {
-    const data = pieceData(p.kind, p.dir || "", p.profile || "straight");
+    const data = pieceData(p.kind, p.dir || "", p.profile || "straight", p.tilt || 0);
     if (p.frame) { put(data.lines, frames, p); putColor(data.lines.length / 3, frameColors, p.color); continue; }
     for (let s = 0; s < 3; s++) put(data.tris[s], faces[s], p);
     put(data.lines, lines, p); putColor(data.lines.length / 3, lineColors, p.color);
