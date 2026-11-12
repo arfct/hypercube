@@ -6,6 +6,7 @@ import * as K from "./constants.js";
 import { hashSeed, makeRng, Bag } from "./rng.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { neighboursOf, laneBetween } from "./galaxy.js";
+import { orientOfDir } from "./orient.js";
 export const NPC_PREFIX = "npc-";
 export const NPC_CHANCE = 3; // one sector in three (plan 49)
 export const KIND_OF = { rim: "Depot", middle: "Works", core: "Archive" };
@@ -202,7 +203,7 @@ const HALF = K.STRUCTURE_CELLS / 2;
 export function npcStructure(base, sector) {
     const rng = makeRng(hashSeed(`${sector.seed}:npc:layout`)), alongX = rng.next() < 0.5, accent = ["#6FE3E0", "#FFC79A", "#FFB7D5"][rng.int(0, 2)];
     const pieces = [];
-    const put = (x, y, z, kind, dir, color, block, profile = "straight") => pieces.push({ id: `${base.id}-${x}-${y}-${z}`, x, y, z, kind, dir, profile, color, welded: true, by: "", block });
+    const put = (x, y, z, kind, dir, color, block, profile = "straight") => pieces.push({ id: `${base.id}-${x}-${y}-${z}`, x, y, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
     for (let z = 0; z < 2; z++)
         for (let y = HALF - 2; y < HALF + 2; y++)
             for (let x = HALF - 2; x < HALF + 2; x++)
@@ -215,7 +216,7 @@ export function npcStructure(base, sector) {
     }
     const pads = alongX ? [[HALF - 4, HALF], [HALF + 3, HALF - 1]] : [[HALF, HALF - 4], [HALF - 1, HALF + 3]];
     for (const [x, y] of pads)
-        pieces.push({ id: `${base.id}-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: accent, welded: true, by: "", block: "pad" });
+        pieces.push({ id: `${base.id}-pad-${x}-${y}`, x, y, z: 0, kind: "flat", dir: "", orient: 0, profile: "straight", color: accent, welded: true, by: "", block: "pad" });
     const p = npcPlanet(sector), a = rng.next() * 2 * Math.PI, r = p.radius * K.HOLD_RADII;
     return { id: base.id, name: base.name, planet: base.planet, plane: "space", x: r * Math.cos(a) - HALF * K.SPACE_CELL_UNITS, y: r * Math.sin(a) - HALF * K.SPACE_CELL_UNITS, by: "", pieces, items: {}, foundedAt: 0, lastPad: {}, access: { crew: null, members: {}, open: true } };
 }

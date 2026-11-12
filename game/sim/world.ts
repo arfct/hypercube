@@ -5,6 +5,7 @@
 // Two flight planes (plan 16): space, where positions are sector units, and a planet's surface,
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
+import { validOrient, tiltOf, hasSides, canTip, dirOfOrient, orientOfDir, orientOf, fitOrient, yawOrient } from "./orient.js";
 import { generateSector, generateMoons, hostMoons, planetAt, gravityAt, timeOrbits, type Sector, type Planet, type Vec } from "./universe.js";
 import { edgeNear, edgePoint, acrossEdge, nextFaceEdge, surfaceLayout, surfaceSpan, fieldAt, fieldCentre, surfaceWaypoint, homeFace, faceCellAlong, cellDirection, findPath, pathLength, CLEAR, ROCK, RANGE, OFF, type Layout } from "./surface.js";
 import { revealAround, revealBase, isRevealed } from "./fog.js";
@@ -93,7 +94,9 @@ export type Ore = { id: string; planet: string; angle: number; r0: number; born:
 export type PieceKind = "cube" | "slope" | "corner" | "inner" | "flat";
 export type Profile = "straight" | "convex" | "concave";
 // removeAt: the sim time a delete shot lands, when one is in flight for the piece; removeBy the ship that fired it.
-export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKind; dir: string; profile: Profile; color: string; welded: boolean; by: string; block: BlockId; removeAt?: number | null; removeBy?: string; acc?: number; rocks?: number;
+// orient: one of the 24 quarter-turn orientations (plan 42, sim/orient.ts), 4 * tilt + yaw; dir is the yaw's low side
+// (the upright model the orientation turns), "" for a cube or a flat piece, which store 0.
+export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKind; dir: string; orient: number; profile: Profile; color: string; welded: boolean; by: string; block: BlockId; removeAt?: number | null; removeBy?: string; acc?: number; rocks?: number;
   weldedAt?: number; batch?: Batch | null; dark?: boolean; charge?: number; fuelLeft?: number; paused?: boolean;
   // recipes: the recipes set on a lab (plan 64); absent is none, and it then makes nothing.
   recipes?: string[];
@@ -123,10 +126,11 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number; land?: string };
-export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; profile: string; color: string; block?: string };
+// orient is optional: a piece sent without one (an older client, an agent) takes its dir's upright orientation.
+export type ClientPiece = { id: string; x: number; y: number; z: number; kind: string; dir: string; orient?: number; profile: string; color: string; block?: string };
 
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
@@ -147,7 +151,7 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 24, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 25, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   createDefaultCrew(state);
   return state;
@@ -218,7 +222,7 @@ function arriveWarp(state: WorldState, ship: Ship): void {
   log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 
-export const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
+export const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 // The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
 // against (plan 47) and no longer anyone's starter (plan 22, The ground start): the page's FIG. 03 ship as pieces on the ship's grid, nose
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
@@ -231,7 +235,7 @@ export function defaultHull(shipId: string, thruster: BlockId = "thruster"): Pie
   const cells: [number, number][] = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
   const pieces: Piece[] = [];
   const at = (x: number, y: number, z: number, kind: PieceKind, dir: string, profile: Profile, color: string, block: BlockId = "armor") =>
-    pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "", block });
+    pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
   for (const [i, j] of cells) for (const z of [0, 1, 2]) {
     if (i === 1 && (j === 0 || j === 2)) at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L, z === 0 ? thruster : "armor");
     else at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L, z === 2 && i === 2 && j === 1 ? "cockpit" : z === 1 && i === 3 && j === 1 ? "cargo" : "armor");
@@ -915,6 +919,12 @@ export function validPiece(p: ClientPiece, cells = K.STRUCTURE_CELLS): string | 
   if (block.shape === "any" ? p.kind === "flat" : p.kind !== block.shape) return "BAD PIECE";
   const dirs = p.kind === "cube" || p.kind === "flat" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
   if (!dirs.includes(p.dir)) return "BAD PIECE";
+  // The orientation (plan 42): one of the 24, naming the dir sent; a tip only where the block may tip.
+  if (p.orient !== undefined) {
+    if (!validOrient(p.orient)) return "BAD PIECE";
+    if (hasSides(p.kind) && dirOfOrient(p.kind, p.orient) !== p.dir) return "BAD PIECE";
+    if (tiltOf(p.orient) && hasSides(p.kind) && !canTip(block.id, p.kind)) return `A ${block.name.toUpperCase()} STAYS UPRIGHT`;
+  }
   if (p.kind === "flat" && p.z !== 0) return `A ${block.name.toUpperCase()} SITS ON THE FOUNDATION`;
   return null;
 }
@@ -941,7 +951,7 @@ export function placePiece(state: WorldState, ship: Ship, id: string, piece: Cli
     if (!p) return "NO EXTRACTOR HERE";
     if (extractorAt(state, p.id)) return `${up(p.name)} HAS AN EXTRACTOR`;
   }
-  const placed: Piece = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind as PieceKind, dir: piece.dir, profile: piece.profile as Profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
+  const placed: Piece = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind as PieceKind, dir: piece.dir, orient: piece.orient === undefined ? orientOfDir(piece.kind, piece.dir) : fitOrient(block.id, piece.kind, piece.orient), profile: piece.profile as Profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
   // Placing a second core moves the core at once (plan 50): the old one is deleted and its
   // resources become the new one, welded where it was placed, so the grid is never without one.
   // A Core of another tier is an upgrade or a downgrade: the new one's cost is paid and the old one's returned.
@@ -1008,17 +1018,22 @@ function landShots(state: WorldState): void {
 }
 
 
-// Turns a placed slope or corner in place by quarter turns, clockwise for positive; free, like a
-// rotation of the pick, and refused for a piece with no sides.
-export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: string, quarters: number): string | null {
+// Turns a placed slope or corner in place (plan 42): to the orientation sent, one of the 24, or
+// without one by quarter turns about the vertical, clockwise on screen for positive; free, like a
+// turn of the pick. Refused for a piece with no sides, and a tip for a block that stays upright.
+export function turnPiece(state: WorldState, ship: Ship, id: string, pieceId: string, quarters: number, orient?: unknown): string | null {
   const t = editable(state, ship, id);
   if (typeof t === "string") return t;
   const piece = t.pieces.find((q) => q.id === pieceId);
   if (!piece) return null;
-  const dirs = piece.kind === "slope" ? SLOPE_DIRS : piece.kind === "corner" || piece.kind === "inner" ? CORNER_DIRS : null;
-  if (!dirs) return "THAT PIECE DOES NOT TURN";
-  const i = dirs.indexOf(piece.dir), q = Math.round(quarters) || 1;
-  piece.dir = dirs[(((i < 0 ? 0 : i) + q) % 4 + 4) % 4];
+  if (!hasSides(piece.kind)) return "THAT PIECE DOES NOT TURN";
+  let next: number;
+  if (orient !== undefined) {
+    if (!validOrient(orient)) return "BAD ORIENTATION";
+    if (tiltOf(orient) && !canTip(piece.block, piece.kind)) return `A ${blockOf(piece.block).name.toUpperCase()} STAYS UPRIGHT`;
+    next = orient;
+  } else next = yawOrient(orientOf(piece), Math.round(quarters) || 1);
+  piece.orient = next; piece.dir = dirOfOrient(piece.kind, next);
   return null;
 }
 
@@ -1515,7 +1530,7 @@ export function buildExtractor(state: WorldState, ship: Ship): string | null {
   log(state, `${ship.name} built an extractor at ${p.name}`);
   return null;
 }
-export const extractorPiece = (id: string, x: number, y: number, by: string, acc = 0): Piece => ({ id, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
+export const extractorPiece = (id: string, x: number, y: number, by: string, acc = 0): Piece => ({ id, x, y, z: 0, kind: "flat", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
 // What a ship's messages do: the server's dispatch, kept here so a driver can ask the sim what the
 // server would answer (scripts/actions-path.mjs). Returns the refusal, or null.
 export type ShipMessage =
@@ -1536,7 +1551,7 @@ export type ShipMessage =
   | { type: "recover"; id: string } | { type: "salvage"; id: string } | { type: "abandon" }
   | { type: "pause"; structure: string; id: string; on: boolean }
   | { type: "recipe"; structure: string; id: string; recipe: string; on: boolean }
-  | { type: "turn"; structure: string; id: string; quarters: number }
+  | { type: "turn"; structure: string; id: string; quarters: number; orient?: number }
   | { type: "recolor"; structure: string; id: string; color: string }
   | InventoryMessage
   // Access at the Core (plan 23): the owner opens or closes the base, and sets a member's role (null removes).
@@ -1579,7 +1594,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "abandon": return abandonShip(state, ship);
     case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
     case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
-    case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+    case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);
     case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
     // Inventory management (plan 32): sim/inventory.ts.
     case "transfer": case "jettison": case "unloadall": case "loadfor": {

@@ -5,6 +5,7 @@
 // Two flight planes (plan 16): space, where positions are sector units, and a planet's surface,
 // where a ship's position is in that surface's own units while ship.surface names the planet.
 import * as K from "./constants.js";
+import { validOrient, tiltOf, hasSides, canTip, dirOfOrient, orientOfDir, orientOf, fitOrient, yawOrient } from "./orient.js";
 import { generateSector, generateMoons, planetAt, gravityAt } from "./universe.js";
 import { edgeNear, edgePoint, acrossEdge, nextFaceEdge, surfaceLayout, surfaceSpan, fieldAt, surfaceWaypoint, homeFace, faceCellAlong, cellDirection, findPath, pathLength, CLEAR, ROCK, RANGE, OFF } from "./surface.js";
 import { revealAround, revealBase, isRevealed } from "./fog.js";
@@ -56,7 +57,7 @@ export function createWorld(seed, now) {
         if (first)
             first.homeMoon = true;
     }
-    const state = { v: 24, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 25, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
     createDefaultCrew(state);
     return state;
@@ -148,7 +149,7 @@ function arriveWarp(state, ship) {
     leavePad(ship);
     log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
-export const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
+export const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 // The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
 // against (plan 47) and no longer anyone's starter (plan 22, The ground start): the page's FIG. 03 ship as pieces on the ship's grid, nose
 // along +x: three full layers over a 6 by 3 footprint, two thruster slopes at the tail (peach on the
@@ -160,7 +161,7 @@ export function defaultHull(shipId, thruster = "thruster") {
     const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
     const cells = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
     const pieces = [];
-    const at = (x, y, z, kind, dir, profile, color, block = "armor") => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, profile, color, welded: true, by: "", block });
+    const at = (x, y, z, kind, dir, profile, color, block = "armor") => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
     for (const [i, j] of cells)
         for (const z of [0, 1, 2]) {
             if (i === 1 && (j === 0 || j === 2))
@@ -1059,6 +1060,15 @@ export function validPiece(p, cells = K.STRUCTURE_CELLS) {
     const dirs = p.kind === "cube" || p.kind === "flat" ? [""] : p.kind === "slope" ? SLOPE_DIRS : CORNER_DIRS;
     if (!dirs.includes(p.dir))
         return "BAD PIECE";
+    // The orientation (plan 42): one of the 24, naming the dir sent; a tip only where the block may tip.
+    if (p.orient !== undefined) {
+        if (!validOrient(p.orient))
+            return "BAD PIECE";
+        if (hasSides(p.kind) && dirOfOrient(p.kind, p.orient) !== p.dir)
+            return "BAD PIECE";
+        if (tiltOf(p.orient) && hasSides(p.kind) && !canTip(block.id, p.kind))
+            return `A ${block.name.toUpperCase()} STAYS UPRIGHT`;
+    }
     if (p.kind === "flat" && p.z !== 0)
         return `A ${block.name.toUpperCase()} SITS ON THE FOUNDATION`;
     return null;
@@ -1102,7 +1112,7 @@ export function placePiece(state, ship, id, piece) {
         if (extractorAt(state, p.id))
             return `${up(p.name)} HAS AN EXTRACTOR`;
     }
-    const placed = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, profile: piece.profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
+    const placed = { id: piece.id, x: piece.x, y: piece.y, z: piece.z, kind: piece.kind, dir: piece.dir, orient: piece.orient === undefined ? orientOfDir(piece.kind, piece.dir) : fitOrient(block.id, piece.kind, piece.orient), profile: piece.profile, color: piece.color, welded: false, by: ship.name, block: block.id, ...(block.id === "extractor" ? { acc: 0 } : {}) };
     // Placing a second core moves the core at once (plan 50): the old one is deleted and its
     // resources become the new one, welded where it was placed, so the grid is never without one.
     // A Core of another tier is an upgrade or a downgrade: the new one's cost is paid and the old one's returned.
@@ -1193,20 +1203,30 @@ function landShots(state) {
         for (const piece of sh.pieces.filter((q) => q.removeAt != null && q.removeAt <= state.t))
             takePiece(state, sh.pieces, shipPool(state, sh), piece, findShip(state, piece.removeBy ?? ""));
 }
-// Turns a placed slope or corner in place by quarter turns, clockwise for positive; free, like a
-// rotation of the pick, and refused for a piece with no sides.
-export function turnPiece(state, ship, id, pieceId, quarters) {
+// Turns a placed slope or corner in place (plan 42): to the orientation sent, one of the 24, or
+// without one by quarter turns about the vertical, clockwise on screen for positive; free, like a
+// turn of the pick. Refused for a piece with no sides, and a tip for a block that stays upright.
+export function turnPiece(state, ship, id, pieceId, quarters, orient) {
     const t = editable(state, ship, id);
     if (typeof t === "string")
         return t;
     const piece = t.pieces.find((q) => q.id === pieceId);
     if (!piece)
         return null;
-    const dirs = piece.kind === "slope" ? SLOPE_DIRS : piece.kind === "corner" || piece.kind === "inner" ? CORNER_DIRS : null;
-    if (!dirs)
+    if (!hasSides(piece.kind))
         return "THAT PIECE DOES NOT TURN";
-    const i = dirs.indexOf(piece.dir), q = Math.round(quarters) || 1;
-    piece.dir = dirs[(((i < 0 ? 0 : i) + q) % 4 + 4) % 4];
+    let next;
+    if (orient !== undefined) {
+        if (!validOrient(orient))
+            return "BAD ORIENTATION";
+        if (tiltOf(orient) && !canTip(piece.block, piece.kind))
+            return `A ${blockOf(piece.block).name.toUpperCase()} STAYS UPRIGHT`;
+        next = orient;
+    }
+    else
+        next = yawOrient(orientOf(piece), Math.round(quarters) || 1);
+    piece.orient = next;
+    piece.dir = dirOfOrient(piece.kind, next);
     return null;
 }
 // Recolours a placed piece in place (plan 58, the Select tool): free, on a grid the ship may edit, to one of the
@@ -1889,7 +1909,7 @@ export function buildExtractor(state, ship) {
     log(state, `${ship.name} built an extractor at ${p.name}`);
     return null;
 }
-export const extractorPiece = (id, x, y, by, acc = 0) => ({ id, x, y, z: 0, kind: "flat", dir: "", profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
+export const extractorPiece = (id, x, y, by, acc = 0) => ({ id, x, y, z: 0, kind: "flat", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, acc, block: "extractor" });
 const idOf = (s) => (typeof s === "string" && ID_RE.test(s) ? s : "");
 export function act(state, ship, msg) {
     switch (msg.type) {
@@ -1927,7 +1947,7 @@ export function act(state, ship, msg) {
         case "abandon": return abandonShip(state, ship);
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
-        case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1);
+        case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);
         case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
         // Inventory management (plan 32): sim/inventory.ts.
         case "transfer":

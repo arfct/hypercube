@@ -69,7 +69,7 @@ const OWNERS_KEY = "owners";
 // Epoch 5: the passes between faces closed and pads on a surface slid onto (plan 55).
 // Epoch 6: the vehicle, menus and HUD round: ships rebuilt as vehicles.
 // Epoch 7: crews as a record and research per crew (plans 57 and 56), state v23.
-const RESET_EPOCH = 7, EPOCH_KEY = "epoch";
+const RESET_EPOCH = 8, EPOCH_KEY = "epoch";
 
 export class World extends Server<Env> {
   static options = { hibernate: true };

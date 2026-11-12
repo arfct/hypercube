@@ -12,6 +12,7 @@ import { setDownHome } from "./home.js";
 import type { Vec } from "./universe.js";
 import { PIECE_COLORS } from "./world.js";
 import { fuelsOf } from "./catalog.js";
+import { orientOfDir } from "./orient.js";
 
 // A wreck: where it lies (a surface in v1, since only surfaces have hazards), whose it is, the pieces
 // as they fell (its Cockpit a frame) and the cargo it held; at is the sim time it was wrecked.
@@ -38,7 +39,7 @@ export function wreckInReach(state: WorldState, ship: Ship): Wreck | null {
 // return nothing when ground or salvaged and drop nothing when they fall, so a loaner is never a source of material.
 export function loanerHull(shipId: string): Piece[] {
   const y = Math.floor(K.SHIP_CELLS / 2), at = (x: number, z: number, block: Piece["block"], kind: PieceKind, dir: string, color: string): Piece =>
-    ({ id: `${shipId}-l${x}${z}`, x, y, z, kind, dir, profile: "straight" as Profile, color, welded: true, by: "", block, lent: true });
+    ({ id: `${shipId}-l${x}${z}`, x, y, z, kind, dir, orient: orientOfDir(kind, dir), profile: "straight" as Profile, color, welded: true, by: "", block, lent: true });
   return [at(1, 0, "thruster", "slope", "W", PIECE_COLORS[2]), at(2, 0, "cargo", "cube", "", PIECE_COLORS[0]), at(2, 1, "cockpit", "cube", "", PIECE_COLORS[1])];
 }
 
