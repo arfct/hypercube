@@ -149,7 +149,10 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const units = shown(), key = units.map((u, i) => (i ? unitKey(u) : unitKey({ ...u, orient: 1 }))).join(",");
     if (key !== rowKey || !rowButtons.length) { rowKey = key; buildRow(units); }
     selectButton.classList.toggle("on", selecting()); selectButton.setAttribute("aria-pressed", String(selecting()));
-    rowButtons.forEach(({ b, u }, i) => {
+    rowButtons.forEach((r, i) => {
+      // The current tile is kept through a turn, so its unit is the pick's now, not the one it was built with.
+      if (i === 0) r.u = units[0];
+      const { b, u } = r;
       b.querySelector("img").src = thumbOf(u.kind, u.profile, pickOrient(u), u.color, u.block);
       b.classList.toggle("on", i === 0 && !selecting()); b.classList.toggle("cur", i === 0);
       const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (i === 0 ? " (current)" : "") + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title);
