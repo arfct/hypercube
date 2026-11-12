@@ -24,7 +24,7 @@ import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity, stepMs } from "./render/zoom.js";
 import * as THREE from "three";
 import { connect } from "./net.js";
-import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, itemMark, markedRuns } from "./ascii.js";
+import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
 import { itemRows } from "./catalog.js";
@@ -2334,7 +2334,7 @@ ui.dlgSignOut.addEventListener("click", async () => {
 ui.dlgHowTo.addEventListener("click", () => openHowTo());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
-const fontLabel = () => { ui.dlgFontSizeValV.textContent = `${Math.round(getFontScale() * 100)}%`; };
+const fontLabel = () => { ui.dlgFontSizeValV.textContent = sizeLabel(); };
 const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); placeShipBlock(); };
 ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
 ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));

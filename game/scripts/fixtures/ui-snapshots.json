@@ -1,0 +1,12 @@
+{
+ "region/console-left@44": "SECTOR: KEPLER-22                           \nCARGO: 12     COAL                          \nFUEL: ▌▌▌▌▌▌▌▌ 80%                          \nA LINE LONG ENOUGH TO BE CLIPPED WHEN THE P…",
+ "region/console-left@64": "SECTOR: KEPLER-22                                               \nCARGO: 12     COAL                                              \nFUEL: ▌▌▌▌▌▌▌▌ 80%                                              \nA LINE LONG ENOUGH TO BE CLIPPED WHEN THE PHONE HAS ONLY FORTY-…",
+ "region/ship-right@44": "SHIP: RUNABOUT\n    HULL: 100%\n    SPEED: 0.0",
+ "region/ship-right@64": "SHIP: RUNABOUT\n    HULL: 100%\n    SPEED: 0.0",
+ "region/away-wrapped@44": "WHILE YOU WERE AWAY THE EXTRACTOR ON     \nKEPLER-22 B FILLED ITS HOPPER AND STOPPED\nTHE DRONE DELIVERED 40 IRON              ",
+ "region/away-wrapped@64": "WHILE YOU WERE AWAY THE EXTRACTOR ON KEPLER-22 B FILLED ITS\nHOPPER AND STOPPED                                         \nTHE DRONE DELIVERED 40 IRON                                ",
+ "region/tip-framed@44": "┌───────────────────────────────┐\n│ INVENTORY: CARGO, THE BASE IN │\n│  REACH AND ITS MACHINES (I)   │\n└───────────────────────────────┘",
+ "region/tip-framed@64": "┌───────────────────────────────┐\n│ INVENTORY: CARGO, THE BASE IN │\n│  REACH AND ITS MACHINES (I)   │\n└───────────────────────────────┘",
+ "region/howto-sheet@44": "┌───────────────────────────────────────┐\n│ HOW TO PLAY                           │\n│                                       │\n│ DRAG TO STEER. THE SHIP THRUSTS WHERE │\n│ YOU POINT.                            │\n│ PINCH OR SCROLL TO ZOOM.              │\n└───────────────────────────────────────┘",
+ "region/howto-sheet@64": "┌──────────────────────────────────────────────────┐\n│ HOW TO PLAY                                      │\n│                                                  │\n│ DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT. │\n│ PINCH OR SCROLL TO ZOOM.                         │\n└──────────────────────────────────────────────────┘"
+}
