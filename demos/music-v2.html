@@ -72,6 +72,7 @@
     <button id="play" class="big">Start</button>
     <button id="wrap" title="Lead out: a cadence on the next bar line, then silence, as when the tab goes to the background. Again to lead back in on the shared clock.">Wrap</button>
     <label>Volume <input type="range" id="vol" min="0" max="100" value="70"></label>
+    <label>Distance <input type="range" id="dist" min="0" max="100" value="0"></label>
     <label><input type="checkbox" id="tex" checked> Texture</label>
     <label title="The mix from 22:00 to 06:00: the tone filter at 2.2 kHz and the music 3 dB lower. Never the notes."><input type="checkbox" id="night"> Night mix</label>
     <label title="Walks the sections by itself, one period each, then warps to a neighbour and starts again."><input type="checkbox" id="tour"> Tour</label>
@@ -420,7 +421,7 @@ function makeEngine(ctx, live) {
   if (live) { E.scope = ctx.createAnalyser(); E.scope.fftSize = 1024; E.master.connect(E.scope); }
   // Everything but the bells passes one gentle low-pass, the tone, and a gain the bells dip while they ring.
   E.tone = LP(3200, 0.4); E.duck = G(1); E.tone.connect(E.duck).connect(E.music);
-  E.reverb = N(ctx.createConvolver()); E.reverb.buffer = syntheticIR(ctx, 3); const rg = G(0.35); E.duck.connect(E.reverb); E.reverb.connect(rg).connect(E.music); E.world.connect(G(0.3)).connect(E.reverb);
+  E.reverb = N(ctx.createConvolver()); E.reverb.buffer = syntheticIR(ctx, 3); E.rg = G(0.35); E.duck.connect(E.reverb); E.reverb.connect(E.rg).connect(E.music); E.world.connect(G(0.3)).connect(E.reverb);
   E.bells = G(1); E.bells.connect(E.music); E.bells.connect(E.reverb);
   // Two gates: the song (every layer that follows the score) and the bed. The lead-in opens the bed first; the lead-out closes the song on a cadence.
   E.songGate = G(live ? 0 : 1); E.songGate.connect(E.tone);
@@ -950,7 +951,10 @@ async function ensureContext() {
 }
 function setMix() {
   if (!E) return; const now = ctx.currentTime, night = $("night").checked, v = +$("vol").value / 70;
-  E.music.gain.setTargetAtTime(v * v * (night ? 0.708 : 1), now, 0.05); E.cues.gain.setTargetAtTime((+$("cueVol").value / 70) ** 2, now, 0.05); E.tone.frequency.setTargetAtTime(night ? 2200 : 3200, now, 0.3); E.tex.gain.setTargetAtTime($("tex").checked ? 1 : 0, now, 0.5);
+  // Distance: the music as if from another room. At the far end the level is 12 dB down, the tone filter closes from 3.2 kHz to
+  // 300 Hz, and the reverb return rises from 0.35 to 0.9. The cues are untouched: they are in this room.
+  const d = +$("dist").value / 100, far = 10 ** (-12 * d / 20), tone = (night ? 2200 : 3200) * (300 / 3200) ** d;
+  E.music.gain.setTargetAtTime(v * v * (night ? 0.708 : 1) * far, now, 0.05); E.cues.gain.setTargetAtTime((+$("cueVol").value / 70) ** 2, now, 0.05); E.tone.frequency.setTargetAtTime(tone, now, 0.3); E.rg.gain.setTargetAtTime(0.35 + 0.55 * d, now, 0.3); E.tex.gain.setTargetAtTime($("tex").checked ? 1 : 0, now, 0.5);
   for (const name of LAYERS) E.L[name].mute.gain.setTargetAtTime((solo ? solo === name : !mutes.has(name)) ? 1 : 0, now, 0.03);
 }
 // The lead-in: the bed rises at once with a held fifth, and the song joins the shared clock on a line.
@@ -1054,6 +1058,7 @@ document.addEventListener("visibilitychange", onAway); window.addEventListener("
 // ---------- interface ----------
 // One short line under each control, in place of tooltips and paragraphs.
 const HINTS = {
+  dist: "The music from another room: at the far end, 12 dB lower, dull to 300 Hz, mostly reverb. Cues stay close.",
   play: "Starts or stops the piece.", wrap: "Leads out on the next bar line; again leads back in.", vol: "Music level.", tex: "Glass loops and air under the drone.", night: "The 22:00 to 06:00 mix: darker, 3 dB lower.", tour: "Walks the sections, then warps.",
   seed: "Names the sector; picks tempo and theme.", cls: "Star class; picks the mode.", depth: "Each lane moves the root a fifth.", warp: "Leads out, holds a pivot note, joins the new key.",
   sec: "Which layers and phrases sound.", tier: "A ceiling on the layers.", act: "Density inside a section.", prog: "Travel rises and grows with it.", mach: "Machines running; they drive the pulse.", crew: "Crewmates answer the line.", arrive: "The place's bells, then the arrival section.",
@@ -1084,7 +1089,7 @@ for (const name of LAYERS) {
 function syncLayers() { for (const b of document.querySelectorAll("[data-mute]")) b.classList.toggle("on", mutes.has(b.dataset.mute)); for (const b of document.querySelectorAll("[data-solo]")) b.classList.toggle("on", solo === b.dataset.solo); setMix(); }
 $("play").onclick = async () => { await ensureContext(); await ctx.resume(); setPlaying(!playing); };
 $("wrap").onclick = () => { if (!playing) return; if (wrapState) unwrapSong(); else wrapSong(false); };
-$("vol").oninput = setMix; $("cueVol").oninput = setMix; $("night").onchange = setMix; $("tex").onchange = setMix;
+$("vol").oninput = setMix; $("dist").oninput = setMix; $("cueVol").oninput = setMix; $("night").onchange = setMix; $("tex").onchange = setMix;
 $("mach").oninput = () => { $("machN").textContent = $("mach").value; }; $("crew").oninput = () => { $("crewN").textContent = $("crew").value; };
 $("sec").onchange = () => { if ($("sec").value === "arrival") arrive(); else requestSection($("sec").value); };
 $("arrive").onclick = async () => { if (!playing) { await ensureContext(); await ctx.resume(); setPlaying(true); } arrive(); };
@@ -1103,7 +1108,7 @@ function tourCheck(w) {
 }
 
 // The state lives in the URL: every control, defaults left out, so a link reproduces the piece and the view.
-const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
+const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "dist", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
 const valueOf = (id) => $(id).type === "checkbox" ? String($(id).checked) : $(id).value;
 const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, valueOf(id)]));
 function writeUrl() {
@@ -1255,7 +1260,7 @@ $("render").onclick = async () => {
 };
 $("save").onclick = () => { if (!lastRender) return; const a = document.createElement("a"); a.href = URL.createObjectURL(lastRender.wav()); a.download = `exo-music-v2-${lastRender.seed}-${lastRender.section}.wav`; a.click(); };
 
-window.exoMusic = { piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, signature, render, layerLoudness, report, telemetry, unit,
+window.exoMusic = { get E() { return E; }, piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, signature, render, layerLoudness, report, telemetry, unit,
   start: async () => { await ensureContext(); await ctx.resume(); if (!playing) setPlaying(true); }, stop: () => { if (playing) setPlaying(false); },
   wrap: () => $("wrap").click(), arrive: () => arrive(), warp, section: (s) => { $("sec").value = s; $("sec").dispatchEvent(new Event("change", { bubbles: true })); },
   get ctx() { return ctx; }, get song() { return S; }, get samples() { return sampleInfo; } };
