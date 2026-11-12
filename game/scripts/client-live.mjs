@@ -95,6 +95,7 @@ const top = cdp(browser); await top.open;
 
 // The page-side helpers every check uses: visible rects, the buttons under 44 px, the text of a region.
 const PAGE = `window.__live = {
+  hitRect(sel) { const e = document.querySelector(sel); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(), bf = getComputedStyle(e, "::before"), g = bf.content !== "none" && bf.position === "absolute" ? [bf.left, bf.top, bf.right, bf.bottom].map(parseFloat) : [0, 0, 0, 0]; return r.width ? { w: Math.round(r.width - g[0] - g[2]), h: Math.round(r.height - g[1] - g[3]) } : null; },
   rect(sel) { const e = document.querySelector(sel); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) } : null; },
   inside(sel) { const r = this.rect(sel); return !!r && r.l >= 0 && r.t >= 0 && r.r <= innerWidth && r.b <= innerHeight; },
   text(id) { const e = document.getElementById(id); return e ? (e.querySelector(".sr") ?? e).textContent.trim() : ""; },
@@ -106,7 +107,10 @@ const PAGE = `window.__live = {
       if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
       const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
       if (top && top !== e && !e.contains(top) && !top.contains(e)) continue;
-      if (Math.round(r.width) < min || Math.round(r.height) < min) out.push((e.id || e.className || e.tagName) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+      // A title-bar close (client/ui/close.js) reaches its 44 px through ::before.
+      const bf = getComputedStyle(e, "::before"), grown = bf.content !== "none" && bf.position === "absolute";
+      const hw = grown ? r.width - parseFloat(bf.left) - parseFloat(bf.right) : r.width, hh = grown ? r.height - parseFloat(bf.top) - parseFloat(bf.bottom) : r.height;
+      if (Math.round(hw) < min || Math.round(hh) < min) out.push((e.id || e.className || e.tagName) + " " + Math.round(hw) + "x" + Math.round(hh));
     }
     return out;
   },
@@ -183,8 +187,8 @@ async function session(name, size) {
   const box = (await live("rect", "#howto .box")) ?? (await live("rect", "#howto")), how = await dbg("howto");
   check(T("the how-to is open on a first load"), !!how?.open);
   check(T("the how-to's box is inside the screen"), !!box && box.t >= 0 && box.b <= p.h && box.l >= 0 && box.r <= p.w, box);
-  const x = await live("rect", "#howto .hx");
-  check(T("the how-to has a close button of 44 px"), !!x && x.w >= 44 && x.h >= 44, x);
+  const x = await live("hitRect", "#howto .hx");
+  check(T("the how-to has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
   if (p.mobile) {
     check(T("the how-to names gestures, not keys"), /DOUBLE-TAP/.test(how.text) && /PINCH/.test(how.text) && !/WASD|SHIFT|\bESC\b|DOUBLE-CLICK/.test(how.text), how.text.slice(0, 80));
     check(T("the how-to says a one-finger drag drives and two fingers pan"), /DRAG\s+ONE FINGER, FROM ANYWHERE[^:]*: DRIVE/.test(how.text.replace(/\s+/g, " ")) && /TWO FINGERS PAN/.test(how.text.replace(/\s+/g, " ")) && !/NO STICK/.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));

@@ -4,7 +4,7 @@
 // size, so its hit area stays at least 44 px. The drawing follows the button's state: on (.on,
 // aria-pressed, aria-expanded), greyed (.grey, disabled, aria-disabled), hover and focus.
 import { Grid, faces, iconBox, iconButton, icons } from "@arfct/system-ascii";
-import { FACE, cell, getFontScale, onRedraw, paintLayer } from "./paint.js";
+import { FACE, getFontScale, onRedraw, paintLayer } from "./paint.js";
 
 /** Dresses `btn` as an icon button of `size` ("ib", "close", "step", "bar", "fit" or { box, icon }). */
 export function dressIconButton(btn, size = "ib") {
@@ -19,17 +19,19 @@ export function dressIconButton(btn, size = "ib") {
     queued = false;
     const icon = (btn.querySelector(".ms")?.textContent ?? "").trim();
     if (!icon) return;
-    // "fit": the frame's strokes fall inside the button's own side (the bar's --b), so a scrolling
-    // bar does not clip them: the box is the side less half a cell, the icon 0.72 of the side.
+    // "fit": system-ascii's lg (the toolbar button) at the button's own side (the bar's --b): the
+    // frame inside the side by half a cell, so a scrolling bar does not clip it, the icon 0.72 of it.
     const side = Math.min(btn.clientWidth, btn.clientHeight) || 44;
-    const half = (cell().h * 0.5);
-    const spec = size === "fit" ? { box: side - half, icon: (side - half) * 0.72 } : typeof size === "string" ? icons.sizes[size] : size;
+    const lg = icons.sizes.lg;
+    const spec = size === "fit" ? { ...lg, box: side, icon: (side * lg.icon) / lg.box } : typeof size === "string" ? icons.sizes[size] : size;
     const b = iconBox(spec, FACE, getFontScale(), faces);
     const g = new Grid(b.cols, b.rows);
     const on = btn.classList.contains("on") || btn.getAttribute("aria-pressed") === "true";
     const disabled = btn.disabled || btn.classList.contains("grey") || btn.getAttribute("aria-disabled") === "true";
     const focus = btn.matches(":focus-visible") || btn.classList.contains("padfocus");
-    iconButton(g, 0, 0, { id: btn.id || "b", icon, label: btn.getAttribute("aria-label") ?? "", size: spec, face: FACE, scale: getFontScale(), on, disabled, state: focus ? "focus" : hover ? "hover" : "rest" });
+    // A selected tab is on and filled with hover, as system-ascii's sized tabs draw it.
+    const tab = btn.getAttribute("role") === "tab" && btn.getAttribute("aria-selected") === "true";
+    iconButton(g, 0, 0, { id: btn.id || "b", icon, label: btn.getAttribute("aria-label") ?? "", size: spec, face: FACE, scale: getFontScale(), on: on || tab, disabled, state: focus ? "focus" : hover || tab ? "hover" : "rest" });
     const d = layer.draw(g);
     if (!d) return;
     // Centred in the button on whole device pixels.
@@ -44,7 +46,7 @@ export function dressIconButton(btn, size = "ib") {
     requestAnimationFrame(draw);
   };
   if (size === "fit") new ResizeObserver(queue).observe(btn);
-  new MutationObserver(queue).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-disabled"], childList: true, subtree: true, characterData: true });
+  new MutationObserver(queue).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-disabled", "aria-selected"], childList: true, subtree: true, characterData: true });
   btn.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse") return;
     hover = true;
