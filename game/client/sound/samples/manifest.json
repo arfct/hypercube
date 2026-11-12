@@ -74,5 +74,46 @@
    "G#5": 80,
    "C6": 84
   }
+ },
+ "harp": {
+  "loop": false,
+  "notes": {
+   "A2": 45,
+   "E3": 52,
+   "B3": 59,
+   "F4": 65,
+   "C5": 72,
+   "G5": 79
+  }
+ },
+ "kalimba": {
+  "loop": false,
+  "notes": {
+   "G2": 55.5,
+   "C#3": 60.55,
+   "G3": 67.15
+  }
+ },
+ "viola": {
+  "loop": true,
+  "notes": {
+   "G2": 55,
+   "D3": 62,
+   "A3": 69,
+   "E4": 76,
+   "B4": 83
+  },
+  "loopStart": 0.25,
+  "loopEnd": 3.25
+ },
+ "perc": {
+  "loop": false,
+  "notes": {
+   "low": 0,
+   "high": 1,
+   "hand": 2,
+   "shakeA": 3,
+   "shakeB": 4
+  }
  }
 }

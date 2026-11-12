@@ -68,6 +68,11 @@ export function cuesOf(prev, next, myShipId) {
   if (pf && nf && pf.phase !== "return" && nf.phase === "return" && nf.load > 0) out.push({ cue: "pickup", source: "figure" });
   if (pf && pf.phase === "return" && pf.load > 0 && !nf) out.push({ cue: "drop", source: "figure" });
 
+  // Found (plan 67): a base of yours that was not there before.
+  if (nextShip?.name && prev.structures && next.structures) { const had = new Set(prev.structures.map((s) => s.id)); if (next.structures.some((s) => s.by === nextShip.name && !had.has(s.id))) out.push({ cue: "found", source: "structure" }); }
+  // Mine (plan 67): a unit into the hold while the ship's order is scooping or harvesting.
+  if (prevShip && nextShip && MINING.has(nextShip.order?.exe) && held(nextShip) > held(prevShip)) out.push({ cue: "mine", source: "hold" });
+
   // Chat/crew lines.
   if (next.crew && next.crew.length > (prev.crew?.length ?? 0)) {
     out.push({ cue: "chat", source: "crew" });
@@ -109,6 +114,9 @@ export function productsOf(prev, next, myShipId, inSector = () => true, gasOf = 
   }
   return out;
 }
+
+const MINING = new Set(["SCOOPING", "HARVESTING"]);
+const held = (ship) => Object.values(ship.items ?? {}).reduce((a, n) => a + (+n || 0), 0);
 
 function countWelded(state, myShipId) {
   const ship = state.ships?.find((s) => s.id === myShipId);

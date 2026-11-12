@@ -135,3 +135,74 @@ console.log(`  - fifty welds yield one Weld`);
   assert(!cuesOf(at({ phase: "going", load: 0 }), at(null), "me").some((c) => c.cue === "drop"), "a trip abandoned empty is no drop");
   console.log("ok   mining pickup and drop");
 }
+
+// Found and mine (plan 67): a base of mine that was not there; a unit into the hold under a scooping order.
+{
+  const ship = (items, exe) => ({ id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, items, order: exe ? { exe } : null });
+  const at = (sh, structures = []) => ({ ships: [sh], structures, log: [], crew: [], galaxy: { home: 0 } });
+  const has = (a, b, id) => cuesOf(a, b, "me").some((c) => c.cue === id);
+  assert(has(at(ship({})), at(ship({}), [{ id: 1, by: "ME", pieces: [] }]), "found"), "my new base is a found");
+  assert(!has(at(ship({})), at(ship({}), [{ id: 1, by: "OTHER", pieces: [] }]), "found"), "another player's is not");
+  assert(!has(at(ship({}), [{ id: 1, by: "ME", pieces: [] }]), at(ship({}), [{ id: 1, by: "ME", pieces: [] }]), "found"), "a base that was there is not");
+  assert(has(at(ship({ Ice: 1 }, "SCOOPING")), at(ship({ Ice: 2 }, "SCOOPING")), "mine"), "a unit scooped is a mine tick");
+  assert(!has(at(ship({ Ice: 1 }, "SCOOPING")), at(ship({ Ice: 1 }, "SCOOPING")), "mine") && !has(at(ship({ Ice: 1 })), at(ship({ Ice: 2 })), "mine"), "no unit, or no scooping order, is none");
+  console.log("ok   found and mine come from the state diff");
+}
+
+// ---- the cue set (client/cueset.js) on a stub graph ----
+import { CUES, CUE_IDS, CUE_VOICES, TICKS_PER_S, makeCues } from "../client/cueset.js";
+import { piece } from "../client/music.js";
+
+// The 25 ids of version 1, every one with a complete row.
+{
+  const V1 = "select accept refuse toast zoomin zoomout found goal log chat linklost thrust drive arrive land launch dock warpout warpin mine pickup drop weld break hit".split(" ");
+  assert.deepEqual([...CUE_IDS].sort(), [...V1].sort(), "the same 25 ids");
+  for (const id of CUE_IDS) {
+    const c = CUES[id];
+    assert(["ui", "world"].includes(c.bus) && ["tick", "gesture", "loop"].includes(c.cls) && Number.isFinite(c.gain) && c.label, `${id}: bus, class, gain, label`);
+    if (c.cls === "loop") continue;
+    assert([1, 2, 3].includes(c.pri) && c.cooldown > 0 && c.variants >= 1 && c.cents >= 0 && c.db >= 0 && c.again.length === 3 && ["now", "eighth"].includes(c.quant) && typeof c.play === "function", `${id}: priority, cooldown, variants, spread, step-down, quantization, play`);
+    if (c.cls === "tick") assert(c.variants >= 2, `${id}: a tick has two variants or more`);
+  }
+  assert.deepEqual(CUE_IDS.filter((id) => CUES[id].cls === "loop").sort(), ["drive", "thrust"]);
+  console.log(`ok   the cue table: ${CUE_IDS.length} ids, each with bus, class, priority, cooldown, variants and step-down`);
+}
+
+// The limiter. The stub answers every Web Audio call with itself; the decisions are what is tested.
+{
+  const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === "then" ? undefined : any), apply: () => any, set: () => true });
+  const P = piece("LIBRA", "G");
+  const make = (away = false) => {
+    const ctx = { currentTime: 100, sampleRate: 48000, createGain: () => any, createBiquadFilter: () => any, createOscillator: () => any, createBufferSource: () => any, createStereoPanner: () => any, createBuffer: () => any };
+    const E = { ctx, nodes: 0, voices: 0, noise: any, ui: any, world: any, cues: any, cueDuck: { gain: any }, waves: any, L: {} };
+    return makeCues(E, { base: () => 1.7e9, piece: () => P, target: () => P, section: () => "drift", away: () => away });
+  };
+  const onGrid = (t) => Math.abs((1.7e9 + t) / P.eighth - Math.round((1.7e9 + t) / P.eighth)) < 1e-6;
+  // Cooldown: a second ask inside it is dropped, one after it plays.
+  { const C = make(), cd = CUES.accept.cooldown; const a = C.fire("accept", { at: 100 }), b = C.fire("accept", { at: 100 + cd / 2 }), c = C.fire("accept", { at: 100 + cd + 0.01 });
+    assert(a.played && !b.played && b.reason === "COOLDOWN" && c.played, "cooldown"); assert.deepEqual(C.counts, { asked: 3, played: 2, dropped: 1 }); }
+  // Step-down on repeat: each repeat inside the window is quieter, to a floor; a pause resets it.
+  { const C = make(), [win, step, floor] = CUES.accept.again, cd = CUES.accept.cooldown + 0.01; let t = 100; const dbs = [];
+    for (let i = 0; i < 8; i++) { dbs.push(C.fire("accept", { at: t }).againDb); t += cd; }
+    assert(dbs[0] === 0 && dbs[1] === -step && dbs.every((d, i) => i === 0 || d <= dbs[i - 1]) && Math.min(...dbs) >= -floor, `step-down ${dbs}`);
+    assert(C.fire("accept", { at: t + win + 1 }).againDb === 0, "a pause resets the step-down"); }
+  // Variants: never the same one twice running.
+  { const C = make(); let last = 0, t = 100; for (let i = 0; i < 30; i++) { const r = C.fire("toast", { at: t }); t += CUES.toast.cooldown + 0.01; assert(r.played && r.variant !== last, "no variant twice running"); last = r.variant; assert(Math.abs(r.cents) <= CUES.toast.cents && Math.abs(r.db) <= CUES.toast.db); } }
+  // World ticks wait for the next eighth; two in one eighth are one.
+  { const C = make(), a = C.fire("mine", { at: 100.01 }), b = C.fire("mine", { at: 100.02 });
+    assert(CUES.mine.quant === "eighth" && a.played && onGrid(a.at) && a.wait >= 0 && a.wait <= P.eighth + 1e-6, "a tick lands on the eighth"); assert(!b.played && b.reason === "SAME EIGHTH"); }
+  // The tick budget and the voice limit.
+  { const C = make(), ticks = CUE_IDS.filter((id) => CUES[id].pri === 1 && CUES[id].cls === "tick" && CUES[id].quant === "now" && !CUES[id].mask); let played = 0, budget = 0;
+    for (let i = 0; i < 40; i++) { const r = C.fire(ticks[i % ticks.length], { at: 100 + i * 0.02 }); if (r.played) played++; else if (r.reason === "TICK BUDGET") budget++; assert(C.voices.length <= CUE_VOICES, "the voice limit"); }
+    assert(played <= TICKS_PER_S && played > 0, `at most ${TICKS_PER_S} ticks in a second (${played}, ${budget} over budget)`); }
+  // Priority: with every voice taken by gestures, a tick finds none; a gesture still plays over ticks.
+  { const C = make(), big = CUE_IDS.filter((id) => CUES[id].pri === 3); assert(big.length >= 3, "priority 3 cues exist");
+    const lows = CUE_IDS.filter((id) => CUES[id].pri === 1 && CUES[id].cls === "tick" && CUES[id].quant === "now" && !CUES[id].mask);
+    lows.slice(0, CUE_VOICES).forEach((id, i) => C.fire(id, { at: 100 + i * 0.001 }));
+    const g = C.fire(big[0], { at: 100.01 }); assert(g.played, "a gesture plays when the ticks hold the voices"); }
+  // The lead-out: world ticks are silent while the song has led out; the interface still answers.
+  { const C = make(true), w = C.fire("mine", { at: 100 }), u = C.fire("accept", { at: 100 }); assert(!w.played && w.reason === "THE SONG HAS LED OUT" && u.played, "away"); }
+  // Loops are not fired as events, and an unknown id is nothing.
+  { const C = make(); assert(C.fire("thrust") === null && C.fire("nope") === null); C.loop("thrust", true, 100); assert(C.loops.thrust); C.loop("thrust", true, 100); C.loop("thrust", false, 101); assert(!C.loops.thrust); }
+  console.log("ok   the limiter: cooldown, step-down, variants, eighth quantization, tick budget, voice limit, lead-out");
+}

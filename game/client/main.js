@@ -19,8 +19,7 @@ import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } fr
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
-import { createScheduler, dealContents, contentsKey, breathe, dayEpoch, halfBeat } from "./pulse.js";
-import { piece as scorePiece } from "./score.js";
+import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat } from "./pulse.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity, stepMs } from "./render/zoom.js";
 import * as THREE from "three";
@@ -46,8 +45,10 @@ import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
 import { createConsole } from "./console.js";
-// Sound and music (plan 25).
+// Sound and music (plans 25, 66, 67).
 import * as sound from "./sound.js";
+import { sectionOf } from "./music.js";
+import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
@@ -99,7 +100,7 @@ const ui = {
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
-  settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
+  settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgDistance: $("dlgDistance"), dlgDistanceV: $("dlgDistanceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
   gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
 };
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
@@ -214,7 +215,7 @@ const net = connect(worldId, {
     else if (msg.type === "you") { invites.afterHello(); myShipId = msg.ship; if (state) rebasePoses(drawnPoses(drawTime()), drawTime()); }
     else if (msg.type === "error") { toast(msg.text); sound.cue("refuse"); if (approach && approach.instant) endApproach(); }
   },
-  onClose() { toast("LINK LOST, RECONNECTING"); },
+  onClose() { toast("LINK LOST, RECONNECTING"); sound.cue("linklost"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
   onStop(why) { linkStopped(why); },
 });
@@ -276,25 +277,40 @@ setInterval(() => {
   if (now - lastInput > CLIENT_IDLE_MS || (hiddenSince !== null && now - hiddenSince > HIDDEN_MS)) net.leave();
 }, 5000);
 
-// Sound state hooks: tier, activity, machines, crew, distance.
+// Sound state hooks (plans 25, 66): what the music reads, five times a second. sectionOf (music.js) has the table of
+// which game state asks for which section; arrivals are events (render/scene.js, soundOnState).
+const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0 };
 setInterval(() => {
   if (net.isAway() || !state) return;
   const me = myShip();
-  if (!me) return;
-  // The demo's tiers: 0 galaxy, 1 system, 2 planet, 3 base, 4 ship (plan 25, Music).
-  const tier = { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }[viewRecord().kind] ?? 1;
-  const activity = 1; // not derived yet
+  // The view's tier is the ceiling on the layers: 0 galaxy, 1 system, 2 planet, 3 base and closer.
+  const tier = Math.min(3, { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }[viewRecord().kind] ?? 1);
+  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); return; }
+  sound.place(state, me);
+  const sit = VS.situationOf(state, me), now = performance.now(), idle = (now - lastInput) / 1000, order = me.order ?? null, exe = order?.exe ?? "";
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
   const base = VS.shipBase({ state, me });
   // Only machines that are processing count: a batch with time left and Power. A finished batch waiting for room is silent.
   const machines = base ? base.pieces.filter((q) => q.welded && machineOf(q.block) && q.batch && q.batch.left > 1e-9 && !q.dark).length : 0;
   // Crew: other ships in this sector.
   const crew = state.ships.filter((s) => s.id !== me.id && s.sectorIndex === me.sectorIndex).length;
-  // Distance to the base: 1 on its pad, 0.6 within reach of it, else 0 (machinery fades with distance^1.5).
-  const distance = !base ? 0 : me.pad ? 1 : nearStructure(state, me, base) ? 0.6 : 0;
-  // The drone follows the ship's speed (0..1 of the craft limit) and its thruster kind: ion, fuel, or none.
-  const speed = Math.min(1, Math.max(Math.abs(me.speed ?? 0), Math.hypot(me.vx ?? 0, me.vy ?? 0)) / CRAFT_SPEED_LIMIT), thruster = me.pieces.some((q) => q.welded && q.block === "ion") ? "ion" : me.pieces.some((q) => q.welded && blockOf(q.block)?.burns && blockOf(q.block)?.thrust) ? "fuel" : "none";
-  window.exoSound = { ...window.exoSound, speed, thruster, tier, activity, machines, crew, distance, seed: state.sector.seed, starClass: state.sector.star?.cls ?? state.sector.cls ?? "G" };
+  // Moving: an order under way, or thrust on the ship (the stick, or the order's own burn).
+  const under = !!order && !["SELECTING", "STOPPING", "NO WAY"].includes(exe), speed = Math.max(Math.abs(me.speed ?? 0), Math.hypot(me.vx ?? 0, me.vy ?? 0)), moving = under || (me.thrust ?? 0) > 0;
+  soundHook.travelSince = sit.place === "space" && moving ? soundHook.travelSince ?? now : null;
+  // Activity, smoothed over 20 s: build mode, the figure out, a mining or driving order, or input in the last 20 s.
+  const busy = editing || !!me.figure || ["SCOOPING", "HARVESTING", "COLLECTING", "DRIVING", "CROSSING"].includes(exe) || idle < 20;
+  soundHook.activity += ((busy ? 1 : 0) - soundHook.activity) * (1 - Math.exp(-0.2 / 20));
+  // Progress along the order's leg: the share of the longest time to go seen since the order was given.
+  let progress = 0;
+  if (under) { const eta = orderEta(me, order), key = `${order.issuedAt}|${order.kind}|${order.target}`; if (soundHook.leg !== key) { soundHook.leg = key; soundHook.eta0 = 0; } if (eta != null && Number.isFinite(eta)) { soundHook.eta0 = Math.max(soundHook.eta0, eta); progress = soundHook.eta0 > 1 ? Math.max(0, Math.min(1, 1 - eta / soundHook.eta0)) : 0; } }
+  else { soundHook.leg = null; progress = Math.min(1, speed / CRAFT_SPEED_LIMIT) * 0.5; }
+  // Danger (plan 40): on a hazardous surface with a piece exposed, 0.6 and up with the worst piece's damage; cold with Power left is under the line.
+  const hz = hazardReport(state, me), danger = !hz || hz.shielded ? 0 : hz.hazard.kind === "cold" && hz.stored > 1e-9 ? 0.3 : 0.6 + 0.4 * hz.level;
+  const section = sectionOf({ tier, place: sit.place, travelFor: soundHook.travelSince == null ? 0 : (now - soundHook.travelSince) / 1000, activity: soundHook.activity, machines, atBase: !!base, danger, idle });
+  window.exoSound = { ...window.exoSound, tier, section, activity: soundHook.activity, machines, crew, progress, danger };
+  // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface.
+  sound.loop("thrust", sit.place !== "surface" && sit.place !== "pad" && sit.place !== "warp" && (me.thrust ?? 0) > 0);
+  sound.loop("drive", sit.place === "surface" && speed > 1e-3);
 }, 200);
 ui.away.addEventListener("click", rejoin);
 $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
@@ -316,7 +332,7 @@ function renderLog(fresh, flicker = null) {
   const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
 }
-function toast(text) { ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
+function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
 // ---- identity ----
@@ -481,6 +497,8 @@ export function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   if (JSON.stringify(prev) === JSON.stringify(next)) return false;
   if (prev.editing && !next.editing) setEditing(false);
   const moved = next.kind !== prev.kind || next.id !== prev.id;
+  // A step between tiers is heard (plan 67): a breath rising on the way in, falling on the way out.
+  { const rank = { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }, a = rank[prev.kind] ?? 1, b = rank[next.kind] ?? 1; if (animate && a !== b) sound.cue(b > a ? "zoomin" : "zoomout"); }
   if (moved && next.kind === "galaxy") galaxySelected = null;
   if (moved && next.kind !== "galaxy") { galaxySelected = null; if (selection && selection.kind === "sector") selection = null; }
   if (moved) pan = { x: 0, y: 0 };
@@ -1792,7 +1810,7 @@ function tap(px, py, mods = {}) {
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
   const sel = selectionOf(hit);
-  if (!sameSelection(sel, selection)) { setSelection(sel); return; }
+  if (!sameSelection(sel, selection)) { setSelection(sel); sound.cue("select"); return; }
   const me = myShip();
   const base = sel.kind === "structure" && me ? enterBase(state, me, sel) : null;
   if (base && nearStructure(state, me, base) && VS.onPath({ state, me }, { kind: "structure", id: base.id })) { goToStructure(base); return; }
@@ -2237,7 +2255,8 @@ function refreshSettings() {
   const signedIn = !!(account && account.user);
   ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
   ui.dlgHandleV.textContent = (account && account.handle) || "";
-  // Sound and Music sliders.
+  // Sound, Music, Ambience and Distance sliders.
+  const dist = localStorage.getItem("exo.distance") ?? "0"; ui.dlgDistance.value = dist; ui.dlgDistanceV.textContent = dist;
   const soundVol = localStorage.getItem("exo.sound") ?? "50";
   const musicVol = localStorage.getItem("exo.music") ?? "50";
   ui.dlgSoundVol.value = soundVol; ui.dlgSoundVolV.textContent = soundVol;
@@ -2253,6 +2272,8 @@ ui.settings.addEventListener("click", () => setSettings(true));
 // Sound and Music sliders.
 ui.dlgSoundVol.addEventListener("input", () => { ui.dlgSoundVolV.textContent = ui.dlgSoundVol.value; localStorage.setItem("exo.sound", ui.dlgSoundVol.value); sound.setVolumes(); });
 ui.dlgMusicVol.addEventListener("input", () => { ui.dlgMusicVolV.textContent = ui.dlgMusicVol.value; localStorage.setItem("exo.music", ui.dlgMusicVol.value); sound.setVolumes(); });
+// Distance (plan 66): the music as if from another room. The cues stay close.
+ui.dlgDistance.addEventListener("input", () => { ui.dlgDistanceV.textContent = ui.dlgDistance.value; localStorage.setItem("exo.distance", ui.dlgDistance.value); sound.setVolumes(); });
 ui.dlgAmbience.addEventListener("input", () => { ui.dlgAmbienceV.textContent = ui.dlgAmbience.value; localStorage.setItem("exo.ambience", ui.dlgAmbience.value); sound.setVolumes(); });
 ui.dlgSilent.addEventListener("click", () => { const on = ui.dlgSilent.classList.toggle("on"); ui.dlgSilent.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgSilent.setAttribute("aria-checked", String(on)); localStorage.setItem("exo.silent", String(on)); if (navigator.audioSession) navigator.audioSession.type = on ? "playback" : "ambient"; });
 
@@ -2493,7 +2514,7 @@ window.__dbg = (what, arg) => {
   // tone on the next half beat); pulseLog lists what was scheduled with the grid it landed on; contents deals a
   // grid's pool over its bins (arg: a structure id, else your ship).
   if (what === "produce") { const g = state.structures.find((x) => x.id === arg.owner) ?? state.ships.find((x) => x.id === arg.owner); const [p] = schedulePulses([{ owner: arg.owner, piece: arg.piece, item: arg.item, mine: true }], state.sector); sound.product(p.item, itemOf(p.item)?.stage ?? "material", { at: p.at }); return { at: p.at, now: Date.now() / 1000, grid: !!g }; }
-  if (what === "pulseLog") return pulseLog.map((p) => { const h = halfBeat(p.tempo), e = dayEpoch(p.seen); return { ...p, halfBeat: h, wait: p.at - p.seen, index: (p.at - e) / h }; });
+  if (what === "pulseLog") return pulseLog.map((p) => { const h = halfBeat(p.tempo), e = EPOCH; return { ...p, halfBeat: h, wait: p.at - p.seen, index: (p.at - e) / h }; });
   if (what === "pulses") return pulses.pending();
   if (what === "contents") { const g = arg ? state.structures.find((x) => x.id === arg) : myShip(); return g ? Object.fromEntries(dealContents(g.items, g.pieces)) : null; }
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
