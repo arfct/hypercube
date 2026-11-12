@@ -19,3 +19,16 @@ export const DEFAULT_SCALE = 1.25;
 export const scaleLabel = (s) => FONT_LABELS[FONT_SCALES.indexOf(s)] ?? `${Math.round((s / DEFAULT_SCALE) * 100)}%`;
 /** The cell in CSS px at a scale. */
 export const cellAt = (s) => ({ w: CELL[0] * s, h: CELL[1] * s });
+
+/**
+ * Gives a frame's whole title bar (row `y`, columns `x + 1` to `x + w - 2`) the window's fill, so
+ * the bar is title, status and close on one band and nothing behind the window (a rover on the
+ * map, a label) shows above the stroke between them. Cells that already have a background (the
+ * close's hover) keep it.
+ */
+export function fillBar(g, x, y, w) {
+  for (let i = x + 1; i <= x + w - 2; i++) {
+    const c = g.at(i, y);
+    if (c && !c.bg) c.bg = "panel";
+  }
+}

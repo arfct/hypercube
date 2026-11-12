@@ -13,7 +13,7 @@
 //   { kind: "region", id, cols, rows }    room for a text region that draws itself (client/ascii.js)
 // `state` is { hover, focus }: the id of the row the pointer is over and the one with focus.
 import { Grid, button, divider, faces, field, heading, iconBox, iconButton, icons, kv, note, row, slider, windowFrame } from "@arfct/system-ascii";
-import { FACE } from "./theme.js";
+import { FACE, fillBar } from "./theme.js";
 
 const len = (s) => [...(s ?? "")].length;
 
@@ -171,13 +171,15 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
   const { y } = place(new Grid(w, rows + y0), y0);
   const h = Math.max(3, y + 1);
   const g = new Grid(w, h);
-  // Chip style: the bar's text gets the window's fill, so nothing behind the window shows through it.
+  // Chip style: the bar's text gets the window's fill, and fillBar gives the rest of the bar the
+  // same fill, so nothing behind the window shows through it.
   windowFrame(g, 0, 0, w, h, {
     titleStyle: "chip",
     title: title ? ` ${title.toUpperCase()} ` : undefined,
     status: status ? { text: ` ${status.toUpperCase()} `, tone: "dim" } : undefined,
     close: close ? { id: close.id, label: (close.label ?? "Close").toUpperCase(), state: st(close.id) } : undefined,
   });
+  if (title || status || close) fillBar(g, 0, 0, w);
   const { slots } = place(g, y0);
   return { g, slots };
 }

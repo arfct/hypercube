@@ -2,7 +2,7 @@
 // frame. Pure; client/ascii.js renders it and scripts/ui-path.mjs snapshots it.
 import { Grid, panel, wrap } from "@arfct/system-ascii";
 import { itemOf } from "../sim/index.js";
-import { THEME } from "./theme.js";
+import { THEME, fillBar } from "./theme.js";
 
 // Plan 37: an item's symbol is a square tile in its family's colour with the symbol's outline
 // (glyphs.js) in the world colour. The tile is two cells wide and a third cell keeps it off the next letter, so a run
@@ -70,7 +70,10 @@ export function regionGrid(lines, o, budget) {
   const top = o.frame ? 1 : 0;
   const g = new Grid(textW + pad * 2, rows.length + top * 2);
   // o.title and o.close: the title and the close button on the frame's title bar (the How to play sheet; client/ui/close.js).
-  if (o.frame) panel(g, 0, 0, g.cols, g.rows, { tone: fg, title: o.title, titleStyle: "chip", titleSpaces: !!o.title, close: o.close });
+  if (o.frame) {
+    panel(g, 0, 0, g.cols, g.rows, { tone: fg, title: o.title, titleStyle: "chip", titleSpaces: !!o.title, close: o.close });
+    if (o.title || o.close) fillBar(g, 0, 0, g.cols);
+  }
   rows.forEach((r, y) => {
     const n = Math.min(width(r.line), textW);
     const x = o.frame ? pad + (o.left ? 0 : (textW - n) >> 1) : o.align === "right" ? g.cols - 1 : 0;
