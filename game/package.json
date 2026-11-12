@@ -23,7 +23,7 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
-    "@arfct/system-ascii": "github:arfct/system-ascii#740aeeb88ecf8e6a27af0c926644627e053165ca",
+    "@arfct/system-ascii": "github:arfct/system-ascii#7a45a96c82b6254dfc3297bc132e79e674dc03d7",
     "better-auth": "^1.7.14",
     "partyserver": "^0.5.8",
     "three": "^0.185.1"

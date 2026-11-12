@@ -1,6 +1,17 @@
 // The layouts scripts/ui-path.mjs checks, each with fixture data modelled on the game's own
 // surfaces. A case is { name, build(cols) => { g, hits?(cell, coarse) => [{ id, x, y, w, h }] } }.
+import { domHitRects } from "@arfct/system-ascii";
 import { regionGrid, itemMark, tilesOf } from "../../client/ui/region.js";
+import { menuGrid } from "../../client/ui/menus.js";
+import { FACE } from "../../client/ui/theme.js";
+
+// Hit rects as renderDOM lays them out at a scale, DPR 2, a coarse pointer (44 px minimum).
+const hitsOf = (g) => (c) => domHitRects(g, FACE, c.w / 7, { dpr: 2, min: 44 });
+const menu = (items, o = {}) => (cols) => {
+  const { g } = menuGrid(items, { minCols: Math.min(28, cols), maxCols: cols, ...o });
+  return { g, hits: hitsOf(g) };
+};
+const row = (id, label, o = {}) => ({ kind: "row", id, label, ...o });
 
 // A region as the renderer gets it: tile cells cleared (the tiles are laid over them).
 const tiled = (laid) => {
@@ -28,5 +39,50 @@ export const cases = [
   {
     name: "region/howto-sheet",
     build: (cols) => regionGrid(["HOW TO PLAY", "", "DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT.", "PINCH OR SCROLL TO ZOOM."], { frame: true, left: true, wrap: true }, cols),
+  },
+  {
+    name: "menu/more",
+    build: menu([
+      row("a0", "Collect", { icon: "front_loader" }),
+      row("a1", "Ship status", { icon: "dns" }),
+      { kind: "sep" },
+      row("r0", "Inventory", { icon: "inventory_2", key: "I" }),
+      row("r1", "Build window", { icon: "apps", key: "K" }),
+      row("r2", "Checklist", { icon: "checklist", key: "J" }),
+      row("r3", "Settings", { icon: "settings" }),
+    ], { state: { hover: "r1", focus: "r3" } }),
+  },
+  {
+    name: "menu/view",
+    build: menu([
+      row("l0", "Galaxy", { icon: "hub", grey: true, line2: "Launch thrusters Mk2 to leave the system" }),
+      row("l1", "Planetary orbit", { icon: "explore", grey: true, line2: "Needs a sensor" }),
+      row("l2", "Planetary surface", { icon: "landscape", on: true, sub: true }),
+      row("l3", "Ship", { icon: "rocket" }),
+      { kind: "sep" },
+      { kind: "chips", items: [{ id: "zo", label: "Zoom out", icon: "zoom_out" }, { id: "zi", label: "Zoom in", icon: "zoom_in", grey: true }] },
+    ]),
+  },
+  {
+    name: "menu/jobs",
+    build: menu([
+      { kind: "kv", label: "Jobs at Olm depot", value: "0 done" },
+      { kind: "sep" },
+      row("j0", "Bring 6 ceramic", { icon: "local_shipping", value: "Pays 1 tungsten ingot", grey: true }),
+      row("j1", "Bring 6 glass", { icon: "local_shipping", value: "Pays 2 iron ingot" }),
+      { kind: "note", text: "The next job is posted soon, when a depot has room for one" },
+    ]),
+  },
+  {
+    name: "menu/computer",
+    build: menu([
+      { kind: "kv", label: "Olm depot", value: "Base", head: true },
+      row("n0", "Name", { icon: "edit", input: 20 }),
+      { kind: "kv", label: "You", value: "owner" },
+      row("o0", "Open to all", { icon: "lock", value: "off" }),
+      { kind: "sep" },
+      { kind: "note", text: "No machines" },
+      { kind: "sep" },
+    ]),
   },
 ].map((c) => ({ ...c, build: (cols) => c.build(cols) ?? { g: { toString: () => "" } } }));

@@ -277,6 +277,18 @@
     #inventory .icols { flex-direction:column; }
     #inventory .icol + .icol { border-left:0; border-top:1px solid var(--fill2); }
   }
+  /* Windows drawn by system-ascii (client/ui/host.js, plan 68): the grid is painted behind, and the
+     app's own controls lie transparent over their targets; text that is not a control is visually hidden. */
+  .sa-win { padding:0 !important; border:0 !important; background:none !important; border-radius:0 !important; min-width:0 !important; overflow-x:hidden; scrollbar-width:none; }
+  .sa-win::-webkit-scrollbar { display:none; }
+  .sa-win > .ui-paint { position:absolute; left:0; top:0; z-index:0; }
+  .sa-win .zrow { display:contents; }
+  .sa-win .sa-ctl { position:absolute; display:block; margin:0; padding:0; border:0; border-radius:0; background:transparent; min-height:0; box-sizing:border-box; opacity:1; z-index:1; color:transparent; }
+  .sa-win .sa-ctl:hover { background:transparent; }
+  .sa-win .sa-ctl > :not(input) { opacity:0; }
+  .sa-win .sa-ctl.padfocus, .sa-win .sa-ctl:focus-visible { outline:var(--font-px) solid #c6ff00; outline-offset:calc(-1 * var(--font-px)); background:transparent; }
+  .sa-win .sa-ctl input, .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
+  .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 </style>
 </head>
 <body>

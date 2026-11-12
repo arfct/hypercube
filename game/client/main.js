@@ -31,6 +31,8 @@ import { itemRows } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
+import { hostWindow } from "./ui/host.js";
+import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
@@ -2704,3 +2706,7 @@ window.__dbg = (what, arg) => {
   const p = planet(what); if (!p) return null;
   const { pos } = planetAt(p, drawTime()); return view.project(cell(pos.x), cell(pos.y), shownSurface() === p.id ? 0 : drawn.planets.get(p.id) ?? bodyRadius(p.radius, view.worldPerPixel));
 };
+
+// The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
+// reads their rows and lays them over a grid drawn by client/ui/menus.js.
+for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "menu"]) hostWindow($(id), menuGrid);

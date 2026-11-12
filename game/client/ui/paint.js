@@ -3,7 +3,7 @@
 // whose shadow root holds one renderDOM stage; the shadow keeps the painted glyphs out of the
 // page's textContent, so scripts and screen readers read the app's own elements and mirrors,
 // never the cells. Every surface (text regions, windows, rows, the bar) paints through here.
-import { ready as fontsReady, renderDOM } from "@arfct/system-ascii";
+import { faces, ready as fontsReady, renderDOM } from "@arfct/system-ascii";
 import DOM_CSS from "@arfct/system-ascii/dom.css";
 import { DEFAULT_SCALE, FACE, FALLBACK, FONT_LABELS, FONT_SCALES, ICON_FONT, THEME, cellAt, scaleLabel } from "./theme.js";
 
@@ -41,6 +41,9 @@ function cssScale() {
   s.setProperty("--cell-w", `${cell().w}px`);
   s.setProperty("--cell-h", `${cell().h}px`);
   s.setProperty("--font-scale", String(scale));
+  // The face at the cell size, for the app's own inputs over field slots (renderDOM's --sa-font).
+  s.setProperty("--cell-font", `${faces[FACE].size * scale}px`);
+  s.setProperty("--font-px", `${scale}px`);
 }
 cssScale();
 
