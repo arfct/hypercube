@@ -1,0 +1,1270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>exo*space · music v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#16161D; --bg2:#1C1C26; --bg3:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --chart:#C6FF00; --dim:#6E6E8C; }
+  * { box-sizing:border-box }
+  html, body { margin:0; background:var(--bg); color:var(--lav); font-family:"IBM Plex Mono", ui-monospace, monospace; font-size:12px; line-height:1.5; letter-spacing:.03em; }
+  body { padding:16px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); max-width:1280px; margin:0 auto; }
+  h1 { font-size:12px; font-weight:500; text-transform:uppercase; margin:0 0 14px; color:var(--lav); }
+  h1 span { color:var(--dim) }
+  h1 .back { float:right; text-transform:none; color:var(--dim); font-weight:400 }
+  h1 .back:hover { color:var(--cyan) }
+  h2 { font-size:11px; font-weight:500; text-transform:uppercase; color:var(--dim); margin:24px 0 8px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:flex-start; margin:6px 0 }
+  label { text-transform:uppercase; color:var(--dim); display:inline-flex; gap:6px; align-items:center }
+  select, input[type=text], input[type=number], button { font:inherit; letter-spacing:inherit; color:var(--lav); background:var(--bg2); border:1px solid var(--bg3); border-radius:0; padding:4px 8px; }
+  .panel select, .panel input[type=text], .panel input[type=number], .panel button { background:var(--bg) }
+  select:focus, input:focus, button:focus-visible { outline:1px solid var(--cyan); outline-offset:0 }
+  input[type=range] { accent-color:var(--lav); width:96px }
+  input[type=number] { width:56px }
+  button { cursor:pointer; text-transform:uppercase; min-height:32px }
+  button:hover { border-color:var(--lav) }
+  button.on { color:var(--chart); border-color:var(--chart) }
+  button.big { color:var(--bg); background:var(--lav); border-color:var(--lav); padding:6px 16px }
+  button.big.on { color:var(--bg); background:var(--chart); border-color:var(--chart) }
+  .panel { border:1px solid var(--bg3); background:var(--bg2); padding:10px 14px; margin:0 0 10px }
+  .panel h2 { margin:0 0 6px }
+  .v { color:var(--lav); min-width:1.5em }
+  .out { background:var(--bg); border:1px solid var(--bg3); padding:10px 12px; white-space:pre; text-transform:uppercase; overflow-x:auto; color:var(--lav) }
+  #console { min-height:190px; margin:0 0 10px }
+  .out .k { color:var(--dim) } .out .c { color:var(--cyan) } .out .p { color:var(--peach) } .out .g { color:var(--chart) } .out .e { color:var(--pink) }
+  #layers { display:grid; grid-template-columns:auto auto 7.5em 1fr 4.5em; gap:4px 8px; align-items:center }
+  #layers button { min-height:24px; padding:0 7px }
+  #layers .name { text-transform:uppercase }
+  #layers .bar { height:8px; background:var(--bg); border:1px solid var(--bg3); position:relative }
+  #layers .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--lav) }
+  #layers .db { color:var(--dim); text-align:right }
+  canvas#scope { width:100%; height:32px; display:block; background:var(--bg); border:1px solid var(--bg3); margin:0 0 10px }
+  .note { color:var(--dim); max-width:76ch }
+  .cols { display:grid; grid-template-columns:minmax(0, 1fr) 320px; column-gap:14px; align-items:start }
+  .cols > * { grid-column:1; min-width:0 }
+  .cols > #layersPanel { grid-column:2; grid-row:1 / span 40; position:sticky; top:12px }
+  @media (max-width:900px) { .cols { grid-template-columns:minmax(0, 1fr) } .cols > #layersPanel { grid-column:1; grid-row:auto; position:static } }
+  .ctl { display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; max-width:24ch }
+  .hint { color:var(--dim); font-size:10px; line-height:1.3; text-transform:none; letter-spacing:.02em }
+  #layers .hint { grid-column:3 / -1; margin:-3px 0 3px }
+  #cues .ctl { width:12.5em }
+  #cues { display:grid; grid-template-columns:4em 1fr; gap:6px 8px; align-items:start; margin:8px 0 }
+  #cues .grp { text-transform:uppercase; color:var(--dim); padding-top:5px }
+  #cues .set { display:flex; flex-wrap:wrap; gap:8px 14px }
+  #cues button { min-height:28px; padding:2px 8px }
+  #cues button.hit { color:var(--chart); border-color:var(--chart) }
+  #cues button.drop { color:var(--pink); border-color:var(--pink) }
+  #cues button.cool { color:var(--dim) }
+  #cueOut { min-height:92px; margin:0 0 8px; white-space:pre-wrap }
+  #cueMeasureOut { overflow-x:auto }
+  a { color:var(--cyan) }
+</style>
+</head>
+<body>
+<h1>exo*space <span>· plan 66 · music v2</span> <a class="back" href="../plans/66-music-v2.html">the plan</a></h1>
+
+<div class="cols">
+<section class="panel">
+  <div class="row">
+    <button id="play" class="big">Start</button>
+    <button id="wrap" title="Lead out: a cadence on the next bar line, then silence, as when the tab goes to the background. Again to lead back in on the shared clock.">Wrap</button>
+    <label>Volume <input type="range" id="vol" min="0" max="100" value="70"></label>
+    <label>Distance <input type="range" id="dist" min="0" max="100" value="0"></label>
+    <label><input type="checkbox" id="tex" checked> Texture</label>
+    <label title="The mix from 22:00 to 06:00: the tone filter at 2.2 kHz and the music 3 dB lower. Never the notes."><input type="checkbox" id="night"> Night mix</label>
+    <label title="Walks the sections by itself, one period each, then warps to a neighbour and starts again."><input type="checkbox" id="tour"> Tour</label>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Sector</h2>
+  <div class="row">
+    <label>Seed <input type="text" id="seed" value="LIBRA" size="9" spellcheck="false"></label>
+    <label>Star <select id="cls"><option>O</option><option>B</option><option>A</option><option>F</option><option selected>G</option><option>K</option><option>M</option></select></label>
+    <label title="Lanes between this sector and home. The root moves a fifth for each lane.">Lanes from home <input type="number" id="depth" min="0" max="11" value="0"></label>
+    <button id="warp" title="The next sector along a lane: a neighbouring star class, one lane nearer or further. Lead-out, a held pivot note, lead-in in the new key.">Warp to a neighbour</button>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>State</h2>
+  <div class="row">
+    <label>Section <select id="sec"><option value="still">Still</option><option value="drift">Drift</option><option value="work" selected>Work</option><option value="travel">Travel</option><option value="arrival">Arrival</option><option value="alarm">Alarm</option></select></label>
+    <label>Zoom <select id="tier"><option value="0">Galaxy</option><option value="1">System</option><option value="2">Planet</option><option value="3" selected>Base</option></select></label>
+    <label>Activity <input type="range" id="act" min="0" max="100" value="70"></label>
+    <label title="Progress along the current leg of an order. In travel the figure rises and grows with it.">Progress <input type="range" id="prog" min="0" max="100" value="30"></label>
+    <label>Machines <input type="range" id="mach" min="0" max="3" value="2" style="width:56px"> <span id="machN" class="v">2</span></label>
+    <label>Crew <input type="range" id="crew" min="0" max="3" value="1" style="width:56px"> <span id="crewN" class="v">1</span></label>
+    <button id="arrive" title="Arrive, dock or land: the place's bells on the next beat, then the arrival section for one period.">Arrive</button>
+  </div>
+</section>
+
+<section class="panel" id="layersPanel">
+  <h2>Layers</h2>
+  <div id="layers"></div>
+</section>
+
+<canvas id="scope"></canvas>
+<div id="console" class="out">MUSIC: OFF
+TAP START</div>
+
+<section class="panel">
+  <h2>Events</h2>
+  <div class="row">
+    <label>Level <input type="range" id="cueVol" min="0" max="100" value="70"></label>
+    <label title="A button fires its cue ten times in two seconds, to hear what the cooldown, the variants and the settling level do with a run."><input type="checkbox" id="burst"> Burst, 10 in 2 s</label>
+    <label title="While the music plays: Arrive asks for the arrival section, Dock and Land also ring the place's bells, Warp out warps to a neighbour and Warp in sounds as the new key joins."><input type="checkbox" id="follow" checked> Music follows</label>
+    <button id="cueMeasure" title="Renders each cue alone and as a burst, offline, and prints peak, length and what the limiter let through.">Measure cues</button>
+    <button id="cueMix" title="Renders a busy minute at a base four times offline: the mix, and the music, UI and world buses alone.">Render busy minute</button>
+    <span id="cueNote" class="note"></span>
+  </div>
+  <div id="cues"></div>
+  <div id="cueOut" class="out">CUE: NONE YET</div>
+  <div id="cueMeasureOut" class="out" hidden></div>
+  <p class="note">World cues wait for the next eighth of the music. A button flashes green when its cue played and pink when the limiter dropped it. The chip versions of plan 25 stay in the <a href="sound.html">v1 demo</a>.</p>
+</section>
+
+<section class="panel">
+  <h2>Measure</h2>
+  <div class="row">
+    <label>Bars <input type="number" id="bars" min="4" max="256" value="16"></label>
+    <button id="render">Render offline</button>
+    <button id="save" disabled>Save wav</button>
+    <span id="renderNote" class="note"></span>
+  </div>
+  <div id="measure" class="out">NOT RENDERED</div>
+</section>
+
+<h2>Notes</h2>
+<p class="note">One piece for each sector on absolute time: the bar is 240 / tempo seconds counted from the Unix epoch, so two tabs with the same seed, star and depth are in the same bar of the same chord. A period is 16 bars: four chords of four bars drawn by function from the mode's table, the first half ending open and the second on the tonic. Four periods make a group, A A′ B A″. The theme is two bars, chosen from 32 seeded candidates by rule; a phrase is the theme and an answer; A′ and A″ vary the theme with the group's operator. The section picks which layers sound and how many phrases the line takes, never the harmony, and lands on a bar or phrase line.</p>
+<p class="note">Voices: horn, reed and pads are synthesized. Harp, kalimba, marimba, frame drum, shaker, wine glass, bells and chimes are from the Versilian Community Sample Library, and the viola section from VSCO 2 Community Edition, both CC0, cut by <code>sound/build-samples.mjs</code>. No model generates anything here.</p>
+<p class="note" id="status"></p>
+</div>
+
+<script type="module">
+// ---------- seeded rng (pure, so the score is a function of the sector and the time) ----------
+const hash32 = (s) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const mulberry = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const unit = (seed, tag, i) => mulberry(hash32(`${seed}|${tag}|${i}`))();
+const mod = (a, n) => ((a % n) + n) % n;
+const $ = (id) => document.getElementById(id);
+
+// ---------- theory ----------
+const MODES = { lydian: [0, 2, 4, 6, 7, 9, 11], ionian: [0, 2, 4, 5, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], dorian: [0, 2, 3, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10] };
+const MODE_OF = { O: "lydian", B: "lydian", A: "ionian", F: "ionian", G: "mixolydian", K: "dorian", M: "aeolian" };
+// Chords by function, as scale degrees from 0 (plan 66, Harmony). The second tonic chord is the relative, where the B period starts.
+const FUNCS = { lydian: { T: [0, 5], S: [1, 2], D: [4] }, ionian: { T: [0, 5], S: [3, 1], D: [4] }, mixolydian: { T: [0, 5], S: [3, 1], D: [6, 4] }, dorian: { T: [0, 2], S: [3, 1], D: [6, 4] }, aeolian: { T: [0, 2], S: [3, 5], D: [6, 4] } };
+const FN_NAME = { T: "TONIC", S: "SUBDOMINANT", D: "DOMINANT" };
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+const HOME_ROOT = 2;                 // the home sector's root, D. A sector's root is a fifth further for each lane from home.
+const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+const nn = (m) => NAMES[mod(m, 12)] + (Math.floor(m / 12) - 1);
+const pcOf = (P, deg) => (P.root + P.mode[mod(deg, 7)]) % 12;
+const degMidi = (P, deg) => P.tonic + 12 * Math.floor(deg / 7) + P.mode[mod(deg, 7)];
+const sm = (P, deg, oct) => 12 * (oct + 1) + P.root + P.mode[mod(deg, 7)] + 12 * Math.floor(deg / 7);
+const isChordTone = (deg, c) => { const d = mod(deg - c, 7); return d === 0 || d === 2 || d === 4; };
+const roman = (P, c) => { const third = mod(P.mode[mod(c + 2, 7)] - P.mode[c], 12), d = P.mode[c] - MODES.ionian[c]; return (d < 0 ? "♭" : d > 0 ? "♯" : "") + (third === 4 ? ROMAN[c] : ROMAN[c].toLowerCase()); };
+const scaleIndex = (P, m) => { const r = m - P.root; return 7 * Math.floor(r / 12) + P.mode.indexOf(mod(r, 12)); };
+
+// Three pad voices move to the nearest tones of the next chord: every candidate within two scale steps (four semitones) of
+// each voice is tried, the cost is the distance moved, and a voicing that drops a chord tone or crosses voices is penalised.
+// `toward` adds the distance to the voicing that follows, so the chord before the tonic is chosen to resolve well.
+function lead(P, prev, c, toward = null, sus = false) {
+  const pcs = (sus ? [c, c + 3, c + 4] : [c, c + 2, c + 4]).map((d) => pcOf(P, d));
+  const opts = prev.map((p) => { for (const reach of [4, 7]) { const o = []; for (let m = p - reach; m <= p + reach; m++) if (m >= 48 && m <= 74 && pcs.includes(mod(m, 12))) o.push(m); if (o.length) return o; } return [p]; });
+  let best = prev, bc = Infinity;
+  for (const a of opts[0]) for (const b of opts[1]) for (const d of opts[2]) {
+    const v = [a, b, d];
+    let cost = Math.abs(a - prev[0]) + Math.abs(b - prev[1]) + Math.abs(d - prev[2]) + 14 * (3 - new Set(v.map((m) => mod(m, 12))).size);
+    if (a >= b || b >= d) cost += 10;
+    if (d - a > 16) cost += 4;
+    if (toward) for (let i = 0; i < 3; i++) { const m = Math.abs(v[i] - toward[i]); cost += m + (m > 4 ? 20 : 0); }
+    if (cost < bc) { bc = cost; best = v; }
+  }
+  return best;
+}
+
+// ---------- the theme ----------
+// Rhythm cells in eighths. A theme is one first-bar cell and one second-bar cell; every second-bar cell ends on a long note
+// that starts on beat 3, so a phrase always ends on a strong beat.
+const BAR1 = [[2, 2, 2, 2], [3, 1, 2, 2], [2, 1, 1, 4], [4, 2, 2], [3, 1, 4], [2, 2, 4], [2, 2, 3, 1], [1, 1, 2, 2, 2], [4, 3, 1], [2, 2, 1, 1, 2]];
+const BAR2 = [[2, 2, 4], [3, 1, 4], [1, 1, 2, 4], [4, 4], [2, 1, 1, 4], [1, 3, 4]];
+const cellNotes = (cell, e0) => { let e = e0; return cell.map((len) => { const n = { e, len }; e += len; return n; }); };
+// 32 candidates from the seed: a walk over scale degrees (a step 7 times in 10, a third 2 in 10, a wider leap 1 in 10, and a
+// leap is always left by a step the other way), scored by the rules of plan 66; the best is the sector's theme.
+function makeTheme(seed, cls) {
+  let best = null;
+  for (let c = 0; c < 32; c++) {
+    const r = mulberry(hash32(`${seed}|${cls}|theme|${c}`));
+    const notes = [...cellNotes(BAR1[Math.floor(r() * BAR1.length)], 0), ...cellNotes(BAR2[Math.floor(r() * BAR2.length)], 8)];
+    let d = [0, 2, 4, 0, 2, -3][Math.floor(r() * 6)], dir = r() < 0.6 ? 1 : -1, leapt = 0;
+    notes[0].deg = d;
+    for (let i = 1; i < notes.length; i++) {
+      let step;
+      if (leapt) { step = -Math.sign(leapt); leapt = 0; }
+      else { if (r() > 0.65) dir = -dir; const u = r(), size = u < 0.7 ? 1 : u < 0.9 ? 2 : r() < 0.6 ? 3 : 4; step = dir * size; if (size > 2) leapt = step; }
+      d += step; notes[i].deg = d;
+    }
+    const degs = notes.map((n) => n.deg), hi = Math.max(...degs), lo = Math.min(...degs), n = degs.length;
+    let s = 0;
+    s -= 5 * Math.max(0, hi - lo - 8);                                             // range within a ninth
+    s += degs.filter((x) => x === hi).length === 1 ? 3 : -2;                       // one highest note, sounded once
+    s += hi - lo >= 3 ? 1 : -3;
+    notes.forEach((x) => { if (x.e % 4 === 0) s += isChordTone(x.deg, 0) ? 1.5 : -1.5; });   // tonic chord tones on the strong beats
+    const end = mod(degs[n - 1], 7); s += end === 4 ? 4 : end === 1 ? 3 : -4;      // ends on degree 5 or 2: open, so the answer has somewhere to go
+    s += Math.abs(degs[n - 1] - degs[n - 2]) === 1 ? 1.5 : 0;
+    if (leapt) s -= 3;                                                             // a leap with no note left to recover it
+    const peak = degs.indexOf(hi) / (n - 1); s += peak > 0.25 && peak < 0.8 ? 1.5 : 0;
+    s -= Math.max(0, hi - 7) + Math.max(0, -4 - lo);
+    s += new Set(degs).size >= 4 ? 1 : -2;
+    s += n >= 6 && n <= 8 ? 1 : 0;
+    let stepwise = 0, leaps = 0; for (let i = 1; i < n; i++) { const dd = Math.abs(degs[i] - degs[i - 1]); if (dd === 1) stepwise++; else if (dd > 2) leaps++; }
+    s += 7 * stepwise / (n - 1) - 2.5 * Math.max(0, leaps - 1);                    // mostly by step, one leap at most
+    if (!best || s > best.score) best = { notes, score: s, candidate: c };
+  }
+  return best;
+}
+
+// ---------- the piece: everything derived once from the sector ----------
+function piece(seed, cls, depth = 0) {
+  seed = String(seed).trim().toUpperCase() || "LIBRA"; cls = MODE_OF[cls] ? cls : "G"; depth = Math.max(0, Math.round(+depth) || 0);
+  const r = mulberry(hash32(seed + "|" + cls)), modeName = MODE_OF[cls], mode = MODES[modeName];
+  const root = mod(HOME_ROOT + 7 * depth, 12), tempo = 44 + Math.floor(r() * 15), eighth = 30 / tempo;
+  const P = { key: `${seed}|${cls}|${depth}`, seed, cls, depth, modeName, mode, root, tempo, eighth, bar: 8 * eighth, tonic: root >= 6 ? 48 + root : 60 + root };
+  P.voices = r() < 0.5 ? { line: "horn", answer: "reed" } : { line: "reed", answer: "horn" };
+  P.ostinato = r() < 0.5 ? "kalimba" : "marimba";
+  P.kick = r() < 0.5 ? 3 : 5;
+  // The home voicing: the tonic triad in close position from the first chord tone at or above E3, in an inversion the seed picks.
+  const inv = Math.floor(r() * 3), pcs = [0, 2, 4].map((d) => pcOf(P, d)); let m = 52; P.home = [];
+  for (let i = 0; i < 3; i++) { const pc = pcs[(i + inv) % 3]; while (mod(m, 12) !== pc) m++; P.home.push(m); m++; }
+  P.sus = lead(P, P.home, 0, null, true);
+  const th = makeTheme(seed, cls); P.theme = th.notes; P.themeScore = th.score; P.themeCandidate = th.candidate;
+  P.memo = { plan: new Map(), phrase: new Map(), voicing: new Map() };
+  return P;
+}
+
+// The plan for one period: four chords of four bars and what the line does. A function of the sector and the period index only.
+const OPS = ["shift", "invert", "half", "augment", "passing", "displace"], VARIANT = ["A", "A′", "B", "A″"];
+function plan(P, per) {
+  let pl = P.memo.plan.get(per); if (pl) return pl;
+  const grp = Math.floor(per / 4), pi = per - grp * 4, F = FUNCS[P.modeName], u = (k) => unit(P.seed, "plan" + k, per), pick = (a, x) => a[Math.floor(x * a.length)];
+  const c0 = pi === 2 || (pi === 1 && u(0) < 0.35) ? F.T[1] : 0;                    // B starts on the relative; A′ sometimes does
+  const c1fn = u(1) < 0.6 ? "D" : "S", c1 = pick(F[c1fn], u(2));                    // the first half ends open
+  const c2fn = c1fn === "D" ? "S" : "D"; let c2 = pick(F[c2fn], u(3)); if (c2 === c1 || c2 === c0) c2 = F[c2fn].find((x) => x !== c1 && x !== c0) ?? c2;
+  pl = { per, grp, pi, variant: VARIANT[pi], chords: [{ deg: c0, fn: "T" }, { deg: c1, fn: c1fn }, { deg: c2, fn: c2fn }, { deg: 0, fn: "T" }],
+    silent: pi === 1 + Math.floor(unit(P.seed, "silent", grp) * 3),                 // one period in a group has no line
+    op: OPS[Math.floor(unit(P.seed, "op", grp) * OPS.length)] };
+  P.memo.plan.set(per, pl); return pl;
+}
+// The pads' four voicings for a period. Every period ends on the home voicing, so the leading never needs the past.
+function voicing(P, per) {
+  let v = P.memo.voicing.get(per); if (v) return v;
+  const c = plan(P, per).chords, v0 = c[0].deg === 0 ? P.home : lead(P, P.home, c[0].deg), v1 = lead(P, v0, c[1].deg), v2 = lead(P, v1, c[2].deg, P.home);
+  v = [v0, v1, v2, P.home]; P.memo.voicing.set(per, v); return v;
+}
+const chordAt = (P, bar) => plan(P, Math.floor(bar / 16)).chords[Math.floor(mod(bar, 16) / 4)];
+const padTarget = (P, bar, sec) => sec === "alarm" ? P.sus : voicing(P, Math.floor(bar / 16))[Math.floor(mod(bar, 16) / 4)];
+
+// ---------- phrases ----------
+// The six operators of plan 66, each on a copy of the theme. `alt` is the A″ form, so A′ and A″ differ.
+function vary(th, op, alt, u) {
+  const t = th.map((n) => ({ ...n })), d0 = t[0].deg;
+  if (op === "shift") t.forEach((n) => { n.deg += alt ? -2 : 2; });
+  else if (op === "invert") t.forEach((n) => { n.deg = 2 * d0 + (alt ? 1 : 0) - n.deg; });
+  else if (op === "half") { const a = t.filter((n) => n.e < 8); return a.concat(a.map((n) => ({ ...n, e: n.e + 8, deg: n.deg + (alt ? -1 : 1) }))); }
+  else if (op === "augment") t.forEach((n) => { n.e *= 2; n.len *= 2; });
+  else if (op === "passing") {
+    const out = [];
+    t.forEach((n, i) => { const nx = t[i + 1];
+      if (nx && Math.abs(nx.deg - n.deg) === 2 && n.len >= 2) out.push({ ...n, len: n.len - 1 }, { e: n.e + n.len - 1, len: 1, deg: (n.deg + nx.deg) / 2 });
+      else if (alt && nx && n.len >= 4 && nx.deg !== n.deg) out.push({ ...n, len: n.len - 1 }, { e: n.e + n.len - 1, len: 1, deg: n.deg + (nx.deg > n.deg ? -1 : 1) });
+      else out.push(n); });
+    return out;
+  } else if (op === "displace") { const c = t.map((_, i) => i).filter((i) => i > 0 && t[i].len >= 2 && t[i].e % 8 !== 0); if (c.length) { const i = c[Math.floor(u * c.length)]; t[i].e += 1; t[i].len -= 1; t[i - 1].len += 1; } }
+  return t;
+}
+// The answer: the theme's first bar a step or two away, then a stepwise close on a chosen degree. `vi` walks 30 forms
+// (five transpositions, approach from above or below, three closing rhythms) so that consecutive periods never share one.
+function answer(P, th, c, k, vi) {
+  const s = [1, -1, 2, 0, -2][vi % 5], above = Math.floor(vi / 5) % 2 === 0;
+  const first = th.filter((n) => n.e < 8), last = th[th.length - 1], out = first.map((n) => ({ e: n.e + 16, len: n.len, deg: n.deg + s, role: "answer" }));
+  const jump = out[0].deg - last.deg; if (jump > 3) out.forEach((n) => { n.deg -= 7; }); else if (jump < -4) out.forEach((n) => { n.deg += 7; });
+  const own = th.filter((n) => n.e >= 8 && n.e < 16).map((n) => n.len), cells = [], seen = new Set();
+  for (const cell of [own, [2, 2, 4], [4, 4], [1, 1, 2, 4], [3, 1, 4]]) { const key = cell.join(); if (cell.reduce((a, b) => a + b, 0) === 8 && cell[cell.length - 1] >= 4 && !seen.has(key)) { seen.add(key); cells.push(cell); } }
+  const cell = cells[Math.floor(vi / 10) % 3];
+  // Where it ends: the last phrase of a period closes on the tonic's root (one time in three its third); the others end open, on
+  // degree 2 or 5 where the chord has it, otherwise on the chord's third or fifth.
+  let g;
+  if (k === 3) g = vi % 3 === 0 ? 2 : 0;
+  else { const open = k === 0 ? [] : [1, 4].filter((d) => isChordTone(d, c)); g = open.length ? open[vi % open.length] : mod(c + (vi % 2 ? 2 : 4), 7); }
+  let x = out[out.length - 1].deg, o = mod(g - x, 7); if (o > 3) o -= 7; const T = x + o;
+  let e = 24;
+  cell.forEach((len, i) => {
+    const rem = cell.length - 1 - i, ok = (y) => y !== x && Math.abs(T - y) <= rem && (rem - Math.abs(T - y)) % 2 === 0;
+    const dir = T > x ? 1 : T < x ? -1 : above ? 1 : -1;
+    const steps = [x + 1, x - 1].filter(ok), wide = [x + 2 * dir, x - 2 * dir, x + 3 * dir].filter(ok);
+    x = steps.length === 2 ? (above ? x + 1 : x - 1) : steps.length ? steps[0] : wide.length ? wide[0] : rem === 0 ? T : x + dir;
+    out.push({ e, len, deg: x, role: "answer" }); e += len;
+  });
+  return out;
+}
+// Notes that start on beats 1 and 3 move to the nearest tone of the bar's chord, by a step, in whichever direction leaves the
+// smaller leaps. The downbeat, a long note and the phrase's last note must move; a short note on beat 3 may stay as a passing
+// tone when moving it would repeat a neighbour or open a leap.
+function fit(notes, c, skip) {
+  const f = (d) => (d === 0 ? 2.5 : d === 1 ? 0 : d === 2 ? 1 : 3);
+  notes.forEach((n, i) => {
+    if (skip(n) || n.e % 4 !== 0 || isChordTone(n.deg, c)) return;
+    const pv = notes[i - 1], nx = notes[i + 1], must = n.e % 8 === 0 || n.len >= 4 || !nx; let best = n.deg, bc = must ? Infinity : 1.2;
+    for (const x of [n.deg - 1, n.deg + 1]) { if (!isChordTone(x, c)) continue; const cost = (pv ? f(Math.abs(x - pv.deg)) : 0) + (nx ? f(Math.abs(nx.deg - x)) : 0); if (cost < bc) { bc = cost; best = x; } }
+    n.deg = best;
+  });
+}
+// Phrase q (four bars, counted from the epoch): the theme in the form the plan gives it, then the answer. Pure.
+function phrase(P, q) {
+  let ph = P.memo.phrase.get(q); if (ph) return ph;
+  const per = Math.floor(q / 4), k = q - per * 4, pl = plan(P, per), c = pl.chords[k].deg;
+  let op = "plain", th = P.theme.map((n) => ({ ...n }));
+  if (k > 0 && pl.pi === 2) { op = "relative"; const rel = pl.chords[0].deg > 3 ? pl.chords[0].deg - 7 : pl.chords[0].deg; th.forEach((n) => { n.deg += rel; }); }
+  else if (k > 0 && pl.pi % 2 === 1) { op = pl.op; th = vary(th, op, pl.pi === 3, unit(P.seed, "disp", pl.grp * 2 + (pl.pi === 3 ? 1 : 0))); }
+  th.forEach((n) => { n.role = "theme"; });
+  const literal = k === 0 && c === 0;                       // the first phrase of a period over the tonic is the theme as written
+  let notes = op === "augment" ? th : th.concat(answer(P, th, c, k, mod(per * 7 + k * 11, 30)));
+  fit(notes, c, (n) => literal && n.role === "theme");
+  const degs = notes.map((n) => n.deg), hi = Math.max(...degs), lo = Math.min(...degs), sh = hi > 10 ? -7 : lo < -6 ? 7 : 0;
+  if (sh) notes.forEach((n) => { n.deg += sh; });
+  ph = { q, per, k, chord: c, op, stated: k === 0, notes, hi: hi + sh, lo: lo + sh };
+  P.memo.phrase.set(q, ph); return ph;
+}
+// How many phrases the line takes, by section. The first phrase of a period has a low threshold, so it is the one that
+// sounds when little does; the share of the others rises with the rate. One period in a group is silent, arrival excepted.
+const lineRate = (sec, act) => sec === "work" ? 0.5 + 0.12 * act : ({ still: 0.1, drift: 0.37, arrival: 1 })[sec] ?? 0;
+function lineOn(P, q, rate) {
+  if (rate >= 1) return true; if (rate <= 0) return false;
+  const per = Math.floor(q / 4), k = q - per * 4; if (plan(P, per).silent) return false;
+  return rate > (k === 0 ? 0.25 * unit(P.seed, "say", per) : 0.25 + 0.75 * unit(P.seed, "sayq", q));
+}
+
+// ---------- score measures (no audio): the proxies of plan 66 that the note list answers ----------
+function scoreStats(P, { section = "work", activity = 1, bar0 = 0, seconds = 3600 } = {}) {
+  const q0 = Math.floor(bar0 / 4), nq = Math.ceil(seconds / P.bar / 4), rate = lineRate(section, activity);
+  const notes = [], stated = [], byBar = new Map(), barsOn = new Set(); let ends = 0, endsOk = 0;
+  for (let q = q0; q < q0 + nq; q++) {
+    if (!lineOn(P, q, rate)) continue;
+    const ph = phrase(P, q);
+    for (const n of ph.notes) { const e = q * 32 + n.e, m = degMidi(P, n.deg), b = Math.floor(e / 8); notes.push({ e, m }); byBar.set(b, (byBar.get(b) ?? "") + `${e - b * 8}:${n.len}:${m} `); for (let x = b; x <= Math.floor((e + n.len - 1) / 8); x++) barsOn.add(x); }
+    const last = ph.notes[ph.notes.length - 1]; ends++; if (last.e % 4 === 0 && isChordTone(last.deg, ph.chord)) endsOk++;
+    if (ph.stated) stated.push(q * 4);
+  }
+  const hist = { unison: 0, step: 0, third: 0, fourthFifth: 0, wider: 0 }, runs = []; let run = 1;
+  for (let i = 1; i < notes.length; i++) {
+    const d = Math.abs(notes[i].m - notes[i - 1].m); hist[d === 0 ? "unison" : d <= 2 ? "step" : d <= 4 ? "third" : d <= 7 ? "fourthFifth" : "wider"]++;
+    if (notes[i].e - notes[i - 1].e < 8) run++; else { runs.push(run); run = 1; }
+  }
+  if (notes.length) runs.push(run); runs.sort((a, b) => a - b);
+  const n = Math.max(1, notes.length - 1), bars = nq * 4, minutes = (b) => b * P.bar / 60;
+  // The nearest pair of identical 8-bar windows of the line. A window counts when the line sounds in four or more of its bars
+  // (a whole phrase); a window that holds only the two bars of the theme is the same every time by design.
+  const seen = new Map(); let repeat = Infinity, windows = 0;
+  for (let b = q0 * 4; b + 8 <= q0 * 4 + bars; b++) { let key = "", cnt = 0; for (let x = b; x < b + 8; x++) { key += (byBar.get(x) ?? "") + "|"; if (barsOn.has(x)) cnt++; } if (cnt < 4) continue; windows++; const was = seen.get(key); if (was != null) repeat = Math.min(repeat, b - was); seen.set(key, b); }
+  let gap = 0; for (let i = 1; i < stated.length; i++) gap = Math.max(gap, stated[i] - stated[i - 1]);
+  let padSt = 0, padSteps = 0, tableOk = true, closeOk = true; const F = FUNCS[P.modeName], all = new Set([...F.T, ...F.S, ...F.D]);
+  for (let per = Math.floor(q0 / 4); per < Math.floor(q0 / 4) + Math.ceil(nq / 4); per++) {
+    const v = voicing(P, per), c = plan(P, per).chords; if (c.some((x) => !all.has(x.deg))) tableOk = false; if (c[3].deg !== 0) closeOk = false;
+    for (let i = 0; i < 4; i++) { const a = i === 0 ? P.home : v[i - 1]; for (let j = 0; j < 3; j++) { padSt = Math.max(padSt, Math.abs(v[i][j] - a[j])); padSteps = Math.max(padSteps, Math.abs(scaleIndex(P, v[i][j]) - scaleIndex(P, a[j]))); } }
+  }
+  return { section, activity, minutes: +(minutes(bars)).toFixed(1), notes: notes.length, hist, steps: hist.step / n, leaps: (hist.third + hist.fourthFifth + hist.wider) / n, wide: hist.wider / n, unison: hist.unison / n,
+    medianRun: runs.length ? runs[Math.floor(runs.length / 2)] : 0, phraseEnds: ends ? endsOk / ends : 1, phrases: ends, barsWithLine: barsOn.size / bars,
+    repeatMin: repeat === Infinity ? null : +minutes(repeat).toFixed(1), windows, themeGapMin: stated.length > 1 ? +minutes(gap).toFixed(1) : null, statements: stated.length,
+    padMoveSemitones: padSt, padMoveSteps: padSteps, chordsInTable: tableOk, periodsCloseOnTonic: closeOk, pulseRunBars: 7 };
+}
+
+// ---------- samples ----------
+const SAMPLES = {}, USED = ["harp", "kalimba", "marimba", "viola", "perc", "glass", "bells", "chimes", "glock"];
+let samplesReady = null, sampleInfo = "samples: not loaded";
+function loadSamples(decoder) {
+  return samplesReady ??= (async () => {
+    const a = document.createElement("audio"), codec = a.canPlayType('audio/webm; codecs="opus"') ? "webm" : a.canPlayType("audio/mp4") ? "m4a" : null;
+    let manifest; try { manifest = await (await fetch("sound/samples/manifest.json")).json(); } catch { sampleInfo = "samples: none found beside the page; every sampled voice is a synthesized stand-in"; $("status").textContent = sampleInfo; return; }
+    let n = 0, bytes = 0, mem = 0;
+    await Promise.all(USED.filter((i) => manifest[i]).map(async (inst) => {
+      const spec = manifest[inst]; SAMPLES[inst] = { loop: spec.loop, loopStart: spec.loopStart, loopEnd: spec.loopEnd, notes: [] };
+      await Promise.all(Object.entries(spec.notes).map(async ([name, midi]) => {
+        try { const ab = await (await fetch(`sound/samples/${inst}/${encodeURIComponent(name)}.${codec}`)).arrayBuffer(); bytes += ab.byteLength; const buf = await decoder.decodeAudioData(ab); mem += buf.length * buf.numberOfChannels * 4; SAMPLES[inst].notes.push({ midi, buf }); n++; } catch (e) { console.warn(inst, name, String(e)); }
+      }));
+      SAMPLES[inst].notes.sort((x, y) => x.midi - y.midi);
+    }));
+    sampleInfo = `samples: ${n} notes as ${codec}, ${(bytes / 1048576).toFixed(2)} MB fetched, ${(mem / 1048576).toFixed(0)} MB decoded`;
+    $("status").textContent = sampleInfo + "; reverb synthetic 3 s";
+  })();
+}
+
+// ---------- the engine: one graph for a context, live or offline ----------
+const LAYERS = ["bed", "harmony", "figure", "line", "counter", "pulse", "events"];
+const LAYER_NOTE = { bed: "drone, air, glass", harmony: "pads, viola at base", figure: "harp, ostinato", line: "theme", counter: "answers, doubling", pulse: "frame drum, shaker", events: "arrival bells" };
+const MASTER = 1.0, PAD_LEVEL = 0.05;
+// Each layer's trim, set by rendering the layers one at a time (exoMusic.layerLoudness) so that the whole sits near -26 LUFS
+// with the line a little over the harmony and the bed and pulse under both.
+const LAYER_TRIM = { bed: 0.6, harmony: 0.2, figure: 0.42, line: 0.16, counter: 0.14, pulse: 0.8, events: 0.3 };
+const TRIM = { harp: 1.0, kalimba: 1.0, marimba: 1.0, viola: 1.0, perc: 1.0, glass: 1.0, bells: 1.0, chimes: 1.0, glock: 1.0 };
+function makeEngine(ctx, live) {
+  const E = { ctx, live, nodes: 0, voices: 0, L: {}, drones: [] };
+  const N = (n) => { E.nodes++; return n; }, G = (v = 1) => { const g = N(ctx.createGain()); g.gain.value = v; return g; };
+  const LP = (f, q = 0.5) => { const b = N(ctx.createBiquadFilter()); b.type = "lowpass"; b.frequency.value = f; b.Q.value = q; return b; };
+  const comp = N(ctx.createDynamicsCompressor()); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
+  E.master = G(MASTER); E.music = G(1); E.cueDuck = G(1); E.music.connect(E.cueDuck).connect(comp).connect(E.master).connect(ctx.destination);
+  // Event sounds (plan 67): a UI bus, dry, and a world bus that also feeds the music's reverb; both under one level, beside the music.
+  E.cues = G(1); E.ui = G(1); E.world = G(1); E.ui.connect(E.cues); E.world.connect(E.cues); E.cues.connect(comp);
+  if (live) { E.scope = ctx.createAnalyser(); E.scope.fftSize = 1024; E.master.connect(E.scope); }
+  // Everything but the bells passes one gentle low-pass, the tone, and a gain the bells dip while they ring.
+  E.tone = LP(3200, 0.4); E.duck = G(1); E.tone.connect(E.duck).connect(E.music);
+  E.reverb = N(ctx.createConvolver()); E.reverb.buffer = syntheticIR(ctx, 3); E.rg = G(0.35); E.duck.connect(E.reverb); E.reverb.connect(E.rg).connect(E.music); E.world.connect(G(0.3)).connect(E.reverb);
+  E.bells = G(1); E.bells.connect(E.music); E.bells.connect(E.reverb);
+  // Two gates: the song (every layer that follows the score) and the bed. The lead-in opens the bed first; the lead-out closes the song on a cadence.
+  E.songGate = G(live ? 0 : 1); E.songGate.connect(E.tone);
+  E.bedLp = LP(3200, 0.5); E.bedGate = G(live ? 0 : 1); E.bedLp.connect(E.bedGate).connect(E.tone);
+  for (const name of LAYERS) {
+    const L = E.L[name] = { in: G(LAYER_TRIM[name]), mute: G(1), level: G(name === "events" || name === "bed" ? 1 : 0) };
+    L.mute.connect(L.level).connect(name === "bed" ? E.bedLp : name === "events" ? E.bells : E.songGate);
+    if (live) { L.an = ctx.createAnalyser(); L.an.fftSize = 2048; L.level.connect(L.an); }
+    if (name === "figure") {            // a feedback delay of three eighths on the figure; the time is set by the piece
+      E.delay = N(ctx.createDelay(3)); const fb = G(0.32), wet = G(0.3), dl = LP(1800); L.in.connect(L.mute); L.in.connect(E.delay); E.delay.connect(dl).connect(fb).connect(E.delay); dl.connect(wet).connect(L.mute);
+    } else if (name === "pulse") L.in.connect(LP(5000, 0.6)).connect(L.mute);
+    else L.in.connect(L.mute);
+  }
+  // Waves: the horn's harmonics fall as 1/k^2.2; the reed has odd harmonics only, falling as 1/k^2.4; the pad is a soft hollow wave.
+  const wave = (f, n = 16) => { const re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = f(k); return ctx.createPeriodicWave(re, im); };
+  E.waves = { horn: wave((k) => 1 / k ** 2.2, 12), reed: wave((k) => (k % 2 ? 1 / k ** 2.4 : 0), 12), pad: wave((k) => (1 / k) * (k % 2 ? 1 : 0.35) * Math.exp(-k / 2.5)) };
+  // The drone's own path: a low-pass that opens with progress in travel.
+  E.droneLp = LP(300, 0.7); E.droneLp.connect(E.L.bed.in);
+  // Air: looped noise through a band-pass and a low-pass, each moved by a slow oscillator of a different period.
+  { const len = 4 * ctx.sampleRate, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0), r = mulberry(11); let b = 0; for (let i = 0; i < len; i++) { b += 0.05 * ((r() * 2 - 1) - b); d[i] = b * 4; }
+    for (let i = 0; i < 2400; i++) { const w = i / 2400; d[i] = d[i] * w + d[len - 2400 + i] * (1 - w); }
+    const src = N(ctx.createBufferSource()); src.buffer = buf; src.loop = true; src.loopEnd = (len - 2400) / ctx.sampleRate;
+    const bp = N(ctx.createBiquadFilter()); bp.type = "bandpass"; bp.frequency.value = 480; bp.Q.value = 0.5; const lp = LP(1600); E.air = G(0.05);
+    const lfo = (hz, depth, param) => { const o = N(ctx.createOscillator()), g = G(depth); o.frequency.value = hz; o.connect(g).connect(param); o.start(); };
+    lfo(1 / 41, 190, bp.frequency); lfo(1 / 29, 0.02, E.air.gain); lfo(1 / 53, 500, lp.frequency);
+    src.connect(bp).connect(lp).connect(E.air).connect(E.L.bed.in); src.start(); }
+  E.tex = G(1); E.tex.connect(E.L.bed.in);
+  // The pads: three voices built once. Each is three detuned oscillators through a low-pass that follows the pitch.
+  E.pads = [-0.4, 0.05, 0.4].map((pan, i) => {
+    const filt = LP(400, 0.7), g = G(0), p = N(ctx.createStereoPanner()); p.pan.value = pan;
+    const lfo = N(ctx.createOscillator()), lfoG = G(0); lfo.frequency.value = 1 / (23 + 9 * i); lfo.connect(lfoG).connect(filt.frequency); lfo.start();
+    const oscs = [-7, 0, 6].map((c) => { const o = N(ctx.createOscillator()); o.setPeriodicWave(E.waves.pad); o.detune.value = c; o.frequency.value = 220; o.connect(filt); o.start(); return o; });
+    filt.connect(g).connect(p).connect(E.L.harmony.in);
+    return { oscs, filt, g, lfoG };
+  });
+  // mode: "first" jumps to the pitch and swells from nothing; "move" dips, glides and swells; "swell" re-swells a held note.
+  E.setPad = (i, midi, at, mode) => {
+    const p = E.pads[i], f = mtof(midi); at = Math.max(at, 0);
+    if (mode === "first") { p.oscs.forEach((o) => o.frequency.setValueAtTime(f, at)); p.filt.frequency.setValueAtTime(f * 1.7, at); p.lfoG.gain.setValueAtTime(f * 0.5, at); p.g.gain.setTargetAtTime(PAD_LEVEL, at, 1.0); return; }
+    p.g.gain.setTargetAtTime(PAD_LEVEL * (mode === "move" ? 0.45 : 0.72), Math.max(0, at - 0.3), 0.12);
+    if (mode === "move") { p.oscs.forEach((o) => o.frequency.setTargetAtTime(f, at, 0.03)); p.filt.frequency.setTargetAtTime(f * 1.7, at, 0.2); p.lfoG.gain.setTargetAtTime(f * 0.5, at, 0.2); }
+    p.g.gain.setTargetAtTime(PAD_LEVEL, at + 0.03, 0.9);
+  };
+  return E;
+}
+// An exponentially decaying noise burst, high-passed, with a shorter early tail: no file, nothing to credit.
+function syntheticIR(ctx, seconds) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * seconds), buf = ctx.createBuffer(2, n, sr), r = mulberry(7);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = r() * 2 - 1; lp += 0.02 * (x - lp); d[i] = (x - lp) * (Math.exp(-3.2 * i / n) + 0.6 * Math.exp(-40 * i / n)) * 0.5; } }
+  return buf;
+}
+const ended = (E, src, k, nodes) => { E.voices++; E.nodes += k; src.onended = () => { E.voices--; E.nodes -= k; for (const n of nodes) { try { n.disconnect(); } catch {} } }; };
+
+// Horn and reed, as woodwinds at the back of the hall: the horn's low-pass blooms over a 150 ms attack, the reed has a trace of vibrato.
+function synth(E, inst, midi, at, dur, gain, dest, pan = 0) {
+  const ctx = E.ctx, f = mtof(midi), env = ctx.createGain(), panner = ctx.createStereoPanner(); panner.pan.value = pan;
+  const horn = inst === "horn", atk = horn ? 0.15 : 0.1, rel = horn ? 0.4 : 0.25, peak = gain * (horn ? 0.8 : 0.7), end = Math.max(at + dur, at + atk);
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(peak, at + atk); env.gain.setValueAtTime(peak, end); env.gain.linearRampToValueAtTime(0, end + rel);
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = horn ? 0.8 : 0.5;
+  if (horn) { lp.frequency.setValueAtTime(f * 1.1, at); lp.frequency.linearRampToValueAtTime(f * 2, at + atk); lp.frequency.exponentialRampToValueAtTime(f * 1.6, at + 0.5); } else lp.frequency.value = f * 2.2;
+  const vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = 4.5; vibG.gain.setValueAtTime(0, at); vibG.gain.linearRampToValueAtTime(horn ? 0 : f * 0.003, at + 0.5);
+  const oscs = (horn ? [-4, 4] : [0]).map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(horn ? E.waves.horn : E.waves.reed); o.detune.value = c; o.frequency.value = f; vib.connect(vibG).connect(o.frequency); o.connect(lp); return o; });
+  lp.connect(env).connect(panner).connect(dest); vib.start(at); vib.stop(end + rel + 0.05);
+  oscs.forEach((o) => { o.start(at); o.stop(end + rel + 0.05); });
+  ended(E, oscs[0], 5 + oscs.length, [vib, vibG, env, panner, lp, ...oscs]);
+}
+// A sustained pad note, slow in and out: the drone, the lead-in and the pivot.
+function padNote(E, midi, at, dur, gain, dest, slow = true) {
+  const ctx = E.ctx, f = mtof(midi), env = ctx.createGain(), filt = ctx.createBiquadFilter(); filt.type = "lowpass"; filt.Q.value = 0.7; filt.frequency.value = f * 1.6;
+  const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 1 / (20 + 20 * unit("pad", "lfo", midi)); lfoG.gain.value = f * 0.6; lfo.connect(lfoG).connect(filt.frequency);
+  const atk = slow ? 3 : 0.6, rel = slow ? 5 : 1.5, end = Math.max(at + dur, at + atk);
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(gain, at + atk); env.gain.setValueAtTime(gain, end); env.gain.linearRampToValueAtTime(0, end + rel);
+  filt.connect(env).connect(dest);
+  const oscs = [-7, 0, 6].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(E.waves.pad); o.frequency.value = f; o.detune.value = c; o.connect(filt); o.start(at); o.stop(end + rel + 0.1); return o; });
+  lfo.start(at); lfo.stop(end + rel + 0.1);
+  ended(E, oscs[0], 7, [env, filt, lfo, lfoG, ...oscs]);
+  return { env, end: end + rel };
+}
+function sampler(E, inst, midi, at, dur, gain, dest, pan = 0, { atk, rel, rate = 1 } = {}) {
+  const ctx = E.ctx, s = SAMPLES[inst];
+  if (!s || !s.notes.length) return standIn(E, inst, midi, at, dur, gain, dest, pan);
+  let best = s.notes[0]; for (const n of s.notes) if (Math.abs(n.midi - midi) < Math.abs(best.midi - midi)) best = n;
+  const src = ctx.createBufferSource(); src.buffer = best.buf; src.playbackRate.value = rate * 2 ** ((midi - best.midi) / 12);
+  if (s.loop) { src.loop = true; if (s.loopEnd) { src.loopStart = s.loopStart; src.loopEnd = s.loopEnd; } }
+  const a = atk ?? (s.loop ? 1.5 : 0.004), r = rel ?? (s.loop ? 2.5 : 0.3), end = Math.max(at + dur, at + a), g = ctx.createGain();
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + a); g.gain.setValueAtTime(gain, end); g.gain.linearRampToValueAtTime(0, end + r);
+  const nodes = [src, g]; let out = g;
+  if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; nodes.push(p); }
+  src.connect(g); out.connect(dest); src.start(at); src.stop(end + r + 0.05);
+  ended(E, src, nodes.length, nodes);
+}
+// With no sample files beside the page: a plucked triangle for the struck voices, a sine thump for the drum, the reed for the bowed ones.
+function standIn(E, inst, midi, at, dur, gain, dest, pan) {
+  if (inst === "viola" || inst === "glass") return synth(E, "reed", midi, at, dur, gain * 0.8, dest, pan);
+  const ctx = E.ctx, perc = inst === "perc"; if (perc && midi > 2) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), f = perc ? [70, 130, 170][midi] : mtof(midi), len = perc ? 0.18 : Math.min(2.5, Math.max(0.6, dur));
+  o.type = perc ? "sine" : "triangle"; o.frequency.setValueAtTime(perc ? f * 1.6 : f, at); if (perc) o.frequency.exponentialRampToValueAtTime(f, at + 0.06);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain * 0.6, at + 0.005); g.gain.exponentialRampToValueAtTime(0.0005, at + len);
+  o.connect(g).connect(dest); o.start(at); o.stop(at + len + 0.05); ended(E, o, 2, [o, g]);
+}
+function voice(E, inst, midi, at, dur, gain, dest, pan = 0, o = {}) {
+  at = Math.max(at, 0);
+  if (inst === "horn" || inst === "reed") return synth(E, inst, midi, at, dur, gain, dest, pan);
+  return sampler(E, inst, midi, at, dur, gain * (TRIM[inst] ?? 1), dest, pan, o);
+}
+
+// ---------- arrivals: each place has a bell signature (kept from plan 25) ----------
+function signature(P, kind, place) {
+  const u = (i) => unit(place, "sig" + kind, i), e = P.eighth, triad = [0, 2, 4];
+  if (kind === "system") { const n = 3 + (u(0) < 0.5 ? 1 : 0), seq = Array.from({ length: n - 1 }, (_, i) => triad[Math.floor(u(i + 1) * 3)]); seq.push(0); return { inst: "bells", gain: 0.5, notes: seq.map((d, i) => ({ t: i * e * 2, midi: sm(P, d, i === n - 1 ? 3 : 3 + (u(i + 9) < 0.5 ? 1 : 0)), dur: 6 })) }; }
+  if (kind === "planet") { let d = Math.floor(u(0) * 7); return { inst: "glock", gain: 0.45, notes: [0, 1, 2, 3].map((i) => { if (i) d = Math.max(0, Math.min(9, d + (u(i) < 0.5 ? -1 : 1) * (u(i + 4) < 0.7 ? 1 : 2))); return { t: i * e, midi: sm(P, d, 5), dur: 3 }; }) }; }
+  const d = Math.floor(u(0) * 7), two = u(1) < 0.2, d2 = d + (u(2) < 0.5 ? 1 : -1) * (u(3) < 0.6 ? 1 : 2), d3 = u(4) < 0.4 ? d : d + (u(5) < 0.5 ? 4 : 3);
+  return { inst: "chimes", gain: 0.5, notes: (two ? [d, d3] : [d, d2, d3]).map((x, i) => ({ t: i * e * 2, midi: sm(P, x, 4), dur: 5 })) };
+}
+const BELL_GAIN = 1.2;
+function playSignature(E, P, sig, at) {
+  const last = sig.notes.reduce((a, n) => Math.max(a, n.t), 0), end = at + last + P.eighth, g = E.duck.gain, t0 = Math.max(0, at - 0.35);
+  g.cancelScheduledValues(t0); g.setTargetAtTime(0.4, t0, 0.1); g.setTargetAtTime(1, end, 0.7);
+  for (const n of sig.notes) voice(E, sig.inst, n.midi, at + n.t, n.dur, sig.gain * BELL_GAIN, E.L.events.in);
+}
+
+// ---------- the song: one piece on the shared clock, scheduled eighth by eighth ----------
+// Song time is Unix seconds. Everything structural is on the eighth grid, counted from the epoch: e = song time / eighth,
+// a bar is 8 eighths, a phrase 32, a period 128, a group 512.
+const SECTIONS = ["still", "drift", "work", "travel", "arrival", "alarm"], TIERS = ["GALAXY", "SYSTEM", "PLANET", "BASE"];
+const MIX = {
+  still:   { bed: 1.0, harmony: 0.5, figure: 0.6, line: 0.85, counter: 0.85, pulse: 0 },
+  drift:   { bed: 1.0, harmony: 1.0, figure: 0.7, line: 1.0, counter: 1.0, pulse: 0 },
+  work:    { bed: 1.0, harmony: 1.0, figure: 1.0, line: 1.0, counter: 1.0, pulse: 1.0 },
+  travel:  { bed: 1.1, harmony: 0.8, figure: 1.0, line: 1.0, counter: 1.0, pulse: 0.8 },
+  arrival: { bed: 1.0, harmony: 1.0, figure: 0.9, line: 0.85, counter: 0.8, pulse: 1.0 },
+  alarm:   { bed: 0.9, harmony: 0.7, figure: 0, line: 0, counter: 0, pulse: 0.9 },
+};
+// The zoom is a ceiling: galaxy hears the bed, system adds harmony, planet the figure and the line, base the pulse.
+const ceiling = (name, sec) => name === "bed" ? 0 : name === "harmony" ? 1 : name === "pulse" ? (sec === "travel" || sec === "alarm" ? 2 : 3) : 2;
+const layerLevel = (name, sec, tier) => tier >= ceiling(name, sec) ? MIX[sec][name] : 0;
+const FIG = [[0, -1, 2, 3, -1, 2, 1, -1], [0, 2, -1, 3, 2, -1, 1, 2], [0, -1, 1, 2, 3, -1, 2, -1], [0, 1, 2, -1, 3, 2, -1, 1], [0, -1, 2, 3, -1, 4, 3, 2], [0, -1, -1, 2, 3, -1, 2, -1]];
+const OST = [0, 2, 1, 2, 3, 2, 1, 2], PANS = [0, -0.3, 0.1, 0.35, 0.2], TEX_PERIODS = [23.5, 25.875, 29.9375];
+
+function newSong(P, base, joinE, sec, inputs) {
+  return { P, base, joinE, stopE: null, bedFrom: -Infinity, timeline: [{ e: -Infinity, sec }], next: null, revert: null,
+    st: { nextE: null, sec: null, padV: null, lq: null, lon: false, lsec: sec, droneUntil: 0, tex: [0, 0, 0], inp: { ...inputs }, changes: 0 } };
+}
+const sectionAt = (S, e) => { let s = S.timeline[0]; for (const x of S.timeline) if (x.e <= e) s = x; return s; };
+
+function sched(E, S, from, to, inputs) {
+  const P = S.P, st = S.st, s0 = S.base + from, s1 = S.base + to, now = E.ctx.currentTime;
+  if (st.nextE == null) st.nextE = Math.ceil(s0 / P.eighth - 1e-6);
+  schedBed(E, S, from, to, inputs);
+  let e = st.nextE;
+  for (; e * P.eighth < s1; e++) {
+    if (e < S.joinE || (S.stopE != null && e >= S.stopE)) continue;
+    const a = e * P.eighth - S.base, late = a < now - 0.03, bar = Math.floor(e / 8), slot = e - bar * 8, sec = sectionAt(S, e).sec;
+    // Latch: a section lands where the timeline put it (a bar, phrase or beat line); the other inputs land on bar lines.
+    if (slot === 0 || sec !== st.sec) {
+      const first = st.sec == null; if (!first && sec !== st.sec) st.changes++;
+      st.sec = sec; if (slot === 0 || first) Object.assign(st.inp, inputs);
+      const at = Math.max(a, now);
+      for (const name of LAYERS) if (name !== "events") E.L[name].level.gain.setTargetAtTime(layerLevel(name, sec, st.inp.tier), at, first ? 0.02 : sec === "alarm" && (name === "line" || name === "counter") ? 0.07 : P.bar / 4);
+      E.bedLp.frequency.setTargetAtTime(sec === "alarm" ? 420 : 3200, at, sec === "alarm" ? 0.3 : 1.3);
+      E.delay.delayTime.setValueAtTime(3 * P.eighth, at);
+      const v = padTarget(P, bar, sec);
+      if (!st.padV || v.some((m, i) => m !== st.padV[i])) {
+        const quiet = sec === "still" || sec === "drift";
+        v.forEach((m, i) => E.setPad(i, m, at, !st.padV ? "first" : m !== st.padV[i] ? "move" : quiet ? "hold" : "swell"));
+        st.padV = v;
+        // At the base tier a viola section holds the chord under the pads until the chord changes.
+        if (st.inp.tier >= 3 && sec !== "alarm" && sec !== "still" && !late) { let b = bar + 1; while (b < bar + 8 && !padTarget(P, b, sec).some((m, i) => m !== v[i])) b++; v.forEach((m, i) => voice(E, "viola", m, a, (b - bar) * P.bar - 1.2, 0.03, E.L.harmony.in, [-0.3, 0, 0.3][i], { atk: 1.8, rel: 2.6 })); }
+      }
+    }
+    E.droneLp.frequency.setTargetAtTime(sec === "travel" ? 300 + 900 * inputs.progress : 300, Math.max(a, now), 0.8);
+    if (late) { const q = Math.floor(bar / 4); if (st.lq !== q) { st.lq = q; st.lon = false; } continue; }
+    // The line: a phrase is decided at its first eighth and then sounds whole, alarm excepted.
+    const q = Math.floor(bar / 4), pe = e - q * 32;
+    if (st.lq !== q) { st.lq = q; st.lsec = sec; st.lon = pe === 0 && st.inp.tier >= 2 && lineOn(P, q, lineRate(sec, st.inp.act)); }
+    if (st.lon && sec !== "alarm") { const ph = phrase(P, q); for (const n of ph.notes) if (n.e === pe) lineNote(E, P, st, ph, n, a, q); }
+    if (st.inp.tier >= 2) figure(E, P, st, e, bar, slot, a, sec, inputs.progress);
+    if (st.inp.tier >= ceiling("pulse", sec)) pulse(E, P, st, bar, slot, a, sec, inputs.progress);
+  }
+  st.nextE = e;
+}
+function lineNote(E, P, st, ph, n, a, q) {
+  const arrival = st.lsec === "arrival", crew = st.inp.crew, theme = n.role === "theme";
+  const inst = theme ? (arrival ? "viola" : P.voices.line) : crew >= 1 ? P.voices.answer : P.voices.line, layer = theme || crew < 1 ? "line" : "counter";
+  const at = Math.max(0, a + 0.012 + (unit(P.seed, "hum", q * 64 + n.e) - 0.5) * 0.016);             // a few milliseconds of give
+  const shape = 0.78 + 0.22 * (ph.hi === ph.lo ? 1 : (n.deg - ph.lo) / (ph.hi - ph.lo));               // the higher notes of a phrase a little stronger
+  const dur = n.len * P.eighth * 0.95, g = (theme ? 0.4 : 0.34) * shape, bowed = inst === "viola";
+  voice(E, inst, degMidi(P, n.deg), at, bowed ? dur - 0.12 : dur, bowed ? g * 0.75 : g, E.L[layer].in, theme ? -0.15 : 0.3, bowed ? { atk: 0.16, rel: 0.45 } : {});
+  // With a second crewmate, and in arrival, long notes are doubled a third or a sixth below by the other voice.
+  if ((crew >= 2 || arrival) && n.len >= 4) { const c = ph.chord, d = isChordTone(n.deg - 2, c) ? n.deg - 2 : isChordTone(n.deg - 5, c) ? n.deg - 5 : n.deg - 2; voice(E, theme ? P.voices.answer : P.voices.line, degMidi(P, d), at + 0.02, dur, g * 0.55, E.L.counter.in, theme ? 0.4 : -0.4); }
+}
+// The figure plays the pads' own voicing: a harp pattern in work and arrival, a rolled chord on the changes in drift and
+// arrival, and in travel an ostinato on kalimba or marimba that rises and grows with progress.
+function figure(E, P, st, e, bar, slot, a, sec, progress) {
+  const v = st.padV; if (!v || sec === "still" || sec === "alarm") return;
+  const pool = [36 + pcOf(P, chordAt(P, bar).deg), v[0], v[1], v[2], v[0] + 12], out = E.L.figure.in;
+  if (sec === "travel") { if (mod(bar, 8) === 7) return; const x = OST[slot]; voice(E, P.ostinato, pool[x] + (x && progress > 0.6 ? 12 : 0) + (x ? 0 : 12), a, 1.2, (0.26 + 0.3 * progress) * (slot % 4 === 0 ? 1 : 0.8), out, PANS[x]); return; }
+  const roll = slot === 0 && mod(bar, 4) === 0 && (sec === "arrival" || (sec === "drift" && unit(P.seed, "roll", bar) < 0.75));
+  if (roll) pool.slice(0, 4).forEach((m, i) => voice(E, "harp", m, a + i * 0.085, 4, 0.42 - 0.05 * i, out, PANS[i]));
+  if (sec === "drift" || roll) return;
+  if (mod(bar, 4) !== 0 && unit(P.seed, "figrest", bar) < 0.25) return;                         // a bar of rest, one in four, never where the chord changes
+  const x = FIG[Math.floor(unit(P.seed, "fig", Math.floor(bar / 16)) * FIG.length)][slot];
+  if (x < 0 || (slot !== 0 && unit(P.seed, "thin", e) > 0.5 + 0.5 * st.inp.act)) return;        // activity thins it
+  voice(E, "harp", pool[x], a, 3.5, slot === 0 ? 0.42 : 0.33, out, PANS[x]);
+}
+// Percussion in place of the chip's noise: a frame drum and a shaker, resting one bar in eight.
+function pulse(E, P, st, bar, slot, a, sec, progress) {
+  if (mod(bar, 8) === 7) return;
+  // Hits at 1.5x the first draft and through a 5 kHz low-pass rather than 1.5 kHz: the machines were inaudible under the pads.
+  const hit = (i, g, rate = 1) => voice(E, "perc", i, a, 0.9, g * 1.5, E.L.pulse.in, [0, -0.2, 0.2, 0.35, -0.35][i], { rate }), m = st.inp.mach;
+  if (sec === "alarm") { if (slot % 2 === 0) hit(0, slot === 0 ? 0.5 : 0.32, 0.88); return; }
+  if (sec === "travel") { if (slot === 0 || slot === 4) hit(0, slot === 0 ? 0.42 : 0.3); if (progress > 0.5 && slot % 2 === 1) hit(slot % 4 === 1 ? 3 : 4, 0.14); return; }
+  if ((sec !== "work" && sec !== "arrival") || m < 1) return;
+  if (slot === 0) hit(0, 0.45); else if (slot === P.kick) hit(0, 0.28);
+  if (m >= 2) { if (slot === 2) hit(1, 0.26); if (slot === 6) hit(2, 0.24); }
+  if (m >= 3 && slot % 2 === 1) hit(slot % 4 === 1 ? 3 : 4, slot === 7 ? 0.18 : 0.13);
+}
+// The bed: a drone that wanders in 8-bar segments (root, fifth or the chord's root; one segment in five silent), air, and three
+// glass loops whose periods have no common measure, so the texture never lines up the same way twice.
+function schedBed(E, S, from, to, inputs) {
+  const P = S.P, st = S.st, s0 = S.base + from, s1 = S.base + to;
+  if (to <= S.bedFrom) return; from = Math.max(from, S.bedFrom, 0);
+  if (st.droneUntil <= s0 + 1e-6) {
+    const span = 8 * P.bar, seg = Math.floor(s0 / span + 1e-9), until = (seg + 1) * span, pick = unit(P.seed, "droneDeg", seg);
+    const deg = pick < 0.5 ? 0 : pick < 0.8 ? 4 : chordAt(P, Math.floor(s0 / P.bar)).deg, oct = unit(P.seed, "droneOct", seg) < 0.7 ? 2 : 3;
+    if (unit(P.seed, "droneRest", seg) >= 0.2) E.drones.push(padNote(E, sm(P, deg, oct), from, until - s0, 0.012 * (0.33 + 0.67 * unit(P.seed, "droneLvl", seg)), E.droneLp, st.droneUntil !== 0));
+    st.droneUntil = until; E.drones = E.drones.filter((d) => d.end > from);
+  }
+  if (inputs.texture) TEX_PERIODS.forEach((T, k) => {
+    const n = Math.ceil(s0 / T); if (n * T >= s1 || n === st.tex[k]) return; st.tex[k] = n;
+    const u = unit(P.seed, "tex" + k, n); if (u < 0.3) return;
+    voice(E, "glass", sm(P, u < 0.65 ? 0 : 4, k === 2 ? 5 : 4), from + (n * T - s0), 6, 0.04, E.tex, [-0.5, 0.5, 0][k], { atk: 2.5, rel: 2.5 });
+  });
+}
+
+// ---------- measurement of a rendered buffer ----------
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const a = i + k, b = a + len / 2, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } }
+}
+// Loudness as ITU-R BS.1770 describes it (K-weighting at 48 kHz, 400 ms blocks, gates at -70 LUFS and 10 LU under the mean),
+// written here and not checked against a reference meter: an estimate.
+function metrics(L, R, sr, seconds) {
+  const n = Math.min(L.length, Math.floor(seconds * sr)), db = (x) => 10 * Math.log10(Math.max(x, 1e-12));
+  const kw = (x) => { const y = new Float64Array(n); let a1 = 0, a2 = 0, b1 = 0, b2 = 0, c1 = 0, c2 = 0, d1 = 0, d2 = 0;
+    for (let i = 0; i < n; i++) { const v = x[i], s = 1.53512485958697 * v - 2.69169618940638 * a1 + 1.19839281085285 * a2 + 1.69065929318241 * b1 - 0.73248077421585 * b2; a2 = a1; a1 = v; b2 = b1; b1 = s;
+      const h = s - 2 * c1 + c2 + 1.99004745483398 * d1 - 0.99007225036621 * d2; c2 = c1; c1 = s; d2 = d1; d1 = h; y[i] = h; } return y; };
+  const kl = kw(L), kr = kw(R), sq = new Float64Array(n + 1); for (let i = 0; i < n; i++) sq[i + 1] = sq[i] + kl[i] * kl[i] + kr[i] * kr[i];
+  const blocks = (len, hop) => { const out = [], w = Math.floor(len * sr), h = Math.floor(hop * sr); for (let i = 0; i + w <= n; i += h) out.push((sq[i + w] - sq[i]) / w); return out; };
+  const gated = (z, rel) => { const abs = z.filter((x) => -0.691 + db(x) > -70); if (!abs.length) return []; const mean = abs.reduce((a, b) => a + b, 0) / abs.length, thr = -0.691 + db(mean) + rel; return abs.filter((x) => -0.691 + db(x) > thr); };
+  const g = gated(blocks(0.4, 0.1), -10), lufs = g.length ? -0.691 + db(g.reduce((a, b) => a + b, 0) / g.length) : -Infinity;
+  const st = gated(blocks(3, 1), -20).map((x) => -0.691 + db(x)).sort((a, b) => a - b), pct = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
+  let peak = 0; const crest = [], w = 3 * sr;
+  for (let i = 0; i + w <= n; i += w) { let pk = 0, s = 0; for (let j = i; j < i + w; j++) { const a = Math.abs(L[j]), b = Math.abs(R[j]); if (a > pk) pk = a; if (b > pk) pk = b; s += L[j] * L[j] + R[j] * R[j]; } const rms = Math.sqrt(s / (2 * w)); if (rms > 1e-5) crest.push(20 * Math.log10(pk / rms)); if (pk > peak) peak = pk; }
+  crest.sort((a, b) => a - b);
+  const F = 4096, re = new Float64Array(F), im = new Float64Array(F), cents = []; let hiE = 0, allE = 0;
+  for (let i = 0; i + F <= n; i += F) {
+    let en = 0; for (let j = 0; j < F; j++) { const x = 0.5 * (L[i + j] + R[i + j]) * (0.5 - 0.5 * Math.cos(2 * Math.PI * j / F)); re[j] = x; im[j] = 0; en += x * x; }
+    if (en / F < 1e-9) continue; fft(re, im);
+    let num = 0, den = 0; for (let k = 1; k < F / 2; k++) { const p = re[k] * re[k] + im[k] * im[k], f = k * sr / F; num += p * f; den += p; if (f >= 4000) hiE += p; } allE += den; cents.push(num / den);
+  }
+  cents.sort((a, b) => a - b);
+  return { lufs: +lufs.toFixed(1), lra: st.length > 1 ? +(pct(st, 0.95) - pct(st, 0.1)).toFixed(1) : 0, peakDb: +(20 * Math.log10(Math.max(peak, 1e-9))).toFixed(1), crestDb: crest.length ? +crest[Math.floor(crest.length / 2)].toFixed(1) : 0,
+    above4k: allE ? +(100 * hiE / allE).toFixed(3) : 0, centroidMedian: cents.length ? Math.round(cents[Math.floor(cents.length / 2)]) : 0, centroidP95: cents.length ? Math.round(pct(cents, 0.95)) : 0 };
+}
+function wavBytes(L, R, sr) {
+  const n = L.length, out = new DataView(new ArrayBuffer(44 + n * 4)); let p = 0;
+  const str = (s) => { for (const c of s) out.setUint8(p++, c.charCodeAt(0)); }, u32 = (v) => { out.setUint32(p, v, true); p += 4; }, u16 = (v) => { out.setUint16(p, v, true); p += 2; };
+  str("RIFF"); u32(36 + n * 4); str("WAVE"); str("fmt "); u32(16); u16(1); u16(2); u32(sr); u32(sr * 4); u16(4); u16(16); str("data"); u32(n * 4);
+  for (let i = 0; i < n; i++) { out.setInt16(p, Math.max(-1, Math.min(1, L[i])) * 32767, true); p += 2; out.setInt16(p, Math.max(-1, Math.min(1, R[i])) * 32767, true); p += 2; }
+  return new Uint8Array(out.buffer);
+}
+
+// ---------- event sounds (plan 67) ----------
+// The 25 cue ids of game/client/chip.js, rewritten for repetition. Two families. Ticks are what happens often: short, soft,
+// unpitched or held to the key's root and fifth, each with variants, a little random pitch and level, a cooldown, and a level
+// that settles as the cue repeats. Gestures are what happens rarely and with a change in the music: pitched from the piece's
+// key, chord and theme, in the music's own voices. Bells, chimes and glockenspiel stay with the arrival signatures.
+const dbg = (d) => 10 ** (d / 20);
+const fold = (m, lo, hi) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
+const lpTo = (E, out, f, q = 0.5) => { const b = E.ctx.createBiquadFilter(); b.type = "lowpass"; b.frequency.value = f; b.Q.value = q; b.connect(out); return b; };
+// A grain of noise through a filter that may sweep. With `rel` the envelope is a swell (in, hold, out); without, a decay.
+function grain(E, t, out, { f = 2000, f1 = null, q = 1.2, type = "bandpass", dur = 0.03, g = 0.2, atk = 0.003, rel = null, off = 0 }) {
+  const ctx = E.ctx, src = ctx.createBufferSource(), bq = ctx.createBiquadFilter(), env = ctx.createGain();
+  src.buffer = E.noise; src.loop = true; bq.type = type; bq.Q.value = q; bq.frequency.setValueAtTime(f, t); if (f1) bq.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk);
+  if (rel) { env.gain.setValueAtTime(g, t + dur - rel); env.gain.linearRampToValueAtTime(0, t + dur); } else env.gain.setTargetAtTime(0, t + atk, Math.max(0.002, (dur - atk) / 4));
+  src.connect(bq).connect(env).connect(out); src.start(t, off % 1.9); src.stop(t + dur + 0.03);
+  ended(E, src, 3, [src, bq, env]);
+}
+// A sine that may glide, with a decay: the body of a thump or a tip.
+function blip(E, t, out, { f = 440, f1 = null, dur = 0.06, g = 0.2, atk = 0.004 }) {
+  const ctx = E.ctx, o = ctx.createOscillator(), env = ctx.createGain();
+  o.frequency.setValueAtTime(f, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk); env.gain.setTargetAtTime(0, t + atk, Math.max(0.002, (dur - atk) / 4));
+  o.connect(env).connect(out); o.start(t); o.stop(t + dur + 0.03); ended(E, o, 2, [o, env]);
+}
+// The warp: the pad's wave on two oscillators gliding between two pitches under a low-pass, with a swell.
+function sweep(E, t, out, { f0, f1, dur, g, atk, rel }) {
+  const ctx = E.ctx, lp = ctx.createBiquadFilter(), env = ctx.createGain(); lp.type = "lowpass"; lp.Q.value = 0.6;
+  lp.frequency.setValueAtTime(f0 * 2.2, t); lp.frequency.exponentialRampToValueAtTime(f1 * 2.2, t + dur);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(g, t + atk); env.gain.setValueAtTime(g, t + dur - rel); env.gain.linearRampToValueAtTime(0, t + dur);
+  const oscs = [-5, 5].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(E.waves.pad); o.detune.value = c; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(lp); o.start(t); o.stop(t + dur + 0.05); return o; });
+  lp.connect(env).connect(out); ended(E, oscs[0], 4, [lp, env, ...oscs]);
+}
+const chordMidi = (x, off, lo, hi) => { const root = fold(sm(x.P, x.c, 3), lo, hi); return root + sm(x.P, x.c + off, 3) - sm(x.P, x.c, 3); };
+// Each cue: its bus, class (tick, gesture or loop), priority (3 a change of state, 2 an answer to the player, 1 a tick),
+// `gain` in dB (set by measuring each cue alone, see exoCues.measure), `cooldown` in seconds, `variants`, `cents` and `db` of
+// random spread, `again` [window s, dB down for each repeat inside it, the most it falls], `quant` (now or the next eighth),
+// `duck` (dB the music dips), `est` (the rate read from the game's code) and `busy` (events in the busy minute of the mix render).
+const CUES = {
+  select:   { label: "Select", bus: "ui", cls: "tick", pri: 1, gain: -17, cooldown: 0.06, variants: 4, cents: 60, db: 1.5, again: [0.6, 2, 8], quant: "now", est: "10 to 30 / min, 3 / s in a run", busy: 20,
+    play: (x) => { grain(x.E, x.t, x.out, { f: [2100, 2500, 1900, 2300][x.v] * x.rate, q: 1.6, dur: 0.028, g: 0.5, off: x.r() }); blip(x.E, x.t, x.out, { f: 990 * x.rate, f1: 760 * x.rate, dur: 0.035, g: 0.18 }); return 0.06; } },
+  accept:   { label: "Accept", bus: "ui", cls: "tick", pri: 2, gain: -12, cooldown: 0.08, variants: 3, cents: 8, db: 1, again: [0.8, 2.5, 7.5], quant: "now", est: "4 to 12 / min", busy: 10,
+    play: (x) => { voice(x.E, "kalimba", fold(sm(x.P, [0, 4, 0][x.v], 3), 55, 68) + x.cents / 100, x.t, 0.07, 0.5, x.out, 0, { atk: 0.004, rel: 0.14 }); return 0.25; } },
+  refuse:   { label: "Refuse", bus: "ui", cls: "tick", pri: 2, gain: 12, cooldown: 0.35, variants: 2, cents: 50, db: 1, again: [2, 3, 9], quant: "now", est: "0 to 3 / min, 5 / s when a refused button is hammered", busy: 2,
+    play: (x) => { const lp = lpTo(x.E, x.out, 700), r0 = [0.66, 0.62][x.v] * x.rate; voice(x.E, "perc", 2, x.t, 0.05, 0.6, lp, 0, { rate: r0, rel: 0.09 }); if (x.n < 2) voice(x.E, "perc", 2, x.t + 0.12, 0.05, 0.45, lp, 0, { rate: r0 * 0.88, rel: 0.09 }); return 0.32; } },
+  toast:    { label: "Toast", bus: "ui", cls: "tick", pri: 1, gain: -13, cooldown: 0.25, variants: 3, cents: 80, db: 1.5, again: [3, 3, 9], quant: "now", est: "2 to 8 / min", busy: 5,
+    play: (x) => { const f = [2600, 2300, 2900][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f * 0.65, dur: 0.04, g: 0.35, off: x.r() }); grain(x.E, x.t + 0.045, x.out, { f: f * 0.9, f1: f * 0.6, dur: 0.04, g: 0.24, off: x.r() }); return 0.1; } },
+  zoomin:   { label: "Zoom in", bus: "ui", cls: "tick", pri: 1, gain: -15, cooldown: 0.18, variants: 2, cents: 60, db: 1, again: [1.5, 2, 6], quant: "now", group: "zoom", voices: 1, est: "4 to 10 / min, 4 in 2 s on the wheel", busy: 3,
+    play: (x) => { const f = [420, 470][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f * 2.5, q: 0.9, dur: 0.5, g: 0.3, atk: 0.09, rel: 0.25, off: x.r() }); return 0.5; } },
+  zoomout:  { label: "Zoom out", bus: "ui", cls: "tick", pri: 1, gain: -16.5, cooldown: 0.18, variants: 2, cents: 60, db: 1, again: [1.5, 2, 6], quant: "now", group: "zoom", voices: 1, est: "4 to 10 / min, 4 in 2 s on the wheel", busy: 3,
+    play: (x) => { const f = [1050, 1170][x.v] * x.rate; grain(x.E, x.t, x.out, { f, f1: f / 2.5, q: 0.9, dur: 0.5, g: 0.3, atk: 0.09, rel: 0.25, off: x.r() }); return 0.5; } },
+  found:    { label: "Found", bus: "ui", cls: "gesture", pri: 3, gain: -10, cooldown: 4, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "eighth", duck: 2, est: "a few a session", busy: 0,
+    play: (x) => { voice(x.E, "harp", fold(sm(x.P, 0, 2), 36, 47), x.t, 2.5, 0.5, x.out, 0); x.P.theme.slice(0, 3).forEach((n, i) => voice(x.E, "harp", degMidi(x.P, n.deg), x.t + 0.07 * (i + 1), 2.5, 0.42, x.out, PANS[i + 1])); return 3; } },
+  goal:     { label: "Goal", bus: "ui", cls: "gesture", pri: 3, gain: -7.5, cooldown: 6, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "eighth", duck: 2, est: "11 a world, most in the first half hour", busy: 1,
+    play: (x) => { const step = x.P.eighth / 2; x.P.theme.slice(0, 4).forEach((n, i) => { let d = n.deg; if (i === 3 && !isChordTone(d, x.c)) d = isChordTone(d - 1, x.c) ? d - 1 : d + 1; let m = degMidi(x.P, d) + 12; if (m > 86) m -= 12;
+      voice(x.E, "marimba", m, x.t + i * step, 1.2, i === 3 ? 0.5 : 0.42, x.out, [-0.2, 0.1, -0.1, 0.2][i]); if (i === 3) voice(x.E, "harp", m - 12, x.t + i * step, 2.5, 0.35, x.out, 0); }); return 3 * step + 2.5; } },
+  log:      { label: "Log", bus: "ui", cls: "tick", pri: 1, gain: -12, cooldown: 1, variants: 3, cents: 80, db: 1.5, again: [10, 3, 12], quant: "now", mask: 0.4, est: "1 to 6 / min", busy: 4,
+    play: (x) => { grain(x.E, x.t, x.out, { f: [1500, 1700, 1350][x.v] * x.rate, q: 2, dur: 0.022, g: 0.3, off: x.r() }); return 0.04; } },
+  chat:     { label: "Chat / Ping", bus: "ui", cls: "tick", pri: 2, gain: -12, cooldown: 1.5, variants: 2, cents: 6, db: 1, again: [10, 3, 9], quant: "now", est: "0 to 5 / min", busy: 2,
+    play: (x) => { voice(x.E, "kalimba", fold(sm(x.P, [4, 1][x.v], 4), 62, 74) + x.cents / 100, x.t, 0.25, 0.5, x.out, 0, { atk: 0.004, rel: 0.4 }); return 0.7; } },
+  linklost: { label: "Link lost", bus: "ui", cls: "gesture", pri: 3, gain: -16, cooldown: 10, variants: 1, cents: 0, db: 0, again: [60, 6, 12], quant: "now", est: "rare; again on every failed reconnect", busy: 0,
+    play: (x) => { synth(x.E, "reed", sm(x.P, 4, 3), x.t, 0.26, 0.5, x.out); synth(x.E, "reed", sm(x.P, 0, 3), x.t + 0.3, 0.5, 0.5, x.out); return 1.1; } },
+  thrust:   { label: "Thrust", bus: "world", cls: "loop", pri: 1, gain: -28.5, est: "held while piloting or under an order", busy: 6 },
+  drive:    { label: "Drive", bus: "world", cls: "loop", pri: 1, gain: -24.5, est: "held while the rover moves", busy: 10 },
+  arrive:   { label: "Arrive", bus: "world", cls: "gesture", pri: 3, gain: -9, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.2 to 1 / min", busy: 0,
+    play: (x) => { const m = chordMidi(x, 0, 36, 47); [m, m + sm(x.P, x.c + 4, 3) - sm(x.P, x.c, 3), m + 12].forEach((n, i) => voice(x.E, "harp", n, x.t + 0.11 * i, 3, 0.5 - 0.07 * i, x.out, [-0.2, 0.2, 0][i])); return 3.3; } },
+  land:     { label: "Descend / Land", bus: "world", cls: "gesture", pri: 3, gain: -7, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.1 to 0.5 / min", busy: 0,
+    play: (x) => { voice(x.E, "marimba", chordMidi(x, 4, 55, 66), x.t, 0.5, 0.45, x.out, -0.15); voice(x.E, "marimba", chordMidi(x, 0, 55, 66), x.t + 0.15, 0.9, 0.5, x.out, 0.15); voice(x.E, "perc", 0, x.t + 0.3, 0.12, 0.5, lpTo(x.E, x.out, 500), 0, { rate: 0.7, rel: 0.2 }); return 1.3; } },
+  launch:   { label: "Launch / Undock", bus: "world", cls: "gesture", pri: 3, gain: -6.5, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.1 to 0.5 / min", busy: 1,
+    play: (x) => { grain(x.E, x.t, x.out, { f: 300, f1: 1400, q: 0.8, dur: 0.6, g: 0.25, atk: 0.3, rel: 0.25, off: x.r() }); voice(x.E, "marimba", chordMidi(x, 0, 48, 59), x.t, 0.5, 0.5, x.out, -0.15); voice(x.E, "marimba", chordMidi(x, 4, 48, 59), x.t + 0.13, 0.9, 0.45, x.out, 0.15); return 1.2; } },
+  dock:     { label: "Dock", bus: "world", cls: "gesture", pri: 3, gain: -6.5, cooldown: 2, variants: 2, cents: 30, db: 0, again: [20, 3, 9], quant: "now", duck: 2, est: "0.1 to 0.5 / min; more when driving over pads", busy: 1,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.12, 0.7, lpTo(x.E, x.out, 600), 0, { rate: [0.8, 0.76][x.v] * x.rate, rel: 0.2 }); voice(x.E, "perc", 2, x.t + 0.085, 0.05, 0.4, lpTo(x.E, x.out, 1800), 0.1, { rate: 1.1 * x.rate, rel: 0.08 }); return 0.5; } },
+  warpout:  { label: "Warp out", bus: "world", cls: "gesture", pri: 3, gain: -16, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
+    play: (x) => { const f0 = mtof(fold(sm(x.P, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0, f1: f0 * 2, dur: 1.5, g: 0.3, atk: 0.6, rel: 0.25 }); grain(x.E, x.t, x.out, { f: 250, f1: 2200, q: 0.8, dur: 1.5, g: 0.22, atk: 0.9, rel: 0.2, off: x.r() }); return 1.5; } },
+  warpin:   { label: "Warp in", bus: "world", cls: "gesture", pri: 3, gain: -15.5, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
+    play: (x) => { const f0 = mtof(fold(sm(x.Q, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0: f0 * 2, f1: f0, dur: 1.5, g: 0.3, atk: 0.15, rel: 0.9 }); grain(x.E, x.t, x.out, { f: 2200, f1: 250, q: 0.8, dur: 1.5, g: 0.22, atk: 0.15, rel: 0.9, off: x.r() }); return 1.5; } },
+  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 6.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s)", busy: 10,
+    play: (x) => { voice(x.E, "perc", 2, x.t, 0.03, 0.5, lpTo(x.E, x.out, 1500), 0, { rate: [1.3, 1.36, 1.42, 1.33][x.v] * x.rate, rel: 0.06 }); return 0.12; } },
+  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -11.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+    play: (x) => { voice(x.E, "perc", 3 + x.v, x.t, 0.04, 0.45, x.out, -0.1, { rate: 1.1 * x.rate, rel: 0.06 }); return 0.12; } },
+  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -14, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.05, 0.5, lpTo(x.E, x.out, 500), 0.1, { rate: [1.5, 1.62, 1.4][x.v] * x.rate, rel: 0.1 }); return 0.18; } },
+  weld:     { label: "Weld", bus: "world", cls: "tick", pri: 1, gain: -12, cooldown: 0.05, variants: 2, cents: 6, db: 1, again: [2.5, 1.5, 6], quant: "eighth", est: "5 to 20 / min while building; one a state at most", busy: 12,
+    play: (x) => { const k = [2, 4, 7, 4][x.n % 4]; voice(x.E, "marimba", chordMidi(x, k, 55, 66) + x.cents / 100, x.t, 0.12, 0.5, x.out, [-0.15, 0.15][x.v], { rel: 0.25 }); grain(x.E, x.t, x.out, { f: 3400, q: 2, dur: 0.015, g: 0.06, off: x.r() }); return 0.45; } },
+  break:    { label: "Break", bus: "world", cls: "tick", pri: 2, gain: -14.5, cooldown: 0.5, variants: 2, cents: 60, db: 1, again: [4, 3, 9], quant: "eighth", est: "0 to 2 / min on a hazard", busy: 1,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.15, 0.7, lpTo(x.E, x.out, 500), 0, { rate: [0.55, 0.5][x.v] * x.rate, rel: 0.25 }); grain(x.E, x.t, x.out, { type: "lowpass", f: 1400, f1: 250, q: 0.7, dur: 0.38, g: 0.3, atk: 0.006, off: x.r() }); return 0.5; } },
+  hit:      { label: "Hit", bus: "world", cls: "tick", pri: 2, gain: -16, cooldown: 0.3, variants: 2, cents: 80, db: 1, again: [3, 3, 12], quant: "now", est: "0 today (ship.damage is never set); 1 / s on a hazard if wired to block damage", busy: 3,
+    play: (x) => { const f = [120, 108][x.v] * x.rate; blip(x.E, x.t, x.out, { f, f1: f * 0.46, dur: 0.11, g: 0.7 }); if (x.n < 1) grain(x.E, x.t, x.out, { type: "lowpass", f: 900, q: 0.7, dur: 0.04, g: 0.3, off: x.r() }); return 0.15; } },
+};
+const CUE_IDS = Object.keys(CUES), CUE_VOICES = 6, TICKS_PER_S = 8, SECTION_TRIM = { arrival: -3, alarm: -4 };
+// The cue engine for one graph. `env` gives the song's base (song time less audio time), the piece, the piece a warp is going
+// to, the section at an audio time and whether the song has led out. Every decision is made on the time the cue is asked for, so
+// a list of times can be scheduled ahead (the burst, the offline renders) and gives the same result as playing it live.
+function makeCues(E, env) {
+  const ctx = E.ctx, r = mulberry(hash32("cues")), st = {}, C = { voices: [], ticks: [], last: null, lastLoud: -Infinity, loops: {}, counts: { asked: 0, played: 0, dropped: 0 } };
+  if (!E.noise) { const n = 2 * ctx.sampleRate, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0), q = mulberry(23); for (let i = 0; i < n; i++) d[i] = q() * 2 - 1; E.noise = buf; }
+  const eighthAfter = (P, t) => Math.ceil((env.base() + t + 0.02) / P.eighth - 1e-9) * P.eighth - env.base();
+  C.state = (id) => st[id] ??= { last: -Infinity, n: 0, bag: [], v: -1, asked: 0, played: 0, dropped: 0 };
+  C.fire = (id, { at = null, level = 1, pan = 0 } = {}) => {
+    const spec = CUES[id]; if (!spec || spec.cls === "loop") return null;
+    const s = C.state(id), now = at ?? ctx.currentTime + 0.005, P = env.piece(), t = spec.quant === "eighth" ? eighthAfter(P, now) : now;
+    const res = { id, asked: now, at: t, wait: t - now, played: false, reason: null };
+    s.asked++; C.counts.asked++; C.last = res;
+    const drop = (why) => { res.reason = why; s.dropped++; C.counts.dropped++; return res; };
+    if (t - s.last < spec.cooldown - 1e-6) return drop(spec.quant === "eighth" && t - s.last < 1e-6 ? "SAME EIGHTH" : "COOLDOWN");
+    if (spec.mask && t - C.lastLoud < spec.mask) return drop("MASKED BY A LOUDER CUE");
+    if (spec.cls === "tick" && spec.bus === "world" && env.away?.()) return drop("THE SONG HAS LED OUT");
+    C.ticks = C.ticks.filter((x) => x > t - 1);
+    if (spec.pri === 1 && C.ticks.length >= TICKS_PER_S) return drop("TICK BUDGET");
+    // Voices: a cue's own oldest goes first; past the total, the oldest of the lowest priority at or under this one's.
+    C.voices = C.voices.filter((v) => v.end > t);
+    const steal = (v) => { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.012); C.voices.splice(C.voices.indexOf(v), 1); res.stole = v.id; };
+    const group = spec.group ?? id, own = C.voices.filter((v) => v.group === group);
+    if (own.length >= (spec.voices ?? 2)) steal(own[0]);
+    else if (C.voices.length >= CUE_VOICES) { const c = C.voices.filter((v) => v.pri <= spec.pri).sort((a, b) => a.pri - b.pri || a.t - b.t)[0]; if (!c) return drop("NO VOICE FREE"); steal(c); }
+    s.n = t - s.last < spec.again[0] ? s.n + 1 : 0;
+    if (!s.bag.length) { s.bag = Array.from({ length: spec.variants }, (_, i) => i); for (let i = s.bag.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]]; } if (spec.variants > 1 && s.bag[s.bag.length - 1] === s.v) s.bag.unshift(s.bag.pop()); }
+    const v = s.bag.pop(), cents = (r() * 2 - 1) * spec.cents, db = (r() * 2 - 1) * spec.db, againDb = -Math.min(spec.again[2], spec.again[1] * s.n);
+    const secDb = spec.pri === 1 ? SECTION_TRIM[env.section(t)] ?? 0 : 0;
+    const g = ctx.createGain(); g.gain.value = dbg(spec.gain + db + againDb + secDb) * level;
+    if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(E[spec.bus]); } else g.connect(E[spec.bus]);
+    const dur = spec.play({ E, P, Q: env.target?.() ?? P, t, out: g, v, n: s.n, c: chordAt(P, Math.floor((env.base() + t) / P.bar + 1e-9)).deg, cents, rate: 2 ** (cents / 1200), r });
+    C.voices.push({ id, group, pri: spec.pri, t, end: t + dur, g });
+    if (spec.duck) { const d = E.cueDuck.gain; d.setTargetAtTime(dbg(-spec.duck), t, 0.015); d.setTargetAtTime(1, t + 0.2, 0.25); }
+    if (spec.pri >= 2) C.lastLoud = t; if (spec.pri === 1) C.ticks.push(t);
+    s.last = t; s.v = v; s.played++; C.counts.played++;
+    return Object.assign(res, { played: true, variant: v + 1, variants: spec.variants, cents, db, againDb, repeat: s.n, secDb, voices: C.voices.length, ticks: C.ticks.length });
+  };
+  // The two loops are states, not events: one voice each, in over 150 ms and out over 400 ms, never retriggered.
+  C.loop = (id, on, at = ctx.currentTime) => {
+    const spec = CUES[id], L = C.loops[id]; if (!spec || spec.cls !== "loop") return;
+    if (!on) { if (L) { L.g.gain.cancelScheduledValues(at); L.g.gain.setTargetAtTime(0, at, 0.13); L.src.forEach((x) => x.stop(at + 0.9)); delete C.loops[id]; } return; }
+    if (L) return;
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), all = [src]; src.buffer = E.noise; src.loop = true; lp.type = "lowpass"; lp.Q.value = 0.7;
+    g.gain.setValueAtTime(0, at); g.gain.setTargetAtTime(dbg(spec.gain), at, 0.05);
+    if (id === "thrust") { lp.frequency.value = 420; src.connect(lp).connect(g); }
+    else { lp.frequency.value = 260; const trem = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(); trem.gain.value = 0.65; lfo.frequency.value = 4; depth.gain.value = 0.35; lfo.connect(depth).connect(trem.gain); lfo.start(at); all.push(lfo); src.connect(lp).connect(trem).connect(g); }
+    g.connect(E.world); src.start(at); C.loops[id] = { g, src: all };
+  };
+  return C;
+}
+
+// Each cue alone, rendered offline with the music silent: its peak, its length (first to last sample within 40 dB of its
+// own peak, the world bus's reverb included), and the same for a burst of ten in two seconds.
+async function measureCues(ids = CUE_IDS) {
+  await loadSamples(new OfflineAudioContext(1, 1, 48000));
+  const P = currentPiece(), base = 16000 * P.bar, rows = [];
+  const one = async (id, burst) => {
+    const off = new OfflineAudioContext(2, 6 * 48000, 48000), E = makeEngine(off, false); for (const n of LAYERS) E.L[n].mute.gain.value = 0;
+    const C = makeCues(E, { base: () => base, piece: () => P, target: () => P, section: () => "work" });
+    let shots = [];
+    if (CUES[id].cls === "loop") { C.loop(id, true, 0.05); C.loop(id, false, 2.05); }
+    else shots = burst ? Array.from({ length: 10 }, (_, i) => C.fire(id, { at: 0.05 + i * 0.2 })) : [C.fire(id, { at: 0.05 })];
+    const buf = await off.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1); let pk = 0; for (let i = 0; i < L.length; i++) { const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > pk) pk = a; }
+    let a = -1, b = -1; const thr = pk * 0.01; for (let i = 0; i < L.length; i++) if (Math.abs(L[i]) > thr || Math.abs(R[i]) > thr) { if (a < 0) a = i; b = i; }
+    return { peakDb: +(20 * Math.log10(Math.max(pk, 1e-9))).toFixed(1), seconds: +((b - a) / 48000).toFixed(2), shots };
+  };
+  for (const id of ids) {
+    const spec = CUES[id], single = await one(id, false), row = { id, bus: spec.bus, cls: spec.cls, pri: spec.pri, peakDb: single.peakDb, seconds: single.seconds };
+    if (spec.cls !== "loop") { const b = await one(id, true), played = b.shots.filter((x) => x.played), why = {}; for (const x of b.shots) if (!x.played) why[x.reason] = (why[x.reason] ?? 0) + 1;
+      Object.assign(row, { burstPlayed: played.length, burstRate: +(played.length / 2).toFixed(1), burstPeakDb: b.peakDb, burstLastDb: +(played[played.length - 1].againDb).toFixed(1), burstDropped: why }); }
+    rows.push(row);
+  }
+  return { key: `${NAMES[P.root]} ${P.modeName}`, seed: P.seed, rows };
+}
+function cueTable(m) {
+  const head = `${"CUE".padEnd(10)}${"BUS".padEnd(7)}${"CLASS".padEnd(9)}${"PEAK DBFS".padStart(10)}${"LENGTH S".padStart(10)}   BURST OF 10 IN 2 S: ${"PLAYED".padStart(6)}${"PER S".padStart(7)}${"PEAK DBFS".padStart(11)}${"LAST DB".padStart(9)}  DROPPED BY`;
+  return [`CUES ALONE, MUSIC SILENT, ${m.seed}, ${m.key}`, `<span class="k">${head}</span>`, ...m.rows.map((r) => `${r.id.padEnd(10)}${r.bus.padEnd(7)}${r.cls.padEnd(9)}${String(r.peakDb).padStart(10)}${String(r.seconds).padStart(10)}` +
+    (r.cls === "loop" ? "   HELD 2 S" : `${"".padEnd(23)}${String(r.burstPlayed).padStart(6)}${String(r.burstRate).padStart(7)}${String(r.burstPeakDb).padStart(11)}${String(r.burstLastDb).padStart(9)}  ${Object.entries(r.burstDropped).map(([k, n]) => `${n} ${k}`).join(", ") || "NONE"}`))].join("\n");
+}
+// A busy minute at a base, from the rates read out of the game's code: a dock with its bells at 6 s, then selecting, building,
+// the figure collecting, a goal, a few hits, and a launch at 55 s, over the work section at the base tier. Rendered four times
+// from one schedule: the whole mix, and the music, UI and world buses each alone through the same compressor.
+function busyMinute(seconds = 60) {
+  const r = mulberry(hash32("busy minute")), ev = [{ t: 0.5, loop: "thrust", on: true }, { t: 5.5, loop: "thrust", on: false }, { t: 6, id: "dock" }, { t: 6.02, id: "log" }, { t: 20, loop: "drive", on: true }, { t: 30, loop: "drive", on: false }, { t: 40, id: "goal" }, { t: seconds - 5, id: "launch" }];
+  for (const id of CUE_IDS) { const spec = CUES[id]; if (spec.cls === "loop" || ev.some((e) => e.id === id && id !== "log")) continue; for (let i = 0; i < Math.round(spec.busy * seconds / 60); i++) ev.push({ t: 8 + r() * (seconds - 14), id }); }
+  for (const e of ev.filter((x) => x.id === "pickup")) ev.push({ t: e.t + 0.9, id: "drop", paired: true });
+  return ev.filter((e) => e.id !== "drop" || e.paired).sort((a, b) => a.t - b.t);
+}
+async function renderMix({ seconds = 60, startBar = 16000 } = {}) {
+  const t0 = performance.now(); await loadSamples(new OfflineAudioContext(1, 1, 48000));
+  const P = currentPiece(), bars = Math.ceil(seconds / P.bar), base = startBar * P.bar, events = busyMinute(seconds), inp = { tier: 3, act: 0.7, mach: 2, crew: 1, progress: 0.3, texture: true }, out = { seed: P.seed, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, seconds, events: events.filter((e) => e.id).length };
+  for (const solo of [null, "music", "ui", "world"]) {
+    const off = new OfflineAudioContext(2, Math.ceil((seconds + 3) * 48000), 48000), E = makeEngine(off, false), S = newSong(P, base, startBar * 8, "work", inp);
+    if (solo === "ui" || solo === "world") for (const n of LAYERS) E.L[n].mute.gain.value = 0;
+    E.ui.gain.value = solo == null || solo === "ui" ? 1 : 0; E.world.gain.value = solo == null || solo === "world" ? 1 : 0;
+    const C = makeCues(E, { base: () => base, piece: () => P, target: () => P, section: () => "work" }), by = {};
+    const beat = 2 * P.eighth; playSignature(E, P, signature(P, "base", P.seed), Math.ceil((base + 6.4) / beat) * beat - base);
+    for (let b = 0; b < bars; b++) sched(E, S, b * P.bar, (b + 1) * P.bar, inp);
+    for (const e of events) { if (e.loop) { C.loop(e.loop, e.on, e.t); continue; } const x = C.fire(e.id, { at: e.t }), k = by[e.id] ??= { asked: 0, played: 0 }; k.asked++; if (x.played) k.played++; }
+    const buf = await off.startRendering(), m = metrics(buf.getChannelData(0), buf.getChannelData(1), 48000, seconds);
+    out[solo ?? "mix"] = m; if (solo == null) { out.byCue = by; out.played = C.counts.played; out.dropped = C.counts.dropped; }
+  }
+  out.renderMs = Math.round(performance.now() - t0); return out;
+}
+function mixTable(x) {
+  const row = (k, m, note) => `${k.padEnd(12)}${(m.lufs + " LUFS").padStart(12)}${(m.peakDb + " DBFS").padStart(13)}${(m.lra + " LU").padStart(9)}${(m.above4k + " %").padStart(10)}   <span class="k">${note}</span>`;
+  return [`BUSY MINUTE: ${x.seconds} S, WORK AT BASE, ${x.seed}, ${x.key}, ${x.events} CUES ASKED, ${x.played} PLAYED, ${x.dropped} DROPPED  <span class="k">(${x.renderMs} MS)</span>`,
+    `<span class="k">${"BUS".padEnd(12)}${"INTEGRATED".padStart(12)}${"PEAK".padStart(13)}${"RANGE".padStart(9)}${"OVER 4K".padStart(10)}</span>`,
+    row("MIX", x.mix, "TARGET PEAK -1 DBFS OR UNDER"), row("MUSIC", x.music, "TARGET -26 LUFS, WITHIN 2"),
+    row("UI", x.ui, `${(x.ui.lufs - x.music.lufs).toFixed(1)} LU FROM THE MUSIC`), row("WORLD", x.world, `${(x.world.lufs - x.music.lufs).toFixed(1)} LU FROM THE MUSIC`),
+    `PLAYED OF ASKED: ${Object.entries(x.byCue).map(([k, v]) => `${k} ${v.played}/${v.asked}`).join("  ")}`].join("\n");
+}
+
+// ---------- controls ----------
+const inputs = () => ({ tier: +$("tier").value, act: +$("act").value / 100, mach: +$("mach").value, crew: +$("crew").value, progress: +$("prog").value / 100, texture: $("tex").checked });
+let _piece = null;
+function currentPiece() { const key = `${$("seed").value.trim().toUpperCase() || "LIBRA"}|${$("cls").value}|${Math.max(0, Math.round(+$("depth").value) || 0)}`; if (!_piece || _piece.key !== key) _piece = piece($("seed").value, $("cls").value, $("depth").value); return _piece; }
+
+// Renders `bars` of the piece offline at 48 kHz from a bar line, and measures the result. `script` is a list of
+// { bar, section, tier, activity, machines, crew, progress } changes, each landing on its bar; `solo` renders one layer.
+async function render({ bars = 16, seed, cls, depth, section, tier, activity, machines, crew, progress, texture, startBar, script = [], solo = null, arrival = null, stats = true } = {}) {
+  const t0 = performance.now(), off0 = new OfflineAudioContext(1, 1, 48000); await loadSamples(off0);
+  const P = seed != null || cls != null || depth != null ? piece(seed ?? $("seed").value, cls ?? $("cls").value, depth ?? $("depth").value) : currentPiece();
+  const live = inputs(), inp = { tier: tier ?? live.tier, act: activity ?? live.act, mach: machines ?? live.mach, crew: crew ?? live.crew, progress: progress ?? live.progress, texture: texture ?? live.texture };
+  const sec0 = section ?? $("sec").value;
+  if (startBar == null) startBar = Math.floor(Date.now() / 1000 / P.bar / 16) * 16;            // the start of the period now playing
+  const seconds = bars * P.bar, off = new OfflineAudioContext(2, Math.ceil((seconds + 3) * 48000), 48000), E = makeEngine(off, false);
+  if (solo) for (const name of LAYERS) E.L[name].mute.gain.value = name === solo ? 1 : 0;
+  const S = newSong(P, startBar * P.bar, startBar * 8, sec0, inp);
+  for (const c of script) if (c.section) S.timeline.push({ e: (startBar + c.bar) * 8, sec: c.section });
+  S.timeline.sort((a, b) => a.e - b.e);
+  if (arrival != null) playSignature(E, P, signature(P, arrival.kind ?? "base", arrival.place ?? P.seed), (arrival.bar ?? 0) * P.bar + 0.01);
+  for (let b = 0; b < bars; b++) {
+    for (const c of script) if (c.bar === b) { if (c.tier != null) inp.tier = c.tier; if (c.activity != null) inp.act = c.activity; if (c.machines != null) inp.mach = c.machines; if (c.crew != null) inp.crew = c.crew; if (c.progress != null) inp.progress = c.progress; }
+    sched(E, S, b * P.bar, (b + 1) * P.bar, inp);
+  }
+  const buf = await off.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
+  const out = { seed: P.seed, cls: P.cls, depth: P.depth, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, section: sec0, tier: inp.tier, bars, startBar, seconds: +seconds.toFixed(2), solo,
+    metrics: metrics(L, R, 48000, seconds), sectionChanges: S.st.changes, renderMs: Math.round(performance.now() - t0), wav: () => new Blob([wavBytes(L, R, 48000)], { type: "audio/wav" }),
+    wavBase64: (maxSeconds = 60) => { const b = wavBytes(L.subarray(0, Math.min(L.length, maxSeconds * 48000)), R.subarray(0, Math.min(R.length, maxSeconds * 48000)), 48000); let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
+  if (stats) { const lined = lineRate(sec0, inp.act) > 0; out.score = scoreStats(P, { section: lined ? sec0 : "work", activity: inp.act, bar0: startBar }); }
+  return out;
+}
+// One layer at a time, for balancing the mix by number.
+async function layerLoudness(opts = {}) { const out = {}; for (const name of LAYERS) out[name] = (await render({ ...opts, solo: name, stats: false })).metrics.lufs; return out; }
+
+// ---------- live playback ----------
+let ctx = null, E = null, S = null, playing = false, timer = null, schedUntil = 0, wrapState = null, pending = null, lastSection = "work", landed = 0;
+const LOOKAHEAD = 0.4, TICK = 50;
+const wall = () => (performance.timeOrigin + performance.now()) / 1000;
+const horizonE = () => (S.base + Math.max(ctx.currentTime, schedUntil)) / S.P.eighth;
+// Where the song joins: the next phrase line when it is under two bars away, otherwise the next bar line, never under two eighths away.
+function joinLine(P, s) { const e = s / P.eighth + 2, ph = Math.ceil(e / 32) * 32, br = Math.ceil(e / 8) * 8; return ph - e < 16 ? ph : br; }
+async function ensureContext() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+  if (navigator.audioSession) { try { navigator.audioSession.type = "ambient"; } catch {} }
+  E = makeEngine(ctx, true); setMix(); loadSamples(ctx);
+  // A context interrupted from outside the page (a call, a lid) is treated as leaving the tab: lead in again when it runs.
+  let interrupted = false;
+  ctx.onstatechange = () => { if (ctx.state === "interrupted") interrupted = true; else if (ctx.state === "running" && interrupted) { interrupted = false; if (playing && !wrapState) beginSong(); } };
+}
+function setMix() {
+  if (!E) return; const now = ctx.currentTime, night = $("night").checked, v = +$("vol").value / 70;
+  // Distance: the music as if from another room. At the far end the level is 12 dB down, the tone filter closes from 3.2 kHz to
+  // 300 Hz, and the reverb return rises from 0.35 to 0.9. The cues are untouched: they are in this room.
+  const d = +$("dist").value / 100, far = 10 ** (-12 * d / 20), tone = (night ? 2200 : 3200) * (300 / 3200) ** d;
+  E.music.gain.setTargetAtTime(v * v * (night ? 0.708 : 1) * far, now, 0.05); E.cues.gain.setTargetAtTime((+$("cueVol").value / 70) ** 2, now, 0.05); E.tone.frequency.setTargetAtTime(tone, now, 0.3); E.rg.gain.setTargetAtTime(0.35 + 0.55 * d, now, 0.3); E.tex.gain.setTargetAtTime($("tex").checked ? 1 : 0, now, 0.5);
+  for (const name of LAYERS) E.L[name].mute.gain.setTargetAtTime((solo ? solo === name : !mutes.has(name)) ? 1 : 0, now, 0.03);
+}
+// The lead-in: the bed rises at once with a held fifth, and the song joins the shared clock on a line.
+function beginSong(after = 0) {
+  const P = currentPiece(), now = ctx.currentTime, t0 = Math.max(now + 0.05, after), base = wall() - now;
+  const joinE = joinLine(P, base + t0), joinA = joinE * P.eighth - base;
+  S = newSong(P, base, joinE, $("sec").value, inputs()); S.bedFrom = t0; schedUntil = t0; pending = null; landed = 0; lastSection = $("sec").value === "arrival" ? "work" : $("sec").value;
+  E.bedGate.gain.cancelScheduledValues(t0); E.bedGate.gain.setTargetAtTime(1, t0, Math.max(0.3, (joinA - t0) / 3));
+  E.songGate.gain.cancelScheduledValues(t0); E.songGate.gain.setValueAtTime(0, t0); E.songGate.gain.setValueAtTime(1, Math.max(t0, joinA - 0.01));
+  E.pads.forEach((p) => { p.g.gain.cancelScheduledValues(t0); p.g.gain.setValueAtTime(0, t0); });
+  padNote(E, sm(P, 4, 3), t0, Math.max(0.5, joinA - t0 - 1), 0.03, E.L.bed.in, false);
+  if (!timer) timer = setInterval(tick, TICK); tick();
+}
+function tick() {
+  if (!S || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  if (wrapState && now > wrapState.endAt) { clearInterval(timer); timer = null; return; }
+  if (S.next && Math.max(schedUntil, now) >= S.next.outA) { S = S.next.song; pending = null; landed = 0; if (currentPiece().key !== S.P.key) transition(); }
+  const from = Math.max(schedUntil, now), to = now + LOOKAHEAD; if (to <= from) return;
+  sched(E, S, from, to, inputs()); schedUntil = to;
+}
+function setPlaying(on) {
+  playing = on; $("play").textContent = on ? "Stop" : "Start"; $("play").classList.toggle("on", on);
+  if (on) { clearWrap(); beginSong(); return; }
+  clearInterval(timer); timer = null; clearWrap(); const now = ctx.currentTime;
+  for (const g of [E.songGate.gain, E.bedGate.gain, ...E.pads.map((p) => p.g.gain)]) { g.cancelScheduledValues(now); g.setTargetAtTime(0, now, 0.35); }
+  S = null; pending = null;
+}
+// The lead-out: the line, figure and pulse stop on the next bar line (at least two eighths away) and the pads play the period's
+// own closing pair of chords, a bar each, with the harp rolling the tonic; then the gates close. In the game this is leaving the tab.
+function clearWrap() { if (wrapState?.timer) clearTimeout(wrapState.timer); wrapState = null; }
+function wrapSong(suspend) {
+  if (!playing || wrapState || !S) return;
+  const P = S.P, stopE = (Math.floor((horizonE() + 2) / 8) + 1) * 8, at = stopE * P.eighth - S.base, bar = P.bar, v = voicing(P, Math.floor(stopE / 128)), close = at + 2.2 * bar;
+  S.stopE = stopE; S.next = null;
+  const cur = S.st.padV ?? v[2];
+  v[2].forEach((m, i) => E.setPad(i, m, at, m !== cur[i] ? "move" : "swell")); P.home.forEach((m, i) => E.setPad(i, m, at + bar, m !== v[2][i] ? "move" : "swell"));
+  [36 + P.root, ...P.home].forEach((m, i) => voice(E, "harp", m, at + bar + i * 0.085, 4, 0.4 - 0.05 * i, E.L.figure.in, PANS[i]));
+  voice(E, P.voices.line, degMidi(P, 0), at + bar, 1.2 * bar, 0.3, E.L.line.in);
+  E.songGate.gain.setTargetAtTime(0, close, 0.9); E.bedGate.gain.setTargetAtTime(0, close, 1.2); E.pads.forEach((p) => p.g.gain.setTargetAtTime(0, close + 2, 0.5));
+  wrapState = { at, close, endAt: close + 5, timer: suspend ? setTimeout(() => { if (wrapState && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (close + 5 - ctx.currentTime) * 1000) : null };
+}
+function unwrapSong() {
+  const w = wrapState; clearWrap();
+  (ctx.state === "running" ? Promise.resolve() : ctx.resume()).then(() => beginSong(w.close + 2.5));
+}
+// A change of section lands on a line. Alarm lands on the next beat; anything else on the next phrase line when that is under
+// two bars away, otherwise on the next bar line; a section holds eight bars before the next change, alarm excepted.
+function requestSection(sec, { silent = false } = {}) {
+  if (!S || !playing || wrapState) return;
+  const eH = horizonE() + 0.5; S.timeline = S.timeline.filter((x) => x.e <= eH); S.revert = null;
+  const cur = sectionAt(S, eH);
+  if (sec === cur.sec) { pending = null; return; }
+  let e, kind;
+  if (sec === "alarm") { e = Math.ceil(eH / 2) * 2; kind = "BEAT"; }
+  else {
+    const ph = Math.ceil(eH / 32) * 32, br = Math.ceil(eH / 8) * 8;
+    if (ph - eH < 16 || cur.sec === "alarm") { e = ph; kind = "PHRASE LINE"; } else { e = br; kind = "BAR LINE"; }
+    if (cur.sec !== "alarm" && cur.e > -Infinity && e < cur.e + 64) { e = Math.ceil((cur.e + 64) / 8) * 8; kind = "BAR LINE, AFTER THE 8-BAR HOLD"; }
+  }
+  S.timeline.push({ e, sec }); pending = { sec, e, kind };
+  // Arrival lasts a period and then gives way to the section before it.
+  if (sec === "arrival") { const back = Math.ceil((e + 128) / 32) * 32; S.timeline.push({ e: back, sec: lastSection }); S.revert = { e: back, sec: lastSection }; }
+  else lastSection = sec;
+}
+function arrive(atLanding = false) {
+  if (!playing || !S || wrapState) return;
+  requestSection("arrival"); $("sec").value = "arrival";
+  const P = S.P, beat = 2 * P.eighth, now = S.base + ctx.currentTime + 0.4, t = atLanding && pending ? pending.e * P.eighth : Math.ceil(now / beat) * beat;
+  playSignature(E, P, signature(P, ["system", "system", "planet", "base"][+$("tier").value], P.seed), t - S.base);
+}
+// A change of sector: the song leads out on its next bar line, the drone moves to a pitch both keys share (the new root when
+// the old scale has it, otherwise the new fifth) and holds it alone, and the new piece joins on its own line with the system's bells.
+function transition() {
+  if (!playing || !S || wrapState || S.next) return;
+  const old = S, P = old.P, Q = currentPiece(); if (Q.key === P.key) return;
+  const outE = (Math.floor((horizonE() + 2) / 8) + 1) * 8, outA = outE * P.eighth - old.base; old.stopE = outE;
+  const inE = joinLine(Q, old.base + outA + Math.max(1.5 * P.bar, 5)), inA = inE * Q.eighth - old.base;
+  const scale = P.mode.map((x) => (P.root + x) % 12), pivot = scale.includes(Q.root) ? Q.root : (Q.root + 7) % 12;
+  for (const d of E.drones) { d.env.gain.cancelScheduledValues(outA); d.env.gain.setTargetAtTime(0, outA, 0.8); }
+  padNote(E, 36 + pivot, Math.max(ctx.currentTime, outA - 1), inA - outA + Q.bar, 0.016, E.droneLp, true);
+  E.songGate.gain.setTargetAtTime(0, outA, 0.6); E.songGate.gain.setValueAtTime(1, inA - 0.01); E.pads.forEach((p) => p.g.gain.setTargetAtTime(0, outA, 0.7));
+  const tier = +$("tier").value, after = $("sec").value === "arrival" ? lastSection : $("sec").value, song = newSong(Q, old.base, inE, tier >= 1 ? "arrival" : after, inputs());
+  song.bedFrom = inA;
+  if (tier >= 1) { const back = Math.ceil((inE + 128) / 32) * 32; song.timeline.push({ e: back, sec: after }); song.revert = { e: back, sec: after }; lastSection = after; $("sec").value = "arrival"; }
+  playSignature(E, Q, signature(Q, "system", Q.seed), inA);
+  old.next = { song, outA, inA, pivot };
+}
+const SECTORS = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"], CLASSES = "OBAFGKM";
+function warp() {
+  const seed = $("seed").value.trim().toUpperCase(), i = SECTORS.indexOf(seed), next = SECTORS[(i + 1) % SECTORS.length], ci = CLASSES.indexOf($("cls").value), d = +$("depth").value || 0;
+  const up = unit(next, "lane", 0) < 0.5, cn = Math.max(0, Math.min(6, ci + (unit(next, "lane", 1) < 0.5 ? -1 : 1)));
+  $("seed").value = next; $("cls").value = CLASSES[cn === ci ? Math.min(6, ci + 1) : cn]; $("depth").value = d === 0 ? 1 : up ? d + 1 : d - 1;
+  writeUrl(); transition();
+}
+// Away is a hidden tab or a window without focus; either leads the song out, and coming back leads it in.
+const away = () => document.hidden || !document.hasFocus();
+function onAway() { if (!ctx) return; if (!playing) { if (away()) ctx.suspend(); else ctx.resume(); return; } if (away()) wrapSong(true); else if (wrapState) unwrapSong(); }
+document.addEventListener("visibilitychange", onAway); window.addEventListener("blur", onAway); window.addEventListener("focus", onAway);
+
+// ---------- interface ----------
+// One short line under each control, in place of tooltips and paragraphs.
+const HINTS = {
+  dist: "The music from another room: at the far end, 12 dB lower, dull to 300 Hz, mostly reverb. Cues stay close.",
+  play: "Starts or stops the piece.", wrap: "Leads out on the next bar line; again leads back in.", vol: "Music level.", tex: "Glass loops and air under the drone.", night: "The 22:00 to 06:00 mix: darker, 3 dB lower.", tour: "Walks the sections, then warps.",
+  seed: "Names the sector; picks tempo and theme.", cls: "Star class; picks the mode.", depth: "Each lane moves the root a fifth.", warp: "Leads out, holds a pivot note, joins the new key.",
+  sec: "Which layers and phrases sound.", tier: "A ceiling on the layers.", act: "Density inside a section.", prog: "Travel rises and grows with it.", mach: "Machines running; they drive the pulse.", crew: "Crewmates answer the line.", arrive: "The place's bells, then the arrival section.",
+  cueVol: "Level of both cue buses.", burst: "A button fires its cue ten times in two seconds.", follow: "Cues also move the music, as in the game.", cueMeasure: "Each cue alone and as a burst, offline.", cueMix: "A busy minute at a base, bus by bus, offline.",
+  bars: "Length of the render.", render: "Renders from the period's first bar and measures.", save: "The last render as a wav.",
+};
+const CUE_HINT = {
+  select: "Soft tip, every tap.", accept: "Kalimba on the root or fifth.", refuse: "Two dull knocks; one when repeated.", toast: "Two paper flicks.", zoomin: "A breath rising over the morph.", zoomout: "A breath falling over the morph.",
+  found: "The theme's first three notes, harp.", goal: "The theme's first four notes, marimba.", log: "Faintest tick; silent after a louder cue.", chat: "One kalimba note.", linklost: "Reed, fifth to root, quiet.",
+  thrust: "Held low noise.", drive: "Held low noise with a 4 Hz tremor.", arrive: "Harp root and fifth of the chord.", land: "Marimba fifth to root, then a thud.", launch: "Marimba root to fifth over a swell.", dock: "Clunk and click, before the bells.",
+  warpout: "Rises an octave over 1.5 s.", warpin: "Falls to the new root over 1.5 s.", mine: "Muted hand tap on the eighth.", pickup: "Shaker on the eighth.", drop: "Soft thud on the eighth.", weld: "Marimba chord tone; a run climbs.", break: "Low drum and a crumble.", hit: "Dull thump; recedes when repeated.",
+};
+function hint(el, text) {
+  const host = el.closest("label") ?? el, w = document.createElement("span"), h = document.createElement("span"); w.className = "ctl"; h.className = "hint"; h.textContent = text;
+  host.removeAttribute("title"); el.removeAttribute("title"); host.replaceWith(w); w.append(host, h);
+}
+for (const [id, text] of Object.entries(HINTS)) hint($(id), text);
+const mutes = new Set(); let solo = null;
+for (const name of LAYERS) {
+  const m = document.createElement("button"), s = document.createElement("button"), nm = document.createElement("span"), bar = document.createElement("div"), db = document.createElement("span");
+  m.textContent = "M"; m.title = "Mute"; s.textContent = "S"; s.title = "Solo"; nm.className = "name"; nm.textContent = name; bar.className = "bar"; bar.innerHTML = "<i></i>"; db.className = "db"; db.textContent = "";
+  m.dataset.mute = name; s.dataset.solo = name; bar.dataset.meter = name; db.dataset.db = name;
+  m.onclick = () => { mutes.has(name) ? mutes.delete(name) : mutes.add(name); syncLayers(); writeUrl(); };
+  s.onclick = () => { solo = solo === name ? null : name; syncLayers(); writeUrl(); };
+  const hn = document.createElement("span"); hn.className = "hint"; hn.textContent = LAYER_NOTE[name][0].toUpperCase() + LAYER_NOTE[name].slice(1) + ".";
+  $("layers").append(m, s, nm, bar, db, hn);
+}
+function syncLayers() { for (const b of document.querySelectorAll("[data-mute]")) b.classList.toggle("on", mutes.has(b.dataset.mute)); for (const b of document.querySelectorAll("[data-solo]")) b.classList.toggle("on", solo === b.dataset.solo); setMix(); }
+$("play").onclick = async () => { await ensureContext(); await ctx.resume(); setPlaying(!playing); };
+$("wrap").onclick = () => { if (!playing) return; if (wrapState) unwrapSong(); else wrapSong(false); };
+$("vol").oninput = setMix; $("dist").oninput = setMix; $("cueVol").oninput = setMix; $("night").onchange = setMix; $("tex").onchange = setMix;
+$("mach").oninput = () => { $("machN").textContent = $("mach").value; }; $("crew").oninput = () => { $("crewN").textContent = $("crew").value; };
+$("sec").onchange = () => { if ($("sec").value === "arrival") arrive(); else requestSection($("sec").value); };
+$("arrive").onclick = async () => { if (!playing) { await ensureContext(); await ctx.resume(); setPlaying(true); } arrive(); };
+$("warp").onclick = warp;
+for (const id of ["seed", "cls", "depth"]) $(id).addEventListener("change", () => transition());
+addEventListener("keydown", (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === " ") { e.preventDefault(); $("play").click(); } });
+
+// The tour: a period in each section, the change asked for in the last bar and a half so that it lands on the period line.
+const TOUR = ["drift", "work", "travel", "arrival", "work", "drift", "still", "warp"]; let tourStep = 0, tourPer = null;
+function tourCheck(w) {
+  if (!$("tour").checked || !playing || wrapState || S.next || w.barIn < 14.5 || tourPer === w.per) return;
+  tourPer = w.per; tourStep = (tourStep + 1) % TOUR.length; const step = TOUR[tourStep];
+  if (step === "warp") { warp(); return; }
+  if (step === "arrival") arrive(true); else { $("sec").value = step; requestSection(step); }
+  if (step === "travel") $("prog").value = 20; writeUrl();
+}
+
+// The state lives in the URL: every control, defaults left out, so a link reproduces the piece and the view.
+const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "dist", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
+const valueOf = (id) => $(id).type === "checkbox" ? String($(id).checked) : $(id).value;
+const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, valueOf(id)]));
+function writeUrl() {
+  const q = new URLSearchParams();
+  for (const id of URL_STATE) if (valueOf(id) !== DEFAULTS[id]) q.set(id, valueOf(id));
+  if (mutes.size) q.set("mute", [...mutes].join(",")); if (solo) q.set("solo", solo);
+  const qs = q.toString(); history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+}
+function readUrl() {
+  const q = new URLSearchParams(location.search);
+  for (const id of URL_STATE) { if (!q.has(id)) continue; const el = $(id); if (el.type === "checkbox") el.checked = q.get(id) === "true"; else el.value = q.get(id); }
+  for (const m of (q.get("mute") ?? "").split(",")) if (LAYERS.includes(m)) mutes.add(m);
+  if (LAYERS.includes(q.get("solo"))) solo = q.get("solo");
+  $("machN").textContent = $("mach").value; $("crewN").textContent = $("crew").value; syncLayers();
+}
+document.addEventListener("input", writeUrl); document.addEventListener("change", writeUrl);
+
+// ---------- the events panel ----------
+let cues = null, lastShot = null, lastBurst = null;
+const liveEnv = { base: () => (S ? S.base : wall() - ctx.currentTime), piece: () => S?.P ?? currentPiece(), target: () => currentPiece(), away: () => !!wrapState,
+  section: (t) => (S ? sectionAt(S, Math.floor((S.base + t) / S.P.eighth)).sec : $("sec").value) };
+async function ensureCues() { await ensureContext(); await ctx.resume(); await samplesReady; cues ??= makeCues(E, liveEnv); return cues; }
+const cueButton = (id) => document.querySelector(`[data-cue="${id}"]`);
+function flash(id, played, after = 0) { setTimeout(() => { const b = cueButton(id), c = played ? "hit" : "drop"; b.classList.add(c); setTimeout(() => b.classList.remove(c), 140); }, Math.max(0, after * 1000)); }
+// What the music does with a cue, as the game would: the cue sounds at once and the structure follows on its line.
+function follow(id) {
+  if (!$("follow").checked || !playing || !S || wrapState) return;
+  if (id === "arrive") { requestSection("arrival"); $("sec").value = "arrival"; writeUrl(); }
+  else if (id === "dock" || id === "land") { arrive(); writeUrl(); }
+  else if (id === "warpout" && !S.next) { warp(); if (S.next) { const at = S.next.inA - 1.5; setTimeout(() => { if (cues && playing) flash("warpin", cues.fire("warpin", { at: Math.max(ctx.currentTime, at) }).played); }, Math.max(0, (at - ctx.currentTime - 0.2) * 1000)); } }
+}
+async function cueClick(id) {
+  const C = await ensureCues(), spec = CUES[id];
+  if (spec.cls === "loop") { const on = !C.loops[id]; C.loop(id, on); cueButton(id).classList.toggle("on", on); lastShot = { id, loop: on }; lastBurst = null; return; }
+  if ($("burst").checked) { const t0 = ctx.currentTime + 0.02, shots = Array.from({ length: 10 }, (_, i) => C.fire(id, { at: t0 + i * 0.2 })); shots.forEach((x, i) => flash(id, x.played, i * 0.2)); lastBurst = { id, shots }; lastShot = shots[shots.length - 1]; return; }
+  lastShot = C.fire(id); lastBurst = null; flash(id, lastShot.played); if (lastShot.played) follow(id);
+}
+for (const bus of ["ui", "world"]) {
+  const g = document.createElement("span"), set = document.createElement("div"); g.className = "grp"; g.textContent = bus; set.className = "set";
+  for (const id of CUE_IDS.filter((x) => CUES[x].bus === bus)) { const b = document.createElement("button"); b.textContent = CUES[id].label; b.dataset.cue = id; b.onclick = () => cueClick(id); set.append(b); hint(b, CUE_HINT[id]); }
+  $("cues").append(g, set);
+}
+const signed = (x, n = 1) => (x >= 0 ? "+" : "") + x.toFixed(n), nth = (n) => n + (["TH", "ST", "ND", "RD"][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]);
+function cueReadout() {
+  if (!cues || !lastShot) return;
+  const x = lastShot, spec = CUES[x.id], L = [], s = cues.state(x.id), now = ctx.currentTime;
+  for (const id of CUE_IDS) if (CUES[id].cls !== "loop") cueButton(id).classList.toggle("cool", now < cues.state(id).last + CUES[id].cooldown);
+  L.push(`CUE: <span class="c">${spec.label}</span>  BUS: ${spec.bus}  CLASS: ${spec.cls}  PRIORITY: ${spec.pri}  RATE IN PLAY: ${spec.est}`);
+  if (spec.cls === "loop") L.push(`LOOP: <span class="${x.loop ? "g" : "k"}">${x.loop ? "HELD" : "RELEASED"}</span>  ONE VOICE, IN OVER 150 MS, OUT OVER 400 MS, NEVER RETRIGGERED`);
+  else {
+    L.push(x.played ? `LAST: <span class="g">PLAYED</span> ${spec.quant === "eighth" ? `ON THE NEXT EIGHTH, ${signed(x.wait, 2)} S` : "AT ONCE"}  VARIANT ${x.variant}/${x.variants}  PITCH ${signed(x.cents, 0)} C  LEVEL ${signed(x.db)} DB  AGAIN ${x.againDb ? x.againDb.toFixed(1) : "0"} DB${x.repeat ? ` (${nth(x.repeat + 1)} IN ${spec.again[0]} S)` : ""}${x.secDb ? `  SECTION ${x.secDb} DB` : ""}${x.stole ? `  STOLE ${x.stole}` : ""}`
+      : `LAST: <span class="e">DROPPED, ${x.reason}</span>`);
+    L.push(`LIMIT: COOLDOWN ${spec.cooldown} S, READY IN ${Math.max(0, s.last + spec.cooldown - now).toFixed(2)} S  VOICES ${cues.voices.filter((v) => v.end > now).length}/${CUE_VOICES}  TICKS ${cues.ticks.filter((t) => t > now - 1 && t <= now).length}/${TICKS_PER_S} IN THE LAST SECOND${spec.duck ? `  MUSIC DIPS ${spec.duck} DB` : ""}`);
+    if (lastBurst) { const p = lastBurst.shots.filter((y) => y.played), why = {}; for (const y of lastBurst.shots) if (!y.played) why[y.reason] = (why[y.reason] ?? 0) + 1;
+      L.push(`BURST: 10 ASKED IN 2 S  <span class="g">${p.length} PLAYED</span>  ${10 - p.length} DROPPED${Object.keys(why).length ? ` (${Object.entries(why).map(([k, n]) => `${n} ${k}`).join(", ")})` : ""}  EFFECTIVE ${(p.length / 2).toFixed(1)} / S`);
+      L.push(`BURST LEVELS: ${p.map((y) => (y.againDb + y.db).toFixed(1)).join(" ")} DB  VARIANTS: ${p.map((y) => y.variant).join(" ")}`); }
+  }
+  L.push(`TOTAL: ${cues.counts.asked} ASKED  ${cues.counts.played} PLAYED  ${cues.counts.dropped} DROPPED  <span class="k">THIS CUE: ${s.played}/${s.asked}</span>`);
+  $("cueOut").innerHTML = L.join("\n");
+}
+let lastCueMeasure = null, lastMix = null;
+const cueJob = async (btn, f) => { $(btn).disabled = true; $("cueNote").textContent = "rendering"; try { await f(); $("cueNote").textContent = ""; } catch (e) { $("cueNote").textContent = String(e.message ?? e); } $(btn).disabled = false; $("cueMeasureOut").hidden = false; $("cueMeasureOut").innerHTML = [lastCueMeasure && cueTable(lastCueMeasure), lastMix && mixTable(lastMix)].filter(Boolean).join("\n\n"); };
+$("cueMeasure").onclick = () => cueJob("cueMeasure", async () => { lastCueMeasure = await measureCues(); });
+$("cueMix").onclick = () => cueJob("cueMix", async () => { lastMix = await renderMix(); });
+window.exoCues = { CUES, ids: CUE_IDS, fire: async (id, o) => (await ensureCues()).fire(id, o), click: cueClick, measure: measureCues, renderMix, cueTable, mixTable, busyMinute, get engine() { return cues; }, get last() { return lastShot; }, get burst() { return lastBurst; } };
+
+// ---------- telemetry ----------
+const where = (P, s) => { const e = s / P.eighth, bar = Math.floor(e / 8), per = Math.floor(bar / 16), grp = Math.floor(per / 4); return { e, bar, beat: Math.floor(mod(e, 8) / 2) + 1, per, grp, pi: per - grp * 4, barIn: e / 8 - per * 16, k: Math.floor((bar - per * 16) / 4) }; };
+function telemetry() {
+  const P = S?.P ?? currentPiece(), t = { playing, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, barSeconds: +P.bar.toFixed(3), seed: P.seed, cls: P.cls, depth: P.depth };
+  const s = ctx && S ? S.base + ctx.currentTime : Date.now() / 1000, w = where(P, s), pl = plan(P, w.per), c = pl.chords[w.k];
+  Object.assign(t, { bar: w.bar, beat: w.beat, group: w.grp, variant: pl.variant, period: w.pi + 1, phrase: w.k + 1, barInPeriod: Math.floor(w.barIn) + 1, chord: roman(P, c.deg), fn: FN_NAME[c.fn], chords: pl.chords.map((x) => roman(P, x.deg)), operator: pl.op, silentPeriod: pl.silent,
+    voicing: padTarget(P, w.bar, "work").map(nn), theme: P.theme.map((n) => nn(degMidi(P, n.deg))), themeScore: P.themeScore });
+  if (S && ctx) {
+    const st = S.st, e = Math.floor(w.e), sec = sectionAt(S, e).sec, tier = +$("tier").value;
+    Object.assign(t, { section: sec, tier: TIERS[tier], joining: e < S.joinE ? +((S.joinE * P.eighth - s)).toFixed(1) : 0, pending: pending && pending.e > e ? { section: pending.sec, in: +((pending.e * P.eighth - s)).toFixed(1), on: pending.kind } : null,
+      sectionChanges: st.changes, layers: LAYERS.filter((n) => n === "events" || layerLevel(n, sec, st.inp.tier) > 0), lineSounding: st.lon && sec !== "alarm", phraseOp: st.lon ? phrase(P, Math.floor(w.bar / 4)).op : null,
+      wrap: wrapState ? (ctx.currentTime < wrapState.at ? "cadence in " + (wrapState.at - ctx.currentTime).toFixed(1) + " s" : ctx.currentTime < wrapState.close ? "cadence" : "ended") : null,
+      warp: S.next ? { to: `${NAMES[S.next.song.P.root]} ${S.next.song.P.modeName}`, pivot: NAMES[S.next.pivot], leadOut: +(S.next.outA - ctx.currentTime).toFixed(1), joins: +(S.next.inA - ctx.currentTime).toFixed(1) } : null,
+      nodes: E.nodes, voices: E.voices, state: ctx.state, sampleRate: ctx.sampleRate, driftMs: Math.round((wall() - (S.base + ctx.currentTime)) * 1000) });
+  }
+  return t;
+}
+function readout() {
+  const t = telemetry(), P = S?.P ?? currentPiece(), L = [];
+  const song = !ctx ? "OFF, TAP START" : !playing ? "STOPPED" : t.wrap ? (t.wrap === "ended" ? "ENDED; WRAP AGAIN TO LEAD BACK IN" : "LEADING OUT, " + t.wrap.toUpperCase()) : t.warp ? (t.warp.leadOut > 0 ? `LEADING OUT IN ${t.warp.leadOut} S, THEN ` : "") + `PIVOT ${t.warp.pivot}, JOINS ${t.warp.to.toUpperCase()} IN ${Math.max(0, t.warp.joins)} S` : t.joining > 0 ? `LEADING IN, JOINS THE LINE IN ${t.joining} S` : "PLAYING";
+  L.push(`MUSIC: <span class="${playing ? "g" : "k"}">${song}</span>`);
+  L.push(`KEY: <span class="c">${t.key}</span>  TEMPO: ${t.tempo}  BAR: ${t.barSeconds} S  SEED: ${t.seed}  STAR: ${t.cls}  LANES: ${t.depth}`);
+  L.push(`CLOCK: BAR ${t.bar}  BEAT ${t.beat}  GROUP ${t.group}  PERIOD ${t.period}/4 (${t.variant})  PHRASE ${t.phrase}/4  BAR ${t.barInPeriod}/16`);
+  L.push(`CHORD: <span class="c">${t.chord}</span> (${t.fn})  PERIOD: ${t.chords.map((c, i) => i === t.phrase - 1 ? `<span class="c">${c}</span>` : c).join(" · ")}  PADS: ${t.voicing.join(" ")}`);
+  if (t.section) {
+    L.push(`SECTION: <span class="p">${t.section}</span>  PENDING: ${t.pending ? `<span class="p">${t.pending.section} IN ${t.pending.in} S, ON THE ${t.pending.on}</span>` : "NONE"}  CHANGES LANDED: ${t.sectionChanges}`);
+    L.push(`ZOOM: ${t.tier}  LAYERS: ${t.layers.join(", ")}`);
+    L.push(`LINE: ${t.lineSounding ? `<span class="c">SOUNDING</span>, ${t.phraseOp === "plain" ? "THE THEME" : "THEME, " + t.phraseOp}` : t.silentPeriod ? "RESTING (THE GROUP'S SILENT PERIOD)" : "RESTING"}  OPERATOR THIS GROUP: ${t.operator}`);
+  } else L.push(`SECTION: ${$("sec").value}  ZOOM: ${TIERS[+$("tier").value]}`);
+  L.push(`THEME: ${t.theme.join(" ")}  <span class="k">(CANDIDATE ${P.themeCandidate + 1} OF 32, SCORE ${t.themeScore.toFixed(1)})</span>`);
+  L.push(`VOICES: LINE ${P.voices.line}, ANSWER ${P.voices.answer}, FIGURE HARP, OSTINATO ${P.ostinato}, ARRIVAL VIOLA`);
+  if (t.state) L.push(`ENGINE: ${t.nodes} NODES  ${t.voices} VOICES  CTX ${t.state} ${t.sampleRate} HZ  CLOCK DRIFT ${t.driftMs} MS`);
+  $("console").innerHTML = L.join("\n");
+  if (S && ctx && playing) { const w = where(S.P, S.base + ctx.currentTime); if (S.revert && w.e >= S.revert.e) { $("sec").value = S.revert.sec; S.revert = null; writeUrl(); } tourCheck(w); }
+}
+const scope = $("scope"), sctx = scope.getContext("2d"), mbuf = new Float32Array(2048);
+function draw() {
+  const w = scope.clientWidth, h = 32; if (scope.width !== w * devicePixelRatio) { scope.width = w * devicePixelRatio; scope.height = h * devicePixelRatio; sctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); }
+  sctx.clearRect(0, 0, w, h);
+  if (E) {
+    const d = new Float32Array(1024); E.scope.getFloatTimeDomainData(d); sctx.strokeStyle = "#B7B7FF"; sctx.lineWidth = 1; sctx.beginPath();
+    for (let i = 0; i < d.length; i++) { const x = i / d.length * w, y = h / 2 - d[i] * h * 2; i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); } sctx.stroke();
+    for (const name of LAYERS) { E.L[name].an.getFloatTimeDomainData(mbuf); let s = 0; for (let i = 0; i < mbuf.length; i++) s += mbuf[i] * mbuf[i]; const db = 10 * Math.log10(s / mbuf.length + 1e-12);
+      document.querySelector(`[data-meter="${name}"] i`).style.width = Math.max(0, Math.min(100, (db + 84) / 0.6)) + "%"; document.querySelector(`[data-db="${name}"]`).textContent = db > -90 ? db.toFixed(0) + " dB" : ""; }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------- the measure panel ----------
+let lastRender = null;
+function report(r) {
+  const m = r.metrics, s = r.score, pc = (x) => (100 * x).toFixed(0) + " %", row = (k, v, target) => `${(k + ": " + v).padEnd(58)} <span class="k">${target}</span>`;
+  const band = { still: "UNDER 10 %", drift: "25 TO 35 %", work: "40 TO 55 %", arrival: "NOT SET" }[s.section];
+  return [
+    `RENDER: ${r.bars} BARS, ${r.seconds} S, ${r.section} AT ${TIERS[r.tier]}, ${r.seed} ${r.cls}, ${r.key}, FROM BAR ${r.startBar}  <span class="k">(${r.renderMs} MS)</span>`,
+    row("LOUDNESS, INTEGRATED, BS.1770 ESTIMATE", m.lufs + " LUFS", "TARGET -26, WITHIN 2"),
+    row("LOUDNESS RANGE OF THIS RENDER", m.lra + " LU", "TARGET 6 TO 12 OVER AN HOUR"),
+    row("SAMPLE PEAK", m.peakDb + " DBFS", "TARGET -1 DBTP OR UNDER (TRUE PEAK NOT MEASURED)"),
+    row("CREST FACTOR, 3 S WINDOWS, MEDIAN", m.crestDb + " DB", "TARGET NOT SET (PHASE 0)"),
+    row("ENERGY ABOVE 4 KHZ", m.above4k + " %", "TARGET UNDER 2 %"),
+    row("SPECTRAL CENTROID, MEDIAN AND 95TH", `${m.centroidMedian} HZ, ${m.centroidP95} HZ`, "TARGET NOT SET (PHASE 0)"),
+    row("SECTION CHANGES IN THE RENDER", r.sectionChanges + ", ALL ON SCRIPTED BAR LINES", "TARGET ALL ON A LINE"),
+    "",
+    `SCORE: THE LINE OVER ${s.minutes} MIN FROM THE SAME BAR, ${s.section}, ACTIVITY ${pc(s.activity)}  <span class="k">(${s.notes} NOTES, ${s.phrases} PHRASES)</span>`,
+    row("INTERVALS", `UNISON ${pc(s.unison)}  STEP ${pc(s.steps)}  THIRD ${pc(s.hist.third / Math.max(1, s.notes - 1))}  4TH/5TH ${pc(s.hist.fourthFifth / Math.max(1, s.notes - 1))}  WIDER ${pc(s.wide)}`, ""),
+    row("STEPS OF 1 OR 2 SEMITONES", pc(s.steps), "TARGET 50 % OR MORE"),
+    row("LEAPS OF 3 OR MORE; OVER A FIFTH", `${pc(s.leaps)}; ${pc(s.wide)}`, "TARGET 35 % OR UNDER; 10 % OR UNDER"),
+    row("MEDIAN RUN OF NOTES UNDER A BAR APART", s.medianRun + " NOTES", "TARGET 6 OR MORE"),
+    row("PHRASES ENDING ON A CHORD TONE, STRONG BEAT", pc(s.phraseEnds), "TARGET ALL"),
+    row("BARS WITH THE LINE SOUNDING", pc(s.barsWithLine), "TARGET " + band),
+    row("NEAREST PAIR OF IDENTICAL 8-BAR WINDOWS", s.repeatMin == null ? `NONE IN ${s.minutes} MIN` : s.repeatMin + " MIN", "TARGET 30 MIN OR MORE"),
+    row("LONGEST GAP BETWEEN THEME STATEMENTS", s.themeGapMin == null ? "NOT STATED" : s.themeGapMin + " MIN", "TARGET 3 MIN OR UNDER, IN WORK"),
+    row("LARGEST MOVE OF A PAD VOICE", `${s.padMoveSteps} SCALE STEPS (${s.padMoveSemitones} SEMITONES)`, "TARGET 2 SCALE STEPS OR UNDER"),
+    row("CHORDS FROM THE MODE'S TABLE; PERIODS CLOSING ON THE TONIC", `${s.chordsInTable ? "ALL" : "NOT ALL"}; ${s.periodsCloseOnTonic ? "ALL" : "NOT ALL"}`, "TARGET ALL; ALL"),
+    row("PULSE, LONGEST RUN WITHOUT A BAR OF REST", s.pulseRunBars + " BARS, BY CONSTRUCTION", "TARGET 16 OR UNDER"),
+  ].join("\n");
+}
+$("render").onclick = async () => {
+  $("render").disabled = true; $("renderNote").textContent = "rendering";
+  try { lastRender = await render({ bars: Math.max(4, Math.min(256, +$("bars").value || 16)) }); $("measure").innerHTML = report(lastRender); $("save").disabled = false; $("renderNote").textContent = ""; }
+  catch (e) { $("renderNote").textContent = String(e.message ?? e); }
+  $("render").disabled = false;
+};
+$("save").onclick = () => { if (!lastRender) return; const a = document.createElement("a"); a.href = URL.createObjectURL(lastRender.wav()); a.download = `exo-music-v2-${lastRender.seed}-${lastRender.section}.wav`; a.click(); };
+
+window.exoMusic = { get E() { return E; }, piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, signature, render, layerLoudness, report, telemetry, unit,
+  start: async () => { await ensureContext(); await ctx.resume(); if (!playing) setPlaying(true); }, stop: () => { if (playing) setPlaying(false); },
+  wrap: () => $("wrap").click(), arrive: () => arrive(), warp, section: (s) => { $("sec").value = s; $("sec").dispatchEvent(new Event("change", { bubbles: true })); },
+  get ctx() { return ctx; }, get song() { return S; }, get samples() { return sampleInfo; } };
+readUrl(); draw(); setInterval(() => { readout(); cueReadout(); }, 100); readout();
+</script>
+</body>
+</html>

@@ -275,6 +275,26 @@ async function session(name, size) {
     const off = await until(`(() => { const s = window.__dbg("ship"); return !s.pad && !!s.surface; })()`, 10000);
     check(T("the ship drives off the pad onto the surface"), !!off);
     await sleep(1000); await violations("after driving off");
+    // Sound (plans 66, 67): the first pointer started it; the song is on the shared clock; leaving the window suspends
+    // the context inside a second and coming back leads in. Headless Chrome may refuse audio without a flag: then skipped.
+    const snd = await run(`(async () => {
+      const A = () => window.exoAudio, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (!A() || A().state !== "running") return { skipped: A() ? A().state : "no context" };
+      const a = A(), out = { section: a.section, tier: a.tier, key: a.key, tempo: a.tempo, joinOnBar: a.join.e % 8 === 0, bar: a.bar, barNow: Math.floor(Date.now() / 1000 / (240 / a.tempo)), driftMs: a.driftMs };
+      const focus = document.hasFocus; document.hasFocus = () => false;
+      const t0 = performance.now(); window.dispatchEvent(new Event("blur"));
+      while (performance.now() - t0 < 1500 && A().state !== "suspended") await sleep(5);
+      out.suspendMs = Math.round(performance.now() - t0); out.suspended = A().state === "suspended";
+      document.hasFocus = focus; window.dispatchEvent(new Event("focus")); await sleep(600);
+      out.back = A().state; out.wrap = A().wrap; out.joinIn = A().join.in; out.rejoinOnBar = A().join.e % 8 === 0;
+      return out;
+    })()`);
+    if (snd?.skipped) console.log(`skip ${T("sound")}: the context is ${snd.skipped}`);
+    else {
+      check(T("sound: the song is in a section, in the bar every player is in"), ["still", "drift", "work", "travel", "arrival", "alarm"].includes(snd?.section) && snd.joinOnBar && Math.abs(snd.bar - snd.barNow) <= 1 && Math.abs(snd.driftMs) < 250, snd);
+      check(T("sound: leaving the window suspends the context within a second"), snd?.suspended && snd.suspendMs <= 1000, snd?.suspendMs);
+      check(T("sound: coming back resumes and leads in on a bar line"), snd?.back === "running" && snd.wrap === null && snd.rejoinOnBar && snd.joinIn > 0, { back: snd?.back, joinIn: snd?.joinIn });
+    }
   }
 
   // No world label is drawn over the HUD's text (the checklist read "TAP A CELLAMISU-MAJOR 3" with a planet's name
