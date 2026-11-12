@@ -23,7 +23,8 @@ The earlier Claude artifact (https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX) 
 ## Visual system
 
 - Single dark theme by choice, in Landroid's palette: eigengrau `#16161D`, two fill shades `#1C1C26` and `#232330`, line colors lavender `#B7B7FF`, cyan `#6FE3E0`, peach `#FFC79A`, pink `#FFB7D5`, and chartreuse `#C6FF00` for flags and stars. All colors are tokens in `:root`.
-- Type is IBM Plex Mono for headings, labels and menus, IBM Plex Sans for body; the telemetry, away log, toast and tips are jgs7 cells drawn through arfct/system-ascii (plan 24).
+- Type on the page (`index.html`) and the demos is IBM Plex Mono for headings and labels, IBM Plex Sans for body.
+- The game client (`game/client`) is drawn entirely in arfct/system-ascii (plan 68): every border, window, menu, button, row and text region is cells of the jgs-vector face in the Landroid theme, rendered by the system's HTML renderer (`renderDOM`; the Canvas renderer is deprecated). The default size is scale 1.25, labelled 100% in Settings; the other steps are 80%, 120% and 140%. Icons are Material Symbols Sharp drawn as cell blocks (`g.icon`), never swapped for jgs glyphs. Buttons and rows keep 44 px targets with the cells drawn inside them. Outside the system: the modal scrim (a flat CSS box), the Google and Apple sign-in buttons and the gate's brand images, the camera control and the touch stick (SVG with one-font-pixel strokes). No IBM Plex in the client once plan 68 lands.
 - The away log and other console blocks follow Landroid's catalog format: uppercase `KEY:` lines, lavender on eigengrau, flicker on load, disabled under reduced motion.
 
 ## The renderer draws every block figure
