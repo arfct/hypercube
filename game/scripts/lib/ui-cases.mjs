@@ -38,7 +38,7 @@ export const cases = [
   },
   {
     name: "region/howto-sheet",
-    build: (cols) => regionGrid(["HOW TO PLAY", "", "DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT.", "PINCH OR SCROLL TO ZOOM."], { frame: true, left: true, wrap: true, close: { id: "close", label: "CLOSE" } }, cols),
+    build: (cols) => regionGrid(["DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT.", "PINCH OR SCROLL TO ZOOM."], { frame: true, left: true, wrap: true, title: "HOW TO PLAY", close: { id: "close", label: "CLOSE" } }, cols),
   },
   {
     name: "menu/more",
@@ -66,7 +66,7 @@ export const cases = [
   {
     name: "menu/jobs",
     build: menu([
-      { kind: "kv", label: "Jobs at Olm depot", value: "0 done" },
+      { kind: "kv", label: "Jobs at Olm depot", value: "0 done", head: true },
       { kind: "sep" },
       row("j0", "Bring 6 ceramic", { icon: "local_shipping", value: "Pays 1 tungsten ingot", grey: true }),
       row("j1", "Bring 6 glass", { icon: "local_shipping", value: "Pays 2 iron ingot" }),

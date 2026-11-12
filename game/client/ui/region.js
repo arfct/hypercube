@@ -69,8 +69,8 @@ export function regionGrid(lines, o, budget) {
   const pad = o.frame ? 2 : 0;
   const top = o.frame ? 1 : 0;
   const g = new Grid(textW + pad * 2, rows.length + top * 2);
-  // o.close: the close button on the frame's title bar (the How to play sheet; client/ui/close.js).
-  if (o.frame) panel(g, 0, 0, g.cols, g.rows, { tone: fg, close: o.close });
+  // o.title and o.close: the title and the close button on the frame's title bar (the How to play sheet; client/ui/close.js).
+  if (o.frame) panel(g, 0, 0, g.cols, g.rows, { tone: fg, title: o.title, titleStyle: "chip", titleSpaces: !!o.title, close: o.close });
   rows.forEach((r, y) => {
     const n = Math.min(width(r.line), textW);
     const x = o.frame ? pad + (o.left ? 0 : (textW - n) >> 1) : o.align === "right" ? g.cols - 1 : 0;

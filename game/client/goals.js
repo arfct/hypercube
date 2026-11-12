@@ -139,7 +139,8 @@ export function createHowTo(host) {
   // The box's scrollbar and border take 26 px of the width; the frame takes four columns.
   const cols = () => colsFor(Math.min(innerWidth - 46, 560)) - 4;
   // The close is drawn on the frame's title bar and the button laid over it (client/ui/close.js).
-  const region = textRegion(body, { frame: true, left: true, close: { id: "close", label: "CLOSE" }, cols: () => cols() + 4 });
+  // The sheet's name is on the title bar, left of the close.
+  const region = textRegion(body, { frame: true, left: true, title: "HOW TO PLAY", close: { id: "close", label: "CLOSE" }, cols: () => cols() + 4 });
   const placeX = () => {
     const ub = body.querySelector(".ui-box");
     if (!ub || host.hidden) return;
@@ -158,16 +159,19 @@ export function createHowTo(host) {
     const c = cell();
     const stuck = box.scrollTop > c.h;
     x.classList.toggle("hx-stuck", stuck);
-    if (stuck) Object.assign(x.style, { left: `${box.clientWidth - 48}px`, top: `${box.scrollTop + 4}px`, width: "44px", height: "44px" });
+    // Stuck, the button is sticky (buildwin.css), so its place never depends on a scrollTop read
+    // that a touch fling can overtake.
+    if (stuck) Object.assign(x.style, { left: "", top: "", width: "", height: "" });
     else placeX();
   };
   box.addEventListener("scroll", pinX, { passive: true });
   new ResizeObserver(pinX).observe(body);
   const wrapTo = (text, n) => { const out = []; let line = ""; for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } if (line) out.push(line); return out; };
   const sheet = () => {
-    const out = [[["HOW TO PLAY", "flag"]]];
+    const out = [];
     for (const [head, rows] of coarse() ? HOW_TOUCH : HOW) {
-      out.push("", [[head, "accent"]]);
+      if (out.length) out.push("");
+      out.push([[head, "accent"]]);
       for (const [k, t] of rows) {
         const indent = k ? KEY_COLS : 0, text = wrapTo(t.toUpperCase(), Math.max(10, cols() - indent));
         text.forEach((l, i) => out.push(k ? [[i ? "".padEnd(indent) : k.padEnd(indent), "flag"], [l, "dim"]] : [[l, "dim"]]));
