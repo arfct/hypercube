@@ -10,6 +10,7 @@
 import { Grid, button, divider, dividerV, panel } from "@arfct/system-ascii";
 import { placeClose } from "./close.js";
 import { cell, onRedraw, paintLayer } from "./paint.js";
+import { fillBar } from "./theme.js";
 
 const later = (fn) => {
   let queued = false;
@@ -75,14 +76,18 @@ export function dressFrame(el, o = {}) {
     onBar();
     const title = (o.titleSel ? barText(el, o.titleSel) : (o.title ?? "").toUpperCase()) || undefined;
     const status = (o.statusSel && barText(el, o.statusSel)) || undefined;
-    const key = JSON.stringify([cols, rows, seps, c.w, xState, devicePixelRatio, title, status]);
+    // The room above the window the close's hit may reach into (none when the window clips).
+    const above = getComputedStyle(el).overflowY === "visible" ? Math.max(0, Math.min(44, Math.floor(r.top))) : 0;
+    const key = JSON.stringify([cols, rows, seps, c.w, xState, devicePixelRatio, title, status, above]);
     if (key === last && layer.box) return;
     last = key;
     const g = new Grid(cols, rows);
     const close = xOn ? { id: "close", label: x.getAttribute("aria-label") ?? "Close", state: xState } : undefined;
-    // Chip style: the title and status cells get the window's fill, so the world and HUD text behind
-    // the bar's upper half never show through them (a halo is an outline, not a fill).
+    // Chip style, and fillBar for the rest of the bar: the whole title row gets the window's fill, so
+    // the world and HUD text behind the bar's upper half never show through it, between the title,
+    // the status and the close (a halo is an outline, not a fill).
     panel(g, 0, 0, cols, rows, { title, status: status ? { text: status, tone: o.statusTone } : undefined, titleStyle: "chip", titleSpaces: true, close });
+    fillBar(g, 0, 0, cols);
     for (const s of seps) {
       if (!s.v && s.y > 0 && s.y < rows - 1) divider(g, 0, s.y, cols);
     }
@@ -104,7 +109,7 @@ export function dressFrame(el, o = {}) {
           const q = e.getBoundingClientRect();
           return { x0: q.left - r.left, y0: q.top - r.top, x1: q.right - r.left, y1: q.bottom - r.top };
         });
-      placeClose(x, probe, "close", others);
+      placeClose(x, probe, "close", others, above);
     }
     layer.draw(g);
   });

@@ -45,8 +45,9 @@
 /* The close moved to the title bar (client/ui/close.js); the head keeps the 48 px it had (the 44 px button and its padding). */
 .bw-head { min-height:48px; box-sizing:border-box; }
 /* The tab's name and the Data count are drawn on the title bar (client/ui/frame.js); with no Base / Ship switch the
-   head is only the room the close's 44 px hit needs under the bar, and has no divider. */
-.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]))) { min-height:calc(44px - var(--cell-h, 18.75px)); padding:0; }
+   head holds nothing visible and takes no room: the close's 44 px hit reaches above the window instead
+   (client/ui/close.js), so the body starts right under the bar. */
+.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]))) { min-height:0; padding:0; }
 .sa-frame .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
