@@ -11,6 +11,7 @@ import { log, planetById, layoutOf, cargoRoom, fuelReserve } from "./world.js";
 import { setDownHome } from "./home.js";
 import { PIECE_COLORS } from "./world.js";
 import { fuelsOf } from "./catalog.js";
+import { orientOfDir } from "./orient.js";
 // A wreck is its owner's for a day of world time, then anyone's to salvage (plan 40, point 4).
 export const WRECK_OWNED_SECONDS = 24 * 3600;
 // How near the ship must be to recover or salvage: the welding figure's reach on a surface.
@@ -30,7 +31,7 @@ export function wreckInReach(state, ship) {
 // The loaner (plan 22, proposal 1): a Cockpit, one Thruster and one Cargo. Its pieces are lent: they
 // return nothing when ground or salvaged and drop nothing when they fall, so a loaner is never a source of material.
 export function loanerHull(shipId) {
-    const y = Math.floor(K.SHIP_CELLS / 2), at = (x, z, block, kind, dir, color) => ({ id: `${shipId}-l${x}${z}`, x, y, z, kind, dir, profile: "straight", color, welded: true, by: "", block, lent: true });
+    const y = Math.floor(K.SHIP_CELLS / 2), at = (x, z, block, kind, dir, color) => ({ id: `${shipId}-l${x}${z}`, x, y, z, kind, dir, orient: orientOfDir(kind, dir), profile: "straight", color, welded: true, by: "", block, lent: true });
     return [at(1, 0, "thruster", "slope", "W", PIECE_COLORS[2]), at(2, 0, "cargo", "cube", "", PIECE_COLORS[0]), at(2, 1, "cockpit", "cube", "", PIECE_COLORS[1])];
 }
 // The ship becomes a wreck where it is, and its owner is given the loaner at the landing site. A

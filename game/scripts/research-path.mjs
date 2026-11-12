@@ -128,7 +128,7 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   os.pieces.push(piece("orbitalThruster", 9, 9)); os.burn = 0.5; S.defaultCrew(old).known.push("orbitalThruster", "launchThruster");
   S.upgradeState(old);
   const crew = S.defaultCrew(old);
-  check("a v22 Orbital thruster loads as Launch thrusters", old.v === 24 && !os.pieces.some((q) => q.block === "orbitalThruster") && os.pieces.some((q) => q.block === "launchThruster" && q.welded));
+  check("a v22 Orbital thruster loads as Launch thrusters", old.v === S.STATE_VERSION && !os.pieces.some((q) => q.block === "orbitalThruster") && os.pieces.some((q) => q.block === "launchThruster" && q.welded));
   check("the crew that knew it knows Launch thrusters, once", !crew.known.includes("orbitalThruster") && crew.known.filter((b) => b === "launchThruster").length === 1);
   check("the ship gets the Propellant reserve and keeps its Carbon burn", os.items.Propellant === S.FUEL_RESERVE && os.burn.Carbon === 0.5, JSON.stringify({ items: os.items, burn: os.burn }));
   const once = JSON.stringify(old); S.upgradeState(old);

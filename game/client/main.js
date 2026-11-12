@@ -6,7 +6,7 @@
 // out with the lens that frames the level, overhead outside build mode (plan 59). Flying uses the
 // tier on screen; there is no cockpit view.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, placedDir, hasSides } from "./picker.js";
+import { createPicker, placedOrient, pickOrient, orientModel, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
@@ -53,6 +53,7 @@ import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut } from "./sim/index.js";
+import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
@@ -835,7 +836,7 @@ export function stepLanding(now) {
 
 // ---- the Edit tool (plan 21 gestures, plan 14 figure), in structure view and at the ship level ----
 
-export const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, tool: "build" };
+export const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", orient: 1, color: C.LAV, layer: 0, view: 0, tool: "build" };
 export let editing = false, roofOff = false, hoverInfo = null, flashUntil = 0;
 // Shots in flight from the figure to blocks being deleted, in grid cells; the next fires when the last lands.
 export let shots = [], shotQueueEnd = 0;
@@ -1114,16 +1115,12 @@ function modifyPicked(what, v) {
     if (q.color !== v) { net.send({ type: "recolor", structure: s.id, id: q.id, color: v }); remember({ placed: [], removed: [], recolored: [{ id: q.id, color: q.color }] }); q.color = v; }
     return true;
   }
-  if (what === "turn") {
-    if (!hasSides(q.kind)) { toast("THAT PIECE DOES NOT TURN"); return false; }
-    net.send({ type: "turn", structure: s.id, id: q.id, quarters: v }); remember({ placed: [], removed: [], turned: [{ id: q.id, quarters: v }] });
-    return true;
-  }
+  if (what === "turn") return turnPlaced(s, q, v.axis, v.n);
   return false;
 }
 // The modifiers show the picked piece's colour and low side, so they follow it when the server's state changes it.
 let pickedKey = "";
-function refreshPickedControls() { const q = pickedPiece(), key = q ? `${q.id}|${q.color}|${q.dir}` : ""; if (key !== pickedKey) { pickedKey = key; if (pick.tool === "select") picker.refresh(); } }
+function refreshPickedControls() { const q = pickedPiece(), key = q ? `${q.id}|${q.color}|${q.dir}|${q.orient}` : ""; if (key !== pickedKey) { pickedKey = key; if (pick.tool === "select") picker.refresh(); } }
 function selectAt(e) {
   const s = editedStructure(); if (!s) return true;
   const info = targetInfo(s, s.frame, e.clientX, e.clientY, true), q = info.hit && at(s, ...info.hit);
@@ -1170,7 +1167,8 @@ function placeAt(s, [x, y, z]) {
   // The server refuses a cell the base's area does not touch (plan 60); say so at once.
   if (s.kind === "structure" && outsideArea(s.structure, [x, y])) { toast("OUTSIDE THE BASE'S AREA"); return null; }
   const kind = blockShape(pick.block, pick.kind);
-  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: placedDir(kind, pick.dir, editQuarter()), profile: pick.profile, color: pick.color };
+  const orient = placedOrient(kind, pick.block, pickOrient(pick), editQuarter());
+  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: orientModel(kind, orient).dir, orient, profile: pick.profile, color: pick.color };
   pending.set(`${x},${y},${z}`, { ...piece, welded: false, pendingUntil: performance.now() + 2000 });
   net.send({ type: "place", structure: s.id, piece });
   return piece.id;
@@ -1201,8 +1199,8 @@ function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH)
 function undo() {
   const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
   for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of pending) if (v.id === id) pending.delete(k); }
-  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, profile: q.profile, color: q.color } });
-  for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: -t.quarters });
+  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, ...(validOrient(q.orient) ? { orient: q.orient } : {}), profile: q.profile, color: q.color } });
+  for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: 0, orient: t.from });
   for (const r of e.recolored || []) net.send({ type: "recolor", structure: s.id, id: r.id, color: r.color });
   ui.undo.disabled = history.length === 0;
 }
@@ -1237,22 +1235,32 @@ function deleteAtPoint(px, py) {
   const q = deleteAt(s, info.hit); if (q) remember({ placed: [], removed: [q] });
   return true;
 }
-// Q and E in the editor turn the placed piece under the pointer in place (a slope or a corner),
-// or, over an empty cell, the pick; the camera turns by the camera control there.
+// The rotation keys in the editor (plan 42) turn the placed piece under the pointer in place (a slope or a
+// corner), or, over an empty cell, the pick; the camera turns by the camera control there. Yaw is about the
+// vertical (positive: clockwise on screen); pitch about the camera's right snapped to the grid's axes, the
+// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera). The turn
+// message carries the new orientation, and undo sends the old one back.
 let lastEditPointer = null;
-function turnUnderPointer(quarters) {
-  if (pick.tool === "select") { modifyPicked("turn", quarters); return; }
+function turnPlaced(s, q, axis, n) {
+  if (!hasSides(q.kind)) { toast("THAT PIECE DOES NOT TURN"); return false; }
+  if (axis === "pitch" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
+  const from = orientOf(q), to = turnInView(from, axis, n, editQuarter());
+  net.send({ type: "turn", structure: s.id, id: q.id, quarters: 0, orient: to });
+  remember({ placed: [], removed: [], turned: [{ id: q.id, from, to }] });
+  return true;
+}
+function turnUnderPointer(axis, n) {
+  if (pick.tool === "select") { modifyPicked("turn", { axis, n }); return; }
   const s = editedStructure();
   if (s && lastEditPointer) {
     const info = targetInfo(s, s.frame, lastEditPointer.x, lastEditPointer.y, true), q = info.hit && at(s, ...info.hit);
     if (q && hasSides(q.kind) && s.pieces.includes(q)) {
-      net.send({ type: "turn", structure: s.id, id: q.id, quarters });
-      remember({ placed: [], removed: [], turned: [{ id: q.id, quarters }] });
+      turnPlaced(s, q, axis, n);
       hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
       return;
     }
   }
-  picker.rotate(quarters);
+  picker.turn(axis, n);
 }
 function editPointerMove(e) {
   const s = editedStructure(); if (!s) return;
@@ -2151,7 +2159,8 @@ addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, k = KEYMAP[c];
   // The back-tick drops the debug console (issue #195); its field keeps every key while it is open.
-  if (c === "Backquote") { e.preventDefault(); devConsole.toggle(); return; }
+  // In the editor it resets the pick's orientation (plan 42); Shift with it still drops the console there.
+  if (c === "Backquote") { e.preventDefault(); if (editing && !e.shiftKey) picker.resetOrient(); else devConsole.toggle(); return; }
   if (c === "F10") { e.preventDefault(); toggleFullscreen(); return; }
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
@@ -2168,7 +2177,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyK") toggleBuildWindow();
   if (c === "KeyJ") goals.toggle();
   if (c === "KeyH") howto.toggle();
-  if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer(c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
+  if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
@@ -2179,7 +2188,11 @@ addEventListener("keydown", (e) => {
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
     if (c === "KeyO") ui.roof.click();
-    if (c === "KeyR") picker.rotate(1);
+    // Plan 42's keys: A and D yaw (D turns the front to the screen's right), R as D; W and S pitch (W tips the
+    // top away from the camera). The stick keys are off while editing, so the cluster is free.
+    if (c === "KeyD" || c === "KeyR") turnUnderPointer("yaw", -1);
+    if (c === "KeyA") turnUnderPointer("yaw", 1);
+    if (c === "KeyW" || c === "KeyS") { e.preventDefault(); turnUnderPointer("pitch", c === "KeyW" ? 1 : -1); }
     if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
     // Digits 1-3 picked the layer; the layer control is hidden until it works, so they do nothing.
@@ -2571,7 +2584,7 @@ window.__dbg = (what, arg) => {
   if (what === "edit") { go({ type: "edit", on: !!arg }); return editing; }
   if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
-  if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, window: ui.win.hidden ? 0 : ui.win.querySelectorAll(".bw-row, .bw-grid .pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
+  if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, orient: pick.orient, window: ui.win.hidden ? 0 : ui.win.querySelectorAll(".bw-row, .bw-grid .pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
   if (what === "leave") { net.leave(); return true; }
   if (what === "socket") return net.socketState();
   if (what === "padFocus") { const b = padFocus; return b ? { id: b.id || b.dataset.level || b.querySelector(".t")?.textContent, grey: greyed(b), tip: tip.hidden ? null : tip.textContent, menu: menuOpen } : null; }
@@ -2649,7 +2662,7 @@ window.__dbg = (what, arg) => {
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
-  if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, profile: q.profile, welded: q.welded })) : null; }
+  if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, orient: q.orient, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, ground: surface && surface.shown ? surface.opacity ?? 0 : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }
   if (what === "send") { net.send(arg); return true; }
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.

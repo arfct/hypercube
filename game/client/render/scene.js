@@ -5,7 +5,8 @@
 // received, the focus, the selection, input and the edit tool; this module reads them through its
 // imports of main.js and main.js calls in here, so the two import each other. Nothing at this
 // module's top level may read a main.js binding: it is evaluated first.
-import { placedDir } from "../picker.js";
+import { placedOrient, pickOrient, orientModel } from "../picker.js";
+import { orientOf } from "../sim/orient.js";
 import { gridFrame, axisFrame, cellToWorld } from "../frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "../figure.js";
 import { createView, C, MORPH_MS, SKY_DOLLY } from "./index.js";
@@ -491,7 +492,7 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
   const now = Date.now() / 1000, reduced = REDUCED_MOTION.matches, list = [];
   for (const q of grid.pieces ?? []) {
     if (!q.welded || !isProducer(q) || (lifted && q.z === LAYERS - 1)) continue;
-    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
+    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${q.orient}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
     const at = { px: q.x + 0.5 - ox, py: q.y + 0.5 - oy, pz: q.z };
     const p = pulses.pulseOf(grid.id, q.id, now, reduced);
     // The scaled copy hides the block under it, so its lines run at full opacity from the product's colour back to
@@ -528,7 +529,7 @@ const pieceKeys = new WeakMap();
 function piecesKey(pieces, lifted, items = null) {
   const tag = `${lifted ? 1 : 0}${editing ? 1 : 0}${pieces.length}`, c = pieceKeys.get(pieces);
   if (c && c.tag === tag && c.items === items) return c.key;
-  const key = pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing && pieces.some((q) => !q.welded) ? "|edit" : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : "");
+  const key = pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + (q.orient ?? "") + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing && pieces.some((q) => !q.welded) ? "|edit" : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : "");
   pieceKeys.set(pieces, { tag, items, key });
   return key;
 }
@@ -536,7 +537,7 @@ function piecesKey(pieces, lifted, items = null) {
 function pieceParts(q, z = q.z, frame = !q.welded) { return blockParts(q.block, pieceModel(q, z, frame)); }
 function pieceModel(q, z = q.z, frame = !q.welded) {
   const color = frame ? C.FLAG : q.dark || q.paused ? C.DIM : damagedColor(q.block === "extractor" ? C.CYAN : q.color, q);
-  return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, dir: q.dir, profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
+  return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, ...orientModel(q.kind, orientOf(q)), profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted, items = null) {
   const dealt = items ? dealContents(items, pieces) : null;
@@ -1066,11 +1067,11 @@ function drawHover(hover, f) {
 export function outsideArea(s, cell) { return !!s && s.plane === "surface" && !!cell && !inBaseArea(s, cell[0], cell[1]); }
 function drawGhost(cell, f, s = null) {
   const out = outsideArea(s, cell);
-  const quarter = editQuarter(), key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${pick.dir}|${quarter}|${pick.color}|${out}` : "";
+  const quarter = editQuarter(), orient = placedOrient(pick.kind, pick.block, pickOrient(pick), quarter), key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${orient}|${quarter}|${pick.color}|${out}` : "";
   if (key !== ghostKey) {
     setGhostKey(key);
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, quarter), profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? C.EIGENGRAU3 : pick.color, welded: false }) : []);
+    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? C.EIGENGRAU3 : pick.color, welded: false }) : []);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); ghost.group.rotation.z = f.rot; }

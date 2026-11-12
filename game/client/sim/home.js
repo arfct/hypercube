@@ -86,7 +86,7 @@ const ROVER_FORWARD = 2;
 export function roverHull(shipId) {
     // The rover sits at the front of its grid (+x, the heading's direction), leaving the cells behind it to build on.
     const c = Math.floor(K.SHIP_CELLS / 2), f = c + ROVER_FORWARD, pieces = [];
-    const at = (x, py, z, block, kind, color) => pieces.push({ id: `${shipId}-r${pieces.length}`, x, y: py, z, kind, dir: "", profile: "straight", color, welded: true, by: "", block });
+    const at = (x, py, z, block, kind, color) => pieces.push({ id: `${shipId}-r${pieces.length}`, x, y: py, z, kind, dir: "", orient: 0, profile: "straight", color, welded: true, by: "", block });
     at(f, c, 0, "cockpit", "cube", PIECE_COLORS[1]);
     at(f - 1, c, 0, "cargo", "cube", PIECE_COLORS[0]);
     for (const x of [f, f - 1])
