@@ -99,6 +99,11 @@ export function readItems(root) {
           ctl.set(id, b);
         }
         own.push(e);
+      } else if (e.tagName === "INPUT") {
+        // A bare text input (the invite link): a framed field around it.
+        const id = `r${n++}`;
+        items.push({ kind: "field", id });
+        ctl.set(id, e);
       } else if (e.tagName === "BUTTON" || c.contains("row")) {
         const id = `r${n++}`;
         items.push(rowItem(e, id));
@@ -199,7 +204,9 @@ export function hostWindow(root, layout, o = {}) {
     for (const s of g.slots ?? []) {
       const e = ctl.get(s.id);
       if (!e) continue;
-      e.classList.add(s.kind === "region" ? "sa-place" : "sa-ctl");
+      if (s.kind === "region") e.classList.add("sa-place");
+      else if (s.kind === "text") e.classList.add("sa-place", "sa-input");
+      else e.classList.add("sa-ctl");
       const x0 = Math.round(s.x * 7 * box.k) / dpr;
       const x1 = Math.round((s.x + s.w) * 7 * box.k) / dpr;
       const y0 = box.rows.top(s.y) / dpr;

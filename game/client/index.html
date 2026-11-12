@@ -49,7 +49,7 @@
   #console .out .cmd { color:var(--flag); }
   #console .out .err { color:var(--peach); }
   #console .out .dim { color:var(--dim); }
-  #console .in { display:flex; gap:8px; align-items:center; border-top:1px solid var(--dim); padding-top:6px; margin-top:6px; }
+  #console .in { display:flex; gap:8px; align-items:center; padding-top:6px; margin-top:6px; }
   #console .in .prompt { color:var(--flag); }
   #console input { flex:1; font:inherit; letter-spacing:inherit; color:var(--ink); background:none; border:0; padding:0; outline:none; }
   #toast { right:var(--sar); bottom:104px; }
@@ -249,14 +249,14 @@
   /* The inventory sheet (plan 32, client/inventory.js): two columns side by side, stacked on a phone. */
   #inventory { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(720px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100vh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:5; }
   #inventory[hidden] { display:none; }
-  #inventory .ihead { display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; border-bottom:1px solid var(--fill2); }
+  #inventory .ihead { display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; }
   #inventory .ititle { flex:1; }
   #inventory .ichips { display:flex; gap:4px; }
   #inventory .chip { min-width:44px; height:44px; padding:0 8px; background:none; border:1px solid var(--dim); color:var(--dim); }
   #inventory .chip.on { color:var(--bg); background:var(--flag); border-color:var(--flag); }
   #inventory .icols { display:flex; min-height:0; overflow-y:auto; touch-action:pan-y; }
   #inventory .icol { flex:1; min-width:0; padding:8px 4px 8px 12px; }
-  #inventory .icol + .icol { border-left:1px solid var(--fill2); }
+  #inventory .icol + .icol { border-left:0; }
   #inventory .icol.none .iacts { display:none; }
   #inventory .ihdr { display:flex; align-items:flex-start; min-height:32px; margin-bottom:4px; }
   #inventory .ihdr .itxt { flex:1; min-width:0; }
@@ -275,7 +275,7 @@
     #buildWin { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory { left:calc(6px + var(--sal)); width:calc(100vw - 12px - var(--sal) - var(--sar)); }
     #inventory .icols { flex-direction:column; }
-    #inventory .icol + .icol { border-left:0; border-top:1px solid var(--fill2); }
+    #inventory .icol + .icol { border-left:0; border-top:0; }
   }
   /* Windows drawn by system-ascii (client/ui/host.js, plan 68): the grid is painted behind, and the
      app's own controls lie transparent over their targets; text that is not a control is visually hidden. */
@@ -294,11 +294,15 @@
   .sa-win input[type=range].sa-ctl::-webkit-slider-runnable-track { background:transparent; height:100%; }
   .sa-win input[type=range].sa-ctl::-webkit-slider-thumb { -webkit-appearance:none; width:var(--cell-w); height:100%; background:transparent; }
   .sa-win input[type=range].sa-ctl::-moz-range-thumb { width:var(--cell-w); background:transparent; border:0; }
-  .sa-win .sa-ctl input, .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
+  .sa-win .sa-ctl input, .sa-win .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
   .sa-ib { position:relative; background:transparent !important; border:0 !important; padding:0 !important; }
   .sa-ib > .ms { opacity:0; }
   .sa-ib > .ui-paint { position:absolute; pointer-events:none; }
   #away .box, #halt .box { position:relative; }
+  /* Text fields (client/ui/field.js): the input in the face, three cells tall, inside the frame the grid draws. */
+  .sa-field { font:var(--cell-font) jgs-vector-cell !important; line-height:var(--cell-h) !important; letter-spacing:0 !important; height:calc(var(--cell-h) * 3) !important; padding:0 calc(var(--cell-w) * 2) !important; border:0 !important; border-radius:0 !important; background:transparent !important; outline:none !important; box-shadow:none !important; box-sizing:border-box !important; color:var(--lav) !important; caret-color:var(--flag); }
+  .sa-field::placeholder { color:var(--dim) !important; }
+  .sa-field-bg { pointer-events:none; }
   .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 </style>
 </head>

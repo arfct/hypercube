@@ -9,9 +9,10 @@
 //   { kind: "ctl", label, icon?, value?, range?: id, buttons?: [{ id, icon, label }], text? }
 //     a row of the app's own controls (Settings' sliders, the size stepper, the agent row)
 //   { kind: "button", id, label }         a chip at the foot (Close)
+//   { kind: "field", id }                 a framed slot for the app's own text input
 //   { kind: "region", id, cols, rows }    room for a text region that draws itself (client/ascii.js)
 // `state` is { hover, focus }: the id of the row the pointer is over and the one with focus.
-import { Grid, button, divider, faces, heading, iconBox, iconButton, icons, kv, note, row, slider, windowFrame } from "@arfct/system-ascii";
+import { Grid, button, divider, faces, field, heading, iconBox, iconButton, icons, kv, note, row, slider, windowFrame } from "@arfct/system-ascii";
 import { FACE } from "./theme.js";
 
 const len = (s) => [...(s ?? "")].length;
@@ -29,6 +30,7 @@ function need(it) {
   if (it.kind === "kv") return 4 + len(it.label) + 2 + len(it.value);
   if (it.kind === "heading") return 4 + len(it.text);
   if (it.kind === "region") return it.cols + 6;
+  if (it.kind === "field") return 24;
   if (it.kind === "note") return Math.min(36, len(it.text) + 4);
   if (it.kind === "button") return len(it.label) + 6;
   if (it.kind === "ctl") return 6 + len(it.label) + (it.range ? 14 : 0) + (it.text ? 2 + Math.min(24, len(it.text)) : 0) + (it.buttons?.length ?? 0) * 6 + (it.value ? 6 : 0);
@@ -122,6 +124,8 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
           g.band(ty, 1, 44);
         }
         y += bh;
+      } else if (it.kind === "field") {
+        y += field(g, 2, y, iw - 2, { id: it.id, style: "frame", state: st(it.id) }).rows;
       } else if (it.kind === "region") {
         g.slot(it.id, 3, y, it.cols, it.rows, { kind: "region" });
         y += it.rows;

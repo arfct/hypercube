@@ -32,6 +32,7 @@ import { makeStateOf } from "./buildmenu.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
+import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
 import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
@@ -2724,3 +2725,7 @@ hostWindow(ui.halt.querySelector(".box"), menuGrid, { minPx: 0 });
 hostWindow(ui.away.querySelector(".box"), menuGrid, { minPx: 0 });
 // The invite sheet (coop.js) is made when an invite arrives: hosted and a modal while it is up.
 new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.classList?.contains("invite")) { hostWindow(n, menuGrid, { minPx: 0, marginPx: 40 }); const u = modal(n, { onClose: () => n.isConnected && n.querySelector("button")?.click() }); new MutationObserver((_, o) => { if (!n.isConnected) { o.disconnect(); u(); } }).observe(document.body, { childList: true }); } }).observe(document.body, { childList: true });
+// The inventory and the build UI (EX-4): frames, icon buttons and chips over their HTML layout.
+dressAll(BUILD_RULES);
+// Text entry (EX-5): framed fields over the native inputs, the console framed.
+dressAll(TEXT_RULES);
