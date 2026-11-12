@@ -99,7 +99,7 @@ check("goal: reach orbit", goal(a, "orbit"));
 check("a rover founds a base on the surface", S.act(state, b, { type: "found" }) === null);
 const base = state.structures.at(-1);
 run(state, 1.1);
-check("goal: found a base, on the founder's own track copied to the base", goal(b, "found") && S.trackOf(state, b) === base.id);
+check("goal: found a base, on the founder's own checklist", goal(b, "found") && S.trackOf(state, b) === b.id);
 // Out of the base's reach (a drive's length away), with ore aboard.
 { const [cx, cy] = layout.clearCell(Math.min(layout.side - 2, base.x + 6 + 26), base.y + 6); b.x = (cx + 0.5) * S.CELL_UNITS; b.y = (cy + 0.5) * S.CELL_UNITS; b.speed = 0; }
 b.items = { "Copper ore": 5 };
