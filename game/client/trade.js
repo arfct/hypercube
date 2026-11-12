@@ -4,6 +4,9 @@
 // refuses with), and a tap on it toasts the reason. Text is drawn through system-ascii (plan 24) in
 // the menus' frame; the icons are Material Symbols Sharp. Built on demand, so index.html is untouched.
 import { textRegion, colsFor, itemRun, itemMark } from "./ascii.js";
+import { modal } from "@arfct/system-ascii";
+import { hostWindow } from "./ui/host.js";
+import { menuGrid } from "./ui/menus.js";
 import { tradeBase, canTrade, standingOf, rowTakes, exoticLeft, totalOf, shipCapacity, isNpcId, npcBaseById, STANDING_MAX, EXOTIC_DAILY } from "./sim/index.js";
 
 const CSS = `
@@ -56,7 +59,10 @@ export function createTradeSheet({ send, toast }) {
   const rowsHost = root.querySelector(".rows");
   let open = false, rows = [], key = "", last = { state: null, ship: null };
 
-  function close() { open = false; root.hidden = true; }
+  // The sheet is drawn by the window host (plan 68, EX-3) and is a modal while open.
+  hostWindow(box, menuGrid, { minPx: () => Math.min(440, innerWidth - 20) });
+  let unmodal = null;
+  function close() { open = false; root.hidden = true; const u = unmodal; unmodal = null; u?.(); }
   root.querySelector(".close").addEventListener("click", close);
   root.addEventListener("click", (e) => { if (e.target === root) close(); });
   // Escape closes the sheet before the game's own Escape (zoom out) sees it.
@@ -110,7 +116,7 @@ export function createTradeSheet({ send, toast }) {
   }
 
   return {
-    open() { open = true; key = ""; root.hidden = false; update(last.state, last.ship); box.querySelector("button")?.focus({ preventScroll: true }); },
+    open() { open = true; key = ""; root.hidden = false; update(last.state, last.ship); box.querySelector("button")?.focus({ preventScroll: true }); if (open) unmodal ??= modal(root, { initial: box.querySelector("button"), onClose: () => { unmodal = null; if (open) close(); } }); },
     close, update,
     get isOpen() { return open; },
     // For scripts: the rows as drawn.

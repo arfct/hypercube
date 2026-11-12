@@ -5,6 +5,8 @@
 // box no taller than the screen that scrolls (plan 64), and on a coarse pointer it names the bar's buttons and the
 // gestures in place of the keys.
 import { textRegion, colsFor } from "./ascii.js";
+import { modal } from "@arfct/system-ascii";
+import { dressIconButton } from "./ui/ib.js";
 import { goalsFor } from "./sim/index.js";
 import { narrow } from "./topleft.js";
 
@@ -148,8 +150,11 @@ export function createHowTo(host) {
     }
     return out;
   };
-  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); box.scrollTop = 0; box.focus({ preventScroll: true }); };
-  const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); };
+  // The close is an icon button (plan 68); open, the sheet is a modal: Tab stays inside, Escape closes.
+  dressIconButton(x, "close");
+  let unmodal = null;
+  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); box.scrollTop = 0; box.focus({ preventScroll: true }); unmodal ??= modal(host, { initial: box, onClose: () => { unmodal = null; if (!host.hidden) close(); } }); };
+  const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); const u = unmodal; unmodal = null; u?.(); };
   x.addEventListener("click", close);
   // A tap on the backdrop closes; a tap or a drag on the sheet scrolls it and leaves it open.
   host.addEventListener("click", (e) => { if (e.target === host) close(); });
