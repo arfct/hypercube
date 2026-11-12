@@ -149,6 +149,8 @@ The busy minute: 60 s of the work section at the base tier, with a dock and its 
 2. The owner listens; levels and variants are adjusted from that.
 3. Port with Music v2 (plan 66, phase of the game port): `makeCues` replaces `playCue` in `game/client/chip.js` behind `sound.cue(id, when, { pan, level })`, which keeps its signature, so `cuesOf` and the call sites do not change.
 
+The game port exists: `game/client/cueset.js` behind `sound.cue` and `sound.loop`, with select, toast, zoomin, zoomout, found, linklost, mine, thrust and drive wired; hit stays unwired.
+
 ## Depends on
 
 Plan 66 (the piece, its sections, the samples), plan 25 (the cue names and the one-system rules this keeps: one key, one clock, one motif, one space).

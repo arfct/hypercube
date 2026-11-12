@@ -363,6 +363,8 @@ The demo page is the test bed. Each phase ends with something the demo shows and
 
 A first demo of the engine exists at `demos/music-v2.html`, self-contained and separate from `game/client`.
 
+The game port exists: `game/client/music.js`, `engine.js`, `cueset.js` and `sound.js` are the demo's engine as modules, fed by the game's state; `game/README.md`, Sound, has the mapping.
+
 | Phase | Built | The demo shows | Exit test |
 |---|---|---|---|
 | 0 Measure and mend | `game/scripts/music-measure.mjs`; the demo importing `game/client` modules in place of its copy; absolute time; the `.m4a` set or a decision to drop the fallback; device checks | A Measure button that prints the proxies for the current settings | The script prints the proxy table for version 1 on six seeds and the numbers replace every "unknown" above. `score-path` asserts that notes and the drone are continuous across 00:00 UTC. Opus and the `interrupted` state are reported from one iPhone and one Android phone |
