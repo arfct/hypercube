@@ -13,12 +13,13 @@ import { emptyGoals } from "./goals.js";
 import { emptyJobs } from "./jobs.js";
 import { markHome, homePlanet, setDownHome, roverHull } from "./home.js";
 import { migrateCrews } from "./crew.js";
+import { validOrient, orientOfDir } from "./orient.js";
 import { PIECE_COLORS, fuelReserve, planetById, structureById, orbitBase, log, layoutOf, homeSector, hasComputer, extractorPiece, extractorCell, extractorAt, computerPiece, bradOf, baseName, allPlanets, addNpcBase, type WorldState, type Ship, type Piece, type PieceKind } from "./world.js";
 
 const HALF = K.STRUCTURE_CELLS / 2;
 
 /** The version this code writes: upgradeState brings an older state up to it and refuses a newer one. */
-export const STATE_VERSION = 24;
+export const STATE_VERSION = 25;
 /** A stored state from a newer build than this one. Nothing in it was changed. */
 export class NewerStateError extends Error {
   constructor(public v: number) { super(`stored state is v${v}; this code reads up to v${STATE_VERSION}`); }
@@ -133,7 +134,16 @@ export function upgradeState(state: WorldState): void {
   migrateOrbital(state);
   if (state.v < 23) for (const s of state.ships) for (const f of fuelsOf(s.pieces)) if ((s.items[f] || 0) < fuelReserve(s, f)) s.items[f] = fuelReserve(s, f);
   if (state.v < 24) migrateBaseGrids(state);
+  // v24 to v25 (plan 42): every piece carries its orientation, the upright one its dir names.
+  // Idempotent: a piece that has a valid orient keeps it.
+  migrateOrient(state);
   state.v = STATE_VERSION;
+}
+// Plan 42: a piece stored before orientations reads as the upright orientation of its dir; a cube
+// or a flat piece is 0. Ships, bases and wrecks alike.
+export function migrateOrient(state: WorldState): void {
+  const grids = [...state.ships.map((s) => s.pieces), ...state.structures.map((s) => s.pieces), ...(state.wrecks ?? []).map((w) => w.pieces)];
+  for (const pieces of grids) for (const q of pieces ?? []) if (!validOrient(q.orient)) q.orient = orientOfDir(q.kind, q.dir);
 }
 // A home sector stored before bodies had shapes, or before orbits were spaced, takes those from a
 // fresh generation of its seed.
@@ -301,8 +311,8 @@ function addMissing(ship: Ship, block: BlockId, kind: PieceKind, dir: string, [c
     const d = Math.hypot(x - cx, y - cy, (z - cz) * 2);
     if (d < bd) { bd = d; best = [x, y, z]; }
   }
-  if (!best) { const q = ship.pieces.find((p) => p.block === "armor" && p.kind === kind) ?? ship.pieces.find((p) => p.block === "armor"); if (q) { q.block = block; q.kind = kind; q.dir = dir; } return; }
-  ship.pieces.push({ id: `${ship.id}-m${block}`, x: best[0], y: best[1], z: best[2], kind, dir, profile: "straight", color: block === "cockpit" ? PIECE_COLORS[1] : PIECE_COLORS[2], welded: true, by: "", block });
+  if (!best) { const q = ship.pieces.find((p) => p.block === "armor" && p.kind === kind) ?? ship.pieces.find((p) => p.block === "armor"); if (q) { q.block = block; q.kind = kind; q.dir = dir; q.orient = orientOfDir(kind, dir); } return; }
+  ship.pieces.push({ id: `${ship.id}-m${block}`, x: best[0], y: best[1], z: best[2], kind, dir, orient: orientOfDir(kind, dir), profile: "straight", color: block === "cockpit" ? PIECE_COLORS[1] : PIECE_COLORS[2], welded: true, by: "", block });
 }
 
 // A world stored with planet-flag extractors: each becomes an extractor piece on a base in that

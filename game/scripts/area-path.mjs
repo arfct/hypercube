@@ -99,7 +99,7 @@ setTier(1); at(3);
   const m = old.structures.find((q) => q.id === base.id);
   check("a migrated base keeps every piece's world position", world(m) === before && m.x === base.x && m.y === base.y, `${before}`);
   check("and its centre", S.baseCentre(m).join() === centre.join());
-  check("the world is at v24", old.v === 24);
+  check("the world is at the current version", old.v === S.STATE_VERSION);
 }
 
 // Founding: the spacing (60 cells, centre to centre) keeps two 28 x 28 grids apart.
