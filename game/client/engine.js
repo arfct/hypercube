@@ -32,7 +32,7 @@ export const sampled = () => Object.keys(SAMPLES);
 
 // ---------- the engine: one graph for a context, live or offline ----------
 // The master: everything leaves at half level (-6 dB), as in version 1, so the sliders' middle is half of the demo's level.
-export const MASTER = 0.5, PAD_LEVEL = 0.05;
+export const MASTER = 0.5, PAD_LEVEL = 0.05, PRODUCT_LEVEL = 0.3;
 // Each layer's trim, set by rendering the layers one at a time (exoMusic.layerLoudness) so that the whole sits near -26 LUFS
 // with the line a little over the harmony and the bed and pulse under both.
 export const LAYER_TRIM = { bed: 0.6, harmony: 0.2, figure: 0.42, line: 0.16, counter: 0.14, pulse: 0.8, events: 0.3 };
@@ -71,8 +71,9 @@ export function makeEngine(ctx, live) {
     for (const name of LAYERS) if (name !== "bed") { const L = E.L[name]; if (L.v) { try { L.v.disconnect(); } catch {} E.nodes--; } L.v = G(1); L.v.connect(L.in); }
   };
   E.freshVoices(); E.L.bed.v = E.L.bed.in;
-  // Product tones (plan 25): the piece's voices, under the tone filter and the music's level, outside the song's gate.
-  E.products = G(0.16); E.products.connect(E.tone);
+  // Material tones (plan 25's products): struck voices under their own low-pass, on the cues' level (the Sound
+  // slider) with the world bus's send to the reverb, outside the song's gate. PRODUCT_LEVEL is set by rendering a tone alone.
+  E.products = G(PRODUCT_LEVEL); E.products.connect(LP(3200, 0.4)).connect(E.cues); E.products.connect(G(0.3)).connect(E.revIn);
   // Waves: the horn's harmonics fall as 1/k^2.2; the reed has odd harmonics only, falling as 1/k^2.4; the pad is a soft hollow wave.
   const wave = (f, n = 16) => { const re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = f(k); return ctx.createPeriodicWave(re, im); };
   E.waves = { horn: wave((k) => 1 / k ** 2.2, 12), reed: wave((k) => (k % 2 ? 1 / k ** 2.4 : 0), 12), pad: wave((k) => (1 / k) * (k % 2 ? 1 : 0.35) * Math.exp(-k / 2.5)) };

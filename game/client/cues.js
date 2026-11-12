@@ -70,8 +70,12 @@ export function cuesOf(prev, next, myShipId) {
 
   // Found (plan 67): a base of yours that was not there before.
   if (nextShip?.name && prev.structures && next.structures) { const had = new Set(prev.structures.map((s) => s.id)); if (next.structures.some((s) => s.by === nextShip.name && !had.has(s.id))) out.push({ cue: "found", source: "structure" }); }
-  // Mine (plan 67): a unit into the hold while the ship's order is scooping or harvesting.
-  if (prevShip && nextShip && MINING.has(nextShip.order?.exe) && held(nextShip) > held(prevShip)) out.push({ cue: "mine", source: "hold" });
+  // Mine (plan 67): a unit scooped into the hold. A figure's haul has its drop instead; both carry the item's tone (gatheredOf).
+  if (gatheredOf(prev, next, myShipId).some((g) => g.how === "scoop")) out.push({ cue: "mine", source: "hold" });
+  // Rock (plan 67): the figure reaches its rock or deposit and sets to work; the load comes up a second later (pickup).
+  if (pf?.phase === "going" && nf?.phase === "working" && nf.task !== "sample") out.push({ cue: "rock", source: "figure" });
+  // Scrap (plan 67): something of the player's deleted, as the server confirms it.
+  { const why = scrappedOf(prev, next, myShipId); if (why) out.push({ cue: "scrap", source: why }); }
 
   // Chat/crew lines.
   if (next.crew && next.crew.length > (prev.crew?.length ?? 0)) {
@@ -115,7 +119,47 @@ export function productsOf(prev, next, myShipId, inSector = () => true, gasOf = 
   return out;
 }
 
-const MINING = new Set(["SCOOPING", "HARVESTING"]);
+// What the ship gathered between two states: [{ item, n, how }], an entry for each item whose count in the hold rose
+// and that a gather explains. how is "scoop" under a scooping, collecting or harvesting order (in either state: the
+// last unit can land as the order ends), "haul" when the figure came home with that ore, which for a harvest is after
+// its order has finished. A Kit's product (productsOf has its tone), a transfer, a trade, a refund and salvage are not gathers.
+const GATHERING = new Set(["SCOOPING", "COLLECTING", "HARVESTING"]);
+export function gatheredOf(prev, next, myShipId) {
+  const was = prev?.ships?.find((s) => s.id === myShipId), now = next?.ships?.find((s) => s.id === myShipId);
+  if (!was || !now || !!was.loaner !== !!now.loaner) return [];
+  const pf = was.figure, hauled = pf && pf.phase === "return" && pf.load > 0 && pf.task !== "sample" && !now.figure ? pf.ore : null;
+  const scooping = GATHERING.has(was.order?.exe) || GATHERING.has(now.order?.exe);
+  if (!hauled && !scooping) return [];
+  const kit = new Set(productsOf(prev, next, myShipId).filter((p) => p.owner === myShipId).map((p) => p.item)), out = [];
+  for (const [item, n] of Object.entries(now.items ?? {})) {
+    const gain = (+n || 0) - (+was.items?.[item] || 0);
+    if (gain <= 0 || kit.has(item)) continue;
+    if (item === hauled) out.push({ item, n: gain, how: "haul" }); else if (scooping) out.push({ item, n: gain, how: "scoop" });
+  }
+  return out;
+}
+
+// What of the player's was deleted between two states, or null: "piece" (a piece taken off a grid: the delete shot of
+// theirs that landed, or one gone from their ship or their base with no shot), "wreck" (a wreck they salvaged) or
+// "abandon" (their ship abandoned, or their loaner sent home). A core replaced by the weld of its upgrade is not a delete.
+export function scrappedOf(prev, next, myShipId) {
+  const was = prev?.ships?.find((s) => s.id === myShipId), now = next?.ships?.find((s) => s.id === myShipId);
+  if (!was || !now) return null;
+  const name = now.name, said = (st) => (st.log ?? []).filter((l) => name && l.includes("(ABANDONED)") && l.includes(String(name).toUpperCase())).length;
+  if (said(next) > said(prev)) return "abandon";
+  if (!!was.loaner !== !!now.loaner) return null;          // wrecked or recovered: the hull changed hands, nothing was deleted
+  const pairs = [[was, now, true], ...(prev.structures ?? []).map((s) => [s, (next.structures ?? []).find((x) => x.id === s.id), (!!name && s.by === name) || now.pad?.structure === s.id])];
+  for (const [a, b, own] of pairs) {
+    if (!b?.pieces || !a.pieces) continue;
+    const left = new Map(b.pieces.map((q) => [q.id, q])), had = new Map(a.pieces.map((q) => [q.id, q]));
+    if (b.pieces.some((q) => q.welded && !had.get(q.id)?.welded)) continue;
+    if (a.pieces.some((q) => !left.has(q.id) && (q.removeBy ? q.removeBy === name : own))) return "piece";
+  }
+  const size = (w) => (w.pieces ?? []).filter((q) => q.welded).length + Object.values(w.items ?? {}).reduce((x, n) => x + (+n || 0), 0);
+  if (held(now) > held(was)) for (const w of prev.wrecks ?? []) { const b = (next.wrecks ?? []).find((x) => x.id === w.id); if (!b || size(b) < size(w)) return "wreck"; }
+  return null;
+}
+
 const held = (ship) => Object.values(ship.items ?? {}).reduce((a, n) => a + (+n || 0), 0);
 
 function countWelded(state, myShipId) {
@@ -151,6 +195,7 @@ export function uiCue(type) {
     case "toast": return { cue: "toast", source: "ui" };
     case "zoomin": return { cue: "zoomin", source: "ui" };
     case "zoomout": return { cue: "zoomout", source: "ui" };
+    case "scrap": return { cue: "scrap", source: "ui" };
     default: return null;
   }
 }

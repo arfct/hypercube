@@ -23,7 +23,7 @@ import { orderLegs, legPath } from "../orders.js";
 import { createWreckLayer } from "../wreck.js";
 import { damagedColor, damageKey } from "../hazard.js";
 import * as sound from "../sound.js";
-import { cuesOf, productsOf } from "../cues.js";
+import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
 import { planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
@@ -216,6 +216,8 @@ export function soundOnState(prev, next, type) {
     if (c.source === "other") { const s = next.ships.find((x) => x.id === c.ship); sound.cue(c.cue, null, { level: 0.6, pan: panTo(me, s) }); }
     else sound.cue(c.cue);
   }
+  // What the ship gathered (plan 67): the item's own tone on the next eighth, with the mine or drop tick.
+  for (const g of gatheredOf(prev, next, myShipId)) sound.product(g.item, itemOf(g.item)?.stage ?? "raw");
   // Products made in this sector (plan 62): one scheduler stamps each with the next half beat, where its block pulses
   // and its tone pair sounds; another player's base is softer and panned.
   const made = productsOf(prev, next, myShipId, (s) => sectorIndexOfStructure(next, s) === me?.sectorIndex, (g) => (next.structures.includes(g) ? gasAt(next, g) : null));
