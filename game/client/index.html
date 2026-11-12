@@ -181,9 +181,11 @@
   #gate form button:not(.quiet) { height:36px; border-radius:0; padding:0 10px; }
   #gate input[type=email] { text-transform:none; }
   #gate input::placeholder { color:var(--dim); opacity:1; text-transform:uppercase; }
-  /* The email box: its placeholder names it; the arrow sits inside its right end, shown only once there is text. */
+  /* The email box: its placeholder, centred and in lowercase, names it; the arrow sits inside its right end, shown only once there is text. */
   #gateEmail { position:relative; }
   #gateEmail input { padding-right:40px; }
+  #gateEmail input::placeholder { text-transform:none; text-align:center; }
+  #gateEmail input:placeholder-shown { padding-right:10px; }
   #gate #gateEmail button.go { position:absolute; top:0; right:0; width:36px; height:36px; padding:0; display:flex; align-items:center; justify-content:center; border-color:transparent; background:none; color:var(--lav); }
   #gate #gateEmail input:placeholder-shown + button.go { display:none; }
   #gate button.quiet { border-color:transparent; background:none; color:var(--dim); }
@@ -380,7 +382,7 @@
   <img id="gateLogo" src="/brand/logo.svg" alt="" width="96" height="96">
   <img id="gateWordmark" src="/brand/wordmark.svg" alt="exo*space" width="242" height="30">
   <form id="gateEmail">
-    <input id="emailInput" type="email" placeholder="Email" aria-label="Email" autocomplete="email" autocapitalize="off" spellcheck="false">
+    <input id="emailInput" type="email" placeholder="sign in with email" aria-label="Sign in with email" autocomplete="email" autocapitalize="off" spellcheck="false">
     <button type="submit" class="go" aria-label="Send code" title="Send code"><span class="ms">arrow_forward</span></button>
   </form>
   <div id="gateProviders" hidden>
