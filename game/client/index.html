@@ -283,11 +283,22 @@
   .sa-win::-webkit-scrollbar { display:none; }
   .sa-win > .ui-paint { position:absolute; left:0; top:0; z-index:0; }
   .sa-win .zrow { display:contents; }
-  .sa-win .sa-ctl { position:absolute; display:block; margin:0; padding:0; border:0; border-radius:0; background:transparent; min-height:0; box-sizing:border-box; opacity:1; z-index:1; color:transparent; }
-  .sa-win .sa-ctl:hover { background:transparent; }
+  .sa-win .sa-ctl { position:absolute !important; display:block !important; margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:transparent !important; min-width:0 !important; min-height:0 !important; max-width:none !important; box-sizing:border-box; opacity:1 !important; z-index:1; color:transparent !important; flex:none !important; }
   .sa-win .sa-ctl > :not(input) { opacity:0; }
-  .sa-win .sa-ctl.padfocus, .sa-win .sa-ctl:focus-visible { outline:var(--font-px) solid #c6ff00; outline-offset:calc(-1 * var(--font-px)); background:transparent; }
+  .sa-win .sa-ctl.padfocus, .sa-win .sa-ctl:focus-visible { outline:var(--font-px) solid #c6ff00 !important; outline-offset:calc(-1 * var(--font-px)) !important; }
+  .sa-win .sa-own { display:contents !important; }
+  .sa-win .sa-place { position:absolute !important; margin:0 !important; padding:0 !important; z-index:1; }
+  .sa-win .sa-own > :not(.sa-ctl) { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; }
+  /* A range input lies transparent over the meter the grid draws (keyboard, drag and value are the browser's). */
+  .sa-win input[type=range].sa-ctl { -webkit-appearance:none; appearance:none; accent-color:transparent; cursor:pointer; }
+  .sa-win input[type=range].sa-ctl::-webkit-slider-runnable-track { background:transparent; height:100%; }
+  .sa-win input[type=range].sa-ctl::-webkit-slider-thumb { -webkit-appearance:none; width:var(--cell-w); height:100%; background:transparent; }
+  .sa-win input[type=range].sa-ctl::-moz-range-thumb { width:var(--cell-w); background:transparent; border:0; }
   .sa-win .sa-ctl input, .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
+  .sa-ib { position:relative; background:transparent !important; border:0 !important; padding:0 !important; }
+  .sa-ib > .ms { opacity:0; }
+  .sa-ib > .ui-paint { position:absolute; pointer-events:none; }
+  #away .box, #halt .box { position:relative; }
   .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 </style>
 </head>
@@ -388,8 +399,8 @@
 <!-- The inventory sheet (plan 32): client/inventory.js builds its contents. -->
 <div id="inventory" role="dialog" aria-label="Inventory" hidden></div>
 <div id="tip" hidden role="tooltip"></div>
-<div id="away" hidden role="button">AWAY. TAP TO REJOIN</div>
-<div id="halt" hidden role="alertdialog" aria-labelledby="haltHead" aria-describedby="haltSub"><div id="haltHead"></div><div id="haltSub"></div><button id="haltRetry" type="button"></button></div>
+<div id="away" hidden role="button"><div class="box"><div>AWAY. TAP TO REJOIN</div></div></div>
+<div id="halt" hidden role="alertdialog" aria-labelledby="haltHead" aria-describedby="haltSub"><div class="box"><div id="haltHead" data-tone="selected"></div><div id="haltSub"></div><div class="foot"><button id="haltRetry" type="button"></button></div></div></div>
 <div id="dragStick" hidden aria-hidden="true"><i></i></div>
 <div id="gate" class="hidden">
   <img id="gateLogo" src="/brand/logo.svg" alt="" width="96" height="96">

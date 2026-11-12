@@ -8,7 +8,7 @@ import { FACE } from "../../client/ui/theme.js";
 // Hit rects as renderDOM lays them out at a scale, DPR 2, a coarse pointer (44 px minimum).
 const hitsOf = (g) => (c) => domHitRects(g, FACE, c.w / 7, { dpr: 2, min: 44 });
 const menu = (items, o = {}) => (cols) => {
-  const { g } = menuGrid(items, { minCols: Math.min(28, cols), maxCols: cols, ...o });
+  const { g } = menuGrid(items, { minCols: Math.min(28, cols), maxCols: cols, ...o, ...(o.minCols === 0 ? { minCols: 0 } : {}) });
   return { g, hits: hitsOf(g) };
 };
 const row = (id, label, o = {}) => ({ kind: "row", id, label, ...o });
@@ -84,5 +84,25 @@ export const cases = [
       { kind: "note", text: "No machines" },
       { kind: "sep" },
     ]),
+  },
+  {
+    name: "dialog/settings",
+    build: menu([
+      { kind: "heading", text: "Steering" },
+      row("s0", "Turn: rotate, up thrusts", { icon: "radio_button_checked", on: true }),
+      row("s1", "Direct: thrust where pressed", { icon: "radio_button_unchecked" }),
+      { kind: "heading", text: "Sound" },
+      { kind: "ctl", label: "Sound", icon: "volume_up", range: "v0", value: "50", num: 50 },
+      { kind: "ctl", label: "Ambience", icon: "waves", range: "v1", value: "0", num: 0 },
+      { kind: "heading", text: "Display" },
+      { kind: "ctl", label: "Size", icon: "format_size", value: "100%", buttons: [{ id: "dec", icon: "remove", label: "Smaller text" }, { id: "inc", icon: "add", label: "Larger text" }] },
+      { kind: "ctl", label: "MCP", icon: "smart_toy", text: "https://exo.example/mcp", buttons: [{ id: "cp", icon: "content_copy", label: "Copy MCP address" }] },
+      { kind: "kv", label: "Connected", value: "none" },
+      { kind: "button", id: "close", label: "Close" },
+    ], { title: "Settings" }),
+  },
+  {
+    name: "dialog/halt",
+    build: menu([{ kind: "note", text: "World full", tone: "selected" }, { kind: "note", text: "Try again in a moment" }, { kind: "button", id: "retry", label: "Retry" }], { minCols: 0 }),
   },
 ].map((c) => ({ ...c, build: (cols) => c.build(cols) ?? { g: { toString: () => "" } } }));

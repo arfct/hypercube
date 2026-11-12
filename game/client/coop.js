@@ -244,7 +244,7 @@ export function createInvites({ send, toast, worldId }) {
     sheet.style.cssText = "left:50%; top:40%; transform:translate(-50%,-50%); flex-direction:column; gap:10px; padding:14px 16px; z-index:9; max-width:calc(100vw - 40px);";
     const t = document.createElement("div"); t.style.cssText = "font-size:12px; letter-spacing:.08em; text-transform:uppercase;";
     t.textContent = msg.member ? `YOU ARE CREW AT ${msg.name}` : `${msg.owner || "A PLAYER"} INVITES YOU TO ${msg.name} AS CREW`;
-    const row = document.createElement("div"); row.style.cssText = "display:flex; gap:8px; justify-content:flex-end;";
+    const row = document.createElement("div"); row.className = "foot"; row.style.cssText = "display:flex; gap:8px; justify-content:flex-end;";
     const btn = (label, fn, prim) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (prim) b.className = "on"; b.addEventListener("click", fn); row.append(b); return b; };
     const close = () => { sheet?.remove(); sheet = null; clearUrl(); };
     if (msg.member) btn("OK", close, true);

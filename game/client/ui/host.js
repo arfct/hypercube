@@ -42,12 +42,64 @@ export function readItems(root) {
   const items = [];
   const ctl = new Map();
   const hide = [];
+  // Containers of controls: their own box is dissolved (display: contents), their controls placed.
+  const own = [];
+  let title = "";
   let n = 0;
   const walk = (parent) => {
     for (const e of parent.children) {
       if (e.classList.contains("ui-paint") || !shown(e)) continue;
       const c = e.classList;
-      if (e.tagName === "BUTTON" || c.contains("row")) {
+      if (!e.classList.contains("ui-box") && e.tagName !== "BUTTON" && e.querySelector(":scope .ui-box") && !e.querySelector("button")) {
+        // A text region (client/ascii.js) keeps drawing itself; the layout leaves it rows and the host places it.
+        const b = e.querySelector(".ui-box");
+        const c = cell();
+        const id = `r${n++}`;
+        items.push({ kind: "region", id, cols: Math.ceil(b.offsetWidth / c.w - 0.01), rows: Math.ceil(b.offsetHeight / c.h - 0.01) });
+        ctl.set(id, e);
+      } else if (e.tagName === "H2" && !items.length && !title) {
+        title = txt(e);
+        hide.push(e);
+      } else if (c.contains("steprow") || c.contains("agentrow")) {
+        const range = e.querySelector("input[type=range]");
+        const it = { kind: "ctl", label: [...(e.querySelector(".t")?.childNodes ?? [])].map((x) => x.textContent).join("").trim(), icon: txt(e.querySelector(".ms")) || undefined, value: txt(e.querySelector(".v")) || undefined };
+        if (range) {
+          const id = `r${n++}`;
+          it.range = id;
+          it.num = Number(range.value);
+          it.min = Number(range.min || 0);
+          it.max = Number(range.max || 100);
+          ctl.set(id, range);
+        }
+        const u = e.querySelector(".u");
+        if (u) it.text = txt(u);
+        const bs = [...e.querySelectorAll("button")].filter(shown);
+        if (bs.length) it.buttons = bs.map((b) => {
+          const id = `r${n++}`;
+          ctl.set(id, b);
+          return { id, icon: txt(b.querySelector(".ms")) || "radio_button_unchecked", label: b.getAttribute("aria-label") || txt(b) };
+        });
+        items.push(it);
+        own.push(e);
+      } else if (c.contains("line")) {
+        items.push({ kind: "kv", label: txt(e.querySelector(".t")), value: [...e.children].filter((x) => !x.classList.contains("t")).map(txt).join(" ") });
+        hide.push(e);
+      } else if (c.contains("err")) {
+        if (txt(e)) items.push({ kind: "note", text: txt(e), tone: "error" });
+        hide.push(e);
+      } else if (c.contains("foot")) {
+        for (const b of e.children) {
+          if (!shown(b)) continue;
+          if (b.tagName !== "BUTTON") {
+            walk({ children: [b] });
+            continue;
+          }
+          const id = `r${n++}`;
+          items.push({ kind: "button", id, label: txt(b) });
+          ctl.set(id, b);
+        }
+        own.push(e);
+      } else if (e.tagName === "BUTTON" || c.contains("row")) {
         const id = `r${n++}`;
         items.push(rowItem(e, id));
         ctl.set(id, e);
@@ -74,13 +126,13 @@ export function readItems(root) {
         items.push({ kind: "sep" }, { kind: "chips", items: chips });
       } else if (e.children.length) walk(e);
       else if (txt(e)) {
-        items.push({ kind: "note", text: txt(e) });
+        items.push({ kind: "note", text: txt(e), tone: e.dataset.tone });
         hide.push(e);
       }
     }
   };
   walk(root);
-  return { items, ctl, hide };
+  return { items, ctl, hide, own, title };
 }
 
 /**
@@ -91,27 +143,39 @@ export function hostWindow(root, layout, o = {}) {
   const layer = paintLayer();
   layer.host.classList.add("sa-bg");
   root.classList.add("sa-win");
+  // The controls and the paint layer are placed against the host's box.
+  if (getComputedStyle(root).position === "static") root.style.position = "relative";
   const state = { hover: null, focus: null };
   let ids = new Map();
   let queued = false;
+  let lastKey = "";
   let mo;
 
   function draw() {
     queued = false;
     if (root.hidden) return;
     if (layer.host.parentNode !== root) root.prepend(layer.host);
-    const { items, ctl, hide } = readItems(root);
+    const { items, ctl, hide, own, title } = readItems(root);
     ids = ctl;
     for (const e of hide) e.classList.add("sa-sr");
+    for (const e of own) e.classList.add("sa-own");
     const c = cell();
     const vw = innerWidth - (o.marginPx ?? 20);
     const maxCols = Math.max(8, Math.floor(vw / c.w));
-    const minCols = Math.min(maxCols, Math.ceil((o.minPx ?? 240) / c.w));
+    const minPx = typeof o.minPx === "function" ? o.minPx() : (o.minPx ?? 240);
+    const minCols = Math.min(maxCols, Math.ceil(minPx / c.w));
     // Focus: the controller's lit control (.padfocus) or keyboard focus.
     state.focus = null;
     for (const [id, e] of ctl) if (e.classList.contains("padfocus") || (e === document.activeElement && e.matches(":focus-visible"))) state.focus = id;
     if (state.hover && !ctl.has(state.hover)) state.hover = null;
-    const { g, slots } = layout(items, { minCols, maxCols, state });
+    // Builders rewrite the same text often (Settings' controller line every frame): skip a redraw that changes nothing.
+    const key = JSON.stringify([items, state, minCols, maxCols, title, getFontScale(), devicePixelRatio, layer.host.parentNode === root && layer.box !== null]);
+    if (key === lastKey && [...ctl.values()].every((e) => e.dataset.saId || e.classList.contains("sa-ctl"))) {
+      mo.takeRecords();
+      return;
+    }
+    lastKey = key;
+    const { g, slots } = layout(items, { minCols, maxCols, state, title: title || o.title, scale: getFontScale() });
     const dpr = devicePixelRatio || 1;
     const box = domBox(g, FACE, getFontScale(), dpr);
     const rects = targetBoxes(g, FACE, box, 0, dpr);
@@ -131,6 +195,17 @@ export function hostWindow(root, layout, o = {}) {
         Object.assign(input.style, { left: `${s.x * b.cellW - r.x0 / dpr}px`, top: `${box.rows.glyph(s.y) / dpr - r.y0 / dpr}px`, width: `${s.w * b.cellW}px`, height: `${b.cellH}px` });
       }
     }
+    // Slots: the app's own element over the slot's rows (a range input over its meter).
+    for (const s of g.slots ?? []) {
+      const e = ctl.get(s.id);
+      if (!e) continue;
+      e.classList.add(s.kind === "region" ? "sa-place" : "sa-ctl");
+      const x0 = Math.round(s.x * 7 * box.k) / dpr;
+      const x1 = Math.round((s.x + s.w) * 7 * box.k) / dpr;
+      const y0 = box.rows.top(s.y) / dpr;
+      const y1 = box.rows.bottom(s.y + s.h - 1) / dpr;
+      Object.assign(e.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+    }
     mo.takeRecords();
   }
   const queue = () => {
@@ -140,6 +215,8 @@ export function hostWindow(root, layout, o = {}) {
   };
   mo = new MutationObserver(queue);
   mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "aria-checked", "aria-disabled", "aria-label"] });
+  // A slider's meter follows its value as it is dragged.
+  root.addEventListener("input", queue);
   const idOf = (e) => e.target.closest?.(".sa-ctl")?.dataset.saId ?? null;
   root.addEventListener("pointerover", (e) => {
     if (e.pointerType !== "mouse") return;

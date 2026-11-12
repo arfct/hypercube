@@ -61,7 +61,7 @@ const domSheet = () => {
     sheet = new CSSStyleSheet();
     // The client's additions: icon blocks take their weight per size (icons.js), item tiles.
     sheet.replaceSync(`${DOM_CSS}
-:host { display:block; position:relative; }
+:host { display:block; position:relative; text-transform:none; letter-spacing:normal; font-variant-ligatures:normal; }
 .tiles { position:absolute; left:0; top:0; pointer-events:none; }
 .tile { position:absolute; display:block; }
 .tile svg { position:absolute; inset:0; width:100%; height:100%; }`);

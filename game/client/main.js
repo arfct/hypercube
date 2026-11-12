@@ -32,6 +32,7 @@ import { makeStateOf } from "./buildmenu.js";
 import { createGoals, createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
+import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
@@ -2259,10 +2260,16 @@ function setSteering(mode) {
 // ---- the Settings dialog: Steering, Damping, the controller, Close ----
 let settingsOpen = false;
 const agentAccess = createAgentAccess(); // Settings, Agent access (plan 53)
+// Open, Settings is a modal (plan 68, EX-3): Tab and Shift+Tab stay inside, Escape closes, the rest
+// of the page is inert, and focus goes back to the opener.
+let unmodal = null;
 function setSettings(on) {
+  if (on && unmodal) return;
+  const opener = document.activeElement;
   settingsOpen = on; ui.dialog.hidden = !on;
   agentAccess.show(on, !!(account && account.user));
-  if (on) { closeOthers("settings"); refreshSettings(); ui.dlgClose.focus(); }
+  if (on) { closeOthers("settings"); refreshSettings(); ui.dlgClose.focus(); unmodal = modal(ui.dialog, { opener, initial: ui.dlgClose, onClose: () => { unmodal = null; if (settingsOpen) setSettings(false); } }); }
+  else if (unmodal) { const u = unmodal; unmodal = null; u(); }
 }
 function refreshSettings() {
   for (const b of ui.dialog.querySelectorAll("[data-steering]")) { const on = b.dataset.steering === steering; b.classList.toggle("on", on); b.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; b.setAttribute("aria-checked", String(on)); }
@@ -2710,3 +2717,10 @@ window.__dbg = (what, arg) => {
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
 for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "menu"]) hostWindow($(id), menuGrid);
+// Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
+hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
+// Halt and away (EX-3): a framed box on the CSS scrim.
+hostWindow(ui.halt.querySelector(".box"), menuGrid, { minPx: 0 });
+hostWindow(ui.away.querySelector(".box"), menuGrid, { minPx: 0 });
+// The invite sheet (coop.js) is made when an invite arrives: hosted and a modal while it is up.
+new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.classList?.contains("invite")) { hostWindow(n, menuGrid, { minPx: 0, marginPx: 40 }); const u = modal(n, { onClose: () => n.isConnected && n.querySelector("button")?.click() }); new MutationObserver((_, o) => { if (!n.isConnected) { o.disconnect(); u(); } }).observe(document.body, { childList: true }); } }).observe(document.body, { childList: true });
