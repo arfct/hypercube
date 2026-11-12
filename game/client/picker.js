@@ -18,6 +18,7 @@ import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
 import { blockParts } from "./render/blockmodels.js";
 import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText } from "./buildmenu.js";
+import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
 
 // The kinds are armor's shapes; a functional block has its own (plan 47).
 export const KINDS = ["cube", "slope", "corner", "inner"], PROFILES = ["straight", "convex", "concave"], DIRS = ["N", "E", "S", "W"];
@@ -43,12 +44,25 @@ export function pieceDir(kind, d) { return !hasSides(kind) ? "" : kind === "slop
 // The dir stored for a pick under the given compass view.
 export function placedDir(kind, d, view) { return pieceDir(kind, rotateDir(d, view)); }
 export const hasSides = (kind) => kind === "slope" || kind === "corner" || kind === "inner";
+// The pick's orientation (plan 42, sim/orient.ts) is relative to the camera as its low side is: the
+// orientation it takes when placed from the N view. Placed from view q it is turned q quarters about the
+// vertical, so a piece tipped away from the camera lands tipped away from it from any azimuth. A pick stored
+// before orientations reads as its low side, upright.
+export const DEFAULT_ORIENT = 1;
+export function pickOrient(p) { return validOrient(p.orient) ? p.orient : Math.max(0, DIRS.indexOf(p.dir)); }
+/** The orientation a pick of this block and kind is placed with from compass view `view`: 0 without sides, upright for a block that does not tip. */
+export function placedOrient(kind, block, orient, view) { return hasSides(kind) ? yawOrient(fitOrient(block, kind, orient), view) : 0; }
+/** The model fields (dir, tilt) the renderer takes for an orientation. */
+export function orientModel(kind, orient) { return { dir: dirOfOrient(kind, orient), tilt: tiltOf(orient) }; }
+// The pick turns in the N view's frame (sim/orient.ts, turnInView), since it is stored as placed from there.
+export const turnPick = (orient, axis, n) => turnInView(orient, axis, n, 0);
+const tipName = (o) => (tiltOf(o) ? `, top ${TILT_NAMES[tiltOf(o)]}` : "");
 
 // A flat block draws as the pad's outline, an extractor's in cyan whatever the picked colour.
-const piece = (kind, profile, dir, color, view, block) => ({ kind: kind === "cube" ? "box" : kind === "flat" ? "pad" : kind, dir: placedDir(kind, dir, view), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: block === "extractor" ? C.CYAN : color });
-const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? u.dir : "E"}|${u.color}`;
+const piece = (kind, profile, orient, color, view, block) => ({ kind: kind === "cube" ? "box" : kind === "flat" ? "pad" : kind, ...orientModel(kind, placedOrient(kind, block, orient, view)), profile, x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: block === "extractor" ? C.CYAN : color });
+const unitKey = (u) => `${u.block}|${u.kind}|${hasSides(u.kind) ? u.profile : "straight"}|${hasSides(u.kind) ? fitOrient(u.block, u.kind, pickOrient(u)) : 1}|${u.color}`;
 const colourName = (c) => COLORS.find(([k]) => k === c)?.[1] ?? c;
-const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}` : KIND_NAMES[u.kind] || u.kind) + `, ${colourName(u.color)}`;
+const unitName = (u) => `${blockById.get(u.block)?.name ?? "Light armor"}, ` + (hasSides(u.kind) ? `${KIND_NAMES[u.kind]}, ${u.profile}, low side ${u.dir}${tipName(fitOrient(u.block, u.kind, pickOrient(u)))}` : KIND_NAMES[u.kind] || u.kind) + `, ${colourName(u.color)}`;
 const up = (s) => String(s).toUpperCase();
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -71,13 +85,14 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     return DEFAULT_RECENT.slice();
   }
   function remember(u = current()) {
-    const unit = { kind: u.kind, profile: u.profile, dir: u.dir, color: u.color, block: u.block ?? "armor" }, key = unitKey(unit);
+    const unit = { kind: u.kind, profile: u.profile, dir: u.dir, orient: pickOrient(u), color: u.color, block: u.block ?? "armor" }, key = unitKey(unit);
     recent = [unit, ...recent.filter((r) => unitKey(r) !== key)].slice(0, RECENT_MAX);
     localStorage.setItem(storageKey, JSON.stringify(recent));
   }
   const az = () => compassAzimuth(pick.view || 0);
-  const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, color: pick.color, block: pick.block });
-  const thumbOf = (kind, profile, dir, color = pick.color, block = pick.block) => renderThumb(blockParts(block, piece(kind, profile, dir, color, pick.view, block)), { az: az() });
+  pick.orient = pickOrient(pick); pick.dir = DIRS[yawOf(pick.orient)];
+  const current = () => ({ kind: pick.kind, profile: pick.profile, dir: pick.dir, orient: pick.orient, color: pick.color, block: pick.block });
+  const thumbOf = (kind, profile, orient, color = pick.color, block = pick.block) => renderThumb(blockParts(block, piece(kind, profile, orient, color, pick.view, block)), { az: az() });
   const selecting = () => pick.tool === "select";
 
   // ---- the row: Select, the window button, then the recents with the current piece first ----
@@ -99,7 +114,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
       const b = thumbButton(() => {
         if (i === 0) return;
         const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return;
-        Object.assign(pick, u); remember(u); setWindow(false); refresh(); onChange?.("piece", u);
+        Object.assign(pick, u); pick.orient = pickOrient(u); remember(u); setWindow(false); refresh(); onChange?.("piece", u);
       });
       b.dataset.unit = unitKey(u); container.append(b); rowButtons.push({ b, u });
     });
@@ -115,14 +130,14 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     if (key !== rowKey || !rowButtons.length) { rowKey = key; buildRow(units); }
     selectButton.classList.toggle("on", selecting()); selectButton.setAttribute("aria-pressed", String(selecting()));
     rowButtons.forEach(({ b, u }, i) => {
-      b.querySelector("img").src = thumbOf(u.kind, u.profile, u.dir, u.color, u.block);
+      b.querySelector("img").src = thumbOf(u.kind, u.profile, pickOrient(u), u.color, u.block);
       b.classList.toggle("on", i === 0 && !selecting()); b.classList.toggle("cur", i === 0);
       const st = blockState(u.block); b.hidden = !!st.hidden; b.classList.toggle("off", !!st.reason); b.title = unitName(u) + (i === 0 ? " (current)" : "") + (st.reason ? `: ${st.reason}` : ""); b.setAttribute("aria-label", b.title);
     });
   }
 
   // ---- the modifiers above the row: Colour (a sphere) and Orientation (rotate, the low side lettered) ----
-  let colourButton = null, rotateButton = null, flipButton = null, dirTag = null;
+  let colourButton = null, rotateButton = null, pitchButton = null, flipButton = null, dirTag = null;
   const pop = el("div", "pop"); pop.hidden = true; pop.setAttribute("role", "menu"); document.body.append(pop);
   let popFor = null;
   function closePop() { pop.hidden = true; if (popFor) popFor.classList.remove("open"); popFor = null; }
@@ -152,18 +167,28 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     rotateButton.append(icon("rotate_right"), el("span", "dirtag"));
     dirTag = rotateButton.querySelector(".dirtag");
     rotateButton.addEventListener("click", () => rotate(1));
+    // Pitch (plan 42, the touch control): the top tips away from the camera, as W.
+    pitchButton = el("button", "ib"); pitchButton.type = "button"; pitchButton.id = "btnPitch";
+    pitchButton.append(icon("3d_rotation"));
+    pitchButton.addEventListener("click", () => turn("pitch", 1));
     flipButton = el("button", "ib"); flipButton.type = "button"; flipButton.id = "btnFlip"; flipButton.title = "Flip (F)"; flipButton.setAttribute("aria-label", "Flip"); flipButton.append(icon("swap_horiz"));
     flipButton.addEventListener("click", flip);
-    controls.append(colourButton, rotateButton, flipButton);
-    bindTip(colourButton); bindTip(rotateButton); bindTip(flipButton);
+    controls.append(colourButton, rotateButton, pitchButton, flipButton);
+    bindTip(colourButton); bindTip(rotateButton); bindTip(pitchButton); bindTip(flipButton);
   }
   function setProfile(profile) { if (!hasSides(pick.kind)) return; pick.profile = profile; refresh(); onChange?.("profile", profile); }
   function stepProfile(n) { setProfile(PROFILES[(((PROFILES.indexOf(pick.profile) + n) % PROFILES.length) + PROFILES.length) % PROFILES.length]); }
-  // Orientation: the pick's low side, or with the Select tool on, the picked piece's (the existing turn path, plan 42's later).
-  function rotate(quarters) {
-    if (selecting()) { if (onModify?.("turn", quarters)) refresh(); return; }
-    if (!hasSides(pick.kind)) return; pick.dir = rotateDir(pick.dir, quarters); refresh(); onChange?.("dir", pick.dir);
+  // Orientation (plan 42): yaw or pitch of the pick, or with the Select tool on, of the picked piece. A pitch of a
+  // block that stays upright is refused with the reason; a cube or a flat piece has nothing to turn.
+  function setOrient(o) { pick.orient = o; pick.dir = DIRS[yawOf(o)]; refresh(); onChange?.("dir", pick.dir); }
+  function turn(axis, n) {
+    if (selecting()) { if (onModify?.("turn", { axis, n })) refresh(); return; }
+    if (!hasSides(pick.kind)) return;
+    if (axis === "pitch" && !canTip(pick.block, pick.kind)) { onRefused(`A ${(blockById.get(pick.block)?.name ?? "block").toUpperCase()} STAYS UPRIGHT`); return; }
+    setOrient(turnPick(pick.orient, axis, n));
   }
+  function rotate(quarters) { turn("yaw", quarters); }
+  function resetOrient() { if (selecting()) return; setOrient(DEFAULT_ORIENT); }
   function flip() { if (!FLIPS.includes(pick.kind)) return; pick.flip = !pick.flip; refresh(); onChange?.("flip", pick.flip); }
   function refreshControls() {
     if (!controls) return;
@@ -171,8 +196,11 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     colourButton.replaceChildren(sphere(shownColour()));
     colourButton.disabled = selecting() && !sel;
     colourButton.title = `Colour: ${colourName(shownColour())}` + (selecting() ? (sel ? " (recolours the picked piece)" : ": pick a piece first") : ""); colourButton.setAttribute("aria-label", colourButton.title);
-    rotateButton.disabled = !sides; dirTag.textContent = sides && dir ? (selecting() ? dir : pick.dir) : "";
-    rotateButton.title = sides ? `Orientation (R or E): low side ${selecting() ? dir : pick.dir}` + (selecting() ? ", of the picked piece" : "; E over a placed piece turns it") : "Orientation (R or E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    const o = selecting() ? sel && validOrient(sel.orient) ? sel.orient : 0 : fitOrient(pick.block, pick.kind, pick.orient), tips = selecting() ? !!sel && canTip(sel.block, sel.kind) : canTip(pick.block, pick.kind);
+    rotateButton.disabled = !sides; dirTag.textContent = sides && dir ? (selecting() ? dir : pick.dir) + (tiltOf(o) ? "\u2195" : "") : "";
+    rotateButton.title = sides ? `Yaw (A, D): low side ${selecting() ? dir : pick.dir}${tipName(o)}` + (selecting() ? ", of the picked piece" : "; over a placed piece the keys turn it") : "Yaw (A, D)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    pitchButton.disabled = !tips; pitchButton.hidden = !sides;
+    pitchButton.title = tips ? "Pitch (W, S): tip the top away from the camera" + (selecting() ? ", the picked piece" : "") : "Pitch (W, S): armor's slopes and corners only"; pitchButton.setAttribute("aria-label", pitchButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
   }
 
@@ -215,7 +243,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   const rowClass = (r, extra = "") => `bw-row ${extra} ${r.status}${pick.block === r.id && !selecting() && model().editing ? " on" : ""}`.trim();
   function blockRowEl(r) {
     const b = el("button", rowClass(r)); b.type = "button"; b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
-    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf(shapeKind(r.id, "cube"), "straight", pick.dir, pick.color, r.id); b.append(img);
+    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf(shapeKind(r.id, "cube"), "straight", pick.orient, pick.color, r.id); b.append(img);
     const text = el("span", "tx"), line1 = el("span", "l1");
     line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
     text.append(line1);
@@ -238,7 +266,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const c = view.chosen;
     if (!c) return frag;
     const cube = el("button", `bw-row cube ${c.status}${pick.block === c.id && pick.kind === "cube" && !selecting() && model().editing ? " on" : ""}`); cube.type = "button"; cube.dataset.kind = "cube"; cube.title = `Cube, ${c.name}`;
-    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf("cube", "straight", pick.dir, pick.color, c.id); cube.append(img);
+    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf("cube", "straight", pick.orient, pick.color, c.id); cube.append(img);
     const text = el("span", "tx"), l1 = el("span", "l1"); l1.append(el("span", "nm", "Cube"), el("span", `tag ${c.status}`, c.tag)); text.append(l1);
     if (c.status === "learn") text.append(el("span", "hint", c.hint));
     else text.append(el("span", "does", c.does), el("span", "cost", `${costText(c.cost)} each`));
@@ -247,7 +275,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const grid = el("div", `bw-grid ${c.status}`);
     for (const profile of PROFILES) for (const kind of SHAPE_KINDS) {
       const b = thumbButton(() => chooseBlock(c.id, kind, profile)); b.dataset.kind = kind; b.dataset.profile = profile; b.title = `${KIND_NAMES[kind]}, ${profile}`; b.setAttribute("aria-label", b.title);
-      b.querySelector("img").src = thumbOf(kind, profile, pick.dir, pick.color, c.id);
+      b.querySelector("img").src = thumbOf(kind, profile, pick.orient, pick.color, c.id);
       b.classList.toggle("on", pick.block === c.id && pick.kind === kind && pick.profile === profile && !selecting() && model().editing);
       grid.append(b);
     }
@@ -332,7 +360,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     refresh,
     // The window's content when the grid or the crew changes under it, a few times a second while it is open.
     refreshBlocks: () => { if (!winOpen) return; const now = performance.now(); if (now - lastCheck > 250) { lastCheck = now; renderWindow(false); } },
-    setWindow, openTab: (t) => setWindow(true, t), stepProfile, rotate, flip, canFlip: () => FLIPS.includes(pick.kind),
+    setWindow, openTab: (t) => setWindow(true, t), stepProfile, rotate, turn, resetOrient, flip, canFlip: () => FLIPS.includes(pick.kind),
     get windowOpen() { return winOpen; }, get targetShown() { return !targetSwitch.hidden; }, get tab() { return tab; }, get all() { return allOn; },
     setAll: (on) => { allOn = !!on; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} renderWindow(true); },
     get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); },

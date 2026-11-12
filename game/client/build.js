@@ -6,7 +6,8 @@
 // under the pointer is outlined in chartreuse.
 import { labelShortcuts } from "./keys.js";
 import { disablePageZoom } from "./nozoom.js";
-import { createPicker, placedDir } from "./picker.js";
+import { createPicker, placedOrient, pickOrient, orientModel } from "./picker.js";
+import { orientOf } from "./sim/orient.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
@@ -27,7 +28,7 @@ const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
-const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
+const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", orient: 1, color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
 let roofOff = false, dirty = true, hoverInfo = null, flashUntil = 0, dragView = null;
 let state = load() || { pieces: [], pool: 20 };
 // Undo: snapshots of the state before each tap, refill and clear, UNDO_DEPTH deep.
@@ -125,7 +126,7 @@ function rebuild() {
   station.set(state.pieces.flatMap((p) => {
     const frame = !p.welded || (roofOff && p.z === LAYERS - 1);
     const z = roofOff && p.z === LAYERS - 1 ? p.z + ROOF_LIFT : p.z;
-    return blockParts(p.block, { kind: p.kind === "cube" ? "box" : p.kind === "flat" ? "pad" : p.kind, dir: p.dir, profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame });
+    return blockParts(p.block, { kind: p.kind === "cube" ? "box" : p.kind === "flat" ? "pad" : p.kind, ...orientModel(p.kind, orientOf(p)), profile: p.profile, x: p.x, y: p.y, z, w: 1, d: 1, h: 1, color: p.welded ? p.color : C.FLAG, frame });
   }));
   dirty = false;
 }
@@ -146,11 +147,11 @@ function drawHover() {
   else hoverLoop.show(false);
 }
 function drawGhost(cell) {
-  const key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${pick.dir}|${pick.view}|${pick.color}` : "";
+  const orient = placedOrient(pick.kind, pick.block, pickOrient(pick), pick.view), key = cell ? `${cell.join(",")}|${pick.kind}|${pick.profile}|${orient}|${pick.view}|${pick.color}` : "";
   if (key === ghostKey) return;
   ghostKey = key;
   const z = cell && pick.kind === "flat" ? 0 : cell && cell[2];
-  ghost.set(cell ? blockParts(pick.block, { kind: pick.kind === "cube" ? "box" : pick.kind === "flat" ? "pad" : pick.kind, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }) : []);
+  ghost.set(cell ? blockParts(pick.block, { kind: pick.kind === "cube" ? "box" : pick.kind === "flat" ? "pad" : pick.kind, ...orientModel(pick.kind, orient), profile: pick.profile, x: cell[0], y: cell[1], z, w: 1, d: 1, h: 1, color: pick.color, frame: true }) : []);
 }
 // Shots land: the piece goes when its shot arrives; the segment in flight is drawn.
 function stepShots(now) {
@@ -221,7 +222,8 @@ function targetInfo(sx, sy, del = pick.tool === "delete") {
 function placeAt([x, y, z]) {
   if (pick.kind === "flat") z = 0;
   if (at(x, y, z)) return;
-  state.pieces.push({ x, y, z, kind: pick.kind, block: pick.block, dir: placedDir(pick.kind, pick.dir, pick.view), profile: pick.profile, color: pick.color, welded: false });
+  const orient = placedOrient(pick.kind, pick.block, pickOrient(pick), pick.view);
+  state.pieces.push({ x, y, z, kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, color: pick.color, welded: false });
   for (const p of state.pieces) delete p.waiting;
 }
 // Deleting is a shot from the figure at twice its pace, queued behind the last; the piece goes when it lands.
@@ -340,7 +342,11 @@ addEventListener("keydown", (e) => {
   const c = e.code;
   if (c === "Escape") { if (menuOpen) setMenu(false); else { picker.setWindow(false); placePanels(); } }
   if (c === "KeyO") document.getElementById("btnRoof").click();
-  if (c === "KeyR") picker.rotate(1);
+  // Plan 42's keys turn the pick here: A and D yaw (R as D), W and S pitch, Backquote resets.
+  if (c === "KeyR" || c === "KeyD") picker.turn("yaw", -1);
+  if (c === "KeyA") picker.turn("yaw", 1);
+  if (c === "KeyW" || c === "KeyS") picker.turn("pitch", c === "KeyW" ? 1 : -1);
+  if (c === "Backquote") picker.resetOrient();
   if (c === "KeyF") picker.flip();
   if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
   if (c === "KeyZ") undo();
@@ -369,7 +375,7 @@ requestAnimationFrame(draw);
 window.__dbg = (x, y, z = pick.layer) => view.project(x + 0.5, y + 0.5, z);
 window.__cam = () => { const s = view.rig.shown; return { az: s.az, el: s.el, animating: view.rig.animating, view: pick.view, pickEl: pick.el }; };
 window.__menu = (on) => { setMenu(!!on); return menuOpen; };
-window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, profile: p.profile, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
+window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: p.kind, dir: p.dir, orient: p.orient, profile: p.profile, welded: p.welded })), pool: state.pool, shots: shots.length, hover: hoverInfo && { ...hoverInfo, loop: hoverLoop.line.visible, box: hoverBox.line.visible }, figure: { x: figure.x, y: figure.y, z: figure.z, mode: figure.mode } });
 window.__pick = (p) => { Object.assign(pick, p); picker.refresh(); return { ...pick }; };
 window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if (what === "profile") picker.stepProfile(n); if (what === "window") picker.setWindow(!!n); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, window: document.getElementById("buildWin").hidden ? 0 : document.querySelectorAll("#buildWin .bw-row, #buildWin .bw-grid .pk").length, controls: [...document.querySelectorAll("#pickctl button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; };
 window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
