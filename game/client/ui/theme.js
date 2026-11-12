@@ -1,0 +1,21 @@
+// The system-ascii settings every surface shares (plan 68): the face, the theme and the size steps.
+// Pure, so the layouts and scripts/ui-path.mjs can import it outside a browser.
+import { themes } from "@arfct/system-ascii";
+
+export const FACE = "jgs-vector";
+export const THEME = themes.landroid;
+/** jgs-vector's cell in font px (spec/faces.json). */
+export const CELL = [7, 15];
+/** Plan 37's item symbols are not in jgs; the renderer draws a missing glyph in this family. */
+export const FALLBACK = { family: "Noto Sans Symbols", weight: 600 };
+export const ICON_FONT = "Material Symbols Sharp";
+
+// The text size (Settings, Size). Scale 1.25 is labelled 100% and the other steps relative to it
+// (plan 68, Settled 4); the scales, their storage (exo.fontScale) and the default are unchanged.
+export const FONT_SCALES = [1, 1.25, 1.5, 1.75];
+export const FONT_LABELS = ["80%", "100%", "120%", "140%"];
+export const DEFAULT_SCALE = 1.25;
+/** The label Settings shows for a scale. */
+export const scaleLabel = (s) => FONT_LABELS[FONT_SCALES.indexOf(s)] ?? `${Math.round((s / DEFAULT_SCALE) * 100)}%`;
+/** The cell in CSS px at a scale. */
+export const cellAt = (s) => ({ w: CELL[0] * s, h: CELL[1] * s });

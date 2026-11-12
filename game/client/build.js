@@ -5,6 +5,8 @@
 // low side is relative to the camera, deleting is a shot from the figure, and the face or block
 // under the pointer is outlined in chartreuse.
 import { labelShortcuts } from "./keys.js";
+import { textRegion, colsFor } from "./ascii.js";
+import { dressAll, BUILD_RULES } from "./ui/dress.js";
 import { disablePageZoom } from "./nozoom.js";
 import { createPicker, placedOrient, pickOrient, orientModel } from "./picker.js";
 import { orientOf } from "./sim/orient.js";
@@ -26,6 +28,12 @@ const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEV
 const canvas = document.getElementById("site");
 const view = createView(canvas, document.getElementById("labels"));
 const status = document.getElementById("status");
+// The status and the hint are text regions in system-ascii (plan 68, EX-6); their text stays in .sr.
+const statusRegion = textRegion(status, { align: "left", cols: () => colsFor(innerWidth / 2) });
+const statusLines = (lines) => lines.map((l) => l.toUpperCase());
+const hintEl = document.getElementById("hint");
+const hintLines = hintEl.textContent.trim().split("\n");
+textRegion(hintEl, { align: "right", fg: "dim", cols: () => colsFor(innerWidth / 2) }).set(hintLines);
 document.head.append(Object.assign(document.createElement("style"), { textContent: CAMCTL_CSS }));
 
 const pick = { kind: "cube", block: "armor", profile: "straight", dir: "E", orient: 1, color: C.LAV, layer: 0, view: 0, el: COMPASS_ELEVATION, tool: "build" };
@@ -187,7 +195,7 @@ function drawStatus() {
   const pad = (s) => s.padStart(7);
   const frames = state.pieces.filter((p) => !p.welded).length, welded = state.pieces.length - frames;
   const elName = pick.el === BELOW_ELEVATION ? " BELOW" : pick.el === TILT_ELEVATION ? " TILT" : pick.el === OVERHEAD_ELEVATION ? " TOP" : "";
-  status.textContent = [
+  statusRegion.set(statusLines([
     `${pad("FIGURE")}: ${figure.mode}${figure.note ? " (" + figure.note + ")" : ""}`,
     `${pad("POOL")}: ${state.pool} METAL`,
     `${pad("FRAMES")}: ${frames}`,
@@ -196,7 +204,7 @@ function drawStatus() {
     `${pad("TOOL")}: ${pick.tool === "delete" ? "DELETE" : "BUILD"}`,
     `${pad("LAYER")}: ${pick.layer + 1}`,
     `${pad("VIEW")}: ${["N", "E", "S", "W"][pick.view]}${elName}${roofOff ? "  ROOF OFF" : ""}`,
-  ].join("\n");
+  ]));
 }
 
 // ---- input ----
@@ -379,3 +387,6 @@ window.__state = () => ({ pieces: state.pieces.map((p) => ({ x: p.x, y: p.y, z: 
 window.__pick = (p) => { Object.assign(pick, p); picker.refresh(); return { ...pick }; };
 window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if (what === "profile") picker.stepProfile(n); if (what === "window") picker.setWindow(!!n); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, window: document.getElementById("buildWin").hidden ? 0 : document.querySelectorAll("#buildWin .bw-row, #buildWin .bw-grid .pk").length, controls: [...document.querySelectorAll("#pickctl button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; };
 window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+
+// The build UI in system-ascii (plan 68, EX-6): the same frames, icon buttons and chips as the game.
+dressAll([...BUILD_RULES, { sel: "#bar .ib, .ib.act", ib: "fit" }]);

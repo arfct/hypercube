@@ -16,5 +16,7 @@ const options = {
   entryPoints: ["client/main.js", "client/build.js"],
   bundle: true, format: "esm", target: "es2022", outdir: "client/dist",
   minify: !watch, sourcemap: watch, logLevel: "info",
+  // system-ascii's dom.css is adopted into each paint layer's shadow root (client/ui/paint.js).
+  loader: { ".css": "text" },
 };
 await build(options);
