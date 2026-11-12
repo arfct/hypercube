@@ -1995,7 +1995,7 @@ export function step(state, dt) {
     // The goals track is checked once a second of sim time (plan 52).
     if (Math.floor(t) !== Math.floor(t + dt)) {
         tickResearch(state);
-        for (const line of tickGoals(state))
+        for (const line of tickGoals(state, (sh, s) => nearStructure(state, sh, s)))
             log(state, line);
     }
     // The home depot's job board is filled once a second too (plan 34, jobs.ts).
