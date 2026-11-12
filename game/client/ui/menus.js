@@ -8,7 +8,7 @@
 //   { kind: "heading", text }             { kind: "chips", items: [{ id, label, icon?, grey? }] }
 //   { kind: "ctl", label, icon?, value?, range?: id, buttons?: [{ id, icon, label }], text? }
 //     a row of the app's own controls (Settings' sliders, the size stepper, the agent row)
-//   { kind: "button", id, label }         a chip at the foot (Close)
+//   { kind: "button", id, label }         a chip at the foot (a close goes on the title bar, o.close)
 //   { kind: "field", id }                 a framed slot for the app's own text input
 //   { kind: "region", id, cols, rows }    room for a text region that draws itself (client/ascii.js)
 // `state` is { hover, focus }: the id of the row the pointer is over and the one with focus.
@@ -40,21 +40,24 @@ function need(it) {
 
 /**
  * The menu's grid. `minCols` and `maxCols` bound the width (frame included); notes wrap to it.
+ * `close: { id, label }` puts the window's close button on the title bar (system-ascii's panel close).
  * Returns { g, slots } where slots maps a row's id to its input slot's cells.
  */
-export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, scale = 1.25 } = {}) {
+export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, close, scale = 1.25 } = {}) {
   // Dividers only between items: none first or last, a run of them one.
   const items = list.filter((it, i) => it.kind !== "sep" || (i > 0 && list[i - 1].kind !== "sep" && list.slice(i + 1).some((n) => n.kind !== "sep")));
   while (items[0]?.kind === "sep") items.shift();
   const inner = Math.max(0, ...items.map(need));
-  const w = Math.max(minCols, 10, Math.min(maxCols, inner + 2));
+  // With a close button the title bar holds the title, a stroke column, the button and the corner.
+  const bar = close ? len(title) + 2 + 4 + 2 : 0;
+  const w = Math.max(minCols, 10, bar && bar <= maxCols ? bar : 0, Math.min(maxCols, inner + 2));
   const iw = w - 2;
   // Sliders start in one column: after the longest slider label.
   const rangeL = Math.max(0, ...items.filter((it) => it.kind === "ctl" && it.range).map((it) => len(it.label)));
   const st = (id) => (state.focus === id ? "focus" : state.hover === id ? "hover" : "rest");
   // Two passes: the first, into a grid tall enough for anything, measures the height.
-  const place = (g) => {
-    let y = 1;
+  const place = (g, y0 = 1) => {
+    let y = y0;
     const slots = {};
     for (const it of items) {
       if (it.kind === "row") {
@@ -148,10 +151,17 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
     return { y, slots };
   };
   const rows = 4 + items.reduce((s, it) => s + (it.kind === "note" ? Math.ceil(len(it.text) / Math.max(1, iw - 4)) + 2 : it.kind === "region" ? it.rows + 1 : 4), 0);
-  const { y } = place(new Grid(w, rows));
+  // With a close on the title bar, the first target starts on the fourth row or later, so the
+  // close's 44 px hit, which cannot grow above a scrolling box, has room below it without
+  // overlapping that target's (scale 1.25: row 3 starts at 56.25 px).
+  const probe = new Grid(w, rows);
+  place(probe);
+  const firstY = Math.min(Infinity, ...probe.targets.map((t) => t.y));
+  const y0 = close && firstY < 3 ? 1 + (3 - firstY) : 1;
+  const { y } = place(new Grid(w, rows + y0), y0);
   const h = Math.max(3, y + 1);
   const g = new Grid(w, h);
-  windowFrame(g, 0, 0, w, h, { title: title ? ` ${title.toUpperCase()} ` : undefined });
-  const { slots } = place(g);
+  windowFrame(g, 0, 0, w, h, { title: title ? ` ${title.toUpperCase()} ` : undefined, close: close ? { id: close.id, label: (close.label ?? "Close").toUpperCase(), state: st(close.id) } : undefined });
+  const { slots } = place(g, y0);
   return { g, slots };
 }

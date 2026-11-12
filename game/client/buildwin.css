@@ -42,6 +42,8 @@
 .bw-data { font-size:var(--cell-font); letter-spacing:.06em; color:var(--cyan); }
 .bw-data[hidden] { display:none; }
 .bw-x { border:0; background:none; }
+/* The close moved to the title bar (client/ui/close.js); the head keeps the 48 px it had (the 44 px button and its padding). */
+.bw-head { min-height:48px; box-sizing:border-box; }
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
 .bw-target[hidden] { display:none; }
@@ -108,3 +110,17 @@
 #inventory .ihead .sa-ib, #inventory .ihead .sa-chip { margin-left:calc(var(--cell-w, 8.75px) * .5); }
 .sa-frame .bw-tabs { overflow-x:auto; scrollbar-width:none; }
 .sa-frame .bw-tabs::-webkit-scrollbar { display:none; }
+
+/* A window's close on its title bar (client/ui/close.js): the app's button laid transparent over the
+   two cells the frame draws its icon in, its hit grown to 44 px inside the window by ::before. */
+.sa-tclose { position:absolute !important; float:none !important; margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; min-width:0 !important; min-height:0 !important; max-width:none !important; color:transparent !important; opacity:1 !important; z-index:2; box-sizing:border-box; }
+.sa-tclose > :not(.ui-paint) { opacity:0 !important; }
+.sa-tclose::before { content:""; position:absolute; left:var(--tc-l, 0); top:var(--tc-t, 0); right:var(--tc-r, 0); bottom:var(--tc-b, 0); }
+.sa-tclose:focus-visible, .sa-tclose.padfocus { outline:var(--font-px, 1.25px) solid #c6ff00 !important; outline-offset:calc(-1 * var(--font-px, 1.25px)) !important; }
+/* The inventory's close moved to the title bar; the head keeps the room it took on the right, so the
+   build window button stays clear of the close's hit area. */
+#inventory .ihead.ihead { padding-right:52px; }
+/* The how-to's close scrolled past its title bar (client/goals.js): a plain 44 px icon button. */
+#howto .sa-tclose.hx-stuck { color:var(--lav) !important; background:var(--bg) !important; }
+#howto .sa-tclose.hx-stuck > .ms { opacity:1 !important; font-size:16px; }
+#howto .sa-tclose.hx-stuck::before { display:none; }

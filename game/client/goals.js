@@ -6,7 +6,8 @@
 // gestures in place of the keys.
 import { textRegion, colsFor } from "./ascii.js";
 import { modal } from "@arfct/system-ascii";
-import { dressIconButton } from "./ui/ib.js";
+import { setCloseHit } from "./ui/close.js";
+import { cell } from "./ui/paint.js";
 import { goalsFor } from "./sim/index.js";
 import { narrow } from "./topleft.js";
 
@@ -137,7 +138,31 @@ export function createHowTo(host) {
   box.append(x, body); host.replaceChildren(box);
   // The box's scrollbar and border take 26 px of the width; the frame takes four columns.
   const cols = () => colsFor(Math.min(innerWidth - 46, 560)) - 4;
-  const region = textRegion(body, { frame: true, left: true, cols: () => cols() + 4 });
+  // The close is drawn on the frame's title bar and the button laid over it (client/ui/close.js).
+  const region = textRegion(body, { frame: true, left: true, close: { id: "close", label: "CLOSE" }, cols: () => cols() + 4 });
+  const placeX = () => {
+    const ub = body.querySelector(".ui-box");
+    if (!ub || host.hidden) return;
+    const c = cell(), b = box.getBoundingClientRect(), u = ub.getBoundingClientRect();
+    const n = Math.round(u.width / c.w);
+    if (n < 6) return;
+    const left = u.left - b.left + box.scrollLeft + (n - 4) * c.w, top = u.top - b.top + box.scrollTop;
+    Object.assign(x.style, { left: `${left}px`, top: `${top}px`, width: `${2 * c.w}px`, height: `${c.h}px` });
+    // The 44 px hit: no growth above the sheet's top, the rest below.
+    const gx = Math.max(0, (44 - 2 * c.w) / 2), gy = Math.max(0, (44 - c.h) / 2);
+    setCloseHit(x, { l: gx, t: 0, r: Math.min(gx, 2 * c.w), b: 2 * gy }, 1);
+  };
+  // Scrolled past the title bar, the close stays reachable: pinned at the box's top right as a
+  // plain 44 px icon button until the title bar is back in view.
+  const pinX = () => {
+    const c = cell();
+    const stuck = box.scrollTop > c.h;
+    x.classList.toggle("hx-stuck", stuck);
+    if (stuck) Object.assign(x.style, { left: `${box.clientWidth - 48}px`, top: `${box.scrollTop + 4}px`, width: "44px", height: "44px" });
+    else placeX();
+  };
+  box.addEventListener("scroll", pinX, { passive: true });
+  new ResizeObserver(pinX).observe(body);
   const wrapTo = (text, n) => { const out = []; let line = ""; for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } if (line) out.push(line); return out; };
   const sheet = () => {
     const out = [[["HOW TO PLAY", "flag"]]];
@@ -150,10 +175,9 @@ export function createHowTo(host) {
     }
     return out;
   };
-  // The close is an icon button (plan 68); open, the sheet is a modal: Tab stays inside, Escape closes.
-  dressIconButton(x, "close");
+  // Open, the sheet is a modal: Tab stays inside, Escape closes.
   let unmodal = null;
-  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); box.scrollTop = 0; box.focus({ preventScroll: true }); unmodal ??= modal(host, { initial: box, onClose: () => { unmodal = null; if (!host.hidden) close(); } }); };
+  const open = () => { host.hidden = false; region.set(sheet(), { flicker: true }); requestAnimationFrame(pinX); box.scrollTop = 0; box.focus({ preventScroll: true }); unmodal ??= modal(host, { initial: box, onClose: () => { unmodal = null; if (!host.hidden) close(); } }); };
   const close = () => { host.hidden = true; localStorage.setItem("exo.howtoSeen", "1"); const u = unmodal; unmodal = null; u?.(); };
   x.addEventListener("click", close);
   // A tap on the backdrop closes; a tap or a drag on the sheet scrolls it and leaves it open.

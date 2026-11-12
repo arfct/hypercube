@@ -38,7 +38,7 @@ export const cases = [
   },
   {
     name: "region/howto-sheet",
-    build: (cols) => regionGrid(["HOW TO PLAY", "", "DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT.", "PINCH OR SCROLL TO ZOOM."], { frame: true, left: true, wrap: true }, cols),
+    build: (cols) => regionGrid(["HOW TO PLAY", "", "DRAG TO STEER. THE SHIP THRUSTS WHERE YOU POINT.", "PINCH OR SCROLL TO ZOOM."], { frame: true, left: true, wrap: true, close: { id: "close", label: "CLOSE" } }, cols),
   },
   {
     name: "menu/more",
@@ -98,8 +98,18 @@ export const cases = [
       { kind: "ctl", label: "Size", icon: "format_size", value: "100%", buttons: [{ id: "dec", icon: "remove", label: "Smaller text" }, { id: "inc", icon: "add", label: "Larger text" }] },
       { kind: "ctl", label: "MCP", icon: "smart_toy", text: "https://exo.example/mcp", buttons: [{ id: "cp", icon: "content_copy", label: "Copy MCP address" }] },
       { kind: "kv", label: "Connected", value: "none" },
-      { kind: "button", id: "close", label: "Close" },
-    ], { title: "Settings" }),
+    ], { title: "Settings", close: { id: "close", label: "Close" } }),
+  },
+  {
+    // Trade: the close on the title bar, a note left in the foot.
+    name: "dialog/trade",
+    build: menu([
+      { kind: "kv", label: "Olm depot", value: "Trade", head: true },
+      { kind: "sep" },
+      row("t0", "Sell 6 glass", { icon: "swap_horiz", value: "2 iron ingot" }),
+      row("t1", "Buy 1 tungsten ingot", { icon: "swap_horiz", value: "6 ceramic", grey: true }),
+      { kind: "note", text: "Cargo 12 of 40" },
+    ], { close: { id: "close", label: "Close" }, state: { hover: "close" } }),
   },
   {
     name: "dialog/halt",

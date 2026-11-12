@@ -6,6 +6,7 @@
 // chip (button): dim at rest, inverted when on, ghost when greyed. The elements keep their ids,
 // classes, roles and handlers; a ResizeObserver and a MutationObserver keep the drawing current.
 import { Grid, button, divider, dividerV, panel } from "@arfct/system-ascii";
+import { placeClose } from "./close.js";
 import { cell, onRedraw, paintLayer } from "./paint.js";
 
 const later = (fn) => {
@@ -22,7 +23,9 @@ const later = (fn) => {
 
 /**
  * Paints a frame behind `el`. o.seps: selectors of children that start a section (a divider at
- * their top edge, or at their left edge when they sit beside the section before them).
+ * their top edge, or at their left edge when they sit beside the section before them). o.close:
+ * the selector of the window's close button, which the frame draws on its title bar and lays
+ * the button over (client/ui/close.js).
  */
 export function dressFrame(el, o = {}) {
   if (el.dataset.saFrame) return;
@@ -32,6 +35,8 @@ export function dressFrame(el, o = {}) {
   const layer = paintLayer();
   layer.host.classList.add("sa-frame-bg");
   let last = "";
+  let hover = false;
+  const closeEl = () => (o.close ? el.querySelector(o.close) : null);
   const draw = later(() => {
     if (el.hidden || !el.isConnected) return;
     if (layer.host.parentNode !== el) el.prepend(layer.host);
@@ -48,11 +53,15 @@ export function dressFrame(el, o = {}) {
         // The stroke sits mid-cell: the divider's row is the last whose middle is above the section.
         else seps.push({ v: false, y: Math.floor((q.top - r.top) / c.h - 0.5) });
       }
-    const key = JSON.stringify([cols, rows, seps, c.w]);
+    const x = closeEl();
+    const xOn = x && !x.hidden;
+    const xState = xOn ? (x.matches(":focus-visible") || x.classList.contains("padfocus") ? "focus" : hover ? "hover" : "rest") : null;
+    const key = JSON.stringify([cols, rows, seps, c.w, xState, devicePixelRatio]);
     if (key === last && layer.box) return;
     last = key;
     const g = new Grid(cols, rows);
-    panel(g, 0, 0, cols, rows, o.title ? { title: ` ${o.title} ` } : {});
+    const close = xOn ? { id: "close", label: x.getAttribute("aria-label") ?? "Close", state: xState } : undefined;
+    panel(g, 0, 0, cols, rows, { ...(o.title ? { title: ` ${o.title} ` } : {}), close });
     for (const s of seps) {
       if (!s.v && s.y > 0 && s.y < rows - 1) divider(g, 0, s.y, cols);
     }
@@ -63,8 +72,36 @@ export function dressFrame(el, o = {}) {
       const y0 = above.length ? Math.max(...above) : 0;
       dividerV(g, s.x, y0, rows - y0);
     }
+    // The close's box is read before the paint layer drops the grid's targets.
+    if (xOn) {
+      const probe = new Grid(cols, rows);
+      panel(probe, 0, 0, cols, rows, { close });
+      // The window's other controls, which the close's hit area stops short of.
+      const others = [...el.querySelectorAll("button, input, select, [role=button], [tabindex]")]
+        .filter((e) => e !== x && !x.contains(e) && e.getClientRects().length)
+        .map((e) => {
+          const q = e.getBoundingClientRect();
+          return { x0: q.left - r.left, y0: q.top - r.top, x1: q.right - r.left, y1: q.bottom - r.top };
+        });
+      placeClose(x, probe, "close", others);
+    }
     layer.draw(g);
   });
+  const x0 = closeEl();
+  if (x0) {
+    x0.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse") return;
+      hover = true;
+      draw();
+    });
+    x0.addEventListener("pointerleave", () => {
+      hover = false;
+      draw();
+    });
+    x0.addEventListener("focus", draw);
+    x0.addEventListener("blur", draw);
+    new MutationObserver(draw).observe(x0, { attributes: true, attributeFilter: ["class"] });
+  }
   new ResizeObserver(draw).observe(el);
   new MutationObserver(draw).observe(el, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
   onRedraw(draw);

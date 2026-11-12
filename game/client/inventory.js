@@ -74,6 +74,8 @@ export function createInventory(host, deps) {
   host.innerHTML = "";
   const head = el("div", "ihead"), title = el("span", "ititle"), chips = el("div", "ichips");
   const close = iconButton("close", "Close (I)");
+  // The close sits on the window's title bar (client/ui/dress.js, client/ui/close.js).
+  close.classList.add("ix");
   // The build window (client/picker.js, plan 58) opens from here: the blocks, what they cost, and the Materials the crew has found.
   const catalogB = iconButton("apps", "Build window (K)");
   catalogB.hidden = !deps.buildWindow;
