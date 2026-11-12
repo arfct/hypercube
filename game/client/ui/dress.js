@@ -30,15 +30,16 @@ export function dressAll(rules, root = document.body) {
 
 /** The game's and the builder's inventory and build UI (EX-4). */
 export const BUILD_RULES = [
-  { sel: "#inventory", frame: { seps: [".icols", ".icol + .icol"] } },
-  { sel: "#buildWin", frame: { seps: [".bw-body", ".bw-tabs"] } },
+  // Each window's close sits on its title bar (client/ui/close.js), drawn by the frame.
+  { sel: "#inventory", frame: { seps: [".icols", ".icol + .icol"], close: ".ihead .ix" } },
+  { sel: "#buildWin", frame: { seps: [".bw-body", ".bw-tabs"], close: ".bw-x" } },
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
-  { sel: "#inventory .ihead .ia, #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
+  { sel: "#inventory .ihead .ia:not(.ix), #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
   { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat, .bw-all", chip: true },
   { sel: "#picker .ib, #pickctl .ib", ib: "fit" },
-  // The window's tabs: the icon unboxed at the 44 px button's size, filled and in the selected colour when on.
-  { sel: "#buildWin .bw-tab", ib: { box: 44, icon: 22, boxed: false } },
-  { sel: "#buildWin .bw-x", ib: "close" },
+  // The window's tabs: framed icons at the base toolbar's size (system-ascii's lg, fitted to --b),
+  // filled and in the selected colour when on.
+  { sel: "#buildWin .bw-tab", ib: "fit" },
 ];
 
 /** Text entry (EX-5): the gate's fields and buttons, the chat line, the console, the invite link. */

@@ -7,6 +7,7 @@
 // is not a control is visually hidden. The host redraws when the container's children, their
 // classes, hidden or aria state change, on hover and focus, and on a size change.
 import { domBox, targetBoxes } from "@arfct/system-ascii";
+import { closeGrow, isClose, setCloseHit } from "./close.js";
 import { FACE, cell, getFontScale, onRedraw, paintLayer } from "./paint.js";
 
 const txt = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -45,6 +46,7 @@ export function readItems(root) {
   // Containers of controls: their own box is dissolved (display: contents), their controls placed.
   const own = [];
   let title = "";
+  let close = null;
   let n = 0;
   const walk = (parent) => {
     for (const e of parent.children) {
@@ -95,7 +97,9 @@ export function readItems(root) {
             continue;
           }
           const id = `r${n++}`;
-          items.push({ kind: "button", id, label: txt(b) });
+          // A close goes on the title bar (system-ascii's panel close), not in the foot.
+          if (isClose(b) && !close) close = { id, label: b.getAttribute("aria-label") || txt(b) || "Close" };
+          else items.push({ kind: "button", id, label: txt(b) });
           ctl.set(id, b);
         }
         own.push(e);
@@ -137,7 +141,7 @@ export function readItems(root) {
     }
   };
   walk(root);
-  return { items, ctl, hide, own, title };
+  return { items, ctl, hide, own, title, close };
 }
 
 /**
@@ -160,7 +164,7 @@ export function hostWindow(root, layout, o = {}) {
     queued = false;
     if (root.hidden) return;
     if (layer.host.parentNode !== root) root.prepend(layer.host);
-    const { items, ctl, hide, own, title } = readItems(root);
+    const { items, ctl, hide, own, title, close } = readItems(root);
     ids = ctl;
     for (const e of hide) e.classList.add("sa-sr");
     for (const e of own) e.classList.add("sa-own");
@@ -174,13 +178,13 @@ export function hostWindow(root, layout, o = {}) {
     for (const [id, e] of ctl) if (e.classList.contains("padfocus") || (e === document.activeElement && e.matches(":focus-visible"))) state.focus = id;
     if (state.hover && !ctl.has(state.hover)) state.hover = null;
     // Builders rewrite the same text often (Settings' controller line every frame): skip a redraw that changes nothing.
-    const key = JSON.stringify([items, state, minCols, maxCols, title, getFontScale(), devicePixelRatio, layer.host.parentNode === root && layer.box !== null]);
+    const key = JSON.stringify([items, state, minCols, maxCols, title, close, getFontScale(), devicePixelRatio, layer.host.parentNode === root && layer.box !== null]);
     if (key === lastKey && [...ctl.values()].every((e) => e.dataset.saId || e.classList.contains("sa-ctl"))) {
       mo.takeRecords();
       return;
     }
     lastKey = key;
-    const { g, slots } = layout(items, { minCols, maxCols, state, title: title || o.title, scale: getFontScale() });
+    const { g, slots } = layout(items, { minCols, maxCols, state, title: title || o.title, close, scale: getFontScale() });
     const dpr = devicePixelRatio || 1;
     const box = domBox(g, FACE, getFontScale(), dpr);
     const rects = targetBoxes(g, FACE, box, 0, dpr);
@@ -194,6 +198,7 @@ export function hostWindow(root, layout, o = {}) {
       e.classList.add("sa-ctl");
       e.dataset.saId = r.id;
       Object.assign(e.style, { left: `${r.x0 / dpr}px`, top: `${r.y0 / dpr}px`, width: `${(r.x1 - r.x0) / dpr}px`, height: `${(r.y1 - r.y0) / dpr}px` });
+      if (close && r.id === close.id) setCloseHit(e, closeGrow(r, rects, box.width, box.height), dpr);
       const s = slots[r.id];
       const input = e.querySelector("input");
       if (s && input) {
