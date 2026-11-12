@@ -116,8 +116,27 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
         const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return;
         Object.assign(pick, u); pick.orient = pickOrient(u); remember(u); setWindow(false); refresh(); onChange?.("piece", u);
       });
+      if (i === 0) swipeTile(b);
       b.dataset.unit = unitKey(u); container.append(b); rowButtons.push({ b, u });
     });
+  }
+  // The current piece's tile is plan 42's preview tile: a swipe across it turns the pick (or the picked
+  // piece), left or right for yaw and up or down for pitch, a quarter per 32 px. The axis is the swipe's
+  // dominant one over its first 12 px, held to the end, so a diagonal turns about one axis only.
+  function swipeTile(b) {
+    b.classList.add("swipe");
+    let start = null, axis = null, done = 0;
+    b.addEventListener("pointerdown", (e) => { start = { x: e.clientX, y: e.clientY, id: e.pointerId }; axis = null; done = 0; try { b.setPointerCapture(e.pointerId); } catch {} });
+    b.addEventListener("pointermove", (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (!axis) { if (Math.hypot(dx, dy) < 12) return; axis = Math.abs(dx) >= Math.abs(dy) ? "yaw" : "pitch"; }
+      // Right is D (the front to the screen's right), up is W (the top away from the camera).
+      const steps = Math.trunc((axis === "yaw" ? dx : -dy) / 32);
+      while (done !== steps) { const s = Math.sign(steps - done); turn(axis, axis === "yaw" ? -s : s); done += s; }
+    });
+    const end = () => { start = null; };
+    b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
   }
   function thumbButton(onClick) {
     const b = el("button", "pk"); b.type = "button";
@@ -126,7 +145,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     return b;
   }
   function refreshRow() {
-    const units = shown(), key = units.map(unitKey).join(",");
+    // The current tile is kept through a turn (its key without the orientation), so a swipe on it is not cut off.
+    const units = shown(), key = units.map((u, i) => (i ? unitKey(u) : unitKey({ ...u, orient: 1 }))).join(",");
     if (key !== rowKey || !rowButtons.length) { rowKey = key; buildRow(units); }
     selectButton.classList.toggle("on", selecting()); selectButton.setAttribute("aria-pressed", String(selecting()));
     rowButtons.forEach(({ b, u }, i) => {

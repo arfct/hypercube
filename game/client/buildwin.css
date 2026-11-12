@@ -20,6 +20,8 @@
 .pk.off { opacity:.5; }
 .pk.on { border-bottom-color:var(--flag); box-shadow:0 6px 10px -6px var(--flag); background:var(--bg); color:var(--lav); }
 .pk.open { border-bottom-color:var(--lav); }
+/* The current piece's tile turns with a swipe (plan 42), so the browser must not take the swipe as a scroll. */
+.pk.swipe { touch-action:none; }
 .pop { position:fixed; z-index:7; display:flex; gap:4px; padding:6px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
 .pop[hidden] { display:none; }
 .pop .pk.on { border-bottom-color:var(--flag); }
