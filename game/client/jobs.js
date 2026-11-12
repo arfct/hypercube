@@ -12,7 +12,8 @@ export function jobsKey(state, me) {
 /** Builds the sheet into panel; send(msg) sends a message to the server. */
 export function buildJobs(panel, state, me, send) {
   panel.innerHTML = "";
-  const head = document.createElement("div"); head.className = "kv";
+  // The head (kv hd) goes on the sheet's title bar: the depot as the title, the count as its status (client/ui/menus.js).
+  const head = document.createElement("div"); head.className = "kv hd";
   head.innerHTML = `<span class="t"></span><span class="v"></span>`;
   head.querySelector(".t").textContent = state ? `Jobs at ${depotName(state)}` : "Jobs";
   head.querySelector(".v").textContent = `${state?.jobs?.done ?? 0} DONE`;

@@ -44,6 +44,10 @@
 .bw-x { border:0; background:none; }
 /* The close moved to the title bar (client/ui/close.js); the head keeps the 48 px it had (the 44 px button and its padding). */
 .bw-head { min-height:48px; box-sizing:border-box; }
+/* The tab's name and the Data count are drawn on the title bar (client/ui/frame.js); with no Base / Ship switch the
+   head is only the room the close's 44 px hit needs under the bar, and has no divider. */
+.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]))) { min-height:calc(44px - var(--cell-h, 18.75px)); padding:0; }
+.sa-frame .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
 .bw-target[hidden] { display:none; }
@@ -108,6 +112,8 @@
 .sa-ib, .sa-ib.on, .sa-ib:hover, .sa-ib:disabled, .sa-ib.grey { background:transparent !important; border-color:transparent !important; box-shadow:none !important; opacity:1 !important; }
 .sa-ib .ms { opacity:0; }
 #inventory .ihead .sa-ib, #inventory .ihead .sa-chip { margin-left:calc(var(--cell-w, 8.75px) * .5); }
+/* The inventory's name is on the title bar; the amount chips and the build-window button keep their place at the right. */
+#inventory .ihead .ichips { margin-left:auto; }
 .sa-frame .bw-tabs { overflow-x:auto; scrollbar-width:none; }
 .sa-frame .bw-tabs::-webkit-scrollbar { display:none; }
 
@@ -121,6 +127,6 @@
    build window button stays clear of the close's hit area. */
 #inventory .ihead.ihead { padding-right:52px; }
 /* The how-to's close scrolled past its title bar (client/goals.js): a plain 44 px icon button. */
-#howto .sa-tclose.hx-stuck { color:var(--lav) !important; background:var(--bg) !important; }
+#howto .sa-tclose.hx-stuck { color:var(--lav) !important; background:var(--bg) !important; position:sticky !important; top:4px; float:right !important; margin:4px 4px -48px 0 !important; width:44px; height:44px; }
 #howto .sa-tclose.hx-stuck > .ms { opacity:1 !important; font-size:16px; }
 #howto .sa-tclose.hx-stuck::before { display:none; }
