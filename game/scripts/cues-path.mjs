@@ -1,6 +1,6 @@
 // Test cues.js: cuesOf over synthetic prev/next states.
 
-import { cuesOf, uiCue, productsOf } from "../client/cues.js";
+import { cuesOf, uiCue, productsOf, gatheredOf, scrappedOf } from "../client/cues.js";
 import assert from "assert/strict";
 
 // Helper to create a minimal state.
@@ -149,14 +149,87 @@ console.log(`  - fifty welds yield one Weld`);
   console.log("ok   found and mine come from the state diff");
 }
 
+// What the ship gathered (plan 67): each item that rose in the hold under a gather, named, so its tone can sound.
+{
+  const ship = (items, o = {}) => ({ id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, items, order: o.exe ? { exe: o.exe } : null, figure: o.figure ?? null, loaner: o.loaner });
+  const at = (sh, extra = {}) => ({ ships: [sh], structures: [], log: [], crew: [], galaxy: { home: 0 }, ...extra });
+  const g = (a, b) => gatheredOf(at(a), at(b), "me"), ids = (a, b) => cuesOf(at(a), at(b), "me").map((c) => c.cue);
+  // Scooping: every item that rose, by name; the last unit can land in the state where the order has ended.
+  assert.deepEqual(g(ship({ Ice: 1 }, { exe: "SCOOPING" }), ship({ Ice: 2, Regolith: 1 }, { exe: "SCOOPING" })), [{ item: "Ice", n: 1, how: "scoop" }, { item: "Regolith", n: 1, how: "scoop" }]);
+  assert.deepEqual(g(ship({ Ice: 1 }, { exe: "SCOOPING" }), ship({ Ice: 2 })), [{ item: "Ice", n: 1, how: "scoop" }], "the unit that lands as the order ends");
+  assert.deepEqual(g(ship({}, { exe: "COLLECTING" }), ship({ "Iron ore": 1 }, { exe: "COLLECTING" })), [{ item: "Iron ore", n: 1, how: "scoop" }]);
+  // A figure's haul: the ore comes aboard as the figure comes home, with no order left (a harvest's has finished).
+  const home = { task: "clear", phase: "return", load: 3, ore: "Stone" };
+  assert.deepEqual(g(ship({ Stone: 2 }, { figure: home }), ship({ Stone: 5 })), [{ item: "Stone", n: 3, how: "haul" }], "a haul with no order");
+  assert.deepEqual(g(ship({}, { figure: { task: "mine", phase: "return", load: 1, ore: "Iron ore" }, exe: "COLLECTING" }), ship({ "Iron ore": 1 }, { exe: "COLLECTING" })), [{ item: "Iron ore", n: 1, how: "haul" }], "a collecting trip is a haul");
+  assert.deepEqual(ids(ship({ Stone: 2 }, { figure: home }), ship({ Stone: 5 })).filter((c) => c === "drop" || c === "mine"), ["drop"], "a haul has the drop tick, not the mine tick");
+  // Not gathers: a rise with no gather behind it (a transfer, a refund, a cheat), a sample, a full hold, the hull changing hands.
+  assert.deepEqual(g(ship({ Ice: 1 }), ship({ Ice: 9 })), []);
+  assert.deepEqual(g(ship({}, { figure: { task: "sample", phase: "return", load: 2, ore: "Sample" } }), ship({ Sample: 2 })), []);
+  assert.deepEqual(g(ship({ Stone: 5 }, { figure: home }), ship({ Stone: 5 })), [], "a full hold takes nothing");
+  assert.deepEqual(g(ship({}, { exe: "SCOOPING" }), ship({ Ice: 3 }, { exe: "SCOOPING", loaner: true })), []);
+  // A Kit's product arriving while scooping is the machine's tone (productsOf), not a gather.
+  { const kit = (batch, items) => ({ ...ship(items, { exe: "SCOOPING" }), pieces: [{ id: "k", block: "cockpit", welded: true, batch }] });
+    const a = at(kit({ out: "Glass", left: 0.05 }, { Quartz: 3 })), b = at(kit(null, { Quartz: 4, Glass: 1 }));
+    assert.deepEqual(gatheredOf(a, b, "me"), [{ item: "Quartz", n: 1, how: "scoop" }]); assert.equal(productsOf(a, b, "me")[0].item, "Glass"); }
+  console.log("ok   gathers name the item: scoop, collect and the figure's haul; transfers and products are not gathers");
+}
+
+// Rock (plan 67): the figure reaches its rock or deposit and sets to work.
+{
+  const ship = (figure) => ({ id: "me", name: "ME", sectorIndex: 0, pieces: [], damage: 0, figure });
+  const at = (f) => ({ ships: [ship(f)], log: [], crew: [], galaxy: { home: 0 } }), has = (a, b) => cuesOf(at(a), at(b), "me").some((c) => c.cue === "rock");
+  assert(has({ task: "clear", phase: "going", load: 0 }, { task: "clear", phase: "working", load: 0 }), "a rock reached");
+  assert(has({ task: "mine", phase: "going", load: 0 }, { task: "mine", phase: "working", load: 3 }), "a deposit reached");
+  assert(!has({ task: "sample", phase: "going", load: 0 }, { task: "sample", phase: "working", load: 0 }), "a sample is not a rock");
+  assert(!has({ task: "clear", phase: "working", load: 0 }, { task: "clear", phase: "working", load: 0 }) && !has({ task: "clear", phase: "going", load: 0 }, { task: "clear", phase: "return", load: 0 }), "still working, or turned back, is none");
+  console.log("ok   rock: the figure sets to work");
+}
+
+// Scrap (plan 67): a piece deleted, a wreck salvaged, the ship abandoned, each as the state confirms it.
+{
+  const piece = (id, o = {}) => ({ id, x: +id.slice(1), y: 0, z: 0, welded: true, block: "wall", ...o });
+  const ship = (o = {}) => ({ id: "me", name: "ME", sectorIndex: 0, damage: 0, items: {}, pieces: [piece("s1"), piece("s2")], ...o });
+  const base = (pieces, by = "ME", id = 7) => ({ id, by, pieces });
+  const at = (sh, structures = [], extra = {}) => ({ ships: [sh], structures, log: [], crew: [], wrecks: [], galaxy: { home: 0 }, ...extra });
+  const why = (a, b) => scrappedOf(a, b, "me");
+  // My delete shot lands on a piece of anyone's base; another player's shot on my base is theirs to hear.
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2", { removeAt: 5, removeBy: "ME" })], "OTHER")]), at(ship(), [base([piece("p1")], "OTHER")])), "piece");
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2", { removeAt: 5, removeBy: "THEM" })])]), at(ship(), [base([piece("p1")])])), null);
+  // No shot (an undo): a piece gone from my base, my ship, or the base I am parked on; not from a stranger's.
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2")])]), at(ship(), [base([piece("p1")])])), "piece");
+  assert.equal(why(at(ship()), at(ship({ pieces: [piece("s1")] }))), "piece");
+  assert.equal(why(at(ship({ pad: { structure: 7 } }), [base([piece("p1"), piece("p2")], "OTHER")]), at(ship({ pad: { structure: 7 } }), [base([piece("p1")], "OTHER")])), "piece");
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2")], "OTHER")]), at(ship(), [base([piece("p1")], "OTHER")])), null);
+  // An unwelded frame (what the build menu lays before it is welded) deleted is a scrap too.
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2", { welded: false })])]), at(ship(), [base([piece("p1")])])), "piece");
+  // Not deletes: nothing gone, a weld, a core replaced by the weld of its upgrade, a wreck or a recovery (the hull changes hands).
+  assert.equal(why(at(ship(), [base([piece("p1")])]), at(ship(), [base([piece("p1"), piece("p2")])])), null);
+  assert.equal(why(at(ship(), [base([piece("p1"), piece("p2", { welded: false })])]), at(ship(), [base([piece("p2")])])), null);
+  assert.equal(why(at(ship()), at(ship({ loaner: true, pieces: [piece("l1")] }), [], { wrecks: [{ id: "w1", owner: "ME", pieces: [piece("s1"), piece("s2")], items: {} }], log: ["WRECK: ME ON TERRA (ACID). LOANER AT THE LANDING SITE"] })), null);
+  // Abandon: the sim's own log line, for a ship and for a loaner sent home.
+  assert.equal(why(at(ship()), at(ship({ loaner: true, pieces: [piece("l1")] }), [], { log: ["WRECK: ME ON TERRA (ABANDONED). LOANER AT THE LANDING SITE"] })), "abandon");
+  assert.equal(why(at(ship({ loaner: true })), at(ship({ loaner: true }), [], { log: ["ME'S LOANER WAS FLOWN HOME (ABANDONED)"] })), "abandon");
+  assert.equal(why(at(ship(), [], { log: ["WRECK: OTHER ON TERRA (ABANDONED). LOANER AT THE LANDING SITE"] }), at(ship(), [], { log: ["WRECK: OTHER ON TERRA (ABANDONED). LOANER AT THE LANDING SITE", "X"] })), null);
+  // Salvage: a wreck shrinks or goes as my hold rises; one that another ship salvages does not sound here.
+  const wreck = (n) => ({ id: "w1", owner: "OTHER", pieces: Array.from({ length: n }, (_, i) => piece("w" + i)), items: {} });
+  assert.equal(why(at(ship(), [], { wrecks: [wreck(3)] }), at(ship({ items: { Stone: 4 } }), [], { wrecks: [wreck(1)] })), "wreck");
+  assert.equal(why(at(ship(), [], { wrecks: [wreck(3)] }), at(ship({ items: { Stone: 4 } }), [], { wrecks: [] })), "wreck");
+  assert.equal(why(at(ship(), [], { wrecks: [wreck(3)] }), at(ship(), [], { wrecks: [] })), null);
+  // cuesOf carries it as the scrap cue, once a pair.
+  const c = cuesOf(at(ship(), [base([piece("p1"), piece("p2"), piece("p3")])]), at(ship(), [base([piece("p1")])]), "me").filter((x) => x.cue === "scrap");
+  assert(c.length === 1 && c[0].source === "piece" && uiCue("scrap").cue === "scrap");
+  console.log("ok   scrap: a piece or frame deleted, a wreck salvaged, the ship abandoned; welds, wrecks and other players' deletes are not");
+}
+
 // ---- the cue set (client/cueset.js) on a stub graph ----
 import { CUES, CUE_IDS, CUE_VOICES, TICKS_PER_S, makeCues } from "../client/cueset.js";
 import { piece } from "../client/music.js";
 
-// The 25 ids of version 1, every one with a complete row.
+// The 25 ids of version 1 and the two added since (scrap, rock), every one with a complete row.
 {
   const V1 = "select accept refuse toast zoomin zoomout found goal log chat linklost thrust drive arrive land launch dock warpout warpin mine pickup drop weld break hit".split(" ");
-  assert.deepEqual([...CUE_IDS].sort(), [...V1].sort(), "the same 25 ids");
+  assert.deepEqual([...CUE_IDS].sort(), [...V1, "scrap", "rock"].sort(), "version 1's 25 ids, scrap and rock");
   for (const id of CUE_IDS) {
     const c = CUES[id];
     assert(["ui", "world"].includes(c.bus) && ["tick", "gesture", "loop"].includes(c.cls) && Number.isFinite(c.gain) && c.label, `${id}: bus, class, gain, label`);
@@ -165,6 +238,8 @@ import { piece } from "../client/music.js";
     if (c.cls === "tick") assert(c.variants >= 2, `${id}: a tick has two variants or more`);
   }
   assert.deepEqual(CUE_IDS.filter((id) => CUES[id].cls === "loop").sort(), ["drive", "thrust"]);
+  // Scrap is not refuse: another bus, another sample, one knock with a falling sweep; it answers at once and settles in a run.
+  assert(CUES.scrap.bus === "world" && CUES.scrap.quant === "now" && CUES.scrap.variants === 3 && CUES.scrap.cooldown > 0 && CUES.scrap.cooldown < CUES.refuse.cooldown && CUES.rock.quant === "eighth" && CUES.rock.variants === 3);
   console.log(`ok   the cue table: ${CUE_IDS.length} ids, each with bus, class, priority, cooldown, variants and step-down`);
 }
 
@@ -202,6 +277,11 @@ import { piece } from "../client/music.js";
     const g = C.fire(big[0], { at: 100.01 }); assert(g.played, "a gesture plays when the ticks hold the voices"); }
   // The lead-out: world ticks are silent while the song has led out; the interface still answers.
   { const C = make(true), w = C.fire("mine", { at: 100 }), u = C.fire("accept", { at: 100 }); assert(!w.played && w.reason === "THE SONG HAS LED OUT" && u.played, "away"); }
+  // Scrap in a run (a line of pieces deleted): the cooldown holds it to its rate and each repeat is lower, to the floor.
+  { const C = make(); const shots = Array.from({ length: 10 }, (_, i) => C.fire("scrap", { at: 100 + i * 0.2 })), p = shots.filter((x) => x.played);
+    assert(p.length === 10 && p[1].againDb === -CUES.scrap.again[1] && p[9].againDb === -CUES.scrap.again[2] && !C.fire("scrap", { at: 101.85 }).played, "scrap settles in a run");
+    for (let i = 1; i < p.length; i++) assert(p[i].variant !== p[i - 1].variant); }
+  { const C = make(), a = C.fire("rock", { at: 100.01 }); assert(a.played && onGrid(a.at), "rock lands on the eighth"); }
   // Loops are not fired as events, and an unknown id is nothing.
   { const C = make(); assert(C.fire("thrust") === null && C.fire("nope") === null); C.loop("thrust", true, 100); assert(C.loops.thrust); C.loop("thrust", true, 100); C.loop("thrust", false, 101); assert(!C.loops.thrust); }
   console.log("ok   the limiter: cooldown, step-down, variants, eighth quantization, tick budget, voice limit, lead-out");

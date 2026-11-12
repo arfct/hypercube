@@ -1,10 +1,10 @@
-// Event cues v2 (plan 67): the 25 cue ids, rewritten for repetition, and the limiter that plays them. Ported from
+// Event cues v2 (plan 67): the cue ids (version 1's 25, then scrap and rock), rewritten for repetition, and the limiter that plays them. Ported from
 // demos/music-v2.html. sound.js calls makeCues once for the live graph; scripts/cues-path.mjs drives it on a stub.
 import { hash32, mulberry, mtof, sm, degMidi, isChordTone, chordAt, PANS } from "./music.js";
 import { voice, synth, ended } from "./engine.js";
 
 // ---------- event sounds (plan 67) ----------
-// The 25 cue ids of version 1's chip cues, rewritten for repetition. Two families. Ticks are what happens often: short, soft,
+// The 25 cue ids of version 1's chip cues and the two added since (scrap, rock), rewritten for repetition. Two families. Ticks are what happens often: short, soft,
 // unpitched or held to the key's root and fifth, each with variants, a little random pitch and level, a cooldown, and a level
 // that settles as the cue repeats. Gestures are what happens rarely and with a change in the music: pitched from the piece's
 // key, chord and theme, in the music's own voices. Bells, chimes and glockenspiel stay with the arrival signatures.
@@ -78,12 +78,17 @@ export const CUES = {
     play: (x) => { const f0 = mtof(fold(sm(x.P, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0, f1: f0 * 2, dur: 1.5, g: 0.3, atk: 0.6, rel: 0.25 }); grain(x.E, x.t, x.out, { f: 250, f1: 2200, q: 0.8, dur: 1.5, g: 0.22, atk: 0.9, rel: 0.2, off: x.r() }); return 1.5; } },
   warpin:   { label: "Warp in", bus: "world", cls: "gesture", pri: 3, gain: -15.5, cooldown: 3, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "under 0.1 / min", busy: 0,
     play: (x) => { const f0 = mtof(fold(sm(x.Q, 0, 3), 48, 59)); sweep(x.E, x.t, x.out, { f0: f0 * 2, f1: f0, dur: 1.5, g: 0.3, atk: 0.15, rel: 0.9 }); grain(x.E, x.t, x.out, { f: 2200, f1: 250, q: 0.8, dur: 1.5, g: 0.22, atk: 0.15, rel: 0.9, off: x.r() }); return 1.5; } },
-  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 6.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s)", busy: 10,
+  mine:     { label: "Mine", bus: "world", cls: "tick", pri: 1, gain: 11.5, cooldown: 0.05, variants: 4, cents: 40, db: 1.5, again: [5, 1.5, 6], quant: "eighth", est: "30 / min while scooping (one unit each 2 s), with the item's tone", busy: 10,
     play: (x) => { voice(x.E, "perc", 2, x.t, 0.03, 0.5, lpTo(x.E, x.out, 1500), 0, { rate: [1.3, 1.36, 1.42, 1.33][x.v] * x.rate, rel: 0.06 }); return 0.12; } },
-  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -11.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+  pickup:   { label: "Pickup", bus: "world", cls: "tick", pri: 1, gain: -6.5, cooldown: 0.05, variants: 2, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
     play: (x) => { voice(x.E, "perc", 3 + x.v, x.t, 0.04, 0.45, x.out, -0.1, { rate: 1.1 * x.rate, rel: 0.06 }); return 0.12; } },
-  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -14, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
+  drop:     { label: "Drop", bus: "world", cls: "tick", pri: 1, gain: -9, cooldown: 0.05, variants: 3, cents: 40, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects", busy: 15,
     play: (x) => { voice(x.E, "perc", 0, x.t, 0.05, 0.5, lpTo(x.E, x.out, 500), 0.1, { rate: [1.5, 1.62, 1.4][x.v] * x.rate, rel: 0.1 }); return 0.18; } },
+  rock:     { label: "Rock", bus: "world", cls: "tick", pri: 1, gain: -13, cooldown: 0.05, variants: 3, cents: 8, db: 1.5, again: [6, 1.5, 6], quant: "eighth", est: "15 to 35 / min while the figure collects; one for each rock cleared", busy: 15,
+    play: (x) => { voice(x.E, "perc", 0, x.t, 0.06, 0.6, lpTo(x.E, x.out, 800), -0.1, { rate: [1.0, 0.92, 1.08][x.v], rel: 0.1 }); grain(x.E, x.t, x.out, { f: [2600, 2200, 3000][x.v], q: 1.4, dur: 0.02, g: 0.16, off: x.r() });
+      voice(x.E, "marimba", fold(sm(x.P, [0, 4, 0][x.v], 2), 43, 54) + x.cents / 100, x.t, 0.06, 0.3, x.out, -0.1, { rel: 0.12 }); return 0.25; } },
+  scrap:    { label: "Scrap", bus: "world", cls: "tick", pri: 2, gain: -10.5, cooldown: 0.12, variants: 3, cents: 50, db: 1, again: [1.5, 2, 8], quant: "now", est: "0 to 10 / min; 5 / s when a line of pieces is deleted", busy: 3,
+    play: (x) => { const f = [1700, 2100, 1400][x.v] * x.rate; voice(x.E, "perc", 1, x.t, 0.05, 0.5, lpTo(x.E, x.out, 900), 0, { rate: [0.9, 0.84, 0.96][x.v] * x.rate, rel: 0.1 }); grain(x.E, x.t + 0.015, x.out, { f, f1: f * 0.2, q: 1.1, dur: 0.16, g: 0.32, atk: 0.012, off: x.r() }); return 0.26; } },
   weld:     { label: "Weld", bus: "world", cls: "tick", pri: 1, gain: -12, cooldown: 0.05, variants: 2, cents: 6, db: 1, again: [2.5, 1.5, 6], quant: "eighth", est: "5 to 20 / min while building; one a state at most", busy: 12,
     play: (x) => { const k = [2, 4, 7, 4][x.n % 4]; voice(x.E, "marimba", chordMidi(x, k, 55, 66) + x.cents / 100, x.t, 0.12, 0.5, x.out, [-0.15, 0.15][x.v], { rel: 0.25 }); grain(x.E, x.t, x.out, { f: 3400, q: 2, dur: 0.015, g: 0.06, off: x.r() }); return 0.45; } },
   break:    { label: "Break", bus: "world", cls: "tick", pri: 2, gain: -14.5, cooldown: 0.5, variants: 2, cents: 60, db: 1, again: [4, 3, 9], quant: "eighth", est: "0 to 2 / min on a hazard", busy: 1,
