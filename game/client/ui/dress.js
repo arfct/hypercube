@@ -30,9 +30,12 @@ export function dressAll(rules, root = document.body) {
 
 /** The game's and the builder's inventory and build UI (EX-4). */
 export const BUILD_RULES = [
-  // Each window's close sits on its title bar (client/ui/close.js), drawn by the frame.
-  { sel: "#inventory", frame: { seps: [".icols", ".icol + .icol"], close: ".ihead .ix" } },
-  { sel: "#buildWin", frame: { seps: [".bw-body", ".bw-tabs"], close: ".bw-x" } },
+  // Each window's close sits on its title bar (client/ui/close.js), drawn by the frame, with the
+  // window's name on the left and its short status (the build window's Data) right of it; the
+  // amount chips and the build-window button stay in the inventory's row under the bar.
+  { sel: "#inventory", frame: { seps: [".icols", ".icol + .icol"], close: ".ihead .ix", title: "Inventory", hide: [".ihead .ititle"] } },
+  // The divider under the build window's head only while the head holds Base / Ship (plan 59).
+  { sel: "#buildWin", frame: { seps: [".bw-head:has(> .bw-target:not([hidden])) + .bw-body", ".bw-tabs"], close: ".bw-x", titleSel: ".bw-title", statusSel: ".bw-data", statusTone: "cyan" } },
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
   { sel: "#inventory .ihead .ia:not(.ix), #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
   { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat, .bw-all", chip: true },

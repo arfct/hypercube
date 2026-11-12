@@ -1516,7 +1516,8 @@ let moreKey = "";
 // The overflow: every action that can run now, then the uncommon rows.
 function buildMoreMenu() {
   const me = myShip(); ui.menuActs.innerHTML = "";
-  const row = (icon, label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.innerHTML = `<span class="ms">${icon}</span><span class="t"></span>`; b.querySelector(".t").textContent = label; b.addEventListener("click", fn); ui.menuActs.append(b); };
+  // key: [code, letter], the shortcut drawn in the row's key column like the static rows' <kbd>, never in the label.
+  const row = (icon, label, fn, key) => { const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.innerHTML = `<span class="ms">${icon}</span><span class="t"></span>`; b.querySelector(".t").textContent = label; if (key) { const k = document.createElement("kbd"); k.dataset.code = key[0]; k.textContent = key[1]; b.append(k); } b.addEventListener("click", fn); ui.menuActs.append(b); };
   if (me && state) {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
@@ -1526,8 +1527,8 @@ function buildMoreMenu() {
   // The base's Computer and Ship status at every zoom (plan 59): the base in reach this ship may edit, and your ship.
   { const b = me && state ? buildTarget(state, me) : null; if (b && b.kind === "structure") row("dns", "Computer", () => openComputer(b.id)); }
   if (me) row("dns", "Ship status", () => openComputer(myShipId));
-  row("groups", crew.open ? "Hide crew (P)" : "Crew (P)", toggleCrew);
-  row("forum", "Chat (/)", () => setTimeout(() => crew.openChat()));
+  row("groups", crew.open ? "Hide crew" : "Crew", toggleCrew, ["KeyP", "P"]);
+  row("forum", "Chat", () => setTimeout(() => crew.openChat()), ["Slash", "/"]);
   if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
   // The pause switch (plan 46): while editing, a Pause or Resume row per machine on the edited grid,
   // numbered when a kind repeats, since a menu row works the same on touch, mouse and pad.

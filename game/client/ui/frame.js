@@ -2,7 +2,9 @@
 // build window, the colour popover. `dressFrame` paints a system-ascii windowFrame behind the
 // element, sized to its box in whole cells, with a divider (├─┤, or ┬│┴ for a column) at the edge
 // of each child the caller names; the element's own border and background go, and it is padded by
-// a cell so its content sits inside the strokes. `dressChip` paints a text button as a system-ascii
+// a cell so its content sits inside the strokes. The window's name and short status go on the
+// frame's title bar (system-ascii's panel title and status), read from the app's own elements,
+// which stay in the DOM visually hidden. `dressChip` paints a text button as a system-ascii
 // chip (button): dim at rest, inverted when on, ghost when greyed. The elements keep their ids,
 // classes, roles and handlers; a ResizeObserver and a MutationObserver keep the drawing current.
 import { Grid, button, divider, dividerV, panel } from "@arfct/system-ascii";
@@ -21,11 +23,22 @@ const later = (fn) => {
   };
 };
 
+/** An element's text for the title bar, or "" when it or an ancestor inside `root` is hidden. */
+function barText(root, sel) {
+  const e = sel ? root.querySelector(sel) : null;
+  for (let p = e; p && p !== root; p = p.parentElement) if (p.hidden) return "";
+  return (e?.textContent ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+}
+
 /**
  * Paints a frame behind `el`. o.seps: selectors of children that start a section (a divider at
  * their top edge, or at their left edge when they sit beside the section before them). o.close:
  * the selector of the window's close button, which the frame draws on its title bar and lays
- * the button over (client/ui/close.js).
+ * the button over (client/ui/close.js). o.title: the title, a string; or o.titleSel, the
+ * element whose text is the title. o.statusSel: the element whose text is the status, drawn
+ * right-aligned on the title bar left of the close in o.statusTone. The elements named by
+ * o.titleSel, o.statusSel and o.hide stay in the DOM (their text, ids and classes are the
+ * app's) and are visually hidden.
  */
 export function dressFrame(el, o = {}) {
   if (el.dataset.saFrame) return;
@@ -37,6 +50,9 @@ export function dressFrame(el, o = {}) {
   let last = "";
   let hover = false;
   const closeEl = () => (o.close ? el.querySelector(o.close) : null);
+  const onBar = () => {
+    for (const sel of [o.titleSel, o.statusSel, ...(o.hide ?? [])]) if (sel) for (const e of el.querySelectorAll(sel)) e.classList.add("sa-sr");
+  };
   const draw = later(() => {
     if (el.hidden || !el.isConnected) return;
     if (layer.host.parentNode !== el) el.prepend(layer.host);
@@ -56,12 +72,17 @@ export function dressFrame(el, o = {}) {
     const x = closeEl();
     const xOn = x && !x.hidden;
     const xState = xOn ? (x.matches(":focus-visible") || x.classList.contains("padfocus") ? "focus" : hover ? "hover" : "rest") : null;
-    const key = JSON.stringify([cols, rows, seps, c.w, xState, devicePixelRatio]);
+    onBar();
+    const title = (o.titleSel ? barText(el, o.titleSel) : (o.title ?? "").toUpperCase()) || undefined;
+    const status = (o.statusSel && barText(el, o.statusSel)) || undefined;
+    const key = JSON.stringify([cols, rows, seps, c.w, xState, devicePixelRatio, title, status]);
     if (key === last && layer.box) return;
     last = key;
     const g = new Grid(cols, rows);
     const close = xOn ? { id: "close", label: x.getAttribute("aria-label") ?? "Close", state: xState } : undefined;
-    panel(g, 0, 0, cols, rows, { ...(o.title ? { title: ` ${o.title} ` } : {}), close });
+    // Chip style: the title and status cells get the window's fill, so the world and HUD text behind
+    // the bar's upper half never show through them (a halo is an outline, not a fill).
+    panel(g, 0, 0, cols, rows, { title, status: status ? { text: status, tone: o.statusTone } : undefined, titleStyle: "chip", titleSpaces: true, close });
     for (const s of seps) {
       if (!s.v && s.y > 0 && s.y < rows - 1) divider(g, 0, s.y, cols);
     }
@@ -103,7 +124,8 @@ export function dressFrame(el, o = {}) {
     new MutationObserver(draw).observe(x0, { attributes: true, attributeFilter: ["class"] });
   }
   new ResizeObserver(draw).observe(el);
-  new MutationObserver(draw).observe(el, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
+  // characterData: the title and status are read from text that changes in place (a tab switch, the Data count).
+  new MutationObserver(draw).observe(el, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true, characterData: true });
   onRedraw(draw);
   draw();
   return { redraw: draw };

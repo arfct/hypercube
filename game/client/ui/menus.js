@@ -23,7 +23,7 @@ function need(it) {
     let n = 2 + (it.sub ? 2 : 0) + (it.icon ? 3 : 0) + len(it.label);
     if (it.value) n += 2 + len(it.value);
     if (it.input) n += 2 + Math.max(12, it.input);
-    if (it.key) n += 3 + len(it.key);
+    if (it.key) n += 1 + len(it.key);
     if (it.line2) n = Math.max(n, 2 + (it.sub ? 2 : 0) + (it.icon ? 3 : 0) + len(it.line2));
     return n;
   }
@@ -41,15 +41,25 @@ function need(it) {
 /**
  * The menu's grid. `minCols` and `maxCols` bound the width (frame included); notes wrap to it.
  * `close: { id, label }` puts the window's close button on the title bar (system-ascii's panel close).
+ * A head line first in the list (`{ kind: "kv", head: true }`, a sheet's name and its short status,
+ * as Jobs and Recipes have) goes on the title bar too, when there is no `title`: the label as the
+ * title, the value as the status right of it, and the divider under it goes.
  * Returns { g, slots } where slots maps a row's id to its input slot's cells.
  */
 export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, close, scale = 1.25 } = {}) {
+  let status;
+  if (!title && list[0]?.kind === "kv" && list[0].head) {
+    title = list[0].label;
+    status = list[0].value || undefined;
+    list = list.slice(1);
+  }
   // Dividers only between items: none first or last, a run of them one.
   const items = list.filter((it, i) => it.kind !== "sep" || (i > 0 && list[i - 1].kind !== "sep" && list.slice(i + 1).some((n) => n.kind !== "sep")));
   while (items[0]?.kind === "sep") items.shift();
   const inner = Math.max(0, ...items.map(need));
-  // With a close button the title bar holds the title, a stroke column, the button and the corner.
-  const bar = close ? len(title) + 2 + 4 + 2 : 0;
+  // With a close button or a status the title bar holds the title, a stroke column, the status, a
+  // stroke column, the button and the corner; the title and status are padded by a space each side.
+  const bar = close || status ? (title ? len(title) + 2 : 0) + (status ? len(status) + 3 : 0) + (close ? 4 : 0) + 2 : 0;
   const w = Math.max(minCols, 10, bar && bar <= maxCols ? bar : 0, Math.min(maxCols, inner + 2));
   const iw = w - 2;
   // Sliders start in one column: after the longest slider label.
@@ -161,7 +171,13 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
   const { y } = place(new Grid(w, rows + y0), y0);
   const h = Math.max(3, y + 1);
   const g = new Grid(w, h);
-  windowFrame(g, 0, 0, w, h, { title: title ? ` ${title.toUpperCase()} ` : undefined, close: close ? { id: close.id, label: (close.label ?? "Close").toUpperCase(), state: st(close.id) } : undefined });
+  // Chip style: the bar's text gets the window's fill, so nothing behind the window shows through it.
+  windowFrame(g, 0, 0, w, h, {
+    titleStyle: "chip",
+    title: title ? ` ${title.toUpperCase()} ` : undefined,
+    status: status ? { text: ` ${status.toUpperCase()} `, tone: "dim" } : undefined,
+    close: close ? { id: close.id, label: (close.label ?? "Close").toUpperCase(), state: st(close.id) } : undefined,
+  });
   const { slots } = place(g, y0);
   return { g, slots };
 }
