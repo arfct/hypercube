@@ -232,13 +232,13 @@ async function session(name, size) {
     await violations(`with the ${label} open`); await targets(`with the ${label} open`);
     if (label === "build window") {
       // An unlearned block carries a Research button on its right (amended 2026-11-15), in place of a tap instruction.
-      const allOn = await run(`document.querySelector("#buildWin [role=switch]")?.getAttribute("aria-checked")`);
-      if (allOn !== "true") await run(`document.querySelector("#buildWin [role=switch]")?.click()`);
+      const allOn = await run(`document.querySelector("#bwOptMenu .bw-all")?.getAttribute("aria-checked")`);
+      if (allOn !== "true") await run(`document.querySelector("#bwOptMenu .bw-all")?.click()`);
       await run(`document.querySelector('.bw-tab[data-tab="motion"]')?.click()`); await sleep(500);
       const res = await run(`(() => { const b = document.querySelector('.bw-act[data-act="research"]'); return b ? { text: b.textContent, grey: b.classList.contains("grey"), row: b.closest(".bw-row")?.dataset.block } : null; })()`);
       check(T("an unlearned block carries a Research button"), !!res && /Research/.test(res.text), res);
       await shot("research");
-      if (allOn !== "true") await run(`document.querySelector("#buildWin [role=switch]")?.click()`);
+      if (allOn !== "true") await run(`document.querySelector("#bwOptMenu .bw-all")?.click()`);
     }
     if (label === "zoom menu") {
       const rows = await run(`[...document.querySelectorAll("#viewLevels .row")].map((r) => ({ level: r.dataset.level, grey: r.classList.contains("grey"), text: r.textContent }))`);
@@ -342,10 +342,55 @@ async function session(name, size) {
     await dbg("window", false); await dbg("select", null); await dbg("pan", [0, 0]); await sleep(600);
   }
 
+  // The HUD of 2026-11-15: bare bar buttons over a gradient, Autopilot's state, Crew and Chat as windows (the away
+  // log as Chat's Log tab, the newest chat at the bottom left), Ship status as the inventory's Ship tab and the
+  // build window's options menu (Show all, Roof off).
+  {
+    const inScreen = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
+    const ap = await run(`document.getElementById("btnGo").getAttribute("aria-label")`);
+    check(T("the bar's Autopilot button names its state"), /^Autopilot: (On|Off)$/.test(ap ?? ""), ap);
+    check(T("the bar's buttons draw no frame: the gradient behind the bar sets them off"), await run(`(() => { const b = getComputedStyle(document.getElementById("bar"), "::before"); return b.content !== "none" && /gradient/.test(b.backgroundImage); })()`));
+    await p.hit("#btnGo"); await sleep(500);
+    const row = await run(`(() => { const r = document.querySelector("#goMenu .row.autopilot"); return r ? { first: r === document.querySelector("#goMenu .row"), t: r.querySelector(".t").textContent, v: r.querySelector(".v").textContent } : null; })()`);
+    check(T("the Autopilot menu opens on its On / Off status"), !!row && row.first && row.t === "Autopilot" && /^(ON|OFF)$/.test(row.v), row);
+    await shot("hud-autopilot");
+    await p.press("Escape"); await sleep(300);
+    await dbg("windows", { crew: true }); await sleep(700);
+    const cw = await live("rect", "#crewWin");
+    check(T("Crew opens as a window inside the screen, listing the crew"), inScreen(cw) && /CREW: \d+ ONLINE/.test(await run(`document.getElementById("crewWin").textContent`)), cw);
+    check(T("the top-left crew panel is gone"), !(await run(`!!document.getElementById("crew")`)));
+    await shot("hud-crew");
+    await dbg("windows", { chat: true }); await sleep(600);
+    check(T("Chat opening closes Crew"), !(await dbg("windows")).crew);
+    await run(`(() => { const i = document.getElementById("chatInput"); i.focus(); i.value = "hello from the window"; i.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", key: "Enter", bubbles: true })); })()`);
+    await until(`/HELLO FROM THE WINDOW/.test(document.getElementById("chatWin").textContent)`, 6000);
+    const chw = await live("rect", "#chatWin");
+    check(T("Chat is a window with its line at the foot, and a sent line shows in it"), inScreen(chw) && /HELLO FROM THE WINDOW/.test(await run(`document.getElementById("chatWin").textContent`)) && (await run(`document.getElementById("chatInput").closest(".gwin")?.id`)) === "chatWin", chw);
+    await shot("hud-chat");
+    await dbg("windows", { chat: true, tab: "log" }); await sleep(600);
+    check(T("the away log is Chat's Log tab"), (await dbg("windows")).tab === "log" && (await run(`document.querySelector('#chatWin .gw-tab[data-tab="log"]').classList.contains("on")`)));
+    await shot("hud-log");
+    await dbg("windows", { chat: false }); await sleep(1200);
+    check(T("with Chat closed, the newest chat line shows at the bottom left"), /HELLO FROM THE WINDOW/.test((await live("text", "recentchat")).replace(/\s+/g, " ")));
+    await shot("hud-recent-chat");
+    await dbg("inventory", true); await sleep(500);
+    await run(`document.querySelector('#inventory .itab[data-tab="ship"]').click()`); await sleep(700);
+    const pane = await run(`(() => { const p = document.querySelector("#inventory .ipane"); return p && !p.hidden ? { text: p.textContent, pause: [...p.querySelectorAll(".row[role=menuitemcheckbox]")].map((r) => r.textContent) } : null; })()`);
+    check(T("Ship status is the inventory's Ship tab, the Kit's pause switch in it"), !!pane && /Core/.test(pane.text) && pane.pause.some((t) => /Kit/i.test(t)), pane);
+    await shot("hud-ship-tab");
+    await run(`document.querySelector('#inventory .itab[data-tab="cargo"]').click()`); await dbg("inventory", false); await sleep(300);
+    await dbg("window", true); await sleep(600);
+    await p.hit("#buildWin .bw-opt"); await sleep(500);
+    const om = await live("rect", "#bwOptMenu"), ow = await live("rect", "#buildWin");
+    check(T("the build window's options menu opens at its top right with Show all"), inScreen(om) && !!ow && Math.abs(om.r - ow.r) <= 2 && om.t >= ow.t && /Show all/.test(await run(`document.getElementById("bwOptMenu").textContent`)), { om, ow });
+    await shot("hud-build-options");
+    await p.press("Escape"); await dbg("window", false); await sleep(400);
+  }
+
   // No world label is drawn over the HUD's text (the checklist read "TAP A CELLAMISU-MAJOR 3" with a planet's name
   // under it). The desktop drags the view so the ship's own label lands under the telemetry: with the guard off
   // it overlaps, with it on nothing does.
-  const overlaps = () => run(`(() => { const hud = ["catalog", "ship", "crew"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width && r.height); return [...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.textContent).filter((l) => { const r = l.getBoundingClientRect(); return hud.some((g) => r.right > g.left && r.left < g.right && r.bottom > g.top && r.top < g.bottom); }).map((l) => l.textContent); })()`);
+  const overlaps = () => run(`(() => { const hud = ["catalog", "ship"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width && r.height); return [...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.textContent).filter((l) => { const r = l.getBoundingClientRect(); return hud.some((g) => r.right > g.left && r.left < g.right && r.bottom > g.top && r.top < g.bottom); }).map((l) => l.textContent); })()`);
   if (!p.mobile) {
     if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
     await dbg("viewZoom", 0.6); await sleep(900);
@@ -604,14 +649,14 @@ async function fitSession(name, { w, h, mobile }) {
   await dbg("edit", true); await sleep(900); await clean("in edit mode"); await shot("fit-edit");
   for (const all of [false, true]) {
     await dbg("window", true); await sleep(500);
-    const on = await run(`document.querySelector("#buildWin [role=switch]")?.getAttribute("aria-checked") === "true"`);
-    if (on !== all) { await run(`document.querySelector("#buildWin [role=switch]")?.click()`); await sleep(400); }
+    const on = await run(`document.querySelector("#bwOptMenu .bw-all")?.getAttribute("aria-checked") === "true"`);
+    if (on !== all) { await run(`document.querySelector("#bwOptMenu .bw-all")?.click()`); await sleep(400); }
     for (const tab of await run(`[...document.querySelectorAll("#buildWin .bw-tab")].map((b) => b.dataset.tab)`) ?? []) {
       await run(`document.querySelector('#buildWin .bw-tab[data-tab="${tab}"]')?.click()`); await sleep(400);
       const o = await run(`__fit.out("#buildWin")`); check(T(`the build window on ${tab}${all ? " with All" : ""} is inside the view`), o === "", o);
       const rows = await run(`[...document.querySelectorAll("#buildWin .bw-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.width && b.height; }).map((r) => { const a = [...r.querySelectorAll(".nm, .tag, .bw-act")].map((e) => e.getBoundingClientRect()); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const x = Math.min(a[i].right, a[j].right) - Math.max(a[i].left, a[j].left), y = Math.min(a[i].bottom, a[j].bottom) - Math.max(a[i].top, a[j].top); if (x > 1 && y > 1) return r.dataset.block || r.dataset.item || "row"; } const t = r.querySelector(".tx"); return t && t.scrollWidth > t.clientWidth + 1 ? (r.dataset.block || r.dataset.item) + " overflows" : null; }).filter(Boolean)`);
       check(T(`no build window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
-      const spill = await run(`(() => { const w = document.getElementById("buildWin").getBoundingClientRect(); return [...document.querySelectorAll("#buildWin .bw-all, #buildWin .bw-act, #buildWin .bw-x, #buildWin .tgt")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
+      const spill = await run(`(() => { const w = document.getElementById("buildWin").getBoundingClientRect(); return [...document.querySelectorAll("#buildWin .bw-opt, #buildWin .bw-act, #buildWin .bw-x, #buildWin .tgt")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
       check(T(`every control of the build window on ${tab} is inside it`), Array.isArray(spill) && spill.length === 0, spill);
       const type = await run(`[...document.querySelectorAll("#buildWin .bw-row *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => { const c = getComputedStyle(e); const cellH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cell-h")); return parseFloat(c.letterSpacing) > 0 ? "tracked " + e.className : c.fontStyle !== "normal" ? "italic " + e.className : c.lineHeight !== "normal" && Math.abs(parseFloat(c.lineHeight) - cellH) > 0.5 && !e.closest(".bw-act") ? "line " + c.lineHeight + " " + e.className : null; }).filter(Boolean).slice(0, 4)`);
       check(T(`build window text on ${tab} is untracked, upright and on the cell's line height (the jgs cell)`), Array.isArray(type) && type.length === 0, type);

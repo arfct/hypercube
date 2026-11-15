@@ -1976,6 +1976,11 @@ export function act(state, ship, msg) {
         case "pilot": {
             if (typeof msg.damping === "boolean")
                 setDamping(ship, msg.damping);
+            // Autopilot: Off (2026-11-15): the menu's switch ends the running order and the queue.
+            if (msg.stop === true) {
+                ship.order = null;
+                ship.queue = [];
+            }
             const was = !!ship.pilot;
             const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop, !!msg.fast);
             return was ? null : why;

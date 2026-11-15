@@ -88,6 +88,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 
 | # | Plan | What it settles |
 |---|---|---|
+| 69 | [The HUD of 2026-11-15](69-hud-2026-11-15.md) | Bare bar buttons over a gradient to the screen's bottom; Crew and Chat as windows, the away log as Chat's Log tab and the newest chat at the bottom left; planet names as SO-5; Autopilot On / Off; Ship status as the inventory's Ship tab; the build window's options menu (Show all, Roof off); a radar for the Material sensor. |
 | 90 | [Gaps](90-gaps.md) | What has no plan yet, and which gaps block which exit tests. |
 
 ## Decisions the plans leave to the group

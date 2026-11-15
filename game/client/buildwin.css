@@ -47,7 +47,10 @@
 /* The tab's name and the Data count are drawn on the title bar (client/ui/frame.js); with no Base / Ship switch the
    head holds nothing visible and takes no room: the close's 44 px hit reaches above the window instead
    (client/ui/close.js), so the body starts right under the bar. */
-.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]), > .bw-all)) { min-height:0; padding:0; }
+.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]), > .bw-opt)) { min-height:0; padding:0; }
+/* The options button (Show all, Roof off) at the head's right, under the close. */
+.bw-opt { margin-left:auto; border:0; background:none; }
+#bwOptMenu { z-index:9; min-width:200px; }
 .sa-frame .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
@@ -57,12 +60,6 @@
 .bw-tabs[hidden] { display:none; }
 .bw-row.found .itile { color:var(--lav); }
 .bw-row.found .itile .ms { font-size:var(--cell-font); }
-.bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; }
-.bw-all .trk { position:relative; width:26px; height:14px; border-radius:7px; border:1px solid var(--lav); background:var(--bg); }
-.bw-all .trk::after { content:""; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--dim); transition:left .12s; }
-.bw-all.on { color:var(--flag); background:none; }
-.bw-all.on .trk { background:var(--flag); border-color:var(--flag); }
-.bw-all.on .trk::after { left:14px; background:var(--bg); }
 .bw-body { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .bw-empty { margin:0; padding:16px 12px; font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-transform:uppercase; }
 .bw-tabs { display:flex; flex:none; }
@@ -116,7 +113,7 @@
 .bw-grid .pk { width:auto; height:62px; }
 .bw-grid .pk img { width:56px; height:56px; }
 .bw-grid.learn .pk { opacity:.3; }
-@media (max-width: 599px) { .pk { width:44px; height:44px; } .bw-grid .pk { width:auto; height:58px; } .bw-grid .pk img { width:52px; height:52px; } .bw-all { padding:0 8px; } }
+@media (max-width: 599px) { .pk { width:44px; height:44px; } .bw-grid .pk { width:auto; height:58px; } .bw-grid .pk img { width:52px; height:52px; } }
 /* Touch targets (plan 64): 44 px where the pointer is a finger. */
 @media (pointer: coarse) {
   .bw-target .tgt, .bw-mats .mat { min-height:44px; }
@@ -138,7 +135,6 @@
 /* On a narrow screen the tabs split the bar's width down to 44 px each (All moves to the head, client/picker.js);
    below that the bar scrolls. */
 #buildWin .bw-tabs .bw-tab { flex:0 1 var(--b, 56px); min-width:44px; width:auto; }
-.bw-head .bw-all { margin-left:auto; align-self:center; height:44px; }
 .sa-frame .bw-tabs::-webkit-scrollbar { display:none; }
 
 /* A window's close on its title bar (client/ui/close.js): the app's button laid transparent over the
