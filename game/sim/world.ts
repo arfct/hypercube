@@ -12,7 +12,7 @@ import { revealAround, revealBase, isRevealed } from "./fog.js";
 import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds, type Galaxy, type Lane } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, KIT_FUEL, GAS_OF_KIND, NOT_IN_GAME, itemOf, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
+import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, KIT_FUEL, GAS_OF_KIND, NOT_IN_GAME, itemOf, bedOf, fuelsOf, reserveOf, type BlockId } from "./catalog.js";
 import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor, type Reach } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
@@ -33,7 +33,7 @@ import { emptyJobs, tickJobs, deliverJob, type JobsState } from "./jobs.js";
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
 import { shipMass, hullMass, encumbrance, wheelSpeedFactor, wheelAccelFactor, hoverAccelFactor } from "./mass.js";
 // Crews (plan 57): the crew record and functions.
-import { createDefaultCrew, arriveInCrew, migrateCrews, renameCrew, type Crew } from "./crew.js";
+import { createDefaultCrew, arriveInCrew, migrateCrews, renameCrew, crewOf, type Crew } from "./crew.js";
 import { sampleAt, takeSample, sampleWorth } from "./samples.js";
 
 // warp: target is the destination sector's index as a string (plan 41).
@@ -115,7 +115,8 @@ export type Structure = { id: string; name: string; planet: string | null; face?
   recordAt?: number };
 // What players change on a surface, filed by body and face (surfaceKey, plan 54): ore left per
 // field, the rock cells cleared, and the cells each crew has seen (fog of war, sim/fog.ts).
-export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string>; samples?: Record<number, number> };
+export type SurfaceState = { fields: number[]; cleared?: number[]; revealed?: Record<string, string>; samples?: Record<number, number>; scans?: Record<string, string[]> };
+// scans: per crew (or ship with no crew), the raws its Material sensor scanned this face for (plan 47, 2026-11-15).
 // samples: per sample cell (sim/samples.ts), the sim time it was last taken; it regrows a day later.
 // The galaxy (plan 41): the sector count (a world setting), the home sector's index and the visited
 // indices; positions and lanes are derived from the seed by galaxyOf. sectors holds the state of
@@ -325,6 +326,54 @@ export function seenBy(state: WorldState, ship: Ship, p: Planet, face: number, x
   return isRevealed(state, ship, key, layout.side, x, y);
 }
 export function faceOf(thing: { face?: number | null }, p: Planet): number { return thing.face ?? homeFace(p); }
+// The Sensor (plan 47 as amended 2026-11-15) is a Material sensor: it shows nothing by itself. Welded on a ship or a
+// base of the crew, it lets the crew scan the face it is on for one material it has researched (found): a scan shows
+// that material's ore fields on that face, through the fog, from then on (scanMaterial). Nothing else, no other face,
+// no view. A region scanner built in a base that uncovers a whole face is later work.
+export function sensesFace(state: WorldState, ship: Ship, p: Planet, face: number): boolean {
+  const crew = crewOf(state, ship.id), ids = new Set(crew ? [...crew.members, ship.id] : [ship.id]);
+  const has = (pieces: Piece[]) => pieces.some((q) => q.welded && q.block === "sensor");
+  if (state.ships.some((s) => ids.has(s.id) && s.surface === p.id && !s.warp && faceOf(s, p) === face && has(s.pieces))) return true;
+  return !!crew && state.structures.some((s) => s.access?.crew === crew.id && s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && has(s.pieces));
+}
+// The raws a ship's crew has scanned for on a face (state.surfaces[key].scans, by crew; the ship's id with no crew).
+export function scannedOres(state: WorldState, ship: Ship, p: Planet, face: number): string[] {
+  const who = crewOf(state, ship.id)?.id ?? ship.id;
+  return state.surfaces[surfaceKey(p.id, face)]?.scans?.[who] ?? [];
+}
+// A field is known to a ship when its crew has seen its cell or scanned its face for its ore.
+export function fieldKnown(state: WorldState, ship: Ship, p: Planet, face: number, field: number): boolean {
+  const f = layoutOf(state, p, face).fields[field];
+  return !!f && (scannedOres(state, ship, p, face).includes(f.ore) || seenBy(state, ship, p, face, f.x, f.y));
+}
+// The items a ship's crew has researched (found): its firsts, and what the ship and the crew's bases hold.
+export function researched(state: WorldState, ship: Ship, name: string): boolean {
+  const crew = crewOf(state, ship.id);
+  if (crew?.firsts?.includes(name) || (ship.items[name] ?? 0) > 0) return true;
+  return !!crew && state.structures.some((s) => s.access?.crew === crew.id && (s.items[name] ?? 0) > 0);
+}
+// Why this ship may not scan its face for an item now, or null (plan 47 as amended 2026-11-15).
+export function scanReason(state: WorldState, ship: Ship, name: string): string | null {
+  const raw = bedOf(name);
+  if (!raw) return "NOTHING TO SCAN FOR";
+  if (!researched(state, ship, name)) return "NOT RESEARCHED";
+  const p = planetById(state, ship.surface);
+  if (!p || ship.warp) return "NOT ON A SURFACE";
+  const face = faceOf(ship, p);
+  if (!sensesFace(state, ship, p, face)) return "NEEDS A MATERIAL SENSOR ON THIS FACE";
+  return null;
+}
+// A scan: the face's fields of the item's raw are shown to the crew from now on.
+export function scanMaterial(state: WorldState, ship: Ship, name: string): string | null {
+  const why = scanReason(state, ship, name);
+  if (why) return why;
+  const p = planetById(state, ship.surface)!, face = faceOf(ship, p), raw = bedOf(name)!, who = crewOf(state, ship.id)?.id ?? ship.id;
+  const st = surfaceStateOf(state, p, face), list = ((st.scans ??= {})[who] ??= []);
+  if (!list.includes(raw)) list.push(raw);
+  const n = layoutOf(state, p, face).fields.filter((f) => f.ore === raw).length;
+  log(state, `${ship.name} SCANNED ${up(p.name)} FOR ${up(raw)}: ${n} FIELD${n === 1 ? "" : "S"}`);
+  return null;
+}
 export function layoutOf(state: WorldState, planet: Planet, face = homeFace(planet)): Layout { return surfaceLayout(sectorOfPlanet(state, planet.id).seed, planet, face); }
 export function surfaceStateOf(state: WorldState, planet: Planet, face = homeFace(planet)): SurfaceState {
   const key = surfaceKey(planet.id, face);
@@ -649,7 +698,7 @@ export function sendFigure(state: WorldState, ship: Ship, field: number): string
   if (ship.figure) return "THE FIGURE IS OUT";
   const face = faceOf(ship, p), f = layoutOf(state, p, face).fields[field], cell = (v: number) => Math.floor(v / K.CELL_UNITS);
   if (Math.hypot(f.x - cell(ship.x), f.y - cell(ship.y)) > K.FIGURE_RANGE_CELLS) return "OUT OF RANGE";
-  if (!seenBy(state, ship, p, face, f.x, f.y)) return "NOT SEEN";
+  if (!fieldKnown(state, ship, p, face, field)) return "NOT SEEN";
   const path = figureWalk(state, ship, p, face, [f.x, f.y]);
   if (typeof path === "string") return path;
   ship.figure = { task: "mine", field, phase: "going", x: ship.x, y: ship.y, ticks: 0, load: 0, ore: f.ore, leg: 0, legTicks: legTicksOf(path), path: path.map(([x, y]) => y * layoutOf(state, p, face).side + x), at: 1 };
@@ -1561,6 +1610,7 @@ export type ShipMessage =
   | { type: "trade"; row: number }
   | { type: "job"; id: string }
   | { type: "learn"; block: string }
+  | { type: "scan"; item: string }
   | { type: "crewname"; text: string }
   | DroneMessage;
 const idOf = (s: unknown) => (typeof s === "string" && ID_RE.test(s) ? s : "");
@@ -1609,6 +1659,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
     case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
     case "learn": return learnBlock(state, ship, msg.block);
+    case "scan": return scanMaterial(state, ship, typeof msg.item === "string" ? msg.item : "");
     case "crewname": return renameCrew(state, ship, msg.text);
     case "drone": case "standing": return droneAct(state, ship, msg); // drones
   }

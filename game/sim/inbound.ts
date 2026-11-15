@@ -68,6 +68,7 @@ const SHAPES: Record<string, Shape> = {
   trade: { row: N },
   job: { id: ID },
   learn: { block: S() },
+  scan: { item: S() },
   crewname: { text: S() },
   drone: { op: S(), structure: ID },
   standing: { drone: ID, order: obj({ from: or(S(), "null"), to: or(S(), "null"), item: or(S(), "null"), threshold: or(N, "string", "null"), standing: or(B, "null") }), cancel: B, run: B },

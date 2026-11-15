@@ -48,8 +48,10 @@ const BY_STAGE = (a, b) => stageNo(a) - stageNo(b) || (a.price ?? 0) - (b.price 
 
 // A row for one block. An unlearned block carries its name, its price and its riddle and nothing else: no `does`,
 // no `cost` (the details show once the crew has learned it).
-export function blockRow(b, st) {
-  const base = { id: b.id, name: b.name, tab: b.tab, stage: b.stage, shape: b.shape, reason: st.reason ?? null };
+// guide: the build window's guide (sim/goals.ts, guideFor); its block's row is marked next and carries the step's how.
+export function blockRow(b, st, guide = null) {
+  const next = !!guide && guide.block === b.id;
+  const base = { id: b.id, name: b.name, tab: b.tab, stage: b.stage, shape: b.shape, reason: st.reason ?? null, ...(next ? { next: true, help: guide.how } : {}) };
   if (st.notYet) return { ...base, status: "notyet", tag: NOT_IN_GAME, price: 0, hint: b.hint };
   if (st.locked) return { ...base, status: "learn", tag: priceText(b), price: b.price ?? 0, hint: b.hint };
   return { ...base, status: st.tier ? "tier" : st.reason ? "short" : "known", tag: st.tier ? st.reason : "KNOWN", does: providesText(b), cost: { ...b.cost } };
@@ -58,9 +60,25 @@ export function blockRow(b, st) {
 // here now (learned, within the Core's tier); with All on, the unlearned and the past-Core ones too.
 export const listed = (st, all) => !st.hidden && (all || (!st.locked && !st.tier));
 
-// The rows of a block tab, by stage.
-export function tabRows(tab, all, stateOf) {
-  return BLOCKS.filter((b) => b.tab === tab).sort(BY_STAGE).map((b) => [b, stateOf(b.id)]).filter(([, st]) => listed(st, all)).map(([b, st]) => blockRow(b, st));
+// The rows of a block tab, by stage. The guide's block is listed with All off too, learned or not, unless the grid
+// can never hold it.
+export function tabRows(tab, all, stateOf, guide = null) {
+  const wanted = (b, st) => listed(st, all) || (!!guide && guide.block === b.id && !st.hidden && !st.notYet);
+  return BLOCKS.filter((b) => b.tab === tab).sort(BY_STAGE).map((b) => [b, stateOf(b.id)]).filter(([b, st]) => wanted(b, st)).map(([b, st]) => blockRow(b, st, guide));
+}
+// The tab the guide points at: Materials while the next step still needs items, else its block's tab; null with no guide.
+export function guideTab(guide) {
+  if (!guide) return null;
+  if (guide.items.length) return "materials";
+  return guide.block ? blockOf(guide.block).tab : null;
+}
+// The tabs that carry the guide's dot: its block's tab, and Materials while it needs items.
+export function guideTabs(guide) {
+  const out = new Set();
+  if (!guide) return out;
+  if (guide.block) out.add(blockOf(guide.block).tab);
+  if (guide.items.length) out.add("materials");
+  return out;
 }
 // The Structure tab: the materials the switch offers (the three armors, as listed) and the chosen one's row. The cube
 // row is the chosen material's; the shapes below it are the same material in every miter.
@@ -69,7 +87,7 @@ export function structureView(all, stateOf, material) {
   return { materials: mats, chosen };
 }
 // The tabs the window shows: a tab with nothing to list hides. Materials lists items, so it needs the item rows.
-export function visibleTabs(all, stateOf, items = null) {
-  return TABS.filter((t) => (t.id === "materials" ? !!items && items.length > 0 : tabRows(t.id, all, stateOf).length > 0));
+export function visibleTabs(all, stateOf, items = null, guide = null) {
+  return TABS.filter((t) => (t.id === "materials" ? !!items && items.length > 0 : tabRows(t.id, all, stateOf, guide).length > 0));
 }
 export { itemRows };
