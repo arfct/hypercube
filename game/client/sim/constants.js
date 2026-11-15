@@ -53,8 +53,11 @@ export const STRUCTURE_CELLS = 12;
 export const STRUCTURE_LAYERS = 3;
 export const SURFACE_BASE_CELLS = 28;
 // A ship's own grid (plan 22): SHIP_CELLS a side at the small scale, half a structure's cell, three layers.
-// Six cells, so the page's FIG. 03 hull (six long, three wide) is the default.
-export const SHIP_CELLS = 5;
+// 13 cells (2026-11-15): room for a Cockpit Mk.5's ship, 9 wide and 12 long (COCKPIT_SIZES); the Cockpit's tier, not
+// the grid, sets how big a ship may grow. Odd like the 5 it replaced, so a stored ship moves a whole 4 cells to stay
+// centred (SHIP_GRID_SHIFT, migrate.ts).
+export const SHIP_CELLS = 13;
+export const SHIP_GRID_SHIFT = (13 - 5) / 2;
 export const SPACE_CELL_UNITS = 210;
 // A surface base's area (plan 60): a circle round the centre of its grid whose radius, in surface
 // cells, grows with the tier of its Computer (Mk.1 to Mk.5; a base with none has Mk.1's). Transfer,

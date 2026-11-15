@@ -57,7 +57,7 @@ export function createWorld(seed, now) {
         if (first)
             first.homeMoon = true;
     }
-    const state = { v: 25, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 26, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
     createDefaultCrew(state);
     return state;
@@ -158,10 +158,10 @@ export const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", 
 // `thruster` sets the two thrusters' block (plan 36): a test or a scripted climb may give the hull a
 // later class; the reference ratio for acceleration is the plain Thruster's.
 export function defaultHull(shipId, thruster = "thruster") {
-    const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
+    const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2), X0 = Math.floor((K.SHIP_CELLS - 5) / 2);
     const cells = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
     const pieces = [];
-    const at = (x, y, z, kind, dir, profile, color, block = "armor") => pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
+    const at = (x, y, z, kind, dir, profile, color, block = "armor") => pieces.push({ id: `${shipId}-h${pieces.length}`, x: x + X0, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
     for (const [i, j] of cells)
         for (const z of [0, 1, 2]) {
             if (i === 1 && (j === 0 || j === 2))

@@ -154,7 +154,7 @@ check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1,
 // The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
 check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Launch thrusters Mk2 (scripts/flyer.mjs), holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thrusterMk3").length === 2);
 // A free cell inside the ship's Cockpit size (2026-11-15): placing past it is refused.
-const shipCell = (() => { for (let z = 1; z < 3; z++) for (let x = 0; x < 6; x++) for (let y = 0; y < 5; y++) if (!ship.pieces.some((q) => q.x === x && q.y === y && q.z === z) && !sizeReason(ship.pieces, { x, y, z }, "armor")) return { x, y, z }; return null; })();
+const shipCell = (() => { for (let z = 1; z < 3; z++) for (let x = 0; x < SHIP_CELLS; x++) for (let y = 0; y < SHIP_CELLS; y++) if (!ship.pieces.some((q) => q.x === x && q.y === y && q.z === z) && !sizeReason(ship.pieces, { x, y, z }, "armor")) return { x, y, z }; return null; })();
 check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", shipCell.x, shipCell.y), z: shipCell.z }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
 check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
 check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "flat", block: "pad", dir: "" }) === "NOT ON A SHIP");

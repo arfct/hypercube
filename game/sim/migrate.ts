@@ -19,7 +19,7 @@ import { PIECE_COLORS, fuelReserve, planetById, structureById, orbitBase, log, l
 const HALF = K.STRUCTURE_CELLS / 2;
 
 /** The version this code writes: upgradeState brings an older state up to it and refuses a newer one. */
-export const STATE_VERSION = 25;
+export const STATE_VERSION = 26;
 /** A stored state from a newer build than this one. Nothing in it was changed. */
 export class NewerStateError extends Error {
   constructor(public v: number) { super(`stored state is v${v}; this code reads up to v${STATE_VERSION}`); }
@@ -33,6 +33,10 @@ export class NewerStateError extends Error {
 // with this version it would be saved as something it is not. The server leaves that world unloaded.
 export function upgradeState(state: WorldState): void {
   if (typeof state.v === "number" && state.v > STATE_VERSION) throw new NewerStateError(state.v);
+  // v25 to v26 (2026-11-15): the ship grid grows from 5 to 13 cells a side. Every stored ship's and wreck's pieces move
+  // 4 cells in x and y, so each stays centred on its grid and looks as it did. First, before anything adds pieces on
+  // the new grid. A ship keeps its size, larger than its Cockpit allows or not; only growing past it is refused.
+  if ((state.v ?? 0) < 26) migrateShipGrids(state);
   const old = state as unknown as { sector?: Sector & { hub: { pile?: number } }; surfaces?: Record<string, unknown> };
   // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
   if (!state.sectors && old.sector) {
@@ -302,6 +306,12 @@ function migrateCores(state: WorldState): void {
 }
 // v23 to v24 (plan 60): a surface base's grid grows from 12 to 28 cells a side round the same
 // centre, so its corner moves 8 cells out and its pieces 8 cells in; nothing moves in the world.
+function migrateShipGrids(state: WorldState): void {
+  const d = K.SHIP_GRID_SHIFT;
+  const move = (ps: unknown) => { if (Array.isArray(ps)) for (const q of ps) { q.x += d; q.y += d; } };
+  for (const s of state.ships ?? []) move(s.pieces);
+  for (const w of (state as unknown as { wrecks?: { pieces?: Piece[] }[] }).wrecks ?? []) move(w.pieces);
+}
 function migrateBaseGrids(state: WorldState): void {
   const d = (K.SURFACE_BASE_CELLS - K.STRUCTURE_CELLS) / 2;
   for (const s of state.structures) {
