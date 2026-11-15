@@ -18,6 +18,7 @@ media:
   - src: system.png
     caption: The home system from above, with the star at the centre, six planets on their orbits and an NPC depot beside the outermost
     alt: Concentric faint circles on a starfield, a green polyhedron at the centre and small pink and lavender polyhedra on the rings, one labelled OLM DEPOT
+credits: [dsandler, alcor]
 unconfirmed: [date, status]
 ---
 
