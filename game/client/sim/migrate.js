@@ -2,7 +2,7 @@
 // steps it runs, moved here from world.ts unchanged. The server calls upgradeState on every load
 // (server/index.ts); scripts/upgrade-path.mjs replays stored worlds through it.
 import * as K from "./constants.js";
-import { generateSector, generateMoons, hostMoons, planetAt, timeOrbits } from "./universe.js";
+import { generateSector, generateMoons, hostMoons, planetAt, timeOrbits, bodyName } from "./universe.js";
 import { galaxyOf } from "./galaxy.js";
 import { isBlockId, KIT_FUEL, fuelsOf } from "./catalog.js";
 import { migrateAccess, refreshNames } from "./access.js";
@@ -55,6 +55,22 @@ export function upgradeState(state) {
     if (!Array.isArray(state.structures)) {
         state.structures = [];
         state.surfaces = {};
+    }
+    // Planet names (2026-11-15): "Sagittarius Omega 5" becomes SO-5, its moons SO-5a. Only names still in the
+    // long form are renamed, so this runs on every load and changes nothing the second time.
+    for (const sector of Object.values(state.sectors)) {
+        const renamed = new Map();
+        sector.planets.forEach((p, i) => { if (p.name === `${sector.name} ${i + 1}`) {
+            const to = bodyName(sector.name, i + 1);
+            renamed.set(p.name, to);
+            p.name = to;
+        } });
+        for (const m of sector.moons ?? [])
+            for (const [from, to] of renamed)
+                if (m.name.startsWith(from) && /^[a-z]$/.test(m.name.slice(from.length))) {
+                    m.name = to + m.name.slice(from.length);
+                    break;
+                }
     }
     for (const s of state.ships) {
         if (typeof s.sectorIndex !== "number" || !state.sectors[s.sectorIndex])

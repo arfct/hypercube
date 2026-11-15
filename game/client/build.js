@@ -389,4 +389,4 @@ window.__picker = (what, n = 1) => { if (what === "rotate") picker.rotate(n); if
 window.__camctl = () => { const r = document.getElementById("cam").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 
 // The build UI in system-ascii (plan 68, EX-6): the same frames, icon buttons and chips as the game.
-dressAll([...BUILD_RULES, { sel: "#bar .ib, .ib.act", ib: "fit" }]);
+dressAll([...BUILD_RULES, { sel: "#bar .ib", ib: "bare" }, { sel: ".ib.act:not(#bar .ib)", ib: "fit" }]);

@@ -36,6 +36,7 @@ import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
 import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
+import { createWindow } from "./windows.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
@@ -100,7 +101,7 @@ let abandonAsked = 0;
 const $ = (id) => document.getElementById(id);
 disablePageZoom();
 const ui = {
-  catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), toast: $("toast"),
+  catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), recent: $("recentchat"), toast: $("toast"),
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
@@ -117,6 +118,7 @@ const innerWidthOf = (el) => el.clientWidth - cssPx(el, "paddingLeft") - cssPx(e
 const ascii = {
   catalog: textRegion(ui.catalog, { align: "left", cols: () => colsFor(innerWidthOf(ui.catalog)) }),
   ship: textRegion(ui.ship, { align: "right", cols: () => colsFor(innerWidthOf(ui.ship)) }),
+  recent: textRegion($("recentchat"), { align: "left", wrap: false, cols: () => colsFor(cssPx($("recentchat"), "maxWidth") - 24) }),
   awaylog: textRegion(ui.awaylog, { align: "left", wrap: true, fg: "dim", cols: () => colsFor(cssPx(ui.awaylog, "maxWidth") - 24) }),
   toast: textRegion(ui.toast, { align: "right", fg: "flag", wrap: true, cols: () => colsFor(innerWidth / 2 - 24) }),
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
@@ -135,10 +137,12 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, $("crew")].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
-export const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
+// Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
+export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
+  onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog([]); } }), pings = coop.createPings(view);
 
 // The How to play sheet (plan 52, client/goals.js). The checklist panel went with plan 52's amendment of 2026-11-15:
 // the build window guides instead (sim/goals.ts guideFor): a dot on the next block, the materials it needs, their tabs,
@@ -226,7 +230,7 @@ export const clock = createClock(), own = createOwnShip(), smoother = createSmoo
 export let selection = null;
 let pilotOn = false, keys = { left: false, right: false, thrust: false, brake: false }, boost = null;
 let steering = loadSteering();
-let awayLines = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
+let awayLines = [], awayAll = [], toastTimer = 0, logTimer = 0, logOpen = false, prevLog = [];
 // The compass view (azimuth 45 + 90 k) and the elevation off the level's own: null is the level's
 // default (overhead at the planet level, three-quarter elsewhere), else one of ELEVATIONS.
 let compass = 0, elev = null;
@@ -390,7 +394,7 @@ $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.sh
 // stays on screen uninvited).
 const LOG_SHOW_MS = 3000;
 function showLog(lines, loaded) {
-  awayLines = lines.slice(-18);
+  awayLines = lines.slice(-18); awayAll = lines.slice(-100);
   const fresh = loaded ? lines.slice(-4) : lines.length > prevLog.length ? lines.slice(prevLog.length) : lines.slice(-1);
   prevLog = lines.slice();
   // On load the consoles and the log flicker together; after that each new log line flickers in.
@@ -400,9 +404,19 @@ function showLog(lines, loaded) {
 }
 function renderLog(fresh, flicker = null) {
   const shown = logOpen ? awayLines : fresh, from = shown.length - fresh.length;
+  // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
+  // Chat is open; the Log tab redraws with each new line.
+  // (Their own region, #recentchat, under the log's: the log's flicker never holds them back.)
+  ascii.recent.set(crew.recent(colsFor(cssPx(ui.recent, "maxWidth") - 24)), { flicker: false });
+  placeRecent();
+  if (crew.chatOpen) crew.redraw();
   const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
 }
+// The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
+let logBottom = 104;
+// It hides while a window or menu opens over the bottom left (the inventory, the build window, Crew, a menu).
+function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
 function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
@@ -927,9 +941,15 @@ export const inventory = createInventory($("inventory"), {
   state: () => state, ship: () => myShip(), block: () => pick.block, toast: (t) => toast(t),
   // Jettison sounds as it is sent (the scrap cue): the row is only live when the sim's own jettisonCount allows it, and a refusal answers with refuse.
   send: (msg) => { if (msg.type === "jettison") sound.cue("scrap"); net.send(msg); },
-  onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); },
+  onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); placeRecent(); },
   buildWindow: () => toggleBuildWindow(true),
+  // Ship status is the inventory's Ship tab (2026-11-15): redrawn when what it shows changes, never mid-rename.
+  shipStatus: (pane, force) => { const me = myShip(); const k = me ? `${shipSheetKey(me)}|${dataOf(state, me)}|${me.unread || 0}|${canAbandon(state, me) ?? ""}` : "none"; if (renaming || (!force && k === shipPaneKey)) return; shipPaneKey = k; buildComputerMenu(pane); },
 });
+let shipPaneKey = "";
+function shipSheetKey(me) { return "ship" + me.name + me.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark + (q.recipes || []).join("+")).join(); }
+// Ship status opens the inventory on its Ship tab.
+function openShipStatus() { setTimeout(() => { setMenu(null); if (!inventory.open) inventory.toggle(true); inventory.setTab("ship"); }); }
 // The build window (plan 58, which took in the catalog of issue 191): the window button, K, the inventory sheet's head and the
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
 function toggleBuildWindow(on = !picker.windowOpen) {
@@ -942,6 +962,7 @@ $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
+  roof: { on: () => roofOff, toggle: () => ui.roof.click() },
   model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all, guide(), (n) => nearestBed(n).why ?? null) : null, target: buildSwitch(), guide: guide() }; },
   onChange: (what) => { if (what === "window") placePanels(); },
   onTarget: (side) => chooseBuildSide(side), onBed: (name) => showBed(name), onScan: (name) => scan(name),
@@ -1466,6 +1487,7 @@ export function drawTelemetry(me) {
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
   tradeSheet.update(state, me);
+  inventory.update(); // throttled to 5 a second inside; nothing while closed
   setDampingRow(damping(me));
   if (barChanged(me)) { setStrip(me); setEnterButton(me); }
 }
@@ -1578,6 +1600,10 @@ function setActions() {
     const i = pair.indexOf(b); b.hidden = i < 0; b.style.order = String(i); b.classList.toggle("prim", i === 0 && !editing);
   }
   ui.more.style.order = "9";
+  // The bar's Autopilot button shows its state: on (filled, flag colour) while an order runs; its label says On or Off.
+  { const me = myShip(), on = !!me && (!!me.order || !!me.queue?.length), label = `Autopilot: ${on ? "On" : "Off"}`;
+    if (ui.go.getAttribute("aria-label") !== label) { ui.go.classList.toggle("on", on); ui.go.setAttribute("aria-label", label); ui.go.title = label; ui.go.querySelector(".t").textContent = label;
+      if (menuOpen === "go") buildGoMenu(); } }
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
   const mk = `${barKey}|${enterKey}|${editing}|${roofOff}|${editing ? (editTarget()?.pieces || []).filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused).join() : ""}`;
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
@@ -1599,10 +1625,10 @@ function buildMoreMenu() {
   }
   // The base's Computer and Ship status at every zoom (plan 59): the base in reach this ship may edit, and your ship.
   { const b = me && state ? buildTarget(state, me) : null; if (b && b.kind === "structure") row("dns", "Computer", () => openComputer(b.id)); }
-  if (me) row("dns", "Ship status", () => openComputer(myShipId));
-  row("groups", crew.open ? "Hide crew" : "Crew", toggleCrew, ["KeyP", "P"]);
+  if (me) row("dns", "Ship status", () => openShipStatus());
+  row("groups", crew.open ? "Close crew" : "Crew", toggleCrew, ["KeyP", "P"]);
   row("forum", "Chat", () => setTimeout(() => crew.openChat()), ["Slash", "/"]);
-  if (editing) row("roofing", roofOff ? "Roof on" : "Roof off", () => ui.roof.click());
+  // Roof off is in the build window's options menu (2026-11-15), with Show all; O still toggles it.
   // The pause switch (plan 46): while editing, a Pause or Resume row per machine on the edited grid,
   // numbered when a kind repeats, since a menu row works the same on touch, mouse and pad.
   const t = editing ? editTarget() : null;
@@ -1631,7 +1657,7 @@ let recipesFor = null, recipesKey = "";
 function openRecipes(gridId, pieceId) { setTimeout(() => { recipesFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("recipes"); }); }
 function recipeGrid() { if (!state || !recipesFor) return null; const owner = recipesFor.grid === myShipId ? myShip() : structure(recipesFor.grid), q = owner?.pieces.find((p) => p.id === recipesFor.piece && p.welded); return owner && q ? { owner, q } : null; }
 function buildRecipeMenu() { const g = recipeGrid(); buildRecipePanel($("recipeMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast }); recipesKey = g ? recipeKey(state, g.owner, g.q) : ""; }
-function openComputer(id) { setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
+function openComputer(id) { if (id === myShipId) { openShipStatus(); return; } setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
 // The grid the panel shows: a base, or your own ship when computerFor is its id.
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
 function computerSheetKey() { const g = computerGrid(); if (g?.ship) return "ship" + g.s.name + g.s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + !!q.dark + (q.recipes || []).join("+")).join(); const s = g?.s; return s ? s.name + s.by + coreLine(s) + s.pieces.filter((q) => q.welded && machineOf(q.block)).map((q) => q.id + !!q.paused + (q.recipes || []).join("+")).join() + coop.accessKey(s, state) + droneSheetKey(state, s.id) + JSON.stringify(s.items) + JSON.stringify(myShip()?.items ?? null) : ""; }
@@ -1641,8 +1667,9 @@ function coreLine(s) { const c = s.pieces.find((q) => q.welded && isBaseCore(q.b
 function powerShort(p) { return !!p && p.demand > p.supply + 1e-6 && p.stored <= 0; }
 // The Core panel's Power row: supply over demand per second, the store with a Battery, SHORT when demand is not met.
 function powerLine(s) { const p = s.power; if (!p) return "NONE"; return `${fmtU(p.supply)}/${fmtU(p.demand)} U/S${p.cap ? `, ${Math.round(p.stored)}/${p.cap} U STORED` : ""}${powerShort(p) ? ", SHORT" : ""}`; }
-function buildComputerMenu() {
-  const panel = ui.computerMenu, g = computerGrid(), s = g?.s; panel.innerHTML = ""; computerKey = computerSheetKey();
+function buildComputerMenu(pane = null) {
+  // pane: the inventory's Ship tab, which shows your ship's sheet (2026-11-15); else the Computer's floating panel.
+  const panel = pane ?? ui.computerMenu, g = pane ? (myShip() ? { ship: true, s: myShip() } : null) : computerGrid(), s = g?.s; panel.innerHTML = ""; if (!pane) computerKey = computerSheetKey();
   if (!s) return;
   const kv = (label, value) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span class="t"></span><span class="v"></span>`; d.querySelector(".t").textContent = label; d.querySelector(".v").textContent = value; panel.append(d); };
   const me = myShip(), mine = g.ship ? s.id === myShipId && !!account : !!me && accessOf(s).owner?.id === me.id;
@@ -1696,7 +1723,7 @@ function nameRow(panel, label, name, rename) {
     e.stopPropagation();
     const input = document.createElement("input"); input.className = "rename"; input.value = name; input.maxLength = 20; input.setAttribute("aria-label", `${label} name`);
     input.autocapitalize = "characters"; input.spellcheck = false;
-    const done = () => { renaming = false; buildComputerMenu(); };
+    const done = () => { renaming = false; if (panel === ui.computerMenu) buildComputerMenu(); else { shipPaneKey = ""; inventory.update(true); } };
     input.addEventListener("keydown", (k) => {
       k.stopPropagation();
       if (k.key === "Escape") done();
@@ -1966,6 +1993,14 @@ function buildGoMenu() {
     seen.add(key); rows.push(r);
   }
   ui.goMenu.innerHTML = "";
+  // Autopilot: On / Off (2026-11-15): on while an order runs or waits in the queue; tapping it while on ends them.
+  { const me = myShip(), on = !!me && (!!me.order || !!me.queue?.length);
+    const b = document.createElement("button"); b.type = "button"; b.className = "row keep autopilot"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(on));
+    b.innerHTML = `<span class="ms">navigation</span><span class="t"></span><span class="v"></span>`;
+    b.querySelector(".t").textContent = "Autopilot"; b.querySelector(".v").textContent = on ? "ON" : "OFF";
+    b.title = on ? "Autopilot: On. Tap to stop" : "Autopilot: Off. Pick a destination below";
+    b.addEventListener("click", () => { if (!on) return; net.send({ type: "pilot", on: false, stop: true }); toast("AUTOPILOT OFF"); setMenu(null); });
+    ui.goMenu.append(b); const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep); }
   // Go to the selection and Haul to base (plan 44's bar actions), first: each when it has a target, greyed with its reason when refused.
   { const me = myShip(), acts = me && state ? barActions(state, me, barView()) : [];
     for (const a of acts.filter((x) => NAV_ACTIONS.includes(x.id) && !x.reason && (x.id === "go" ? !!selection : !!haulBase(state, me)))) {
@@ -2183,7 +2218,10 @@ canvas.addEventListener("wheel", (e) => {
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
 
-ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
+// Log opens Chat on its Log tab (2026-11-15): the away log is Chat's second view.
+ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chatTab === "log"); crew.toggleChat(on, "log"); ui.log.classList.toggle("on", on); });
+// The recent chat lines leave the bottom left when their 20 s run out.
+{ let had = 0; setInterval(() => { const n = crew.recent(80).length; if (n || had) renderLog([]); had = n; }, 1000); }
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn());
 ui.zoomOut.addEventListener("click", () => zoomOut());
@@ -2206,6 +2244,8 @@ function closeOthers(keep) {
   if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
   if (keep !== "settings" && settingsOpen) setSettings(false);
   if (keep !== "howto" && howto.isOpen) howto.close();
+  if (keep !== "crew" && crew.open) crew.toggle(false);
+  if (keep !== "chat" && crew.chatOpen) crew.toggleChat(false);
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
 function openHowTo() { closeOthers("howto"); howto.open(); }
@@ -2301,7 +2341,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2586,11 +2626,13 @@ function placePanels() {
   // The window's top stays under the top-left telemetry and inside the screen at any height: it shrinks (its list
   // scrolls) rather than run off the top.
   ui.win.style.bottom = `${base + rh + 4}px`; ui.win.style.maxHeight = `${Math.max(120, vh - base - rh - 4 - top)}px`;
-  ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
+  logBottom = base + ph + 4; placeRecent(); ui.toast.style.bottom = `${base + ph + 4}px`;
   // A menu stays inside the screen, the landscape phone included (plan 64): its height is what is left above the bar.
   for (const [, panel] of Object.values(MENUS)) { panel.style.bottom = `${h + 4}px`; panel.style.maxHeight = `${Math.max(120, vh - h - 12 - top)}px`; panel.style.boxSizing = "border-box"; }
   // The inventory sheet sits above the camera control and clears the five telemetry lines at the top.
   const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`;
+  // Crew and Chat sit where the inventory does (they never share the screen with it).
+  for (const w of [crew.windows.crew.host, crew.windows.chat.host]) { w.style.bottom = `${base + 4}px`; w.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`; }
   fitPanels();
 }
 // The room a panel rising from the bottom leaves at the top: the safe area and 8 px, and on a screen tall enough the
@@ -2805,7 +2847,9 @@ window.__dbg = (what, arg) => {
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
   if (what === "recipes") { if (arg) openRecipes(arg[0], arg[1]); return { open: menuOpen === "recipes", rows: [...$("recipeMenu").querySelectorAll(".row.recipe")].map((b) => ({ recipe: b.dataset.recipe, on: b.getAttribute("aria-checked") === "true", text: b.textContent, reason: b.classList.contains("grey") ? b.title : null })) }; }
-  if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crew").textContent };
+  // Crew and Chat (2026-11-15): { crew, chat, tab } opens or closes them; returns what is open.
+  if (what === "windows") { if (arg?.crew !== undefined) crew.toggle(!!arg.crew); if (arg?.chat !== undefined) crew.toggleChat(!!arg.chat, arg.tab ?? "chat"); return { crew: crew.open, chat: crew.chatOpen, tab: crew.chatTab }; }
+  if (what === "coop") return { ...coop.debug(state, myShip(), arg), invite: invites.link, inviteOpen: invites.open, pings: pings.list(), crewOpen: crew.open, chat: crew.chat.map((l) => `${l.name}: ${l.text}`), panel: $("crewWin")?.textContent ?? "", chatOpen: crew.chatOpen, chatTab: crew.chatTab };
   if (what === "shipPiecesFull") { const me = myShip(); return me ? me.pieces.map((q) => ({ ...q })) : null; }
   if (what === "cellScreen") { const me = myShip(); if (!me) return null; const [x, y, z] = cellToWorld(shipFrame(me), arg[0] + 0.5, arg[1] + 0.5, arg[2] + 0.5); return view.project(x, y, z); }
   if (what === "azimuth") return Math.round(view.rig.shown.az);
@@ -2856,4 +2900,5 @@ dressAll(BUILD_RULES);
 // Text entry (EX-5): framed fields over the native inputs, the console framed.
 dressAll(TEXT_RULES);
 // The base bar (EX-6): each action an icon alone in a frame at the bar's button size.
-dressAll([{ sel: "#bar .ib", ib: "fit" }]);
+// The bar's buttons are bare icons: the gradient behind the bar sets them off (2026-11-15).
+dressAll([{ sel: "#bar .ib", ib: "bare" }]);

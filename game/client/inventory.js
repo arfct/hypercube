@@ -68,7 +68,8 @@ function arm(b, label, reason, act, deps) {
 }
 
 /**
- * deps: { state(), ship(), block() (the picked block id), send(msg), toast(text), onToggle(open), buildWindow() (opens the build window) }
+ * deps: { state(), ship(), block() (the picked block id), send(msg), toast(text), onToggle(open), buildWindow() (opens the build window),
+ *   shipStatus(pane, force) (draws Ship status, the ship's name, Core, Data and machines with their pause switches, into pane) }
  */
 export function createInventory(host, deps) {
   host.innerHTML = "";
@@ -79,7 +80,11 @@ export function createInventory(host, deps) {
   // The build window (client/picker.js, plan 58) opens from here: the blocks, what they cost, and the Materials the crew has found.
   const catalogB = iconButton("apps", "Build window (K)");
   catalogB.hidden = !deps.buildWindow;
-  head.append(title, chips, catalogB, close);
+  // Two tabs at the top (2026-11-15): Cargo (the ship's hold and the base in reach) and Ship (Ship status: the name,
+  // the Core, the Data and the machines aboard, the Kit's pause switch among them). The amount chips are Cargo's.
+  const tabs = el("div", "itabs"); tabs.setAttribute("role", "tablist");
+  const tabEls = [["cargo", "Cargo"], ["ship", "Ship"]].map(([id, label]) => { const b = el("button", "chip itab"); b.type = "button"; b.dataset.tab = id; b.textContent = label; b.setAttribute("role", "tab"); b.title = id === "ship" ? "Ship status: name, Core, Data, machines and their pause switches" : "Cargo: the ship's hold and the base in reach"; b.onclick = () => setTab(id); tabs.append(b); return b; });
+  head.append(tabs, title, chips, catalogB, close);
   const titleR = textRegion(title, { cols: () => 12 });
   const chipEls = AMOUNTS.map((n) => { const b = el("button", "chip"); b.type = "button"; b.textContent = amountLabel(n); b.title = `Move ${amountLabel(n)} at a time`; b.onclick = () => { amount = n; update(true); }; chips.append(b); return b; });
   const cols = el("div", "icols");
@@ -95,12 +100,19 @@ export function createInventory(host, deps) {
   const swap = iconButton("swap_horiz", "Next base in reach"); base.hdr.append(swap);
   const unloadB = iconButton("move_to_inbox", "Unload all"); ship.acts.append(unloadB);
   const loadB = iconButton("construction", "Load for a build"); base.acts.append(loadB);
-  host.append(head, cols);
+  const pane = el("div", "menu ipane"); pane.hidden = true; pane.setAttribute("role", "tabpanel");
+  host.append(head, cols, pane);
   close.onclick = () => toggle(false);
   catalogB.onclick = () => { toggle(false); deps.buildWindow?.(); };
   swap.onclick = () => { baseIdx++; update(true); };
 
-  let open = false, amount = 1, baseIdx = 0, lastAt = 0;
+  let open = false, amount = 1, baseIdx = 0, lastAt = 0, tab = "cargo";
+  function setTab(t) {
+    tab = t === "ship" ? "ship" : "cargo";
+    tabEls.forEach((b) => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+    cols.hidden = tab !== "cargo"; chips.hidden = tab !== "cargo"; pane.hidden = tab !== "ship";
+    if (open) update(true);
+  }
   const rowCache = new Map();
   function rowOf(key) {
     let r = rowCache.get(key);
@@ -133,6 +145,8 @@ export function createInventory(host, deps) {
     if (!force && now - lastAt < 200) return;
     lastAt = now;
     const st = deps.state(), me = deps.ship();
+    tabEls.forEach((b) => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+    if (tab === "ship") { deps.shipStatus?.(pane, force); return; }
     chipEls.forEach((b, k) => b.classList.toggle("on", AMOUNTS[k] === amount));
     titleR.set([[["INVENTORY", "accent"]]]);
     if (!st || !me) { ship.hdrR.set([[["NO SHIP YET", "dim"]]]); return; }
@@ -173,5 +187,6 @@ export function createInventory(host, deps) {
     if (on) { lastAt = 0; update(true); requestAnimationFrame(() => { for (const r of [titleR, ship.hdrR, base.hdrR, ship.machR, base.machR, ...[...rowCache.values()].map((x) => x.region)]) r.redraw(); }); }
   }
   addEventListener("resize", () => { if (open) update(true); });
-  return { toggle, update, get open() { return open; }, get amount() { return amount; }, setAmount(n) { amount = n; update(true); } };
+  setTab("cargo");
+  return { toggle, update, setTab, get tab() { return tab; }, get open() { return open; }, get amount() { return amount; }, setAmount(n) { amount = n; update(true); } };
 }
