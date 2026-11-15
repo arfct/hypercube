@@ -38,7 +38,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | 0 | S1 |
 | Generator | B | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw; makes 4 U/s | 0 | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: runs stage 2 machines; draws 2 U/s | 400 | S1 |
-| Material sensor | both | cube | Stone 3 | scan the face it is on for a researched material: its ore fields show through the fog | 0 | S1 |
+| Material sensor | both | cube | Stone 3 | scans its face for a found material | 0 | S1 |
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold, Propellant and the composites (Alchemy); draws 2 U/s | 300 | S2 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | 300 | S2 |
 | Battery | both | cube | Aluminum ingot 1, Zinc ingot 1, Copper ingot 1 | stores 50 U; rate 5 U/s | 300 | S2 |
