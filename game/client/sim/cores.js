@@ -5,13 +5,17 @@
 import { blockOf } from "./catalog.js";
 // The base Cores by tier, Mk.1 first.
 export const BASE_CORES = ["computer", "computer2", "computer3", "computer4", "computer5"];
+// The ship Cores by tier, Mk.1 first.
+export const SHIP_CORES = ["cockpit", "cockpit2", "cockpit3", "cockpit4", "cockpit5"];
 export const TOP_TIER = BASE_CORES.length;
 export function isBaseCore(block) { return BASE_CORES.includes(block); }
-export function isCore(block) { return block === "cockpit" || isBaseCore(block); }
+export function isShipCore(block) { return SHIP_CORES.includes(block); }
+export function isCore(block) { return isBaseCore(block) || isShipCore(block); }
 // Whether a block is the Core of a grid of this kind: a Cockpit on a ship, a Computer of any tier on a base.
-export function isCoreFor(block, onShip) { return onShip ? block === "cockpit" : isBaseCore(block); }
-// A Core block's tier (1 for the Cockpit and anything that is not a base Core).
-export function tierOfCore(block) { const i = BASE_CORES.indexOf(block); return i < 0 ? 1 : i + 1; }
+export function isCoreFor(block, onShip) { return onShip ? isShipCore(block) : isBaseCore(block); }
+// A Core block's tier (1 for the Cockpit Mk.1 and anything that is not a base Core).
+export function tierOfCore(block) { const i = BASE_CORES.indexOf(block); if (i >= 0)
+    return i + 1; const j = SHIP_CORES.indexOf(block); return j < 0 ? 1 : j + 1; }
 // The tier a stage needs: S1 Mk.1, S2 Mk.2, S3 Mk.3, S4 Mk.4, S5 Mk.5.
 export function tierOfStage(stage) { const n = Number(String(stage).replace(/^S/, "")) || 0; return Math.min(TOP_TIER, Math.max(1, n)); }
 // For backward compatibility with any remaining rung references.

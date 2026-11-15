@@ -12,6 +12,7 @@ import { setDownHome } from "./home.js";
 import type { Vec } from "./universe.js";
 import { PIECE_COLORS } from "./world.js";
 import { fuelsOf } from "./catalog.js";
+import { isShipCore } from "./cores.js";
 import { orientOfDir } from "./orient.js";
 
 // A wreck: where it lies (a surface in v1, since only surfaces have hazards), whose it is, the pieces
@@ -79,16 +80,17 @@ export function canRecover(state: WorldState, ship: Ship, w: Wreck | null | unde
   if (!w) return "NO WRECK IN REACH";
   if (w.owner !== ship.name) return `THAT WRECK IS ${w.owner.toUpperCase()}'S`;
   if (!wreckNear(state, ship, w)) return "LAND BESIDE THE WRECK";
-  if (!w.pieces.some((q) => !q.welded && q.block === "cockpit")) return "THE WRECK HAS NO COCKPIT FRAME";
-  return costShortfall([ship.items], blockOf("cockpit").cost);
+  const cp = w.pieces.find((q) => !q.welded && isShipCore(q.block));
+  if (!cp) return "THE WRECK HAS NO COCKPIT FRAME";
+  return costShortfall([ship.items], blockOf(cp.block).cost);
 }
 // Recovering: the Cockpit's frame is welded from the cargo, the wreck is the owner's ship again
 // where it lies, with the loaner's cargo and its own, and the loaner is gone (flown home).
 export function recoverWreck(state: WorldState, ship: Ship, id: string): string | null {
   const w = wreckById(state, id), why = canRecover(state, ship, w);
   if (why) return why;
-  spendCost([ship.items], blockOf("cockpit").cost);
-  const cp = w!.pieces.find((q) => !q.welded && q.block === "cockpit")!;
+  const cp = w!.pieces.find((q) => !q.welded && isShipCore(q.block))!;
+  spendCost([ship.items], blockOf(cp.block).cost);
   cp.welded = true; delete cp.damage; cp.weldedAt = state.t;
   const carried = ship.items;
   ship.pieces = w!.pieces; ship.items = w!.items; ship.loaner = false;
@@ -142,7 +144,7 @@ export function canAbandon(state: WorldState, ship: Ship): string | null {
 export function abandonShip(state: WorldState, ship: Ship): string | null {
   const why = canAbandon(state, ship);
   if (why) return why;
-  if (!ship.loaner) for (const q of ship.pieces) if (q.welded && q.block === "cockpit") { q.welded = false; delete q.damage; q.batch = null; delete q.charge; }
+  if (!ship.loaner) for (const q of ship.pieces) if (q.welded && isShipCore(q.block)) { q.welded = false; delete q.damage; q.batch = null; delete q.charge; }
   wreckShip(state, ship, "abandoned");
   return null;
 }

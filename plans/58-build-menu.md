@@ -31,7 +31,7 @@ While editing, one row sits right above the base toolbar: Select, the window but
    - **Refinement** (`science`): Furnace, Alembic, Fabricator, Refinery, Foundry.
    - **Power** (`bolt`): Generator, Solar panel, Battery, Large battery, Reactor.
    - **Motion** (`rocket`): Wheels, Flight engine, Flight engine Mk2, Launch thrusters, Ion thruster, Launch thrusters Mk2, Warp core.
-   - **Systems** (`memory`): Cockpit, Computer Mk.1 to Mk.5, Sensor, Heat Shield, Pad.
+   - **Systems** (`memory`): Cockpit Mk.1 to Mk.5, Computer Mk.1 to Mk.5, Sensor, Heat Shield, Pad.
    - **Materials** (`category`): every item the crew has discovered, where it is found or what it is made from, and in which machines (today's catalog item list). With All on, an undiscovered item is a row with its riddle. Last, since it lists items, not blocks (amended 2026-11-15).
 2. **The Structure grid** holds slope, corner and inner corner in every miter, in the material picked by a Light, Heavy, Titanium switch at the top of the tab; the cube row's cost is that material's (one cell takes one). Miter leaves the modifiers; `,` and `.` keep stepping it.
 3. **Opening.** The window button opens it while editing; a tap on a block picks it, makes it current, puts it at the head of the recents and closes the window. K, the inventory sheet's head and the More row open it anywhere; outside editing a tap on a block learns it if unlearned and otherwise does nothing. Blocks this grid can never hold are always left out while editing, and a tab with nothing left hides. With All on, a learned block past the grid's Core is grey with its reason (`NEEDS A CORE MK.3`).
@@ -50,6 +50,10 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Titanium armor | A wall the fire does not take. |
 | Pad | A place to come down. |
 | Cockpit | Where the hand sits. |
+| Cockpit Mk.2 | The hand reaches wider. |
+| Cockpit Mk.3 | The hand learns a third floor. |
+| Cockpit Mk.4 | A hand for a long keel. |
+| Cockpit Mk.5 | A hand the size of a hall. |
 | Computer | The reader of the house. |
 | Computer Mk.2 | The reader's second tongue. |
 | Computer Mk.3 | The reader's third tongue. |
@@ -112,7 +116,7 @@ From two screenshots Nicholas posted on 2026-11-15: an iPad in portrait with the
 - Panels that rise from the bottom (the build window, the inventory, the menus) are placed in the frame fixed panels use. The bar sits at bottom 0, so its rect gives that frame's height; `innerHeight` is not read. An `innerHeight` 400 px too tall reproduces the iPad screenshot: the window's top lands at -312 px. That this is what Safari did is a hypothesis.
 - After layout each such panel is measured again. A panel whose top is above the room kept at the top (the safe area plus 8 px, plus 40 px for the top readout on a screen over 700 px tall) shrinks, and its list scrolls. A panel past the right edge moves in.
 - At 480 px wide or less the ship readout stacks under the telemetry at full width, and the crew line goes under both.
-- A row's name and tag split the line. The tag takes at most half and both are cut with an ellipsis. The lines under them wrap, long words included. Under 600 px, All moves from the tab bar to the head beside Base and Ship, and the tabs share the bar at 44 px or more each.
+- A row's name and tag share the line when both fit whole; otherwise the tag wraps under the name, right-aligned. Only text wider than the whole row is cut with an ellipsis. The lines under them wrap, long words included. Under 600 px, All moves from the tab bar to the head beside Base and Ship, and the tabs share the bar at 44 px or more each.
 - A scrolling section above a frame divider is clipped at the divider's stroke, so its text never shows below the line.
 - `scripts/client-live.mjs --fit[=WxH,...] [--scale=N]` checks this at each size and text size. It covers every sheet, menu and build-window tab inside the view; no two pieces of HUD text overlapping; no row running past itself; and every window control inside the window.
 - Type (2026-11-15): text in the jgs face has no added letter-spacing, because its advance is already the cell (0.5 em, `--cell-w`); the 0.02 to 0.1 em the stylesheets added took it off the grid. Lines are the cell's height (`--cell-h`), so jgs diagonals meet from line to line. Nothing is italic. Material names are in capitals wherever running text shows them (`client/catalog.js` `upItems`).

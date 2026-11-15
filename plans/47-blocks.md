@@ -29,7 +29,11 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 |---|---|---|---|---|---|---|
 | Light armor | both | any | Stone 1 | hull | 0 | S1 |
 | Pad | B | flat | Stone 2 | a ship sets down on it (plan 44) | 0 | S1 |
-| Cockpit | S | cube | Stone 4, Glass 2 | the Kit (plan 46); holds 10; a 10 U battery | 0 | S1 |
+| Cockpit | S | cube | Stone 4, Glass 2 | the Kit (plan 46); holds 10; a 10 U battery; ship up to 3x4x2 | 0 | S1 |
+| Cockpit Mk.2 | S | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the Kit; holds 10; a 10 U battery; ship up to 5x5x2 | 400 | S1 |
+| Cockpit Mk.3 | S | cube | Lead ingot 10, Aluminum ingot 6, Zinc ingot 40, Iron ingot 40 | the Kit; holds 10; a 10 U battery; ship up to 5x6x3 | 1000 | S2 |
+| Cockpit Mk.4 | S | cube | Titanium ingot 16, Silver ingot 12, Carbide 12, Zinc ingot 40 | the Kit; holds 10; a 10 U battery; ship up to 7x9x3 | 2000 | S3 |
+| Cockpit Mk.5 | S | cube | Steel 20, Lithium ingot 40, Isotope 1 | the Kit; holds 10; a 10 U battery; ship up to 9x12x3 | 4000 | S4 |
 | Computer | B | cube | Stone 2, Glass 1 | the base core (plan 50) | 0 | S1 |
 | Cargo | S | cube | Resin 2 | holds 10 | 0 | S1 |
 | Wheels | S | flat | Resin 1 | drives on a surface; no flight | 0 | S1 |
@@ -107,4 +111,5 @@ Proposed numbers, in `sim/world.ts` (`driveFactor`, `thrusterBoost`):
 - **Thrusters.** Each thruster past the first adds 5% to acceleration, in space and flying on a surface.
 - A ship flying on its thrusters ignores both Wheel rules. Fast driving (Shift) is 150% of the top speed (`FAST_CAP`, was 125%).
 - The Furnace and the Generator are base-only for now (grid B, was both).
+- A ship's size is set by its Cockpit's tier: width × length × height in cells, length along the nose (+x). Mk.1 3×4×2, Mk.2 5×5×2, Mk.3 5×6×3, Mk.4 7×9×3, Mk.5 9×12×3 (`COCKPIT_SIZES`). A placement that would grow the ship's bounds past it on any axis is refused (`COCKPIT MK.2: 5x5x2 MAX`); a ship already larger on an axis keeps that size. Each Cockpit Mk.N costs what the Computer Mk.N does and keeps Mk.1's hold and battery; a Cockpit of another tier swaps in like a Computer (plan 50).
 - The starter rover is four Wheels with the Cockpit between the front two and a Cargo between the back two, nose along +x, the Cockpit in the centre cell of the 5×5 ship grid (`SHIP_CELLS` 5, was 6).

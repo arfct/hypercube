@@ -2,7 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
-import { learn, defaultHull } from "../client/sim/index.js";
+import { learn, defaultHull, knowAll, sizeReason, SHIP_CELLS } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
@@ -23,6 +23,28 @@ function world(blocks, items = {}, atPlanet = false) {
 // A ship that flies, holding in a planet's space.
 function holdAt(state, ship, p) { const { pos } = planetAt(p, state.t); Object.assign(ship, { holding: p.id, surface: null, x: pos.x + p.radius * 2, y: pos.y }); return ship; }
 const machine = (base, block) => base.pieces.find((q) => q.block === block);
+
+// A ship's size is set by its Cockpit's tier (2026-11-15): width (y) x length (x) x height (z), Mk.1 3x4x2 to Mk.5
+// 9x12x3. The starter rover (Cockpit, Cargo behind it, four Wheels beside them) is 3 wide, 2 long and 1 high.
+{
+  const state = createWorld("size", 0), ship = spawnShip(state, "SIZE");
+  knowAll(state);
+  const c = Math.floor(SHIP_CELLS / 2), f = Math.max(...ship.pieces.map((q) => q.x)), span = (k) => Math.max(...ship.pieces.map((q) => q[k])) - Math.min(...ship.pieces.map((q) => q[k])) + 1;
+  check("the starter rover is a Cockpit at the front centre, a Cargo behind it and four Wheels beside them", ship.pieces.length === 6 && ship.pieces.find((q) => q.block === "cockpit").x === f && ship.pieces.find((q) => q.block === "cockpit").y === c && ship.pieces.find((q) => q.block === "cargo").x === f - 1 && ship.pieces.filter((q) => q.block === "wheels").every((q) => q.y !== c && q.x >= f - 1));
+  check("it is 3 wide, 2 long and 1 high, inside the Cockpit Mk.1's 3x4x2", span("y") === 3 && span("x") === 2 && span("z") === 1, `${span("y")}x${span("x")}x${span("z")}`);
+  ship.items = { Stone: 40, Glass: 10, "Copper ingot": 20, "Iron ingot": 20 };
+  const arm = (id, x, y, z) => ({ id, x, y, z, kind: "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], block: "armor" });
+  check("a frame two cells behind the Cargo makes it 4 long: placed", placePiece(state, ship, ship.id, arm("a1", f - 3, c, 0)) === null && span("x") === 4);
+  check("one more behind is 5 long: refused with the Cockpit's size", placePiece(state, ship, ship.id, arm("a2", f - 4, c, 0)) === "COCKPIT: 3x4x2 MAX");
+  check("a fourth cell across is refused", placePiece(state, ship, ship.id, arm("a3", f, c + 2, 0)) === "COCKPIT: 3x4x2 MAX");
+  check("a second layer is placed and a third refused", placePiece(state, ship, ship.id, arm("a4", f - 1, c, 1)) === null && placePiece(state, ship, ship.id, arm("a5", f - 1, c, 2)) === "COCKPIT: 3x4x2 MAX");
+  const mk2 = { ...arm("k2", f - 2, c, 1), block: "cockpit2" };
+  check("a Cockpit Mk.2 takes the old one's place and is paid for", placePiece(state, ship, ship.id, mk2) === null && ship.pieces.filter((q) => q.welded && q.block.startsWith("cockpit")).length === 1 && ship.pieces.find((q) => q.id === "k2").welded, JSON.stringify(ship.items));
+  check("under a Cockpit Mk.2 the ship grows to 5 long and 5 wide", placePiece(state, ship, ship.id, arm("a6", f - 4, c, 0)) === null && placePiece(state, ship, ship.id, arm("a7", f - 4, c + 2, 0)) === null && placePiece(state, ship, ship.id, arm("a9", f - 4, c - 2, 0)) === null && span("x") === 5 && span("y") === 5);
+  check("and still not to a third layer", placePiece(state, ship, ship.id, arm("a8", f - 1, c, 2)) === "COCKPIT MK.2: 5x5x2 MAX");
+  const big = { pieces: defaultHull("old") };
+  check("a ship already past its size keeps it: a cell inside its bounds is not refused", sizeReason(big.pieces, { x: 0, y: 1, z: 1 }, "armor") === null && sizeReason(big.pieces, { x: 0, y: 0, z: 1 }, "armor") === "COCKPIT: 3x4x2 MAX");
+}
 
 // Plan 46, the pause switch: a paused machine starts no batch and draws no Power; the message is
 // validated (a machine, welded, on a grid the ship may edit) and Resume runs it again.
@@ -263,7 +285,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("placing a second Computer deletes the first and welds the new from its resources", placePiece(state, ship, id, cube("c2", 0, 0, "computer")) === null && hub.pieces.find((q) => q.id === "c2").welded && cores(hub.pieces, "computer").length === 1 && cores(hub.pieces, "computer")[0].id === "c2" && !hub.pieces.includes(old) && JSON.stringify(hub.items) === pool && !Object.keys(ship.items).length);
   check("grinding the last Computer is refused", removePiece(state, ship, id, "c2") === "THE COMPUTER STAYS" && hub.pieces.some((q) => q.id === "c2"));
   check("a Computer is refused on a ship", placePiece(state, ship, ship.id, { ...cube("c3", 0, 0, "computer"), z: 2 }) === "NOT ON A SHIP");
-  const cockpit = cores(ship.pieces, "cockpit")[0], free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0));
+  const cockpit = cores(ship.pieces, "cockpit")[0], free = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4, 5].map((y) => [x, y])).find(([x, y]) => !ship.pieces.some((q) => q.x === x && q.y === y && q.z === 0) && !sizeReason(ship.pieces, { x, y, z: 0 }, "cockpit"));
   check("placing a second Cockpit deletes the first and welds the new from its resources", placePiece(state, ship, ship.id, cube("k2", free[0], free[1], "cockpit")) === null && ship.pieces.find((q) => q.id === "k2").welded && cores(ship.pieces, "cockpit").length === 1 && !ship.pieces.includes(cockpit) && !Object.keys(ship.items).length);
   check("grinding the last Cockpit is refused", removePiece(state, ship, ship.id, "k2") === "THE COCKPIT STAYS");
 }

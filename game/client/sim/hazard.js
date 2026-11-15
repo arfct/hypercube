@@ -3,6 +3,7 @@
 // one per type, each answered by a block the ship carries. The welding figure repairs a damaged piece
 // for a share of its cost. Never player-versus-player: nothing here lets one player damage another.
 import { blockOf } from "./catalog.js";
+import { isShipCore } from "./cores.js";
 import { addItem, costShortfall, spendCost } from "./economy.js";
 import { surfaceType } from "./surface.js";
 import { wreckShip } from "./wreck.js";
@@ -120,7 +121,7 @@ export function exposedPieces(ship, h) {
         return shielded(ship, h) ? [] : columnEnds(ship, true);
     if (h.kind === "burn")
         return columnEnds(ship, false).filter((q) => q.block !== "titanium");
-    return storedU(ship) > 1e-9 ? [] : ship.pieces.filter((q) => q.welded && q.block === "cockpit");
+    return storedU(ship) > 1e-9 ? [] : ship.pieces.filter((q) => q.welded && isShipCore(q.block));
 }
 export function hazardReport(state, ship) {
     if (!ship.surface || ship.warp)
@@ -128,7 +129,7 @@ export function hazardReport(state, ship) {
     const h = hazardOfPlanet(state, ship.surface);
     if (!h)
         return null;
-    const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && q.block === "cockpit") : h.kind === "heat" ? columnEnds(ship, true) : exposedPieces(ship, h);
+    const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && isShipCore(q.block)) : h.kind === "heat" ? columnEnds(ship, true) : exposedPieces(ship, h);
     const exposed = exposedPieces(ship, h);
     return { hazard: h, planet: ship.surface, shielded: exposed.length === 0, level: struck.reduce((m, q) => Math.max(m, damageShare(q)), 0), exposed: exposed.length, stored: storedU(ship) };
 }
@@ -165,7 +166,7 @@ export function tickHazards(state, dt) {
                 log(state, `${h.label} ${Math.round(after * 100)}%: ${ship.name}'s ${h.strikes} is near falling; launch or weld`);
             if (fell)
                 log(state, `${h.label}: ${ship.name} lost ${fell} ${h.strikes} piece${fell === 1 ? "" : "s"} on ${p.name}`);
-            if (!ship.pieces.some((q) => q.welded && q.block === "cockpit")) {
+            if (!ship.pieces.some((q) => q.welded && isShipCore(q.block))) {
                 wreckShip(state, ship, h.label.toLowerCase());
                 break;
             }
