@@ -15,6 +15,11 @@ const REFINERS = MACHINES.filter((m) => m.kind === "refiner");
 const SHORT = (m) => up(m.name);
 
 // The items a crew has discovered: its firsts, then what your ship and the crew's bases hold.
+// Material names are written in capitals wherever the interface shows them in running text (2026-11-15): "Clear rock
+// for STONE". Longest names first so "Iron ore" wins over a shorter name; matched as written (capitalised), whole words.
+const ITEM_NAMES = new RegExp(`\\b(${ITEMS.map((i) => i.name).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "g");
+export const upItems = (text) => (typeof text === "string" ? text.replace(ITEM_NAMES, (m) => m.toUpperCase()) : text);
+
 export function discovered(state, ship) {
   const crew = crewOf(state, ship.id), out = new Set((crew?.firsts ?? []).filter((n) => itemOf(n)));
   const add = (items) => { for (const [n, k] of Object.entries(items ?? {})) if (k > 0 && itemOf(n)) out.add(n); };

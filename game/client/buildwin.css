@@ -31,15 +31,15 @@
 #pickctl[hidden] { display:none; }
 #pickctl .ib { position:relative; background:var(--bg); }
 #pickctl .ib:disabled { opacity:.35; }
-#pickctl .dirtag { position:absolute; right:3px; bottom:2px; font-size:var(--cell-font); letter-spacing:.06em; color:var(--flag); }
+#pickctl .dirtag { position:absolute; right:3px; bottom:2px; font-size:var(--cell-font); letter-spacing:0; color:var(--flag); }
 #pickctl .ib:disabled .dirtag { display:none; }
 #pickctl .ib[hidden] { display:none; }
 /* The window: the tab's rows, the tabs along the bottom as icons. */
 #buildWin { position:fixed; left:calc(10px + var(--sal, 0px)); width:min(500px, calc(100vw - 20px - var(--sal, 0px) - var(--sar, 0px))); max-height:60vh; display:flex; flex-direction:column; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:6; }
 #buildWin[hidden] { display:none; }
 .bw-head { display:flex; align-items:center; gap:10px; padding:2px 2px 2px 12px; flex:none; }
-.bw-title { flex:1; font-size:var(--cell-font); letter-spacing:.08em; text-transform:uppercase; color:var(--lav); }
-.bw-data { font-size:var(--cell-font); letter-spacing:.06em; color:var(--cyan); }
+.bw-title { flex:1; font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; color:var(--lav); }
+.bw-data { font-size:var(--cell-font); letter-spacing:0; color:var(--cyan); }
 .bw-data[hidden] { display:none; }
 .bw-x { border:0; background:none; }
 /* The close moved to the title bar (client/ui/close.js); the head keeps the 48 px it had (the 44 px button and its padding). */
@@ -52,19 +52,19 @@
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
 .bw-target[hidden] { display:none; }
-.bw-target .tgt { height:calc(var(--b, 56px) * .72); padding:0 12px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--dim); font-size:var(--cell-font); letter-spacing:.08em; text-transform:uppercase; }
+.bw-target .tgt { height:calc(var(--b, 56px) * .72); padding:0 12px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--dim); font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; }
 .bw-target .tgt.on { color:var(--flag); border-bottom-color:var(--flag); background:var(--fill2); }
 .bw-tabs[hidden] { display:none; }
 .bw-row.found .itile { color:var(--lav); }
 .bw-row.found .itile .ms { font-size:var(--cell-font); }
-.bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:var(--cell-font); letter-spacing:.08em; text-transform:uppercase; }
+.bw-all { display:flex; flex:none; margin-left:auto; align-self:flex-end; align-items:center; gap:8px; height:var(--b, 56px); padding:0 12px; border:0; border-radius:0; background:none; color:var(--dim); font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; }
 .bw-all .trk { position:relative; width:26px; height:14px; border-radius:7px; border:1px solid var(--lav); background:var(--bg); }
 .bw-all .trk::after { content:""; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--dim); transition:left .12s; }
 .bw-all.on { color:var(--flag); background:none; }
 .bw-all.on .trk { background:var(--flag); border-color:var(--flag); }
 .bw-all.on .trk::after { left:14px; background:var(--bg); }
 .bw-body { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
-.bw-empty { margin:0; padding:16px 12px; font-size:var(--cell-font); letter-spacing:.06em; color:var(--dim); text-transform:uppercase; }
+.bw-empty { margin:0; padding:16px 12px; font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-transform:uppercase; }
 .bw-tabs { display:flex; flex:none; }
 .bw-tab { flex:none; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--dim); }
 .bw-tab.on { color:var(--flag); background:var(--fill2); border-bottom-color:var(--flag); }
@@ -75,15 +75,15 @@
 /* The name and its tag split the line: the tag keeps its width, the name takes the rest and is cut with an ellipsis
    (its full name is the row's title); the lines under them wrap, long words included, so no text runs past the row. */
 .bw-row .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; }
-.bw-row .nm { font-size:var(--cell-font); letter-spacing:.06em; color:var(--lav); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bw-row .tag { font-size:var(--cell-font); letter-spacing:.06em; color:var(--dim); text-align:right; flex:0 1 auto; max-width:50%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .nm { font-size:var(--cell-font); letter-spacing:0; color:var(--lav); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .tag { font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-align:right; flex:0 1 auto; max-width:50%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bw-row .does, .bw-row .cost, .bw-row .hint, .bw-row .help { overflow-wrap:anywhere; }
 .bw-row .tag.known { color:var(--cyan); }
 .bw-row .tag.learn { color:var(--peach); }
 .bw-row .tag.tier, .bw-row .tag.short { color:var(--peach); }
-.bw-row .does { font-size:var(--cell-font); letter-spacing:.04em; line-height:1.35; color:var(--dim); white-space:normal; }
-.bw-row .cost { font-size:var(--cell-font); letter-spacing:.04em; line-height:1.35; color:var(--peach); white-space:normal; }
-.bw-row .hint { font-size:var(--cell-font); font-style:italic; letter-spacing:.02em; line-height:1.4; text-transform:none; color:var(--dim); white-space:normal; }
+.bw-row .does { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--dim); white-space:normal; }
+.bw-row .cost { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--peach); white-space:normal; }
+.bw-row .hint { font-size:var(--cell-font); letter-spacing:0; line-height:1.4; text-transform:none; color:var(--dim); white-space:normal; }
 .bw-row.learn img, .bw-row.learn .nm { opacity:.55; }
 .bw-row.tier, .bw-row.short { opacity:.55; }
 .bw-row.on, .bw-row.on:hover { background:var(--fill2); color:var(--lav); box-shadow:inset 2px 0 0 var(--flag); }
@@ -92,13 +92,13 @@
 .bw-row.item.learn { cursor:default; }
 /* A row's action buttons on its right (Research, Scan, Go), each a 44 px target with its icon and label. */
 .bw-row .bw-acts { display:flex; gap:6px; align-self:center; flex:none; }
-.bw-row .bw-act { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-width:52px; height:44px; padding:0 6px; flex:none; align-self:center; border:1px solid var(--fill2); background:var(--bg); color:var(--lav); font:inherit; font-size:11px; letter-spacing:.04em; text-transform:uppercase; cursor:pointer; }
+.bw-row .bw-act { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:52px; height:44px; padding:0 6px; line-height:1; flex:none; align-self:center; border:1px solid var(--fill2); background:var(--bg); color:var(--lav); font:inherit; font-size:var(--cell-font); line-height:1; letter-spacing:0; text-transform:uppercase; cursor:pointer; }
 .bw-row .bw-act .ms { font-size:18px; }
 .bw-row .bw-act.grey { opacity:.45; }
 .bw-row.next .bw-act:not(.grey) { border-color:var(--flag); color:var(--flag); }
 /* The guide (plan 52 as amended 2026-11-15): the next step's block and materials carry a chartreuse dot, as do their
    tabs, the window button and the Edit button; the step's help replaces the riddle, in chartreuse. */
-.bw-row .help { font-size:var(--cell-font); letter-spacing:.04em; line-height:1.35; color:var(--flag); white-space:normal; }
+.bw-row .help { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--flag); white-space:normal; }
 .bw-row.next, .bw-tab.guide, .ib.guide, .row.guide { position:relative; }
 .bw-row.next::after, .bw-tab.guide::after, .ib.guide::after, .row.guide::after { content:""; position:absolute; width:8px; height:8px; border-radius:50%; background:var(--flag); pointer-events:none; z-index:3; }
 .bw-row.next::after { left:4px; top:4px; }
@@ -109,7 +109,7 @@
 .itile[style] { color:#16161D; }
 /* Structure: the material switch, the cube as its own row, the shapes in every miter. */
 .bw-mats { display:flex; gap:4px; padding:8px 10px 6px; }
-.bw-mats .mat { flex:1; padding:6px 4px; font-size:var(--cell-font); letter-spacing:.08em; background:var(--bg); border-color:var(--lav); color:var(--dim); }
+.bw-mats .mat { flex:1; padding:6px 4px; font-size:var(--cell-font); letter-spacing:0; background:var(--bg); border-color:var(--lav); color:var(--dim); }
 .bw-mats .mat.learn { opacity:.6; }
 .bw-mats .mat.on { background:var(--fill2); border-color:var(--flag); color:var(--flag); }
 .bw-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; padding:8px 10px; }

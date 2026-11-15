@@ -22,7 +22,7 @@ const HOW = [
   ]],
   ["COLLECT", [
     ["C", "Collect: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
-    ["DOUBLE-CLICK", "a rock: harvest it for Stone"],
+    ["DOUBLE-CLICK", "a rock: harvest it for STONE"],
     ["I", "inventory"],
   ]],
 ];
@@ -37,7 +37,7 @@ const HOW_TOUCH = [
   ]],
   ["COLLECT", [
     ["COLLECT", "the loader button on the right: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
-    ["DOUBLE-TAP", "a rock: harvest it for Stone"],
+    ["DOUBLE-TAP", "a rock: harvest it for STONE"],
     ["INVENTORY", "the box button on the left"],
   ]],
 ];

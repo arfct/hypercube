@@ -613,6 +613,8 @@ async function fitSession(name, { w, h, mobile }) {
       check(T(`no build window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
       const spill = await run(`(() => { const w = document.getElementById("buildWin").getBoundingClientRect(); return [...document.querySelectorAll("#buildWin .bw-all, #buildWin .bw-act, #buildWin .bw-x, #buildWin .tgt")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
       check(T(`every control of the build window on ${tab} is inside it`), Array.isArray(spill) && spill.length === 0, spill);
+      const type = await run(`[...document.querySelectorAll("#buildWin .bw-row *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => { const c = getComputedStyle(e); return parseFloat(c.letterSpacing) > 0 ? "tracked " + e.className : c.fontStyle !== "normal" ? "italic " + e.className : null; }).filter(Boolean).slice(0, 4)`);
+      check(T(`build window text on ${tab} is untracked and upright (the jgs cell advance)`), Array.isArray(type) && type.length === 0, type);
       if (tab === "systems" || tab === "materials") await shot(`fit-window-${tab}${all ? "-all" : ""}`);
     }
     await dbg("window", false); await sleep(300);
