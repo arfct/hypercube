@@ -10,7 +10,7 @@ import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
 
 // Known from the start (plan 56, Settled 4).
-export const STARTER_KNOWN: string[] = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator"];
+export const STARTER_KNOWN: string[] = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator", "sensor"];
 
 // The stage of place of each item (plan 36's stage table): the first stage whose reach holds it.
 const STAGE_OF: Record<string, number> = {

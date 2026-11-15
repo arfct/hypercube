@@ -27,9 +27,9 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
-import { itemRows } from "./catalog.js";
+import { itemRows, bedOf } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
-import { createGoals, createHowTo } from "./goals.js";
+import { createHowTo } from "./goals.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
 import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
@@ -56,7 +56,7 @@ import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
-import { canZoomOut } from "./sim/index.js";
+import { canZoomOut, guideFor } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
@@ -122,13 +122,12 @@ const ascii = {
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
-// Under the top-left console, and under the goals panel while it shows.
-// The top-left column (client/topleft.js): telemetry, goals, crew, each under the one above.
+// The top-left column (client/topleft.js): telemetry, then crew under it.
 // The column is measured when one of its blocks changes size or the window does, not every frame (plan 65):
 // the measuring forces a layout.
 let crewTopAt = null;
-const crewTop = () => (crewTopAt ??= stackTopLeft({ catalog: ui.catalog, ship: ui.ship, goals: $("goals") }));
-{ const stale = () => { crewTopAt = null; }, ro = new ResizeObserver(stale); for (const e of [ui.catalog, ui.ship, $("goals")]) if (e) ro.observe(e); addEventListener("resize", stale); }
+const crewTop = () => (crewTopAt ??= stackTopLeft({ catalog: ui.catalog, ship: ui.ship }));
+{ const stale = () => { crewTopAt = null; }, ro = new ResizeObserver(stale); for (const e of [ui.catalog, ui.ship]) if (e) ro.observe(e); addEventListener("resize", stale); }
 // No world label is drawn under the top-left column or the top-right readout (render/index.js): each
 // panel's drawn text (its canvas; the pre round it is wider), read a few times a second, not each frame.
 let labelGuardOn = true;
@@ -136,15 +135,62 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, $("goalsText"), $("crew")].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, $("crew")].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 export const crew = coop.createCrew($("crew"), crewTop, textRegion, colsFor, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), rowsFor }), pings = coop.createPings(view);
 
-// The goals panel and the How to play sheet (plan 52, client/goals.js).
-const goals = createGoals($("goals"), $("goalsText"), $("goalsClose"), () => crew.redraw()), howto = createHowTo($("howto"));
-// Under the top-left telemetry, and under the top-right one too where the two meet on a phone.
-function updateGoals() { goals.update(state, myShip()); crew.redraw(); }
+// The How to play sheet (plan 52, client/goals.js). The checklist panel went with plan 52's amendment of 2026-11-15:
+// the build window guides instead (sim/goals.ts guideFor): a dot on the next block, the materials it needs, their tabs,
+// the window button and the Edit button.
+const howto = createHowTo($("howto"));
+let guideState = null, guideNow = null, guideKey = "";
+/** The next step's guide for your ship, recomputed once per state message. */
+function guide() {
+  if (state !== guideState) { guideState = state; const me = myShip(); guideNow = state && me ? guideFor(state, me) : null; }
+  return guideNow;
+}
+function updateGuide() {
+  const g = guide(), key = g ? `${g.step}|${g.items.join(",")}|${editing}` : `|${editing}`;
+  crew.redraw();
+  if (key === guideKey) return;
+  guideKey = key;
+  ui.edit.classList.toggle("guide", !!g && !editing); $("btnCatalogRow").classList.toggle("guide", !!g);
+  picker.refreshGuide();
+}
+// A tap on a Materials row (plan 58 as amended 2026-11-15): the nearest bed of the item's raw on the face your ship is
+// on, or the nearest rock for Stone, is selected and the view pans to it; the window closes so it shows.
+function showBed(name) {
+  const me = myShip(), raw = bedOf(name), it = itemOf(name);
+  if (!raw) { toast(it?.stage === "gas" ? `${name}: A CONDENSER DRAWS IT` : `${name}: MADE, NOT MINED`); return; }
+  const p = me && me.surface ? planet(me.surface) : null;
+  if (!p) { toast(`${raw}: ${itemOf(raw)?.where ?? "ON SURFACES"}`); return; }
+  const f = surfaceFrame(p), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
+  let best = null;
+  if (raw === "Stone") {
+    const cleared = new Set(state.surfaces[surfaceKeyOf(p)]?.cleared ?? []), side = f.layout.side;
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      if (f.layout.ground(x, y) !== ROCK || cleared.has(y * side + x)) continue;
+      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
+      if (!best || d < best.d) best = { d, x, y, sel: { kind: "rock", id: p.id, field: null, x, y } };
+    }
+  } else {
+    const left = state.surfaces[surfaceKeyOf(p)]?.fields;
+    f.layout.fields.forEach((fd, i) => {
+      if (fd.ore !== raw || (left && left[i] <= 0)) return;
+      const d = Math.hypot(fd.x + 0.5 - sx, fd.y + 0.5 - sy);
+      if (!best || d < best.d) best = { d, x: fd.x, y: fd.y, sel: { kind: "field", id: p.id, field: i } };
+    });
+  }
+  if (!best) { toast(`NO ${raw} BED ON THIS FACE: ${itemOf(raw)?.where ?? ""}`); return; }
+  if (editing) setEditing(false);
+  toggleBuildWindow(false);
+  setSelection(best.sel); sound.cue("select");
+  const c = focusCentre();
+  pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
+  view.rig.set(levelPose(), { ms: TURN_MS });
+  toast(`NEAREST ${raw === "Stone" ? "ROCK" : `${raw} BED`}: ${Math.round(best.d)} CELLS`);
+}
 const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
@@ -876,9 +922,9 @@ $("btnInvRow").addEventListener("click", () => inventory.toggle(true));
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
-  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all) : null, target: buildSwitch() }; },
+  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all, guide()) : null, target: buildSwitch(), guide: guide() }; },
   onChange: (what) => { if (what === "window") placePanels(); },
-  onTarget: (side) => chooseBuildSide(side),
+  onTarget: (side) => chooseBuildSide(side), onBed: (name) => showBed(name),
   onFound: () => { const me = myShip(); const why = me && state ? canFound(state, me) : "NO SHIP YET"; if (why) { toast(why); return; } sound.cue("accept"); net.send({ type: "found" }); toast("PLACING A BASE HERE"); },
 });
 // The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
@@ -1382,7 +1428,7 @@ export function drawTelemetry(me) {
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
   // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
-  updateGoals();
+  updateGuide();
   picker.refreshBlocks(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
@@ -2087,7 +2133,6 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
-$("btnGoals").addEventListener("click", () => goals.show(true));
 
 ui.log.addEventListener("click", () => { logOpen = !logOpen; ui.log.classList.toggle("on", logOpen); renderLog([]); });
 ui.enter.addEventListener("click", enter);
@@ -2180,7 +2225,6 @@ addEventListener("keydown", (e) => {
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
   if (c === "KeyK") toggleBuildWindow();
-  if (c === "KeyJ") goals.toggle();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
@@ -2669,7 +2713,8 @@ window.__dbg = (what, arg) => {
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
-  if (what === "goals") { if (arg === "full") goals.show(true); else if (arg !== undefined) goals.toggle(); return { mode: goals.mode, text: $("goalsText").textContent, hidden: $("goals").hidden }; }
+  if (what === "guide") { const g = guide(); return { guide: g, dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
+  if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);

@@ -99,7 +99,7 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   const mate = S.spawnShip(w, "MATE");
   mate.pieces.push(piece("sensor", 9, 9));
   check("a crewmate's welded Sensor opens every view for the crew", S.crewOf(w, sh.id) === S.crewOf(w, mate.id) && ["planet", "system", "galaxy"].every((t) => S.canZoomOut(w, sh, t) === null));
-  check("a Sensor is a stage 2 block learned with Data", S.blockOf("sensor").stage === "S2" && S.priceOf("sensor") > 0);
+  check("a Sensor is a stage 1 starter block of Stone (the first goal)", S.blockOf("sensor").stage === "S1" && S.priceOf("sensor") === 0 && S.STARTER_KNOWN.includes("sensor") && Object.keys(S.blockOf("sensor").cost).join() === "Stone");
 }
 
 // Plan 50, amended: learning is per crew, and a learned block welds on any base of the crew, whatever its Core.

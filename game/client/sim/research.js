@@ -3,7 +3,7 @@ import { blockOf, itemOf, BLOCKS, NOT_IN_GAME } from "./catalog.js";
 import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
 // Known from the start (plan 56, Settled 4).
-export const STARTER_KNOWN = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator"];
+export const STARTER_KNOWN = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator", "sensor"];
 // The stage of place of each item (plan 36's stage table): the first stage whose reach holds it.
 const STAGE_OF = {
     Stone: 1, Resin: 1, Clay: 1, Coal: 1, Quartz: 1, "Copper ore": 1, "Iron ore": 1,

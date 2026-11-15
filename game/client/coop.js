@@ -149,7 +149,7 @@ export function capRows(crewRows, chatRows, max) {
 // in view, toggled by P and the overflow's Crew row; the choice is kept per browser. Below the crew,
 // the world chat's newest lines; / opens the line to type in (Enter sends, Escape closes).
 const CREW_KEY = "exo.crew";
-// The crew's text lines up with the checklist's, after its two-column gutter (client/goals.js).
+// The crew's text keeps the two-column gutter the checklist had.
 const GUTTER = 2;
 export function createCrew(host, below, textRegion, colsFor, { input, send, toast, rowsFor } = {}) {
   const width = () => Math.min(420, narrow() ? innerWidth - 24 : innerWidth * 0.5);

@@ -223,7 +223,6 @@ async function session(name, size) {
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["build window", () => dbg("window", true), "#buildWin", () => dbg("window", false)],
     ["settings", () => dbg("settings", true), "#settings .box", () => dbg("settings", false)],
-    ["checklist", () => dbg("goals", "full"), "#goals", () => run(`document.getElementById("goalsText").click()`)],
   ];
   for (const [label, open, sel, close] of panels) {
     await open(); await sleep(700);
@@ -302,14 +301,35 @@ async function session(name, size) {
     }
   }
 
+  // The guide (plan 52 as amended 2026-11-15): a new player's Edit button and window button carry the dot, the
+  // window opens where the guide points (Materials while Stone is short, else Systems with the Sensor marked next and
+  // the step's how), Materials is the last tab, and a tap on Stone selects the nearest rock.
+  {
+    const g = await dbg("guide"), short = g?.guide?.items?.includes("Stone");
+    check(T("the guide's first step is the Sensor"), g?.guide?.step === "sensor" && g.guide.block === "sensor", g?.guide);
+    check(T("the Edit and window buttons carry the guide's dot"), Array.isArray(g?.dots) && g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
+    await dbg("window", true); await sleep(600);
+    const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
+    const w = await state();
+    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "")), { short, ...w });
+    await shot("guide-window");
+    await run(`document.querySelector('.bw-tab[data-tab="materials"]')?.click()`); await sleep(500);
+    await shot("guide-materials");
+    await p.hit('.bw-row.item[data-item="Stone"]'); await sleep(900);
+    const sel = await dbg("select");
+    check(T("a tap on Stone selects the nearest rock and closes the window"), sel?.kind === "rock" && !(await dbg("window")).open, sel);
+    await shot("guide-bed");
+    await dbg("window", false); await sleep(300);
+  }
+
   // No world label is drawn over the HUD's text (the checklist read "TAP A CELLAMISU-MAJOR 3" with a planet's name
-  // under it). The desktop drags the view so the ship's own label lands under the checklist: with the guard off
+  // under it). The desktop drags the view so the ship's own label lands under the telemetry: with the guard off
   // it overlaps, with it on nothing does.
-  const overlaps = () => run(`(() => { const hud = ["catalog", "ship", "goalsText", "crew"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width && r.height); return [...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.textContent).filter((l) => { const r = l.getBoundingClientRect(); return hud.some((g) => r.right > g.left && r.left < g.right && r.bottom > g.top && r.top < g.bottom); }).map((l) => l.textContent); })()`);
+  const overlaps = () => run(`(() => { const hud = ["catalog", "ship", "crew"].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width && r.height); return [...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.textContent).filter((l) => { const r = l.getBoundingClientRect(); return hud.some((g) => r.right > g.left && r.left < g.right && r.bottom > g.top && r.top < g.bottom); }).map((l) => l.textContent); })()`);
   if (!p.mobile) {
     if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
-    await dbg("goals", "full"); await dbg("viewZoom", 0.6); await sleep(900);
-    const sp = await dbg("shipDraw"), g = await live("rect", "#goalsText canvas");
+    await dbg("viewZoom", 0.6); await sleep(900);
+    const sp = await dbg("shipDraw"), g = await live("rect", "#catalog canvas") ?? await live("rect", "#catalog");
     if (sp && g) {
       const from = [Math.round(sp.px), Math.round(sp.py)], to = [g.l + Math.min(120, g.w / 2), g.t + g.h / 2 + 14];
       await p.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from[0], y: from[1] });
@@ -322,7 +342,7 @@ async function session(name, size) {
       const after = await overlaps(); await shot("label-under-checklist-after");
       check(T("a world label dragged under the checklist is hidden there"), Array.isArray(before) && before.length > 0 && Array.isArray(after) && after.length === 0, { unguarded: before, guarded: after });
     } else check(T("a world label dragged under the checklist is hidden there"), false, { ship: sp, goals: g });
-    await dbg("pan", [0, 0]); await dbg("goals", "open"); await dbg("viewZoom", 1); await sleep(400);
+    await dbg("pan", [0, 0]); await dbg("viewZoom", 1); await sleep(400);
   }
   { const o = await overlaps(); check(T("no world label is over the HUD's text"), Array.isArray(o) && o.length === 0, o); }
 

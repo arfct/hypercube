@@ -1,5 +1,7 @@
 # Blocks
 
+Amended 2026-11-15: the Sensor is the first step of the first session ([52-first-session.md](52-first-session.md)), so it costs Stone 3 and is in the starter set at stage 1 (was Glass 2, Copper ingot 2, Iron ingot 1, stage 2, 200 Data).
+
 Amended 2026-11-10: mass, the load on Wheels and thrust over mass move to [61-vehicle-mass.md](61-vehicle-mass.md).
 
 Amended 2026-11-08, after that day's playtest thread (thruster names): the six fuel thrusters fold to five rungs with plain names. The Thruster is the Flight engine (S1, flies its face, burns Carbon); the Flight thruster is the Flight engine Mk2 (S2, over ranges and across a face's edge, burns Carbon); the Launch thruster is Launch thrusters (S2) and takes over the Orbital thruster's reach: it lifts off to the planet's space and flies it to its moons and orbital bases. The Orbital thruster is gone; a saved world's Orbital thruster pieces become Launch thrusters (state v23). Thruster Mk3 is Launch thrusters Mk2 (S4, leaves the well); the Warp drive is the Warp core (S5). Block ids stay (`thruster`, `flightThruster`, `launchThruster`, `thrusterMk3`, `warpDrive`). Launch thrusters and Launch thrusters Mk2 burn Propellant (plan 46), 1 per 60 s and 1 per 40 s; the Flight engines keep Carbon; a ship holding both feeds each thruster its own, and keeps a reserve of each. The Warp core costs Gold 10 and Lattice 2 with its metals (was Isotope 1) and burns 1 Quintessence a jump (`NO QUINTESSENCE` without one aboard). The Fabricator costs Lead ingot 10 in place of Gold 10, so no block before stage 5 needs Gold. The Foundry takes Isotope 1 again, so the Depot's Isotope keeps a use before the Warp core. The Condenser is new at stage 4 (800 Data; Titanium ingot 4, Glass 4, Copper ingot 4; at a planet; draws 1 U/s): it draws its planet's gas into the base, one unit per 60 s while lit (plan 46, Gases).
@@ -36,7 +38,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | 0 | S1 |
 | Generator | B | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw; makes 4 U/s | 0 | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: runs stage 2 machines; draws 2 U/s | 400 | S1 |
-| Sensor | both | cube | Glass 2, Copper ingot 2, Iron ingot 1 | the crew sees past the surface: the orbit, system and galaxy views | 200 | S2 |
+| Sensor | both | cube | Stone 3 | the crew sees past the surface: the orbit, system and galaxy views | 0 | S1 |
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold, Propellant and the composites (Alchemy); draws 2 U/s | 300 | S2 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | 300 | S2 |
 | Battery | both | cube | Aluminum ingot 1, Zinc ingot 1, Copper ingot 1 | stores 50 U; rate 5 U/s | 300 | S2 |

@@ -48,15 +48,36 @@ export function recipeLines(name) {
   else if (it.stage === "exotic") lines.push("NPC STOCK ONLY");
   return lines;
 }
-// The Materials tab's rows: every item the crew has found, with how it is made; with `all`, every other item too as
-// its riddle alone (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, lines | hint }.
-export function itemRows(state, ship, all) {
-  const found = new Set(discovered(state, ship)), rows = [];
+// The raw whose bed a tap on an item shows: the item itself when it is a raw, else the raw that refines to it; null for
+// the rest (gases, composites, exotics), which have no bed.
+export function bedOf(name) {
+  const it = itemOf(name);
+  if (!it) return null;
+  if (it.stage === "raw") return it.name;
+  const raw = ITEMS.find((r) => r.stage === "raw" && r.refinesTo === name && !ALCHEMY_ONLY.includes(r.name) && r.name !== "Regolith" && r.name !== "Scrap");
+  return raw ? raw.name : null;
+}
+// What a needed item's row says in place of its riddle (plan 52 as amended 2026-11-15): where it is found or what
+// makes it, then what a tap does.
+export function helpLines(name) {
+  const bed = bedOf(name), lines = recipeLines(name);
+  if (name === "Stone") return ["CLEAR ROCK FOR IT: DOUBLE-CLICK A ROCK, 1 STONE A LEVEL", "TAP: THE NEAREST ROCK"];
+  if (bed) lines.push(`TAP: THE NEAREST ${up(bed)} BED`);
+  return lines;
+}
+// The Materials tab's rows: every item the crew has found, with how it is made, and every item the guide's next step
+// needs (sim/goals.ts, guideFor), marked next with its help in place of the riddle; with `all`, every other item too
+// as its riddle alone (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, next, lines | hint }.
+export function itemRows(state, ship, all, guide = null) {
+  const found = new Set(discovered(state, ship)), need = new Set(guide?.items ?? []), rows = [];
   for (const it of ITEMS) {
     // Not in the game yet (plan 64): listed only with All, by name, labelled so, found or not.
     if (it.notYet) { if (all) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: NOT_IN_GAME, found: true, notYet: true, lines: [it.hint] }); continue; }
-    if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name) });
+    if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name) });
+    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name) });
     else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
   }
-  return rows;
+  // The needed items first, in the guide's order (the step's own, then what each is made from).
+  const order = [...need];
+  return [...rows.filter((r) => r.next).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)), ...rows.filter((r) => !r.next)];
 }

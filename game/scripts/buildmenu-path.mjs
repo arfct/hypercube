@@ -6,7 +6,8 @@
 // Usage: node scripts/buildmenu-path.mjs [seed]
 import { spawnFlyer } from "./flyer.mjs";
 import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
-import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows } from "../client/buildmenu.js";
+import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows, guideTab, guideTabs } from "../client/buildmenu.js";
+import { guideFor } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "buildmenu";
 let failures = 0;
@@ -37,7 +38,7 @@ const allRows = (all, stateOf) => TABS.filter((t) => t.id !== "materials").flatM
   for (const [tab, ids] of Object.entries(want)) eq(BLOCKS.filter((b) => b.tab === tab).map((b) => b.id).sort(), [...ids].sort(), `${tab} holds its blocks`);
   eq(Object.values(want).flat().length, BLOCKS.length, "every block is in exactly one tab");
   ok(BLOCKS.every((b) => typeof b.hint === "string" && b.hint.length > 0), "every block has a riddle");
-  eq(TABS.map((t) => t.id), ["structure", "supply", "materials", "refinement", "power", "motion", "systems"], "the tabs, in the window's order");
+  eq(TABS.map((t) => t.id), ["structure", "supply", "refinement", "power", "motion", "systems", "materials"], "the tabs, in the window's order (Materials last, plan 58 as amended 2026-11-15)");
   ok(ITEMS.every((i) => i.hint && !/\d/.test(i.hint)), "every item has a riddle with no number in it");
   eq(stripPlan("a ship sets down on it (plan 44)"), "a ship sets down on it", "(plan N) is stripped from what a block provides");
 }
@@ -177,6 +178,26 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
     const why = act(state, ship, { type: "learn", block: id });
     ok(why === null && b.price > 0 && crewOf(state, ship.id).data === before - b.price && lockReason(state, ship, id) === null && Object.keys(b.cost).every((n) => ITEMS.some((i) => i.name === n && !i.notYet)), `${b.name} is learned for ${b.price} Data and costs only items in the game (${why})`);
   }
+}
+
+// The guide (plan 52 as amended 2026-11-15): the next step's block is listed with All off even unlearned, marked next
+// with the step's how; the items it needs are listed in Materials, marked next with their help, found or not; the
+// window opens on Materials while items are missing, else on the block's tab.
+{
+  const { state, ship } = world();
+  const stateOf = makeStateOf(state, ship, SHIP), g = { step: "learn", title: "Learn", how: "LEARN IT", block: "thruster", items: [], found: false, index: 7, total: 24 };
+  const motion = tabRows("motion", false, stateOf, g), row = motion.find((r) => r.id === "thruster");
+  ok(!!row && row.next && row.help === "LEARN IT" && (row.status === "learn" || row.status === "known" || row.status === "short"), "the guide's block is listed with All off and carries the step's how");
+  ok(motion.filter((r) => r.next).length === 1, "only the guide's block is marked next");
+  eq(guideTab(g), "motion", "with nothing missing the window opens on the block's tab");
+  const g2 = { ...g, items: ["Titanium ore"] };
+  eq(guideTab(g2), "materials", "with items missing it opens on Materials");
+  eq([...guideTabs(g2)].sort(), ["materials", "motion"], "the dots: the block's tab and Materials");
+  const rows = itemRows(state, ship, false, g2), ti = rows.find((r) => r.name === "Titanium ore");
+  ok(!!ti && ti.next && rows[0] === ti && ti.lines.some((l) => /BED/.test(l)), "a needed item is listed first with All off, marked next, its help naming the bed");
+  ok(!itemRows(state, ship, false, null).some((r) => r.name === "Titanium ore" && !r.found), "with no guide an undiscovered item stays hidden with All off");
+  const real = guideFor(state, ship);
+  ok(real && typeof real.step === "string" && Array.isArray(real.items), "guideFor answers for a docked ship");
 }
 
 console.log(failures ? `${failures} FAILED` : "all ok");

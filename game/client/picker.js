@@ -17,7 +17,7 @@ import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
 import { blockParts } from "./render/blockmodels.js";
-import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText } from "./buildmenu.js";
+import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, guideTab, guideTabs } from "./buildmenu.js";
 import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
 
 // The kinds are armor's shapes; a functional block has its own (plan 47).
@@ -75,9 +75,12 @@ function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c"
  * hidden } for the grid being edited; onRefused(reason); onLearn(block) (a tap on an unlearned block, plan 56);
  * onTool(tool) (the Select button; omit and it is left out); onModify(what, value) (Colour or Orientation while the
  * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
- * items(all) } (omitted in the standalone builder: always editing, no Materials); bindTip(button) (the page's tips).
+ * items(all), guide } (omitted in the standalone builder: always editing, no Materials, no guide); bindTip(button) (the
+ * page's tips); onBed(item) (a tap on a Materials row: show the item's nearest bed).
+ * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, the materials it
+ * needs, their tabs and the window button, and its how in chartreuse in place of the riddle.
  */
-export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {} } = {}) {
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -270,9 +273,10 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const text = el("span", "tx"), line1 = el("span", "l1");
     line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
     text.append(line1);
-    if (r.status === "learn") text.append(el("span", "hint", r.hint));
-    else { text.append(el("span", "does", r.does), el("span", "cost", costText(r.cost))); }
+    if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", r.next ? r.help : r.hint));
+    else { text.append(el("span", "does", r.does), el("span", "cost", costText(r.cost))); if (r.next) text.append(el("span", "help", r.help)); }
     b.append(text);
+    if (r.next) b.classList.add("next");
     b.addEventListener("click", () => chooseBlock(r.id));
     return b;
   }
@@ -305,28 +309,34 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     frag.append(grid);
     return frag;
   }
+  // An item's row: a tap shows its nearest bed (onBed). A row the guide needs shows its name and its help in
+  // chartreuse, found or not; an undiscovered one otherwise shows only its riddle.
   function renderMaterials(items) {
     const frag = document.createDocumentFragment();
     for (const it of items) {
-      const r = el("div", `bw-row item${it.found ? "" : " learn"}`), tile = el("span", "itile", it.found ? it.symbol : "?");
-      if (it.found) tile.style.background = it.colour;
+      const shown = it.found || it.next;
+      const r = el("button", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
+      r.type = "button"; r.dataset.item = it.name; if (shown) r.title = `${it.name}: show the nearest bed`;
+      if (shown) tile.style.background = it.colour;
       const text = el("span", "tx"), l1 = el("span", "l1");
-      l1.append(el("span", "nm", it.found ? it.name : "Undiscovered"), el("span", "tag", it.stage)); text.append(l1);
-      if (it.found) for (const [i, l] of it.lines.entries()) text.append(el("span", i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
-      r.append(tile, text); frag.append(r);
+      l1.append(el("span", "nm", shown ? it.name : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
+      if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
+      r.append(tile, text);
+      if (shown) r.addEventListener("click", () => onBed(it.name));
+      frag.append(r);
     }
     return frag;
   }
   // What the window shows now: the visible tabs, the current one, and its rows. Also its change key.
   function content() {
-    const m = model(), items = m.items ? m.items(allOn) : null, tabs = visibleTabs(allOn, blockState, items);
+    const m = model(), guide = m.guide ?? null, items = m.items ? m.items(allOn) : null, tabs = visibleTabs(allOn, blockState, items, guide);
     if (!tabs.some((t) => t.id === tab)) tab = tabs[0]?.id ?? "structure";
-    const view = tab === "materials" ? { items } : tab === "structure" ? structureView(allOn, blockState, material) : { rows: tabRows(tab, allOn, blockState) };
+    const view = tab === "materials" ? { items } : tab === "structure" ? structureView(allOn, blockState, material) : { rows: tabRows(tab, allOn, blockState, guide) };
     return { m, tabs, view };
   }
   // The Base side with no base to build: one row that founds one here (plan 59).
   function renderFound(f) {
-    const b = el("button", `bw-row found${f.reason ? " short" : ""}`); b.type = "button"; b.dataset.act = "found"; b.title = f.reason ? `Place base here: ${f.reason}` : "Place base here";
+    const b = el("button", `bw-row found${f.reason ? " short" : ""}${model().guide?.found ? " next" : ""}`); b.type = "button"; b.dataset.act = "found"; b.title = f.reason ? `Place base here: ${f.reason}` : "Place base here";
     b.setAttribute("aria-disabled", String(!!f.reason));
     const tile = el("span", "itile"); tile.append(icon("foundation"));
     const text = el("span", "tx"), l1 = el("span", "l1");
@@ -340,7 +350,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   function renderWindow(force = false) {
     if (!winOpen) return;
     const { m, tabs, view } = content(), tg = m.target ?? null;
-    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view, tg]);
+    const dots = guideTabs(m.guide ?? null);
+    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view, tg, [...dots]]);
     if (!force && key === contentKey) return;
     contentKey = key;
     targetSwitch.hidden = !tg;
@@ -354,7 +365,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     allSwitch.classList.toggle("on", allOn); allSwitch.setAttribute("aria-checked", String(allOn));
     title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? `DATA ${Number(m.data).toLocaleString("en-US")}` : ""; dataTag.hidden = m.data == null;
     tabsBar.replaceChildren(...tabs.map((t) => {
-      const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
+      const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}${dots.has(t.id) ? " guide" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
     }), allSwitch);
     if (tab === "structure") body.replaceChildren(renderStructure(view));
@@ -366,7 +377,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     on = !!on; const changed = on !== winOpen;
     winOpen = on; win.hidden = !on; winButton.classList.toggle("on", on); winButton.setAttribute("aria-expanded", String(on));
     if (on) {
-      const t = wantTab ?? (changed ? blockById.get(pick.block)?.tab : null);
+      // Opened without a tab, it opens where the guide points (the dot), else on the current piece's tab.
+      const t = wantTab ?? (changed ? guideTab(model().guide ?? null) ?? blockById.get(pick.block)?.tab : null);
       if (t) { tab = t; scroll = 0; }
       if (STRUCTURE_MATERIALS.includes(pick.block)) material = pick.block;
       closePop(); contentKey = ""; renderWindow(true);
@@ -377,13 +389,15 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   function refreshWindow() { if (winOpen) renderWindow(true); }
 
   // Redraws the row, the modifiers and the window (when open); call after a pick or a turn of the view.
-  function refresh() { refreshRow(); refreshControls(); refreshWindow(); }
+  function refresh() { refreshRow(); refreshControls(); refreshWindow(); refreshGuide(); }
+  // The window button's dot: there is a next step to guide.
+  function refreshGuide() { winButton.classList.toggle("guide", !!model().guide); }
   buildControls(); refresh();
   return {
     refresh,
     // The window's content when the grid or the crew changes under it, a few times a second while it is open.
     refreshBlocks: () => { if (!winOpen) return; const now = performance.now(); if (now - lastCheck > 250) { lastCheck = now; renderWindow(false); } },
-    setWindow, openTab: (t) => setWindow(true, t), stepProfile, rotate, turn, resetOrient, flip, canFlip: () => FLIPS.includes(pick.kind),
+    setWindow, openTab: (t) => setWindow(true, t), refreshGuide: () => { refreshGuide(); if (winOpen) renderWindow(false); }, stepProfile, rotate, turn, resetOrient, flip, canFlip: () => FLIPS.includes(pick.kind),
     get windowOpen() { return winOpen; }, get targetShown() { return !targetSwitch.hidden; }, get tab() { return tab; }, get all() { return allOn; },
     setAll: (on) => { allOn = !!on; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} renderWindow(true); },
     get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); },

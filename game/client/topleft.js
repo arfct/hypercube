@@ -1,7 +1,7 @@
-// The top-left column: the telemetry console, the goals panel and the crew panel stacked in that
-// order, each starting where the one above ends, so none overlaps another at any width. On a phone
-// (narrow) the goals and the crew each collapse to one line that a tap expands. The goals step
-// below the top-right console too where the two meet. Pure DOM measuring; no state.
+// The top-left column: the telemetry console and the crew panel stacked in that order (the goals
+// panel between them went with plan 52's amendment of 2026-11-15), each starting where the one above
+// ends, so none overlaps another at any width. On a phone (narrow) the crew collapses to one line that
+// a tap expands. Pure DOM measuring; no state.
 export const NARROW = 600;
 export const narrow = () => innerWidth < NARROW;
 // Room kept free at the bottom for the bar, the away log and the chat line.

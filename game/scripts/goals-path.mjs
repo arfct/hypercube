@@ -3,7 +3,7 @@
 // the order not mattering, base tracks from before merged in, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
 import { knowAll } from "../client/sim/index.js";
-import { defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -12,7 +12,7 @@ const done = (state, ship) => goalsFor(state, ship).steps.filter((s) => s.done).
 let seq = 0;
 const piece = (block, x, y = 0, extra = {}) => ({ id: `g${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
 
-check("the steps follow the climb", GOALS.map((g) => g.id).join() === "mine,smelt,found,power,furnace,refine,learn,thruster,lab,mk2,flight,cross,propellant,mk3,orbit,moon,fabricator,mk4,leave,trade,drone,mk5,warp", GOALS.map((g) => g.id).join());
+check("the steps follow the climb", GOALS.map((g) => g.id).join() === "sensor,mine,smelt,found,power,furnace,refine,learn,thruster,lab,mk2,flight,cross,propellant,mk3,orbit,moon,fabricator,mk4,leave,trade,drone,mk5,warp", GOALS.map((g) => g.id).join());
 check("the costs in the hows are the catalog's", GOALS.find((g) => g.id === "lab").how === Object.entries(blockOf("alembic").cost).map(([k, n]) => `${n} ${k}`).join(", "));
 check("the leave step names Launch thrusters Mk2", /Launch thrusters Mk2/.test(GOALS.find((g) => g.id === "leave").how));
 check("the orbit step names Propellant and the warp step Quintessence", /Propellant/.test(GOALS.find((g) => g.id === "orbit").how) && /Quintessence/.test(GOALS.find((g) => g.id === "warp").how));
@@ -104,7 +104,7 @@ check("landing on the home planet's moon completes Land on the moon for that shi
 check("a Flight engine welded on the ship completes Weld a Flight engine", done(state, a).includes("thruster"));
 a.sectorIndex = (state.galaxy.home + 1) % state.galaxy.count; run(state, 1);
 const v = goalsFor(state, a);
-check("being in another sector completes Warp, and every step but the two this ship did not fly", done(state, a).includes("warp") && v.steps.filter((s) => !s.done).map((s) => s.id).sort().join() === (moon ? "leave,moon" : "leave"), JSON.stringify(v.steps.filter((s) => !s.done).map((s) => s.id)));
+check("being in another sector completes Warp, and every step but the two this ship did not fly", done(state, a).includes("warp") && v.steps.filter((s) => !s.done).map((s) => s.id).sort().join() === (moon ? "leave,moon,sensor" : "leave,sensor"), JSON.stringify(v.steps.filter((s) => !s.done).map((s) => s.id)));
 
 // A world saved with base tracks: a ship that followed one keeps every step it had, on its own checklist.
 {
@@ -124,6 +124,26 @@ check("being in another sector completes Warp, and every step but the two this s
   check("the migration is idempotent", old.v === createWorld("v", 0).v && Object.keys(old.goals.tracks).length === 0);
   run(old, 1);
   check("and the first tick credits what a crew already has", done(old, old.ships[0]).includes("fabricator"));
+}
+
+// The build window's guide (plan 52 as amended 2026-11-15): the next step's block and what it still needs.
+{
+  const w = createWorld("guide", 0), g = spawnShip(w, "GOLF");
+  run(w, 1.1);
+  const first = guideFor(w, g);
+  check("a new ship's guide is the Sensor, needing Stone", first && first.step === "sensor" && first.block === "sensor" && first.items.join() === "Stone" && first.index === 0, JSON.stringify(first));
+  g.items.Stone = 3;
+  check("with 3 Stone aboard the Sensor needs nothing more", guideFor(w, g).items.length === 0, JSON.stringify(guideFor(w, g)));
+  run(w, 1);
+  check("Stone alone does not complete Mine ore", !done(w, g).includes("mine"), done(w, g).join());
+  g.items = {}; g.pieces.push(piece("sensor", 9, 9)); run(w, 1);
+  const next = guideFor(w, g);
+  check("a welded Sensor completes the step and the guide moves on to Quartz and Clay", done(w, g).includes("sensor") && next.step === "mine" && next.items.join() === "Quartz,Clay", JSON.stringify(next));
+  w.goals.tracks[g.id] = Object.fromEntries(GOALS.slice(0, GOALS.findIndex((x) => x.id === "power")).map((x) => [x.id, 0]));
+  const power = guideFor(w, g);
+  check("a block step lists the cost items missing and what each is made from", power.step === "power" && power.block === "generator" && ["Stone", "Glass", "Quartz", "Ceramic", "Clay"].every((k) => power.items.includes(k)), JSON.stringify(power));
+  w.goals.tracks[g.id] = Object.fromEntries(GOALS.map((x) => [x.id, 0]));
+  check("with every step done there is no guide", guideFor(w, g) === null);
 }
 
 console.log(failures ? `${failures} failures` : "all goals checks pass");
