@@ -560,11 +560,17 @@ async function session(name, size) {
   // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for Quartz,
   // which a cheat makes researched; every Quartz field then shows through the fog.
   if (!p.mobile && base) {
-    // Behind the rover's Cargo, inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
-    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["2 2", "2 1", "2 3", "1 2"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
+    // Behind the rover's Cargo (x 7, y 6 on the 13-cell grid), inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
+    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
     check(T("a Material sensor is welded on the ship for the scan"), /welded/i.test(built ?? ""), { built, ship: (await dbg("ship"))?.surface });
+    // The ship's grid in build mode (2026-11-15): 13 cells a side, room for a Cockpit Mk.5's ship.
+    await dbg("edit", true); await sleep(1800);
+    const eo = await dbg("editOutline");
+    check(T("build mode on the ship shows its 13-cell grid"), !!eo && (await dbg("editCells")) === 13, { cells: await dbg("editCells") });
+    await shot("edit-ship-grid");
+    await dbg("edit", false); await sleep(1500);
     await dbg("window", "materials"); await sleep(600);
     const btn = await run(`(() => { const b = document.querySelector('.bw-act[data-scan="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
     check(T("with a Material sensor on the face, Quartz's Scan button is live"), !!btn && !btn.grey, btn);

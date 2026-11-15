@@ -42,8 +42,35 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("a Cockpit Mk.2 takes the old one's place and is paid for", placePiece(state, ship, ship.id, mk2) === null && ship.pieces.filter((q) => q.welded && q.block.startsWith("cockpit")).length === 1 && ship.pieces.find((q) => q.id === "k2").welded, JSON.stringify(ship.items));
   check("under a Cockpit Mk.2 the ship grows to 5 long and 5 wide", placePiece(state, ship, ship.id, arm("a6", f - 4, c, 0)) === null && placePiece(state, ship, ship.id, arm("a7", f - 4, c + 2, 0)) === null && placePiece(state, ship, ship.id, arm("a9", f - 4, c - 2, 0)) === null && span("x") === 5 && span("y") === 5);
   check("and still not to a third layer", placePiece(state, ship, ship.id, arm("a8", f - 1, c, 2)) === "COCKPIT MK.2: 5x5x2 MAX");
-  const big = { pieces: defaultHull("old") };
-  check("a ship already past its size keeps it: a cell inside its bounds is not refused", sizeReason(big.pieces, { x: 0, y: 1, z: 1 }, "armor") === null && sizeReason(big.pieces, { x: 0, y: 0, z: 1 }, "armor") === "COCKPIT: 3x4x2 MAX");
+  // The 13-cell grid (2026-11-15): a Cockpit Mk.5's ship, 9 wide, 12 long and 3 high, fits on it, and no more.
+  {
+    const ps = [{ ...arm("m5", 12, 6, 0), block: "cockpit5", welded: true }];
+    check("the ship grid is 13 cells a side", SHIP_CELLS === 13);
+    check("under a Cockpit Mk.5 a ship reaches 12 long, 9 wide and 3 high", [[1, 6, 0], [12, 2, 0], [12, 10, 0], [12, 6, 2]].every(([x, y, z]) => { const why = sizeReason(ps, { x, y, z }, "armor"); if (!why) ps.push(arm(`m${x}${y}${z}`, x, y, z)); return !why; }));
+    check("and no further: a 13th cell long or a 10th wide is refused", sizeReason(ps, { x: 0, y: 6, z: 0 }, "armor") === "COCKPIT MK.5: 9x12x3 MAX" && sizeReason(ps, { x: 12, y: 1, z: 0 }, "armor") === "COCKPIT MK.5: 9x12x3 MAX");
+  }
+  // A v25 world: its ships and wrecks sat on the 5-cell grid; each moves 4 cells to stay centred, once.
+  {
+    const w = createWorld("grid", 0), s = spawnShip(w, "GRID"), now = JSON.stringify(s.pieces.map((q) => [q.x, q.y, q.z]));
+    const old = structuredClone(w); old.v = 25;
+    for (const q of old.ships[0].pieces) { q.x -= 4; q.y -= 4; }
+    old.wrecks = [{ id: "w1", owner: "GRID", pieces: [{ ...old.ships[0].pieces[0] }], items: {} }];
+    const at = [old.wrecks[0].pieces[0].x, old.wrecks[0].pieces[0].y];
+    upgradeState(old);
+    check("a v25 ship moves 4 cells onto the 13-cell grid and looks as it did", old.v === 26 && JSON.stringify(old.ships[0].pieces.map((q) => [q.x, q.y, q.z])) === now);
+    check("a v25 wreck moves with it", old.wrecks[0].pieces[0].x === at[0] + 4 && old.wrecks[0].pieces[0].y === at[1] + 4);
+    upgradeState(old);
+    check("a second load moves nothing", JSON.stringify(old.ships[0].pieces.map((q) => [q.x, q.y, q.z])) === now);
+  }
+  const big = { pieces: defaultHull("old") }, x0 = Math.min(...big.pieces.map((q) => q.x)), y0 = Math.min(...big.pieces.map((q) => q.y));
+  check("a ship already past its size keeps it: a cell inside its bounds is not refused", sizeReason(big.pieces, { x: x0, y: y0 + 1, z: 1 }, "armor") === null && sizeReason(big.pieces, { x: x0, y: y0 - 1, z: 1 }, "armor") === "COCKPIT: 3x4x2 MAX");
+  // Deleting is never refused for size: an old ship past its Cockpit's size sheds pieces, and keeps what is left.
+  {
+    const old = spawnShip(state, "OLDHULL"); old.pieces = defaultHull(old.id); old.landed = ship.landed; old.surface = ship.surface; old.x = ship.x; old.y = ship.y; old.face = ship.face; old.holding = ship.holding; old.pad = ship.pad;
+    const tail = old.pieces.filter((q) => q.block === "armor").sort((a, b) => a.x - b.x)[0];
+    const why = removePiece(state, old, old.id, tail.id);
+    check("a piece of a ship past its Cockpit's size can be deleted", why === null && !old.pieces.some((q) => q.id === tail.id && q.welded && !q.removing), String(why));
+  }
 }
 
 // Plan 46, the pause switch: a paused machine starts no batch and draws no Power; the message is

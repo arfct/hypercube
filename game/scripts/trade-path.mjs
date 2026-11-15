@@ -117,7 +117,7 @@ function docked(seed = "trade") {
 // A stored world from before NPC bases: nothing moves, the bases arrive; upgrading twice adds nothing.
 {
   const s = createWorld("stored trade", 0), ship = spawnFlyer(s, "OLD");
-  const old = structuredClone(s); delete old.trade; old.structures = old.structures.filter((q) => !isNpcBase(q)); old.v = 11;
+  const old = structuredClone(s); delete old.trade; old.structures = old.structures.filter((q) => !isNpcBase(q)); old.v = 11; for (const sh of old.ships) for (const q of sh.pieces) { q.x -= 4; q.y -= 4; } // stored on the 5-cell ship grid
   upgradeState(old);
   check(`an old world gains its home NPC base and trade state, at v${old.v}`, old.v >= 13 && old.trade && JSON.stringify(old.structures) === JSON.stringify(s.structures));
   check("and keeps its ships and planets", JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(home(old).planets) === JSON.stringify(home(s).planets) && ship);
