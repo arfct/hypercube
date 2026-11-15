@@ -40,7 +40,10 @@ export const STOPS = { galaxy: [2.5, 1, 0.6], system: [1.6, 1, 0.4], planet: [6,
 export const SHIP_WIDE_CELLS = 16, SHIP_MID_CELLS = 4;
 // The ship's close framing in its small grid's pieces round its centre: in space its grid and a
 // margin; on a surface the vehicle itself, the surface tier's close end (SURFACE_CLOSE_CELLS).
-export function shipCloseSteps(onSurface) { return onSurface ? SURFACE_CLOSE_CELLS / SURFACE_SHIP_STEP : SHIP_CELLS / 2 + 2; }
+// The close view in space frames the 5 cells the ship grid had before it grew to 13 (2026-11-15), so a starter-sized
+// ship looks as it did; a ship larger than that runs past the close view's edge.
+const SHIP_VIEW_CELLS = 5;
+export function shipCloseSteps(onSurface) { return onSurface ? SURFACE_CLOSE_CELLS / SURFACE_SHIP_STEP : SHIP_VIEW_CELLS / 2 + 2; }
 // The same in cells of its plane.
 export function shipCloseCells(onSurface) { return (onSurface ? SURFACE_SHIP_STEP : SPACE_CELL_UNITS / CELL_UNITS / 2) * shipCloseSteps(onSurface); }
 // One press of a zoom button, key or bumper: a third of a tier, so three cross it.

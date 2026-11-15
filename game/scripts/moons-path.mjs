@@ -42,7 +42,7 @@ const home = (s) => s.sectors[s.galaxy.home];
   s.t = 12345; ship.landed = null; ship.holding = p.id; const { pos } = planetAt(p, s.t); ship.x = pos.x + p.radius * HOLD_RADII; ship.y = pos.y;
   found(s, ship);
   const fresh = home(s).moons;
-  const old = structuredClone(s); delete home(old).moons; old.v = 10;
+  const old = structuredClone(s); delete home(old).moons; old.v = 10; for (const sh of old.ships) for (const q of sh.pieces) { q.x -= 4; q.y -= 4; } // stored on the 5-cell ship grid
   upgradeState(old);
   const same = (k) => JSON.stringify(home(old)[k]) === JSON.stringify(home(s)[k]);
   check("an old world keeps its planets, rim, ships and bases", same("planets") && same("rim") && JSON.stringify(old.ships) === JSON.stringify(s.ships) && JSON.stringify(old.structures) === JSON.stringify(s.structures));

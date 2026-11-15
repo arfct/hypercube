@@ -127,7 +127,7 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25 | 26; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number; land?: string };
 // orient is optional: a piece sent without one (an older client, an agent) takes its dir's upright orientation.
@@ -152,7 +152,7 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 25, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 26, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   createDefaultCrew(state);
   return state;
@@ -232,11 +232,11 @@ export const computerPiece = (id: string, x: number, y: number, z: number, by: s
 // `thruster` sets the two thrusters' block (plan 36): a test or a scripted climb may give the hull a
 // later class; the reference ratio for acceleration is the plain Thruster's.
 export function defaultHull(shipId: string, thruster: BlockId = "thruster"): Piece[] {
-  const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2);
+  const L = PIECE_COLORS[0], CYAN = PIECE_COLORS[1], PEACH = PIECE_COLORS[2], Y0 = Math.floor((K.SHIP_CELLS - 3) / 2), X0 = Math.floor((K.SHIP_CELLS - 5) / 2);
   const cells: [number, number][] = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [2, 0], [3, 0], [2, 2], [3, 2], [1, 0], [1, 2], [4, 0]];
   const pieces: Piece[] = [];
   const at = (x: number, y: number, z: number, kind: PieceKind, dir: string, profile: Profile, color: string, block: BlockId = "armor") =>
-    pieces.push({ id: `${shipId}-h${pieces.length}`, x, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
+    pieces.push({ id: `${shipId}-h${pieces.length}`, x: x + X0, y: y + Y0, z, kind, dir, orient: orientOfDir(kind, dir), profile, color, welded: true, by: "", block });
   for (const [i, j] of cells) for (const z of [0, 1, 2]) {
     if (i === 1 && (j === 0 || j === 2)) at(i, j, z, "slope", "W", "straight", z === 0 ? PEACH : L, z === 0 ? thruster : "armor");
     else at(i, j, z, "cube", "", "straight", z === 2 && ((i === 2 && j === 1) || (i === 4 && j === 0)) ? CYAN : L, z === 2 && i === 2 && j === 1 ? "cockpit" : z === 1 && i === 3 && j === 1 ? "cargo" : "armor");
