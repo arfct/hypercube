@@ -84,22 +84,30 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   check("a second load changes nothing", JSON.stringify(old) === once);
 }
 
-// Sight (plan 47's Sensor): the orbit, system and galaxy views wait for a Sensor of the crew's.
+// The Material sensor (plan 47 as amended 2026-11-15): it opens no view and shows nothing by itself; a Scan for a
+// researched material shows that material's fields on the face it is on, to its crew, and only that face.
 {
   const w = S.createWorld("sight", 0), sh = S.spawnShip(w, "EYE");
   run(w, 1);
-  sh.surface = sh.surface ?? { planet: S.homePlanet(w).id, face: 0, x: 0, y: 0 };
-  check("without a Sensor a ship on a surface may not zoom out to its orbit", S.canZoomOut(w, sh, "planet") === "NEEDS A SENSOR");
-  check("nor to the system or the galaxy", S.canZoomOut(w, sh, "system") === "NEEDS A SENSOR" && S.canZoomOut(w, sh, "galaxy") === "NEEDS A SENSOR");
-  check("the surface, a base and the ship stay open", ["surface", "structure", "ship"].every((t) => S.canZoomOut(w, sh, t) === null));
-  const off = { ...sh, surface: null };
-  check("a ship off the ground keeps its planet's orbit", S.canZoomOut(w, off, "planet") === null && S.canZoomOut(w, off, "system") === "NEEDS A SENSOR");
+  check("every view is open without a Sensor", ["planet", "system", "galaxy", "surface", "structure", "ship"].every((t) => S.canZoomOut(w, sh, t) === null));
+  const p = S.planetById(w, sh.surface), face = S.faceOf(sh, p), fields = S.layoutOf(w, p, face).fields;
+  const hidden = fields.findIndex((f, i) => !S.fieldKnown(w, sh, p, face, i)), ore = hidden >= 0 ? fields[hidden].ore : null;
+  check("on a new face some field is in fog", !!p && hidden >= 0, { surface: sh.surface, fields: fields.length });
+  check("without a Sensor a scan is refused", S.scanReason(w, sh, ore) === "NOT RESEARCHED" || S.scanReason(w, sh, ore) === "NEEDS A MATERIAL SENSOR ON THIS FACE", S.scanReason(w, sh, ore));
   sh.pieces.push({ ...piece("sensor", 9, 9), welded: false });
-  check("a Sensor frame not yet welded opens nothing", S.canZoomOut(w, sh, "galaxy") === "NEEDS A SENSOR");
-  const mate = S.spawnShip(w, "MATE");
-  mate.pieces.push(piece("sensor", 9, 9));
-  check("a crewmate's welded Sensor opens every view for the crew", S.crewOf(w, sh.id) === S.crewOf(w, mate.id) && ["planet", "system", "galaxy"].every((t) => S.canZoomOut(w, sh, t) === null));
-  check("a Sensor is a stage 2 block learned with Data", S.blockOf("sensor").stage === "S2" && S.priceOf("sensor") > 0);
+  check("a Sensor frame not yet welded senses nothing", !S.sensesFace(w, sh, p, face));
+  sh.pieces.pop(); sh.pieces.push(piece("sensor", 9, 9));
+  check("a welded Material sensor shows nothing by itself", S.sensesFace(w, sh, p, face) && !S.fieldKnown(w, sh, p, face, hidden));
+  check("an unresearched material cannot be scanned for", S.scanMaterial(w, sh, ore) === "NOT RESEARCHED");
+  sh.items[ore] = 1;
+  check("a researched one can", S.scanMaterial(w, sh, ore) === null, S.scanReason(w, sh, ore));
+  check("the scan shows every field of that ore on the face, and no other ore's", fields.every((f, i) => f.ore !== ore || S.fieldKnown(w, sh, p, face, i)) && fields.some((f, i) => f.ore !== ore && !S.fieldKnown(w, sh, p, face, i)));
+  const other = face === 0 ? 1 : face - 1;
+  check("and nothing on another face", S.scannedOres(w, sh, p, other).length === 0);
+  check("a raw scans for itself, a refined item for its raw, a gas or composite for nothing", S.bedOf("Stone") === "Stone" && S.bedOf("Glass") === "Quartz" && S.bedOf("Titanium ingot") === "Titanium ore" && S.bedOf("Scrap") === null);
+  const mate = S.spawnShip(w, "MATE"); run(w, 0.2);
+  check("a crewmate on the same face shares the scan", S.crewOf(w, sh.id) === S.crewOf(w, mate.id) && S.scannedOres(w, mate, p, face).includes(ore));
+  check("a Material sensor is a stage 1 starter block of Stone (the first goal)", S.blockOf("sensor").stage === "S1" && S.priceOf("sensor") === 0 && S.STARTER_KNOWN.includes("sensor") && Object.keys(S.blockOf("sensor").cost).join() === "Stone");
 }
 
 // Plan 50, amended: learning is per crew, and a learned block welds on any base of the crew, whatever its Core.

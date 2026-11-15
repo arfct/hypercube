@@ -35,7 +35,7 @@ Astroneer's figures are from its wiki (`astroneer.wiki.gg`, Bytes, Research Item
 1. **Data is a count per crew**, not an item: it is never carried, traded or lost. Shown as `DATA: 1,240` in the Core panel and the top-left console.
 2. **The record is per player (per ship id), and Data pools across a crew.** A crew is a base's owner and members (plan 23, `sim/access.ts`); a ship's crewmates are `crewmatesOf` (every ship that shares a base with it as owner or member, not through "open"). A ship's Data is the sum over itself and its crewmates, so a player crew at two owners' bases joins the two pools. Firsts credit the record of the grid's owner (a base's owner, a ship itself); samples and Records credit the ship that brings them home. Learning spends from the pool, the learner's own Data first, then crewmates' in order of ship id, and writes the block into the learner's record.
 3. **A block is known or not, per record.** What a ship may weld is the union of its own and its crewmates' known sets (so a visitor's ship edit draws on its own record). The picker shows an unknown block greyed with `LEARN: 400 DATA`; the main act on it reads `LEARN FLIGHT THRUSTER (400 DATA)` and learns it from the ship's record, anywhere, docked or not. Learning never costs materials and is never undone.
-4. **Known from the start:** the rover (Cockpit, Cargo, Wheels), Light armor, Pad, Computer, Storage, Furnace, Generator. Everything else is learned. A new record starts with exactly these.
+4. **Known from the start:** the rover (Cockpit, Cargo, Wheels), Light armor, Pad, Computer, Storage, Furnace, Generator, Sensor (added 2026-11-15: the first goal, [52-first-session.md](52-first-session.md)). Everything else is learned. A new record starts with exactly these.
 5. **The stage gate stays above this one.** A block of a stage above the grid's built Computer is left out of the drawer (plan 36 Settled 8), so a crew sees stage 2's blocks, each with its price, once its Computer Mk.2 stands. Each Computer is a block of the stage below and the costliest thing to learn in it.
 6. **The weld chain goes.** `needs` and `WELD A FURNACE FIRST` are removed from the catalog and the validator; `state.unlocked` is dropped at the next state version. Plan 34's blueprint is a block learned for free when the chain completes, written into the same record.
 7. **Data comes from three sources and nothing else:** firsts, samples and Records. No stock is consumed for Data.
@@ -70,7 +70,6 @@ Everything in the catalog not in Settled 4, by stage. The spine is the set a cre
 |---|---|---|---|
 | 1 | Flight engine | 150 | yes |
 | 1 | Computer Mk.2 | 400 | yes |
-| 2 | Sensor | 200 | |
 | 2 | Alembic | 300 | yes (Propellant for Launch thrusters) |
 | 2 | Solar panel | 300 | |
 | 2 | Battery | 300 | |

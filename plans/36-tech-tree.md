@@ -47,6 +47,7 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Light armor | 1 Stone | hull |
 | 1 | Pad | 2 Stone | a ship sets down on it |
 | 1 | Cockpit | 4 Stone, 2 Glass | the Kit; holds 10; a 10 U battery |
+| 1 | Material sensor | 3 Stone | a Scan of its face for a researched material's fields (amended 2026-11-15: the first goal, was stage 2 and the orbit, system and galaxy views) |
 | 1 | Computer | 2 Stone, 1 Glass | the base core |
 | 1 | Cargo | 2 Resin | holds 10 |
 | 1 | Wheels | 1 Resin | drives on a surface |
@@ -54,7 +55,6 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Furnace | 3 Stone, 2 Ceramic | refines every raw, 2 to 1 |
 | 1 | Generator | 2 Stone, 2 Glass, 1 Ceramic | +4 U/s, burns 1 Carbon per 30 s |
 | 1 | Flight engine | 2 Resin, 1 Copper ingot, 1 Ceramic | thrust 1; burns Carbon; flies its face, not over a range |
-| 2 | Sensor | 2 Glass, 2 Copper ingot, 1 Iron ingot | the orbit, system and galaxy views |
 | 2 | Alembic | 4 Stone, 6 Glass, 4 Copper ingot | −2 U/s; Vitriol, Gold, Propellant and the composites (Alchemy) |
 | 1 | Computer Mk.2 | 6 Stone, 20 Copper ingot, 20 Iron ingot, 4 Glass | −2 U/s; stage 2 blocks |
 | 2 | Flight engine Mk2 | 2 Iron ingot, 1 Copper ingot, 1 Ceramic | thrust 1; burns Carbon; flies over ranges and across a face's edge |

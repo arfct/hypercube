@@ -26,7 +26,7 @@ import { damagedColor, damageKey } from "../hazard.js";
 import * as sound from "../sound.js";
 import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
-import { planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS } from "../sim/index.js";
+import { scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
 // steps live in main.js; the scene reads them each frame.
 import {
@@ -896,9 +896,11 @@ function drawSurface(o, p, a = 1) {
   o.edge.line.position.set(f.ox, f.oy, 0); o.edge.line.scale.set(f.k, f.k, 1); showAt(o.edge, true, a);
   const me = myShip(), standing = me && me.surface === p.id && onShownFace(p, me) ? fieldAt(o.layout, me.x, me.y) : -1;
   o.fog.draw(f, a, standing >= 0 && (left ? left[standing] : 1) > 0 ? standing : -1);
+  // The ores the crew scanned this face for with a Material sensor show through the fog (plan 47 as amended 2026-11-15).
+  const scanned = me ? scannedOres(state, me, p, shownFace(p)) : [];
   o.layout.fields.forEach((fd, i) => {
     const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, ore = left ? left[i] : fd.amount;
-    const visible = written && ore > 0 && o.fog.seen(fd.x, fd.y), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
+    const visible = written && ore > 0 && (scanned.includes(fd.ore) || o.fog.seen(fd.x, fd.y)), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
     const colour = oreColour(fd.ore);
     // The symbol is centred on the field; the field you stand in also reads its ore and amount, below the centre.
     if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);

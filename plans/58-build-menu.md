@@ -1,12 +1,14 @@
 # The build window
 
+Amended 2026-11-15: the checklist moves into this window ([52-first-session.md](52-first-session.md)). Materials is the last tab. The next step's block and the materials it still needs carry a chartreuse dot (the row, its tab, the window button and the Edit button); the next block is listed with All off even when unlearned, and its riddle gives way to the step's how in chartreuse. Materials lists only the items the crew has found or the next step needs; a needed item shows where it is found or what makes it in chartreuse, Rows carry buttons on their right in place of tap instructions: an unlearned block has Research (`science`); an item with a bed has Scan (`radar`, once researched: with a Material sensor on that face it shows every field of the item's ore there, plan 47) then Go (`near_me`: the ship drives to the nearest known bed, a field seen or scanned, or a seen rock for Stone, and collects). A button that may not run is greyed with its reason.
+
 Written 2026-11-09. Replaces the picker layout of plan 21 (the recent row with the `apps` drawer, and Colour and Miter under the row), the picker rows of plan 38's input table, and the catalog sheet of issue 191: the catalog is part of this window, with no window or mode of its own. The pieces, the grids, the welding and the camera-relative orientation of plan 21 stay.
 
 ![Fig. M1. Editing with the window closed; Structure; Motion with All off; Systems with All on; Materials opened with K outside editing](img/build-menu.svg)
 
 ## Summary
 
-While editing, one row sits right above the base toolbar: Select, the window button (a 9-grid), then the recents with the current block first. Colour, shown as a sphere, and Orientation stack above the row. The window's bottom row is the tabs, icons without labels (Structure, Supply, Materials, Refinement, Power, Motion, Systems) and above them are the tab's variants. Structure shows the cube as a row with its cost and every other shape of the chosen material under it as a grid; every other tab is a list whose rows say what the block provides and what it takes to build. An unlearned block shows only its name, its price and a riddle. A switch named All at the end of the tab bar, off by default, shows what cannot be built now as well.
+While editing, one row sits right above the base toolbar: Select, the window button (a 9-grid), then the recents with the current block first. Colour, shown as a sphere, and Orientation stack above the row. The window's bottom row is the tabs, icons without labels (Structure, Supply, Refinement, Power, Motion, Systems, Materials) and above them are the tab's variants. Structure shows the cube as a row with its cost and every other shape of the chosen material under it as a grid; every other tab is a list whose rows say what the block provides and what it takes to build. An unlearned block shows only its name, its price and a riddle. A switch named All at the end of the tab bar, off by default, shows what cannot be built now as well.
 
 ## Settled
 
@@ -26,11 +28,11 @@ While editing, one row sits right above the base toolbar: Select, the window but
 1. **Tabs**, each block in exactly one, rows sorted by stage. The tabs are icons along the window's bottom, Material Symbols Sharp at weight 100, with no labels: the name is the `title` and `aria-label`. In this order:
    - **Structure** (`deployed_code`): Light, Heavy and Titanium armor.
    - **Supply** (`package_2`): Drill, Extractor, Condenser, Cargo, Storage.
-   - **Materials** (`category`): every item the crew has discovered, where it is found or what it is made from, and in which machines (today's catalog item list). With All on, an undiscovered item is a row with its riddle.
    - **Refinement** (`science`): Furnace, Alembic, Fabricator, Refinery, Foundry.
    - **Power** (`bolt`): Generator, Solar panel, Battery, Large battery, Reactor.
    - **Motion** (`rocket`): Wheels, Flight engine, Flight engine Mk2, Launch thrusters, Ion thruster, Launch thrusters Mk2, Warp core.
    - **Systems** (`memory`): Cockpit, Computer Mk.1 to Mk.5, Sensor, Heat Shield, Pad.
+   - **Materials** (`category`): every item the crew has discovered, where it is found or what it is made from, and in which machines (today's catalog item list). With All on, an undiscovered item is a row with its riddle. Last, since it lists items, not blocks (amended 2026-11-15).
 2. **The Structure grid** holds slope, corner and inner corner in every miter, in the material picked by a Light, Heavy, Titanium switch at the top of the tab; the cube row's cost is that material's (one cell takes one). Miter leaves the modifiers; `,` and `.` keep stepping it.
 3. **Opening.** The window button opens it while editing; a tap on a block picks it, makes it current, puts it at the head of the recents and closes the window. K, the inventory sheet's head and the More row open it anywhere; outside editing a tap on a block learns it if unlearned and otherwise does nothing. Blocks this grid can never hold are always left out while editing, and a tab with nothing left hides. With All on, a learned block past the grid's Core is grey with its reason (`NEEDS A CORE MK.3`).
 4. **The window and the inventory never stack** (#173's rule); Escape, the window button, or a tap on the world close it.
@@ -59,7 +61,7 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Flight engine | Fire that pushes, fed on black earth. |
 | Furnace | The first fire: two become one. |
 | Generator | Black stone into the unseen current. |
-| Sensor | An eye for what lies past the sky's edge. |
+| Material sensor | It hears the ore under the dust. |
 | Alembic | The vessel of the Art's second door. |
 | Solar panel | A leaf that drinks the star. |
 | Battery | A jar that keeps lightning. |

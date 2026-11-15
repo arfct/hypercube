@@ -30,7 +30,7 @@ Each block is a 1 m cube (1 m³) built mostly as a shell or a frame round air; t
 | Launch thrusters | a larger chamber, Propellant tank | aluminium, iron, ceramic | 300 kg |
 | Launch thrusters Mk2 | the same in titanium and carbide | titanium, carbide | 260 kg |
 | Ion thruster | grid, coils, Power conditioning | aluminium, copper, glass | 150 kg |
-| Sensor | mast, glass optics, electronics | glass, copper, iron | 80 kg |
+| Material sensor | mast, stone housing, pick-up | stone | 80 kg |
 | Solar panel | one 1 m² panel: 3.2 mm glass (8 kg), cells and an aluminium frame (17) | glass, aluminium | 25 kg |
 | Battery | 0.2 m³ of cells at 2,200 kg/m³ (440 kg) and a case | zinc, copper, aluminium | 450 kg |
 | Drill | drill head, gearbox, motor | carbide, aluminium | 350 kg |

@@ -1,5 +1,7 @@
 # Autopilot orders: follow, the shift queue and the path on the ground
 
+Amended 2026-11-15: the Go menu lists only destinations the ship can reach now (`canGo` returns no reason): Go to the selection and Haul to base only when allowed, Home when it can go there, the recent fields and planets (sent to or selected) that are reachable, the fields detected on the ship's face (seen by the crew or shown by a Material sensor's scan, not worked out, nearest first), and Warp rows only for lanes it can take. Pilot stays. Nothing greyed with a reason is listed.
+
 Written 2026-11-10, from a request after the 2026-11-08 playtest and issue #192 ("Double-clicking another player should start following them", "Draw the path on the ground"). Amends plan 13 (the autopilot is one order), plan 54 (the second tap on a selected rock) and plan 44 (the selection's ring). Issue #174's rule stays: a double-click goes to what was clicked, never to something the player did not pick.
 
 ## Prior art
