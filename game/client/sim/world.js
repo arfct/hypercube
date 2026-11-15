@@ -33,7 +33,7 @@ import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
 import { shipMass, hullMass, encumbrance, wheelSpeedFactor, wheelAccelFactor, hoverAccelFactor } from "./mass.js";
 // Crews (plan 57): the crew record and functions.
-import { createDefaultCrew, arriveInCrew, renameCrew } from "./crew.js";
+import { createDefaultCrew, arriveInCrew, renameCrew, crewOf } from "./crew.js";
 import { sampleAt, takeSample, sampleWorth } from "./samples.js";
 const MECO = 2;
 const LAUNCH_THRUST_TIME = 3;
@@ -277,6 +277,21 @@ export function seenBy(state, ship, p, face, x, y) {
     return isRevealed(state, ship, key, layout.side, x, y);
 }
 export function faceOf(thing, p) { return thing.face ?? homeFace(p); }
+// The Sensor (plan 47 as amended 2026-11-15) is a material sensor: welded on a ship or a base of the crew, it shows
+// the ore fields of the one face it is on, through the fog, and nothing else (no rock, no other face, no view). A
+// region scanner built in a base that shows a whole face is later work.
+export function sensesFace(state, ship, p, face) {
+    const crew = crewOf(state, ship.id), ids = new Set(crew ? [...crew.members, ship.id] : [ship.id]);
+    const has = (pieces) => pieces.some((q) => q.welded && q.block === "sensor");
+    if (state.ships.some((s) => ids.has(s.id) && s.surface === p.id && !s.warp && faceOf(s, p) === face && has(s.pieces)))
+        return true;
+    return !!crew && state.structures.some((s) => s.access?.crew === crew.id && s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && has(s.pieces));
+}
+// A field is known to a ship when its crew has seen its cell or a Sensor on its face shows it.
+export function fieldKnown(state, ship, p, face, field) {
+    const f = layoutOf(state, p, face).fields[field];
+    return !!f && (sensesFace(state, ship, p, face) || seenBy(state, ship, p, face, f.x, f.y));
+}
 export function layoutOf(state, planet, face = homeFace(planet)) { return surfaceLayout(sectorOfPlanet(state, planet.id).seed, planet, face); }
 export function surfaceStateOf(state, planet, face = homeFace(planet)) {
     const key = surfaceKey(planet.id, face);
@@ -697,7 +712,7 @@ export function sendFigure(state, ship, field) {
     const face = faceOf(ship, p), f = layoutOf(state, p, face).fields[field], cell = (v) => Math.floor(v / K.CELL_UNITS);
     if (Math.hypot(f.x - cell(ship.x), f.y - cell(ship.y)) > K.FIGURE_RANGE_CELLS)
         return "OUT OF RANGE";
-    if (!seenBy(state, ship, p, face, f.x, f.y))
+    if (!fieldKnown(state, ship, p, face, field))
         return "NOT SEEN";
     const path = figureWalk(state, ship, p, face, [f.x, f.y]);
     if (typeof path === "string")

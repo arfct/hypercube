@@ -190,13 +190,15 @@ async function session(name, size) {
   const x = await live("hitRect", "#howto .hx");
   check(T("the how-to has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
   if (p.mobile) {
-    check(T("the how-to names gestures, not keys"), /DOUBLE-TAP/.test(how.text) && /PINCH/.test(how.text) && !/WASD|SHIFT|\bESC\b|DOUBLE-CLICK/.test(how.text), how.text.slice(0, 80));
+    check(T("the how-to names gestures, not keys"), /DOUBLE-TAP/.test(how.text) && /PINCH/.test(how.text) && !/WASD|SHIFT|\bESC\b|DOUBLE-CLICK/.test(how.text) && !/BUILD MODE|\bEDIT\b/.test(how.text), how.text.slice(0, 80));
     check(T("the how-to says a one-finger drag drives and two fingers pan"), /DRAG\s+ONE FINGER, FROM ANYWHERE[^:]*: DRIVE/.test(how.text.replace(/\s+/g, " ")) && /TWO FINGERS PAN/.test(how.text.replace(/\s+/g, " ")) && !/NO STICK/.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));
     await shot("howto");
     const s0 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`);
     await p.swipe(p.w / 2, p.h * 0.7, p.h * 0.25); await sleep(500);
     const s1 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`), sh = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
-    check(T("the how-to scrolls under a finger"), s0 === 0 && s1 > 0 && !!(await dbg("howto")).open, { from: s0, to: s1, size: sh });
+    // Cut to movement and collection (2026-11-15), the sheet may fit the screen; where it does not, it scrolls.
+    const fits = !!sh && sh[0] <= sh[1] + 1;
+    check(T(fits ? "the how-to fits the screen" : "the how-to scrolls under a finger"), s0 === 0 && (fits || s1 > 0) && !!(await dbg("howto")).open, { from: s0, to: s1, size: sh });
     await run(`(() => { const b = document.querySelector("#howto .box"); if (b) b.scrollTop = b.scrollHeight; })()`); await shot("howto-end");
   } else {
     check(T("the how-to names the keys"), /WASD/.test(how.text) && /DOUBLE-CLICK/.test(how.text));
@@ -231,7 +233,7 @@ async function session(name, size) {
     if (label === "zoom menu") {
       const rows = await run(`[...document.querySelectorAll("#viewLevels .row")].map((r) => ({ level: r.dataset.level, grey: r.classList.contains("grey"), text: r.textContent }))`);
       const orbit = Array.isArray(rows) ? rows.find((r) => r.level === "planet") : null;
-      check(T("the orbit row is greyed with NEEDS A SENSOR on it"), !!orbit && orbit.grey && /NEEDS A SENSOR/.test(orbit.text), orbit);
+      check(T("the orbit row is open (the Sensor no longer gates sight)"), !!orbit && !orbit.grey, orbit);
     }
     if (label === "settings" || label === "more menu") {
       const hints = await run(`[...document.querySelectorAll("kbd")].filter((k) => k.getClientRects().length > 0).map((k) => k.textContent)`);
@@ -301,17 +303,23 @@ async function session(name, size) {
     }
   }
 
+  // The autopilot menu (amended 2026-11-15) lists only what the ship can reach: no greyed row but Pilot's.
+  { await dbg("menu", "go"); await sleep(400);
+    const rows = await run(`[...document.querySelectorAll("#goMenu .row")].map((b) => ({ t: b.textContent, grey: b.classList.contains("grey") }))`);
+    check(T("the autopilot menu lists no unreachable destination"), Array.isArray(rows) && rows.length > 0 && rows.filter((r) => r.grey && !/Pilot/.test(r.t)).length === 0, rows);
+    await shot("autopilot-reachable"); await dbg("menu", null); }
+
   // The guide (plan 52 as amended 2026-11-15): a new player's Edit button and window button carry the dot, the
   // window opens where the guide points (Materials while Stone is short, else Systems with the Sensor marked next and
   // the step's how), Materials is the last tab, and a tap on Stone selects the nearest rock.
   {
     const g = await dbg("guide"), short = g?.guide?.items?.includes("Stone");
-    check(T("the guide's first step is the Sensor"), g?.guide?.step === "sensor" && g.guide.block === "sensor", g?.guide);
+    check(T("the guide's first step is the Material sensor"), g?.guide?.step === "sensor" && g.guide.block === "sensor", g?.guide);
     check(T("the Edit and window buttons carry the guide's dot"), Array.isArray(g?.dots) && g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
     await dbg("window", true); await sleep(600);
     const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
     const w = await state();
-    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "")), { short, ...w });
+    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "") && /ore fields/.test(w.help ?? "")), { short, ...w });
     await shot("guide-window");
     await run(`document.querySelector('.bw-tab[data-tab="materials"]')?.click()`); await sleep(500);
     await shot("guide-materials");

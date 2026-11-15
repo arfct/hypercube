@@ -141,24 +141,10 @@ export function tickResearch(state) {
             delete s.recordAt;
     }
 }
-// Sight (plan 51, gated by plan 47's Sensor): the views above a surface (its planet's orbit, the
-// system and the galaxy) open once a ship or base of the crew has a Sensor welded. Until then a
-// ship on a surface sees only the surface and below; a ship off the ground keeps its planet's orbit,
-// since that is where it is, and the system and galaxy stay shut.
+// Sight (plan 51): every view is open. The Sensor gated the orbit, system and galaxy views until plan 47's
+// amendment of 2026-11-15 made it a material sensor (world.ts, sensesFace). canZoomOut stays as the one place a
+// later gate goes; today it refuses nothing.
 export const SIGHT_TIERS = ["planet", "system", "galaxy"];
-export const SIGHT_REFUSAL = "NEEDS A SENSOR";
-const hasWelded = (pieces, block) => !!pieces?.some((q) => q.welded && q.block === block);
-export function hasSensor(state, ship) {
-    const crew = crewOf(state, ship.id), ids = new Set(crew ? [...crew.members, ship.id] : [ship.id]);
-    if (state.ships.some((s) => ids.has(s.id) && hasWelded(s.pieces, "sensor")))
-        return true;
-    return !!crew && state.structures.some((s) => s.access?.crew === crew.id && hasWelded(s.pieces, "sensor"));
-}
-// Why this ship may not zoom out to a view tier (galaxy, system, planet, surface, structure, ship), or null.
-export function canZoomOut(state, ship, tier) {
-    if (!ship || !SIGHT_TIERS.includes(tier))
-        return null;
-    if (tier === "planet" && !ship.surface)
-        return null;
-    return hasSensor(state, ship) ? null : SIGHT_REFUSAL;
+export function canZoomOut(_state, _ship, _tier) {
+    return null;
 }

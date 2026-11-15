@@ -61,7 +61,7 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Flight engine | Fire that pushes, fed on black earth. |
 | Furnace | The first fire: two become one. |
 | Generator | Black stone into the unseen current. |
-| Sensor | An eye for what lies past the sky's edge. |
+| Material sensor | It hears the ore under the dust. |
 | Alembic | The vessel of the Art's second door. |
 | Solar panel | A leaf that drinks the star. |
 | Battery | A jar that keeps lightning. |

@@ -55,7 +55,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut, guideFor } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
@@ -158,8 +158,9 @@ function updateGuide() {
   ui.edit.classList.toggle("guide", !!g && !editing); $("btnCatalogRow").classList.toggle("guide", !!g);
   picker.refreshGuide();
 }
-// A tap on a Materials row (plan 58 as amended 2026-11-15): the nearest bed of the item's raw on the face your ship is
-// on, or the nearest rock for Stone, is selected and the view pans to it; the window closes so it shows.
+// A tap on a Materials row (plan 58 as amended 2026-11-15): the nearest known bed of the item's raw on the face your
+// ship is on (seen, or shown by a Material sensor there), or the nearest seen rock for Stone, is selected and the
+// view pans to it; the window closes so it shows.
 function showBed(name) {
   const me = myShip(), raw = bedOf(name), it = itemOf(name);
   if (!raw) { toast(it?.stage === "gas" ? `${name}: A CONDENSER DRAWS IT` : `${name}: MADE, NOT MINED`); return; }
@@ -169,20 +170,21 @@ function showBed(name) {
   let best = null;
   if (raw === "Stone") {
     const cleared = new Set(state.surfaces[surfaceKeyOf(p)]?.cleared ?? []), side = f.layout.side;
+    const bits = seenBits(surfaceKeyOf(p), side);
     for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
-      if (f.layout.ground(x, y) !== ROCK || cleared.has(y * side + x)) continue;
+      if (f.layout.ground(x, y) !== ROCK || cleared.has(y * side + x) || !isSeen(bits, side, x, y)) continue;
       const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
       if (!best || d < best.d) best = { d, x, y, sel: { kind: "rock", id: p.id, field: null, x, y } };
     }
   } else {
     const left = state.surfaces[surfaceKeyOf(p)]?.fields;
     f.layout.fields.forEach((fd, i) => {
-      if (fd.ore !== raw || (left && left[i] <= 0)) return;
+      if (fd.ore !== raw || (left && left[i] <= 0) || !fieldKnown(state, me, p, shownFace(p), i)) return;
       const d = Math.hypot(fd.x + 0.5 - sx, fd.y + 0.5 - sy);
       if (!best || d < best.d) best = { d, x: fd.x, y: fd.y, sel: { kind: "field", id: p.id, field: i } };
     });
   }
-  if (!best) { toast(`NO ${raw} BED ON THIS FACE: ${itemOf(raw)?.where ?? ""}`); return; }
+  if (!best) { toast(raw === "Stone" ? "NO ROCK SEEN ON THIS FACE" : `NO ${raw} BED KNOWN ON THIS FACE: A MATERIAL SENSOR SHOWS THEM`); return; }
   if (editing) setEditing(false);
   toggleBuildWindow(false);
   setSelection(best.sel); sound.cue("select");
@@ -530,7 +532,7 @@ function go(ev, opts) {
   // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.
   if (approach) endApproach();
   const r = VS.step(viewCtx(), ev);
-  // Sight (plan 47's Sensor): the orbit, system and galaxy views open only once the crew has a Sensor.
+  // Sight (plan 51): canZoomOut refuses nothing today; the Sensor gate went with plan 47.s amendment of 2026-11-15.
   const blind = r.view && r.view.kind !== focus.kind ? canZoomOut(state, myShip(), r.view.kind) : null;
   // A zoom run that meets the end of a tier stops there quietly (plan 59's detent); a press says why.
   if (r.reason || blind) { if (!(opts && opts.quiet) && !r.end) toast(r.reason || blind); return false; }
@@ -577,7 +579,7 @@ function levelOf() { return VS.levelOf(viewCtx()); }
 // The zoom button's caption: the level in a word or two.
 const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
 function levelName(level) { return (LEVELS.find(([l]) => l === level) || [, level])[1]; }
-// A row's target, or why it is shut: off the ship's path (view-state.js), or beyond sight without a Sensor (go()'s own check).
+// A row's target, or why it is shut: off the ship's path (view-state.js), or beyond sight (canZoomOut, today never; go()'s own check).
 function levelTarget(level) {
   const t = VS.levelTarget(viewCtx(), level);
   if (t.reason || t.focus.kind === focus.kind) return t;
@@ -1782,8 +1784,9 @@ function pick3(px, py) {
     if (rock) hits.push({ kind: "rock", id: p.id, x: rock.x, y: rock.y, d: 13, r: 14 });
     // A field is picked only where it is drawn and tapped: with ore left, seen by the crew, and the tap on
     // the field's own disc (tap.js; #174). A field in fog or beside the tap took a double-click on empty
-    // ground and sent the ship to it.
-    f.layout.fields.forEach((fd, i) => { if ((left && left[i] <= 0) || !surface?.fog?.seen(fd.x, fd.y) || !g || !onField(fd, (g.x - f.ox) / f.k, (g.y - f.oy) / f.k)) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
+    // ground and sent the ship to it. A Material sensor of the crew on the face shows them all (plan 47, 2026-11-15).
+    const sensed = !!myShip() && sensesFace(state, myShip(), p, shownFace(p));
+    f.layout.fields.forEach((fd, i) => { if ((left && left[i] <= 0) || !(sensed || surface?.fog?.seen(fd.x, fd.y)) || !g || !onField(fd, (g.x - f.ox) / f.k, (g.y - f.oy) / f.k)) return; const x = f.ox + (fd.x + 0.5) * f.k, y = f.oy + (fd.y + 0.5) * f.k, q = screen(x, y, 0); hits.push({ kind: "field", id: p.id, field: i, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(14, (fd.r * f.k) / wppAt(x, y, 0)) }); });
     // Samples standing where the crew has seen (plan 56); a tap on the lozenge beats the field round it.
     const face = shownFace(p);
     for (const q of samplesFor(state, p, face)) { if (!q.up || !surface?.fog?.seen(q.x, q.y)) continue; const x = f.ox + (q.x + 0.5) * f.k, y = f.oy + (q.y + 0.5) * f.k, s = screen(x, y, 0); hits.push({ kind: "sample", id: p.id, face, x: q.x, y: q.y, d: Math.hypot(s[0] - px, s[1] - py) * 0.5, r: 7 }); }
@@ -1801,7 +1804,7 @@ function pick3(px, py) {
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
 function sameSelection(a, b) { return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.field ?? null) === (b.field ?? null) && a.x === b.x && a.y === b.y; }
-function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; barStamp = ""; }
+function setSelection(sel) { selection = sel; galaxySelected = sel && sel.kind === "sector" ? sel.id : null; barKey = ""; barStamp = ""; if (sel && (sel.kind === "field" || sel.kind === "planet")) rememberRecent(sel); }
 // The rock pile drawn under a screen point (plan 63): the pointer's ray marched down through the
 // piles' heights, top first, so the first sample inside a pile is the pile the ray meets. Picking
 // at the ground plane landed a cell behind a tall pile at an angle; the old one-cell slop on the
@@ -1902,24 +1905,45 @@ function order(hit, queue = false) {
   else return;
   rememberDestination(hit);
 }
-// The Go menu's recent destinations: the last RECENT_GO targets the ship was sent to, most recent
-// first, kept per world in localStorage; Home (Return, to the home planet's landing site) sits above them.
+// The Go menu's recent destinations: the last RECENT_GO fields and planets the ship was sent to or you selected,
+// most recent first, kept per world in localStorage; Home (Return, to the home planet's landing site) sits above
+// them. The menu lists only what the ship can reach now (canGo), and the fields detected on its face (seen, not
+// worked out), nearest first (amended 2026-11-15).
 const RECENT_KEY = `exo.go.${worldId}`;
 let recentGo = (() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } })();
 function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? fieldName(state, hit.id, hit.field, hit.face ?? (planet(hit.id) ? shownFace(planet(hit.id)) : undefined)) : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
 function rememberDestination(hit) {
   landIntent = hit.kind === "planet" && planet(hit.id)?.parent ? hit.id : null;
   if (hit.kind === "home") return;
+  rememberRecent(hit);
+}
+function rememberRecent(hit) {
   const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null }, key = JSON.stringify(entry);
   recentGo = [entry, ...recentGo.filter((r) => JSON.stringify(r) !== key)].slice(0, RECENT_GO);
   localStorage.setItem(RECENT_KEY, JSON.stringify(recentGo));
 }
+// The fields the crew has seen on the face your ship is on, not worked out, nearest first, at most RECENT_GO.
+function detectedFields(me) {
+  const p = me?.surface ? planet(me.surface) : null;
+  if (!p) return [];
+  const face = me.face ?? homeFace(p), layout = layoutOf(p, face), left = state.surfaces[surfaceKey(p.id, face)]?.fields;
+  const sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
+  return layout.fields.map((f, i) => ({ f, i })).filter(({ i }) => !(left && left[i] <= 0) && fieldKnown(state, me, p, face, i))
+    .sort((a, b) => Math.hypot(a.f.x - sx, a.f.y - sy) - Math.hypot(b.f.x - sx, b.f.y - sy)).slice(0, RECENT_GO)
+    .map(({ i }) => ({ kind: "field", id: p.id, field: i, face }));
+}
 function buildGoMenu() {
-  const rows = [{ kind: "home", home: true }, ...recentGo];
+  const me0 = myShip(), reach = (r) => !!me0 && !canGo(state, me0, r.home ? { kind: "home" } : { kind: r.kind, id: r.id, field: r.field ?? undefined });
+  const seen = new Set(), rows = [];
+  for (const r of [{ kind: "home", home: true }, ...recentGo, ...detectedFields(me0)]) {
+    const key = r.home ? "home" : `${r.kind}|${r.id}|${r.field ?? ""}`;
+    if (seen.has(key) || !state || !(r.home || planet(r.id)) || !reach(r)) continue;
+    seen.add(key); rows.push(r);
+  }
   ui.goMenu.innerHTML = "";
   // Go to the selection and Haul to base (plan 44's bar actions), first: each when it has a target, greyed with its reason when refused.
   { const me = myShip(), acts = me && state ? barActions(state, me, barView()) : [];
-    for (const a of acts.filter((x) => NAV_ACTIONS.includes(x.id) && (x.id === "go" ? !!selection : !!haulBase(state, me)))) {
+    for (const a of acts.filter((x) => NAV_ACTIONS.includes(x.id) && !x.reason && (x.id === "go" ? !!selection : !!haulBase(state, me)))) {
       const b = document.createElement("button"); b.type = "button"; b.className = "row" + (a.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.act = a.id;
       b.setAttribute("aria-disabled", String(!!a.reason)); b.title = a.reason ? `${a.label}: ${a.reason}` : a.label;
       b.innerHTML = `<span class="ms">${a.icon}</span><span class="t"></span>`;
@@ -1938,7 +1962,7 @@ function buildGoMenu() {
   // The Warp section (plan 41): the lane neighbours of your ship's sector, each a warp order.
   // Only show neighbours whose sector has been visited (state.galaxy.visited).
   const me = myShip(), g = galaxy(), from = me ? me.sectorIndex : viewedIndex;
-  const visitedNeighbours = neighboursOf(g, from).filter((i) => state.galaxy.visited.includes(i));
+  const visitedNeighbours = me ? neighboursOf(g, from).filter((i) => state.galaxy.visited.includes(i) && !canGo(state, me, { kind: "sector", id: i })) : [];
   if (visitedNeighbours.length) {
     const head = document.createElement("div"); head.className = "empty"; head.textContent = "Warp"; ui.goMenu.append(head);
     for (const to of visitedNeighbours) {

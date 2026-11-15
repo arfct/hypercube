@@ -36,8 +36,8 @@ const costText = (id: BlockId) => Object.entries(blockOf(id).cost).map(([k, n]) 
 
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS: Goal[] = [
-  // The first step: a Sensor of Stone on your ship, which opens the views past the surface (amended 2026-11-15).
-  { id: "sensor", title: "Weld a Sensor", how: `Clear rock for Stone (double-click a rock), then Edit your ship and pick Sensor (${costText("sensor")})`, block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
+  // The first step: a Material sensor of Stone on your ship, which shows the ore fields of its face (amended 2026-11-15).
+  { id: "sensor", title: "Weld a Material sensor", how: `Clear rock for Stone (double-click a rock), then Edit your ship and pick Material sensor (${costText("sensor")}): it shows this face's ore fields`, block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
   // Stage 1, the landing face (plan 36).
   { id: "mine", title: "Mine ore", how: "Drive near a Quartz or Clay field and Collect: the figure carries the ore back", items: ["Quartz", "Clay"], done: ({ ship }) => holdsStage(ship.items, "raw", "Stone") || ship.pieces.some((q) => !!q.batch) },
   { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
