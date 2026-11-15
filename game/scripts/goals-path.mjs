@@ -13,8 +13,11 @@ let seq = 0;
 const piece = (block, x, y = 0, extra = {}) => ({ id: `g${seq++}`, x, y, z: 0, kind: block === "solar" || block === "pad" ? "flat" : "cube", dir: "", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: seq, ...extra });
 
 check("the steps follow the climb", GOALS.map((g) => g.id).join() === "sensor,mine,smelt,found,power,furnace,refine,learn,thruster,lab,mk2,flight,cross,propellant,mk3,orbit,moon,fabricator,mk4,leave,trade,drone,mk5,warp", GOALS.map((g) => g.id).join());
-check("the costs in the hows are the catalog's", GOALS.find((g) => g.id === "lab").how === Object.entries(blockOf("alembic").cost).map(([k, n]) => `${n} ${k}`).join(", "));
-check("the leave step names Launch thrusters Mk2", /Launch thrusters Mk2/.test(GOALS.find((g) => g.id === "leave").how));
+// A how is one line on a phone (32 cells; 2026-11-15); the block's cost is on its row, not in the how.
+check("every how is one line, 32 characters or fewer", GOALS.every((g) => g.how.length <= 32), GOALS.filter((g) => g.how.length > 32).map((g) => g.id));
+{ const C = await import("../client/sim/catalog.js"), long = [...C.BLOCKS, ...C.ITEMS].filter((x) => x.hint && x.hint.length > 32).map((x) => x.id ?? x.name);
+  check("every riddle is one line, 32 characters or fewer", long.length === 0, long); }
+check("the leave step's block is Launch thrusters Mk2", blockOf(GOALS.find((g) => g.id === "leave").block).name === "Launch thrusters Mk2");
 check("the orbit step names Propellant and the warp step Quintessence", /Propellant/.test(GOALS.find((g) => g.id === "orbit").how) && /Quintessence/.test(GOALS.find((g) => g.id === "warp").how));
 {
   // A new ship's starting cargo is not a smelt: smelting counts only after the ore.

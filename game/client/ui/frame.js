@@ -68,7 +68,14 @@ export function dressFrame(el, o = {}) {
         const q = s.getBoundingClientRect();
         if (q.left - r.left > c.w * 2 && Math.abs(q.top - s.parentElement.getBoundingClientRect().top) < c.h) seps.push({ v: true, x: Math.round((q.left - r.left) / c.w), top: (q.top - r.top) / c.h });
         // The stroke sits mid-cell: the divider's row is the last whose middle is above the section.
-        else seps.push({ v: false, y: Math.floor((q.top - r.top) / c.h - 0.5) });
+        else {
+          const y = Math.floor((q.top - r.top) / c.h - 0.5);
+          seps.push({ v: false, y });
+          // A scrolling section above a divider is cut at the stroke, not at its own bottom up to a cell lower, so
+          // its text never shows below the line (the build window's list over its tabs, 2026-11-15).
+          const prev = s.previousElementSibling, cut = Math.max(0, Math.round(q.top - r.top - (y + 0.5) * c.h));
+          if (prev && /auto|scroll/.test(getComputedStyle(prev).overflowY)) prev.style.clipPath = cut ? `inset(0 0 ${cut}px 0)` : "";
+        }
       }
     const x = closeEl();
     const xOn = x && !x.hidden;

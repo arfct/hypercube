@@ -16,6 +16,7 @@ import { C } from "./render/palette.js";
 import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
+import { upItems } from "./catalog.js";
 import { blockParts } from "./render/blockmodels.js";
 import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, guideTab, guideTabs } from "./buildmenu.js";
 import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
@@ -292,8 +293,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const text = el("span", "tx"), line1 = el("span", "l1");
     line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
     text.append(line1);
-    if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", r.next ? r.help : r.hint));
-    else { text.append(el("span", "does", r.does), el("span", "cost", costText(r.cost))); if (r.next) text.append(el("span", "help", r.help)); }
+    if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", upItems(r.next ? r.help : r.hint)));
+    else { text.append(el("span", "does", upItems(r.does)), el("span", "cost", upItems(costText(r.cost)))); if (r.next) text.append(el("span", "help", upItems(r.help))); }
     b.append(text);
     if (r.status === "learn") b.append(actButton("Research", "science", blockState(r.id).learn ? null : r.reason || "CANNOT BE LEARNED HERE", () => chooseBlock(r.id), { act: "research" }));
     if (r.next) b.classList.add("next");
@@ -314,8 +315,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const cube = el("button", `bw-row cube ${c.status}${pick.block === c.id && pick.kind === "cube" && !selecting() && model().editing ? " on" : ""}`); cube.type = "button"; cube.dataset.kind = "cube"; cube.title = `Cube, ${c.name}`;
     const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf("cube", "straight", pick.orient, pick.color, c.id); cube.append(img);
     const text = el("span", "tx"), l1 = el("span", "l1"); l1.append(el("span", "nm", "Cube"), el("span", `tag ${c.status}`, c.tag)); text.append(l1);
-    if (c.status === "learn") text.append(el("span", "hint", c.hint));
-    else text.append(el("span", "does", c.does), el("span", "cost", `${costText(c.cost)} each`));
+    if (c.status === "learn") text.append(el("span", "hint", upItems(c.hint)));
+    else text.append(el("span", "does", upItems(c.does)), el("span", "cost", upItems(`${costText(c.cost)} each`)));
     cube.append(text); cube.addEventListener("click", () => chooseBlock(c.id, "cube"));
     frag.append(cube);
     const grid = el("div", `bw-grid ${c.status}`);
@@ -340,8 +341,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
       r.dataset.item = it.name;
       if (shown) tile.style.background = it.colour;
       const text = el("span", "tx"), l1 = el("span", "l1");
-      l1.append(el("span", "nm", shown ? it.name : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
-      if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
+      l1.append(el("span", "nm", shown ? it.name.toUpperCase() : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
+      if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", upItems(l))); else text.append(el("span", "hint", upItems(it.hint)));
       r.append(tile, text);
       if (it.scan || it.go) {
         const acts = el("span", "bw-acts");
@@ -393,7 +394,11 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     tabsBar.replaceChildren(...tabs.map((t) => {
       const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}${dots.has(t.id) ? " guide" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
-    }), allSwitch);
+    }));
+    // All ends the tab bar; on a narrow screen it moves to the head's right (beside Base and Ship) so the tabs keep
+    // the bar's width at 44 px each and nothing runs past the window (2026-11-15).
+    if (innerWidth < 600) { if (allSwitch.parentElement !== head) head.insertBefore(allSwitch, closeButton); }
+    else tabsBar.append(allSwitch);
     if (tab === "structure") body.replaceChildren(renderStructure(view));
     else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
     else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));
