@@ -76,7 +76,8 @@ function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c"
  * onTool(tool) (the Select button; omit and it is left out); onModify(what, value) (Colour or Orientation while the
  * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
  * items(all), guide } (omitted in the standalone builder: always editing, no Materials, no guide); bindTip(button) (the
- * page's tips); onBed(item) (a tap on a Materials row: show the item's nearest known bed); onScan(item) (its Scan button).
+ * page's tips); onBed(item) (a Materials row's Go button: drive to the item's nearest known bed); onScan(item) (its Scan
+ * button).
  * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, the materials it
  * needs, their tabs and the window button, and its how in chartreuse in place of the riddle.
  */
@@ -266,9 +267,27 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     if (selecting()) onTool?.("build");
     remember(); setWindow(false); refresh(); onChange?.("piece", current());
   }
+  // A row's action button on its right (amended 2026-11-15, in place of tap instructions): Research, Scan, Go. Greyed
+  // with its reason in the title when it may not run; a press on a greyed one toasts the reason (the handler's).
+  function actButton(label, iconName, reason, onPress, data = {}) {
+    const a = el("button", `bw-act${reason ? " grey" : ""}`); a.type = "button";
+    for (const [k, v] of Object.entries(data)) a.dataset[k] = v;
+    a.title = reason ? `${label}: ${reason}` : label; a.setAttribute("aria-disabled", String(!!reason));
+    a.append(icon(iconName), el("span", "t", label));
+    a.addEventListener("click", (e) => { e.stopPropagation(); onPress(); });
+    a.addEventListener("keydown", (e) => e.stopPropagation());
+    return a;
+  }
+  // A row that is pressed as a whole holds buttons, so it is a div with the button role rather than a button.
+  function pressRow(cls, onPress) {
+    const r = el("div", cls); r.setAttribute("role", "button"); r.tabIndex = 0;
+    r.addEventListener("click", onPress);
+    r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPress(); } });
+    return r;
+  }
   const rowClass = (r, extra = "") => `bw-row ${extra} ${r.status}${pick.block === r.id && !selecting() && model().editing ? " on" : ""}`.trim();
   function blockRowEl(r) {
-    const b = el("button", rowClass(r)); b.type = "button"; b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
+    const b = pressRow(rowClass(r), () => chooseBlock(r.id)); b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
     const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf(shapeKind(r.id, "cube"), "straight", pick.orient, pick.color, r.id); b.append(img);
     const text = el("span", "tx"), line1 = el("span", "l1");
     line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
@@ -276,8 +295,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", r.next ? r.help : r.hint));
     else { text.append(el("span", "does", r.does), el("span", "cost", costText(r.cost))); if (r.next) text.append(el("span", "help", r.help)); }
     b.append(text);
+    if (r.status === "learn") b.append(actButton("Research", "science", blockState(r.id).learn ? null : r.reason || "CANNOT BE LEARNED HERE", () => chooseBlock(r.id), { act: "research" }));
     if (r.next) b.classList.add("next");
-    b.addEventListener("click", () => chooseBlock(r.id));
     return b;
   }
   function renderStructure(view) {
@@ -309,30 +328,27 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     frag.append(grid);
     return frag;
   }
-  // An item's row: a tap shows its nearest bed (onBed). A row the guide needs shows its name and its help in
-  // chartreuse, found or not; an undiscovered one otherwise shows only its riddle.
+  // An item's row (amended 2026-11-15): its buttons on the right, Scan then Go, in place of tap instructions. Scan
+  // (a researched material with an ore field) has the Material sensor on this face show every field of it here; Go
+  // drives to the nearest known bed. A row the guide needs shows its name and its help in chartreuse, found or not; an
+  // undiscovered one otherwise shows only its riddle.
   function renderMaterials(items) {
     const frag = document.createDocumentFragment();
     for (const it of items) {
       const shown = it.found || it.next;
       const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
       r.dataset.item = it.name;
-      if (shown) { r.title = `${it.name}: show the nearest known bed`; r.setAttribute("role", "button"); r.tabIndex = 0; r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBed(it.name); } }); }
       if (shown) tile.style.background = it.colour;
       const text = el("span", "tx"), l1 = el("span", "l1");
       l1.append(el("span", "nm", shown ? it.name : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
       if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
       r.append(tile, text);
-      // Scan (plan 47 as amended 2026-11-15): a researched material's button; the Material sensor on this face shows
-      // every field of it here. Greyed with its reason when it may not run.
-      if (it.scan) {
-        const s = el("button", `ib bw-scan${it.scan.reason ? " grey" : ""}`); s.type = "button"; s.dataset.scan = it.name;
-        s.title = it.scan.reason ? `Scan for ${it.name}: ${it.scan.reason}` : `Scan this face for ${it.name}`; s.setAttribute("aria-label", s.title); s.setAttribute("aria-disabled", String(!!it.scan.reason));
-        s.append(icon("radar"));
-        s.addEventListener("click", (e) => { e.stopPropagation(); onScan(it.name); });
-        r.append(s);
+      if (it.scan || it.go) {
+        const acts = el("span", "bw-acts");
+        if (it.scan) acts.append(actButton("Scan", "radar", it.scan.reason, () => onScan(it.name), { scan: it.name }));
+        if (it.go) acts.append(actButton("Go", "near_me", it.go.reason, () => onBed(it.name), { go: it.name }));
+        r.append(acts);
       }
-      if (shown) r.addEventListener("click", () => onBed(it.name));
       frag.append(r);
     }
     return frag;

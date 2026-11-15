@@ -50,25 +50,26 @@ export function recipeLines(name) {
   return lines;
 }
 // What a needed item's row says in place of its riddle (plan 52 as amended 2026-11-15): where it is found or what
-// makes it, then what a tap does.
+// makes it. What to do about it is the row's buttons (Scan, Go), not text.
 export function helpLines(name) {
-  const bed = bedOf(name), lines = recipeLines(name);
-  if (name === "Stone") return ["CLEAR ROCK FOR IT: DOUBLE-CLICK A ROCK, 1 STONE A LEVEL", "TAP: THE NEAREST ROCK OR KNOWN STONE BED"];
-  if (bed) lines.push(`TAP: THE NEAREST KNOWN ${up(bed)} BED. ONCE FOUND, SCAN (A MATERIAL SENSOR) SHOWS EVERY ${up(bed)} BED ON THIS FACE`);
-  return lines;
+  if (name === "Stone") return ["CLEAR ROCK FOR IT, 1 STONE A LEVEL, OR MINE A STONE FIELD"];
+  return recipeLines(name);
 }
 // The Materials tab's rows: every item the crew has found, with how it is made, and every item the guide's next step
 // needs (sim/goals.ts, guideFor), marked next with its help in place of the riddle; with `all`, every other item too
 // as its riddle alone (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, next, lines | hint }.
-export function itemRows(state, ship, all, guide = null) {
+// goReason(name): why the row's Go button may not run now (no known bed), or null; omitted, no Go button.
+export function itemRows(state, ship, all, guide = null, goReason = null) {
   const found = new Set(discovered(state, ship)), need = new Set(guide?.items ?? []), rows = [];
   for (const it of ITEMS) {
     // Not in the game yet (plan 64): listed only with All, by name, labelled so, found or not.
     if (it.notYet) { if (all) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: NOT_IN_GAME, found: true, notYet: true, lines: [it.hint] }); continue; }
     // scan: a researched item with an ore field carries the Scan button, with why it may not run now (plan 47, 2026-11-15).
+    // go: an item with a bed (an ore field, or rock for Stone) shown on its row carries the Go button.
     const scan = found.has(it.name) && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
-    if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan });
-    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name), scan });
+    const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name)) ? { reason: goReason(it.name) } : null;
+    if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan, go });
+    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name), scan, go });
     else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).

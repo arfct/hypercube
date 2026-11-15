@@ -193,8 +193,9 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
   const g2 = { ...g, items: ["Titanium ore"] };
   eq(guideTab(g2), "materials", "with items missing it opens on Materials");
   eq([...guideTabs(g2)].sort(), ["materials", "motion"], "the dots: the block's tab and Materials");
-  const rows = itemRows(state, ship, false, g2), ti = rows.find((r) => r.name === "Titanium ore");
-  ok(!!ti && ti.next && rows[0] === ti && ti.lines.some((l) => /BED/.test(l)), "a needed item is listed first with All off, marked next, its help naming the bed");
+  const rows = itemRows(state, ship, false, g2, () => "NO TITANIUM ORE KNOWN ON THIS FACE: SCAN FOR IT"), ti = rows.find((r) => r.name === "Titanium ore");
+  ok(!!ti && ti.next && rows[0] === ti && ti.lines.length > 0 && !ti.lines.some((l) => /TAP/.test(l)), "a needed item is listed first with All off, marked next, its help where it is found, no tap instruction");
+  ok(!!ti && ti.go && /SCAN/.test(ti.go.reason) && ti.scan === null, "it carries Go (greyed with its reason) and, not yet researched, no Scan");
   ok(!itemRows(state, ship, false, null).some((r) => r.name === "Titanium ore" && !r.found), "with no guide an undiscovered item stays hidden with All off");
   const real = guideFor(state, ship);
   ok(real && typeof real.step === "string" && Array.isArray(real.items), "guideFor answers for a docked ship");
