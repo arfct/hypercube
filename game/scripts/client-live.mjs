@@ -464,6 +464,15 @@ async function session(name, size) {
     const eg = await dbg("gesture"); await p.lift(); await sleep(400);
     const e1 = await dbg("cam"), q4 = await pose();
     check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
+    // The zoom, navigate and more menus and the inventory float over the build toolbar (2026-11-15): the topmost element
+    // at each toolbar button they cover is theirs.
+    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)], ["navigate menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)], ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)]]) {
+      await open(); await sleep(500);
+      const under = await p.run(`(() => { const m = document.querySelector(${JSON.stringify(sel)}); if (!m || m.hidden) return "closed"; const mr = m.getBoundingClientRect(); return [...document.querySelectorAll("#picker > *, #pickctl > *")].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; return x > mr.left && x < mr.right && y > mr.top && y < mr.bottom && !m.contains(document.elementFromPoint(x, y)); }).map((b) => b.className || b.tagName); })()`);
+      await shot(`over-toolbar-${name.replace(" ", "-")}`);
+      check(T(`in build mode the ${name} floats over the build toolbar`), Array.isArray(under) && under.length === 0, under);
+      await close(); await sleep(300);
+    }
     await dbg("edit", false); await sleep(1500);
     // A tap is still a selection, not a drive: on the ship, it selects the ship.
     await dbg("viewZoom", 0.3); await sleep(900);
