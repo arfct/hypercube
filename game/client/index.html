@@ -82,7 +82,7 @@
   .ib .t { display:none; }
   .ib[hidden] { display:none; }
   /* The large contextual button above the strip: Descend, Enter a structure, Launch, Leave. */
-  .menu { position:fixed; left:calc(10px + var(--sal)); bottom:60px; min-width:240px; max-width:calc(100vw - 20px - var(--sal) - var(--sar)); max-height:calc(100dvh - 80px); overflow-y:auto; padding:4px 0; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:5; }
+  .menu { position:fixed; left:calc(10px + var(--sal)); bottom:60px; min-width:240px; max-width:calc(100vw - 20px - var(--sal) - var(--sar)); max-height:calc(100dvh - 80px); overflow-y:auto; padding:4px 0; background:var(--fill); border:1px solid var(--lav); border-radius:2px; z-index:7; }
   .menu[hidden] { display:none; }
   .menu .row[hidden] { display:none; }
   .menu .row { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:0; background:none; text-align:left; white-space:nowrap; }
@@ -115,7 +115,7 @@
   #howto { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.7); z-index:7; }
   #howto .box { position:relative; box-sizing:border-box; max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px); max-height:calc(100dvh - 20px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; background:var(--bg); outline:none; }
   #howto .hx { position:sticky; top:4px; float:right; margin:4px 4px -48px 0; z-index:1; min-width:44px; width:44px; height:44px; border:0; background:var(--bg); }
-  #tip { position:fixed; z-index:6; transform:translateX(-50%); pointer-events:none; }
+  #tip { position:fixed; z-index:8; transform:translateX(-50%); pointer-events:none; }
   #tip[hidden] { display:none; }
   /* The controller's focus ring (plan 38): the D-pad walks the bottom row and the open menu's rows. */
   .padfocus { outline:var(--font-px, 1px) solid var(--flag); outline-offset:var(--font-px, 1px); }
@@ -252,7 +252,7 @@
   }
   @media (max-width: 480px) { #labels .lbl { max-width:72px; overflow:hidden; text-overflow:ellipsis; } #awaylog { max-width:40vw; } }
   /* The inventory sheet (plan 32, client/inventory.js): two columns side by side, stacked on a phone. */
-  #inventory { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(720px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100dvh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:5; }
+  #inventory { position:fixed; left:calc(10px + var(--sal)); bottom:60px; width:min(720px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100dvh - 140px - var(--sat) - var(--sab)); display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--lav); border-radius:2px; z-index:7; }
   #inventory[hidden] { display:none; }
   #inventory .ihead { display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; }
   #inventory .ititle { flex:1; }

@@ -2605,7 +2605,8 @@ export function pollGamepad() {
 }
 
 // The panels stack above the bar and the camera control: the picker row, the large button, then
-// the telemetry and the toast; the menus sit above the bar.
+// the telemetry and the toast; the menus sit above the bar and float over the build toolbar (z-index 7 over its 6,
+// 2026-11-15), as the inventory does.
 function placePanels() {
   // The camera control shares the row, 1.4 buttons tall; the panels above clear whichever is taller.
   // Every offset is measured in the frame fixed panels are placed in: the bar sits at bottom 0, so its rect's bottom
