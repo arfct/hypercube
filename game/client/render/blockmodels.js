@@ -102,6 +102,12 @@ const PARTS = {
   reactor: [box(0, 0, 0, 1, 1, 0.3), box(0.15, 0.15, 0.3, 0.7, 0.7, 0.4), box(0.3, 0.3, 0.7, 0.4, 0.4, 0.3)],
   // A Heat Shield (plan 40): a plinth under three stepped plates, like a heat sink's fins.
   heatShield: [box(0, 0, 0, 1, 1, 0.25), box(0.08, 0.08, 0.25, 0.84, 0.84, 0.2), box(0.16, 0.16, 0.45, 0.68, 0.68, 0.2), box(0.24, 0.24, 0.65, 0.52, 0.52, 0.2)],
+  // The Material sensor (2026-11-15): a radar. A plinth and a mast under a dish standing on its rim: an open ring
+  // facing -x with a disc closing its back, and a feed on a stalk out of its centre, its horn screen-coloured.
+  sensor: [box(0.2, 0.2, 0, 0.6, 0.6, 0.1), box(0.44, 0.44, 0.1, 0.12, 0.12, 0.16),
+    { kind: "tube", dir: "x", profile: "0.72", x: 0.4, y: 0.09, z: 0.18, w: 0.14, d: 0.82, h: 0.82 },
+    ...cylinder("x", 0.5, 0.05, 0.5, 0.59, 0.31),
+    box(0.12, 0.47, 0.56, 0.3, 0.06, 0.06), { ...box(0.04, 0.43, 0.52, 0.1, 0.14, 0.14), color: SCREEN }],
   // A pad with a rig over the planet's ground.
   // The Condenser: a plate with a squat tank and a stack above it.
   condenser: [box(0, 0, 0, 1, 1, 0.06), box(0.2, 0.2, 0.06, 0.6, 0.6, 0.34), box(0.42, 0.42, 0.4, 0.16, 0.16, 0.4)],

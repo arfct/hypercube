@@ -82,7 +82,7 @@ function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c"
  * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, the materials it
  * needs, their tabs and the window button, and its how in chartreuse in place of the riddle.
  */
-export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {}, onScan = () => {} } = {}) {
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, roof = null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {}, onScan = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -237,8 +237,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   let allOn = false;
   try { allOn = localStorage.getItem(ALL_KEY) === "1"; } catch {}
   const head = el("div", "bw-head"), allSwitch = el("button", "bw-all"), title = el("span", "bw-title"), dataTag = el("span", "bw-data"), closeButton = el("button", "ib bw-x"), body = el("div", "bw-body"), tabsBar = el("div", "bw-tabs");
-  allSwitch.type = "button"; allSwitch.setAttribute("role", "switch"); allSwitch.setAttribute("aria-label", "All"); allSwitch.title = "All: also list what is not learned or not buildable here";
-  allSwitch.append(el("span", "trk"), el("span", "lbl", "All"));
+  allSwitch.type = "button"; allSwitch.title = "Show all: also list what is not learned or not buildable here";
   closeButton.type = "button"; closeButton.title = "Close"; closeButton.setAttribute("aria-label", "Close"); closeButton.append(icon("close"));
   tabsBar.setAttribute("role", "tablist");
   // The target switch (plan 59): Base and Ship as one radio pair at the left of the head.
@@ -248,9 +247,32 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     b.addEventListener("click", () => { if (!b.classList.contains("on")) onTarget(side); });
     targetSwitch.append(b); return b;
   });
-  head.append(targetSwitch, title, dataTag, closeButton);
+  // The window's options (2026-11-15): a menu anchored at the head's top right, under its own button, holding Show all
+  // and, while editing, Roof off (roof: { on(), toggle() }, the page's).
+  const optButton = el("button", "ib bw-opt"); optButton.type = "button"; optButton.title = "Options"; optButton.setAttribute("aria-label", "Options"); optButton.setAttribute("aria-haspopup", "menu"); optButton.setAttribute("aria-expanded", "false"); optButton.append(icon("more_vert"));
+  const optMenu = el("div", "menu right bw-opts"); optMenu.id = "bwOptMenu"; optMenu.setAttribute("role", "menu"); optMenu.hidden = true; document.body.append(optMenu);
+  allSwitch.className = "row keep bw-all"; allSwitch.setAttribute("role", "menuitemcheckbox"); allSwitch.replaceChildren(icon("visibility"), el("span", "t", "Show all"), el("span", "v", ""));
+  const roofRow = el("button", "row keep bw-roof"); roofRow.type = "button"; roofRow.setAttribute("role", "menuitemcheckbox"); roofRow.append(icon("roofing"), el("span", "t", "Roof off"), el("span", "v", ""));
+  roofRow.addEventListener("click", () => { roof?.toggle(); syncOpts(); });
+  optMenu.append(allSwitch, roofRow);
+  function syncOpts() {
+    allSwitch.classList.toggle("on", allOn); allSwitch.setAttribute("aria-checked", String(allOn)); allSwitch.querySelector(".v").textContent = allOn ? "ON" : "OFF";
+    const roofOn = !!roof?.on(); roofRow.hidden = !roof || !model().editing; roofRow.classList.toggle("on", roofOn); roofRow.setAttribute("aria-checked", String(roofOn)); roofRow.querySelector(".v").textContent = roofOn ? "ON" : "OFF";
+  }
+  function placeOpts() {
+    const r = optButton.getBoundingClientRect(), w = win.getBoundingClientRect();
+    optMenu.style.top = `${Math.round(r.bottom)}px`; optMenu.style.bottom = "auto"; optMenu.style.left = "auto"; optMenu.style.right = `${Math.round(innerWidth - w.right)}px`;
+  }
+  function setOpts(on) {
+    optMenu.hidden = !on; optButton.classList.toggle("on", on); optButton.setAttribute("aria-expanded", String(on));
+    if (on) { syncOpts(); placeOpts(); }
+  }
+  optButton.addEventListener("click", (e) => { e.stopPropagation(); setOpts(optMenu.hidden); });
+  addEventListener("pointerdown", (e) => { if (!optMenu.hidden && !optMenu.contains(e.target) && !optButton.contains(e.target)) setOpts(false); }, true);
+  bindTip(optButton);
+  head.append(targetSwitch, title, dataTag, optButton, closeButton);
   win.hidden = true; win.replaceChildren(head, body, tabsBar);
-  allSwitch.addEventListener("click", () => { allOn = !allOn; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} scroll = 0; renderWindow(true); onChange?.("all", allOn); });
+  allSwitch.addEventListener("click", () => { allOn = !allOn; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} scroll = 0; renderWindow(true); syncOpts(); onChange?.("all", allOn); });
   closeButton.addEventListener("click", () => setWindow(false));
   bindTip(closeButton);
   body.addEventListener("scroll", () => { scroll = body.scrollTop; });
@@ -389,16 +411,12 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
       return;
     }
     tabsBar.hidden = false;
-    allSwitch.classList.toggle("on", allOn); allSwitch.setAttribute("aria-checked", String(allOn));
+    syncOpts();
     title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? `DATA ${Number(m.data).toLocaleString("en-US")}` : ""; dataTag.hidden = m.data == null;
     tabsBar.replaceChildren(...tabs.map((t) => {
       const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}${dots.has(t.id) ? " guide" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
     }));
-    // All ends the tab bar; on a narrow screen it moves to the head's right (beside Base and Ship) so the tabs keep
-    // the bar's width at 44 px each and nothing runs past the window (2026-11-15).
-    if (innerWidth < 600) { if (allSwitch.parentElement !== head) head.insertBefore(allSwitch, closeButton); }
-    else tabsBar.append(allSwitch);
     if (tab === "structure") body.replaceChildren(renderStructure(view));
     else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
     else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));
@@ -407,6 +425,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   function setWindow(on, wantTab) {
     on = !!on; const changed = on !== winOpen;
     winOpen = on; win.hidden = !on; winButton.classList.toggle("on", on); winButton.setAttribute("aria-expanded", String(on));
+    if (!on) setOpts(false);
     if (on) {
       // Opened without a tab, it opens where the guide points (the dot), else on the current piece's tab.
       const t = wantTab ?? (changed ? guideTab(model().guide ?? null) ?? blockById.get(pick.block)?.tab : null);

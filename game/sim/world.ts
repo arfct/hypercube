@@ -1584,7 +1584,7 @@ export const extractorPiece = (id: string, x: number, y: number, by: string, acc
 // server would answer (scripts/actions-path.mjs). Returns the refusal, or null.
 export type ShipMessage =
   | { type: "order"; kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number; land?: string; queue?: boolean }
-  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean; fast?: boolean }
+  | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean; fast?: boolean; stop?: boolean }
   | ({ type: "pose" } & Pose)
   | { type: "land"; on: boolean; target?: string; face?: number }
   | { type: "dock" } | { type: "undock" } | { type: "found" } | { type: "extractor" }
@@ -1619,6 +1619,8 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "order": { const o: ClientOrder = { kind: msg.kind, target: msg.target, field: msg.field, face: msg.face, x: msg.x, y: msg.y, land: msg.land }; return msg.queue === true ? queueOrder(state, ship, o) : giveOrder(state, ship, o); }
     case "pilot": {
       if (typeof msg.damping === "boolean") setDamping(ship, msg.damping);
+      // Autopilot: Off (2026-11-15): the menu's switch ends the running order and the queue.
+      if (msg.stop === true) { ship.order = null; ship.queue = []; }
       const was = !!ship.pilot;
       const why = setPilot(state, ship, !!msg.on, Number(msg.turn) || 0, Number(msg.thrust) || 0, typeof msg.aim === "number" ? msg.aim : null, !!msg.scoop, !!msg.fast);
       return was ? null : why;

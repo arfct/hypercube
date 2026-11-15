@@ -33,12 +33,16 @@ export const BUILD_RULES = [
   // Each window's close sits on its title bar (client/ui/close.js), drawn by the frame, with the
   // window's name on the left and its short status (the build window's Data) right of it; the
   // amount chips and the build-window button stay in the inventory's row under the bar.
-  { sel: "#inventory", frame: { seps: [".icols", ".icol + .icol"], close: ".ihead .ix", title: "Inventory", hide: [".ihead .ititle"] } },
+  { sel: "#inventory", frame: { seps: [".icols:not([hidden])", ".ipane:not([hidden])", ".icols:not([hidden]) .icol + .icol"], close: ".ihead .ix", title: "Inventory", hide: [".ihead .ititle"] } },
   // The divider under the build window's head only while the head holds Base / Ship (plan 59).
   { sel: "#buildWin", frame: { seps: [".bw-head:has(> .bw-target:not([hidden])) + .bw-body", ".bw-tabs"], close: ".bw-x", titleSel: ".bw-title", statusSel: ".bw-data", statusTone: "cyan" } },
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
+  // Crew and Chat (client/windows.js): the name and close on the title bar, Chat's tabs as chips in its head.
+  { sel: ".gwin", frame: { seps: [".gw-head:has(.gw-tab) + .gw-body", "#chatInput"], close: ".gw-x", titleSel: ".gw-title" } },
+  { sel: ".gwin .gw-tab", chip: true },
   { sel: "#inventory .ihead .ia:not(.ix), #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
-  { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat, .bw-all", chip: true },
+  { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat", chip: true },
+  { sel: "#buildWin .bw-opt", ib: "ib" },
   { sel: "#picker .ib, #pickctl .ib", ib: "fit" },
   // The window's tabs: framed icons at the base toolbar's size (system-ascii's lg, fitted to --b),
   // filled and in the selected colour when on.

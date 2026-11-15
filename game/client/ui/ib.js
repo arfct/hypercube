@@ -6,7 +6,8 @@
 import { Grid, faces, iconBox, iconButton, icons } from "@arfct/system-ascii";
 import { FACE, getFontScale, onRedraw, paintLayer } from "./paint.js";
 
-/** Dresses `btn` as an icon button of `size` ("ib", "close", "step", "bar", "fit" or { box, icon }). */
+/** Dresses `btn` as an icon button of `size` ("ib", "close", "step", "bar", "fit", "bare" or { box, icon }).
+ *  "bare" is "fit" without the frame: the icon alone, for the bar, where the gradient behind it sets it off. */
 export function dressIconButton(btn, size = "ib") {
   if (btn.dataset.saIb) return;
   btn.dataset.saIb = typeof size === "string" ? size : "custom";
@@ -23,7 +24,7 @@ export function dressIconButton(btn, size = "ib") {
     // frame inside the side by half a cell, so a scrolling bar does not clip it, the icon 0.72 of it.
     const side = Math.min(btn.clientWidth, btn.clientHeight) || 44;
     const lg = icons.sizes.lg;
-    const spec = size === "fit" ? { ...lg, box: side, icon: (side * lg.icon) / lg.box } : typeof size === "string" ? icons.sizes[size] : size;
+    const spec = size === "fit" || size === "bare" ? { ...lg, box: side, icon: (side * lg.icon) / lg.box, ...(size === "bare" ? { boxed: false } : {}) } : typeof size === "string" ? icons.sizes[size] : size;
     const b = iconBox(spec, FACE, getFontScale(), faces);
     const g = new Grid(b.cols, b.rows);
     const on = btn.classList.contains("on") || btn.getAttribute("aria-pressed") === "true";
@@ -45,7 +46,7 @@ export function dressIconButton(btn, size = "ib") {
     queued = true;
     requestAnimationFrame(draw);
   };
-  if (size === "fit") new ResizeObserver(queue).observe(btn);
+  if (size === "fit" || size === "bare") new ResizeObserver(queue).observe(btn);
   new MutationObserver(queue).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-disabled", "aria-selected"], childList: true, subtree: true, characterData: true });
   btn.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse") return;

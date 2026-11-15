@@ -4,7 +4,6 @@
 // The world chat shows in the crew panel; invite links open a join sheet. The pure parts (crewLines, chatRows, playerColor, markOf)
 // take no DOM, so scripts/coop-path.mjs runs them.
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
-import { narrow, BOTTOM_ROOM } from "./topleft.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
 // The owner's last invite link, shown in its base's panel so it can be copied by hand where the clipboard is refused.
@@ -111,9 +110,9 @@ export function crewLines(state, meId, viewSector) {
 // Chat lines as panel rows: the sender's name in their colour, the text wrapped to the columns
 // with the continuation rows indented. The newest CHAT_SHOWN lines show.
 export const CHAT_SHOWN = 6;
-export function chatRows(lines, cols) {
+export function chatRows(lines, cols, shown = CHAT_SHOWN) {
   const rows = [];
-  for (const l of lines.slice(-CHAT_SHOWN)) {
+  for (const l of lines.slice(-shown)) {
     const head = `${l.name}: `, room = Math.max(8, cols - head.length);
     const words = String(l.text).toUpperCase().split(" "), chunks = [];
     let cur = "";
@@ -145,49 +144,48 @@ export function capRows(crewRows, chatRows, max) {
   return crewRows.slice(0, Math.max(1, max));
 }
 
-// The panel itself: a text region under the top-left console, shown by default once someone else is
-// in view, toggled by P and the overflow's Crew row; the choice is kept per browser. Below the crew,
-// the world chat's newest lines; / opens the line to type in (Enter sends, Escape closes).
-const CREW_KEY = "exo.crew";
-// The crew's text keeps the two-column gutter the checklist had.
-const GUTTER = 2;
-export function createCrew(host, below, textRegion, colsFor, { input, send, toast, rowsFor } = {}) {
-  const width = () => Math.min(420, narrow() ? innerWidth - 24 : innerWidth * 0.5);
-  // A phone shows the panel as one line (the count online and the newest chat) until a tap expands it.
-  let expanded = false;
-  host.addEventListener("click", () => { if (narrow() && api.open) { expanded = !expanded; key = ""; api.redraw(); } });
-  const region = textRegion(host, { align: "left", cols: () => colsFor(width()) });
-  let shown = localStorage.getItem(CREW_KEY), key = "", last = null;
+// Crew and Chat are windows (2026-11-15, client/windows.js): Crew lists every ship you can see; Chat holds the
+// world chat with the line to type in at its foot, and the away log as its second tab. The newest chat lines also
+// show at the bottom left for RECENT_MS after they arrive (recentRows, drawn by main.js with the log's new lines).
+// P and the overflow's Crew row open Crew; / and the Chat row open Chat on its line; L opens Chat on the Log tab.
+export const RECENT_MS = 20000, RECENT_SHOWN = 3;
+export function recentRows(lines, now, cols) {
+  return chatRows(lines.filter((l) => now - (l.at ?? 0) < RECENT_MS).slice(-RECENT_SHOWN), cols, RECENT_SHOWN);
+}
+export function createCrew(createWindow, { input, send, toast, log, onToggle } = {}) {
+  let last = null;
   const chat = [];
+  const crewWin = createWindow({ id: "crewWin", title: "Crew", onToggle: (on) => onToggle?.("crew", on),
+    lines: () => (last?.state ? crewLines(last.state, last.meId, last.viewSector) : []) });
+  const chatWin = createWindow({ id: "chatWin", title: "Chat", tabs: [["chat", "Chat"], ["log", "Log"]], foot: input, onToggle: (on) => { if (!on) api.closeChat(); onToggle?.("chat", on); },
+    lines: (tab, cols) => (tab === "log" ? (log?.() ?? []).map((l) => [[String(l).toUpperCase(), "dim"]]) : chat.length ? chatRows(chat, cols, chat.length) : [[["/ TO TALK", "dim"]]]) });
   const api = {
-    get open() { return shown === "1" || (shown === null && (api.others > 0 || chat.length > 0)); },
+    get open() { return crewWin.open; },
+    get chatOpen() { return chatWin.open; },
+    get chatTab() { return chatWin.tab; },
     others: 0,
     chat,
-    toggle() { shown = api.open ? "0" : "1"; localStorage.setItem(CREW_KEY, shown); key = ""; api.redraw(); },
+    windows: { crew: crewWin, chat: chatWin },
+    toggle(on = !crewWin.open) { crewWin.toggle(on); },
+    toggleChat(on = !chatWin.open, tab = "chat") { chatWin.toggle(on); if (on) chatWin.setTab(tab); },
     update(state, meId, viewSector) { last = { state, meId, viewSector }; api.redraw(); },
     redraw() {
-      if (!last || !last.state) return;
-      const { state, meId, viewSector } = last;
-      api.others = state.ships.filter((q) => q.id !== meId).length;
-      const top = Math.round(typeof below === "function" ? below() : below.getBoundingClientRect().bottom);
-      host.style.top = `${top}px`;
-      host.classList.toggle("tap", narrow() && api.open);
-      const lines = !api.open ? [] : narrow() && !expanded ? crewLine(state, chat) : capRows(crewLines(state, meId, viewSector), chat.length ? [[["CHAT:", "accent"]], ...chatRows(chat, colsFor(width()) - 1 - GUTTER)] : [[["CHAT: / TO TALK", "dim"]]], rowsFor ? rowsFor(innerHeight - top - BOTTOM_ROOM) : Infinity).map((row) => [[" ".repeat(GUTTER), "dim"], ...row]);
-      const k = JSON.stringify(lines);
-      if (k !== key) { key = k; region.set(lines, { flicker: false }); }
+      if (last?.state) api.others = last.state.ships.filter((q) => q.id !== last.meId).length;
+      crewWin.redraw(); chatWin.redraw();
     },
-    // The server's kept lines on connect, then each new one; a new line toasts while the panel is closed.
-    setChat(lines) { chat.splice(0, chat.length, ...(lines || [])); api.redraw(); },
-    addChat(line) { chat.push(line); if (chat.length > 50) chat.shift(); if (!api.open && toast) toast(`${line.name}: ${line.text}`); api.redraw(); },
-    get typing() { return !!input && !input.hidden; },
-    openChat() { if (!input) return; input.hidden = false; input.value = ""; input.focus(); },
-    closeChat() { if (!input) return; input.hidden = true; input.blur(); },
+    // The server's kept lines on connect, then each new one, stamped with when it arrived (for the bottom left).
+    setChat(lines) { chat.splice(0, chat.length, ...(lines || []).map((l) => ({ ...l, at: 0 }))); api.redraw(); },
+    addChat(line) { chat.push({ ...line, at: performance.now() }); if (chat.length > 50) chat.shift(); api.redraw(); },
+    recent(cols) { return chatWin.open ? [] : recentRows(chat, performance.now(), cols); },
+    get typing() { return !!input && document.activeElement === input; },
+    openChat() { if (!input) return; if (!chatWin.open) chatWin.toggle(true); chatWin.setTab("chat"); input.hidden = false; input.value = ""; input.focus(); },
+    closeChat() { if (!input) return; input.blur(); },
   };
-  if (input) input.addEventListener("blur", () => { if (!input.value.trim()) api.closeChat(); });
+  if (input) { input.hidden = false; input.classList.add("gw-input"); }
   if (input) input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.code === "Enter" || e.code === "NumpadEnter") { const t = input.value.trim(); if (t) send({ type: "say", text: t }); api.closeChat(); e.preventDefault(); }
-    else if (e.code === "Escape") { api.closeChat(); e.preventDefault(); }
+    if (e.code === "Enter" || e.code === "NumpadEnter") { const t = input.value.trim(); if (t) send({ type: "say", text: t }); input.value = ""; e.preventDefault(); }
+    else if (e.code === "Escape") { api.closeChat(); chatWin.toggle(false); e.preventDefault(); }
   });
   return api;
 }

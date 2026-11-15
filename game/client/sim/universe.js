@@ -36,6 +36,16 @@ function pickSpin(rng) { return ((2 * Math.PI) / (120 + rng.next() * 360)) * (rn
 // Orbit radii in ascending order with every adjacent pair at least ORBIT_MIN_GAP apart: sorted
 // uniforms over the range less the gaps, then the gaps added back, so the layout stays random
 // where the gaps leave room.
+// A planet's name (2026-11-15): its system's initials, a dash and its number from the star, as SO-5 for
+// Sagittarius Omega's fifth. A word made of digits is kept whole ("Untitled-1" gives U1); a one-word system keeps
+// its first two letters (Leo gives LE-2). Moons add a letter (SO-5a).
+export function systemInitials(system) {
+    const words = system.split(/[^A-Za-z0-9]+/).filter(Boolean);
+    if (words.length === 1 && /^[A-Za-z]/.test(words[0]))
+        return words[0].slice(0, 2).toUpperCase();
+    return words.map((w) => (/^\d+$/.test(w) ? w : w[0].toUpperCase())).join("") || "X";
+}
+export function bodyName(system, n) { return `${systemInitials(system)}-${n}`; }
 export function spacedOrbits(rng, count, lo, hi) {
     const span = Math.max(0, hi - lo - K.ORBIT_MIN_GAP * (count - 1));
     const u = Array.from({ length: count }, () => rng.next()).sort((a, b) => a - b);
@@ -73,7 +83,7 @@ export function generateSector(seed, idPrefix = "") {
         });
     }
     planets.sort((a, b) => a.orbit - b.orbit);
-    planets.forEach((p, i) => { p.id = `${idPrefix}p${i + 1}`; p.name = `${name} ${i + 1}`; });
+    planets.forEach((p, i) => { p.id = `${idPrefix}p${i + 1}`; p.name = bodyName(name, i + 1); });
     const outer = planets[planets.length - 1].orbit * 1.12 + K.RIM_GAP;
     const rim = { x: -outer, y: outer * 0.12 };
     return { seed, name, star, planets, moons: generateMoons(seed, planets), rim };
