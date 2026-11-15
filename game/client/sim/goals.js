@@ -6,7 +6,7 @@
 // belongs to (founded, or crew), so visiting a crewmate's base completes what that base has.
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { priceOf, isKnown } from "./research.js";
-import { itemOf, blockOf, ITEMS, RECIPES, ALCHEMY_ONLY } from "./catalog.js";
+import { itemOf, blockOf, bedOf, RECIPES } from "./catalog.js";
 import { builtTier } from "./cores.js";
 import { reachOfBlock as reach } from "./reach.js";
 import { isNpcId } from "./npc.js";
@@ -27,7 +27,7 @@ const costText = (id) => Object.entries(blockOf(id).cost).map(([k, n]) => `${n} 
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS = [
     // The first step: a Material sensor of Stone on your ship, which shows the ore fields of its face (amended 2026-11-15).
-    { id: "sensor", title: "Weld a Material sensor", how: `Clear rock for Stone (double-click a rock), then Edit your ship and pick Material sensor (${costText("sensor")}): it shows this face's ore fields`, block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
+    { id: "sensor", title: "Weld a Material sensor", how: `Clear rock for Stone (double-click a rock), then Edit your ship and pick Material sensor (${costText("sensor")}): then Scan a material in the build window to show its fields on this face`, block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
     // Stage 1, the landing face (plan 36).
     { id: "mine", title: "Mine ore", how: "Drive near a Quartz or Clay field and Collect: the figure carries the ore back", items: ["Quartz", "Clay"], done: ({ ship }) => holdsStage(ship.items, "raw", "Stone") || ship.pieces.some((q) => !!q.batch) },
     { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1 on its own, 10 s", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
@@ -131,9 +131,9 @@ export function guideFor(state, ship) {
         if (depth >= 3 || has(k))
             return;
         // What it is made from: the raw that refines to it, else a two-input recipe's inputs.
-        const raw = ITEMS.find((r) => r.stage === "raw" && r.refinesTo === k && !ALCHEMY_ONLY.includes(r.name) && r.name !== "Regolith" && r.name !== "Scrap");
+        const raw = itemOf(k)?.stage === "raw" ? null : bedOf(k);
         if (raw) {
-            add(raw.name, depth + 1);
+            add(raw, depth + 1);
             return;
         }
         const rec = RECIPES.find((r) => r.name === k);

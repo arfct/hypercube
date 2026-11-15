@@ -76,11 +76,11 @@ function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c"
  * onTool(tool) (the Select button; omit and it is left out); onModify(what, value) (Colour or Orientation while the
  * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
  * items(all), guide } (omitted in the standalone builder: always editing, no Materials, no guide); bindTip(button) (the
- * page's tips); onBed(item) (a tap on a Materials row: show the item's nearest bed).
+ * page's tips); onBed(item) (a tap on a Materials row: show the item's nearest known bed); onScan(item) (its Scan button).
  * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, the materials it
  * needs, their tabs and the window button, and its how in chartreuse in place of the riddle.
  */
-export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {} } = {}) {
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {}, onScan = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -315,13 +315,23 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const frag = document.createDocumentFragment();
     for (const it of items) {
       const shown = it.found || it.next;
-      const r = el("button", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
-      r.type = "button"; r.dataset.item = it.name; if (shown) r.title = `${it.name}: show the nearest bed`;
+      const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
+      r.dataset.item = it.name;
+      if (shown) { r.title = `${it.name}: show the nearest known bed`; r.setAttribute("role", "button"); r.tabIndex = 0; r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBed(it.name); } }); }
       if (shown) tile.style.background = it.colour;
       const text = el("span", "tx"), l1 = el("span", "l1");
       l1.append(el("span", "nm", shown ? it.name : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
       if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", l)); else text.append(el("span", "hint", it.hint));
       r.append(tile, text);
+      // Scan (plan 47 as amended 2026-11-15): a researched material's button; the Material sensor on this face shows
+      // every field of it here. Greyed with its reason when it may not run.
+      if (it.scan) {
+        const s = el("button", `ib bw-scan${it.scan.reason ? " grey" : ""}`); s.type = "button"; s.dataset.scan = it.name;
+        s.title = it.scan.reason ? `Scan for ${it.name}: ${it.scan.reason}` : `Scan this face for ${it.name}`; s.setAttribute("aria-label", s.title); s.setAttribute("aria-disabled", String(!!it.scan.reason));
+        s.append(icon("radar"));
+        s.addEventListener("click", (e) => { e.stopPropagation(); onScan(it.name); });
+        r.append(s);
+      }
       if (shown) r.addEventListener("click", () => onBed(it.name));
       frag.append(r);
     }

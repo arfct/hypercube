@@ -1,6 +1,6 @@
 # Blocks
 
-Amended 2026-11-15: the Sensor is the first step of the first session ([52-first-session.md](52-first-session.md)), so it costs Stone 3 and is in the starter set at stage 1 (was Glass 2, Copper ingot 2, Iron ingot 1, stage 2, 200 Data). It is a Material sensor: welded on a ship or a base, it shows its crew the ore fields of the one face it is on, through the fog, and nothing else. It no longer gates the orbit, system and galaxy views; every view is open (plan 51). A region scanner built in a base that uncovers a whole face is later work.
+Amended 2026-11-15: the Sensor is the first step of the first session ([52-first-session.md](52-first-session.md)), so it costs Stone 3 and is in the starter set at stage 1 (was Glass 2, Copper ingot 2, Iron ingot 1, stage 2, 200 Data). It is a Material sensor: it shows nothing by itself. Welded on a ship or a base, it lets its crew scan the one face it is on for a material the crew has researched (found), from the Scan button on that material's row in the build window's Materials tab; the scan shows every field of that material's ore on that face, through the fog, to the crew from then on (`state.surfaces[key].scans`, by crew), and nothing else. It no longer gates the orbit, system and galaxy views; every view is open (plan 51). A region scanner built in a base that uncovers a whole face is later work.
 
 Amended 2026-11-10: mass, the load on Wheels and thrust over mass move to [61-vehicle-mass.md](61-vehicle-mass.md).
 
@@ -38,7 +38,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | 0 | S1 |
 | Generator | B | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw; makes 4 U/s | 0 | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: runs stage 2 machines; draws 2 U/s | 400 | S1 |
-| Material sensor | both | cube | Stone 3 | shows the ore fields of the face it is on, through the fog | 0 | S1 |
+| Material sensor | both | cube | Stone 3 | scan the face it is on for a researched material: its ore fields show through the fog | 0 | S1 |
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold, Propellant and the composites (Alchemy); draws 2 U/s | 300 | S2 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | 300 | S2 |
 | Battery | both | cube | Aluminum ingot 1, Zinc ingot 1, Copper ingot 1 | stores 50 U; rate 5 U/s | 300 | S2 |

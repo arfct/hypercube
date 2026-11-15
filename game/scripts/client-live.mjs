@@ -319,15 +319,17 @@ async function session(name, size) {
     await dbg("window", true); await sleep(600);
     const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
     const w = await state();
-    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "") && /ore fields/.test(w.help ?? "")), { short, ...w });
+    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "") && /Scan/.test(w.help ?? "")), { short, ...w });
     await shot("guide-window");
     await run(`document.querySelector('.bw-tab[data-tab="materials"]')?.click()`); await sleep(500);
     await shot("guide-materials");
+    const scanBtn = await run(`(() => { const b = document.querySelector(".bw-scan"); return b ? { item: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title } : null; })()`);
+    check(T("a researched material carries a Scan button, greyed without a Material sensor"), !!scanBtn && scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title), scanBtn);
     await p.hit('.bw-row.item[data-item="Stone"]'); await sleep(900);
     const sel = await dbg("select");
-    check(T("a tap on Stone selects the nearest rock and closes the window"), sel?.kind === "rock" && !(await dbg("window")).open, sel);
+    check(T("a tap on Stone selects the nearest rock or known Stone field and closes the window"), (sel?.kind === "rock" || sel?.kind === "field") && !(await dbg("window")).open, sel);
     await shot("guide-bed");
-    await dbg("window", false); await sleep(300);
+    await dbg("window", false); await dbg("select", null); await dbg("pan", [0, 0]); await sleep(600);
   }
 
   // No world label is drawn over the HUD's text (the checklist read "TAP A CELLAMISU-MAJOR 3" with a planet's name
@@ -490,6 +492,23 @@ async function session(name, size) {
     await shot(`halt-${why}`);
     await p.hit("#haltRetry"); await sleep(400);
     check(T(`the ${button} button closes the ${why} notice`), (await dbg("halt"))?.open === false);
+  }
+  // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for Quartz,
+  // which a cheat makes researched; every Quartz field then shows through the fog.
+  if (!p.mobile && base) {
+    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["0 0", "1 0", "0 1", "2 0", "0 2"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
+    const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
+    const before = await dbg("scans");
+    check(T("a Material sensor is welded on the ship for the scan"), /welded/i.test(built ?? ""), { built, ship: (await dbg("ship"))?.surface });
+    await dbg("window", "materials"); await sleep(600);
+    const btn = await run(`(() => { const b = document.querySelector('.bw-scan[data-scan="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
+    check(T("with a Material sensor on the face, Quartz's Scan button is live"), !!btn && !btn.grey, btn);
+    await shot("scan-button");
+    await p.hit('.bw-scan[data-scan="Quartz"]'); await sleep(1500);
+    const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === "Quartz") ?? [];
+    check(T("a Scan shows every Quartz field on the face and only Quartz"), after?.scanned?.includes("Quartz") && q(after).length > 0 && q(after).every((f) => f.known) && JSON.stringify(after.known.filter((f) => f.ore !== "Quartz")) === JSON.stringify(before.known.filter((f) => f.ore !== "Quartz")), { before: q(before), after: q(after), scanned: after?.scanned });
+    check(T("and the view goes to the nearest Quartz field"), (await dbg("select"))?.kind === "field", await dbg("select"));
+    await dbg("viewZoom", 0.5); await sleep(900); await shot("scan-fields"); await dbg("viewZoom", 1); await sleep(300);
   }
   await violations("at the end");
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));

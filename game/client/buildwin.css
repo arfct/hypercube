@@ -87,6 +87,8 @@
 .bw-row.on .nm { color:var(--flag); }
 .bw-row.item { cursor:pointer; }
 .bw-row.item.learn { cursor:default; }
+.bw-row .bw-scan { align-self:center; flex:none; border:1px solid var(--fill2); }
+.bw-row .bw-scan.grey { opacity:.45; }
 /* The guide (plan 52 as amended 2026-11-15): the next step's block and materials carry a chartreuse dot, as do their
    tabs, the window button and the Edit button; the step's help replaces the riddle, in chartreuse. */
 .bw-row .help { font-size:var(--cell-font); letter-spacing:.04em; line-height:1.35; color:var(--flag); white-space:normal; }

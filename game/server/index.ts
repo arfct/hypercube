@@ -8,6 +8,7 @@ import { routePartykitRequest, Server, type Connection, type ConnectionContext, 
 import { createWorld, fastForward, findShip, spawnShip, setPilot, setDamping, upgradeState, NewerStateError, STATE_VERSION, step, log, DT, type WorldState, type Ship } from "../sim/index.js";
 import { canSee } from "../sim/account.js";
 import { crewmatesOf, refreshNames } from "../sim/access.js";
+import { crewOf } from "../sim/crew.js";
 import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
 import { revealedFor } from "../sim/fog.js";
 // The boundary a message crosses before the sim sees it, and the rule for a world's name (rules 2 and 3).
@@ -418,7 +419,9 @@ export class World extends Server<Env> {
     const ships = this.state.ships.filter((s) => canSee(viewer, s, owned.has(s.id), mates.has(s.id)));
     // Fog (plan 54): every ship's seen cells stay on the server; the viewer gets its crew's, merged,
     // for the surface its ship is on, as fog: { key, bits }.
-    const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed ? { fields: s.fields, cleared: s.cleared, samples: s.samples } : s]));
+    // Scans (plan 47 as amended 2026-11-15): the viewer gets its own crew's (or ship's) list only.
+    const who = viewer ? (crewOf(this.state, viewer)?.id ?? viewer) : null;
+    const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed || s.scans ? { fields: s.fields, cleared: s.cleared, samples: s.samples, ...(who && s.scans?.[who] ? { scans: { [who]: s.scans[who] } } : {}) } : s]));
     const ship = viewer ? this.state.ships.find((s) => s.id === viewer) : undefined, body = ship?.surface ? planetById(this.state, ship.surface) : undefined;
     const fog = ship && body ? (() => { const face = faceOf(ship, body), key = surfaceKey(body.id, face); return { key, bits: revealedFor(this.state, ship, key, layoutOf(this.state, body, face).side) }; })() : null;
     return { ...this.state, ships, surfaces, fog } as WorldState;

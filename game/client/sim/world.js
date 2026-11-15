@@ -12,7 +12,7 @@ import { revealAround, revealBase, isRevealed } from "./fog.js";
 import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, GAS_OF_KIND, NOT_IN_GAME, itemOf, fuelsOf, reserveOf } from "./catalog.js";
+import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, GAS_OF_KIND, NOT_IN_GAME, itemOf, bedOf, fuelsOf, reserveOf } from "./catalog.js";
 import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, setMember, setOpen, renameBase } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
@@ -277,9 +277,10 @@ export function seenBy(state, ship, p, face, x, y) {
     return isRevealed(state, ship, key, layout.side, x, y);
 }
 export function faceOf(thing, p) { return thing.face ?? homeFace(p); }
-// The Sensor (plan 47 as amended 2026-11-15) is a material sensor: welded on a ship or a base of the crew, it shows
-// the ore fields of the one face it is on, through the fog, and nothing else (no rock, no other face, no view). A
-// region scanner built in a base that shows a whole face is later work.
+// The Sensor (plan 47 as amended 2026-11-15) is a Material sensor: it shows nothing by itself. Welded on a ship or a
+// base of the crew, it lets the crew scan the face it is on for one material it has researched (found): a scan shows
+// that material's ore fields on that face, through the fog, from then on (scanMaterial). Nothing else, no other face,
+// no view. A region scanner built in a base that uncovers a whole face is later work.
 export function sensesFace(state, ship, p, face) {
     const crew = crewOf(state, ship.id), ids = new Set(crew ? [...crew.members, ship.id] : [ship.id]);
     const has = (pieces) => pieces.some((q) => q.welded && q.block === "sensor");
@@ -287,10 +288,50 @@ export function sensesFace(state, ship, p, face) {
         return true;
     return !!crew && state.structures.some((s) => s.access?.crew === crew.id && s.plane === "surface" && s.planet === p.id && faceOf(s, p) === face && has(s.pieces));
 }
-// A field is known to a ship when its crew has seen its cell or a Sensor on its face shows it.
+// The raws a ship's crew has scanned for on a face (state.surfaces[key].scans, by crew; the ship's id with no crew).
+export function scannedOres(state, ship, p, face) {
+    const who = crewOf(state, ship.id)?.id ?? ship.id;
+    return state.surfaces[surfaceKey(p.id, face)]?.scans?.[who] ?? [];
+}
+// A field is known to a ship when its crew has seen its cell or scanned its face for its ore.
 export function fieldKnown(state, ship, p, face, field) {
     const f = layoutOf(state, p, face).fields[field];
-    return !!f && (sensesFace(state, ship, p, face) || seenBy(state, ship, p, face, f.x, f.y));
+    return !!f && (scannedOres(state, ship, p, face).includes(f.ore) || seenBy(state, ship, p, face, f.x, f.y));
+}
+// The items a ship's crew has researched (found): its firsts, and what the ship and the crew's bases hold.
+export function researched(state, ship, name) {
+    const crew = crewOf(state, ship.id);
+    if (crew?.firsts?.includes(name) || (ship.items[name] ?? 0) > 0)
+        return true;
+    return !!crew && state.structures.some((s) => s.access?.crew === crew.id && (s.items[name] ?? 0) > 0);
+}
+// Why this ship may not scan its face for an item now, or null (plan 47 as amended 2026-11-15).
+export function scanReason(state, ship, name) {
+    const raw = bedOf(name);
+    if (!raw)
+        return "NOTHING TO SCAN FOR";
+    if (!researched(state, ship, name))
+        return "NOT RESEARCHED";
+    const p = planetById(state, ship.surface);
+    if (!p || ship.warp)
+        return "NOT ON A SURFACE";
+    const face = faceOf(ship, p);
+    if (!sensesFace(state, ship, p, face))
+        return "NEEDS A MATERIAL SENSOR ON THIS FACE";
+    return null;
+}
+// A scan: the face's fields of the item's raw are shown to the crew from now on.
+export function scanMaterial(state, ship, name) {
+    const why = scanReason(state, ship, name);
+    if (why)
+        return why;
+    const p = planetById(state, ship.surface), face = faceOf(ship, p), raw = bedOf(name), who = crewOf(state, ship.id)?.id ?? ship.id;
+    const st = surfaceStateOf(state, p, face), list = ((st.scans ??= {})[who] ??= []);
+    if (!list.includes(raw))
+        list.push(raw);
+    const n = layoutOf(state, p, face).fields.filter((f) => f.ore === raw).length;
+    log(state, `${ship.name} SCANNED ${up(p.name)} FOR ${up(raw)}: ${n} FIELD${n === 1 ? "" : "S"}`);
+    return null;
 }
 export function layoutOf(state, planet, face = homeFace(planet)) { return surfaceLayout(sectorOfPlanet(state, planet.id).seed, planet, face); }
 export function surfaceStateOf(state, planet, face = homeFace(planet)) {
@@ -1984,6 +2025,7 @@ export function act(state, ship, msg) {
         case "trade": return trade(state, ship, Math.floor(Number(msg.row)));
         case "job": return deliverJob(state, ship, idOf(msg.id), (line) => log(state, line));
         case "learn": return learnBlock(state, ship, msg.block);
+        case "scan": return scanMaterial(state, ship, typeof msg.item === "string" ? msg.item : "");
         case "crewname": return renameCrew(state, ship, msg.text);
         case "drone":
         case "standing": return droneAct(state, ship, msg); // drones
