@@ -1474,7 +1474,14 @@ export function drawTelemetry(me) {
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
 // Under 480 px the ship's block sits under the catalog block: placed when either changes size, not every frame (plan 65).
-function placeShipBlock() { ui.ship.style.top = innerWidth <= 480 ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : ""; }
+// On a narrow screen the ship block stacks under the catalog and takes the full width, so its lines do not have to
+// share a half (the crew goes under both, client/topleft.js).
+function placeShipBlock() {
+  const stack = innerWidth <= 480;
+  ui.ship.style.top = stack ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
+  ui.ship.style.width = stack ? "calc(100vw - var(--sal) - var(--sar))" : "";
+  crewTopAt = null;
+}
 new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
@@ -2561,8 +2568,13 @@ export function pollGamepad() {
 // the telemetry and the toast; the menus sit above the bar.
 function placePanels() {
   // The camera control shares the row, 1.4 buttons tall; the panels above clear whichever is taller.
-  const h = ui.bar.offsetHeight, camTop = ui.cam.getBoundingClientRect().top;
-  const base = Math.max(h, innerHeight - camTop + 4);
+  // Every offset is measured in the frame fixed panels are placed in: the bar sits at bottom 0, so its rect's bottom
+  // is that frame's height. innerHeight is not used: Safari can report one that differs from the frame its fixed
+  // panels use (its toolbars), which put the window's top off the screen (2026-11-15).
+  const br = ui.bar.getBoundingClientRect(), vh = Math.round(br.bottom), top = topClear();
+  const h = ui.bar.offsetHeight, cr = ui.cam.getBoundingClientRect();
+  // The camera control counts only while it is drawn in the bar's row (a hidden one measures 0).
+  const base = Math.min(Math.max(h, cr.height ? vh - cr.top + 4 : 0), Math.round(vh / 2));
   // The row sits right above the bar and the camera control; the modifiers stack above it over the current block; the window
   // takes the modifiers' place (they hide while it is open) or, outside editing, sits above the bar alone.
   ui.picker.style.bottom = `${base}px`;
@@ -2571,12 +2583,22 @@ function placePanels() {
   ui.pickctl.style.bottom = `${base + rh}px`; ui.pickctl.style.left = `${first && !first.hidden ? first.getBoundingClientRect().left : 10}px`;
   const ch = ui.pickctl.hidden ? 0 : ui.pickctl.offsetHeight;
   const ph = rh + ch;
-  ui.win.style.bottom = `${base + rh + 4}px`; ui.win.style.maxHeight = `${Math.max(200, innerHeight - base - rh - 92)}px`;
+  // The window's top stays under the top-left telemetry and inside the screen at any height: it shrinks (its list
+  // scrolls) rather than run off the top.
+  ui.win.style.bottom = `${base + rh + 4}px`; ui.win.style.maxHeight = `${Math.max(120, vh - base - rh - 4 - top)}px`;
   ui.awaylog.style.bottom = `${base + ph + 4}px`; ui.toast.style.bottom = `${base + ph + 4}px`;
   // A menu stays inside the screen, the landscape phone included (plan 64): its height is what is left above the bar.
-  for (const [, panel] of Object.values(MENUS)) { panel.style.bottom = `${h + 4}px`; panel.style.maxHeight = `calc(100dvh - ${h + 12}px - var(--sat))`; panel.style.boxSizing = "border-box"; }
+  for (const [, panel] of Object.values(MENUS)) { panel.style.bottom = `${h + 4}px`; panel.style.maxHeight = `${Math.max(120, vh - h - 12 - top)}px`; panel.style.boxSizing = "border-box"; }
   // The inventory sheet sits above the camera control and clears the five telemetry lines at the top.
-  const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(200, innerHeight - base - 92)}px`;
+  const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`;
+  fitPanels();
+}
+// The room a panel rising from the bottom leaves at the top: the safe area and 8 px, and on a screen tall enough the
+// two-line top readout too (on a short one a panel may cover it; it is never pushed off the screen).
+function topClear() {
+  // #catalog sits at var(--sat) in the fixed frame, so its top is where the screen's usable top is.
+  const sat = Math.max(0, ui.catalog.getBoundingClientRect().top), vh = ui.bar.getBoundingClientRect().bottom;
+  return Math.round(sat + 8 + (vh > 700 ? 40 : 0));
 }
 // Tips: a button's name, and the reason when it cannot run, centred above it while the pointer
 // hovers or a finger is down (touch has no hover), and a moment after the finger lifts. The text is
@@ -2602,6 +2624,21 @@ function bindTip(b, popup = false) {
 }
 for (const b of ui.bar.querySelectorAll(".ib")) bindTip(b);
 placePanels();
+// A panel that rises from the bottom never runs off the top or a side, whatever made its placement stale (a font
+// load, the text size, Safari's toolbars): measured after layout, it shrinks so its top clears topClear() (its list
+// scrolls) and moves in from a side. A shrink settles in one pass, so the observer does not loop.
+function keepInView(el) {
+  if (!el || el.hidden || getComputedStyle(el).display === "none") return;
+  const r = el.getBoundingClientRect(), vw = ui.bar.getBoundingClientRect().right, room = topClear();
+  if (!r.height) return;
+  if (r.top < room - 0.5) el.style.maxHeight = `${Math.max(120, Math.floor(r.height - (room - r.top)))}px`;
+  if (r.right > vw - 4) el.style.left = `${Math.max(4, r.left - (r.right - (vw - 4)))}px`;
+}
+function fitPanels() { for (const el of [ui.win, $("inventory"), ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
+{ let queued = false; const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placePanels(); }); };
+  const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory")]) if (e) ro.observe(e);
+  for (const [, p] of Object.values(MENUS)) ro.observe(p); }
+window.visualViewport?.addEventListener("resize", () => placePanels());
 addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
 requestAnimationFrame(draw);
 

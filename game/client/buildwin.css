@@ -47,7 +47,7 @@
 /* The tab's name and the Data count are drawn on the title bar (client/ui/frame.js); with no Base / Ship switch the
    head holds nothing visible and takes no room: the close's 44 px hit reaches above the window instead
    (client/ui/close.js), so the body starts right under the bar. */
-.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]))) { min-height:0; padding:0; }
+.sa-frame .bw-head:not(:has(> .bw-target:not([hidden]), > .bw-all)) { min-height:0; padding:0; }
 .sa-frame .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }
 /* The target switch (plan 59): Base and Ship at the left of the head, the chosen side in the flag colour. */
 .bw-target { display:flex; flex:none; gap:0; margin-left:-10px; }
@@ -72,9 +72,12 @@
 .bw-row { display:flex; align-items:flex-start; gap:10px; width:100%; box-sizing:border-box; padding:6px 10px; border:0; border-bottom:1px solid var(--fill2); border-radius:0; background:none; text-align:left; color:var(--lav); }
 .bw-row img { width:44px; height:44px; flex:none; display:block; }
 .bw-row .tx { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
-.bw-row .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-.bw-row .nm { font-size:var(--cell-font); letter-spacing:.06em; color:var(--lav); }
-.bw-row .tag { font-size:var(--cell-font); letter-spacing:.06em; color:var(--dim); text-align:right; }
+/* The name and its tag split the line: the tag keeps its width, the name takes the rest and is cut with an ellipsis
+   (its full name is the row's title); the lines under them wrap, long words included, so no text runs past the row. */
+.bw-row .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; }
+.bw-row .nm { font-size:var(--cell-font); letter-spacing:.06em; color:var(--lav); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .tag { font-size:var(--cell-font); letter-spacing:.06em; color:var(--dim); text-align:right; flex:0 1 auto; max-width:50%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .does, .bw-row .cost, .bw-row .hint, .bw-row .help { overflow-wrap:anywhere; }
 .bw-row .tag.known { color:var(--cyan); }
 .bw-row .tag.learn { color:var(--peach); }
 .bw-row .tag.tier, .bw-row .tag.short { color:var(--peach); }
@@ -132,6 +135,10 @@
 /* The inventory's name is on the title bar; the amount chips and the build-window button keep their place at the right. */
 #inventory .ihead .ichips { margin-left:auto; }
 .sa-frame .bw-tabs { overflow-x:auto; scrollbar-width:none; }
+/* On a narrow screen the tabs split the bar's width down to 44 px each (All moves to the head, client/picker.js);
+   below that the bar scrolls. */
+#buildWin .bw-tabs .bw-tab { flex:0 1 var(--b, 56px); min-width:44px; width:auto; }
+.bw-head .bw-all { margin-left:auto; align-self:center; height:44px; }
 .sa-frame .bw-tabs::-webkit-scrollbar { display:none; }
 
 /* A window's close on its title bar (client/ui/close.js): the app's button laid transparent over the

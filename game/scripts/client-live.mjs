@@ -117,7 +117,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : "DT"}${STAMP}`.toUpperCase(), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -534,10 +534,108 @@ async function session(name, size) {
   return p;
 }
 
+
+// The fit sweep (2026-11-15, from screenshots of an iPad in portrait and a narrow Safari window): at each size every
+// sheet, menu and the build window on every tab sits inside the visual viewport, and no two pieces of HUD text
+// overlap, nor does any text run past its own box unless it is cut with an ellipsis. --fit[=WxH,...] runs it alone.
+const PAGE_FIT = `window.__fit = {
+  view() { const v = window.visualViewport; return v ? { l: v.offsetLeft, t: v.offsetTop, r: v.offsetLeft + v.width, b: v.offsetTop + v.height } : { l: 0, t: 0, r: innerWidth, b: innerHeight }; },
+  out(sel) { const e = document.querySelector(sel); if (!e || e.hidden || getComputedStyle(e).display === "none") return null; const r = e.getBoundingClientRect(), v = this.view(); if (!r.width) return null; const o = { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; return o.l >= v.l - 1 && o.t >= v.t - 1 && o.r <= v.r + 1 && o.b <= v.b + 1 ? "" : JSON.stringify({ box: o, view: v }); },
+  // Text boxes: the elements whose own text nodes draw, visible, not inside a scrolling list's hidden part.
+  boxes() {
+    const out = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walker.nextNode());) {
+      if (!n.textContent.trim()) continue;
+      const e = n.parentElement; if (!e || e.closest("[hidden], #labels, script, style, .ms, kbd") ) continue;
+      const cs = getComputedStyle(e); if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || /rgba\(.*, 0\)$|transparent/.test(cs.color) || e.closest(".sr, .sa-sr")) continue;
+      // Screen-reader-only text (clipped to a pixel) draws nothing.
+      let hid = false; for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (a.getBoundingClientRect().width <= 1 || (s.clipPath !== "none" && s.clipPath.includes("inset(50%")) || s.clip.startsWith("rect(0")) { hid = true; break; } } if (hid) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.height < 60 && r.bottom > 0 && r.top < innerHeight) out.push({ e, r, text: n.textContent.trim().slice(0, 24) });
+    }
+    return out;
+  },
+  // Text that overlaps text from another panel, or that runs past a box which clips it without an ellipsis.
+  clashes() {
+    const b = this.boxes(), bad = [], panelOf = (e) => e.closest("[id]")?.id ?? "?";
+    for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+      const p = b[i], q = b[j]; if (p.e === q.e || p.e.contains(q.e) || q.e.contains(p.e)) continue;
+      const x = Math.min(p.r.right, q.r.right) - Math.max(p.r.left, q.r.left), y = Math.min(p.r.bottom, q.r.bottom) - Math.max(p.r.top, q.r.top);
+      if (x > 2 && y > 2) bad.push(panelOf(p.e) + ":" + p.text + " / " + panelOf(q.e) + ":" + q.text);
+    }
+    return [...new Set(bad)].slice(0, 12);
+  },
+  // jgs text regions draw on canvases: two canvases of different HUD panels that overlap.
+  canvases() {
+    const c = [...document.querySelectorAll("canvas")].filter((e) => e.id !== "c" && !e.closest("[hidden]") && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden" && e.id !== "map" && !e.closest("#view, #labels"));
+    const bad = [];
+    for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+      const p = c[i].getBoundingClientRect(), q = c[j].getBoundingClientRect(); if (c[i].contains(c[j])) continue;
+      // A sheet with its own background drawn over the HUD covers it; that is not text running together.
+      if ([c[i], c[j]].some((e) => e.closest("#inventory, #buildWin, #settings, #howto, .menu, [role=menu]"))) continue;
+      const x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+      if (x > 2 && y > 2) bad.push((c[i].closest("[id]")?.id ?? "?") + " / " + (c[j].closest("[id]")?.id ?? "?"));
+    }
+    return bad;
+  },
+};`;
+async function fitSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  await run(PAGE_FIT);
+  // The text size setting (Settings > Size): --scale=N steps it up N times, as a player who reads larger text has it.
+  if (+args.scale > 0) { await dbg("settings", true); await sleep(300); for (let i = 0; i < +args.scale; i++) { await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(150); } check(T(`text size ${await run(`document.getElementById("dlgFontSizeValV").textContent`)}`), true); await dbg("settings", false); await sleep(800); }
+  if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
+  const clean = async (where) => {
+    const t = await run(`__fit.clashes()`), c = await run(`__fit.canvases()`);
+    check(T(`no text overlaps ${where}`), Array.isArray(t) && t.length === 0 && Array.isArray(c) && c.length === 0, { text: t, canvases: c });
+  };
+  await sleep(1200); await clean("on the surface"); await shot("fit-surface");
+  for (const [label, open, sel, close] of [
+    ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
+    ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
+    ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
+    ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
+    ["settings", () => dbg("settings", true), "#settings .box", () => dbg("settings", false)],
+  ]) { await open(); await sleep(600); const o = await run(`__fit.out(${JSON.stringify(sel)})`); check(T(`the ${label} is inside the view`), o === "", o); await clean(`with the ${label} open`); await shot(`fit-${label.replace(/ /g, "-")}`); await close(); await sleep(300); }
+  // Edit mode with the window open on every tab, All on and off: the window's top is inside the view.
+  await dbg("edit", true); await sleep(900); await clean("in edit mode"); await shot("fit-edit");
+  for (const all of [false, true]) {
+    await dbg("window", true); await sleep(500);
+    const on = await run(`document.querySelector("#buildWin [role=switch]")?.getAttribute("aria-checked") === "true"`);
+    if (on !== all) { await run(`document.querySelector("#buildWin [role=switch]")?.click()`); await sleep(400); }
+    for (const tab of await run(`[...document.querySelectorAll("#buildWin .bw-tab")].map((b) => b.dataset.tab)`) ?? []) {
+      await run(`document.querySelector('#buildWin .bw-tab[data-tab="${tab}"]')?.click()`); await sleep(400);
+      const o = await run(`__fit.out("#buildWin")`); check(T(`the build window on ${tab}${all ? " with All" : ""} is inside the view`), o === "", o);
+      const rows = await run(`[...document.querySelectorAll("#buildWin .bw-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.width && b.height; }).map((r) => { const a = [...r.querySelectorAll(".nm, .tag, .bw-act")].map((e) => e.getBoundingClientRect()); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const x = Math.min(a[i].right, a[j].right) - Math.max(a[i].left, a[j].left), y = Math.min(a[i].bottom, a[j].bottom) - Math.max(a[i].top, a[j].top); if (x > 1 && y > 1) return r.dataset.block || r.dataset.item || "row"; } const t = r.querySelector(".tx"); return t && t.scrollWidth > t.clientWidth + 1 ? (r.dataset.block || r.dataset.item) + " overflows" : null; }).filter(Boolean)`);
+      check(T(`no build window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
+      const spill = await run(`(() => { const w = document.getElementById("buildWin").getBoundingClientRect(); return [...document.querySelectorAll("#buildWin .bw-all, #buildWin .bw-act, #buildWin .bw-x, #buildWin .tgt")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
+      check(T(`every control of the build window on ${tab} is inside it`), Array.isArray(spill) && spill.length === 0, spill);
+      if (tab === "systems" || tab === "materials") await shot(`fit-window-${tab}${all ? "-all" : ""}`);
+    }
+    await dbg("window", false); await sleep(300);
+  }
+  // A browser whose innerHeight differs from the frame its fixed panels use (what Safari's toolbars can do; the
+  // cause of the iPad screenshot of 2026-11-15 is not confirmed): the window still opens inside the view.
+  await run(`(() => { const real = innerHeight; Object.defineProperty(window, "innerHeight", { configurable: true, get: () => real + 400 }); dispatchEvent(new Event("resize")); })()`);
+  await dbg("window", true); await sleep(700);
+  const lie = await run(`__fit.out("#buildWin")`);
+  check(T("with innerHeight 400 px too tall the build window is inside the view"), lie === "", lie);
+  await shot("fit-window-tall-innerheight");
+  await run(`(() => { delete window.innerHeight; dispatchEvent(new Event("resize")); })()`);
+  await dbg("window", false); await dbg("edit", false); await sleep(500);
+}
 try {
   const only = args.only ?? null;
-  if (only !== "phone") await session("desktop", { w: 1280, h: 800, mobile: false });
-  if (only !== "desktop") await session("phone", { w: 390, h: 844, mobile: true });
+  if (args.fit) {
+    const sizes = (args.fit === "1" ? "810x1050,573x1017,390x664,844x390,1024x700" : args.fit).split(",").map((x) => x.split("x").map(Number));
+    for (const [w, h] of sizes) await fitSession(`fit${w}`, { w, h, mobile: w < 1100 });
+  } else {
+    if (only !== "phone") await session("desktop", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await session("phone", { w: 390, h: 844, mobile: true });
+  }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);
 finish(failures.length ? 1 : 0);

@@ -393,7 +393,11 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     tabsBar.replaceChildren(...tabs.map((t) => {
       const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}${dots.has(t.id) ? " guide" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
-    }), allSwitch);
+    }));
+    // All ends the tab bar; on a narrow screen it moves to the head's right (beside Base and Ship) so the tabs keep
+    // the bar's width at 44 px each and nothing runs past the window (2026-11-15).
+    if (innerWidth < 600) { if (allSwitch.parentElement !== head) head.insertBefore(allSwitch, closeButton); }
+    else tabsBar.append(allSwitch);
     if (tab === "structure") body.replaceChildren(renderStructure(view));
     else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
     else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));

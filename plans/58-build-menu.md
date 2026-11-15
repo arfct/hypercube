@@ -104,3 +104,14 @@ Items get a riddle the same way (`hint` on each item), written with the item cat
 ## Depends on
 
 Plan 11 (the Reader's voice), plan 21 (pieces, orientation), plan 38 (keys and the controller), plan 42 (three-axis rotation), plan 44 (the base toolbar), plan 47 (the catalog), plan 56 (learning), issue 191 (the catalog), #183 (the selection tool).
+
+## Fit (amended 2026-11-15)
+
+From two screenshots Nicholas posted on 2026-11-15: an iPad in portrait with the build window's top off the screen, and a narrow Safari window where the crew line ran into the ship readout.
+
+- Panels that rise from the bottom (the build window, the inventory, the menus) are placed in the frame fixed panels use. The bar sits at bottom 0, so its rect gives that frame's height; `innerHeight` is not read. An `innerHeight` 400 px too tall reproduces the iPad screenshot: the window's top lands at -312 px. That this is what Safari did is a hypothesis.
+- After layout each such panel is measured again. A panel whose top is above the room kept at the top (the safe area plus 8 px, plus 40 px for the top readout on a screen over 700 px tall) shrinks, and its list scrolls. A panel past the right edge moves in.
+- At 480 px wide or less the ship readout stacks under the telemetry at full width, and the crew line goes under both.
+- A row's name and tag split the line. The tag takes at most half and both are cut with an ellipsis. The lines under them wrap, long words included. Under 600 px, All moves from the tab bar to the head beside Base and Ship, and the tabs share the bar at 44 px or more each.
+- A scrolling section above a frame divider is clipped at the divider's stroke, so its text never shows below the line.
+- `scripts/client-live.mjs --fit[=WxH,...] [--scale=N]` checks this at each size and text size. It covers every sheet, menu and build-window tab inside the view; no two pieces of HUD text overlapping; no row running past itself; and every window control inside the window.
