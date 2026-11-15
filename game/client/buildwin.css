@@ -81,9 +81,9 @@
 .bw-row .tag.known { color:var(--cyan); }
 .bw-row .tag.learn { color:var(--peach); }
 .bw-row .tag.tier, .bw-row .tag.short { color:var(--peach); }
-.bw-row .does { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--dim); white-space:normal; }
-.bw-row .cost { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--peach); white-space:normal; }
-.bw-row .hint { font-size:var(--cell-font); letter-spacing:0; line-height:1.4; text-transform:none; color:var(--dim); white-space:normal; }
+.bw-row .does { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--dim); white-space:normal; }
+.bw-row .cost { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--peach); white-space:normal; }
+.bw-row .hint { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:none; color:var(--dim); white-space:normal; }
 .bw-row.learn img, .bw-row.learn .nm { opacity:.55; }
 .bw-row.tier, .bw-row.short { opacity:.55; }
 .bw-row.on, .bw-row.on:hover { background:var(--fill2); color:var(--lav); box-shadow:inset 2px 0 0 var(--flag); }
@@ -98,7 +98,7 @@
 .bw-row.next .bw-act:not(.grey) { border-color:var(--flag); color:var(--flag); }
 /* The guide (plan 52 as amended 2026-11-15): the next step's block and materials carry a chartreuse dot, as do their
    tabs, the window button and the Edit button; the step's help replaces the riddle, in chartreuse. */
-.bw-row .help { font-size:var(--cell-font); letter-spacing:0; line-height:1.35; color:var(--flag); white-space:normal; }
+.bw-row .help { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--flag); white-space:normal; }
 .bw-row.next, .bw-tab.guide, .ib.guide, .row.guide { position:relative; }
 .bw-row.next::after, .bw-tab.guide::after, .ib.guide::after, .row.guide::after { content:""; position:absolute; width:8px; height:8px; border-radius:50%; background:var(--flag); pointer-events:none; z-index:3; }
 .bw-row.next::after { left:4px; top:4px; }

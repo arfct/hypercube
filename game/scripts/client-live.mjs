@@ -329,7 +329,7 @@ async function session(name, size) {
     await dbg("window", true); await sleep(600);
     const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
     const w = await state();
-    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Stone/.test(w.help ?? "") && /Scan/.test(w.help ?? "")), { short, ...w });
+    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Scan/.test(w.help ?? "")), { short, ...w });
     await shot("guide-window");
     await run(`document.querySelector('.bw-tab[data-tab="materials"]')?.click()`); await sleep(500);
     await shot("guide-materials");
@@ -613,8 +613,8 @@ async function fitSession(name, { w, h, mobile }) {
       check(T(`no build window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
       const spill = await run(`(() => { const w = document.getElementById("buildWin").getBoundingClientRect(); return [...document.querySelectorAll("#buildWin .bw-all, #buildWin .bw-act, #buildWin .bw-x, #buildWin .tgt")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
       check(T(`every control of the build window on ${tab} is inside it`), Array.isArray(spill) && spill.length === 0, spill);
-      const type = await run(`[...document.querySelectorAll("#buildWin .bw-row *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => { const c = getComputedStyle(e); return parseFloat(c.letterSpacing) > 0 ? "tracked " + e.className : c.fontStyle !== "normal" ? "italic " + e.className : null; }).filter(Boolean).slice(0, 4)`);
-      check(T(`build window text on ${tab} is untracked and upright (the jgs cell advance)`), Array.isArray(type) && type.length === 0, type);
+      const type = await run(`[...document.querySelectorAll("#buildWin .bw-row *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => { const c = getComputedStyle(e); const cellH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cell-h")); return parseFloat(c.letterSpacing) > 0 ? "tracked " + e.className : c.fontStyle !== "normal" ? "italic " + e.className : c.lineHeight !== "normal" && Math.abs(parseFloat(c.lineHeight) - cellH) > 0.5 && !e.closest(".bw-act") ? "line " + c.lineHeight + " " + e.className : null; }).filter(Boolean).slice(0, 4)`);
+      check(T(`build window text on ${tab} is untracked, upright and on the cell's line height (the jgs cell)`), Array.isArray(type) && type.length === 0, type);
       if (tab === "systems" || tab === "materials") await shot(`fit-window-${tab}${all ? "-all" : ""}`);
     }
     await dbg("window", false); await sleep(300);

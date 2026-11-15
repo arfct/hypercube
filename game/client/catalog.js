@@ -54,11 +54,21 @@ export function recipeLines(name) {
   else if (it.stage === "exotic") lines.push("NPC STOCK ONLY");
   return lines;
 }
-// What a needed item's row says in place of its riddle (plan 52 as amended 2026-11-15): where it is found or what
-// makes it. What to do about it is the row's buttons (Scan, Go), not text.
+// What an item's row in the build window says (2026-11-15: one line, short): where it is found, or what makes it
+// and the first machine that does. The full lines (recipeLines) stay for the places with room.
 export function helpLines(name) {
-  if (name === "Stone") return ["CLEAR ROCK FOR IT, 1 STONE A LEVEL, OR MINE A STONE FIELD"];
-  return recipeLines(name);
+  const it = itemOf(name);
+  if (!it) return [];
+  if (name === "Stone") return ["CLEAR ROCK OR MINE IT"];
+  if (name === "Record") return ["A BASE'S COMPUTER READS IT"];
+  if (it.stage === "raw") return [`FOUND ${up((it.where ?? "on surfaces").split(",")[0])}`];
+  if (it.stage === "gas") return [`CONDENSER ON ${up(it.where)}`];
+  const raw = ITEMS.find((r) => r.stage === "raw" && r.refinesTo === name && !ALCHEMY_ONLY.includes(r.name) && r.name !== "Regolith" && r.name !== "Scrap");
+  if (raw) return [`FROM ${up(raw.name)}: ${SHORT(REFINERS.find((m) => !m.takes || m.takes.includes(raw.name)) ?? { name: "a furnace" })}`];
+  const r = RECIPES.find((q) => q.name === name);
+  // The machine is dropped when the line would not fit one line on a phone (32 cells).
+  if (r) { const both = `${up(r.inputs[0])} + ${up(r.inputs[1])}`, full = `${both}: ${SHORT(MACHINES.find((m) => m.id === r.machines[0]) ?? { name: r.machines[0] })}`; return [full.length <= 32 ? full : both]; }
+  return it.stage === "exotic" ? ["NPC STOCK ONLY"] : [];
 }
 // The Materials tab's rows: every item the crew has found, with how it is made, and every item the guide's next step
 // needs (sim/goals.ts, guideFor), marked next with its help in place of the riddle; with `all`, every other item too
@@ -74,7 +84,7 @@ export function itemRows(state, ship, all, guide = null, goReason = null) {
     const scan = found.has(it.name) && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
     const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name)) ? { reason: goReason(it.name) } : null;
     if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan, go });
-    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: recipeLines(it.name), scan, go });
+    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: helpLines(it.name), scan, go });
     else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).

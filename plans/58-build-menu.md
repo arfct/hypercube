@@ -45,40 +45,40 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 
 | Block | Riddle |
 |---|---|
-| Light armor | What stands between the Art and the void. |
-| Heavy armor | The first wall, thrice its weight. |
+| Light armor | Between the Art and the void. |
+| Heavy armor | The first wall, thrice as heavy. |
 | Titanium armor | A wall the fire does not take. |
 | Pad | A place to come down. |
-| Cockpit | Where the hand sits, and the small fire with it. |
+| Cockpit | Where the hand sits. |
 | Computer | The reader of the house. |
-| Computer Mk.2 | The reader learns a second tongue. |
-| Computer Mk.3 | A third tongue for the reader of the house. |
-| Computer Mk.4 | The fourth tongue, the Library's own. |
-| Computer Mk.5 | A reader that remembers the stars. |
+| Computer Mk.2 | The reader's second tongue. |
+| Computer Mk.3 | The reader's third tongue. |
+| Computer Mk.4 | The Library's own tongue. |
+| Computer Mk.5 | A reader that knows the stars. |
 | Cargo | A belly that travels. |
 | Wheels | To go round, not up. |
 | Storage | A belly that stays home. |
-| Flight engine | Fire that pushes, fed on black earth. |
+| Flight engine | Fire fed on black earth. |
 | Furnace | The first fire: two become one. |
-| Generator | Black stone into the unseen current. |
+| Generator | Black stone into current. |
 | Material sensor | It hears the ore under the dust. |
-| Alembic | The vessel of the Art's second door. |
+| Alembic | The Art's second door. |
 | Solar panel | A leaf that drinks the star. |
 | Battery | A jar that keeps lightning. |
 | Flight engine Mk2 | Fire that climbs the folds. |
-| Launch thrusters | To leave the face for the sphere above it. |
+| Launch thrusters | From the face to the sphere. |
 | Ion thruster | A whisper that pushes. |
-| Fabricator | Where the Art makes the rarer metals. |
-| Extractor | A mouth in the ground that never closes. |
+| Fabricator | Where the Art makes rare metals. |
+| Extractor | A mouth that never closes. |
 | Drill | Patience, sharpened. |
 | Launch thrusters Mk2 | Enough fire to break the well. |
-| Refinery | The second fire: three become two. |
+| Refinery | The second fire: three to two. |
 | Heat Shield | A skin against the sun's breath. |
 | Condenser | It breathes the sky in, slowly. |
-| Reactor | A small sun, fed on the light metal. |
+| Reactor | A small sun fed light metal. |
 | Large battery | A cistern of lightning. |
-| Foundry | The last fire, where nothing is lost. |
-| Warp core | The fifth essence, spent to cross. |
+| Foundry | The last fire: nothing is lost. |
+| Warp core | The fifth essence, spent. |
 
 Items get a riddle the same way (`hint` on each item), written with the item catalog's change; Quintessence's is drawn in Fig. M1.
 
@@ -115,4 +115,5 @@ From two screenshots Nicholas posted on 2026-11-15: an iPad in portrait with the
 - A row's name and tag split the line. The tag takes at most half and both are cut with an ellipsis. The lines under them wrap, long words included. Under 600 px, All moves from the tab bar to the head beside Base and Ship, and the tabs share the bar at 44 px or more each.
 - A scrolling section above a frame divider is clipped at the divider's stroke, so its text never shows below the line.
 - `scripts/client-live.mjs --fit[=WxH,...] [--scale=N]` checks this at each size and text size. It covers every sheet, menu and build-window tab inside the view; no two pieces of HUD text overlapping; no row running past itself; and every window control inside the window.
-- Type (2026-11-15): text in the jgs face has no added letter-spacing, because its advance is already the cell (0.5 em, `--cell-w`); the 0.02 to 0.1 em the stylesheets added took it off the grid. Nothing is italic. Material names are in capitals wherever running text shows them (`client/catalog.js` `upItems`).
+- Type (2026-11-15): text in the jgs face has no added letter-spacing, because its advance is already the cell (0.5 em, `--cell-w`); the 0.02 to 0.1 em the stylesheets added took it off the grid. Lines are the cell's height (`--cell-h`), so jgs diagonals meet from line to line. Nothing is italic. Material names are in capitals wherever running text shows them (`client/catalog.js` `upItems`).
+- Length (2026-11-15): a riddle, a guide step's how and an item row's line are each one line on a phone, 32 characters or fewer (`scripts/goals-path.mjs` checks the riddles and hows). A how leaves the block's cost to its row.
