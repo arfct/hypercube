@@ -12,7 +12,7 @@ import { revealAround, revealBase, isRevealed } from "./fog.js";
 import { facesOf } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
-import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, GAS_OF_KIND, NOT_IN_GAME, itemOf, bedOf, fuelsOf, reserveOf } from "./catalog.js";
+import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, GAS_OF_KIND, NOT_IN_GAME, itemOf, bedOf, fuelsOf, reserveOf, shipSizeLimit } from "./catalog.js";
 import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, setMember, setOpen, renameBase } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
@@ -1151,6 +1151,11 @@ export function placePiece(state, ship, id, piece) {
     if (locked)
         return locked;
     const onShip = !!t.ship, core = isCoreFor(block.id, onShip) ? t.pieces.find((q) => q.welded && isCoreFor(q.block, onShip)) : undefined;
+    if (onShip) {
+        const big = sizeReason(t.pieces, piece, block.id);
+        if (big)
+            return big;
+    }
     // A Core placed where one stands is welded at once (below), so its cost is checked here, not at the weld.
     if (core) {
         const why = coreSwapShortfall(ship, t, core, block.id);
@@ -1179,6 +1184,23 @@ export function placePiece(state, ship, id, piece) {
         noteWeld(state, placed);
     }
     ship.builtAt = state.t;
+    return null;
+}
+// A ship's size is set by its Cockpit's tier (2026-11-15, COCKPIT_SIZES): a placement may not grow the ship's
+// bounds past it on any axis (width y, length x, height z). A Cockpit placed sets the size it is checked against.
+// A ship already larger on an axis keeps that size: only growing past the limit is refused.
+export function sizeReason(pieces, p, block) {
+    const core = isCoreFor(block, true) ? block : pieces.find((q) => q.welded && isCoreFor(q.block, true))?.block;
+    if (!core)
+        return null;
+    const [w, l, h] = shipSizeLimit(core);
+    const span = (qs, k) => qs.length ? Math.max(...qs.map((q) => q[k])) - Math.min(...qs.map((q) => q[k])) + 1 : 0;
+    const after = [...pieces, p];
+    for (const [k, max] of [["y", w], ["x", l], ["z", h]]) {
+        const n = span(after, k);
+        if (n > max && n > span(pieces, k))
+            return `${blockOf(core).name.toUpperCase()}: ${w}x${l}x${h} MAX`;
+    }
     return null;
 }
 // The Core's tier does not gate a weld (plan 50): what a crew may weld is what

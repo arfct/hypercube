@@ -68,7 +68,7 @@ const place = (o = {}) => ({ id: `p${Math.random().toString(36).slice(2, 8)}`, x
 }
 // A ship editing its own grid: a free cell for each test piece.
 const state = createWorld("rotation", 0), ship = spawnFlyer(state, "TURNER");
-const free = () => { for (let z = 2; z >= 0; z--) for (let y = 0; y < sim.SHIP_CELLS; y++) for (let x = 0; x < sim.SHIP_CELLS; x++) if (!ship.pieces.some((q) => q.x === x && q.y === y && q.z === z)) return { x, y, z }; };
+const free = () => { for (let z = 2; z >= 0; z--) for (let y = 0; y < sim.SHIP_CELLS; y++) for (let x = 0; x < sim.SHIP_CELLS; x++) if (!ship.pieces.some((q) => q.x === x && q.y === y && q.z === z) && !sim.sizeReason(ship.pieces, { x, y, z }, "armor")) return { x, y, z }; };
 const placed = (o) => { const pc = place({ ...free(), ...o }), why = act(state, ship, { type: "place", structure: ship.id, piece: pc }); return { why, q: ship.pieces.find((q) => q.id === pc.id) }; };
 {
   const { why, q } = placed({ dir: "E" });

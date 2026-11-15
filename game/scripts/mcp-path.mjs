@@ -10,7 +10,7 @@
 //     through the sign-in redirect and the consent page, PKCE token exchange), then initialize,
 //     tools/list, look, fly_to, land, mine over HTTP until the cargo rises, the console tool, a
 //     play-only grant without it, refresh rotation, disconnecting in Settings and revocation (401 after).
-import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS } from "../client/sim/index.js";
+import { roleOf, createWorld, spawnShip, step, DT, canDescend, homePlanet, depotId, cargoOf, blockOf, SHIP_CELLS, STRUCTURE_LAYERS, sizeReason } from "../client/sim/index.js";
 import { flyer } from "./flyer.mjs";
 import { runTool, foldAgentShip, AGENT_TOOLS } from "../client/sim/agent.js";
 import { drivePlan, layoutOf, faceOf, CELL_UNITS, landingSite, cargoRoom, nearStructure, baseDistance } from "../client/sim/index.js";
@@ -71,7 +71,7 @@ function inProcess() {
   // Build on the ship from its cargo: one Light armor in a free cell.
   const taken = new Set(ship.pieces.map((q) => `${q.x},${q.y},${q.z}`));
   let cell = null;
-  for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < SHIP_CELLS && !cell; x++) for (let y = 0; y < SHIP_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`)) cell = { x, y, z };
+  for (let z = STRUCTURE_LAYERS - 1; z >= 1 && !cell; z--) for (let x = 0; x < SHIP_CELLS && !cell; x++) for (let y = 0; y < SHIP_CELLS && !cell; y++) if (!taken.has(`${x},${y},${z}`) && !sizeReason(ship.pieces, { x, y, z }, "armor")) cell = { x, y, z };
   ship.items = {};
   const before = ship.pieces.length, short = call("build", { structure: "ship", ...cell, block: "armor" });
   check("build: a weld the cargo cannot pay is refused and the frame taken back", !short.ok && short.text.startsWith("NEED 1 STONE") && ship.pieces.length === before, short.text);

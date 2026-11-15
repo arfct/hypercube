@@ -31,6 +31,10 @@ Power is counted in Astroneer's units: U stored, U/s flowing. Each grid adds up 
 | Generator | 4 U/s | | | 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw |
 | Reactor | 20 U/s | | | 1 Lithium ingot per 600 s at full draw |
 | Cockpit | | 10 U | 1 U/s | |
+| Cockpit Mk.2 | | 10 U | 1 U/s | |
+| Cockpit Mk.3 | | 10 U | 1 U/s | |
+| Cockpit Mk.4 | | 10 U | 1 U/s | |
+| Cockpit Mk.5 | | 10 U | 1 U/s | |
 | Battery | | 50 U | 5 U/s | |
 | Large battery | | 500 U | 25 U/s | |
 

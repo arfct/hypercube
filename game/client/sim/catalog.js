@@ -166,7 +166,11 @@ export const TABS = [
 export const BLOCKS = [
     { id: "armor", name: "Light armor", grid: "both", shape: "any", cost: { Stone: 1 }, does: "hull", stage: "S1", price: 0, tab: "structure", hint: "Between the Art and the void." },
     { id: "pad", name: "Pad", grid: "B", shape: "flat", cost: { Stone: 2 }, does: "a ship sets down on it (plan 44)", stage: "S1", price: 0, tab: "systems", hint: "A place to come down." },
-    { id: "cockpit", name: "Cockpit", grid: "S", shape: "cube", cost: { Stone: 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery", stage: "S1", price: 0, tab: "systems", hint: "Where the hand sits." },
+    { id: "cockpit", name: "Cockpit", grid: "S", shape: "cube", cost: { Stone: 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery; ship up to 3x4x2", stage: "S1", price: 0, tab: "systems", hint: "Where the hand sits." },
+    { id: "cockpit2", name: "Cockpit Mk.2", grid: "S", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 5x5x2", stage: "S1", price: 400, tab: "systems", hint: "The hand reaches wider." },
+    { id: "cockpit3", name: "Cockpit Mk.3", grid: "S", shape: "cube", cost: { "Lead ingot": 10, "Aluminum ingot": 6, "Zinc ingot": 40, "Iron ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 5x6x3", stage: "S2", price: 1000, tab: "systems", hint: "The hand learns a third floor." },
+    { id: "cockpit4", name: "Cockpit Mk.4", grid: "S", shape: "cube", cost: { "Titanium ingot": 16, "Silver ingot": 12, Carbide: 12, "Zinc ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 7x9x3", stage: "S3", price: 2000, tab: "systems", hint: "A hand for a long keel." },
+    { id: "cockpit5", name: "Cockpit Mk.5", grid: "S", shape: "cube", cost: { Steel: 20, "Lithium ingot": 40, Isotope: 1 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 9x12x3", stage: "S4", price: 4000, tab: "systems", hint: "A hand the size of a hall." },
     { id: "computer", name: "Computer", grid: "B", shape: "cube", cost: { Stone: 2, Glass: 1 }, does: "the base core (plan 50)", stage: "S1", price: 0, tab: "systems", hint: "The reader of the house." },
     { id: "cargo", name: "Cargo", grid: "S", shape: "cube", cost: { Resin: 2 }, holds: 10, does: "holds 10", stage: "S1", price: 0, tab: "supply", hint: "A belly that travels." },
     { id: "wheels", name: "Wheels", grid: "S", shape: "flat", cost: { Resin: 1 }, does: "drives on a surface; no flight", stage: "S1", price: 0, tab: "motion", hint: "To go round, not up." },
@@ -221,6 +225,16 @@ export const ACCEL_MIN = 0.5;
 export const ACCEL_MAX = 1.5;
 export const KIT_FUEL = "Carbon";
 export const FUEL_RESERVE = 6;
+// A ship's size by its Cockpit's tier (2026-11-15): width (y) x length (x, the nose's axis) x height (z), in cells.
+// A placement may not grow the ship's bounds past it; a ship already larger keeps its size.
+export const COCKPIT_SIZES = {
+    cockpit: [3, 4, 2],
+    cockpit2: [5, 5, 2],
+    cockpit3: [5, 6, 3],
+    cockpit4: [7, 9, 3],
+    cockpit5: [9, 12, 3],
+};
+export function shipSizeLimit(cockpitBlock) { return COCKPIT_SIZES[cockpitBlock] ?? [3, 4, 2]; }
 // The fuels a ship's welded pieces burn: each fuel thruster's item, and the Warp core's jump item.
 export function fuelsOf(pieces) {
     const out = [];

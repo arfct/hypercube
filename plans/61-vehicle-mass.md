@@ -23,6 +23,10 @@ Each block is a 1 m cube (1 m³) built mostly as a shell or a frame round air; t
 | Heavy armor | 12 mm plate shell (0.072 m³) and stiffeners: three times Light | steel, 7,850 kg/m³ | 600 kg |
 | Titanium armor | 8 mm plate shell (0.048 m³) | titanium, 4,510 kg/m³ | 230 kg |
 | Cockpit | 3 mm frame on three faces (70 kg), 8 mm canopy on three (60 kg, glass 2,500), seat and controls (40), the Kit (50), the 10 U battery (30), the pilot (80) | mostly air | 330 kg |
+| Cockpit Mk.2 | as the Cockpit | mostly air | 330 kg |
+| Cockpit Mk.3 | as the Cockpit | mostly air | 330 kg |
+| Cockpit Mk.4 | as the Cockpit | mostly air | 330 kg |
+| Cockpit Mk.5 | as the Cockpit | mostly air | 330 kg |
 | Cargo (empty) | 6 mm shell (0.036 m³) at 1,800 kg/m³ (65 kg) and a frame (35) | resin fibre composite | 100 kg |
 | Wheels | tyre (25), rim (15), hub motor (50), suspension arm (30) | rubber, aluminium, copper, steel | 120 kg |
 | Flight engine | chamber and nozzle (60), tank and lines (50), mount (50) | copper, ceramic, resin | 160 kg |

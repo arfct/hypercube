@@ -3,6 +3,7 @@
 // one per type, each answered by a block the ship carries. The welding figure repairs a damaged piece
 // for a share of its cost. Never player-versus-player: nothing here lets one player damage another.
 import { blockOf } from "./catalog.js";
+import { isShipCore } from "./cores.js";
 import { addItem, costShortfall, spendCost } from "./economy.js";
 import { surfaceType, type SurfaceType } from "./surface.js";
 import { wreckShip } from "./wreck.js";
@@ -105,7 +106,7 @@ function columnEnds(ship: Ship, top: boolean): Piece[] {
 export function exposedPieces(ship: Ship, h: Hazard): Piece[] {
   if (h.kind === "heat") return shielded(ship, h) ? [] : columnEnds(ship, true);
   if (h.kind === "burn") return columnEnds(ship, false).filter((q) => q.block !== "titanium");
-  return storedU(ship) > 1e-9 ? [] : ship.pieces.filter((q) => q.welded && q.block === "cockpit");
+  return storedU(ship) > 1e-9 ? [] : ship.pieces.filter((q) => q.welded && isShipCore(q.block));
 }
 // For the telemetry: the hazard where the ship is, whether it is answered, and how near the worst
 // struck piece is to falling (0 to 1); stored is the ship's stored Power, which cold draws down.
@@ -114,7 +115,7 @@ export function hazardReport(state: WorldState, ship: Ship): HazardReport | null
   if (!ship.surface || ship.warp) return null;
   const h = hazardOfPlanet(state, ship.surface);
   if (!h) return null;
-  const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && q.block === "cockpit") : h.kind === "heat" ? columnEnds(ship, true) : exposedPieces(ship, h);
+  const struck = h.kind === "cold" ? ship.pieces.filter((q) => q.welded && isShipCore(q.block)) : h.kind === "heat" ? columnEnds(ship, true) : exposedPieces(ship, h);
   const exposed = exposedPieces(ship, h);
   return { hazard: h, planet: ship.surface, shielded: exposed.length === 0, level: struck.reduce((m, q) => Math.max(m, damageShare(q)), 0), exposed: exposed.length, stored: storedU(ship) };
 }
@@ -142,7 +143,7 @@ export function tickHazards(state: WorldState, dt: number): void {
       const after = struck.reduce((m, q) => Math.max(m, damageShare(q)), 0);
       if (before < WARN_AT && after >= WARN_AT) log(state, `${h.label} ${Math.round(after * 100)}%: ${ship.name}'s ${h.strikes} is near falling; launch or weld`);
       if (fell) log(state, `${h.label}: ${ship.name} lost ${fell} ${h.strikes} piece${fell === 1 ? "" : "s"} on ${p.name}`);
-      if (!ship.pieces.some((q) => q.welded && q.block === "cockpit")) { wreckShip(state, ship, h.label.toLowerCase()); break; }
+      if (!ship.pieces.some((q) => q.welded && isShipCore(q.block))) { wreckShip(state, ship, h.label.toLowerCase()); break; }
     }
   }
 }
