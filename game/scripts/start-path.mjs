@@ -68,7 +68,7 @@ check("the Kit smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 2,
 check("the Kit leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
 a.items["Copper ingot"] = 1; delete a.items["Copper ore"]; // a Furnace's ingot, given here: the base comes later in this script
 check("Resin from its field, used as it is", mineFor(a, "Resin", 2) === null, JSON.stringify(a.items));
-const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0; y < S.SHIP_CELLS; y++) if (!a.pieces.some((q) => q.x === x && q.y === y)) return [x, y]; return null; };
+const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0; y < S.SHIP_CELLS; y++) if (!a.pieces.some((q) => q.x === x && q.y === y) && !S.sizeReason(a.pieces, { x, y, z: 0 }, "thruster")) return [x, y]; return null; };
 const [tx, ty] = slopeCell();
 // Plan 56: the Flight engine is learned, not in the starter set; the crew is given its price here, as firsts would.
 S.defaultCrew(state).data += S.priceOf("thruster"); check("the Flight engine is learned for its price", S.act(state, a, { type: "learn", block: "thruster" }) === null);

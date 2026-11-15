@@ -1,7 +1,7 @@
 // Runs the sim headless through v0's loop: go, descend, mine, found, weld, lift off, build,
 // scoop, haul, then a fast-forward. Usage: node scripts/sim-run.mjs [seed]
 import { flyer } from "./flyer.mjs";
-import { knowAll } from "../client/sim/index.js";
+import { knowAll, sizeReason } from "../client/sim/index.js";
 import { homePlanet, createWorld, spawnShip, giveOrder, step, fastForward, DT, planetAt, spaceRadius, setLanded, setMode, sendFigure, found, placePiece, weldPiece, removePiece, surfaceLayout, layoutOf, fieldsLeft, blockedAt, nearStructure, setPilot, fieldCentre, choosePad, easedPace, dock, undock, buildExtractor, canBuildExtractor, canDock, extractorAt, upgradeState, extractorOre, TYPE_ORES, CELL_UNITS, FIGURE_SPEED, SHOT_MAX_DELAY, SHIP_CELLS, cargoOf, cargoToUnload, shipCap, roverHull } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "test";
@@ -153,7 +153,9 @@ check("lift off", setLanded(state, ship, false) === null && ship.holding === pla
 check("place refused from space", placePiece(state, ship, mine.id, piece("c", 1, 1)) === "NOT NEAR THAT STRUCTURE");
 // The ship's own grid (plan 22): a hull by default, a piece laid and welded from the cargo in flight, an object refused there.
 check(`the ship carries its default hull (${ship.pieces.length} pieces) with a Cockpit, a Cargo and two Launch thrusters Mk2 (scripts/flyer.mjs), holding ${shipCap(ship)}`, ship.pieces.length === 39 && ship.pieces.every((q) => q.welded) && shipCap(ship) === 20 && ship.pieces.filter((q) => q.block === "thrusterMk3").length === 2);
-check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", 0, 0), z: 1 }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
+// A free cell inside the ship's Cockpit size (2026-11-15): placing past it is refused.
+const shipCell = (() => { for (let z = 1; z < 3; z++) for (let x = 0; x < 6; x++) for (let y = 0; y < 5; y++) if (!ship.pieces.some((q) => q.x === x && q.y === y && q.z === z) && !sizeReason(ship.pieces, { x, y, z }, "armor")) return { x, y, z }; return null; })();
+check("a piece laid on the ship's grid", placePiece(state, ship, ship.id, { ...piece("sh1", shipCell.x, shipCell.y), z: shipCell.z }) === null && ship.pieces.some((q) => q.id === "sh1" && !q.welded));
 check("a ship piece off the small grid refused", placePiece(state, ship, ship.id, piece("sh2", SHIP_CELLS, 0)) === "OFF THE GRID");
 check("a pad refused on a ship", placePiece(state, ship, ship.id, { ...piece("sh3", 0, 0), kind: "flat", block: "pad", dir: "" }) === "NOT ON A SHIP");
 { const c = cargoOf(ship); check("the ship piece welded from the cargo", weldPiece(state, ship, ship.id, "sh1") === null && cargoOf(ship) === c - 1 && ship.pieces.find((q) => q.id === "sh1").welded); }

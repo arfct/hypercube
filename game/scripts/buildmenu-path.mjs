@@ -33,7 +33,7 @@ const allRows = (all, stateOf) => TABS.filter((t) => t.id !== "materials").flatM
   const want = {
     structure: ["armor", "heavy", "titanium"], supply: ["drill", "extractor", "condenser", "cargo", "storage"], refinement: ["furnace", "alembic", "fabricator", "refinery", "foundry"],
     power: ["generator", "solar", "battery", "largeBattery", "reactor"], motion: ["wheels", "thruster", "flightThruster", "launchThruster", "ion", "thrusterMk3", "warpDrive"],
-    systems: ["cockpit", "computer", "computer2", "computer3", "computer4", "computer5", "sensor", "heatShield", "pad"],
+    systems: ["cockpit", "cockpit2", "cockpit3", "cockpit4", "cockpit5", "computer", "computer2", "computer3", "computer4", "computer5", "sensor", "heatShield", "pad"],
   };
   for (const [tab, ids] of Object.entries(want)) eq(BLOCKS.filter((b) => b.tab === tab).map((b) => b.id).sort(), [...ids].sort(), `${tab} holds its blocks`);
   eq(Object.values(want).flat().length, BLOCKS.length, "every block is in exactly one tab");

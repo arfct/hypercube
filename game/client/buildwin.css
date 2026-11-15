@@ -69,11 +69,12 @@
 .bw-row { display:flex; align-items:flex-start; gap:10px; width:100%; box-sizing:border-box; padding:6px 10px; border:0; border-bottom:1px solid var(--fill2); border-radius:0; background:none; text-align:left; color:var(--lav); }
 .bw-row img { width:44px; height:44px; flex:none; display:block; }
 .bw-row .tx { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
-/* The name and its tag split the line: the tag keeps its width, the name takes the rest and is cut with an ellipsis
+/* The name and its tag share the line when both fit whole; when they don't, the tag wraps under the name, right-aligned,
+   so neither is cut (a tier's "Mk.2" or a price). Only a name or tag wider than the whole row is cut with an ellipsis
    (its full name is the row's title); the lines under them wrap, long words included, so no text runs past the row. */
-.bw-row .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; }
-.bw-row .nm { font-size:var(--cell-font); letter-spacing:0; color:var(--lav); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bw-row .tag { font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-align:right; flex:0 1 auto; max-width:50%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .l1 { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; column-gap:8px; row-gap:0; min-width:0; }
+.bw-row .nm { font-size:var(--cell-font); letter-spacing:0; color:var(--lav); flex:0 1 auto; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bw-row .tag { font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-align:right; flex:0 1 auto; margin-left:auto; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bw-row .does, .bw-row .cost, .bw-row .hint, .bw-row .help { overflow-wrap:anywhere; }
 .bw-row .tag.known { color:var(--cyan); }
 .bw-row .tag.learn { color:var(--peach); }

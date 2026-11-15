@@ -5,7 +5,7 @@
 
 // Blocks a ship can carry (grid S or both), in kg as a cube; frames weigh nothing.
 export const BLOCK_KG: Record<string, number> = {
-  armor: 200, heavy: 600, titanium: 230, cockpit: 330, cargo: 100, wheels: 120,
+  armor: 200, heavy: 600, titanium: 230, cockpit: 330, cockpit2: 330, cockpit3: 330, cockpit4: 330, cockpit5: 330, cargo: 100, wheels: 120,
   thruster: 160, flightThruster: 200, launchThruster: 300, thrusterMk3: 260, ion: 150,
   sensor: 80, solar: 25, battery: 450, drill: 350, heatShield: 250, warpDrive: 2000,
 };

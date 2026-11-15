@@ -560,7 +560,8 @@ async function session(name, size) {
   // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for Quartz,
   // which a cheat makes researched; every Quartz field then shows through the fog.
   if (!p.mobile && base) {
-    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["0 0", "1 0", "0 1", "2 0", "0 2"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
+    // Behind the rover's Cargo, inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
+    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["2 2", "2 1", "2 3", "1 2"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
     check(T("a Material sensor is welded on the ship for the scan"), /welded/i.test(built ?? ""), { built, ship: (await dbg("ship"))?.surface });
