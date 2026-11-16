@@ -384,6 +384,20 @@ async function session(name, size) {
     const om = await live("rect", "#bwOptMenu"), ow = await live("rect", "#buildWin");
     check(T("the build window's options menu opens at its top right with Show all"), inScreen(om) && !!ow && Math.abs(om.r - ow.r) <= 2 && om.t >= ow.t && /Show all/.test(await run(`document.getElementById("bwOptMenu").textContent`)), { om, ow });
     await shot("hud-build-options");
+    // Its switches change in place (2026-11-15): Show all and Roof off leave the menu open.
+    { const all0 = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked")`);
+      await p.hit("#bwOptMenu .bw-all"); await sleep(500);
+      const all1 = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked")`), open1 = await run(`!document.getElementById("bwOptMenu").hidden`);
+      check(T("Show all switches and the options menu stays open"), all1 !== all0 && open1 === true, { all0, all1, open1 });
+      await p.hit("#bwOptMenu .bw-all"); await sleep(500); }
+    { await dbg("edit", true); await sleep(1800); await dbg("window", true); await sleep(600);
+      if (await run(`document.getElementById("bwOptMenu").hidden`)) { await p.hit("#buildWin .bw-opt"); await sleep(500); }
+      const r0 = await run(`(() => { const r = document.querySelector("#bwOptMenu .bw-roof"); return r && !r.hidden ? r.getAttribute("aria-checked") : null; })()`);
+      await p.hit("#bwOptMenu .bw-roof"); await sleep(500);
+      const r1 = await run(`document.querySelector("#bwOptMenu .bw-roof").getAttribute("aria-checked")`), open2 = await run(`!document.getElementById("bwOptMenu").hidden`);
+      check(T("Roof off switches and the options menu stays open"), r0 !== null && r1 !== r0 && open2 === true, { r0, r1, open2 });
+      await shot("options-stay-open");
+      await p.hit("#bwOptMenu .bw-roof"); await sleep(500); await dbg("edit", false); await sleep(1500); await dbg("window", true); await sleep(400); }
     await p.press("Escape"); await dbg("window", false); await sleep(400);
   }
 
