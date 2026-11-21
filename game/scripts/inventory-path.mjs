@@ -109,6 +109,8 @@ function holdAt(state, ship, p) {
   for (let i = 0; i < 20; i++) step(state, DT);
   const later = orePos(state, dropped[1]);
   ok(later.r > at.r, "the chunk drifts outward like a spill");
+  // Issue 205: an Extractor's chunks rest at the hold ring; jettisoned cargo keeps drifting and is lost past ORE_LOSE_RANGE.
+  ok(dropped.every((o) => o.jettisoned) && orePos(state, dropped[1], state.t + 3600).r > p.radius * 2 + 1000, "jettisoned ore keeps drifting past the Extractor's rest ring");
   eq(state.ore.filter((o) => o.kind === "Quartz").length, 3, "the holding ship has not scooped it back");
   eq(act(state, ship, { type: "order", kind: "scoop", target: p.id }), null, "the jettisoned ore can be scooped");
   ship.items.Quartz = 99;
