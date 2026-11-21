@@ -293,6 +293,10 @@ async function session(name, size) {
     const prim = await run(`(() => { const b = document.querySelector('#bar [data-act="unload"]'); return !!b && !b.hidden && b.classList.contains("prim"); })()`);
     check(T("parked with cargo, Unload all is the first action and a More row"), prim && rows.some((r) => r.startsWith("Unload all to ")), { prim, rows });
     await shot("parked-more"); await dbg("menu", null);
+    // Unload all moves the cargo into the base, so the ground orders below are not refused CARGO FULL.
+    const held = () => run(`Object.values(window.__dbg("ship").items || {}).reduce((a, b) => a + b, 0)`);
+    const before = await held(); await dbg("act", "unload"); await sleep(1200); const after = await held();
+    check(T("Unload all moves the cargo into the base"), after < before, { before, after });
     await p.keyDown("KeyW"); await sleep(2500); await p.keyUp("KeyW");
     const off = await until(`(() => { const s = window.__dbg("ship"); return !s.pad && !!s.surface; })()`, 10000);
     check(T("the ship drives off the pad onto the surface"), !!off);
