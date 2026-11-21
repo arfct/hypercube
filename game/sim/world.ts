@@ -279,8 +279,8 @@ export function choosePad(state: WorldState, ship: Ship, s: Structure): Piece | 
   const others = new Set(Object.entries(s.lastPad).filter(([n]) => n !== ship.name).map(([, id]) => id));
   return free.find((q) => !others.has(q.id)) ?? free[0];
 }
-// Setting down: the ship sits on the pad's cell and its cargo unloads into the base by kind, up to
-// the base's capacity; what does not fit stays aboard.
+// Setting down: the ship sits on the pad's cell and keeps its cargo; Unload all (or a Haul's end)
+// moves it into the base's pool.
 function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void {
   if (s.plane === "surface") {
     // A surface base's pieces are surface cells: the ship stops on the pad's cell, on the base's face.
@@ -295,10 +295,6 @@ function setDown(state: WorldState, ship: Ship, s: Structure, pad: Piece): void 
   ship.pad = { structure: s.id, piece: pad.id }; s.lastPad[ship.name] = pad.id;
   // Samples carried home are read where the ship sets down at a base with a Computer (plan 56).
   if (!isNpcBase(s) && hasComputer(s)) readUnread(state, ship);
-  // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
-  // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
-  const n = !isNpcBase(s) && mayTake(s, ship) ? unload(ship, s) : 0;
-  if (n > 0) log(state, `${ship.name} unloaded ${n} at ${s.name}`);
   log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
 // A ship holding in a planet's space takes a free pad at a base there if one has it.
@@ -2062,7 +2058,7 @@ function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finis
   // A surface base on another face of the body the ship is on: cross to it in flight (plan 55).
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) !== faceOf(base, body)) return crossToward(state, ship, order, body, faceOf(base, body), finish);
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
-    if (nearStructure(state, ship, base)) return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
+    if (nearStructure(state, ship, base)) { padOnSurface(state, ship, base); return finish(unloadAtBase(state, ship, base)); }
     const cell = (v: number) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
     const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
     if (!way) return finish(`${ship.name} found no way to ${base.name}`);
@@ -2270,7 +2266,7 @@ function arriveHome(state: WorldState, ship: Ship, base: Structure | null, body:
     const pad = mayDock(base, ship) && hasComputer(base) ? choosePad(state, ship, base) : null;
     if (!pad) return `${ship.name} found no free pad at ${base.name}`;
     ship.thrust = 0; setDown(state, ship, base, pad);
-    return "";
+    return unloadAtBase(state, ship, base);
   }
   if (canLand(state, ship, body.id)) return `${ship.name} cannot land on ${body.name}`;
   descend(state, ship, body.id);
@@ -2278,7 +2274,7 @@ function arriveHome(state: WorldState, ship: Ship, base: Structure | null, body:
   ship.x = (cx + 0.5) * K.CELL_UNITS; ship.y = (cy + 0.5) * K.CELL_UNITS; ship.face = face;
   return unloadAtBase(state, ship, base);
 }
-// Unloading beside a surface base: into its pool, for its crew (plan 23).
+// A Haul's end: the cargo unloads into the base's pool, for its crew (plan 23); a visitor keeps it.
 function unloadAtBase(state: WorldState, ship: Ship, base: Structure): string {
   const n = mayTake(base, ship) ? unload(ship, base) : 0;
   return n > 0 ? `${ship.name} unloaded ${n} at ${base.name}` : `${ship.name} reached ${base.name}`;

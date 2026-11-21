@@ -32,6 +32,8 @@ function holdAt(state, ship, p) {
 {
   const { state, ship, hub } = world();
   eq(basesInReach(state, ship).map((s) => s.id), [hub.id], "on a pad at a base, the base is in reach");
+  ok(ship.items.Carbon > 0, "setting down keeps the cargo aboard");
+  eq(act(state, ship, { type: "unloadall", structure: hub.id }), null, "unload all leaves only the fuel reserves");
   const cap = shipCap(ship), fuel = ship.items.Carbon || 0, propellant = ship.items.Propellant || 0;
   hub.items = { Regolith: 20, "Aluminum ingot": 5 };
   eq(act(state, ship, { type: "transfer", structure: hub.id, item: "Aluminum ingot", n: 1, to: "ship" }), null, "move 1 ingot to the ship");
