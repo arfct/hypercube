@@ -110,7 +110,7 @@ export function jettison(state: WorldState, ship: Ship, item: string, n: Amount)
   // Let go just outside the scoop radius on the far side from the planet, so the ship does not
   // scoop it straight back, and spread along the orbit a little so the chunks read as several.
   const r0 = r + K.SCOOP_RADIUS * JETTISON_OUT;
-  for (let i = 0; i < k; i++) state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item });
+  for (let i = 0; i < k; i++) state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item, jettisoned: true });
   return null;
 }
 

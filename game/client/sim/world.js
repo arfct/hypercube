@@ -2074,12 +2074,20 @@ export function flightEta(dist, closingSpeed, accel = K.MAIN_ENGINE_ACCEL) {
     }
     return (vmax - v) / a + (dist - accelDist - brakeDist) / vmax + vmax / b;
 }
+// Where an Extractor's chunks stop drifting (issue 205): the hold ring (HOLD_RADII planet radii), where a ship
+// holding over the base's planet sweeps them with Scoop, or where they are born on a body too small for that ring.
+export function oreRestRadius(p, r0) { return Math.max(r0, p.radius * K.HOLD_RADII); }
+// A chunk's distance from its body's centre at t: drifting out at ORE_DRIFT, an Extractor's held at its rest radius.
+export function oreRadius(p, ore, t) {
+    const r = ore.r0 + K.ORE_DRIFT * (t - ore.born);
+    return ore.jettisoned ? r : Math.min(r, oreRestRadius(p, ore.r0));
+}
 export function orePos(state, ore, t = state.t) {
     const p = planetById(state, ore.planet);
     if (!p)
         return null;
     const { pos, vel } = planetAt(p, t);
-    const r = ore.r0 + K.ORE_DRIFT * (t - ore.born);
+    const r = oreRadius(p, ore, t);
     return { pos: { x: pos.x + Math.cos(ore.angle) * r, y: pos.y + Math.sin(ore.angle) * r }, vel, r };
 }
 // ---- one tick ----
@@ -3096,7 +3104,9 @@ function surfaceTicks(state, ship, dt) {
     ship.vy = Math.sin(a) * perSecond;
 }
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
-// outward at a constant rate, so their position is a function of time (plan 31, drift).
+// outward at a constant rate to their rest radius (oreRestRadius), so their position is a function of
+// time (plan 31, drift). They are never lost to drift; an Extractor stops spilling while ORE_CHUNK_CAP
+// loose chunks sit at its planet, and what it would have spilled meanwhile is not kept.
 // What an Extractor spills (plan 36): its planet's primary ore, except on the home planet, whose
 // primary (Zinc ore) is a stage 2 ore; there it spills Copper ore, the landing face's metal.
 export const HOME_EXTRACTOR_ORE = "Copper ore";
@@ -3114,9 +3124,9 @@ function spillOre(state, elapsed, bulk) {
             continue;
         ex.acc -= n;
         let spawned = 0, here = state.ore.filter((o) => o.planet === p.id).length;
-        const lifetime = K.ORE_LOSE_RANGE / K.ORE_DRIFT, window = Math.min(elapsed, lifetime);
+        // In closed form the chunks are born at the spill's even pace from the start of the absence until the cap is met.
         for (let k = 0; k < n && here < K.ORE_CHUNK_CAP; k++, here++) {
-            const born = bulk ? state.t + elapsed - window + ((k + 0.5) / Math.min(n, K.ORE_CHUNK_CAP)) * window : state.t;
+            const born = bulk ? state.t + ((k + 0.5) / n) * elapsed : state.t;
             const angle = ((state.nextId * 2.399) % (2 * Math.PI));
             state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle, r0: p.radius * 1.5 + K.ORE_SPAWN_GAP, born, kind });
             spawned++;
@@ -3126,14 +3136,15 @@ function spillOre(state, elapsed, bulk) {
     }
     return lines;
 }
+// Jettisoned cargo that has drifted past ORE_LOSE_RANGE is lost, and ore of a body that is gone; an Extractor's
+// chunks rest at their rest radius and stay (issue 205).
 function dropLostOre(state) {
     const before = state.ore.length;
     state.ore = state.ore.filter((o) => {
         const p = planetById(state, o.planet);
         if (!p)
             return false;
-        const r = o.r0 + K.ORE_DRIFT * (state.t - o.born);
-        return r < p.radius + K.ORE_LOSE_RANGE;
+        return oreRadius(p, o, state.t) < p.radius + K.ORE_LOSE_RANGE;
     });
     return before - state.ore.length;
 }
