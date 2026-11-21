@@ -1279,13 +1279,15 @@ export function thrusterCount(ship: Ship): number { return ship.pieces.reduce((n
 export function weldedThrust(ship: Ship): number { return ship.pieces.reduce((t, q) => t + (q.welded ? blockOf(q.block).thrust ?? 0 : 0), 0); }
 // Moving on a surface (plan 61): factors on the surface cap and on DRIVE_ACCEL. On Wheels (driving
 // with any welded) mass over what the Wheels carry slows the start and, less, the top speed, each
-// with a floor; thrusters are dead weight there. Flying, or driving with no Wheels (hovering on the
-// thrusters), mass costs only acceleration: thrust over mass against the first rover that flies,
-// clamped, times thrusterBoost.
-export type SurfaceMotion = { speed: number; accel: number; mass: number; e: number };
+// with a floor; thrusters are dead weight there. Flying, mass costs only acceleration: thrust over mass
+// against the first rover that flies, clamped, times thrusterBoost. Driving with no Wheels (issue 187)
+// scrapes along on the thrusters: the flying factors times NO_WHEELS_SPEED and NO_WHEELS_ACCEL, and
+// noWheels is set (the client's screech and NO WHEELS readout).
+export type SurfaceMotion = { speed: number; accel: number; mass: number; e: number; noWheels?: boolean };
 export function surfaceMotion(ship: Ship): SurfaceMotion {
   const mass = shipMass(ship), wheels = wheelCount(ship);
-  if (ship.mode === "fly" || !wheels) return { speed: 1, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship), mass, e: 0 };
+  if (ship.mode === "fly") return { speed: 1, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship), mass, e: 0 };
+  if (!wheels) return { speed: K.NO_WHEELS_SPEED, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship) * K.NO_WHEELS_ACCEL, mass, e: 0, noWheels: true };
   const e = encumbrance(mass, wheels);
   return { speed: wheelSpeedFactor(e), accel: wheelAccelFactor(e), mass, e };
 }
