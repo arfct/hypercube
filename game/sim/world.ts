@@ -1560,6 +1560,19 @@ export function canMode(ship: Ship, mode: string, state?: WorldState): string | 
 }
 // The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
 export function canPilot(state: WorldState, ship: Ship): string | null { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }
+// Unstuck (#207): the player's way out of a ship that cannot move. Sets the ship down at the home landing site, at rest and
+// driving, as a Return ends. Not the console's cheat: nothing is told to the other players. Refused in a warp lane.
+export function canUnstuck(state: WorldState, ship: Ship): string | null { return ship.warp ? "IN THE LANE" : null; }
+// Whether the ship is stuck: it cannot thrust or drive where it is (no fuel, no thrust, no wheels or thrusters).
+export function isStuck(state: WorldState, ship: Ship): boolean { return !ship.warp && !!canPilot(state, ship); }
+export function unstuck(state: WorldState, ship: Ship): string | null {
+  const why = canUnstuck(state, ship);
+  if (why) return why;
+  const p = setDownHome(state, ship);
+  ship.queue = [];
+  log(state, `${ship.name} unstuck: set down at the landing site on ${p.name}`);
+  return null;
+}
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state: WorldState, ship: Ship, id: string): string | null { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
 
@@ -1600,6 +1613,7 @@ export type ShipMessage =
   | { type: "pilot"; on: boolean; turn?: number; thrust?: number; aim?: number | null; scoop?: boolean; damping?: boolean; fast?: boolean; stop?: boolean }
   | ({ type: "pose" } & Pose)
   | { type: "land"; on: boolean; target?: string; face?: number }
+  | { type: "unstuck" }
   | { type: "dock" } | { type: "undock" } | { type: "found" } | { type: "extractor" }
   | { type: "mode"; mode: string }
   | { type: "cross"; edge: number }
@@ -1641,6 +1655,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     // Your client's position of your ship (docs/netcode.md): taken when plausible, ignored quietly otherwise.
     case "pose": acceptPose(state, ship, msg); return null;
     case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
+    case "unstuck": return unstuck(state, ship);
     case "dock": return dock(state, ship);
     case "undock": return undock(state, ship);
     case "found": return found(state, ship);

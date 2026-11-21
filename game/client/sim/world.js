@@ -1950,6 +1950,20 @@ export function canMode(ship, mode, state) {
 }
 // The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
 export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }
+// Unstuck (#207): the player's way out of a ship that cannot move. Sets the ship down at the home landing site, at rest and
+// driving, as a Return ends. Not the console's cheat: nothing is told to the other players. Refused in a warp lane.
+export function canUnstuck(state, ship) { return ship.warp ? "IN THE LANE" : null; }
+// Whether the ship is stuck: it cannot thrust or drive where it is (no fuel, no thrust, no wheels or thrusters).
+export function isStuck(state, ship) { return !ship.warp && !!canPilot(state, ship); }
+export function unstuck(state, ship) {
+    const why = canUnstuck(state, ship);
+    if (why)
+        return why;
+    const p = setDownHome(state, ship);
+    ship.queue = [];
+    log(state, `${ship.name} unstuck: set down at the landing site on ${p.name}`);
+    return null;
+}
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
 // Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23).
@@ -2012,6 +2026,7 @@ export function act(state, ship, msg) {
             acceptPose(state, ship, msg);
             return null;
         case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
+        case "unstuck": return unstuck(state, ship);
         case "dock": return dock(state, ship);
         case "undock": return undock(state, ship);
         case "found": return found(state, ship);

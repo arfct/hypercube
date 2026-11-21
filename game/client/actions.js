@@ -6,7 +6,7 @@
 // build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, canUnstuck, isStuck, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -73,6 +73,8 @@ function landAction(state, ship, sel, intent = null) {
   const name = target ? `Land on ${bodyName(state, target)}` : "Land";
   return { id: "descend", label: face === null ? name : `${name}, face ${face}`, icon: "south", reason, msg: { type: "land", on: true, ...(target ? { target } : {}) } };
 }
+// Unstuck (#207): sets the ship down at the home landing site. Offered only where the sim would run it.
+export function unstuckAction(state, ship) { return { id: "unstuck", label: "Unstuck", icon: "home_pin", reason: canUnstuck(state, ship), msg: { type: "unstuck" } }; }
 // The base Enter means: the selected one, else one in reach.
 export function enterBase(state, ship, sel) {
   if (sel && sel.kind === "structure") return state.structures.find((s) => s.id === sel.id) ?? null;
@@ -169,8 +171,11 @@ export function primaryAction(state, ship, view) {
   if (ship.surface) {
     const reason = canLaunch(state, ship);
     // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
-    if (reason === "NO FLIGHT ENGINE") return null;
+    if (reason === "NO FLIGHT ENGINE") return isStuck(state, ship) ? { ...unstuckAction(state, ship), label: "UNSTUCK" } : null;
+    // Out of fuel or thrust in the flying mode: the way out is home.
+    if (reason && isStuck(state, ship)) return { ...unstuckAction(state, ship), label: "UNSTUCK" };
     return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
   }
-  return null;
+  // Adrift in space with nothing to thrust, no order and no body to hold at: home is the way out.
+  return isStuck(state, ship) ? { ...unstuckAction(state, ship), label: "UNSTUCK" } : null;
 }

@@ -34,7 +34,7 @@ type ConnState = { name?: string; shipId?: string; userId?: string; handle?: str
 // it was last told it is over budget, and when it last had its handle read again.
 type Meter = { lastInput: number; tokens: number; at: number; warned: number; handleAt: number };
 // Messages whose effect shows at once rather than at the next broadcast.
-const BROADCAST_NOW = new Set(["land", "dock", "undock", "found", "extractor", "turn", "recolor", "pause", "recipe", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
+const BROADCAST_NOW = new Set(["land", "unstuck", "dock", "undock", "found", "extractor", "turn", "recolor", "pause", "recipe", "transfer", "jettison", "unloadall", "loadfor", "access", "open", "rename", "trade", "job"]);
 
 const TICK_MS = DT * 1000;
 const BROADCAST_EVERY = 2;

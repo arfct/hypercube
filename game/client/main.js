@@ -42,7 +42,7 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, unstuckAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
@@ -760,7 +760,7 @@ function enter() {
   if (a.id === "trade") { openTrade(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
   // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
-  if (a.id === "descend" && a.msg) { net.send(a.msg); return; }
+  if ((a.id === "descend" || a.id === "unstuck") && a.msg) { net.send(a.msg); return; }
   runAction(a.id);
 }
 function goToStructure(s) { setFocus({ kind: "structure", id: s.id }); }
@@ -1621,6 +1621,8 @@ function buildMoreMenu() {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot" && !NAV_ACTIONS.includes(a.id)) row(a.icon, a.label, () => runAction(a.id));
+    // Unstuck (#207): home to the landing site, at rest; shown only when the sim would run it (not in a lane).
+    { const u = unstuckAction(state, me); if (!u.reason) row(u.icon, u.label, () => net.send(u.msg)); }
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   // The base's Computer and Ship status at every zoom (plan 59): the base in reach this ship may edit, and your ship.
