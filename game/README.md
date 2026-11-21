@@ -85,7 +85,7 @@ The large button (`primaryAction` in `client/actions.js`, which the Enter key ru
 | More menu | `more_horiz` | map and builder, bottom left (builder: right end) | |
 | Camera control: rotate left and right (not at the galaxy), tilt up and down, swipe | the X-divided square | map and builder, bottom centre | Q, E (not while editing), T, B (below, building only) |
 | Turn a placed piece in place, or the pick (plan 42) | the pitch button; a swipe on the current tile | editing (structure view, the ship level, the builder) | Yaw: D (and R) turns the front to the screen's right, A back; E and Q as before. Pitch: W tips the top away from the camera, S toward it. Over a placed slope or corner they turn it; over an empty cell, the pick. Backquote resets the pick |
-| The large button: Warp / Leave / Dock / Land on <name> / Edit ship / Enter <name> / Launch | `rocket` / `logout` / `flight_land` / `south` / `build` / `login` / `north` | above the bar | Enter |
+| The large button: Warp / Leave / Dock / Land on <name> / Edit ship / Enter <name> / Launch / Unstuck | `rocket` / `logout` / `flight_land` / `south` / `build` / `login` / `north` / `home_pin` | above the bar | Enter |
 | Select | | a tap on a planet, base, field, ore, sector or ship; a tap on empty space clears | |
 | Go (to the selection) | `near_me` | action bar, 1 | a second tap on the selection |
 | Land / Launch | `south` / `north` | action bar, 2 | a second tap on a moon in your planet's space lands on it |
@@ -113,6 +113,7 @@ The large button (`primaryAction` in `client/actions.js`, which the Enter key ru
 | Brake | | keyboard, piloting in Turn steering (slows a driving ship; in space damping brakes); in Direct steering S and the down arrow are the down direction | down arrow, S |
 | Damping: on/off | | the Settings dialog | F |
 | View from below | | the camera control dragged or tilted below the ground, in structure view, at the ship level and in the builder | B |
+| Unstuck | `home_pin` | More, and the large button when the ship cannot move (no fuel, no thrust, no wheels or thrusters); not in a warp lane | |
 | Show away log | `history` | More | L |
 | Inventory sheet | `inventory_2` | bottom left, after Autopilot; More | I |
 | Settings (Steering, Damping, Controller) | `settings` | More; a modal, Close or Escape | |
