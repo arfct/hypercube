@@ -34,7 +34,7 @@ import {
   buildBench, buildingMode, clock, drawTelemetry, editQuarter, editTarget, editing, figure, flashUntil, focus, galaxySelected, ghost,
   ghostKey, hoverBox, hoverInfo, hoverLoop, inventory, landing, lastShipDraw, lastShipDrawn, levelHalfH, levelPose, menuOpen, modelPose,
   myShipId, nearestPlanetTo, pan, pick, pickedBox, pickedPiece, pings, pollGamepad, predicted, receivedAt, roofOff, selectedPlanet,
-  selectedStructure, selection, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
+  selectedStructure, selection, landMark, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
   systemHalfH, tierEndHalfH, trackDirect, trails, underground, viewRecord, viewedIndex, setViewedIndex, setPan, setLastShipDrawn, setLastShipDraw, setGhostKey, setShots,
 } from "../main.js";
 
@@ -663,6 +663,7 @@ export function draw(now) {
     view.under(o.body, face.id === p.id && face.b > 0 && face.b < 1);
     // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
     o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
+    o.body.markFace(landMark && landMark.body === p.id && facesOf(shapeOf(p))[landMark.face] ? facesOf(shapeOf(p))[landMark.face].n : null);
     const fb = face.id === p.id ? face.b : 0;
     poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
     if (asSurface) drawSurface(onSurface, p, groundA);
