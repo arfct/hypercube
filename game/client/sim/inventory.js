@@ -137,7 +137,7 @@ export function jettison(state, ship, item, n) {
     // scoop it straight back, and spread along the orbit a little so the chunks read as several.
     const r0 = r + K.SCOOP_RADIUS * JETTISON_OUT;
     for (let i = 0; i < k; i++)
-        state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item });
+        state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item, jettisoned: true });
     return null;
 }
 // Unload all: everything but the fuel reserve, up to the base's room, into a base in reach.

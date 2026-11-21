@@ -81,7 +81,9 @@ check("laden, it keeps the flight cap and loses only acceleration (thrust over m
 const wheelIron = drive([...base, piece("thruster", "slope")], { ...fuel, "Iron ore": 14 });
 check("the same vehicle on its Wheels loses top speed (its thruster is dead weight)", wheelIron.top < 18 && near(wheelIron.motion.e, flyIron.mass / 1400, 1e-9), `top ${wheelIron.top.toFixed(2)}`);
 const hover = drive([...base.filter((q) => q.block !== "wheels"), piece("thruster", "slope")], { ...fuel, "Iron ore": 14 });
-check("with no Wheels it hovers at the drive cap, unpenalised, slower to start", near(hover.top, 18) && hover.early < 2.5, `top ${hover.top}, early ${hover.early.toFixed(3)}`);
+const flyNoWheels = drive([...base.filter((q) => q.block !== "wheels"), piece("thruster", "slope")], { ...fuel, "Iron ore": 14 }, { mode: "fly" });
+check("with no Wheels it drives scraping: a quarter of the drive cap and a quarter of the flying start (issue 187)", S.NO_WHEELS_SPEED === 0.25 && near(hover.top, 18 * S.NO_WHEELS_SPEED) && hover.motion.noWheels === true && near(hover.early, flyNoWheels.early * S.NO_WHEELS_ACCEL, 1e-9), `top ${hover.top}, early ${hover.early.toFixed(3)} vs flying ${flyNoWheels.early.toFixed(3)}`);
+check("and flies unpenalised", near(flyNoWheels.top, 24) && !flyNoWheels.motion.noWheels, `top ${flyNoWheels.top}`);
 const twoEngines = drive([...base, piece("thruster", "slope"), piece("thruster", "slope")], { ...fuel, "Iron ore": 14 }, { mode: "fly" });
 check("a second Flight engine accelerates the laden flyer harder", twoEngines.early > flyIron.early, `${twoEngines.early.toFixed(3)} > ${flyIron.early.toFixed(3)}`);
 
