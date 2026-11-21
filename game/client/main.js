@@ -40,7 +40,7 @@ import { stackTopLeft } from "./topleft.js";
 import { createWindow } from "./windows.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
-import { tradeBase, canAbandon, canFound } from "./sim/index.js";
+import { tradeBase, canAbandon, canFound, canDisassemble, disassemblyYield } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
@@ -97,7 +97,7 @@ const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEV
 const RECENT_GO = 5;
 // Abandon ship confirmation (plan 40): the same timeout as in wreck.js.
 const ABANDON_MS = 4000;
-let abandonAsked = 0;
+let abandonAsked = 0, disassembleAsked = 0;
 
 const $ = (id) => document.getElementById(id);
 disablePageZoom();
@@ -1733,6 +1733,18 @@ function buildComputerMenu(pane = null) {
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
+  // Disassemble (#184): the crew takes the whole base apart into the cargo; a second tap within ABANDON_MS confirms.
+  if (me && !canDisassemble(state, me, s)) {
+    const sep = document.createElement("div"); sep.className = "sep"; panel.append(sep);
+    const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
+    b.innerHTML = `<span class="ms">construction</span><span class="t"></span><span class="v"></span>`;
+    b.querySelector(".t").textContent = "Disassemble base"; b.querySelector(".v").textContent = `${totalOf(disassemblyYield(s))} ITEMS BACK`;
+    b.addEventListener("click", () => {
+      if (performance.now() - disassembleAsked < ABANDON_MS) { disassembleAsked = 0; net.send({ type: "disassemble", structure: s.id }); setMenu(null); return; }
+      disassembleAsked = performance.now(); toast(`DISASSEMBLE: ${s.name.toUpperCase()} IS TAKEN APART. CHOOSE IT AGAIN TO CONFIRM`);
+    });
+    panel.append(b);
+  }
 }
 // The name row of your ship or a base you own: a button that turns into a text field; Enter renames, Escape or leaving it cancels.
 function nameRow(panel, label, name, rename) {
