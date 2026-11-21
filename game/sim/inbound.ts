@@ -55,6 +55,7 @@ const SHAPES: Record<string, Shape> = {
   recover: { id: ID },
   salvage: { id: ID },
   pause: { structure: ID, id: ID, on: B },
+  disassemble: { structure: ID },
   recipe: { structure: ID, id: ID, recipe: S(), on: B },
   turn: { structure: ID, id: ID, quarters: N, orient: N },
   recolor: { structure: ID, id: ID, color: S() },

@@ -49,6 +49,7 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `recover {wreck?}` | Beside its own wreck: weld the Cockpit frame from the cargo and fly it again; the loaner goes home |
 | `salvage {wreck?}` | Beside a wreck: take its cargo, then grind its pieces for their cost (another player's wreck is theirs for a day) |
 | `abandon {confirm}` | Stranded on a surface: leave the ship as a wreck and fly a loaner from the hub (`confirm: true`) |
+| `disassemble {confirm, base?}` | Take a base in reach apart (owner or crew, never an NPC base): every piece's cost, the Computer last, then its pool into your cargo; the rest is left loose at the site (`confirm: true`) |
 | `away_log {lines?}` | The world's log, newest last |
 | `console {line}` | One line of the debug console as your ship ([../game/README.md](../game/README.md), Console): `help`, `status`, the cheats (`tp`, `give`, `take`, `unlock`, `fix`, `unstuck`, `time`), and every tool above by position. Needs the `console` scope. Each cheat that changes anything is logged for every player; `CONSOLE_CHEATS: "off"` refuses them on a deploy |
 

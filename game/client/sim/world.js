@@ -17,6 +17,7 @@ import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, setMember, setOpen, renameBase } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip } from "./wreck.js";
+import { disassemble } from "./disassemble.js";
 import { totalOf, addItem, takeItem, fuelIn, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, builtTier } from "./cores.js";
@@ -2040,6 +2041,7 @@ export function act(state, ship, msg) {
         case "recover": return recoverWreck(state, ship, idOf(msg.id));
         case "salvage": return salvageWreck(state, ship, idOf(msg.id));
         case "abandon": return abandonShip(state, ship);
+        case "disassemble": return disassemble(state, ship, idOf(msg.structure));
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);
