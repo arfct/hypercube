@@ -1551,8 +1551,10 @@ export function thrusterCount(ship) { return ship.pieces.reduce((n, q) => n + (q
 export function weldedThrust(ship) { return ship.pieces.reduce((t, q) => t + (q.welded ? blockOf(q.block).thrust ?? 0 : 0), 0); }
 export function surfaceMotion(ship) {
     const mass = shipMass(ship), wheels = wheelCount(ship);
-    if (ship.mode === "fly" || !wheels)
+    if (ship.mode === "fly")
         return { speed: 1, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship), mass, e: 0 };
+    if (!wheels)
+        return { speed: K.NO_WHEELS_SPEED, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship) * K.NO_WHEELS_ACCEL, mass, e: 0, noWheels: true };
     const e = encumbrance(mass, wheels);
     return { speed: wheelSpeedFactor(e), accel: wheelAccelFactor(e), mass, e };
 }
