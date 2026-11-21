@@ -63,6 +63,9 @@
   #console .in .prompt { color:var(--flag); }
   #console input { flex:1; font:inherit; letter-spacing:inherit; color:var(--ink); background:none; border:0; padding:0; outline:none; }
   #toast { right:var(--sar); bottom:104px; }
+  /* The surface compass (issue 192, client/compass.js): the face's N, E, S, W at the right edge, mid height. */
+  #compass { right:var(--sar); top:50%; transform:translateY(-50%); }
+  #compass .ui-box { margin-left:auto; }
   .ms { font-family:"Material Symbols Sharp"; font-weight:normal; font-style:normal; font-size:22px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-block; white-space:nowrap; direction:ltr; font-variation-settings:"FILL" 0, "wght" 100, "GRAD" 0, "opsz" 24; -webkit-font-smoothing:antialiased; }
   .ms.fill { font-variation-settings:"FILL" 1, "wght" 100, "GRAD" 0, "opsz" 24; }
   button { font:inherit; font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
@@ -330,6 +333,7 @@
 <input id="chatInput" type="text" maxlength="120" autocomplete="off" spellcheck="false" aria-label="Say to the world" placeholder="SAY TO THE WORLD, ENTER SENDS" hidden>
 <div id="console" hidden role="region" aria-label="Console"><div class="out"></div><div class="in"><span class="prompt" aria-hidden="true">&gt;</span><input type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Console command"></div></div>
 <pre id="toast" class="console" role="status" aria-live="polite"></pre>
+<pre id="compass" class="console" aria-label="Compass"></pre>
 <div id="howto" role="dialog" aria-label="How to play" hidden></div>
 <div id="buildWin" role="dialog" aria-label="Build window" hidden></div>
 <div id="picker" hidden></div>

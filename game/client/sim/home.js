@@ -70,6 +70,15 @@ export function spawnPoint(state, k) {
 }
 // Sets a ship down on the home surface at a spawn point, at rest and driving: a new ship, the
 // loaner (plan 40) and an order home (Return) all end here.
+// How near the landing site, in cells, a ship on its face is home (Home is refused there, issue 192):
+// the spawn spiral's first rings, where setDownHome puts a returning ship.
+export const HOME_SITE_CELLS = 12;
+export function atHomeSite(state, ship) {
+    const site = landingSite(state);
+    if (ship.surface !== site.planet.id || (ship.face ?? homeFace(site.planet)) !== homeFace(site.planet))
+        return false;
+    return Math.hypot(ship.x / K.CELL_UNITS - (site.x + 0.5), ship.y / K.CELL_UNITS - (site.y + 0.5)) <= HOME_SITE_CELLS;
+}
 export function setDownHome(state, ship, k = state.ships.indexOf(ship)) {
     const at = spawnPoint(state, Math.max(0, k));
     Object.assign(ship, {
