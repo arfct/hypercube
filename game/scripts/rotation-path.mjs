@@ -49,7 +49,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   for (const q of ship.pieces) delete q.orient;
   state.v = 24;
   upgradeState(state);
-  check("a v24 world loads as the current version", state.v === createWorld("v", 0).v && state.v === 26);
+  check("a v24 world loads as the current version", state.v === createWorld("v", 0).v);
   check("every old piece takes the orientation its dir names", base.pieces.map((q) => q.orient).join() === "3,2,3,1,0,0", base.pieces.map((q) => q.orient).join());
   check("a ship's pieces are migrated too", ship.pieces.every((q) => q.orient === orientOfDir(q.kind, q.dir)));
   check("dirs are untouched, so every old piece draws as before", base.pieces.map((q) => q.dir).join() === "W,S,NW,SE,,");

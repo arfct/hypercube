@@ -43,6 +43,7 @@ const SHAPES: Record<string, Shape> = {
   pose: { x: N, y: N, vx: N, vy: N, heading: N, sector: N, surface: or(S(), "null"), face: or(N, "null"), brad: N, speed: N, turnTicks: N },
   land: { on: B, target: or(S(), "null"), face: or(N, "null") },
   dock: {}, undock: {}, found: {}, extractor: {}, abandon: {},
+  boost: { on: B },
   mode: { mode: S() },
   cross: { edge: N },
   figure: { field: N },
