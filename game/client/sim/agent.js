@@ -7,7 +7,7 @@ import { blockOf, BLOCKS, isBlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt } from "./universe.js";
 import { fieldCentre, homeFace } from "./surface.js";
-import { basesInReach } from "./inventory.js";
+import { basesInReach, canUnloadAll } from "./inventory.js";
 import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
 import { isNpcBase } from "./npc.js";
 import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
@@ -34,7 +34,7 @@ export const AGENT_TOOLS = [
     { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name; on your surface it drives there) or a neighbouring sector (name or index, warps along the lane). Every flight needs a Flight engine and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land. goto does the same with the route checked first and the landing included. Replaces the ship's current order, as a click in the game does.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
     { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
     { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
-    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
+    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. The cargo stays aboard: transfer item 'all' to 'base' unloads it into the pool.", inputSchema: { type: "object", properties: props() } },
     { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
     { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive near an ore field (field index from look, default the nearest with ore) and send the builder back and forth to collect it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
     { name: "haul", title: "Haul", readOnly: false, description: "Take the cargo to your newest base (one you own or are crew at, with a Computer) and unload it into its pool, where the crew builds from it: a flight and a pad for an orbit base, a drive or a flight and a set-down beside a surface base.", inputSchema: { type: "object", properties: props() } },
@@ -98,6 +98,7 @@ function actionsOf(state, ship) {
         launch: canLaunch(state, ship),
         dock: canDock(state, ship),
         undock: canUndock(state, ship),
+        unload: ship.pad ? canUnloadAll(state, ship, ship.pad.structure) : "NOT DOCKED",
         mine: surface ? canScoop(state, ship, surface.id) : canScoop(state, ship),
         haul: canHaul(state, ship),
         found_base: canFound(state, ship),
@@ -117,6 +118,9 @@ function goalOf(state, ship, a) {
         return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
     const room = cargoRoom(ship), carried = cargoToUnload(ship);
     const flies = !thrustReason(state, ship);
+    // Setting down keeps the cargo aboard (#202): docked at a base that takes it, unload is the step.
+    if (ship.pad && carried > 0 && !a.unload)
+        return "Docked with cargo: unload it into the pool (transfer, item all, to base).";
     if (room <= 0)
         return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
     if (ship.surface && !flies)

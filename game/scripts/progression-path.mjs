@@ -494,7 +494,7 @@ function build() {
     const s = todo.find((x) => S.nearStructure(state, x, base));
     if (!s) return;
     // A ship's blocks are welded docked: a ship's edit draws on the base's pool only docked (plan 23).
-    // Docking unloads the cargo, the leader's stash with it, so a ship docks only once the crew holds the cost.
+    // A ship docks only once the crew holds the cost.
     if (s.pad?.structure !== base.id) { if (!s.order && !S.costShortfall([pool()], b.cost)) send(s, { type: "dock" }); return; }
     if (S.costShortfall(S.buildReach(s, base), b.cost)) { if (state.t % 300 < 1) say(`${block} on ${s.name}: ${S.costShortfall(S.buildReach(s, base), b.cost)}`); return; }
     if (!weld(s, s, block)) return;

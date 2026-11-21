@@ -140,7 +140,7 @@ export function jettison(state, ship, item, n) {
         state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item });
     return null;
 }
-// Unload all: the dock's unload (everything but the fuel reserve, up to the base's room) into a base in reach.
+// Unload all: everything but the fuel reserve, up to the base's room, into a base in reach.
 export function canUnloadAll(state, ship, structure) {
     if (ship.warp)
         return "IN THE LANE";
