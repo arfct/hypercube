@@ -775,6 +775,9 @@ export function draw(now) {
     const o = shipObjects(ship), w = shipWorld(ship, galaxyOn); let cx = w.x, cy = w.y;
     // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
     const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface && onShownFace(planet(ship.surface), ship)) : true);
+    // Crew on the map (issue 192): a ship on a surface that is not the one shown is a mark on its
+    // body's rim, labelled, at the system and planet levels.
+    if (!visible && !galaxyOn && ship.surface && !ship.warp && inShownSector(ship) && anchors.has(`planet:${ship.surface}`)) { drawOnBody(ship, o, anchors.get(`planet:${ship.surface}`), markA, wppAt, bands); continue; }
     // In space a ship is an orbiter, drawn over the bodies; on a surface it sits among the structures.
     const orbiter = !ship.surface;
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
@@ -783,7 +786,8 @@ export function draw(now) {
     const shipA = ship.surface && !galaxyOn ? groundA : markA;
     const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible, shipA * (1 - (ship.id === myShipId ? gridK : 0)));
     o.heading.show(false); o.thrust.show(false);
-    o.label.show(seen && shipA >= 0.5 && ship.id === myShipId && !galaxyOn && gridK < 0.5); if (!visible) { o.marker.show(false); continue; }
+    // Your ship's label, and every other ship's at every level (issue 192: crew on the map); yours not at its own tier.
+    o.label.show(seen && shipA >= 0.5 && (ship.id === myShipId ? !galaxyOn && gridK < 0.5 : true)); if (!visible) { o.marker.show(false); continue; }
     const s = ship.surface && !galaxyOn ? w.k * VS.SURFACE_SHIP_STEP : shipScale(wppAt(cx, cy), galaxyOn, bands.orbits);
     const mineK = ship.id === myShipId ? gridK : 0;
     rememberTrail(ship, cx, cy);
@@ -813,7 +817,7 @@ export function draw(now) {
     o.marker.show(false);
     if (!galaxyOn && mineK < 0.5) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (ship.id === myShipId) setLastShipDraw({ x: cx, y: cy, z });
-    if (!galaxyOn && mineK < 0.5) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+    if (mineK < 0.5 && (!galaxyOn || ship.id !== myShipId)) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, seen && shipA >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
@@ -1180,6 +1184,17 @@ function hideLabelsOverBodies(sector, wppAt) {
 // The body's drawn radius: its world radius, raised to a pixel floor, held under its world cap (screenCaps), never under BODY_MIN_PX.
 export function bodyRadius(radius, wpp, capWorld = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capWorld, BODY_MIN_PX * wpp)); }
 // The ship mark in space by level: a pixel floor as a mark.
+// A ship on a surface seen from the system or planet level (issue 192): its mark at the map's size,
+// on the body's drawn rim at a bearing of its own (so two on one body sit apart), labelled.
+function drawOnBody(ship, o, body, markA, wppAt, bands) {
+  if (o.orbiter !== true) { o.orbiter = true; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, true); }
+  const a = (hashSeed(ship.id) % 360) * (Math.PI / 180), r = body.r / 1.4, x = body.x + Math.cos(a) * r, y = body.y + Math.sin(a) * r;
+  const seen = showAt(o.station, true, markA); showAt(o.trail, false); o.heading.show(false); o.thrust.show(false); o.marker.show(false);
+  const s = shipScale(wppAt(x, y), false, bands.orbits);
+  o.station.group.position.set(x, y, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = a;
+  o.label.show(seen && markA >= 0.5);
+  if (o.label.on) o.label.place(x, y, s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+}
 function shipScale(wpp, asGalaxy = atGalaxy(), wide = focus.kind === "system" ? 1 : 0) {
   // At the galaxy, where a sector is a dot, the mark is sized in pixels (the hull is six cells long, so about 13 px).
   // Below it the floor runs from 6 px a cell near a planet to 4 at the system's framings, with the zoom (plan 65).

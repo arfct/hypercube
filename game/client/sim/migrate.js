@@ -17,7 +17,7 @@ import { validOrient, orientOfDir } from "./orient.js";
 import { PIECE_COLORS, fuelReserve, planetById, structureById, orbitBase, log, layoutOf, homeSector, hasComputer, extractorPiece, extractorCell, extractorAt, computerPiece, bradOf, baseName, allPlanets, addNpcBase } from "./world.js";
 const HALF = K.STRUCTURE_CELLS / 2;
 /** The version this code writes: upgradeState brings an older state up to it and refuses a newer one. */
-export const STATE_VERSION = 26;
+export const STATE_VERSION = 27;
 /** A stored state from a newer build than this one. Nothing in it was changed. */
 export class NewerStateError extends Error {
     v;
@@ -40,6 +40,8 @@ export function upgradeState(state) {
     // the new grid. A ship keeps its size, larger than its Cockpit allows or not; only growing past it is refused.
     if ((state.v ?? 0) < 26)
         migrateShipGrids(state);
+    // v26 to v27 (issue 192): a ship may carry boostAt (Shift under the autopilot) and an order lift (a Return
+    // launched from the home planet's surface). Both are optional and absent means off, so nothing is rewritten.
     const old = state;
     // v3 to v4 (plan 41): the one sector becomes the home sector of a galaxy from the world seed.
     if (!state.sectors && old.sector) {
