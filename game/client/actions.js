@@ -73,8 +73,16 @@ function landAction(state, ship, sel, intent = null) {
   const name = target ? `Land on ${bodyName(state, target)}` : "Land";
   return { id: "descend", label: face === null ? name : `${name}, face ${face}`, icon: "south", reason, msg: { type: "land", on: true, ...(target ? { target } : {}) } };
 }
+// The body and face a Land would come down on, for the scene to light (#178), or null: the chosen body when it is a planet or moon.
+export function landMark(state, ship, sel, intent = null) {
+  if (!ship || ship.surface || ship.warp) return null;
+  const target = landTarget(state, ship, sel, intent);
+  if (!target || !bodyOf(state, target) || canLand(state, ship, target)) return null;
+  const face = landingFace(state, ship, target);
+  return face === null ? null : { body: target, face };
+}
 // Unstuck (#207): sets the ship down at the home landing site. Offered only where the sim would run it.
-export function unstuckAction(state, ship) { return { id: "unstuck", label: "Unstuck", icon: "home_pin", reason: canUnstuck(state, ship), msg: { type: "unstuck" } }; }
+export function unstuckAction(state, ship) { return { id: "unstuck", label: "Unstuck", icon: "home", reason: canUnstuck(state, ship), msg: { type: "unstuck" } }; }
 // The base Enter means: the selected one, else one in reach.
 export function enterBase(state, ship, sel) {
   if (sel && sel.kind === "structure") return state.structures.find((s) => s.id === sel.id) ?? null;

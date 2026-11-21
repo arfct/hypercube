@@ -42,7 +42,7 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, unstuckAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, unstuckAction, landMark as landMarkOf, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
@@ -1516,6 +1516,8 @@ function barView() { if (myShip()?.surface) landIntent = null; return { selectio
 // worked out when something they read changes (a state message, the selection, the view, build
 // mode, the stick, the roof, the land intent), not every frame.
 let barStamp = "", barPrimary = null;
+// The body and face the Land action would come down on, lit on the body by the scene (#178).
+export let landMark = null;
 function barChanged(me) {
   const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
   const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}`;
@@ -1527,6 +1529,7 @@ function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
   barPrimary = me && state ? primaryAction(state, me, barView()) : null;
+  landMark = me && state ? landMarkOf(state, me, selection, landIntent) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
   const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
