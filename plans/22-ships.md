@@ -31,7 +31,7 @@ Settled 2026-11-03: the world builds nothing for its players. There is no hub; e
 | Its Computer, which anyone could upgrade | Every base's own Computer, laid when a player founds it (plan 50) |
 | Carry jobs (plan 34) | The home sector's depot posts them; a job is delivered docked at the depot, from the cargo, and its pay goes into the cargo (refused `NO ROOM FOR THE PAY` when it does not fit) |
 | A drone's destination (plan 17) | Any base the drone's owner may use in its sector; there is no default end |
-| Haul to the hub | Haul to your base: the newest base you own or are crew at in this sector with a Computer. To an orbit base the ship flies to the planet's space and sets down on a free pad, unloading as a dock does; to a surface base it flies there, descends at the base and unloads into its pool. Refused `FOUND A BASE TO HAUL TO` without one |
+| Haul to the hub | Haul to your base: the newest base you own or are crew at in this sector with a Computer. To an orbit base the ship flies to the planet's space and sets down on a free pad and unloads into its pool; to a surface base it flies there, descends at the base and unloads into its pool. Refused `FOUND A BASE TO HAUL TO` without one |
 | Return to the hub | Return home: fly to the home planet's space and descend to the landing site |
 | A safe dock by drifting in, and the default `landed: hub` | None: a ship holds in a planet's space or sits on a surface or a pad. The `landed` field stays, always null |
 | The loaner's home and a wreck's respawn (plan 40) | The landing site: the loaner (a Cockpit, one Thruster, one Cargo, lent, with the fuel reserve) is set down there |
