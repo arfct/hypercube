@@ -42,7 +42,7 @@ const HOW_TOUCH = [
     ["FLY", "fly or drive: the action menu; driving with no Wheels is slow"],
   ]],
   ["BUILD", [
-    ["TURN", "in build mode, the buttons over the piece row: yaw, pitch and roll"],
+    ["TURN", "the buttons over the piece row: yaw, pitch and roll"],
   ]],
   ["COLLECT", [
     ["COLLECT", "the loader button on the right: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
