@@ -436,7 +436,7 @@ Shortcuts are physical key positions (`KeyboardEvent.code`), not characters, so 
 
 ## Builder gestures
 
-With the Edit tool on: D (or R) and A yaw the pick or the placed piece under the pointer, W and S pitch it (plan 42), Backquote resets the pick, , and . step its profile (the miter; [ and ] stay zoom), F flips it where its kind has a flip, O lifts the roof, X is the Delete tool, Z undoes, 1 to 3 pick the layer.
+With the Edit tool on, in any build mode: W and S pitch the pick or the placed piece under the pointer, A and D roll it, Q and E (and R, as E) yaw it (plan 42; the picker's yaw, pitch and roll buttons do the same on touch), Backquote resets the pick, , and . step its profile (the miter; [ and ] stay zoom), F flips it where its kind has a flip, O lifts the roof, X is the Delete tool, Z undoes, 1 to 3 pick the layer.
 
 Building attaches to the face that was tapped: the ray from the pointer walks the cells it crosses one axis at a time (`client/cells.js`, a 3D DDA, so a ray through a cell's corner never attaches diagonally), the first occupied cell is the hit and the cell before it is where the new piece goes; a tap on nothing lands on the picked layer's plane; a Landing Pad always lands on the foundation. Picking uses the sim time of the last frame, so on a moving surface a tap lands where the structure was drawn. Click and drag lays a straight run of pieces from the first cell to the pointer at the first cell's height. Hover outlines, in chartreuse, the face a placement would attach to (or the cell on the layer plane), and the whole block with the delete tool; a tap flashes the same outline for 180 ms, which is how touch sees it.
 

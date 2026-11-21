@@ -9,7 +9,7 @@ This plan does not change the piece kinds, the profiles or the face-attach rule 
 - Rotations are quarter turns only. A piece occupies its whole cell (plan 21), so a turn that is not a multiple of 90 degrees would leave the grid.
 - Q and E in the editor act on the placed piece under the pointer and on the pick over an empty cell; outside the editor they turn the camera (shipped in PR 43). This plan keeps that split for every rotation key.
 - Keys are physical positions (`KeyboardEvent.code`), so the cluster sits in the same place on Dvorak and AZERTY (plan 38).
-- Amended (the first build, yaw and pitch only): a piece stores `orient`, 0 to 23, 4 x tilt + yaw (`sim/orient.ts`): tilt is where the model's top went (up, E, S, W, N, down), yaw the upright model's low side, so the old `dir` is the yaw and the four upright orientations are the old dirs; state v25 gives every stored piece the orientation its dir names (`migrateOrient`). Yaw is on A and D (R as D) and still on Q and E; pitch on W and S, about the camera's right snapped to the grid (+x at the N view, turning a quarter with each compass view); Backquote resets the pick (Shift + Backquote drops the console while editing). Roll is not bound: Q and E keep their yaw. Only armor's shape pieces tip (slope, corner and inner corner of Light, Heavy and Titanium armor): every functional block keeps its top up (thrusters, wheels, pads, solar, machines read "up"), so the sim refuses a tip for them (A <BLOCK> STAYS UPRIGHT) and a cube or a flat piece stores 0. The touch control is the current piece's tile in the build row (swipe across to yaw, up and down to pitch, a quarter per 32 px, the axis held from the first 12 px) and a pitch button (`3d_rotation`) above the rotate button. Proposed 1 to 5 are taken as written. The controller binding is not built.
+- Amended (the first build, yaw and pitch only): a piece stores `orient`, 0 to 23, 4 x tilt + yaw (`sim/orient.ts`): tilt is where the model's top went (up, E, S, W, N, down), yaw the upright model's low side, so the old `dir` is the yaw and the four upright orientations are the old dirs; state v25 gives every stored piece the orientation its dir names (`migrateOrient`). Pitch is on W and S, about the camera's right snapped to the grid (+x at the N view, turning a quarter with each compass view); roll on A and D, about the camera's forward snapped to the grid (the horizontal axis square to the pitch axis), D tipping the top to the screen's right; yaw on Q and E (R as E), as outside the editor Q and E turn the camera. The 24 orientations already hold every roll, so roll adds no stored state. Backquote resets the pick (Shift + Backquote drops the console while editing). Only armor's shape pieces tip (slope, corner and inner corner of Light, Heavy and Titanium armor): every functional block keeps its top up (thrusters, wheels, pads, solar, machines read "up"), so the sim refuses a tip for them (A <BLOCK> STAYS UPRIGHT) and a cube or a flat piece stores 0. The touch control is the current piece's tile in the build row (swipe across to yaw, up and down to pitch, a quarter per 32 px, the axis held from the first 12 px) and a pitch button (`3d_rotation`) and a roll button (`rotate_90_degrees_cw`) beside the rotate button. Proposed 1 to 5 are taken as written. The controller binding is not built.
 
 ## Prior art
 
@@ -32,15 +32,15 @@ Rendering: the piece's model is built as now and the group is rotated by the ori
 
 | Action | Keys | Frame |
 |---|---|---|
-| Yaw (turn about the vertical) | D turns the piece's front to the screen's right, A to the left | the world's up |
+| Yaw (turn about the vertical) | E clockwise on screen, Q back | the world's up |
 | Pitch (tip away from or toward the camera) | W away (forward, as a flight stick), S toward | the camera's right, snapped to the nearest grid axis |
-| Roll (tilt left or right as seen) | Q left, E right (the top moves to the screen's right) | the camera's forward, snapped to the nearest horizontal grid axis |
+| Roll (tilt left or right as seen) | A left, D right (the top moves to the screen's right) | the camera's forward, snapped to the nearest horizontal grid axis |
 | Reset the pick's orientation | Backquote | |
-| Old yaw key | R, kept as an alias of D | |
+| Old yaw key | R, kept as an alias of E | |
 
 Every key acts on the placed piece under the pointer when there is one, else on the pick, as Q and E do now. Each turn animates over 120 ms and is undoable (Z). The axes are the camera's because a world-fixed pitch reads backwards half the time: after a quarter turn of the view, "tip toward me" would tip sideways. Snapping the camera's axes to the grid keeps a turn exact at any view angle; at the three-quarter view (azimuth 45) the camera's right falls between two grid axes, so the snap takes the one nearer the screen's horizontal, and the rule is the same at every azimuth.
 
-This moves the yaw that Q and E do today to A and D, and Q and E become roll, as in the request and in both games above. In the editor W, A, S and D are free: the flight keys are off while editing.
+Q and E keep yaw in the editor, the turn they make on the camera outside it, and A and D take roll. In the editor W, A, S and D are free: the flight keys are off while editing.
 
 A hint: while the editor is open and a piece with sides is picked or hovered, three small arcs round the ghost show the yaw, pitch and roll axes with their key letters, in the dim lavender of the grid; they hide after the first turn of a session and return from Settings.
 

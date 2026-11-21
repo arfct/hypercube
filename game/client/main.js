@@ -1335,12 +1335,13 @@ function deleteAtPoint(px, py) {
 // The rotation keys in the editor (plan 42) turn the placed piece under the pointer in place (a slope or a
 // corner), or, over an empty cell, the pick; the camera turns by the camera control there. Yaw is about the
 // vertical (positive: clockwise on screen); pitch about the camera's right snapped to the grid's axes, the
-// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera). The turn
+// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera); roll about the
+// camera's forward snapped the same way (positive: D, the top tips to the screen's right). The turn
 // message carries the new orientation, and undo sends the old one back.
 let lastEditPointer = null;
 function turnPlaced(s, q, axis, n) {
   if (!hasSides(q.kind)) { toast("THAT PIECE DOES NOT TURN"); return false; }
-  if (axis === "pitch" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
+  if (axis !== "yaw" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
   const from = orientOf(q), to = turnInView(from, axis, n, editQuarter());
   net.send({ type: "turn", structure: s.id, id: q.id, quarters: 0, orient: to });
   remember({ placed: [], removed: [], turned: [{ id: q.id, from, to }] });
@@ -2323,6 +2324,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyK") toggleBuildWindow();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
+  if (c === "KeyR" && editing) turnUnderPointer("yaw", 1);
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
@@ -2333,10 +2335,9 @@ addEventListener("keydown", (e) => {
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
     if (c === "KeyO") ui.roof.click();
-    // Plan 42's keys: A and D yaw (D turns the front to the screen's right), R as D; W and S pitch (W tips the
-    // top away from the camera). The stick keys are off while editing, so the cluster is free.
-    if (c === "KeyD" || c === "KeyR") turnUnderPointer("yaw", -1);
-    if (c === "KeyA") turnUnderPointer("yaw", 1);
+    // Plan 42's keys: W and S pitch (W tips the top away from the camera), A and D roll (D tips the top to the
+    // screen's right), Q and E yaw (R as E). The stick keys are off while editing, so the cluster is free.
+    if (c === "KeyA" || c === "KeyD") turnUnderPointer("roll", c === "KeyD" ? 1 : -1);
     if (c === "KeyW" || c === "KeyS") { e.preventDefault(); turnUnderPointer("pitch", c === "KeyW" ? 1 : -1); }
     if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");

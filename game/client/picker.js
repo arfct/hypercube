@@ -165,7 +165,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   }
 
   // ---- the modifiers above the row: Colour (a sphere) and Orientation (rotate, the low side lettered) ----
-  let colourButton = null, rotateButton = null, pitchButton = null, flipButton = null, dirTag = null;
+  let colourButton = null, rotateButton = null, pitchButton = null, rollButton = null, flipButton = null, dirTag = null;
   const pop = el("div", "pop"); pop.hidden = true; pop.setAttribute("role", "menu"); document.body.append(pop);
   let popFor = null;
   function closePop() { pop.hidden = true; if (popFor) popFor.classList.remove("open"); popFor = null; }
@@ -199,20 +199,24 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     pitchButton = el("button", "ib"); pitchButton.type = "button"; pitchButton.id = "btnPitch";
     pitchButton.append(icon("3d_rotation"));
     pitchButton.addEventListener("click", () => turn("pitch", 1));
+    // Roll: the top tips to the screen's right, as D.
+    rollButton = el("button", "ib"); rollButton.type = "button"; rollButton.id = "btnRoll";
+    rollButton.append(icon("rotate_90_degrees_cw"));
+    rollButton.addEventListener("click", () => turn("roll", 1));
     flipButton = el("button", "ib"); flipButton.type = "button"; flipButton.id = "btnFlip"; flipButton.title = "Flip (F)"; flipButton.setAttribute("aria-label", "Flip"); flipButton.append(icon("swap_horiz"));
     flipButton.addEventListener("click", flip);
-    controls.append(colourButton, rotateButton, pitchButton, flipButton);
-    bindTip(colourButton); bindTip(rotateButton); bindTip(pitchButton); bindTip(flipButton);
+    controls.append(colourButton, rotateButton, pitchButton, rollButton, flipButton);
+    bindTip(colourButton); bindTip(rotateButton); bindTip(pitchButton); bindTip(rollButton); bindTip(flipButton);
   }
   function setProfile(profile) { if (!hasSides(pick.kind)) return; pick.profile = profile; refresh(); onChange?.("profile", profile); }
   function stepProfile(n) { setProfile(PROFILES[(((PROFILES.indexOf(pick.profile) + n) % PROFILES.length) + PROFILES.length) % PROFILES.length]); }
-  // Orientation (plan 42): yaw or pitch of the pick, or with the Select tool on, of the picked piece. A pitch of a
+  // Orientation (plan 42): yaw, pitch or roll of the pick, or with the Select tool on, of the picked piece. A pitch or roll of a
   // block that stays upright is refused with the reason; a cube or a flat piece has nothing to turn.
   function setOrient(o) { pick.orient = o; pick.dir = DIRS[yawOf(o)]; refresh(); onChange?.("dir", pick.dir); }
   function turn(axis, n) {
     if (selecting()) { if (onModify?.("turn", { axis, n })) refresh(); return; }
     if (!hasSides(pick.kind)) return;
-    if (axis === "pitch" && !canTip(pick.block, pick.kind)) { onRefused(`A ${(blockById.get(pick.block)?.name ?? "block").toUpperCase()} STAYS UPRIGHT`); return; }
+    if (axis !== "yaw" && !canTip(pick.block, pick.kind)) { onRefused(`A ${(blockById.get(pick.block)?.name ?? "block").toUpperCase()} STAYS UPRIGHT`); return; }
     setOrient(turnPick(pick.orient, axis, n));
   }
   function rotate(quarters) { turn("yaw", quarters); }
@@ -226,9 +230,11 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     colourButton.title = `Colour: ${colourName(shownColour())}` + (selecting() ? (sel ? " (recolours the picked piece)" : ": pick a piece first") : ""); colourButton.setAttribute("aria-label", colourButton.title);
     const o = selecting() ? sel && validOrient(sel.orient) ? sel.orient : 0 : fitOrient(pick.block, pick.kind, pick.orient), tips = selecting() ? !!sel && canTip(sel.block, sel.kind) : canTip(pick.block, pick.kind);
     rotateButton.disabled = !sides; dirTag.textContent = sides && dir ? (selecting() ? dir : pick.dir) + (tiltOf(o) ? "\u2195" : "") : "";
-    rotateButton.title = sides ? `Yaw (A, D): low side ${selecting() ? dir : pick.dir}${tipName(o)}` + (selecting() ? ", of the picked piece" : "; over a placed piece the keys turn it") : "Yaw (A, D)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    rotateButton.title = sides ? `Yaw (Q, E): low side ${selecting() ? dir : pick.dir}${tipName(o)}` + (selecting() ? ", of the picked piece" : "; over a placed piece the keys turn it") : "Yaw (Q, E)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     pitchButton.disabled = !tips; pitchButton.hidden = !sides;
     pitchButton.title = tips ? "Pitch (W, S): tip the top away from the camera" + (selecting() ? ", the picked piece" : "") : "Pitch (W, S): armor's slopes and corners only"; pitchButton.setAttribute("aria-label", pitchButton.title);
+    rollButton.disabled = !tips; rollButton.hidden = !sides;
+    rollButton.title = tips ? "Roll (A, D): tip the top to the screen's right" + (selecting() ? ", the picked piece" : "") : "Roll (A, D): armor's slopes and corners only"; rollButton.setAttribute("aria-label", rollButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
   }
 
