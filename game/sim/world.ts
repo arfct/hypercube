@@ -17,6 +17,7 @@ import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor, type Reach } from "./r
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, migrateAccess, refreshNames, setMember, setOpen, renameBase, type Access, type MemberRole } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip, type Wreck } from "./wreck.js";
+import { disassemble } from "./disassemble.js";
 import { totalOf, addItem, takeItem, fuelIn, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, weldedCount, tickGrid, type Items, type Batch, type PowerReport, type GridMember, type Grid } from "./economy.js";
 import { actInventory, type InventoryMessage } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, builtTier } from "./cores.js";
@@ -1612,6 +1613,7 @@ export type ShipMessage =
   | { type: "repair"; structure: string; id: string }
   | { type: "recover"; id: string } | { type: "salvage"; id: string } | { type: "abandon" }
   | { type: "pause"; structure: string; id: string; on: boolean }
+  | { type: "disassemble"; structure: string }
   | { type: "recipe"; structure: string; id: string; recipe: string; on: boolean }
   | { type: "turn"; structure: string; id: string; quarters: number; orient?: number }
   | { type: "recolor"; structure: string; id: string; color: string }
@@ -1657,6 +1659,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "recover": return recoverWreck(state, ship, idOf(msg.id));
     case "salvage": return salvageWreck(state, ship, idOf(msg.id));
     case "abandon": return abandonShip(state, ship);
+    case "disassemble": return disassemble(state, ship, idOf(msg.structure));
     case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
     case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);

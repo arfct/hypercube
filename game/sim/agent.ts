@@ -71,6 +71,7 @@ export const AGENT_TOOLS: ToolDef[] = [
   { name: "recover", title: "Recover a wreck", readOnly: false, description: "Beside your own wreck on a surface (look's wrecks): weld its Cockpit frame from your cargo (a Cockpit's cost) and fly it again, with its cargo; the loaner you were given goes home.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
   { name: "salvage", title: "Salvage a wreck", readOnly: false, description: "Beside a wreck on a surface: take its cargo, then grind its welded pieces for their cost, as far as your cargo has room. Another player's wreck is theirs for a day first.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
   { name: "abandon", title: "Abandon ship", readOnly: false, description: "Stranded on a surface: your Cockpit is ground to nothing, the ship is left as a wreck where it stands and you fly a loaner from the home landing site. Costs a Cockpit to recover. Needs confirm: true.", inputSchema: { type: "object", properties: props({ confirm: { type: "boolean" } }), required: ["confirm"] } },
+  { name: "disassemble", title: "Disassemble a base", readOnly: false, description: "Take a base in reach apart (base: id or name, default the nearest; its owner or crew only, never an NPC base): every piece is ground for its cost, the Computer last, then its pool follows, all into your cargo; what does not fit is left loose at the site (a cache to salvage on a surface, loose ore to scoop in space) and the base is gone. Needs confirm: true.", inputSchema: { type: "object", properties: props({ base: { type: "string" }, confirm: { type: "boolean" } }), required: ["confirm"] } },
   { name: "ping", title: "Ping", readOnly: false, description: "Mark a thing on every player's screen for 30 s in your colour: a planet or moon, 'home', a base, or a ship (id or name); default your own ship. One a second.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
   { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
@@ -269,7 +270,7 @@ function resolve(state: WorldState, ship: Ship, raw: unknown): Target | null {
   return sector ? { kind: "sector", index: sector.index } : null;
 }
 
-const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon"]);
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon", "disassemble"]);
 // learn {block}: the crew's research (plan 56): the same validator the picker's Learn uses.
 function learnTool(state: WorldState, ship: Ship, args: Record<string, unknown>): ToolResult {
   const crew = crewOf(state, ship.id), raw = typeof args.block === "string" ? args.block.trim() : "";
@@ -676,6 +677,7 @@ export function runTool(state: WorldState, ship: Ship, tool: string, args: Recor
     case "recover": return send(state, ship, { type: "recover", id: wreckArg(state, ship, args.wreck) }, "Recovered: your ship again");
     case "salvage": return send(state, ship, { type: "salvage", id: wreckArg(state, ship, args.wreck) }, "Salvaged");
     case "abandon": return args.confirm === true ? send(state, ship, { type: "abandon" }, "Abandoned: a loaner waits at the home landing site") : { ok: false, text: "ABANDON NEEDS confirm: true" };
+    case "disassemble": { if (args.confirm !== true) return { ok: false, text: "DISASSEMBLE NEEDS confirm: true" }; const b = baseArg(state, ship, args.base); return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "disassemble", structure: b.id }, `${b.name} taken apart`); }
     case "ping": return pingTool(state, ship, args, env);
     case "build_drone": { const b = baseArg(state, ship, args.base); return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "drone", op: "found", structure: b.id }, `Drone built at ${b.name}`); }
     case "set_order": return setOrder(state, ship, args);
