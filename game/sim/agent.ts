@@ -7,7 +7,7 @@ import { blockOf, BLOCKS, isBlockId, type BlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt, type Planet } from "./universe.js";
 import { fieldCentre, homeFace } from "./surface.js";
-import { basesInReach } from "./inventory.js";
+import { basesInReach, canUnloadAll } from "./inventory.js";
 import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
 import { isNpcBase } from "./npc.js";
 import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
@@ -49,7 +49,7 @@ export const AGENT_TOOLS: ToolDef[] = [
   { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
   { name: "set_down_home", title: "Unstuck", readOnly: false, description: "Stuck (no fuel, no thrust, no wheels): set the ship down at the home landing site at rest, driving. Not a cheat and costs nothing; refused in a warp lane. The away log notes it.", inputSchema: { type: "object", properties: props() } },
   { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
-  { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
+  { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. The cargo stays aboard: transfer item 'all' to 'base' unloads it into the pool.", inputSchema: { type: "object", properties: props() } },
   { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
   { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive near an ore field (field index from look, default the nearest with ore) and send the builder back and forth to collect it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
   { name: "haul", title: "Haul", readOnly: false, description: "Take the cargo to your newest base (one you own or are crew at, with a Computer) and unload it into its pool, where the crew builds from it: a flight and a pad for an orbit base, a drive or a flight and a set-down beside a surface base.", inputSchema: { type: "object", properties: props() } },
@@ -106,6 +106,7 @@ function actionsOf(state: WorldState, ship: Ship): Record<string, string | null>
     launch: canLaunch(state, ship),
     dock: canDock(state, ship),
     undock: canUndock(state, ship),
+    unload: ship.pad ? canUnloadAll(state, ship, ship.pad.structure) : "NOT DOCKED",
     mine: surface ? canScoop(state, ship, surface.id) : canScoop(state, ship),
     haul: canHaul(state, ship),
     found_base: canFound(state, ship),
@@ -125,6 +126,8 @@ function goalOf(state: WorldState, ship: Ship, a: Record<string, string | null>)
   if (ship.order) return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
   const room = cargoRoom(ship), carried = cargoToUnload(ship);
   const flies = !thrustReason(state, ship);
+  // Setting down keeps the cargo aboard (#202): docked at a base that takes it, unload is the step.
+  if (ship.pad && carried > 0 && !a.unload) return "Docked with cargo: unload it into the pool (transfer, item all, to base).";
   if (room <= 0) return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
   if (ship.surface && !flies) return a.mine ? `${a.mine}. Your rover only drives: weld a Flight engine on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Flight engine on your ship to fly.";
   if (ship.surface) return a.mine ? `${a.mine}. Go to another planet (goto).` : "Mine a field here (mine), then haul.";

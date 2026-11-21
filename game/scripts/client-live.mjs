@@ -287,6 +287,12 @@ async function session(name, size) {
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
     await sleep(800); await violations("parked"); await shot("parked");
+    // Setting down keeps the cargo (#202): parked with cargo, Unload all is the first action and a More row.
+    await dbg("menu", "more"); await sleep(600);
+    const rows = await run(`[...document.querySelectorAll("#menuActs .row .t")].map((t) => t.textContent)`);
+    const prim = await run(`(() => { const b = document.querySelector('#bar [data-act="unload"]'); return !!b && !b.hidden && b.classList.contains("prim"); })()`);
+    check(T("parked with cargo, Unload all is the first action and a More row"), prim && rows.some((r) => r.startsWith("Unload all to ")), { prim, rows });
+    await shot("parked-more"); await dbg("menu", null);
     await p.keyDown("KeyW"); await sleep(2500); await p.keyUp("KeyW");
     const off = await until(`(() => { const s = window.__dbg("ship"); return !s.pad && !!s.surface; })()`, 10000);
     check(T("the ship drives off the pad onto the surface"), !!off);

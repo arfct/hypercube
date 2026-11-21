@@ -114,7 +114,7 @@ export function jettison(state: WorldState, ship: Ship, item: string, n: Amount)
   return null;
 }
 
-// Unload all: the dock's unload (everything but the fuel reserve, up to the base's room) into a base in reach.
+// Unload all: everything but the fuel reserve, up to the base's room, into a base in reach.
 export function canUnloadAll(state: WorldState, ship: Ship, structure: string): string | null {
   if (ship.warp) return "IN THE LANE";
   const s = baseInReach(state, ship, structure);

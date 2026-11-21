@@ -1575,12 +1575,12 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", unload: "Unload", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
 const NAV_ACTIONS = ["go", "haul"];
-const RELEVANCE = ["scoop", "descend", "dock", "enter", "extractor", "mode"];
+const RELEVANCE = ["unload", "scoop", "descend", "dock", "enter", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
