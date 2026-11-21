@@ -66,7 +66,7 @@ export const CUES = {
     play: (x) => { synth(x.E, "reed", sm(x.P, 4, 3), x.t, 0.26, 0.5, x.out); synth(x.E, "reed", sm(x.P, 0, 3), x.t + 0.3, 0.5, 0.5, x.out); return 1.1; } },
   thrust:   { label: "Thrust", bus: "world", cls: "loop", pri: 1, gain: -28.5, est: "held while piloting or under an order", busy: 6 },
   drive:    { label: "Drive", bus: "world", cls: "loop", pri: 1, gain: -24.5, est: "held while the rover moves", busy: 10 },
-  screech:  { label: "Screech", bus: "world", cls: "loop", pri: 1, gain: -30, est: "held while driving with no Wheels and moving", busy: 10 },
+  grind:    { label: "Grind",    bus: "world", cls: "loop", pri: 1, gain: -30, est: "held while driving with no Wheels and moving", busy: 10 },
   arrive:   { label: "Arrive", bus: "world", cls: "gesture", pri: 3, gain: -9, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.2 to 1 / min", busy: 0,
     play: (x) => { const m = chordMidi(x, 0, 36, 47); [m, m + sm(x.P, x.c + 4, 3) - sm(x.P, x.c, 3), m + 12].forEach((n, i) => voice(x.E, "harp", n, x.t + 0.11 * i, 3, 0.5 - 0.07 * i, x.out, [-0.2, 0.2, 0][i])); return 3.3; } },
   land:     { label: "Descend / Land", bus: "world", cls: "gesture", pri: 3, gain: -7, cooldown: 2, variants: 1, cents: 0, db: 0, again: [0, 0, 0], quant: "now", duck: 2, est: "0.1 to 0.5 / min", busy: 0,
@@ -144,15 +144,15 @@ export function makeCues(E, env) {
     const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), all = [src]; src.buffer = E.noise; src.loop = true; lp.type = "lowpass"; lp.Q.value = 0.7;
     g.gain.setValueAtTime(0, at); g.gain.setTargetAtTime(dbg(spec.gain), at, 0.05);
     if (id === "thrust") { lp.frequency.value = 420; src.connect(lp).connect(g); }
-    // The screech (issue 187): hull on ground, noise through a narrow band near 2.4 kHz and a sawtooth squeal whose
-    // pitch wobbles at 7 Hz, both chopped by a 13 Hz stutter.
-    else if (id === "screech") {
-      const bp = ctx.createBiquadFilter(), saw = ctx.createOscillator(), sawG = ctx.createGain(), wob = ctx.createOscillator(), wobD = ctx.createGain(), chop = ctx.createGain(), stut = ctx.createOscillator(), stutD = ctx.createGain();
-      bp.type = "bandpass"; bp.frequency.value = 2400; bp.Q.value = 6;
-      saw.type = "sawtooth"; saw.frequency.value = 1150; sawG.gain.value = 0.12; wob.frequency.value = 7; wobD.gain.value = 90; wob.connect(wobD).connect(saw.frequency);
-      chop.gain.value = 0.7; stut.type = "square"; stut.frequency.value = 13; stutD.gain.value = 0.3; stut.connect(stutD).connect(chop.gain);
-      src.connect(bp).connect(chop); saw.connect(sawG).connect(chop); chop.connect(g);
-      [saw, wob, stut].forEach((o) => { o.start(at); all.push(o); });
+    // The grind (issue 187): hull dragged on ground, rumbling noise under 180 Hz and a rough band near 600 Hz,
+    // its level rolled by a slow 2.7 Hz swell and an 11 Hz judder; no squeal.
+    else if (id === "grind") {
+      const bp = ctx.createBiquadFilter(), bpG = ctx.createGain(), rough = ctx.createGain(), swell = ctx.createOscillator(), swellD = ctx.createGain(), jud = ctx.createOscillator(), judD = ctx.createGain();
+      lp.frequency.value = 180; bp.type = "bandpass"; bp.frequency.value = 600; bp.Q.value = 1.2; bpG.gain.value = 0.45;
+      rough.gain.value = 0.7; swell.frequency.value = 2.7; swellD.gain.value = 0.2; jud.type = "triangle"; jud.frequency.value = 11; judD.gain.value = 0.15;
+      swell.connect(swellD).connect(rough.gain); jud.connect(judD).connect(rough.gain);
+      src.connect(lp).connect(rough); src.connect(bp).connect(bpG).connect(rough); rough.connect(g);
+      [swell, jud].forEach((o) => { o.start(at); all.push(o); });
     }
     else { lp.frequency.value = 260; const trem = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(); trem.gain.value = 0.65; lfo.frequency.value = 4; depth.gain.value = 0.35; lfo.connect(depth).connect(trem.gain); lfo.start(at); all.push(lfo); src.connect(lp).connect(trem).connect(g); }
     g.connect(E.world); src.start(at); C.loops[id] = { g, src: all };
