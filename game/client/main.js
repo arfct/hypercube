@@ -2233,7 +2233,19 @@ ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chat
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn());
 ui.zoomOut.addEventListener("click", () => zoomOut());
-function toggleMode() { runAction("mode"); }
+// M (issue 183): the nearby map, the nearest map tier up from the view (the planet's orbit from its surface); M
+// again, while the view is still on that map, returns to where it was. Fly and drive are the action menu's.
+let mapReturn = null;
+function toggleMap() {
+  if (mapReturn && focus.kind === mapReturn.at.kind && (focus.id ?? null) === mapReturn.at.id) {
+    const r = mapReturn; mapReturn = null;
+    if (go({ type: "focus", focus: { kind: r.kind, id: r.id }, zoom: r.zoom }, { quiet: true })) return;
+  }
+  const t = VS.mapOut(viewCtx());
+  if (t.reason) { toast(t.reason); return; }
+  const from = editing && viewBack ? viewBack : { kind: focus.kind, id: focus.id ?? null, zoom: viewZoom };
+  if (go({ type: "focus", focus: t.focus, zoom: t.zoom })) mapReturn = { kind: from.kind, id: from.id ?? null, zoom: from.zoom, at: { kind: t.focus.kind, id: t.focus.id ?? null } };
+}
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
@@ -2328,7 +2340,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
-  if (c === "KeyM") toggleMode();
+  if (c === "KeyM") toggleMap();
   if (c === "KeyP") toggleCrew();
   if (c === "Slash") { e.preventDefault(); crew.openChat(); }
   // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
