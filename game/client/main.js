@@ -46,6 +46,8 @@ import { barActions, primaryAction, enterBase, editTarget as buildTarget, selNam
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
+import { compassLines } from "./compass.js";
+import { edgeNear as faceEdgeNear, acrossEdge, OFF as OFF_FACE } from "./sim/index.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
@@ -122,6 +124,7 @@ const ascii = {
   awaylog: textRegion(ui.awaylog, { align: "left", wrap: true, fg: "dim", cols: () => colsFor(cssPx(ui.awaylog, "maxWidth") - 24) }),
   toast: textRegion(ui.toast, { align: "right", fg: "flag", wrap: true, cols: () => colsFor(innerWidth / 2 - 24) }),
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
+  compass: textRegion($("compass"), { align: "right", cols: () => 9 }),
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
 // The top-left column (client/topleft.js): telemetry, then crew under it.
@@ -1429,7 +1432,17 @@ function itemsInline(items, max = 4) {
 }
 const KMH_PER_UNIT_TICK = (METRES_PER_CELL / CELL_UNITS / SURFACE_TICK) * 3.6;
 function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T`; }
+// The compass (issue 192, client/compass.js): on a surface your ship is on, outside build mode, the
+// face's north and east as they fall on screen at the ship, and the ship's heading from north.
+function drawCompass(me) {
+  const sid = shownSurface(), p = sid && planet(sid);
+  if (!me || !p || me.surface !== sid || editing || atGalaxy() || !onShownFace(p, me)) { ascii.compass.set([]); return; }
+  const w = shipWorld(me), d = 4 * (w.k || 1), o = view.project(w.x, w.y, 0), n = view.project(w.x, w.y + d, 0), e = view.project(w.x + d, w.y, 0);
+  if (!o || !n || !e) { ascii.compass.set([]); return; }
+  ascii.compass.set(compassLines([n[0] - o[0], n[1] - o[1]], [e[0] - o[0], e[1] - o[1]], predicted(me).heading));
+}
 export function drawTelemetry(me) {
+  drawCompass(me);
   const { sector } = state, pad = (k) => k.padStart(6);
   let lines;
   const fs = editTarget();
@@ -1877,8 +1890,8 @@ function rockCellAt(px, py) {
 function groundCellAt(px, py) {
   const sid = shownSurface(), p = sid && planet(sid), g = p && view.pickPlane(px, py, 0);
   if (!g) return null;
-  const f = surfaceFrame(p);
-  return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
+  const f = surfaceFrame(p), fx = (g.x - f.ox) / f.k, fy = (g.y - f.oy) / f.k;
+  return { id: p.id, x: Math.floor(fx), y: Math.floor(fy), fx, fy };
 }
 // A double-click (two taps within DOUBLE_TAP_MS and TAP_SLOP_PX) on open ground of the surface your
 // ship is on drives it to that cell (the move order); on anything else the second tap does what it did.
@@ -1888,6 +1901,17 @@ function moveCellAt(px, py) {
   const me = myShip(), c = groundCellAt(px, py);
   if (!me || !c || me.surface !== c.id || shownFace(planet(c.id)) !== (me.face ?? homeFace(planet(c.id)))) return null;
   return c;
+}
+// A point past the edge of your face, where the faces across it fall away (issue 192): the cell of the
+// face across the nearest edge it maps to (the crossing's own map, sim/surface.ts acrossEdge), or null.
+function acrossCellAt(px, py) {
+  const me = myShip(), c = groundCellAt(px, py), p = c && planet(c.id);
+  if (!me || !c || me.surface !== c.id || shownFace(p) !== (me.face ?? homeFace(p))) return null;
+  const L = layoutOf(p), sx = Math.floor(c.fx), sy = Math.floor(c.fy);
+  if (sx >= 0 && sy >= 0 && sx < L.side && sy < L.side && L.ground(sx, sy) !== OFF_FACE) return null;
+  const r = acrossEdge(state.sector.seed, p, L, faceEdgeNear(L, c.fx, c.fy).k, c.fx, c.fy, 0);
+  const x = Math.max(0, Math.min(r.layout.side - 1, Math.floor(r.x))), y = Math.max(0, Math.min(r.layout.side - 1, Math.floor(r.y)));
+  return { id: c.id, x, y, face: r.face };
 }
 // mods (plan 63): shift, the pointer's Shift; downAt, when the press began. A double-tap is two
 // presses under DOUBLE_TAP_MS apart, so holding the second (HOLD_MS, the touch Shift) keeps it one.
@@ -1902,11 +1926,11 @@ function tap(px, py, mods = {}) {
     const o = hit ? orderForHit(hit.kind === "field" ? { ...hit, face: shownFace(planet(hit.id)) } : hit, myShipId) : null;
     if (o && me && (queue || o.kind === "clear" || o.kind === "follow")) { setSelection(selectionOf(hit)); sendOrder(o, queue); return; }
     if (!hit) {
-      const c = moveCellAt(px, py);
+      const c = moveCellAt(px, py) ?? acrossCellAt(px, py);
       if (c && me) {
-        const why = queue ? null : canMove(state, me, c.x, c.y);
+        const why = queue ? null : canMove(state, me, c.x, c.y, c.face ?? null);
         if (why) { toast(why); return; }
-        sendOrder({ kind: "move", x: c.x, y: c.y }, queue);
+        sendOrder({ kind: "move", x: c.x, y: c.y, ...(c.face != null ? { face: c.face } : {}) }, queue);
         return;
       }
     }
@@ -2303,7 +2327,7 @@ addEventListener("keydown", (e) => {
   if (c === "F10") { e.preventDefault(); toggleFullscreen(); return; }
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
-  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
+  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); sendShiftBoost(); } }
   else if (k && !editing) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   // C sends Collect (plan 16): the figure mines the nearest field it can reach.
   if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
@@ -2338,7 +2362,15 @@ addEventListener("keydown", (e) => {
   if (c === "Equal" || c === "NumpadAdd" || c === "BracketRight") zoomIn({ cross: !e.repeat });
   if (c === "Minus" || c === "NumpadSubtract" || c === "BracketLeft") zoomOut({ cross: !e.repeat });
 });
-addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
+addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); if (k === "fast") sendShiftBoost(); } });
+// Shift under the autopilot (issue 192): the sim raises the surface cap while the order runs, for
+// PILOT_DEADMAN after each boost message, so it is repeated while held and cleared on release.
+let boostSent = false;
+function sendShiftBoost() {
+  const me = myShip(), on = !!keys.fast && !pilotOn && !!me && !!me.order && !!me.surface;
+  if (on || boostSent) net.send({ type: "boost", on });
+  boostSent = on;
+}
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
 function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
@@ -2354,7 +2386,7 @@ function sendStick() {
   // Driving puts the follow camera back after a tilt or a pan (plan 59 as amended).
   if (stick.turn || stick.thrust) snapFollow();
 }
-setInterval(() => { if (pilotOn) sendStick(); }, 500);
+setInterval(() => { if (pilotOn) sendStick(); else if (keys.fast || boostSent) sendShiftBoost(); }, 500);
 
 // ---- Direct steering (steer.js): the input vector as a thrust direction in screen space ----
 // The keys and the stick give a screen vector (up is the top of the screen whatever the compass
