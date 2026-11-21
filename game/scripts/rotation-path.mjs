@@ -24,10 +24,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   for (let o = 0; o < 24; o++) for (const a of AXES) { const t = turnOrient(o, a); if (!(t >= 0 && t < 24)) closed = false; }
   check("closed under a quarter turn about every grid axis", closed);
   let undo = true;
-  for (let o = 0; o < 24; o++) for (let q = 0; q < 4; q++) for (const axis of ["yaw", "pitch"]) if (turnInView(turnInView(o, axis, 1, q), axis, -1, q) !== o) undo = false;
+  for (let o = 0; o < 24; o++) for (let q = 0; q < 4; q++) for (const axis of ["yaw", "pitch", "roll"]) if (turnInView(turnInView(o, axis, 1, q), axis, -1, q) !== o) undo = false;
   check("each key pair undoes itself (D after A, S after W) from every orientation and view", undo);
   let fours = true;
-  for (let o = 0; o < 24; o++) for (const axis of ["yaw", "pitch"]) { let x = o; for (let i = 0; i < 4; i++) x = turnInView(x, axis, 1, 0); if (x !== o) fours = false; }
+  for (let o = 0; o < 24; o++) for (const axis of ["yaw", "pitch", "roll"]) { let x = o; for (let i = 0; i < 4; i++) x = turnInView(x, axis, 1, 0); if (x !== o) fours = false; }
   check("four quarter turns about one axis come back", fours);
   // Yaw and pitch alone (no roll) reach all 24 from the default.
   const seen = new Set([0]), queue = [0];
@@ -101,15 +101,23 @@ const placed = (o) => { const pc = place({ ...free(), ...o }), why = act(state, 
   const at45 = yawOrient(turnInView(1, "pitch", 1, 0), 0), at135 = yawOrient(turnInView(1, "pitch", 1, 0), 1);
   check("the pick pitched with W and placed at 45 and at 135 differ by the yaw between the views", at135 === yawOrient(at45, 1) && at45 !== at135 && dot(apply(at135, [0, 0, 1]), away(1)) > 0);
   check("the pitch axis is the camera's right snapped to the grid", [0, 1, 2, 3].every((q) => { const a = (compassAzimuth(q) * Math.PI) / 180, right = [Math.sin(a), -Math.cos(a), 0], axis = sim.PITCH_AXES[q]; return dot(axis, right) > 0.7; }));
-  check("D turns the front to the screen's right: from low side S toward the camera (azimuth 45), to E", dirOfOrient("slope", turnInView(2, "yaw", -1, 0)) === "E");
+  // Roll (A and D): about the camera's forward snapped to the grid, D tips the top to the screen's right.
+  const right = (q) => { const a = (compassAzimuth(q) * Math.PI) / 180; return [Math.sin(a), -Math.cos(a), 0]; };
+  check("D (roll +1) tips the top to the screen's right at every compass view", [0, 1, 2, 3].every((q) => dot(apply(turnInView(1, "roll", 1, q), [0, 0, 1]), right(q)) > 0));
+  check("A (roll -1) tips it to the screen's left", [0, 1, 2, 3].every((q) => dot(apply(turnInView(1, "roll", -1, q), [0, 0, 1]), right(q)) < 0));
+  check("the roll axis is horizontal and square to the pitch axis", [0, 1, 2, 3].every((q) => sim.ROLL_AXES[q][2] === 0 && dot(sim.ROLL_AXES[q], sim.PITCH_AXES[q]) === 0));
+  check("yaw -1 turns the front to the screen's right: from low side S toward the camera (azimuth 45), to E", dirOfOrient("slope", turnInView(2, "yaw", -1, 0)) === "E");
 
   // Exit test 3 in sim terms: a placed slope cycles through four yaws and back, and pitches the same way.
   const s = placed({ dir: "N" }).q, seen = [];
   for (let i = 0; i < 4; i++) { act(state, ship, { type: "turn", structure: ship.id, id: s.id, quarters: 0, orient: turnInView(s.orient, "yaw", -1, 0) }); seen.push(s.dir); }
-  check("a placed slope cycles through all four yaws with D", seen.join() === "W,S,E,N" && s.orient === 0, seen.join());
+  check("a placed slope cycles through all four yaws", seen.join() === "W,S,E,N" && s.orient === 0, seen.join());
   const pitched = [];
   for (let i = 0; i < 4; i++) { act(state, ship, { type: "turn", structure: ship.id, id: s.id, quarters: 0, orient: turnInView(s.orient, "pitch", 1, 1) }); pitched.push(s.orient); }
   check("and through four pitches back to where it was", new Set(pitched).size === 4 && s.orient === 0, pitched.join());
+  const rolled = [];
+  for (let i = 0; i < 4; i++) { act(state, ship, { type: "turn", structure: ship.id, id: s.id, quarters: 0, orient: turnInView(s.orient, "roll", 1, 2) }); rolled.push(s.orient); }
+  check("and through four rolls back to where it was", new Set(rolled).size === 4 && s.orient === 0, rolled.join());
   check("a turn without orient still yaws by quarters", act(state, ship, { type: "turn", structure: ship.id, id: s.id, quarters: 1 }) === null && s.dir === "E" && s.orient === 1);
   check("a turn to a bad orientation is refused and changes nothing", act(state, ship, { type: "turn", structure: ship.id, id: s.id, orient: 30 }) === "BAD ORIENTATION" && s.orient === 1);
   const t = ship.pieces.find((q) => q.block === "thruster");

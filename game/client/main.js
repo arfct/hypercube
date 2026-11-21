@@ -56,7 +56,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, wheelCount, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut, guideFor } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
@@ -354,13 +354,13 @@ setInterval(() => {
 
 // Sound state hooks (plans 25, 66): what the music reads, five times a second. sectionOf (music.js) has the table of
 // which game state asks for which section; arrivals are events (render/scene.js, soundOnState).
-const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0 };
+const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0, screeched: false };
 setInterval(() => {
   if (net.isAway() || !state) return;
   const me = myShip();
   // The view's tier is the ceiling on the layers: 0 galaxy, 1 system, 2 planet, 3 base and closer.
   const tier = Math.min(3, { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }[viewRecord().kind] ?? 1);
-  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); return; }
+  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); sound.loop("screech", false); return; }
   sound.place(state, me);
   const sit = VS.situationOf(state, me), now = performance.now(), idle = (now - lastInput) / 1000, order = me.order ?? null, exe = order?.exe ?? "";
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
@@ -383,9 +383,15 @@ setInterval(() => {
   const hz = hazardReport(state, me), danger = !hz || hz.shielded ? 0 : hz.hazard.kind === "cold" && hz.stored > 1e-9 ? 0.3 : 0.6 + 0.4 * hz.level;
   const section = sectionOf({ tier, place: sit.place, travelFor: soundHook.travelSince == null ? 0 : (now - soundHook.travelSince) / 1000, activity: soundHook.activity, machines, atBase: !!base, danger, idle });
   window.exoSound = { ...window.exoSound, tier, section, activity: soundHook.activity, machines, crew, progress, danger };
-  // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface.
+  // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface,
+  // screech in its place while it drives with no Wheels (issue 187).
+  const scraping = sit.place === "surface" && me.mode !== "fly" && wheelCount(me) === 0;
   sound.loop("thrust", sit.place !== "surface" && sit.place !== "pad" && sit.place !== "warp" && (me.thrust ?? 0) > 0);
-  sound.loop("drive", sit.place === "surface" && speed > 1e-3);
+  sound.loop("drive", sit.place === "surface" && speed > 1e-3 && !scraping);
+  sound.loop("screech", scraping && speed > 1e-3);
+  // NO WHEELS once a drive, the first time the vehicle moves without them.
+  if (scraping && speed > 1e-3) { if (!soundHook.screeched) { soundHook.screeched = true; toast("NO WHEELS: DRIVING SLOW"); } }
+  else if (!scraping) soundHook.screeched = false;
 }, 200);
 ui.away.addEventListener("click", rejoin);
 $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
@@ -1329,12 +1335,13 @@ function deleteAtPoint(px, py) {
 // The rotation keys in the editor (plan 42) turn the placed piece under the pointer in place (a slope or a
 // corner), or, over an empty cell, the pick; the camera turns by the camera control there. Yaw is about the
 // vertical (positive: clockwise on screen); pitch about the camera's right snapped to the grid's axes, the
-// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera). The turn
+// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera); roll about the
+// camera's forward snapped the same way (positive: D, the top tips to the screen's right). The turn
 // message carries the new orientation, and undo sends the old one back.
 let lastEditPointer = null;
 function turnPlaced(s, q, axis, n) {
   if (!hasSides(q.kind)) { toast("THAT PIECE DOES NOT TURN"); return false; }
-  if (axis === "pitch" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
+  if (axis !== "yaw" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
   const from = orientOf(q), to = turnInView(from, axis, n, editQuarter());
   net.send({ type: "turn", structure: s.id, id: q.id, quarters: 0, orient: to });
   remember({ placed: [], removed: [], turned: [{ id: q.id, from, to }] });
@@ -1428,7 +1435,8 @@ function itemsInline(items, max = 4) {
     .slice(0, max).map(([n, c]) => `${itemMark(n)}${c}`).join(" ");
 }
 const KMH_PER_UNIT_TICK = (METRES_PER_CELL / CELL_UNITS / SURFACE_TICK) * 3.6;
-function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T`; }
+// Driving with no Wheels (issue 187) says why it is slow in the readout.
+function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T${me.mode !== "fly" && wheelCount(me) === 0 ? " NO WHEELS" : ""}`; }
 export function drawTelemetry(me) {
   const { sector } = state, pad = (k) => k.padStart(6);
   let lines;
@@ -2230,7 +2238,19 @@ ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chat
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn());
 ui.zoomOut.addEventListener("click", () => zoomOut());
-function toggleMode() { runAction("mode"); }
+// M (issue 183): the nearby map, the nearest map tier up from the view (the planet's orbit from its surface); M
+// again, while the view is still on that map, returns to where it was. Fly and drive are the action menu's.
+let mapReturn = null;
+function toggleMap() {
+  if (mapReturn && focus.kind === mapReturn.at.kind && (focus.id ?? null) === mapReturn.at.id) {
+    const r = mapReturn; mapReturn = null;
+    if (go({ type: "focus", focus: { kind: r.kind, id: r.id }, zoom: r.zoom }, { quiet: true })) return;
+  }
+  const t = VS.mapOut(viewCtx());
+  if (t.reason) { toast(t.reason); return; }
+  const from = editing && viewBack ? viewBack : { kind: focus.kind, id: focus.id ?? null, zoom: viewZoom };
+  if (go({ type: "focus", focus: t.focus, zoom: t.zoom })) mapReturn = { kind: from.kind, id: from.id ?? null, zoom: from.zoom, at: { kind: t.focus.kind, id: t.focus.id ?? null } };
+}
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
@@ -2321,20 +2341,20 @@ addEventListener("keydown", (e) => {
   if (c === "KeyK") toggleBuildWindow();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
+  if (c === "KeyR" && editing) turnUnderPointer("yaw", 1);
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
-  if (c === "KeyM") toggleMode();
+  if (c === "KeyM") toggleMap();
   if (c === "KeyP") toggleCrew();
   if (c === "Slash") { e.preventDefault(); crew.openChat(); }
   // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
     if (c === "KeyO") ui.roof.click();
-    // Plan 42's keys: A and D yaw (D turns the front to the screen's right), R as D; W and S pitch (W tips the
-    // top away from the camera). The stick keys are off while editing, so the cluster is free.
-    if (c === "KeyD" || c === "KeyR") turnUnderPointer("yaw", -1);
-    if (c === "KeyA") turnUnderPointer("yaw", 1);
+    // Plan 42's keys: W and S pitch (W tips the top away from the camera), A and D roll (D tips the top to the
+    // screen's right), Q and E yaw (R as E). The stick keys are off while editing, so the cluster is free.
+    if (c === "KeyA" || c === "KeyD") turnUnderPointer("roll", c === "KeyD" ? 1 : -1);
     if (c === "KeyW" || c === "KeyS") { e.preventDefault(); turnUnderPointer("pitch", c === "KeyW" ? 1 : -1); }
     if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
