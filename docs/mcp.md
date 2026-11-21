@@ -32,7 +32,7 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `fly_to {target}` | Kept for existing callers: autopilot to a planet or moon, `home`, a base (on your surface it drives there), or a neighbouring sector (warp; the ship needs a welded Warp core, else `NO WARP CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
 | `land {target?}` | Descend to the planet held at, or land on a moon or an orbital base's pad |
 | `launch` | Lift off a surface |
-| `dock`, `undock` | Set down on a free pad here (unloading the cargo into the base's pool), lift off it |
+| `dock`, `undock` | Set down on a free pad here (the cargo stays aboard; `transfer` with `item: "all"` unloads it), lift off it |
 | `mine {field?}` | On a surface, drive to a field and mine until the cargo is full; holding at a planet, scoop loose ore |
 | `haul` | Fly the cargo to the hub and unload it |
 | `found_base`, `build_extractor` | Found a base here; lay an Extractor on it |
