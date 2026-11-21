@@ -30,7 +30,7 @@ import { runDrones, droneAct, migrateDrones, beginDronesAway, endDronesAway, dro
 import { emptyGoals, tickGoals, trackOf, type GoalsState } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob, type JobsState } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
-import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
+import { markHome, homePlanet, setDownHome, roverHull, driveReason, atHomeSite } from "./home.js";
 import { shipMass, hullMass, encumbrance, wheelSpeedFactor, wheelAccelFactor, hoverAccelFactor } from "./mass.js";
 // Crews (plan 57): the crew record and functions.
 import { createDefaultCrew, arriveInCrew, migrateCrews, renameCrew, crewOf, type Crew } from "./crew.js";
@@ -41,7 +41,8 @@ import { sampleAt, takeSample, sampleWorth } from "./samples.js";
 export type OrderKind = "go" | "scoop" | "haul" | "return" | "warp" | "move" | "follow" | "clear";
 // face: the face of the target body a field order is for, when it is not the ship's (plan 55).
 // land: a go order that lands on this body when it arrives in its space (the MCP goto tool, plan 53).
-export type Order = { kind: OrderKind; target: string | null; field: number | null; face?: number | null; issuedAt: number; exe: string; cell?: [number, number] | null; next?: number; sent?: boolean; land?: string | null };
+// lift: a Return begun on the home planet's own surface, launching and flying back into its space before it lands.
+export type Order = { kind: OrderKind; target: string | null; field: number | null; face?: number | null; issuedAt: number; exe: string; cell?: [number, number] | null; next?: number; sent?: boolean; land?: string | null; lift?: boolean };
 // aim: a heading the stick asks for directly (a drag on a touch screen, plan 12); null means turn by rate.
 // scoop: no longer read; mining is the figure's (Collect, plan 16). Kept so older clients' messages parse.
 export type Pilot = { turn: number; thrust: number; aim: number | null; scoop: boolean; at: number; fast?: boolean };
@@ -64,6 +65,9 @@ export type Ship = {
   posed?: { x: number; y: number; t: number; sector: number; surface: string | null; face: number | null };
   speed: number; brad: number; turnTicks: number; drive: { turn: number; accel: number; fast?: boolean };
   launchedAt: number; order: Order | null; pilot: Pilot | null; damping: boolean; online: boolean; lastSeen: number;
+  // Shift held under the autopilot (issue 192): the sim time of the client's last boost message; the
+  // surface speed cap is raised by FAST_CAP while it is under PILOT_DEADMAN old, as the stick's fast is.
+  boostAt?: number;
   // The orders waiting after `order` (plan 63), as the client sent them; each is validated again when it starts.
   queue?: ClientOrder[];
   // The sector the ship is in, and the warp in flight (plan 41): from and to are sector indices, t0 and t1 sim times.
@@ -127,7 +131,7 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25 | 26; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number; land?: string };
 // orient is optional: a piece sent without one (an older client, an agent) takes its dir's upright orientation.
@@ -152,7 +156,7 @@ export function createWorld(seed: string, now: number): WorldState {
   // The home planet always has a moon (plan 36): its moons are drawn again now that it is marked.
   sector.moons = generateMoons(seed, sector.planets);
   { const home = sector.planets.find((p) => p.home), first = sector.moons.find((m) => m.parent === home?.id); if (first) first.homeMoon = true; }
-  const state: WorldState = { v: 26, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+  const state: WorldState = { v: 27, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
   addNpcBase(state, g.home);
   createDefaultCrew(state);
   return state;
@@ -509,18 +513,20 @@ function startOrder(state: WorldState, ship: Ship, o: ClientOrder): string | nul
   const why = orderRefusal(state, ship, o);
   if (why) return why;
   if (o.kind === "follow") {
-    ship.pilot = null;
+    ship.pilot = null; leaveSurfacePad(state, ship);
     ship.order = { kind: "follow", target: String(o.target), field: null, issuedAt: state.t, exe: "FOLLOWING" };
     return null;
   }
   if (o.kind === "clear") {
-    ship.pilot = null;
+    ship.pilot = null; leaveSurfacePad(state, ship);
     ship.order = { kind: "clear", target: ship.surface, field: null, face: faceOf(ship, planetById(state, ship.surface)!), cell: [o.x as number, o.y as number], issuedAt: state.t, exe: "SELECTING" };
     return null;
   }
   if (o.kind === "move") {
-    ship.pilot = null;
-    ship.order = { kind: "move", target: ship.surface, field: null, face: faceOf(ship, planetById(state, ship.surface)!), cell: [o.x as number, o.y as number], issuedAt: state.t, exe: "SELECTING" };
+    ship.pilot = null; leaveSurfacePad(state, ship);
+    // A cell on another face of the body (issue 192) is flown to across the edges (plan 55), then driven to.
+    const here = faceOf(ship, planetById(state, ship.surface)!);
+    ship.order = { kind: "move", target: ship.surface, field: null, face: Number.isInteger(o.face) ? (o.face as number) : here, cell: [o.x as number, o.y as number], issuedAt: state.t, exe: "SELECTING" };
     return null;
   }
   const body = o.kind === "go" || o.kind === "scoop" ? planetById(state, o.target ?? null) : undefined;
@@ -537,13 +543,15 @@ function startOrder(state: WorldState, ship: Ship, o: ClientOrder): string | nul
   if (o.kind === "go" && body && typeof o.land === "string" && planetById(state, o.land)) ship.order.land = o.land;
   return null;
 }
+// An order that drives away from a surface pad leaves it first (issue 192): the undock a player made by hand.
+function leaveSurfacePad(state: WorldState, ship: Ship): void { if (ship.surface && ship.pad) undock(state, ship); }
 // An order is refused with the reason the bar greys its action with (plan 44).
 function orderRefusal(state: WorldState, ship: Ship, o: ClientOrder): string | null {
   if (o.kind === "warp") return canGo(state, ship, { kind: "sector", id: Number(o.target) });
   if (o.kind === "go") return canGo(state, ship, structureById(state, o.target ?? null) ? { kind: "structure", id: String(o.target) } : { kind: "planet", id: String(o.target ?? "") });
   if (o.kind === "return") return canGo(state, ship, { kind: "home", id: homePlanet(state).id });
   if (o.kind === "haul") return canHaul(state, ship);
-  if (o.kind === "move") return canMove(state, ship, o.x, o.y);
+  if (o.kind === "move") return canMove(state, ship, o.x, o.y, Number.isInteger(o.face) ? (o.face as number) : null);
   if (o.kind === "follow") return canFollow(state, ship, o.target);
   if (o.kind === "clear") return canHarvestRock(state, ship, o.x, o.y);
   if (o.kind === "scoop") return Number.isInteger(o.field) && (o.field as number) >= 0 ? canGo(state, ship, { kind: "field", id: String(o.target ?? ""), field: o.field, face: Number.isInteger(o.face) ? o.face : null }) : canScoop(state, ship, o.target ?? null);
@@ -1371,7 +1379,10 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
   }
   if (target.kind === "home") {
     if (ship.sectorIndex !== state.galaxy.home) return `HOME IS IN ${up(homeSector(state).name)}`;
-    return ship.surface === homePlanet(state).id ? `ALREADY ON ${up(homePlanet(state).name)}` : null;
+    // On the home planet away from the landing site, Home is a launch, a flight and a landing
+    // (issue 192), with Launch's gates; by the site it is refused with where the ship is.
+    if (ship.surface !== homePlanet(state).id) return null;
+    return atHomeSite(state, ship) ? `ALREADY ON ${up(homePlanet(state).name)}` : canLaunch(state, ship);
   }
   if (target.kind === "structure") {
     const s = structureById(state, String(target.id));
@@ -1601,6 +1612,7 @@ export type ShipMessage =
   | ({ type: "pose" } & Pose)
   | { type: "land"; on: boolean; target?: string; face?: number }
   | { type: "dock" } | { type: "undock" } | { type: "found" } | { type: "extractor" }
+  | { type: "boost"; on: boolean }
   | { type: "mode"; mode: string }
   | { type: "cross"; edge: number }
   | { type: "figure"; field: number }
@@ -1641,6 +1653,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     // Your client's position of your ship (docs/netcode.md): taken when plausible, ignored quietly otherwise.
     case "pose": acceptPose(state, ship, msg); return null;
     case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
+    case "boost": return setBoost(state, ship, msg.on === true);
     case "dock": return dock(state, ship);
     case "undock": return undock(state, ship);
     case "found": return found(state, ship);
@@ -1897,7 +1910,12 @@ function controlShip(state: WorldState, ship: Ship, dt: number): void {
   // An order that drives a parked vehicle off its pad's cell leaves the pad (plan 60: parked is on it).
   if (ship.surface && ship.pad) { const s = structureById(state, ship.pad.structure); if (!s || !onPadOf(ship, s)) leavePad(ship); }
   autopilot(state, ship, ship.order, dt);
+  // Shift under the autopilot (issue 192): the same raised cap the stick's fast gives, while the client holds it.
+  if (ship.surface && ship.order && boosting(state, ship)) ship.drive.fast = true;
 }
+export function boosting(state: WorldState, ship: Ship): boolean { return typeof ship.boostAt === "number" && state.t - ship.boostAt <= K.PILOT_DEADMAN; }
+// Shift held or let go while the autopilot drives (issue 192); the client repeats it while held.
+export function setBoost(state: WorldState, ship: Ship, on: boolean): string | null { if (on) ship.boostAt = state.t; else delete ship.boostAt; return null; }
 
 function launch(state: WorldState, ship: Ship, towards?: Vec): void {
   if (towards) ship.heading = Math.atan2(towards.y - ship.y, towards.x - ship.x);
@@ -2043,7 +2061,14 @@ function haulEnd(state: WorldState, order: Order): { base: Structure | null; bod
 function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finish: (line?: string) => void): void {
   const { base, body } = haulEnd(state, order);
   if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home)) return finish();
-  if (!base && ship.surface === body.id) return finish(`${ship.name} is home on ${body.name}`);
+  // On the home planet away from the site (issue 192): lift off as Launch does, and fly back in below.
+  if (!base && ship.surface === body.id) {
+    if (atHomeSite(state, ship)) return finish(`${ship.name} is home on ${body.name}`);
+    const why = liftOff(state, ship);
+    if (why) return finish(`${ship.name} could not launch: ${why.toLowerCase()}`);
+    order.lift = true; order.exe = "LAUNCHING";
+    return;
+  }
   // A surface base on another face of the body the ship is on: cross to it in flight (plan 55).
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) !== faceOf(base, body)) return crossToward(state, ship, order, body, faceOf(base, body), finish);
   if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
@@ -2055,8 +2080,15 @@ function homeward(state: WorldState, ship: Ship, order: Order, dt: number, finis
     return;
   }
   const space = spaceOf(state, body);
-  if (ship.holding === space.id && !ship.surface) return finish(arriveHome(state, ship, base, body));
   const { pos, vel } = planetAt(space, state.t);
+  if (order.lift) {
+    // The launch burn out of the hold, away from the planet, then the flight back into its space;
+    // the landing follows as for any Return.
+    if (ship.holding === space.id && !ship.surface) { launch(state, ship, { x: 2 * ship.x - pos.x, y: 2 * ship.y - pos.y }); ship.thrust = 1; order.exe = "LAUNCHING"; return; }
+    if (state.t < ship.launchedAt + MECO + LAUNCH_THRUST_TIME) { steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt); return; }
+    order.lift = false;
+  }
+  if (ship.holding === space.id && !ship.surface) return finish(arriveHome(state, ship, base, body));
   if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) { hold(state, ship, space); return; }
   steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
 }
@@ -2098,12 +2130,20 @@ function goToBase(state: WorldState, ship: Ship, order: Order, base: Structure, 
 // Move (a double-click on the ground): drive to a cell of the face the ship is on, round what blocks it.
 // Refused off a surface, without Wheels or a thruster, off the face's grid, on a cell the ship cannot
 // enter, or with no way there; the order ends when the ship is in the cell, or leaves the face.
-export function canMove(state: WorldState, ship: Ship, x: unknown, y: unknown): string | null {
+export function canMove(state: WorldState, ship: Ship, x: unknown, y: unknown, toFace: number | null = null): string | null {
   if (ship.warp) return "IN THE LANE";
   if (!ship.surface) return "ONLY ON A SURFACE";
   { const why = driveReason(ship); if (why) return why; }
-  if (ship.pad) return "DRIVE OFF FIRST";
-  const body = planetById(state, ship.surface)!, face = faceOf(ship, body), layout = layoutOf(state, body, face);
+  const body = planetById(state, ship.surface)!, here = faceOf(ship, body);
+  // Another face (issue 192): flown to across the edges, so it takes a crossing ship (plan 55).
+  if (toFace !== null && toFace !== here) {
+    if (!Number.isInteger(toFace) || toFace < 0 || toFace >= facesOf(body.shape).length) return "NO SUCH FACE";
+    { const why = thrustReason(state, ship) ?? reachWhy(state, ship, REACH.flight); if (why) return why; }
+    const L = layoutOf(state, body, toFace);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= L.side || (y as number) >= L.side) return "OFF THE SURFACE";
+    return blockedAt(state, body, "fly", toFace, shipReach(state, ship))(x as number, y as number) ? "CANNOT FLY THERE" : null;
+  }
+  const face = here, layout = layoutOf(state, body, face);
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= layout.side || (y as number) >= layout.side) return "OFF THE SURFACE";
   const blocked = shipBlockedAt(state, ship, body, face), to: [number, number] = [x as number, y as number];
   if (blocked(to[0], to[1])) return "CANNOT DRIVE THERE";
@@ -2156,7 +2196,8 @@ export function flightSeconds(state: WorldState, ship: Ship, to: Vec): number | 
 }
 function driveToCell(state: WorldState, ship: Ship, order: Order, finish: (line?: string) => void): void {
   const body = planetById(state, order.target), c = order.cell;
-  if (!body || !c || ship.surface !== body.id || faceOf(ship, body) !== order.face) return finish();
+  if (!body || !c || ship.surface !== body.id || order.face == null) return finish();
+  if (faceOf(ship, body) !== order.face) return crossToward(state, ship, order, body, order.face, finish);
   const cell = (v: number) => Math.floor(v / K.CELL_UNITS), centre = { x: (c[0] + 0.5) * K.CELL_UNITS, y: (c[1] + 0.5) * K.CELL_UNITS };
   // In the cell: brake, and end the order once stopped (a ship that coasts out drives back).
   if (cell(ship.x) === c[0] && cell(ship.y) === c[1]) { ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 }; ship.thrust = 0; order.exe = "STOPPING"; if (ship.speed <= 0) finish(); return; }
@@ -2182,7 +2223,6 @@ export function canFollow(state: WorldState, ship: Ship, id: unknown): string | 
   if (ship.surface && !t.surface) return "NOT ON YOUR FACE";
   if (!ship.surface && t.surface) return "NOT IN SPACE WITH YOU";
   if (!together(state, ship, t)) return "NOT ON YOUR FACE";
-  if (ship.pad) return "DRIVE OFF FIRST";
   return ship.surface ? driveReason(ship) : thrustReason(state, ship);
 }
 function follow(state: WorldState, ship: Ship, order: Order, dt: number, finish: (line?: string) => void): void {
@@ -2559,7 +2599,7 @@ function completeOrder(state: WorldState, ship: Ship, order: Order, elapsed: num
   if (order.kind === "haul" || order.kind === "return") {
     const { base, body } = haulEnd(state, order);
     if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home)) { ship.order = null; return []; }
-    if (!base && ship.surface === body.id) { ship.order = null; return [`${ship.name} is home on ${body.name}`]; }
+    if (!base && ship.surface === body.id && atHomeSite(state, ship)) { ship.order = null; return [`${ship.name} is home on ${body.name}`]; }
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
       const face = faceOf(base, body), layout = layoutOf(state, body, face), [cx, cy] = baseDoor(state, body, base);
       ship.x = (cx + 0.5) * K.CELL_UNITS; ship.y = (cy + 0.5) * K.CELL_UNITS; ship.speed = 0; ship.order = null;
