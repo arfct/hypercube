@@ -35,7 +35,7 @@ const SHAPES = {
     pilot: { on: B, turn: N, thrust: N, aim: or(N, "null"), scoop: B, damping: B, fast: B, stop: B },
     pose: { x: N, y: N, vx: N, vy: N, heading: N, sector: N, surface: or(S(), "null"), face: or(N, "null"), brad: N, speed: N, turnTicks: N },
     land: { on: B, target: or(S(), "null"), face: or(N, "null") },
-    dock: {}, undock: {}, found: {}, extractor: {}, abandon: {},
+    dock: {}, undock: {}, found: {}, extractor: {}, abandon: {}, unstuck: {},
     mode: { mode: S() },
     cross: { edge: N },
     figure: { field: N },
