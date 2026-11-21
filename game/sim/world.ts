@@ -1287,7 +1287,7 @@ export function weldedThrust(ship: Ship): number { return ship.pieces.reduce((t,
 // with a floor; thrusters are dead weight there. Flying, mass costs only acceleration: thrust over mass
 // against the first rover that flies, clamped, times thrusterBoost. Driving with no Wheels (issue 187)
 // scrapes along on the thrusters: the flying factors times NO_WHEELS_SPEED and NO_WHEELS_ACCEL, and
-// noWheels is set (the client's screech and NO WHEELS readout).
+// noWheels is set (the client's grind and NO WHEELS readout).
 export type SurfaceMotion = { speed: number; accel: number; mass: number; e: number; noWheels?: boolean };
 export function surfaceMotion(ship: Ship): SurfaceMotion {
   const mass = shipMass(ship), wheels = wheelCount(ship);

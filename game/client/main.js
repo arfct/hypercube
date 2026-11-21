@@ -358,13 +358,13 @@ setInterval(() => {
 
 // Sound state hooks (plans 25, 66): what the music reads, five times a second. sectionOf (music.js) has the table of
 // which game state asks for which section; arrivals are events (render/scene.js, soundOnState).
-const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0, screeched: false };
+const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0, grinding: false };
 setInterval(() => {
   if (net.isAway() || !state) return;
   const me = myShip();
   // The view's tier is the ceiling on the layers: 0 galaxy, 1 system, 2 planet, 3 base and closer.
   const tier = Math.min(3, { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }[viewRecord().kind] ?? 1);
-  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); sound.loop("screech", false); return; }
+  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); sound.loop("grind", false); return; }
   sound.place(state, me);
   const sit = VS.situationOf(state, me), now = performance.now(), idle = (now - lastInput) / 1000, order = me.order ?? null, exe = order?.exe ?? "";
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
@@ -388,14 +388,14 @@ setInterval(() => {
   const section = sectionOf({ tier, place: sit.place, travelFor: soundHook.travelSince == null ? 0 : (now - soundHook.travelSince) / 1000, activity: soundHook.activity, machines, atBase: !!base, danger, idle });
   window.exoSound = { ...window.exoSound, tier, section, activity: soundHook.activity, machines, crew, progress, danger };
   // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface,
-  // screech in its place while it drives with no Wheels (issue 187).
+  // grind in its place while it drives with no Wheels (issue 187).
   const scraping = sit.place === "surface" && me.mode !== "fly" && wheelCount(me) === 0;
   sound.loop("thrust", sit.place !== "surface" && sit.place !== "pad" && sit.place !== "warp" && (me.thrust ?? 0) > 0);
   sound.loop("drive", sit.place === "surface" && speed > 1e-3 && !scraping);
-  sound.loop("screech", scraping && speed > 1e-3);
+  sound.loop("grind", scraping && speed > 1e-3);
   // NO WHEELS once a drive, the first time the vehicle moves without them.
-  if (scraping && speed > 1e-3) { if (!soundHook.screeched) { soundHook.screeched = true; toast("NO WHEELS: DRIVING SLOW"); } }
-  else if (!scraping) soundHook.screeched = false;
+  if (scraping && speed > 1e-3) { if (!soundHook.grinding) { soundHook.grinding = true; toast("NO WHEELS: DRIVING SLOW"); } }
+  else if (!scraping) soundHook.grinding = false;
 }, 200);
 ui.away.addEventListener("click", rejoin);
 $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
