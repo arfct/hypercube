@@ -6,9 +6,9 @@
 // build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, canUnloadAll, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
-export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
+export const ACTION_IDS = ["go", "descend", "dock", "unload", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
 const up = (s) => String(s).toUpperCase();
 // A selection ({kind, id, field}) as a Go target for the sim's canGo.
@@ -97,6 +97,13 @@ export function editTarget(state, ship) {
   return b && !canEdit(state, ship, b.id) ? { kind: "structure", id: b.id, name: b.name } : { kind: "ship", id: ship.id, name: ship.name };
 }
 
+// Unload all (#202): setting down keeps the cargo aboard; docked or parked at a base, this moves
+// everything but the fuel reserve into its pool, the sim's unloadall.
+function unloadAction(state, ship) {
+  const s = ship.pad ? state.structures.find((q) => q.id === ship.pad.structure) : null;
+  if (!s) return { id: "unload", label: "Unload all", icon: "move_to_inbox", reason: ship.surface ? "NOT PARKED" : "NOT DOCKED", msg: null };
+  return { id: "unload", label: `Unload all to ${s.name}`, icon: "move_to_inbox", reason: canUnloadAll(state, ship, s.id), msg: { type: "unloadall", structure: s.id } };
+}
 // The bar: [{ id, label, icon, reason, msg, on }] in ACTION_IDS order. view: { selection, editing, pilotOn, seen, landIntent }.
 export function barActions(state, ship, view) {
   const sel = view.selection;
@@ -111,6 +118,7 @@ export function barActions(state, ship, view) {
     // On a surface Dock is Park, and leaving the pad is Drive off (plan 60).
     pad ? { id: "dock", label: surface ? "Drive off" : "Undock", icon: surface ? "directions_car" : "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
       : { id: "dock", label: surface ? "Park" : "Dock", icon: surface ? "local_parking" : "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
+    unloadAction(state, ship),
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
@@ -156,6 +164,8 @@ export function primaryAction(state, ship, view) {
   if (view.editing) return null;
   // Docked at an NPC base (plan 33), the large act is the trade sheet.
   { const npc = tradeBase(state, ship); if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
+  // Docked or parked at a base that takes the cargo, with cargo to unload: UNLOAD ALL (#202).
+  { const u = unloadAction(state, ship); if (!u.reason) return { ...u, label: "UNLOAD ALL" }; }
   const near = enterBase(state, ship, null);
   // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
   const land = ship.holding ? landAction(state, ship, sel, view.landIntent) : null;
