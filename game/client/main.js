@@ -27,6 +27,7 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
+import { buildInspectPanel, inspectKey, inspectable } from "./inspect.js";
 import { itemRows } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
 import { createHowTo } from "./goals.js";
@@ -1609,6 +1610,7 @@ function setActions() {
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
   if (menuOpen === "computer" && !renaming && computerSheetKey() !== computerKey) buildComputerMenu();
   if (menuOpen === "recipes") { const g = recipeGrid(); if (!g) setMenu(null); else if (recipeKey(state, g.owner, g.q) !== recipesKey) buildRecipeMenu(); }
+  if (menuOpen === "inspect") { const g = inspectGrid(); if (!g) setMenu(null); else if (inspectKey(state, g.owner, g.q) !== inspectsKey) buildInspectMenu(); }
   moreKey = mk;
 }
 let moreKey = "";
@@ -1657,6 +1659,24 @@ let recipesFor = null, recipesKey = "";
 function openRecipes(gridId, pieceId) { setTimeout(() => { recipesFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("recipes"); }); }
 function recipeGrid() { if (!state || !recipesFor) return null; const owner = recipesFor.grid === myShipId ? myShip() : structure(recipesFor.grid), q = owner?.pieces.find((p) => p.id === recipesFor.piece && p.welded); return owner && q ? { owner, q } : null; }
 function buildRecipeMenu() { const g = recipeGrid(); buildRecipePanel($("recipeMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast }); recipesKey = g ? recipeKey(state, g.owner, g.q) : ""; }
+// The inspect panel (issue #184, client/inspect.js): opened by tapping a welded machine outside build mode.
+let inspectFor = null, inspectsKey = "";
+function openInspect(gridId, pieceId) { setTimeout(() => { inspectFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("inspect"); }); }
+function inspectGrid() { if (!state || !inspectFor) return null; const owner = inspectFor.grid === myShipId ? myShip() : structure(inspectFor.grid), q = owner?.pieces.find((p) => p.id === inspectFor.piece && p.welded); return owner && q ? { owner, q } : null; }
+function buildInspectMenu() { const g = inspectGrid(); buildInspectPanel($("inspectMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast, openRecipes }); inspectsKey = g ? inspectKey(state, g.owner, g.q) : ""; }
+// The machine under a tap outside build mode: on the base or ship the view frames, else on your ship
+// or a base in reach (the ship tier on a surface frames the surface).
+function machineAtTap(px, py) {
+  if (editing || !state) return null;
+  const me = myShip(), grids = [editTarget()];
+  if (me && ["ship", "structure", "surface"].includes(focus.kind)) grids.push({ id: me.id, pieces: me.pieces, frame: shipFrame(me) }, ...nearbyStructures(state, me).filter((s) => nearStructure(state, me, s)).map((s) => ({ id: s.id, pieces: s.pieces, frame: structureFrame(s) })));
+  for (const t of grids) {
+    if (!t?.frame) continue;
+    const { hit } = cellsAlong(t, t.frame, px, py), q = hit && t.pieces.find((p) => p.x === hit[0] && p.y === hit[1] && p.z === hit[2]);
+    if (q) return inspectable(q) ? { grid: t.id, q } : null;
+  }
+  return null;
+}
 function openComputer(id) { if (id === myShipId) { openShipStatus(); return; } setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
 // The grid the panel shows: a base, or your own ship when computerFor is its id.
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
@@ -1923,6 +1943,7 @@ function tap(px, py, mods = {}) {
     const c = groundCellAt(px, py), me = myShip();
     if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) { net.send({ type: "sample", x: selection.x, y: selection.y }); sound.cue("accept"); } return; }
   }
+  { const m = machineAtTap(px, py); if (m) { openInspect(m.grid, m.q.id); sound.cue("select"); return; } }
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
   const sel = selectionOf(hit);
@@ -2249,7 +2270,7 @@ function closeOthers(keep) {
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
 function openHowTo() { closeOthers("howto"); howto.open(); }
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
@@ -2264,7 +2285,7 @@ function setMenu(which) {
   }
 }
 for (const [key, [btn, panel]] of Object.entries(MENUS)) {
-  if (key !== "computer" && key !== "jobs" && key !== "recipes") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" || menuOpen === "recipes" ? null : key));
+  if (key !== "computer" && key !== "jobs" && key !== "recipes" && key !== "inspect") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" || menuOpen === "recipes" || menuOpen === "inspect" ? null : key));
   panel.addEventListener("click", (e) => { if (e.target.closest(".row") && !e.target.closest(".keep")) setMenu(null); });
 }
 addEventListener("pointerdown", (e) => {
@@ -2848,6 +2869,7 @@ window.__dbg = (what, arg) => {
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
+  if (what === "inspect") { if (arg) openInspect(arg[0], arg[1]); return { open: menuOpen === "inspect", text: $("inspectMenu").textContent, on: $("inspectMenu").querySelector("[data-toggle]")?.getAttribute("aria-checked") ?? null }; }
   if (what === "recipes") { if (arg) openRecipes(arg[0], arg[1]); return { open: menuOpen === "recipes", rows: [...$("recipeMenu").querySelectorAll(".row.recipe")].map((b) => ({ recipe: b.dataset.recipe, on: b.getAttribute("aria-checked") === "true", text: b.textContent, reason: b.classList.contains("grey") ? b.title : null })) }; }
   // Crew and Chat (2026-11-15): { crew, chat, tab } opens or closes them; returns what is open.
   if (what === "windows") { if (arg?.crew !== undefined) crew.toggle(!!arg.crew); if (arg?.chat !== undefined) crew.toggleChat(!!arg.chat, arg.tab ?? "chat"); return { crew: crew.open, chat: crew.chatOpen, tab: crew.chatTab }; }
@@ -2889,7 +2911,7 @@ window.__dbg = (what, arg) => {
 
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
-for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "menu"]) hostWindow($(id), menuGrid);
+for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
 // Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
 hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
 // Halt and away (EX-3): a framed box on the CSS scrim.

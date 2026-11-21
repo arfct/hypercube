@@ -137,6 +137,9 @@
   #recipeMenu .row.recipe { min-height:44px; height:auto; padding-top:4px; padding-bottom:4px; }
   #recipeMenu .row.recipe .t { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; white-space:normal; }
   #recipeMenu .empty { white-space:normal; }
+  /* The machine inspect panel (issue #184, client/inspect.js). */
+  #inspectMenu { z-index:7; width:min(300px, calc(100vw - 20px - var(--sal) - var(--sar))); }
+  #inspectMenu .kv.hd .t { color:var(--lav); text-transform:uppercase; letter-spacing:0; }
   #recipeMenu .row.recipe .in { color:var(--dim); font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; white-space:normal; }
   #recipeMenu .row.recipe .v { color:var(--dim); }
   #recipeMenu .row.recipe.set .ms, #recipeMenu .row.recipe.set .v { color:var(--flag); }
@@ -365,6 +368,7 @@
 <div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="jobsMenu" class="menu right" role="menu" hidden></div>
 <div id="recipeMenu" class="menu right" role="menu" aria-label="Recipes" hidden></div>
+<div id="inspectMenu" class="menu right" role="menu" aria-label="Machine" hidden></div>
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">inventory_2</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>
