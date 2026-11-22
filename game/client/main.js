@@ -43,6 +43,7 @@ import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 import { createWindow } from "./windows.js";
+import { toggleBuildWindow, wireBar } from "./guidewin.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
@@ -1010,13 +1011,8 @@ function shipSheetKey(me) { return "ship" + me.name + me.pieces.filter((q) => q.
 function openShipStatus() { setTimeout(() => { setMenu(null); if (!inventory.open) inventory.toggle(true); inventory.setTab("ship"); }); }
 // The build window (plan 58, which took in the catalog of issue 191): the window button, K, the inventory sheet's head and the
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
-function toggleBuildWindow(on = !picker.windowOpen) {
-  if (on) closeOthers("window");
-  picker.setWindow(on); placePanels();
-}
-$("btnCatalogRow").addEventListener("click", () => toggleBuildWindow(true));
-$("btnInv").addEventListener("click", () => inventory.toggle());
-$("btnInvRow").addEventListener("click", () => inventory.toggle(true));
+// (toggleBuildWindow and the bar's and the More menu's buttons for it and the inventory are client/guidewin.js.)
+wireBar({ picker: () => picker, inventory: () => inventory, closeOthers: (keep) => closeOthers(keep), placePanels: () => placePanels() });
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
