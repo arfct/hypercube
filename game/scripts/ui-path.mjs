@@ -1,6 +1,6 @@
 // The client's cell layouts (plan 68): every layout in client/ui/ is a pure function that returns a
 // system-ascii Grid. This test snapshots each one's Grid.toString() at 44 and 64 columns (44 is a
-// 390 px phone at the 100% size), checks every glyph it emits is drawable in jgs-vector, and checks
+// 390 px phone at the 100% size), checks every glyph it emits is drawable in the face, and checks
 // that no two hit rects overlap and that each is at least 44 x 44 CSS px for a coarse pointer at
 // the 100% and 140% sizes.
 //   node scripts/ui-path.mjs            check against scripts/fixtures/ui-snapshots.json

@@ -10,7 +10,7 @@
     "build:sim": "tsc -p sim",
     "build:client": "node scripts/build-client.mjs",
     "build": "npm run build:sim && npm run build:client",
-    "check": "tsc --noEmit -p . && npm run build:sim && node scripts/sim-drift.mjs && node scripts/build-faces.mjs --check && node scripts/check-client.mjs && node scripts/check-catalog.mjs && node scripts/check-stages.mjs && node scripts/check-research.mjs && node scripts/check-trade.mjs && npm run build:client",
+    "check": "tsc --noEmit -p . && npm run build:sim && node scripts/sim-drift.mjs && node scripts/build-faces.mjs --check && node scripts/build-names.mjs --check && node scripts/check-client.mjs && node scripts/check-catalog.mjs && node scripts/check-stages.mjs && node scripts/check-research.mjs && node scripts/check-trade.mjs && npm run build:client",
     "check:drift": "npm run build:sim && node scripts/sim-drift.mjs --committed",
     "pretest": "npm run build:sim",
     "test": "node scripts/run-tests.mjs",
@@ -23,7 +23,7 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
-    "@arfct/system-ascii": "github:arfct/system-ascii#52f0adb017762094602420b009077ecc329ea536",
+    "@arfct/system-ascii": "github:arfct/system-ascii#2d8ebd3866c6da2568991929e79c01e19e6057a4",
     "better-auth": "^1.7.14",
     "partyserver": "^0.5.8",
     "three": "^0.185.1"
@@ -31,6 +31,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261019.1",
     "esbuild": "^0.28.2",
+    "phonemizer": "^1.2.1",
     "typescript": "^5.9.3",
     "wrangler": "^4.107.0"
   }
