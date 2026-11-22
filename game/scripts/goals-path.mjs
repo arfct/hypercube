@@ -3,7 +3,7 @@
 // the order not mattering, base tracks from before merged in, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
 import { knowAll } from "../client/sim/index.js";
-import { defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { nearStructure, learn, crewOf, dataOf, priceOf, defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -147,6 +147,75 @@ check("being in another sector completes Warp, and every step but the two this s
   check("a block step lists the cost items missing and what each is made from", power.step === "power" && power.block === "generator" && ["Stone", "Glass", "Quartz", "Ceramic", "Clay"].every((k) => power.items.includes(k)), JSON.stringify(power));
   w.goals.tracks[g.id] = Object.fromEntries(GOALS.map((x) => [x.id, 0]));
   check("with every step done there is no guide", guideFor(w, g) === null);
+}
+
+// Plan 71, Proposed 7 and 8: the why, the counts, the one next act, and Data as a step of its own.
+{
+  check("every step has a why of 32 characters or fewer", GOALS.every((g) => g.why && g.why.length <= 32), GOALS.filter((g) => !g.why || g.why.length > 32).map((g) => g.id));
+  const w = createWorld("guide acts", 0), h = spawnShip(w, "HOTEL");
+  run(w, 1.1);
+  const at = (id) => { w.goals.tracks[h.id] = Object.fromEntries(GOALS.slice(0, GOALS.findIndex((x) => x.id === id)).map((x) => [x.id, 0])); };
+  const G = () => guideFor(w, h, (s, b) => nearStructure(w, s, b));
+  h.items = { Stone: 1 };
+  let g = G();
+  check("with 1 of 3 Stone the Sensor's need reads 1 and 3 and the act is collect Stone", g.needs.length === 1 && g.needs[0].item === "Stone" && g.needs[0].have === 1 && g.needs[0].want === 3 && g.act.kind === "collect" && g.act.item === "Stone" && g.act.have === 1 && g.act.want === 3 && g.act.text === "Collect Stone 1/3" && g.why === "to find ore fields" && g.data === null, JSON.stringify(g));
+  h.items.Stone = 3; g = G();
+  check("with 3 Stone the need reads 3 and 3, nothing is listed and the act is place", g.needs[0].have === 3 && g.items.length === 0 && g.act.kind === "place" && g.act.block === "sensor", JSON.stringify(g.act));
+  h.pieces.push(piece("sensor", 9, 9, { welded: false })); g = G();
+  check("with the frame laid the act is weld", g.act.kind === "weld" && g.act.block === "sensor" && g.act.text === "Weld the Material sensor", JSON.stringify(g.act));
+  h.items.Stone = 2; g = G();
+  check("a frame laid with the Stone short again: collect Stone 2/3", g.act.kind === "collect" && g.act.text === "Collect Stone 2/3", JSON.stringify(g.act));
+  h.pieces.pop();
+
+  // A step's own items leave the list once held.
+  at("cross"); h.items = { "Aluminum ore": 1 }; g = G();
+  check("a step's own item leaves the list once held, and its need reads what is held", g.step === "cross" && !g.items.includes("Aluminum ore") && g.needs.some((n) => n.item === "Aluminum ore" && n.have === 1 && n.want === 1) && g.act.kind === "go", JSON.stringify(g));
+
+  // A refined material: collect the raw the Kit takes at 3 to 1, then refine.
+  at("power"); h.items = { Stone: 2, Glass: 2 }; g = G();
+  check("Ceramic short with no Clay: collect Clay 0/3", g.step === "power" && g.act.kind === "collect" && g.act.item === "Clay" && g.act.want === 3, JSON.stringify(g.act));
+  h.items.Clay = 3; g = G();
+  check("with the Clay aboard the act is refine Ceramic 0/1", g.act.kind === "refine" && g.act.item === "Ceramic" && g.act.text === "Refine Ceramic 0/1", JSON.stringify(g.act));
+  h.items = { Stone: 2, Glass: 2, Ceramic: 1 }; g = G();
+  check("a base block with no base at all: the act is place a base", g.act.kind === "place" && g.act.found === true, JSON.stringify(g.act));
+
+  // A base, then the ship away from it: the act is go.
+  const home = w.sectors[w.galaxy.home].planets.find((p) => p.home) ?? w.sectors[w.galaxy.home].planets[0];
+  check("the rover founds a base on the ground", found(w, h) === null, h.surface);
+  const b = w.structures.at(-1); g = G();
+  check("at the base with the cost held the act is place the Generator", g.act.kind === "place" && g.act.block === "generator", JSON.stringify(g.act));
+  b.pieces.push(piece("generator", 3, 3, { welded: false })); g = G();
+  check("and weld once its frame is laid in the base", g.act.kind === "weld" && g.act.block === "generator", JSON.stringify(g.act));
+  const keep = { x: h.x, y: h.y, face: h.face, pad: h.pad };
+  h.pad = null; h.x += 400 * 1000; h.y += 400 * 1000; g = G();
+  check("the act for a step with no base in reach is go, to the base", !nearStructure(w, h, b) && g.act.kind === "go" && g.act.to === b.id, JSON.stringify(g.act));
+  Object.assign(h, keep); b.pieces.pop();
+
+  // Learning: the price and the Data held; Data short is a step of its own (Decision 5).
+  at("learn"); const crew = crewOf(w, h.id), price = priceOf("thruster");
+  crew.data = price + 30; h.unread = 0; g = G();
+  check("a learn step's act carries the price and the Data held", g.step === "learn" && g.data === null && g.act.kind === "learn" && g.act.block === "thruster" && g.act.price === price && g.act.data === price + 30 && g.act.text === `Learn Flight engine: ${price} Data, ${price + 30} held`, JSON.stringify(g.act));
+  crew.data = price - 40; g = G();
+  check("Data short with nothing unread: the step is Gather samples, the act collect", g.step === "learn" && g.title === "Gather samples" && g.why === "Data to learn Flight engine" && g.data.need === 40 && g.data.have === price - 40 && g.data.unread === 0 && g.act.kind === "collect" && g.act.item === "Sample" && g.act.text === "Need 40 Data: collect samples" && g.block === "thruster", JSON.stringify(g));
+  h.unread = 25; g = G();
+  check("with 25 unread and a base with a Computer: Read samples, go to the base, 15 more from samples", g.title === "Read samples" && g.data.unread === 25 && g.act.kind === "go" && g.act.to === b.id && g.act.text === "Need 40 Data: read 25 at a base with a Computer, 15 more from samples", JSON.stringify(g));
+  h.unread = 60; g = G();
+  check("with enough unread the act names no more samples", g.act.text === "Need 40 Data: read 60 at a base with a Computer", g.act.text);
+  const cores = b.pieces.filter((q) => /^computer/.test(q.block)); b.pieces = b.pieces.filter((q) => !cores.includes(q)); g = G();
+  check("with no base that has a Computer the act is to place one", g.act.kind === "place" && g.act.found === true && /place a base to read 60/.test(g.act.text), JSON.stringify(g.act));
+  b.pieces.push(...cores);
+  // A block step whose block is not learned and cannot be paid for is the Data step too.
+  at("lab"); crew.data = 0; h.unread = 0; g = G();
+  check("an unlearned Alembic the crew cannot pay for: the Data step, the block still marked", g.step === "lab" && g.block === "alembic" && g.title === "Gather samples" && g.why === "Data to learn Alembic" && g.data.need === priceOf("alembic"), JSON.stringify(g));
+  crew.data = priceOf("alembic"); check("the Data held, the step is the Alembic's again and the act is learn", G().title === "Weld an Alembic" && G().act.kind === "learn");
+  check("learning it is accepted", learn(w, h, "alembic") === null && dataOf(w, h) === 0);
+  g = G(); check("learned, the act moves to its cost", g.data === null && (g.act.kind === "collect" || g.act.kind === "refine"), JSON.stringify(g.act));
+  // The journeys.
+  at("orbit"); knowAll(w); h.pieces.push({ ...piece("launchThruster", 1, 0), kind: "slope", dir: "W" }); h.items = {}; g = G();
+  check("Launch thrusters welded with no Propellant: the act is toward Propellant", g.act.kind === "collect" || g.act.kind === "refine", JSON.stringify(g.act));
+  h.items = { Propellant: 2 }; g = G();
+  check("with Propellant aboard the act is go: Launch", g.act.kind === "go" && g.act.text === "Launch", JSON.stringify(g.act));
+  check("every act's text is set on every step", GOALS.every((x) => { at(x.id); const q = G(); return q && q.step === x.id && q.act && q.act.text && q.why; }));
 }
 
 console.log(failures ? `${failures} failures` : "all goals checks pass");
