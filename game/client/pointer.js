@@ -9,16 +9,51 @@
 // a double-tap and the held second tap never move TAP_SLOP_PX, so they stay what they were; a second
 // finger ends the drive and starts the pinch. A mouse is unchanged: a drag pans, or boosts once the stick is taken.
 // Moved out of main.js whole (plan 71, Settled 4). `h` is main.js's side: getters for the state the handlers read
-// (state, editing, pilotOn, focus, view, picker, history; drag and hoverInfo are also written) and the acts they run.
+// (state, editing, pilotOn, tool, focus, view, picker, history; drag and hoverInfo are also written) and the acts they run.
+//
+// Hover and the cursor (plan 71, workstream F). A mouse resting on the view, outside build mode, names what is
+// under it: h.pick(x, y) gives { sel, name } for the thing a click there would select, kept in `hover`, which the
+// scene writes as a label at the thing (render/scene.js). The cursor says what a press does: cursorFor below.
 export const TAP_SLOP_PX = 8;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
 // deltaY / WHEEL_SCALE of a tier (a 100 px notch is a sixth).
 const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600;
 const TWO_FINGER_TAP_MS = 350;
 
+// What is under the mouse: { sel, name } or null. The scene reads it each frame.
+export const hover = { at: null };
+// The kinds whose name a hover writes (a planet and your own ship carry their names already; a rock has none).
+export const HOVER_NAMED = ["field", "sample", "structure", "ship"];
+// A thing under a still pointer can move away (a ship drives on): the pick is taken again this often.
+const HOVER_REPICK_MS = 150;
+
+// The cursor over the view. In build mode: the tool's (crosshair to lay, not-allowed to delete, pointer to
+// select), grabbing while a drag pans. Outside it: grabbing while a drag pans, pointer over a thing a click
+// selects, grab over ground a drag pans; with the stick taken a drag steers, so the ground keeps the arrow.
+export function cursorFor({ editing = false, tool = "build", gesture = null, hit = false, pilotOn = false } = {}) {
+  if (gesture === "pan") return "grabbing";
+  if (editing) return tool === "delete" ? "not-allowed" : tool === "select" ? "pointer" : "crosshair";
+  if (gesture === "boost") return "default";
+  if (hit) return "pointer";
+  return pilotOn ? "default" : "grab";
+}
+
 export function attachPointers(canvas, h) {
   const pointers = new Map();
   let gesture = null, wheelRun = null;
+  // The mouse's place over the view (null once it leaves, and for a finger), and when its pick was last taken.
+  let mouse = null, pickedAt = 0, cursor = null;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const idle = !!mouse && !!h.state && !h.editing && !gesture;
+    if (!idle) hover.at = null;
+    else if (mouse.moved || now - pickedAt > HOVER_REPICK_MS) { mouse.moved = false; pickedAt = now; hover.at = h.pick(mouse.x, mouse.y); }
+    const c = cursorFor({ editing: h.editing, tool: h.tool, gesture: gesture?.kind ?? null, hit: !!hover.at, pilotOn: h.pilotOn });
+    if (c !== cursor) canvas.style.cursor = cursor = c;
+  }
+  requestAnimationFrame(frame);
+  canvas.addEventListener("pointermove", (e) => { mouse = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY, moved: true } : null; });
+  canvas.addEventListener("pointerleave", () => { mouse = null; });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -98,5 +133,5 @@ export function attachPointers(canvas, h) {
     wheelRun.last = now;
     h.runZoom(wheelRun, -dy / WHEEL_SCALE, { ms: h.ZOOM_EASE_MS });
   }, { passive: false });
-  return { pointers, get gesture() { return gesture; } };
+  return { pointers, get gesture() { return gesture; }, get cursor() { return cursor; } };
 }
