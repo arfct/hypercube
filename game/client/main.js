@@ -34,7 +34,8 @@ import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
 import { itemRows } from "./catalog.js";
 import { makeStateOf } from "./buildmenu.js";
-import { createHowTo } from "./goals.js";
+import { createHowTo, coarse } from "./goals.js";
+import { createGuide, openAct } from "./guide.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
 import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
@@ -61,8 +62,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
-import { canZoomOut, guideFor } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
@@ -71,6 +71,7 @@ import {
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
+  faceView,
 } from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -142,31 +143,54 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
   onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
-// The How to play sheet (plan 52, client/goals.js). The checklist panel went with plan 52's amendment of 2026-11-15:
-// the build window guides instead (sim/goals.ts guideFor): a dot on the next block, the materials it needs, their tabs,
-// the window button and the Edit button.
+// The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
+// the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
 const howto = createHowTo($("howto"));
-let guideState = null, guideNow = null, guideKey = "";
-/** The next step's guide for your ship, recomputed once per state message. */
-function guide() {
-  if (state !== guideState) { guideState = state; const me = myShip(); guideNow = state && me ? guideFor(state, me) : null; }
-  return guideNow;
-}
-function updateGuide() {
-  const g = guide(), key = g ? `${g.step}|${g.items.join(",")}|${editing}` : `|${editing}`;
-  crew.redraw();
-  if (key === guideKey) return;
-  guideKey = key;
-  ui.edit.classList.toggle("guide", !!g && !editing); $("btnCatalogRow").classList.toggle("guide", !!g);
-  picker.refreshGuide();
-}
+const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: () => editing, catalog: ui.catalog, ship: ui.ship, coarse,
+  // The strip (plan 71) took the place of the dot on the Edit button; the dots inside the windows stay.
+  onChange: (g) => { $("btnCatalogRow").classList.toggle("guide", !!g); picker.refreshGuide(); },
+  // Line one opens the step: the Guide window once it lands, the build window where the guide points until then.
+  onStep: () => toggleBuildWindow(true), onHelp: () => openHowTo(), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
+// The screens the strip's second line opens, one per kind of act (client/guide.js openAct).
+const guideActs = {
+  research: (id) => { toggleBuildWindow(true); picker.openTab(blockOf(id).tab); },
+  // Build mode on the grid the block goes on, the block picked; its tab open when there is a frame still to lay.
+  build: (id, lay = true) => {
+    const me = myShip(), b = blockOf(id); if (!me || !state) return;
+    const onShip = b.grid === "S" || b.grid === "both", why = editing ? null : barState.get("edit")?.reason;
+    if (why) { toast(why); sound.cue("refuse"); return; }
+    if (!editing) go({ type: "edit", on: true, target: onShip ? { kind: "ship", id: me.id } : undefined });
+    chooseBuildSide(onShip ? "ship" : "base");
+    if (!blockState(id).locked) { pick.block = id; pick.kind = b.shape === "any" ? (pick.kind === "flat" ? "cube" : pick.kind) : b.shape; setTool("build"); }
+    picker.refresh();
+    if (lay) { toggleBuildWindow(true); picker.openTab(b.tab); } else toggleBuildWindow(false);
+  },
+  found: () => { const why = editing ? null : barState.get("edit")?.reason; if (why) { toast(why); sound.cue("refuse"); return; } if (!editing) go({ type: "edit", on: true }); chooseBuildSide("base"); toggleBuildWindow(true); },
+  computer: () => { const me = myShip(), b = me && state ? nearbyStructures(state, me)[0] : null; if (b) openComputer(b.id); else toast("NO BASE IN REACH"); },
+  goMenu: (to) => { if (to && structure(to)) setSelection({ kind: "structure", id: to, field: null }); setMenu("go"); },
+  machines: () => { closeOthers("inventory"); if (!inventory.open) inventory.toggle(true); const me = myShip(); inventory.setTab(me && state && nearbyStructures(state, me).length ? "cargo" : "ship"); },
+  materials: () => { toggleBuildWindow(true); picker.openTab("materials"); },
+  // The nearest sample the crew has seen on this face: selected, so its mark and its Go show.
+  sample: () => {
+    const me = myShip(), p = me && me.surface && !me.warp ? planet(me.surface) : null;
+    if (!p) { toast("SAMPLES LIE ON THE GROUND: LAND FIRST"); return; }
+    const face = me.face ?? homeFace(p), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
+    const near = samplesFor(state, p, face).filter((q) => q.up && seenShown(q.x, q.y)).sort((a, b) => Math.hypot(a.x - sx, a.y - sy) - Math.hypot(b.x - sx, b.y - sy))[0];
+    if (!near) { toast("NO SAMPLE SEEN ON THIS FACE: DRIVE TO FIND ONE"); return; }
+    if (editing) setEditing(false);
+    toggleBuildWindow(false); setSelection({ kind: "sample", id: p.id, face, field: null, x: near.x, y: near.y }); sound.cue("select");
+    toast(`SAMPLE ${near.x},${near.y}: ${Math.round(Math.hypot(near.x - sx, near.y - sy))} CELLS`);
+  },
+};
+const guide = guideCtl.guide;
+function updateGuide() { crew.redraw(); guideCtl.update(); }
 // A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
 // field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
 function scan(name) {
@@ -421,7 +445,8 @@ function feedOnState(prev, next, type) {
   feed.push(events, performance.now()); renderLog("new");
 }
 function renderLog(flicker = null) {
-  const now = performance.now(), live = feed.lines(now), shown = logOpen ? awayLines : live.map((l) => l.text);
+  const now = performance.now(), all = feed.lines(now), keep = logRoom(logOpen ? awayLines : all.map((l) => l.text));
+  const live = logOpen ? all : all.slice(all.length - keep), shown = logOpen ? awayLines.slice(awayLines.length - keep) : live.map((l) => l.text);
   // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
   // Chat is open; the Log tab redraws with each new line.
   // (Their own region, #recentchat, under the log's: the log's flicker never holds them back.)
@@ -434,6 +459,16 @@ function renderLog(flicker = null) {
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
+}
+// How many of the newest lines fit between the guide strip's foot and the log's own (plan 71): on a short screen the
+// lines stop under the strip instead of running through it. Never fewer than one.
+function logRoom(lines) {
+  const strip = guideCtl.host.hidden ? null : guideCtl.host.getBoundingClientRect();
+  if (!strip || !strip.height) return lines.length;
+  const cols = Math.max(1, colsFor(cssPx(ui.awaylog, "maxWidth") - 24)), rows = rowsFor(innerHeight - (parseFloat(ui.awaylog.style.bottom) || logBottom) - strip.bottom - 20);
+  let n = 0, used = 0;
+  while (n < lines.length) { const r = Math.max(1, Math.ceil(String(lines[lines.length - 1 - n]).length / cols)); if (n > 0 && used + r > rows) break; used += r; n++; }
+  return n;
 }
 // The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
 let logBottom = 104;
@@ -1455,6 +1490,8 @@ function placeShipBlock() {
   ui.ship.style.top = stack ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
   ui.ship.style.width = stack ? "calc(100vw - var(--sal) - var(--sar))" : "";
   crewTopAt = null;
+  // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
+  guideCtl.place();
 }
 new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
@@ -2744,7 +2781,13 @@ window.__dbg = (what, arg) => {
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
-  if (what === "guide") { const g = guide(); return { guide: g, dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
+  // The UI a guide's act opens, for an act given (the live test walks every kind) or the guide's own.
+  // The strip drawn from a guide given, until null is given: the live test reads how a long line wraps.
+  if (what === "guidePreview") { guideCtl.preview(arg ?? null); return { strip: guideCtl.shown(), text: guideCtl.text() }; }
+  if (what === "guideAct") { const g = arg ? { act: arg } : guide(); if (g) openAct(g, guideActs); return g?.act ?? null; }
+  // The face view (plan 71): the neighbouring faces' names as drawn, and how many the face the ship is on has.
+  if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }
+  if (what === "guide") { const g = guide(); return { guide: g, strip: guideCtl.shown(), text: guideCtl.text(), dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }

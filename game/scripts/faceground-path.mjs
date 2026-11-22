@@ -4,8 +4,9 @@
 // every other vertex below it, and the blend runs continuously from the standing pose to the face.
 import * as THREE from "three";
 import { polyData } from "../client/render/polyhedra.js";
-import { faceFit, groundPolygon, facePose, blendPose, faceBlend } from "../client/render/faceground.js";
-import { SHAPES } from "../client/sim/index.js";
+import { faceFit, groundPolygon, facePose, facePoseOf, neighbourFaces, blendPose, faceBlend } from "../client/render/faceground.js";
+import { faceViewAlpha, nextStageFace, faceName, FACE_VIEW_FULL, FACE_VIEW_NONE } from "../client/render/faceview.js";
+import { SHAPES, facesOf, createWorld, surfaceLayout, homeFace, CELL_UNITS } from "../client/sim/index.js";
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log("BAD", msg); };
@@ -32,5 +33,35 @@ for (const { name } of SHAPES) {
   console.log(`ok  ${name.padEnd(28)} sides=${fit.sides} scale=${fit.s.toFixed(3)} r/half`);
 }
 if (faceBlend(5, 1.5, 3) !== 0 || faceBlend(1, 1.5, 3) !== 1 || !(faceBlend(2.1, 1.5, 3) > 0 && faceBlend(2.1, 1.5, 3) < 1)) fail("faceBlend ends");
+// The face view (plan 71): the faces across each edge of a face, placed by the body's face pose.
+for (const { name } of SHAPES) {
+  const faces = facesOf(name), R = 40, depth = 0.05;
+  faces.forEach((F, i) => {
+    const pose = facePoseOf(F, cx, cy, R, depth), near = neighbourFaces(faces, i, pose), want = new Set(F.across.filter((n) => n != null && n !== i));
+    if (near.length !== want.size || near.some((n) => !want.has(n.face))) fail(`${name} face ${i}: ${near.length} neighbours, not ${want.size}`);
+    for (const n of near) {
+      // (The table's corners are rounded: a kite's edge sits within a hundred-thousandth of a radius of its plane.)
+      if (Math.abs(n.mid[2] + depth) > 1e-5 * R || Math.abs(n.own[2] + depth) > 1e-5 * R) fail(`${name} face ${i}: the edge to face ${n.face} is not on the ground (${(n.mid[2] + depth) / R}, ${(n.own[2] + depth) / R})`);
+      if (!(n.centre[2] < -depth - 1e-5 * R)) fail(`${name} face ${i}: face ${n.face} does not fall away under the ground`);
+      // The neighbour's own loop passes through both ends of the shared edge.
+      for (const e of [n.a, n.b]) if (!n.loop.some((q) => Math.hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]) < 1e-5 * R)) fail(`${name} face ${i}: face ${n.face} does not share the edge's corner`);
+    }
+  });
+}
+if (faceViewAlpha(0) !== 1 || faceViewAlpha(FACE_VIEW_FULL) !== 1 || faceViewAlpha(FACE_VIEW_NONE) !== 0 || faceViewAlpha(0.5) !== 0 || !(faceViewAlpha(0.1) > 0 && faceViewAlpha(0.1) < 1)) fail("faceViewAlpha ends");
+if (faceName(4) !== "FACE 4") fail("a face's name is the log's: FACE n");
+{
+  // The next stage's face: on the home planet, until the track has crossed, the face across the edge nearest the ship.
+  const w = createWorld("face view", 0), home = w.sectors[w.galaxy.home].planets.find((p) => p.home), face = homeFace(home);
+  const layout = surfaceLayout(w.sectors[w.galaxy.home].seed, home, face), faces = facesOf(home.shape), P = layout.polygon;
+  P.forEach((a, k) => {
+    const b = P[(k + 1) % P.length], c = layout.origin, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const ship = { x: (mx + (c[0] - mx) * 0.1) * CELL_UNITS, y: (my + (c[1] - my) * 0.1) * CELL_UNITS };
+    const n = nextStageFace({ done: {}, home: true, ship, face, layout, faces });
+    if (n !== faces[face].across[k]) fail(`near edge ${k} the next stage's face is ${n}, not ${faces[face].across[k]}`);
+    if (nextStageFace({ done: { cross: 5 }, home: true, ship, face, layout, faces }) !== null) fail("after the crossing no face is asked for");
+    if (nextStageFace({ done: {}, home: false, ship, face, layout, faces }) !== null) fail("off the home planet no face is asked for");
+  });
+}
 if (bad) { console.log(`${bad} failures`); process.exit(1); }
 console.log(`faceground: ${SHAPES.length} solids fit their surface`);
