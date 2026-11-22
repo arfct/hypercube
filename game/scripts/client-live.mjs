@@ -436,7 +436,47 @@ async function session(name, size) {
   {
     const g = await dbg("guide"), short = g?.guide?.items?.includes("Stone");
     check(T("the guide's first step is the Material sensor"), g?.guide?.step === "sensor" && g.guide.block === "sensor", g?.guide);
-    check(T("the Edit and window buttons carry the guide's dot"), Array.isArray(g?.dots) && g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
+    check(T("the window button carries the guide's dot and the Edit button none: the strip took its place"), Array.isArray(g?.dots) && !g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
+    // The strip (plan 71): guideFor's words, under the telemetry, at the surface tier and in build mode; each line a button.
+    {
+      const want = g?.text, up = (t) => (t ?? "").replace(/\s+/g, " ").trim();
+      const strip = async () => { const d = await dbg("guide"); return { ...d.strip, rect: await live("rect", "#guide"), cat: await live("rect", "#catalog .ui-box") }; };
+      const s0 = await strip();
+      check(T("the strip shows at the surface tier and its text equals guideFor's"), !!want && up(s0.step) === `1/${g.guide.total} ${g.guide.title}: ${g.guide.why}`.toUpperCase() && up(s0.step) === want.step && up(s0.act) === `NEXT: ${g.guide.act.text}`.toUpperCase() && up(s0.help) === (p.mobile ? "HOW TO PLAY" : "H: HOW TO PLAY"), { strip: s0, want });
+      check(T("the strip sits under the telemetry, inside the screen"), !!s0.rect && !!s0.cat && s0.rect.t >= s0.cat.b - 1 && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
+      await shot("strip");
+      await p.hit("#guideStep"); await sleep(600);
+      const w1 = await dbg("window");
+      check(T("a tap on the strip's first line opens the window at the step"), w1?.open === true && w1.tab === (short ? "materials" : "systems"), w1);
+      await dbg("window", false); await sleep(300);
+      await p.hit("#guideAct"); await sleep(700);
+      const w2 = await dbg("window"), kind = g.guide.act.kind;
+      check(T(`a tap on the second line opens the next act's UI (${kind})`), kind === "collect" ? w2?.open === true && w2.tab === "materials" : kind === "place" ? (await dbg("viewZoom"))?.editing === true && w2?.open === true : true, { kind, w2 });
+      await shot("strip-act");
+      await dbg("window", false); await dbg("edit", false); await sleep(400);
+      // Every kind of act opens its own screen.
+      const acts = [
+        ["collect", { kind: "collect", item: "Stone", text: "Collect Stone 1/3" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "materials"; }],
+        ["learn", { kind: "learn", block: "thruster", text: "Learn Flight engine" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "motion"; }],
+        ["place", { kind: "place", block: "sensor", text: "Place a Material sensor" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "systems" && (await run(`window.__dbg("pick")?.block`)) === "sensor" && (await dbg("viewZoom"))?.editing === true; }],
+        ["weld", { kind: "weld", block: "sensor", text: "Weld the Material sensor" }, async () => { const w = await dbg("window"); return !w?.open && (await dbg("viewZoom"))?.editing === true; }],
+        ["place a base", { kind: "place", found: true, text: "Place a base" }, async () => !!(await run(`document.querySelector('#buildWin .bw-row[data-act="found"]') && !document.getElementById("buildWin").hidden`))],
+        ["go", { kind: "go", text: "Launch" }, async () => !!(await run(`(() => { const m = document.getElementById("goMenu"); return !m.hidden && m.getBoundingClientRect().height > 0; })()`))],
+        ["refine", { kind: "refine", item: "Glass", text: "Refine Glass 0/2" }, async () => !!(await run(`!document.getElementById("inventory").hidden`))],
+      ];
+      for (const [label, act, ok] of acts) {
+        await dbg("guideAct", act); await sleep(700);
+        check(T(`the act ${label} opens its UI`), !!(await ok()), act);
+        if (label === "place") await shot("strip-place");
+        await run(`window.__dbg("menu", null)`); await dbg("inventory", false); await dbg("window", false); await dbg("edit", false); await sleep(350);
+      }
+      await dbg("edit", true); await sleep(900);
+      const s1 = await strip();
+      check(T("the strip shows in build mode with the same words"), up(s1.step) === want.step && up(s1.act) === up(s0.act) && !!s1.rect, s1);
+      await shot("strip-build");
+      await dbg("edit", false); await sleep(600);
+      await targets("on the strip");
+    }
     await dbg("window", true); await sleep(600);
     const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
     const w = await state();
