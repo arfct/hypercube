@@ -19,6 +19,8 @@ import { attachPointers, hover, TAP_SLOP_PX } from "./pointer.js";
 import { initMarkers, markersShown, stoppedByRange, RANGE_LINE } from "./markers.js";
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
+import { createUndo } from "./undo.js";
+import { createBuildSide } from "./buildside.js";
 import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
@@ -65,7 +67,7 @@ import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
-import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
+import { turnInView, canTip, orientOf } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
@@ -1034,6 +1036,13 @@ function openShipStatus() { setTimeout(() => { setMenu(null); if (!inventory.ope
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
 // (toggleBuildWindow and the bar's and the More menu's buttons for it and the inventory are client/guidewin.js.)
 wireBar({ picker: () => picker, inventory: () => inventory, closeOthers: (keep) => closeOthers(keep), placePanels: () => placePanels() });
+// The build window's target switch and build mode's on and off (client/buildside.js).
+const buildSide = createBuildSide({
+  editing: () => editing, setEditingFlag: (on) => { editing = on; }, state: () => state, myShip: () => myShip(), focus: () => focus, go: (ev) => go(ev),
+  picker: () => picker, pick, figure: () => figure, ghost: () => ghost, ui, compass: () => compass, setEditPivot: (v) => setEditPivot(v), setActions: () => setActions(),
+  setTool: (tool) => setTool(tool), clearHover: () => { hoverInfo = null; }, placePanels: () => placePanels(),
+});
+const { buildSwitch, chooseBuildSide, followFounded, setEditing } = buildSide;
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
@@ -1054,30 +1063,6 @@ guideWin = createGuideWindow(createWindow, {
   inventory: () => inventory.toggle(true),
   onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
-// The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
-// Base side builds the base in reach this ship may edit; with none, it lists Place base here
-// (foundSide), and the base founded becomes the target once it is in the state (afterState).
-let foundSide = false;
-function buildSwitch() {
-  const me = myShip(); if (!editing || !state || !me || me.warp) return null;
-  const b = buildTarget(state, me), base = b && b.kind === "structure" ? b : null;
-  const side = focus.kind === "structure" || foundSide ? "base" : "ship";
-  return { side, baseName: base ? base.name : null, shipName: me.name, found: side === "base" && !base ? { reason: canFound(state, me) } : null };
-}
-function chooseBuildSide(side) {
-  const me = myShip(); if (!me || !state) return;
-  const b = buildTarget(state, me);
-  if (side === "ship") { foundSide = false; go({ type: "edit", on: true, target: { kind: "ship", id: me.id } }); }
-  else if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); }
-  else { foundSide = true; }
-  picker.refresh();
-}
-// A base founded from the Base side becomes the build target when it appears in the state.
-function followFounded() {
-  if (!foundSide || !editing || !state) return;
-  const me = myShip(), b = me ? buildTarget(state, me) : null;
-  if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); picker.refresh(); }
-}
 export const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
@@ -1251,12 +1236,6 @@ function nextFrame(s, home, me) {
   while (figure.queue.length) { const id = figure.queue.shift(), q = s.pieces.find((p) => p.id === id); if (q && isWork(q, pendingWelds)) { figure.target = id; startLeg("GOING", s, home); return; } }
   beginTripOrHome(s, home, me);
 }
-function setEditing(on) {
-  editing = on; setEditPivot(null); ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
-  setActions();
-  if (!on) { foundSide = false; setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; ghost.group.visible = false; pick.view = compass; }
-  picker.setWindow(false); picker.refresh(); placePanels();
-}
 function setTool(tool) {
   pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); 
   if (tool !== "select") pickedId = null;
@@ -1335,18 +1314,12 @@ function deleteAt(s, [x, y, z]) {
   net.send({ type: "remove", structure: s.id, id: existing.id, delay: Math.min(SHOT_MAX_DELAY, (arrive - now) / 1000) });
   return existing;
 }
-// Undo: each tap or drag is one entry of what it placed (ids, undone by removing them) and what it
-// removed (pieces, undone by placing them again as frames).
-const history = [];
-function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH) history.shift(); ui.undo.disabled = false; }
-function undo() {
-  const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
-  for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of place.pending) if (v.id === id) place.pending.delete(k); }
-  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${place.nextSeq()}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, ...(validOrient(q.orient) ? { orient: q.orient } : {}), profile: q.profile, color: q.color } });
-  for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: 0, orient: t.from });
-  for (const r of e.recolored || []) net.send({ type: "recolor", structure: s.id, id: r.id, color: r.color });
-  ui.undo.disabled = history.length === 0;
-}
+// Undo (client/undo.js): each tap or drag is one entry of what it placed and what it removed.
+const undoCtl = createUndo({
+  depth: UNDO_DEPTH, send: (msg) => net.send(msg), editedStructure: () => editedStructure(), pending: place.pending, nextSeq: () => place.nextSeq(),
+  onChange: (n) => { ui.undo.disabled = n === 0; },
+});
+const { history, remember, undo } = undoCtl;
 // A delete at a screen point from a right-click or a two-finger tap, with whatever tool is on.
 function deleteAtPoint(px, py) {
   const s = editedStructure(); if (!s) return false;
