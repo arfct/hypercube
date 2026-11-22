@@ -298,10 +298,45 @@ async function session(name, size) {
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
     await sleep(800); await violations("parked"); await shot("parked");
+    // Plan 71, workstream A. The surface tier opens at the middle of its range (view-state.js midZoom); a frame
+    // closer than that after leaving a base or build mode is bug 1.
+    const goRow = async () => { await dbg("menu", "go"); await sleep(400); return run(`(() => { const b = document.querySelector('#goMenu .row[data-base=${JSON.stringify(base)}]'), rows = [...document.querySelectorAll("#goMenu .row")]; return b ? { t: b.textContent, grey: b.classList.contains("grey"), at: rows.indexOf(b), before: rows.slice(0, rows.indexOf(b)).map((r) => r.textContent) } : null; })()`); };
+    const onSurface = async (what) => { const v = await dbg("viewZoom"), open = Math.sqrt(v.wide * v.close); check(T(`${what}, the view is the surface no closer than it opens`), v.kind === "surface" && v.target >= open * (1 - 1e-3), { kind: v.kind, zoom: v.zoom, halfH: v.target, opens: open, close: v.close }); };
+    const toBase = async () => { await dbg("focus", { kind: "structure", id: base }); await sleep(1500); return (await dbg("viewZoom")).kind === "structure"; };
+    { const row = await goRow();
+      check(T("parked, the Go menu lists the base, greyed with the reason"), !!row && row.grey && /PARKED AT/.test(row.t), row);
+      await shot("go-base-parked"); await dbg("menu", null); }
+    check(T("parked, the view is the base tier"), await toBase());
+    await p.press("Escape"); await sleep(1500);
+    await onSurface("after Escape from the base tier"); await violations("after leaving the base tier"); await shot("left-base");
+    // Build mode on the ship opened from the base tier (Enter is EDIT SHIP on a pad): the figure rests beside the hull.
+    if (await toBase()) {
+      await p.press("Enter"); await sleep(1800);
+      const rec = await dbg("viewRecord"), trip = await dbg("trip"), ps = ((await dbg("shipPieces")) ?? []).filter((q) => q.welded);
+      const b = ps.length ? { x0: Math.min(...ps.map((q) => q.x)), x1: Math.max(...ps.map((q) => q.x)), y0: Math.min(...ps.map((q) => q.y)), y1: Math.max(...ps.map((q) => q.y)) } : null;
+      const off = b && trip?.home ? Math.max(b.x0 - trip.home.x, trip.home.x - b.x1, b.y0 - trip.home.y, trip.home.y - b.y1, 0) : null;
+      check(T("Enter on a pad opens build mode on the ship, the base tier its return point"), rec?.kind === "ship" && rec.editing && rec.back?.kind === "structure", rec);
+      check(T("in ship build mode on a surface the figure's rest is within one piece of the hull's bounds"), off !== null && off <= 1, { home: trip?.home, hull: b, off });
+      await shot("figure-rest");
+      // The ship leaves the pad with build mode still open; leaving build mode then has no base tier to return to.
+      await dbg("send", { type: "undock" });
+      const left = await until(`!window.__dbg("ship").pad`, 10000); await sleep(600);
+      await dbg("edit", false); await sleep(1500);
+      check(T("the ship is off the pad with build mode closed"), !!left && !(await dbg("viewRecord"))?.editing);
+      await onSurface("after leaving build mode opened from the base tier, off the pad"); await violations("after leaving build mode off the pad"); await shot("left-build");
+      await dbg("act", "dock");
+      check(T("the ship parks again"), !!(await until(`window.__dbg("ship").pad`, 20000)));
+      await sleep(800);
+    }
+    check(T("before driving off, the view is the base tier"), await toBase());
     await p.keyDown("KeyW"); await sleep(2500); await p.keyUp("KeyW");
     const off = await until(`(() => { const s = window.__dbg("ship"); return !s.pad && !!s.surface; })()`, 10000);
     check(T("the ship drives off the pad onto the surface"), !!off);
     await sleep(1000); await violations("after driving off");
+    await onSurface("after driving off the pad from the base tier"); await shot("drove-off");
+    { const row = await goRow();
+      check(T("off the pad with an empty hold, the Go menu still lists the base, above every field and recent"), !!row && !row.before.some((t) => !/Autopilot|Haul|Go to|Home/.test(t)), row);
+      await shot("go-base-listed"); await dbg("menu", null); }
     // Sound (plans 66, 67): the first pointer started it; the song is on the shared clock; leaving the window suspends
     // the context inside a second and coming back leads in. Headless Chrome may refuse audio without a flag: then skipped.
     const snd = await run(`(async () => {
@@ -324,10 +359,11 @@ async function session(name, size) {
     }
   }
 
-  // The autopilot menu (amended 2026-11-15) lists only what the ship can reach: no greyed row but Pilot's.
+  // The autopilot menu (amended 2026-11-15) lists only what the ship can reach: no greyed row but Pilot's and
+  // a crew base's, which is pinned and greyed with its reason when the ship cannot go (plan 71).
   { await dbg("menu", "go"); await sleep(400);
-    const rows = await run(`[...document.querySelectorAll("#goMenu .row")].map((b) => ({ t: b.textContent, grey: b.classList.contains("grey") }))`);
-    check(T("the autopilot menu lists no unreachable destination"), Array.isArray(rows) && rows.length > 0 && rows.filter((r) => r.grey && !/Pilot/.test(r.t)).length === 0, rows);
+    const rows = await run(`[...document.querySelectorAll("#goMenu .row")].map((b) => ({ t: b.textContent, grey: b.classList.contains("grey"), base: !!b.dataset.base }))`);
+    check(T("the autopilot menu lists no unreachable destination but a crew base"), Array.isArray(rows) && rows.length > 0 && rows.filter((r) => r.grey && !r.base && !/Pilot/.test(r.t)).length === 0, rows);
     await shot("autopilot-reachable"); await dbg("menu", null); }
 
   // The guide (plan 52 as amended 2026-11-15): a new player's Edit button and window button carry the dot, the

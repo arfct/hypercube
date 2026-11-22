@@ -17,11 +17,16 @@
 //   7. after a landing seen from the planet, base or ship tier, or from any tier while the client
 //      frames its approach (plan 51), the view is at the landing's target;
 //   8. the approach's view for any destination the ship could be docking or landing at is legal;
-//   9. the bar and the large button are the same at every tier and zoom of one situation (plan 59).
+//   9. the bar and the large button are the same at every tier and zoom of one situation (plan 59);
+//  11. no move but a zoom or a pick of the zoom menu brings the frame closer than where the tier it
+//      lands on opens (plan 71): when an event changes the tier, the new frame's half-height is at
+//      least the old frame's, the new tier's opening framing or, leaving build mode, the frame of a
+//      return point on a tier of that kind (which keeps its zoom), whichever is closest. A zoom across a tier's end keeps plan
+//      59's detent (the next tier's first framing) and the zoom menu's Ship row asks for the vehicle.
 // A failure prints the seed, the step and the last ten events, so it can be replayed.
 // Usage: node scripts/view-walk.mjs [seed ...] [--steps N]
 import { flyer } from "./flyer.mjs";
-import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT, found, CELL_UNITS } from "../client/sim/index.js";
+import { trackOf, createWorld, spawnShip, homePlanet, setDownHome, planetById, act, step as tick, planetAt, setLanded, galaxyOf, neighboursOf, layoutOf, HOLD_RADII, DT, found, CELL_UNITS, SPACE_CELL_UNITS, baseRadius } from "../client/sim/index.js";
 import { primaryAction, enterBase, barActions } from "../client/actions.js";
 import * as VS from "../client/view-state.js";
 
@@ -30,6 +35,23 @@ const STEPS = at >= 0 ? Number(args[at + 1]) : 2000;
 const seeds = at >= 0 ? args.filter((_, i) => i !== at && i !== at + 1) : args;
 if (!seeds.length) seeds.push("walk-1", "walk-2", "walk-3");
 
+// The frame's half-height in world cells for a tier at a zoom, as main.js tierEndHalfH frames it on a
+// wide screen (the narrow-screen factor scales every tier but the system alike): the model the walk
+// hands view-state.js as ctx.halfH, and measures invariant 11 with.
+function framing(state, me) {
+  const cells = (v) => v / CELL_UNITS, S = VS.STOPS;
+  const surfK = (id) => { const p = planetById(state, id); return p ? (2 * cells(p.radius) * 1.2) / layoutOf(state, p).side : NaN; };
+  const ends = (kind, id) => {
+    if (kind === "galaxy") return [0, 1, 2].map((i) => 2.5 * 2400 * S.galaxy[i]);
+    if (kind === "system") return [0, 1, 2].map((i) => cells(Math.abs(state.sector.rim.x)) * 1.04 * 0.8 * S.system[i]);
+    if (kind === "planet") { const p = planetById(state, id); return [0, 1, 2].map((i) => (p ? cells(p.radius) * S.planet[i] + 0.15 : NaN)); }
+    if (kind === "surface") return [0, 1, 2].map((i) => surfK(id) * S.surface[i]);
+    if (kind === "structure") { const b = state.structures.find((x) => x.id === id); return [0, 1, 2].map((i) => (b ? (b.plane === "surface" ? surfK(b.planet) * (baseRadius(b) + 1.5) : cells(SPACE_CELL_UNITS) * 7.5) * S.structure[i] : NaN)); }
+    if (kind === "ship") { const k = me && me.surface ? surfK(me.surface) : null; return [VS.SHIP_WIDE_CELLS * (k || 1), VS.SHIP_MID_CELLS * (k || 1), (k ? k * VS.SURFACE_SHIP_STEP : cells(SPACE_CELL_UNITS) / 2) * VS.shipCloseSteps(!!k)]; }
+    return [NaN, NaN, NaN];
+  };
+  return (kind, id, zoom) => { const [wide, , close] = ends(kind, id); return wide * (close / wide) ** Math.min(1, Math.max(0, zoom)); };
+}
 // The walk's ships have left the well (plan 36), so every tier is on the path; a held ship's path is checked apart.
 function orbited(state, ship) { state.goals.tracks[trackOf(state, ship)] = { ...(state.goals.tracks[trackOf(state, ship)] || {}), orbit: 0, leave: 0 }; return ship; }
 function rng(seed) {
@@ -43,7 +65,7 @@ function walk(seed) {
   const state = createWorld(seed, 0), g = galaxyOf(state.seed, state.galaxy.count);
   let shipId = flyer(state, orbited(state, spawnShip(state, "WALKER"))).id, view = VS.initialView(), selection = null, pilotOn = false;
   const me = () => state.ships.find((s) => s.id === shipId) ?? null;
-  const ctx = () => { const m = me(); state.sector = state.sectors[m ? m.sectorIndex : state.galaxy.home]; return { state, me: m, view, selection }; };
+  const ctx = () => { const m = me(); state.sector = state.sectors[m ? m.sectorIndex : state.galaxy.home]; return { state, me: m, view, selection, halfH: framing(state, m) }; };
   // The bar's view: the selection, build mode and the stick; the tier and the zoom ride along so that
   // invariant 9 catches any action that reads them.
   const barView = (v = view) => ({ level: v.kind, focusId: v.id, zoom: v.zoom, selection, editing: v.editing, pilotOn });
@@ -112,10 +134,10 @@ function walk(seed) {
   };
   const weights = { zoomIn: 10, zoomOut: 10, level: 6, pilot: 2, edit: 5, escape: 4, select: 6, tap: 5, primary: 6, hold: 4, descend: 3, landMoon: 2, launch: 3, leaveForSpace: 2, goHome: 2, dock: 2, undock: 2, found: 2, removeBase: 1, warpStart: 1.5, warpEnd: 2, loseShip: 0.5, respawn: 2 };
   const bag = Object.entries(weights).flatMap(([k, w]) => Array(Math.round(w * 2)).fill(k));
-  const hits = {};
+  const hits = {}, closest = { ratio: Infinity };
 
   for (let i = 0; i < STEPS; i++) {
-    const name = pick(bag), before = view, out = events[name](i), sitBefore = prev, follow = rand() < 0.5;
+    const name = pick(bag), before = view, frameBefore = ctx().halfH(view.kind, view.id, view.zoom), out = events[name](i), sitBefore = prev, follow = rand() < 0.5;
     recent.push(out === undefined ? name : `${name}(${out})`); if (recent.length > 10) recent.shift();
     // Every state message and local action ends in reconcile, as afterState does in main.js.
     view = VS.reconcile(ctx(), prev, { follow }); prev = VS.situationOf(state, me());
@@ -124,6 +146,15 @@ function walk(seed) {
     hits[level] = (hits[level] || 0) + 1;
     // 1. Legal.
     const bad = VS.violations(c); if (bad.length) fail(i, `illegal view: ${bad.join(", ")}`);
+    // 11. No move but a zoom or a menu pick lands closer than where its tier opens.
+    if (view.kind !== before.kind && !["zoomIn", "zoomOut", "level"].includes(name)) {
+      const t = VS.viewPath(c).find((x) => x.kind === view.kind && x.id === (view.id ?? null)), now = c.halfH(view.kind, view.id, view.zoom), open = c.halfH(view.kind, view.id, VS.openZoom(c, t));
+      // A return point of the tier's own kind keeps its zoom, as a view of that kind does when the ship moves to another body.
+      const back = before.editing && before.back && before.back.kind === view.kind ? c.halfH(view.kind, view.id, before.back.zoom) : Infinity;
+      const floor = Math.min(open, back, Number.isFinite(frameBefore) ? frameBefore : Infinity);
+      closest.ratio = Math.min(closest.ratio, now / open);
+      if (!(now >= floor * (1 - 1e-6))) fail(i, `${name} brought the frame to ${now.toFixed(3)} cells of half-height on the ${view.kind} tier, closer than ${floor.toFixed(3)} (it opens at ${open.toFixed(3)}; the frame was ${frameBefore.toFixed(3)})`);
+    }
     // 2. The large button never names the planet the ship stands on.
     const a = m ? primaryAction(state, m, barView()) : null, here = m && m.surface ? planets().find((p) => p.id === m.surface) : null;
     if (a && here && a.id === "enter" && a.label.toUpperCase().includes(here.name.toUpperCase())) fail(i, `the large button names the planet: ${a.label}`);
@@ -197,7 +228,8 @@ for (const seed of seeds) {
   found(state, ship); const base = state.structures.at(-1);
   base.pieces.push({ id: "pk", x: 14, y: 10, z: 0, kind: "flat", block: "pad", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: ship.name });
   const kinds = (c) => VS.pathOf(c).map((t) => t.kind).join(">");
-  const c0 = { state, me: ship, view: { ...VS.initialView(), kind: "surface", id: ship.surface, zoom: 0.5 } };
+  const H = framing(state, ship);
+  const c0 = { state, me: ship, halfH: H, view: { ...VS.initialView(), kind: "surface", id: ship.surface, zoom: 0.5 } };
   const results = [];
   results.push(["unparked inside the area, the path ends at the surface, zoomed to the vehicle", kinds(c0).endsWith("surface")]);
   const ed = VS.step(c0, { type: "edit", on: true });
@@ -210,11 +242,34 @@ for (const seed of seeds) {
   act(state, ship, { type: "dock" });
   const c2 = { ...c0, me: ship };
   results.push(["parked, the path runs surface then base", ship.pad?.structure === base.id && kinds(c2).endsWith("surface>structure")]);
+  // Plan 71, bug 1: leaving a base never lands on the vehicle at full zoom. The surface tier opens at
+  // its mid framing; its close end is the vehicle itself, a ninth of that.
+  const open = H("surface", ship.surface, VS.midZoom("surface", true)), frame = (v) => H(v.kind, v.id, v.zoom), near = (a, b) => Math.abs(a / b - 1) < 1e-3;
+  const parked = (zoom) => ({ ...c2, view: { ...c0.view, kind: "structure", id: base.id, zoom } });
+  for (const [what, ev] of [["LEAVE", "leave"], ["Escape", "escape"]]) for (const zoom of [0, VS.midZoom("structure"), 1]) {
+    const c = parked(zoom), v = VS.repair({ ...c, view: VS.step(c, { type: ev }).view });
+    results.push([`parked, ${what} from the base tier at zoom ${zoom.toFixed(2)} lands on the surface no closer than it opens (${frame(v).toFixed(2)} cells, opens at ${open.toFixed(2)})`, v.kind === "surface" && frame(v) >= open * (1 - 1e-6) && (frame(c.view) < open || near(frame(v), frame(c.view)))]);
+  }
+  { const c = parked(0), v = VS.step(c, { type: "leave" }).view;
+    results.push([`LEAVE from a base framed wider than the surface opens keeps the frame (${frame(c.view).toFixed(2)} to ${frame(v).toFixed(2)} cells)`, frame(c.view) > open && near(frame(v), frame(c.view))]); }
+  { const c = { ...parked(1), halfH: undefined }, v = VS.step(c, { type: "leave" }).view;
+    results.push(["with no framing to go by, LEAVE lands where the surface tier opens", v.kind === "surface" && v.zoom === VS.midZoom("surface", true)]); }
+  // Build mode on the ship opened from the base tier, parked; the return point is the base tier.
+  const edParked = VS.step(parked(1), { type: "edit", on: true, target: { kind: "ship", id: ship.id } }).view;
+  results.push(["parked, Edit ship from the base tier keeps the base tier as the return point", edParked.kind === "ship" && edParked.editing && edParked.back?.kind === "structure"]);
   act(state, ship, { type: "undock" });
-  const c3 = { ...c0, me: ship, view: { ...c0.view, kind: "structure", id: base.id, zoom: 0.5 } };
-  results.push(["driving off, a view of the base repairs to a tier on the path", !kinds(c3).includes("structure") && VS.repair(c3).kind !== "structure"]);
+  for (const zoom of [0, VS.midZoom("structure"), 1]) {
+    const c3 = { ...c0, me: ship, view: { ...c0.view, kind: "structure", id: base.id, zoom } }, v = VS.repair(c3);
+    results.push([`driving off the pad from the base tier at zoom ${zoom.toFixed(2)}, the view repairs to the surface no closer than it opens (${frame(v).toFixed(2)} cells)`, !kinds(c3).includes("structure") && v.kind === "surface" && frame(v) >= open * (1 - 1e-6) && (frame(c3.view) < open || near(frame(v), frame(c3.view)))]);
+  }
+  { const c = { ...c0, me: ship, view: edParked };
+    results.push(["off the pad, build mode on the ship is still legal", !ship.pad && !VS.violations(c).length]);
+    for (const ev of [{ type: "escape" }, { type: "edit", on: false }, { type: "leave" }]) {
+      const v = VS.repair({ ...c, view: VS.step(c, ev).view });
+      results.push([`leaving build mode (${ev.type}) opened from the base tier, after the ship left the pad, lands on the surface no closer than it opens (${frame(v).toFixed(2)} cells)`, v.kind === "surface" && !v.editing && !v.back && frame(v) >= open * (1 - 1e-6)]);
+    } }
   ship.x = (base.x + 14) * CELL_UNITS; ship.y = (base.y + 14 + 6.5) * CELL_UNITS;
-  const c4 = { ...c0, me: ship };
+  const c4 = { ...c0, me: ship, view: { ...c0.view } };
   results.push(["outside the area Edit targets the ship", VS.editTargetOf(c4).kind === "ship"]);
   const c5 = { ...c4, view: ed.view };
   results.push(["outside the area, build mode on the base is repaired back to its return point", VS.violations(c5).includes("EDITING A BASE OUT OF REACH") && VS.repair(c5).kind === "surface"]);
