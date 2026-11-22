@@ -12,6 +12,8 @@ The listening demo for [plans/66-music-v2.md](../plans/66-music-v2.md), self-con
 
 The Events panel (plan 67) holds the 25 event cues rewritten for repetition: a button per cue, a burst test (ten in two seconds), a readout of the variant, pitch, level, cooldown and what the limiter dropped, `Measure cues` (each cue alone and as a burst, offline) and `Render busy minute` (the mix and each bus alone, with a loudness estimate). `window.exoCues` exposes `fire`, `click`, `measure` and `renderMix`. Layers sit in a right column at desktop width, and every control has one line under it saying what it does.
 
+The Palette switch (plan 71, decision 8) plays the same score in two sets of voices, for choosing by ear; the game is unchanged until one is picked. Harp and bells is plan 66's. Synthesized has a soft pluck (30 ms attack, low-pass capped at 2.6 kHz) for the harp, kalimba, marimba and vibes; one sine voice for horn, reed and the arrival's viola, tied through a phrase with a glide between pitches and a slow release; and swells on the chord's root and fifth for the arrival bells. Pads, drone, glass, the viola under the pads and the percussion are shared. The switch takes the next note scheduled, under half a second; `P` toggles it, `?pal=synth` opens in it, and `exoMusic.render({ palette })` measures either. The three voices' levels were set from offline renders so each layer reads within about a decibel of the sampled set; nobody has listened to them yet.
+
 ## `resources.html`: the resource chain on a planet
 
 Live at https://arfct.github.io/exo-space/demos/resources.html. Generated in Google AI Studio and committed unchanged on 2026-10-25.

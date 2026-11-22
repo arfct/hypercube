@@ -318,12 +318,15 @@ function tiltStep(dir) {
 }
 const toggleTilt = () => setElevation(pick.el === TILT_ELEVATION ? COMPASS_ELEVATION : TILT_ELEVATION);
 const toggleBelow = () => setElevation(pick.el === BELOW_ELEVATION ? COMPASS_ELEVATION : BELOW_ELEVATION);
-createCameraControl(document.getElementById("cam"), {
+const camctl = createCameraControl(document.getElementById("cam"), {
+  pose: () => view.rig.shown, north: () => rotate(-pick.view),
   rotate, tilt: tiltStep,
   dragStart() { const s = view.rig.shown; dragView = { az0: s.az, el0: s.el, az: s.az, el: s.el }; },
   drag({ dAz, dEl }) { if (!dragView) return; dragView.az = dragView.az0 + dAz; dragView.el = Math.max(ELEVATIONS[0], Math.min(ELEVATIONS[ELEVATIONS.length - 1], dragView.el0 + dEl)); setCamera({ animate: false }); },
   dragEnd() { if (!dragView) return; const { az, el } = dragView; dragView = null; pick.view = nearestCompass(az); pick.el = snapElevation(el, ELEVATIONS); picker.refresh(); setCamera(); },
 });
+// The control sits under the hint at the top right (which a narrow screen hides).
+camctl.below(document.getElementById("hint"));
 
 const picker = createPicker(document.getElementById("picker"), document.getElementById("buildWin"), pick, { controls: document.getElementById("pickctl"), onChange: (what) => { if (what === "window") placePanels(); } });
 document.getElementById("btnRoof").addEventListener("click", (e) => { roofOff = !roofOff; e.currentTarget.classList.toggle("on", roofOff); dirty = true; });

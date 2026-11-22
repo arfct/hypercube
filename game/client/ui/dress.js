@@ -38,9 +38,12 @@ export const BUILD_RULES = [
   { sel: "#buildWin", frame: { seps: [".bw-head:has(> .bw-target:not([hidden])) + .bw-body", ".bw-tabs"], close: ".bw-x", titleSel: ".bw-title", statusSel: ".bw-data", statusTone: "cyan" } },
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
   // Crew and Chat (client/windows.js): the name and close on the title bar, Chat's tabs as chips in its head.
-  { sel: ".gwin", frame: { seps: [".gw-head:has(.gw-tab) + .gw-body", "#chatInput"], close: ".gw-x", titleSel: ".gw-title" } },
+  // The Guide window (client/guidewin.js) is one of these, with Data as its status.
+  { sel: ".gwin", frame: { seps: [".gw-head:has(.gw-tab) + .gw-body", "#chatInput"], close: ".gw-x", titleSel: ".gw-title", statusSel: ".gw-status", statusTone: "cyan" } },
   { sel: ".gwin .gw-tab", chip: true },
   { sel: "#inventory .ihead .ia:not(.ix), #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
+  // The Guide window's Inventory button (phones): "fit", which is redrawn when the closed window it sits in opens.
+  { sel: "#guideWin .gd-inv", ib: "fit" },
   { sel: "#inventory .iacts .ia, #inventory .chip, .bw-target .tgt, .bw-mats .mat", chip: true },
   { sel: "#buildWin .bw-opt", ib: "ib" },
   { sel: "#picker .ib, #pickctl .ib", ib: "fit" },

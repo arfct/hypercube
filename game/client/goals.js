@@ -8,37 +8,40 @@ import { modal } from "@arfct/system-ascii";
 import { setCloseHit } from "./ui/close.js";
 import { cell } from "./ui/paint.js";
 
-// How to play (cut to movement and collection, amended 2026-11-15): one paragraph of story, then sections, each a
-// heading over [keys, what they do] rows. The keys sit in a column KEY_COLS wide and each row's text wraps under its
-// own start, not under the keys. Building is taught by the build window's green dots (plan 52), not here.
-const STORY = "Your crew has landed a rover on the home planet with a cockpit Kit and little else. Mine the ground, refine what you carry, raise a base, and climb: over the mountains, to orbit and the moon, across the system and at last out of it on a warp drive. A green dot marks what to make next.";
+// How to play (cut to movement and collection, amended 2026-11-15; rewritten goal first for plan 71, Proposed 10):
+// three sentences, the goal, the circumstance and the means, then sections, each a heading over [keys, what they do]
+// rows, in sentence case as the build window's rows are. The keys sit in a column KEY_COLS wide and each row's text
+// wraps under its own start, not under the keys. Building is taught by the guide strip and the build window's green
+// dots (plan 52), not here.
+const GOAL = "Leave this world: over the ranges, up to orbit and the moon, then out of the system on a warp drive.";
+const STORY = `${GOAL} Your crew has landed a rover here with a cockpit Kit and little else. Mine the ground, refine what you carry and raise a base: the two lines at the top left name the next step and the next thing to do, and each opens what it names.`;
 const HOW = [
   ["", [["", STORY]]],
-  ["MOVE", [
-    ["WASD", "drive; Shift drives fast"],
-    ["DOUBLE-CLICK", "the ground: drive there; another ship: follow it; with Shift, queue it after the others"],
-    ["GO", "the menu on the left: Go to what is selected, recent places, fields you have seen, Home"],
-    ["ZOOM", "wheel, - and =; Esc steps out"],
+  ["Move", [
+    ["WASD", "Drive. Shift drives fast."],
+    ["Double-click", "The ground to drive there, another ship to follow it. With Shift held, the order waits its turn."],
+    ["Go", "The menu on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
+    ["Zoom", "The wheel, or - and =. Esc steps out."],
   ]],
-  ["COLLECT", [
-    ["C", "Collect: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
-    ["DOUBLE-CLICK", "a rock: harvest it for STONE"],
-    ["I", "inventory"],
+  ["Collect", [
+    ["C", "Collect: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["Double-click", "A rock, to harvest it for Stone."],
+    ["I", "Inventory."],
   ]],
 ];
 // The same sheet for a coarse pointer (plan 64): the bar's buttons by name and the gestures; no key is named.
 const HOW_TOUCH = [
   ["", [["", STORY]]],
-  ["MOVE", [
-    ["DRAG", "one finger, from anywhere on the ground view: drive. The way you drag is the way you go, further is faster, lift to stop"],
-    ["DOUBLE-TAP", "the ground: drive there; another ship: follow it; hold the second tap to queue it"],
-    ["AUTOPILOT", "the first button on the left: Go to what is selected, recent places, fields you have seen, Home"],
-    ["PAN", "two fingers pan the ground view; pinch zooms"],
+  ["Move", [
+    ["Drag", "One finger, from anywhere on the ground view: drive. The way you drag is the way you go, further is faster, lift to stop."],
+    ["Double-tap", "The ground to drive there, another ship to follow it. Hold the second tap and the order waits its turn."],
+    ["Autopilot", "The first button on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
+    ["Pan", "Two fingers pan the ground view. A pinch zooms."],
   ]],
-  ["COLLECT", [
-    ["COLLECT", "the loader button on the right: the builder walks ore back from the nearest field; the Kit in your cockpit refines it"],
-    ["DOUBLE-TAP", "a rock: harvest it for STONE"],
-    ["INVENTORY", "the box button on the left"],
+  ["Collect", [
+    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["Double-tap", "A rock, to harvest it for Stone."],
+    ["Inventory", "The box button on the left."],
   ]],
 ];
 const KEY_COLS = 14;
@@ -90,7 +93,7 @@ export function createHowTo(host) {
       if (out.length) out.push("");
       if (head) out.push([[head, "accent"]]);
       for (const [k, t] of rows) {
-        const indent = k ? KEY_COLS : 0, text = wrapTo(t.toUpperCase(), Math.max(10, cols() - indent));
+        const indent = k ? KEY_COLS : 0, text = wrapTo(t, Math.max(10, cols() - indent));
         text.forEach((l, i) => out.push(k ? [[i ? "".padEnd(indent) : k.padEnd(indent), "flag"], [l, "dim"]] : [[l, "dim"]]));
       }
     }

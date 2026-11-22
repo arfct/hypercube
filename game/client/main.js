@@ -6,7 +6,7 @@
 // out with the lens that frames the level, overhead outside build mode (plan 59). Flying uses the
 // tier on screen; there is no cockpit view.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, hasSides } from "./picker.js";
+import { createPicker, hasSides, blockRowEl, itemRowEl, actButton } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
@@ -15,6 +15,8 @@ import { createUniverses } from "./universes.js";
 import { worldFromPath } from "./sim/worldname.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { attachPointers, hover, TAP_SLOP_PX } from "./pointer.js";
+import { initMarkers, markersShown, stoppedByRange, RANGE_LINE } from "./markers.js";
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
 import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
@@ -32,9 +34,9 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
-import { itemRows } from "./catalog.js";
-import { makeStateOf } from "./buildmenu.js";
-import { createHowTo } from "./goals.js";
+import { makeStateOf, heldOf } from "./buildmenu.js";
+import { createHowTo, coarse } from "./goals.js";
+import { createGuide, openAct } from "./guide.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
 import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
@@ -42,6 +44,7 @@ import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 import { createWindow } from "./windows.js";
+import { toggleBuildWindow, wireBar, createGuideWindow, openGuide, closeGuide, toggleGuide } from "./guidewin.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
@@ -61,8 +64,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
-import { canZoomOut, guideFor } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
@@ -71,6 +73,7 @@ import {
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
+  faceView,
 } from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -79,12 +82,11 @@ import {
 // lens is the system level's.
 export const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
 export const TRAIL_LENGTH = 48;
-const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
 // deltaY / WHEEL_SCALE of a tier (a 100 px notch is a sixth). A zoom within a tier eases over
 // ZOOM_EASE_MS so the frame follows the wheel without lag; a step between tiers is the morph.
-const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600, ZOOM_EASE_MS = 120;
+const ZOOM_EASE_MS = 120;
 const STICK_SEND_MS = 50;
 export const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The tiers' framings (plan 51's table, view-state.js STOPS): each tier runs continuously from its
@@ -142,30 +144,63 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
   onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
-// The How to play sheet (plan 52, client/goals.js). The checklist panel went with plan 52's amendment of 2026-11-15:
-// the build window guides instead (sim/goals.ts guideFor): a dot on the next block, the materials it needs, their tabs,
-// the window button and the Edit button.
+// The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
+// the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
 const howto = createHowTo($("howto"));
-let guideState = null, guideNow = null, guideKey = "";
-/** The next step's guide for your ship, recomputed once per state message. */
-function guide() {
-  if (state !== guideState) { guideState = state; const me = myShip(); guideNow = state && me ? guideFor(state, me) : null; }
-  return guideNow;
-}
-function updateGuide() {
-  const g = guide(), key = g ? `${g.step}|${g.items.join(",")}|${editing}` : `|${editing}`;
-  crew.redraw();
-  if (key === guideKey) return;
-  guideKey = key;
-  ui.edit.classList.toggle("guide", !!g && !editing); $("btnCatalogRow").classList.toggle("guide", !!g);
-  picker.refreshGuide();
+// The Guide window (plan 71, client/guidewin.js), made once the picker is; null until then.
+let guideWin = null;
+const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: () => editing, catalog: ui.catalog, ship: ui.ship, coarse,
+  right: () => { const r = ui.cam && !ui.cam.hidden ? ui.cam.getBoundingClientRect() : null; return r && r.width ? r.left - 4 : 0; },
+  // The strip (plan 71) took the place of the dot on the Edit button; the dots inside the windows stay.
+  onChange: (g) => { $("btnCatalogRow").classList.toggle("guide", !!g); picker.refreshGuide(); },
+  // Line one opens the step in the Guide window's Goals tab (client/guidewin.js).
+  onStep: (g) => openGuide({ tab: "goals", step: g.step }), onHelp: () => openHowTo(), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
+// The screens the strip's second line opens, one per kind of act (client/guide.js openAct).
+const guideActs = {
+  // A learn opens the Guide window's Research tab at the block's row; Materials is that window's too (plan 71, Decision 3).
+  research: (id) => openGuide({ tab: "research", block: id }),
+  // Build mode on the grid the block goes on, the block picked; its tab open when there is a frame still to lay.
+  build: (id, lay = true) => {
+    const me = myShip(), b = blockOf(id); if (!me || !state) return;
+    const onShip = b.grid === "S" || b.grid === "both", why = editing ? null : barState.get("edit")?.reason;
+    if (why) { toast(why); sound.cue("refuse"); return; }
+    if (!editing) go({ type: "edit", on: true, target: onShip ? { kind: "ship", id: me.id } : undefined });
+    chooseBuildSide(onShip ? "ship" : "base");
+    if (!blockState(id).locked) { pick.block = id; pick.kind = b.shape === "any" ? (pick.kind === "flat" ? "cube" : pick.kind) : b.shape; setTool("build"); }
+    picker.refresh();
+    if (lay) { toggleBuildWindow(true); picker.openTab(b.tab); } else toggleBuildWindow(false);
+  },
+  found: () => { const why = editing ? null : barState.get("edit")?.reason; if (why) { toast(why); sound.cue("refuse"); return; } if (!editing) go({ type: "edit", on: true }); chooseBuildSide("base"); toggleBuildWindow(true); },
+  computer: () => { const me = myShip(), b = me && state ? nearbyStructures(state, me)[0] : null; if (b) openComputer(b.id); else toast("NO BASE IN REACH"); },
+  goMenu: (to) => { if (to && structure(to)) setSelection({ kind: "structure", id: to, field: null }); setMenu("go"); },
+  machines: () => { closeOthers("inventory"); if (!inventory.open) inventory.toggle(true); const me = myShip(); inventory.setTab(me && state && nearbyStructures(state, me).length ? "cargo" : "ship"); },
+  materials: (item) => openGuide(item ? { tab: "materials", item } : "materials"),
+  // The nearest sample the crew has seen on this face: selected, so its mark and its Go show.
+  sample: () => {
+    const me = myShip(), p = me && me.surface && !me.warp ? planet(me.surface) : null;
+    if (!p) { toast("SAMPLES LIE ON THE GROUND: LAND FIRST"); return; }
+    const face = me.face ?? homeFace(p), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
+    const near = samplesFor(state, p, face).filter((q) => q.up && seenShown(q.x, q.y)).sort((a, b) => Math.hypot(a.x - sx, a.y - sy) - Math.hypot(b.x - sx, b.y - sy))[0];
+    if (!near) { toast("NO SAMPLE SEEN ON THIS FACE: DRIVE TO FIND ONE"); return; }
+    if (editing) setEditing(false);
+    toggleBuildWindow(false); setSelection({ kind: "sample", id: p.id, face, field: null, x: near.x, y: near.y }); sound.cue("select");
+    toast(`SAMPLE ${near.x},${near.y}: ${Math.round(Math.hypot(near.x - sx, near.y - sy))} CELLS`);
+  },
+};
+const guide = guideCtl.guide;
+function updateGuide() { crew.redraw(); guideCtl.update(); }
+/** What your ship's costs are counted against (client/catalog.js heldOf), recomputed once per state message. */
+let heldState = null, heldNow = null;
+function held() {
+  if (state !== heldState) { heldState = state; const me = myShip(); heldNow = state && me ? heldOf(state, me) : null; }
+  return heldNow;
 }
 // A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
 // field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
@@ -212,7 +247,7 @@ function showBed(name) {
   const { best, why } = nearestBed(name);
   if (!best) { toast(`GO: ${why}`); return; }
   if (editing) setEditing(false);
-  toggleBuildWindow(false);
+  toggleBuildWindow(false); closeGuide();
   setSelection(best.sel); sound.cue("select");
   const f = surfaceFrame(best.p), c = focusCentre();
   pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
@@ -421,7 +456,8 @@ function feedOnState(prev, next, type) {
   feed.push(events, performance.now()); renderLog("new");
 }
 function renderLog(flicker = null) {
-  const now = performance.now(), live = feed.lines(now), shown = logOpen ? awayLines : live.map((l) => l.text);
+  const now = performance.now(), all = feed.lines(now), keep = logRoom(logOpen ? awayLines : all.map((l) => l.text));
+  const live = logOpen ? all : all.slice(all.length - keep), shown = logOpen ? awayLines.slice(awayLines.length - keep) : live.map((l) => l.text);
   // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
   // Chat is open; the Log tab redraws with each new line.
   // (Their own region, #recentchat, under the log's: the log's flicker never holds them back.)
@@ -435,10 +471,20 @@ function renderLog(flicker = null) {
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
 }
+// How many of the newest lines fit between the guide strip's foot and the log's own (plan 71): on a short screen the
+// lines stop under the strip instead of running through it. Never fewer than one.
+function logRoom(lines) {
+  const strip = guideCtl.host.hidden ? null : guideCtl.host.getBoundingClientRect();
+  if (!strip || !strip.height) return lines.length;
+  const cols = Math.max(1, colsFor(cssPx(ui.awaylog, "maxWidth") - 24)), rows = rowsFor(innerHeight - (parseFloat(ui.awaylog.style.bottom) || logBottom) - strip.bottom - 20);
+  let n = 0, used = 0;
+  while (n < lines.length) { const r = Math.max(1, Math.ceil(String(lines[lines.length - 1 - n]).length / cols)); if (n > 0 && used + r > rows) break; used += r; n++; }
+  return n;
+}
 // The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
 let logBottom = 104;
 // It hides while a window or menu opens over the bottom left (the inventory, the build window, Crew, a menu).
-function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
+function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen || guideWin?.isOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
 function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
@@ -722,6 +768,14 @@ function rotate(quarters) {
   if (!state) return;
   view.rig.set(levelPose(), { ms: TURN_MS });
 }
+// The compass (plan 71, decision 7b): the view turns back to north, the short way round; the tilt stays.
+function faceNorth() {
+  if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
+  if (dragView) return;
+  compass = 0;
+  pick.view = editQuarter(); picker.refresh();
+  if (state) view.rig.set(levelPose(), { ms: TURN_MS });
+}
 function setElevation(e) {
   elev = e === levelElevation() ? null : e;
   setBelowRow();
@@ -748,6 +802,8 @@ function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
 // and the release snaps to the nearest quarter turn and the nearest stop (plan 20).
 const camctl = createCameraControl(ui.cam, {
+  pose: () => (state ? view.rig.shown : null),
+  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), north: () => faceNorth(),
   rotate: (q) => rotate(q),
   rotateRefused: (reason) => toast(reason),
   tilt: (d) => tiltStep(d),
@@ -794,6 +850,7 @@ function nearbyStructure(me) { return nearbyStructures(state, me)[0] || null; }
 let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
+  tellRange(me);
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
   if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); warmSurface(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
@@ -965,7 +1022,7 @@ export const inventory = createInventory($("inventory"), {
   // Jettison sounds as it is sent (the scrap cue): the row is only live when the sim's own jettisonCount allows it, and a refusal answers with refuse.
   send: (msg) => { if (msg.type === "jettison") sound.cue("scrap"); net.send(msg); },
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); placeRecent(); },
-  buildWindow: () => toggleBuildWindow(true),
+  buildWindow: () => openGuide("materials"),
   // Ship status is the inventory's Ship tab (2026-11-15): redrawn when what it shows changes, never mid-rename.
   shipStatus: (pane, force) => { const me = myShip(); const k = me ? `${shipSheetKey(me)}|${dataOf(state, me)}|${me.unread || 0}|${canAbandon(state, me) ?? ""}` : "none"; if (renaming || (!force && k === shipPaneKey)) return; shipPaneKey = k; buildComputerMenu(pane); },
 });
@@ -975,21 +1032,27 @@ function shipSheetKey(me) { return "ship" + me.name + me.pieces.filter((q) => q.
 function openShipStatus() { setTimeout(() => { setMenu(null); if (!inventory.open) inventory.toggle(true); inventory.setTab("ship"); }); }
 // The build window (plan 58, which took in the catalog of issue 191): the window button, K, the inventory sheet's head and the
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
-function toggleBuildWindow(on = !picker.windowOpen) {
-  if (on) closeOthers("window");
-  picker.setWindow(on); placePanels();
-}
-$("btnCatalogRow").addEventListener("click", () => toggleBuildWindow(true));
-$("btnInv").addEventListener("click", () => inventory.toggle());
-$("btnInvRow").addEventListener("click", () => inventory.toggle(true));
+// (toggleBuildWindow and the bar's and the More menu's buttons for it and the inventory are client/guidewin.js.)
+wireBar({ picker: () => picker, inventory: () => inventory, closeOthers: (keep) => closeOthers(keep), placePanels: () => placePanels() });
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
   roof: { on: () => roofOff, toggle: () => ui.roof.click() },
-  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all, guide(), (n) => nearestBed(n).why ?? null) : null, target: buildSwitch(), guide: guide() }; },
+  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, unread: me?.unread ?? 0, held: held(), target: buildSwitch(), guide: guide() }; },
   onChange: (what) => { if (what === "window") placePanels(); },
-  onTarget: (side) => chooseBuildSide(side), onBed: (name) => showBed(name), onScan: (name) => scan(name),
+  onTarget: (side) => chooseBuildSide(side),
   onFound: () => { const me = myShip(); const why = me && state ? canFound(state, me) : "NO SHIP YET"; if (why) { toast(why); return; } sound.cue("accept"); net.send({ type: "found" }); toast("PLACING A BASE HERE"); },
+});
+// The Guide window (plan 71, client/guidewin.js): Goals, Materials and Research outside build mode. Its rows are the
+// build window's (client/picker.js); a block's state there is asked with no grid, so nothing is left out or greyed for
+// the grid being edited.
+guideWin = createGuideWindow(createWindow, {
+  state: () => state, ship: () => myShip(), guide: () => guide(), stateOf: () => makeStateOf(state, myShip(), null),
+  data: () => { const me = myShip(); return state && me ? dataOf(state, me) : 0; }, unread: () => myShip()?.unread ?? 0,
+  all: () => picker.all, setAll: (on) => picker.setAll(on), goReason: (n) => nearestBed(n).why ?? null, thumb: (id) => picker.thumb(id),
+  rows: { blockRowEl, itemRowEl, actButton }, onLearn: (block) => net.send({ type: "learn", block }), onScan: (name) => scan(name), onBed: (name) => showBed(name),
+  inventory: () => inventory.toggle(true),
+  onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
 // The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
 // Base side builds the base in reach this ship may edit; with none, it lists Place base here
@@ -1195,7 +1258,7 @@ function setEditing(on) {
   picker.setWindow(false); picker.refresh(); placePanels();
 }
 function setTool(tool) {
-  pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); canvas.style.cursor = tool === "delete" ? "not-allowed" : tool === "select" ? "pointer" : "";
+  pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); 
   if (tool !== "select") pickedId = null;
   hoverInfo = null; picker.refresh();
 }
@@ -1422,7 +1485,7 @@ export function drawTelemetry(me) {
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
   // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
   updateGuide();
-  picker.refreshBlocks(); refreshPickedControls();
+  picker.refreshBlocks(); guideWin?.refresh(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
@@ -1455,6 +1518,8 @@ function placeShipBlock() {
   ui.ship.style.top = stack ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
   ui.ship.style.width = stack ? "calc(100vw - var(--sal) - var(--sar))" : "";
   crewTopAt = null;
+  // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
+  guideCtl.place();
 }
 new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
@@ -1764,6 +1829,9 @@ function nearestBody(me) {
 
 // ---- input ----
 
+// The height a ship is picked at: on the ground on a surface, where a cell is a few hundredths of a unit and the
+// 0.2 that suits a ship in space put the point a third of the screen above the ship in a tilted view.
+const shipPickZ = (ship) => (ship.surface ? 0 : 0.2);
 function pick3(px, py) {
   if (!state) return null;
   const now = drawTime(), hits = [], sid = shownSurface();
@@ -1778,7 +1846,7 @@ function pick3(px, py) {
     const near = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
     return near[0] || null;
   }
-  for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && (ship.surface !== sid || !onShownFace(planet(sid), ship)))) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
+  for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && (ship.surface !== sid || !onShownFace(planet(sid), ship)))) continue; const w = shipWorld(ship), q = screen(w.x, w.y, shipPickZ(ship)); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { if (sid === o.planet || !planet(o.planet)) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
   for (const p of [...state.sector.planets, ...moonsOf(state.sector)]) { if (sid === p.id) continue; const at = drawn.at.get(p.id), { pos } = planetAt(p, now), cx = at ? at.cx : cell(pos.x), cy = at ? at.cy : cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, 0); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
   if (sid) {
@@ -1804,6 +1872,43 @@ function pick3(px, py) {
   return inRange[0] || null;
 }
 
+// The edge markers (plan 71, client/markers.js): the crew's bases, crewmates and the guide's target, when off screen.
+// The guide's target is the nearest known bed of the first thing the next step needs that has one on this face.
+let guideAimState = null, guideAim = null;
+function guideTarget() {
+  if (state === guideAimState) return guideAim;
+  guideAimState = state; guideAim = null;
+  const g = guide(), me = myShip();
+  if (!g || !me || !me.surface) return null;
+  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  return guideAim;
+}
+initMarkers({
+  state: () => state, viewedIndex: () => viewedIndex, guideTarget, selection: () => selection, editing: () => editing,
+  select: (sel) => { setSelection(sel); sound.cue("select"); },
+  scene: { view, myShip, planet, shownSurface, shownFace, surfaceFrame, structureFrame, shipWorld, inShownSector, onShownFace, atGalaxy },
+});
+// A face's range is a wall nobody explained (plans 54, 55; plan 71): the first time your vehicle is held by one,
+// one line says what crosses it. Once per browser.
+const RANGE_TOLD_KEY = "exo.told.range";
+let rangeTold = !!localStorage.getItem(RANGE_TOLD_KEY);
+function tellRange(me) {
+  if (rangeTold || !me || !me.surface || me.warp) return;
+  const p = planet(me.surface); if (!p) return;
+  const L = layoutOf(p, me.face ?? homeFace(p));
+  let stops = null;
+  if (!stoppedByRange(me, (x, y) => L.ground(x, y), (x, y) => (stops ??= shipBlockedAt(state, me, p))(x, y), CELL_UNITS)) return;
+  rangeTold = true; localStorage.setItem(RANGE_TOLD_KEY, "1");
+  toast(RANGE_LINE);
+}
+// What a mouse resting at a screen point is over (plan 71, client/pointer.js): the selection a click there would
+// make, and its name as the telemetry's SEL line writes it. A field is named on the face shown.
+function hoverPick(px, py) {
+  const hit = pick3(px, py);
+  if (!hit) return null;
+  const sel = selectionOf(hit), p = sel.kind === "field" ? planet(sel.id) : null;
+  return { sel, name: (selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "").toUpperCase() };
+}
 // A tap selects (plan 44), at every level; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
@@ -1965,7 +2070,7 @@ function setZoomButtons() {
   ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
   canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
   if (menuOpen === "view") buildViewMenu();
-  camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
+  camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY"); camctl.setZoom({ in: inReason, out: outReason });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
 function navigateTo(hit, queue = false) {
@@ -1991,18 +2096,6 @@ function sendOrder(o, queue) {
   else if (o.kind === "follow") toast(orderLabel(o));
 }
 
-// Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
-// along the drag; with the Edit tool, a tap lays or removes, a drag pans and Shift-drag lays a run. Two pointers:
-// a pan by the midpoint and a pinch that zooms with the fingers' spread, one zoom run a contact (plan 59).
-// A finger (plan 64): at the surface, base and ship levels, outside build mode, a one-finger drag from
-// anywhere on the view drives. It takes the stick as a key does (the orders end, with the toast), the
-// drag's direction on the ground is the heading and its length the throttle, full at BOOST_FULL_PX,
-// and lifting the finger stops. The pan there is the two-finger drag, with the pinch. At the galaxy,
-// system and orbit levels and in build mode a finger pans as before, with or without the stick. A tap,
-// a double-tap and the held second tap never move TAP_SLOP_PX, so they stay what they were; a second
-// finger ends the drive and starts the pinch. A mouse is unchanged: a drag pans, or boosts once the stick is taken.
-const pointers = new Map();
-let gesture = null;
 function touchDrives() { const l = levelOf(); return !editing && !!myShip() && (l === "surface" || l === "base" || l === "ship"); }
 // The faint mark of a touch drive: a ring of the full-throttle radius round the touch start and a dot under the finger.
 function showStick(p) {
@@ -2012,76 +2105,15 @@ function showStick(p) {
   ui.stick.firstElementChild.style.transform = `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
 }
 function groundPoint(px, py) { return view.unproject(px, py, 0); }
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("pointerdown", (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  gamepad.release();
-  // A right-click deletes the piece under the pointer with any tool (plan 21).
-  if (e.button === 2) { if (editing && state) deleteAtPoint(e.clientX, e.clientY); return; }
-  // A tap on the world closes the build window and does nothing else (plan 58).
-  if (picker.windowOpen) { picker.setWindow(false); placePanels(); return; }
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
-  if (pointers.size === 1) {
-    // Issue 175: a plain drag pans, a tap lays on release; Shift held down lays or removes a run along the drag.
-    if (editing && state && e.shiftKey && editPointerDown(e)) { gesture = { kind: "edit", id: e.pointerId }; return; }
-    if (editing && state) { gesture = { kind: "etap", id: e.pointerId }; return; }
-    gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
-  } else if (pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    if (gesture && gesture.kind === "boost") { endBoost(); showStick(null); }
-    // A placement begun by the first finger is taken back when a second lands: the two-finger tap deletes instead.
-    if (gesture && gesture.kind === "edit" && place.drag && editing) { const e0 = history[history.length - 1]; if (e0 === place.drag.entry && !place.drag.del) { undo(); } }
-    place.endDrag();
-    gesture = { kind: "pinch", base: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, t: performance.now(), first: { x: a.startX, y: a.startY }, moved: false, run: zoomRun() };
-  }
+// The canvas's pointer handlers (a tap, a pan, a boost, the edit drag, the pinch and the wheel) are client/pointer.js
+// (plan 71, Settled 4): main.js hands them the state they read and the acts they run.
+const pointer = attachPointers(canvas, {
+  get state() { return state; }, get editing() { return editing; }, get pilotOn() { return pilotOn; }, get focus() { return focus; }, get view() { return view; },
+  get picker() { return picker; }, get history() { return history; }, get tool() { return pick.tool; }, pick: hoverPick,
+  get drag() { return place.drag; }, set drag(v) { if (v == null) place.endDrag(); }, get hoverInfo() { return hoverInfo; }, set hoverInfo(v) { hoverInfo = v; },
+  releaseGamepad: () => gamepad.release(), ZOOM_EASE_MS,
+  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo, zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
 });
-canvas.addEventListener("pointermove", (e) => {
-  const p = pointers.get(e.pointerId);
-  if (editing && state && (!p || gesture?.kind === "edit")) editPointerMove(e);
-  if (!p || !state) return;
-  const prev = { x: p.x, y: p.y };
-  p.x = e.clientX; p.y = e.clientY;
-  if (!gesture || gesture.kind === "edit") return;
-  if (gesture.kind === "tap" || gesture.kind === "etap") {
-    if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
-    const finger = e.pointerType === "touch";
-    gesture = { kind: gesture.kind === "etap" ? "pan" : (finger ? touchDrives() : pilotOn) ? "boost" : "pan", id: e.pointerId, finger };
-    if (gesture.kind === "boost" && !pilotOn) setPilot(true);
-  }
-  if (gesture.kind === "boost") { sendBoost(p); if (gesture.finger) showStick(p); return; }
-  if (gesture.kind === "pan") { panBy(prev, p); return; }
-  if (gesture.kind === "pinch" && pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    const dist = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if (Math.hypot(mid.x - gesture.mid.x, mid.y - gesture.mid.y) > TAP_SLOP_PX || Math.abs(dist - gesture.base) > TAP_SLOP_PX) gesture.moved = true;
-    if (editing && !gesture.moved) return;
-    panBy(gesture.mid, mid); gesture.mid = mid;
-    // The frame follows the fingers' spread one to one (plan 59): the zoom moves by the log of the
-    // spread's change over the log of the tier's range; one contact is one zoom run.
-    if (gesture.moved && Math.abs(Math.log(dist / gesture.base)) > 1e-3) {
-      const range = Math.log(levelHalfH(focus.kind, focus.id, 0) / levelHalfH(focus.kind, focus.id, 1));
-      if (range > 0) runZoom(gesture.run, Math.log(dist / gesture.base) / range, { animate: false, ms: 0 });
-      gesture.base = dist;
-    }
-  }
-});
-canvas.addEventListener("pointerleave", () => { if (hoverInfo) hoverInfo = { ...hoverInfo, live: false }; });
-const TWO_FINGER_TAP_MS = 350;
-function endPointer(e) {
-  const p = pointers.get(e.pointerId); if (!p) return;
-  pointers.delete(e.pointerId);
-  if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y, { shift: e.shiftKey, downAt: gesture.t });
-  if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); place.endDrag(); }
-  // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
-  if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
-  if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) { endBoost(); showStick(null); }
-  if (gesture && gesture.kind === "edit") place.endDrag();
-  if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
-  // The finger left after a pinch pans on, except where a finger drives: there it does nothing until it lifts.
-  gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
-  if (gesture && (pilotOn || (e.pointerType === "touch" && touchDrives()))) gesture = null;
-}
-canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
   if (!a || !b) return;
@@ -2097,17 +2129,6 @@ function sendBoost(p) {
   if (now - lastStickSend > STICK_SEND_MS) { lastStickSend = now; sendStick(); }
 }
 function endBoost() { boost = null; sendStick(); }
-// The wheel: events closer than WHEEL_RUN_MS are one zoom run; each moves the zoom by its deltaY over
-// WHEEL_SCALE of a tier (lines and pages are turned into pixels first).
-let wheelRun = null;
-canvas.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  if (!state) return;
-  const now = performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? view.height : 1);
-  if (!wheelRun || now - wheelRun.last > WHEEL_RUN_MS) wheelRun = zoomRun();
-  wheelRun.last = now;
-  runZoom(wheelRun, -dy / WHEEL_SCALE, { ms: ZOOM_EASE_MS });
-}, { passive: false });
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
 
@@ -2134,6 +2155,7 @@ function closeOthers(keep) {
   if (keep !== "menu" && menuOpen) setMenu(null);
   if (keep !== "inventory" && inventory.open) inventory.toggle(false);
   if (keep !== "window" && picker.windowOpen) { picker.setWindow(false); placePanels(); }
+  if (keep !== "guide" && guideWin?.isOpen) guideWin.toggle(false);
   if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
   if (keep !== "settings" && settingsOpen) setSettings(false);
   if (keep !== "howto" && howto.isOpen) howto.close();
@@ -2206,7 +2228,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
-  if (c === "KeyK") toggleBuildWindow();
+  if (c === "KeyK") toggleGuide();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
@@ -2234,7 +2256,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2389,7 +2411,7 @@ const gamepad = createGamepad({
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
     if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn();
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) padMenu("view");
@@ -2414,7 +2436,7 @@ function barRow() {
 }
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
-function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : null; }
+function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : guideWin.isOpen ? guideWin.host : null; }
 const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu" || panel.id === "recipeMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
@@ -2501,14 +2523,13 @@ export function pollGamepad() {
 // the telemetry and the toast; the menus sit above the bar and float over the build toolbar (z-index 7 over its 6,
 // 2026-11-15), as the inventory does.
 function placePanels() {
-  // The camera control shares the row, 1.4 buttons tall; the panels above clear whichever is taller.
+  // The camera control is a corner cluster at the top right (plan 71) and takes no room in the bar's row.
   // Every offset is measured in the frame fixed panels are placed in: the bar sits at bottom 0, so its rect's bottom
   // is that frame's height. innerHeight is not used: Safari can report one that differs from the frame its fixed
   // panels use (its toolbars), which put the window's top off the screen (2026-11-15).
   const br = ui.bar.getBoundingClientRect(), vh = Math.round(br.bottom), top = topClear();
-  const h = ui.bar.offsetHeight, cr = ui.cam.getBoundingClientRect();
-  // The camera control counts only while it is drawn in the bar's row (a hidden one measures 0).
-  const base = Math.min(Math.max(h, cr.height ? vh - cr.top + 4 : 0), Math.round(vh / 2));
+  const h = ui.bar.offsetHeight;
+  const base = Math.min(h, Math.round(vh / 2));
   // The row sits right above the bar and the camera control; the modifiers stack above it over the current block; the window
   // takes the modifiers' place (they hide while it is open) or, outside editing, sits above the bar alone.
   ui.picker.style.bottom = `${base}px`;
@@ -2527,7 +2548,16 @@ function placePanels() {
   const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`;
   // Crew and Chat sit where the inventory does (they never share the screen with it).
   for (const w of [crew.windows.crew.host, crew.windows.chat.host]) { w.style.bottom = `${base + 4}px`; w.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`; }
+  // The Guide window sits where they do, and in build mode above the build row.
+  if (guideWin) { guideWin.host.style.bottom = `${base + rh + 4}px`; guideWin.host.style.maxHeight = `${Math.max(120, vh - base - rh - 4 - top)}px`; }
   fitPanels();
+  // A sheet that reaches the camera control (a short phone) covers it: the control hides rather than draw through the sheet.
+  const cr = ui.cam.getBoundingClientRect();
+  ui.cam.style.visibility = [ui.win, inv, crew.windows.crew.host, crew.windows.chat.host, guideWin?.host].some((e) => {
+    if (!e || e.hidden) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && Math.min(r.right, cr.right) - Math.max(r.left, cr.left) > 0 && Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top) > 0;
+  }) ? "hidden" : "";
 }
 // The room a panel rising from the bottom leaves at the top: the safe area and 8 px, and on a screen tall enough the
 // two-line top readout too (on a short one a panel may cover it; it is never pushed off the screen).
@@ -2546,7 +2576,8 @@ function showTip(b) {
   const text = tipText(b); if (!text || b.hidden) return hideTip();
   clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([text.toUpperCase()]);
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
-  tip.style.left = `${x}px`; tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
+  // A tip sits above its button; under it for the camera control's, which are at the top of the screen.
+  tip.style.left = `${x}px`; tip.style.top = `${b.closest("#cam") ? r.bottom + 4 : r.top - tip.offsetHeight - 8}px`;
 }
 function hideTip(delay = 0) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; tipFor = null; }, delay); }
 function bindTip(b, popup = false) {
@@ -2559,6 +2590,8 @@ function bindTip(b, popup = false) {
   b.addEventListener("click", () => { if (popup || b.getAttribute("aria-haspopup")) hideTip(); });
 }
 for (const b of ui.bar.querySelectorAll(".ib")) bindTip(b);
+for (const b of ui.cam.querySelectorAll(".cc")) bindTip(b);
+camctl.below(ui.ship);
 placePanels();
 // A panel that rises from the bottom never runs off the top or a side, whatever made its placement stale (a font
 // load, the text size, Safari's toolbars): measured after layout, it shrinks so its top clears topClear() (its list
@@ -2572,7 +2605,7 @@ function keepInView(el) {
 }
 function fitPanels() { for (const el of [ui.win, $("inventory"), ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
 { let queued = false; const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placePanels(); }); };
-  const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory")]) if (e) ro.observe(e);
+  const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host]) if (e) ro.observe(e);
   for (const [, p] of Object.values(MENUS)) ro.observe(p); }
 window.visualViewport?.addEventListener("resize", () => placePanels());
 addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
@@ -2634,7 +2667,7 @@ window.__dbg = (what, arg) => {
   if (what === "trip") { const t = editTarget(), me = myShip(); if (!t || !me) return null; const f = t.frame, home = figureHome(t, f), extra = arg || []; const plan = planTrip({ ...t, pieces: [...t.pieces, ...extra] }, home, me); return { ...plan, home, mode: figure.mode, queue: figure.queue.slice(), carrying: figure.carrying }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
-  if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
   if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
   // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
@@ -2658,6 +2691,8 @@ window.__dbg = (what, arg) => {
   // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
   if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: seenShown(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
+  // The Guide window (plan 71): arg true / false opens and closes it; a tab's id or { tab, step, block, item } opens it there.
+  if (what === "guideWin") { if (arg !== undefined) { if (arg === false) guideWin.toggle(false); else openGuide(arg === true ? undefined : arg); } const h = guideWin.host; return { open: guideWin.isOpen, tab: guideWin.tab, all: guideWin.all, status: h.querySelector(".gw-status")?.textContent ?? "", text: h.textContent, rows: [...h.querySelectorAll(".bw-row")].map((r) => r.dataset.step || r.dataset.block || r.dataset.item), at: h.querySelector(".bw-row.at")?.dataset ? { ...h.querySelector(".bw-row.at").dataset } : null, stages: [...h.querySelectorAll(".gd-stage .nm")].map((e) => e.textContent) }; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
@@ -2723,17 +2758,28 @@ window.__dbg = (what, arg) => {
   if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
   // Plan 63: the order, the queue and the legs drawn; a rock cell's screen point (the pile's top).
   if (what === "orders") { const me = myShip(); return me ? { order: me.order && { kind: me.order.kind, target: me.order.target, cell: me.order.cell ?? null, exe: me.order.exe }, queue: me.queue ?? [], legs: orderLegs(state, me).map((l) => ({ n: l.n, kind: l.kind, to: l.to.map((v) => +v.toFixed(2)), current: l.current })), drawn: orderObjs ? { cur: orderObjs.cur.line.visible, queued: orderObjs.queued.line.visible, marks: orderObjs.marks.filter((m) => m.sq.line.visible).length } : null, selection, square: !!selSquare?.line.visible, ring: !!selRing?.line.visible } : null; }
-  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, 0.2); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
+  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, shipPickZ(sh)); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
   if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
-  if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
+  if (what === "gesture") return { pointers: pointer.pointers.size, gesture: pointer.gesture && pointer.gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }
   if (what === "settings") { if (arg !== undefined) setSettings(!!arg); return { open: settingsOpen, steering, rows: [...ui.dialog.querySelectorAll(".row")].map((b) => ({ text: b.querySelector(".t").textContent, on: b.classList.contains("on") })), pad: ui.dlgPad.textContent }; }
   if (what === "steering") { if (arg) setSteering(arg); return { steering, want: directWant(), message: pilotOn && steering === "direct" ? directMessage() : null }; }
   if (what === "menuRows") { const [, panel] = MENUS[arg] || MENUS.more; return [...panel.querySelectorAll(".row")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.dataset.level || b.querySelector(".t").textContent, on: b.classList.contains("on"), text: b.querySelector(".t").textContent })); }
+  if (what === "cursor") return canvas.style.cursor;
+  if (what === "screenOf") { const s = arg?.kind === "structure" ? structure(arg.id) : null; if (!s) return null; const f = structureFrame(s), q = view.project(f.ox + (f.n / 2) * f.step, f.oy + (f.n / 2) * f.step, 0); return [q[0], q[1]]; }
+  if (what === "shadow") { const o = sceneObjects.ships.get(myShipId), m = o?.shadow?.mesh; return m ? { visible: m.visible, z: m.position.z, shipZ: o.station.group.position.z, w: m.scale.x, d: m.scale.y } : null; }
+  if (what === "markers") return markersShown();
+  // The open cell nearest the ship whose next cell along the ship's heading is range (for the range line's check).
+  if (what === "rangeAhead") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const L = layoutOf(p, me.face ?? homeFace(p)), hx = Math.cos(me.heading), hy = Math.sin(me.heading), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
+    for (let y = 1; y < L.side - 1; y++) for (let x = 1; x < L.side - 1; x++) { if (L.ground(x, y) !== 0 || L.ground(Math.floor(x + 0.5 + hx), Math.floor(y + 0.5 + hy)) !== RANGE) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
+    return best; }
+  if (what === "rangeTold") { if (arg === false) { rangeTold = false; localStorage.removeItem(RANGE_TOLD_KEY); } else if (arg === true) rangeTold = true; return rangeTold; }
+  if (what === "hover3" && Array.isArray(arg)) return hoverPick(arg[0], arg[1]);
+  if (what === "hover3") return hover.at && { ...hover.at, labels: [...document.querySelectorAll("#labels .lbl")].filter((e) => e.style.display !== "none" && e.textContent.trim().toUpperCase() === hover.at.name).length };
   if (what === "select") { if (arg !== undefined) setSelection(arg); return selection; }
   // The bar as drawn: each action's id, label, greyed reason (null when available) and title.
   if (what === "bar") return [...barButtons].map(([id, b]) => ({ id, label: b.querySelector(".t").textContent, grey: b.classList.contains("grey"), title: b.title, reason: barState.get(id)?.reason ?? null }));
@@ -2744,7 +2790,13 @@ window.__dbg = (what, arg) => {
   if (what === "sizes") { const wpp = view.worldPerPixel; return { star: drawn.star / view.worldPerPixelAt(0, 0, drawn.star), planets: [...drawn.planets].map(([id, R]) => { const g = sceneObjects.planets.get(id)?.body.group.position; return [id, R / (g ? view.worldPerPixelAt(g.x, g.y, g.z) : wpp)]; }) }; }
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
-  if (what === "guide") { const g = guide(); return { guide: g, dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
+  // The UI a guide's act opens, for an act given (the live test walks every kind) or the guide's own.
+  // The strip drawn from a guide given, until null is given: the live test reads how a long line wraps.
+  if (what === "guidePreview") { guideCtl.preview(arg ?? null); return { strip: guideCtl.shown(), text: guideCtl.text() }; }
+  if (what === "guideAct") { const g = arg ? { act: arg } : guide(); if (g) openAct(g, guideActs); return g?.act ?? null; }
+  // The face view (plan 71): the neighbouring faces' names as drawn, and how many the face the ship is on has.
+  if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }
+  if (what === "guide") { const g = guide(); return { guide: g, strip: guideCtl.shown(), text: guideCtl.text(), dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }

@@ -4,10 +4,13 @@
 // the sim's tables (sim/catalog.ts: the raws' refinesTo, the refining machines, the two-input
 // recipes); nothing here is typed twice. Pure text, no DOM: client/buildmenu.js turns it into rows.
 // (The catalog sheet that drew these as jgs cells went with plan 58; the blocks are the window's.)
-import { ITEMS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, NOT_IN_GAME, itemOf, bedOf } from "./sim/catalog.js";
+import { ITEMS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, NOT_IN_GAME, itemOf, bedOf, blockOf } from "./sim/catalog.js";
 import { scanReason } from "./sim/world.js";
 import { RECORD_WORTH } from "./sim/research.js";
 import { crewOf } from "./sim/crew.js";
+import { basesInReach } from "./sim/inventory.js";
+import { mayTake } from "./sim/access.js";
+import { isNpcId } from "./sim/npc.js";
 
 const up = (s) => String(s).toUpperCase();
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
@@ -19,6 +22,29 @@ const SHORT = (m) => up(m.name);
 // for STONE". Longest names first so "Iron ore" wins over a shorter name; matched as written (capitalised), whole words.
 const ITEM_NAMES = new RegExp(`\\b(${ITEMS.map((i) => i.name).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "g");
 export const upItems = (text) => (typeof text === "string" ? text.replace(ITEM_NAMES, (m) => m.toUpperCase()) : text);
+
+// What a cost can be paid from, as the rows show it (plan 71): your ship's cargo plus the stock of the crew's bases in
+// reach (docked at, or beside: the bases the inventory shows) that the ship may take from (sim/access.ts mayTake, the
+// rule a weld pays by; a base open to all counts). { [item]: count }.
+export function heldOf(state, ship) {
+  const out = {};
+  const add = (items) => { for (const [n, k] of Object.entries(items ?? {})) if (k > 0) out[n] = (out[n] ?? 0) + k; };
+  if (!state || !ship) return out;
+  add(ship.items);
+  for (const s of basesInReach(state, ship)) if (!isNpcId(s.id) && mayTake(s, ship)) add(s.items);
+  return out;
+}
+// What the guide's step asks for, each with what is held and what is wanted: [{ item, have, want }]. The guide's own
+// `needs` when it carries them (plan 71, workstream C); until then the block's cost against `held`, then the step's
+// other items with no count wanted (want null: the step names them without an amount).
+export function guideNeeds(guide, held = {}) {
+  if (!guide) return [];
+  if (Array.isArray(guide.needs)) return guide.needs.map((n) => ({ item: n.item, have: n.have ?? 0, want: n.want ?? null }));
+  const cost = guide.block ? blockOf(guide.block).cost : {}, out = [];
+  for (const [item, want] of Object.entries(cost)) out.push({ item, have: held[item] ?? 0, want });
+  for (const item of guide.items ?? []) if (!(item in cost)) out.push({ item, have: held[item] ?? 0, want: null });
+  return out;
+}
 
 export function discovered(state, ship) {
   const crew = crewOf(state, ship.id), out = new Set((crew?.firsts ?? []).filter((n) => itemOf(n)));
@@ -74,8 +100,12 @@ export function helpLines(name) {
 // needs (sim/goals.ts, guideFor), marked next with its help in place of the riddle; with `all`, every other item too
 // as its riddle alone (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, next, lines | hint }.
 // goReason(name): why the row's Go button may not run now (no known bed), or null; omitted, no Go button.
+// Plan 71: every row also carries `have`, what is held (heldOf), and a row the next step needs `want`, the amount the
+// step asks for (guideNeeds; null where it names no amount).
 export function itemRows(state, ship, all, guide = null, goReason = null) {
+  const held = heldOf(state, ship), needs = guideNeeds(guide, held), wants = new Map(needs.map((n) => [n.item, n]));
   const found = new Set(discovered(state, ship)), need = new Set(guide?.items ?? []), rows = [];
+  const counts = (r) => { const n = wants.get(r.name); return { ...r, have: n && r.next ? n.have : held[r.name] ?? 0, ...(r.next ? { want: n?.want ?? null } : {}) }; };
   for (const it of ITEMS) {
     // Not in the game yet (plan 64): listed only with All, by name, labelled so, found or not.
     if (it.notYet) { if (all) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: NOT_IN_GAME, found: true, notYet: true, lines: [it.hint] }); continue; }
@@ -89,5 +119,5 @@ export function itemRows(state, ship, all, guide = null, goReason = null) {
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).
   const order = [...need];
-  return [...rows.filter((r) => r.next).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)), ...rows.filter((r) => !r.next)];
+  return [...rows.filter((r) => r.next).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)), ...rows.filter((r) => !r.next)].map(counts);
 }

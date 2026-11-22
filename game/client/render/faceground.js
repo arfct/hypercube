@@ -88,3 +88,22 @@ export function faceBlend(halfH, near, far) {
   const t = Math.min(1, Math.max(0, Math.log(far / halfH) / Math.log(far / near)));
   return t * t * (3 - 2 * t);
 }
+
+// Plan 71, the face view: the faces across each edge of face i, placed by the body's face pose (facePoseOf), so each
+// lies where the solid's own face is drawn, falling away beyond its edge. faces is the sim's table (facesOf).
+// Each: face, its index; edge, the edge of face i it lies across; a, b and mid, that edge's ends and middle on the
+// ground; own, face i's centroid; centre, its area centroid; loop, its corners; all in world cells. lift moves the loop off the solid along the face's normal
+// (in circumradii), so an outline drawn on it does not fight the solid's own edges.
+const _v = new THREE.Vector3();
+export function neighbourFaces(faces, i, pose, lift = 0) {
+  const F = faces[i], seen = new Set(), out = [];
+  const tf = (p, n = null) => { _v.set(p[0], p[1], p[2]); if (n) _v.addScaledVector(new THREE.Vector3(n[0], n[1], n[2]), lift); _v.applyQuaternion(pose.q).multiplyScalar(pose.r); return [_v.x + pose.x, _v.y + pose.y, _v.z + pose.z]; };
+  const own = tf(F.c);
+  F.across.forEach((n, k) => {
+    if (n == null || n === i || seen.has(n) || !faces[n]) return;
+    seen.add(n);
+    const N = faces[n], a = tf(F.loop[k]), b = tf(F.loop[(k + 1) % F.loop.length]);
+    out.push({ face: n, edge: k, a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], own, centre: tf(N.c), loop: N.loop.map((q) => tf(q, N.n)) });
+  });
+  return out;
+}
