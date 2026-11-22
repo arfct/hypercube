@@ -19,5 +19,5 @@ export function createMarks(view) {
     /** What is showing, for a test: [{ symbol, opacity, px, py }]. */
     shown() { return pool.slice(0, used).filter((l) => l.on).map((l) => ({ symbol: l.sym, opacity: Number(l.el.style.opacity), px: Math.round(l.px), py: Math.round(l.py), visible: l.shown })); },
   };
-  function make() { const l = view.label("", 0); l.el.classList.add("mark"); return l; }
+  function make() { const l = view.label("", 0, true); l.el.classList.add("mark"); return l; }
 }

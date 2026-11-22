@@ -508,16 +508,26 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
   station.fx(list);
   // The product's symbol (plan 71): from the pulse's half beat it lifts off the block that made it and fades. Drawn
   // only where a cell is large enough on screen to carry a symbol.
-  if (!station.group.visible) return;
   for (const sy of pulses.symbolsAt(now, reduced)) {
     if (sy.owner !== grid.id) continue;
     const q = grid.pieces?.find((x) => x.id === sy.piece), symbol = itemOf(sy.item)?.symbol; if (!q || !symbol) continue;
-    station.group.updateMatrixWorld();
-    const a = markPoint.set(q.x + 0.5 - ox, q.y + 0.5 - oy, q.z + 1.15 + sy.rise).applyMatrix4(station.group.matrixWorld), b = markBase.set(q.x + 0.5 - ox, q.y + 0.5 - oy, q.z + 0.15 + sy.rise).applyMatrix4(station.group.matrixWorld);
+    risen.push({ group: station.group, x: q.x + 0.5 - ox, y: q.y + 0.5 - oy, z: q.z + 1.15 + sy.rise, symbol, color: itemColour(sy.item), opacity: sy.opacity });
+  }
+}
+// The products' symbols of this frame, put as marks once every grid stands where it is drawn (the build view moves
+// its grid after blockStatus has run). Drawn only where a cell is large enough on screen to carry a symbol.
+const risen = [];
+function drawRisen() {
+  for (const r of risen) {
+    if (!r.group.visible) continue;
+    // The group's own matrix, not its world one: labels are placed in the scene's own space (the scene's root turns y over).
+    r.group.updateMatrix();
+    const a = markPoint.set(r.x, r.y, r.z).applyMatrix4(r.group.matrix), b = markBase.set(r.x, r.y, r.z - 1).applyMatrix4(r.group.matrix);
     const pa = view.project(a.x, a.y, a.z), pb = view.project(b.x, b.y, b.z);
     if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < MARK_MIN_CELL_PX) continue;
-    marks.put(a.x, a.y, a.z, symbol, itemColour(sy.item), sy.opacity);
+    marks.put(a.x, a.y, a.z, r.symbol, r.color, r.opacity);
   }
+  risen.length = 0;
 }
 // Marks (render/marks.js): symbols put at world points each frame, between marks.begin() and marks.end() in draw().
 export const marks = createMarks(view);
@@ -829,7 +839,7 @@ export function draw(now) {
   pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   sendPose(now);
-  marks.end();
+  drawRisen(); marks.end();
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   inventory.update();

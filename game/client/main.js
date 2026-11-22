@@ -24,7 +24,7 @@ import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, 
 import { renderGoMenu } from "./gomenu.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
-import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat } from "./pulse.js";
+import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat, batchShare, batchStep } from "./pulse.js";
 import { facePoseOf, blendPose, faceBlend } from "./render/faceground.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity, stepMs } from "./render/zoom.js";
 import * as THREE from "three";
@@ -428,7 +428,9 @@ function renderLog(flicker = null) {
   ascii.recent.set(crew.recent(colsFor(cssPx(ui.recent, "maxWidth") - 24)), { flicker: false });
   placeRecent();
   if (crew.chatOpen) crew.redraw();
-  const lines = shown.map((l) => [[String(l).toUpperCase(), "accent"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
+  // With the Log open its history is dim and the lines still new are bright; closed, only the new lines and the feed show.
+  const from = logOpen ? shown.length - live.filter((l) => l.log).length : 0;
+  const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
@@ -2602,6 +2604,10 @@ window.__dbg = (what, arg) => {
   // Plan 71: the feed's lines on screen, the marks drawn this frame, the frames the pool cannot pay for, a run's state.
   if (what === "feed") return { lines: (document.getElementById("awaylog")?.textContent ?? "").split("\n").filter(Boolean), ms: FEED_MS };
   if (what === "marks") return marks.shown();
+  // The material the shortfall toast last named (it is said once until the shortfall clears); true clears it.
+  if (what === "told") { if (arg === true) figure.told = null; return figure.told ?? null; }
+  if (what === "batches") return state.structures.flatMap((g) => g.pieces.filter((q) => q.welded && q.batch).map((q) => { const share = batchShare(q.batch.left, machineOf(q.block)?.seconds); return { structure: g.id, id: q.id, block: q.block, out: q.batch.out, left: q.batch.left, share, step: batchStep(share) }; }));
+  if (what === "symbols") return pulses.symbolsAt(Date.now() / 1000).map((y) => ({ piece: y.piece, item: y.item, rise: y.rise, opacity: y.opacity }));
   if (what === "unpaid") { const t = editTarget(), u = t ? unpaidFrames(t.pieces) : null; return u ? [...u].map(([id, lacks]) => ({ id, lacks })) : []; }
   // The screen point of the middle of a cell's floor on the edited grid, a free cell of its layer 0 row by row, and
   // what a weld there draws on (summed over the pool and the cargo).

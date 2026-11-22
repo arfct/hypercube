@@ -69,10 +69,11 @@ export const UNPAID_FRAME = "#5C7311";
 export const unpaidParts = (parts) => parts.map((m) => ({ ...m, color: UNPAID_FRAME }));
 // A running machine's batch line (plan 71, Proposed 6): a band round the block's cell, a hair outside it so it shows
 // on every side the camera sees, at the height of the batch's share done. base is the piece's cell model.
-const BAND_OUT = 0.02;
+const BAND_OUT = 0.02, BAND_GAP = 0.03;
 export function batchLine(base, share) {
   const k = Math.max(0, Math.min(1, share));
-  return [{ kind: "band", dir: "", profile: "straight", x: base.x - BAND_OUT * base.w, y: base.y - BAND_OUT * base.d, z: base.z + k * base.h, w: base.w * (1 + 2 * BAND_OUT), d: base.d * (1 + 2 * BAND_OUT), h: base.h, color: base.color, frame: false }];
+  // Two outlines a hair apart read as one line of some weight (a line is a pixel wide whatever the zoom).
+  return [0, BAND_GAP].map((up) => ({ kind: "band", dir: "", profile: "straight", x: base.x - BAND_OUT * base.w, y: base.y - BAND_OUT * base.d, z: base.z + Math.min(1, k + up) * base.h, w: base.w * (1 + 2 * BAND_OUT), d: base.d * (1 + 2 * BAND_OUT), h: base.h, color: base.color, frame: false }));
 }
 
 // The parts of each block, as boxes in a unit cell.

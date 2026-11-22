@@ -129,7 +129,7 @@ const onGrid = (t, tempo, epoch) => { const k = (t - epoch) / halfBeat(tempo); r
   const d = pieceData("band", "", "straight");
   assert(d.lines.length === 4 * 6 && d.tris.every((t) => t.length === 0) && [...d.lines].every((v, i) => (i % 3 === 2 ? v === 0 : v === 0 || v === 1)));
   const merged = mergePieces(batchLine({ x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: "#fff" }, 0.5));
-  assert(merged.lines.length === 24 && [...merged.lines].filter((_, i) => i % 3 === 2).every((z) => near(z, 0.5)), "merged, the line lies at half the block's height");
+  assert(merged.lines.length === 48 && [...merged.lines].filter((_, i) => i % 3 === 2).every((z) => z >= 0.5 - 1e-6 && z <= 0.53 + 1e-6), "merged, the line (two outlines a hair apart) lies at half the block's height");
   console.log("ok   the batch line's height is the batch's share done");
 }
 
