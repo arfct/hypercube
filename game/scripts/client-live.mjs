@@ -189,9 +189,15 @@ async function session(name, size) {
   check(T("the how-to's box is inside the screen"), !!box && box.t >= 0 && box.b <= p.h && box.l >= 0 && box.r <= p.w, box);
   const x = await live("hitRect", "#howto .hx");
   check(T("the how-to has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
+  // Plan 71, Proposed 10: the goal first, in sentence case.
+  { const flat = (how?.text ?? "").replace(/\s+/g, " ").trim(), first = flat.split(". ")[0];
+    check(T("the how-to's first sentence names the goal"), /^Leave this world: over the ranges, up to orbit and the moon, then out of the system/.test(first), first);
+    check(T("the how-to is in sentence case"), /Your crew has landed a rover/.test(flat) && !/YOUR CREW|DRIVE THERE/.test(flat), flat.slice(0, 160)); }
   if (p.mobile) {
-    check(T("the how-to names gestures, not keys"), /DOUBLE-TAP/.test(how.text) && /PINCH/.test(how.text) && !/WASD|SHIFT|\bESC\b|DOUBLE-CLICK/.test(how.text) && !/BUILD MODE|\bEDIT\b/.test(how.text), how.text.slice(0, 80));
-    check(T("the how-to says a one-finger drag drives and two fingers pan"), /DRAG\s+ONE FINGER, FROM ANYWHERE[^:]*: DRIVE/.test(how.text.replace(/\s+/g, " ")) && /TWO FINGERS PAN/.test(how.text.replace(/\s+/g, " ")) && !/NO STICK/.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));
+    const sheet = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
+    check(T("the how-to fits a phone without a scroll past two screens"), !!sheet && sheet[0] <= 2 * sheet[1], sheet);
+    check(T("the how-to names gestures, not keys"), /Double-tap/.test(how.text) && /pinch/i.test(how.text) && !/WASD|Shift|\bEsc\b|Double-click/.test(how.text) && !/build mode|\bEdit\b/i.test(how.text), how.text.slice(0, 80));
+    check(T("the how-to says a one-finger drag drives and two fingers pan"), /Drag\s+One finger, from anywhere[^:]*: drive/.test(how.text.replace(/\s+/g, " ")) && /Two fingers pan/.test(how.text.replace(/\s+/g, " ")) && !/no stick/i.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));
     await shot("howto");
     const s0 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`);
     await p.swipe(p.w / 2, p.h * 0.7, p.h * 0.25); await sleep(500);
@@ -201,7 +207,7 @@ async function session(name, size) {
     check(T(fits ? "the how-to fits the screen" : "the how-to scrolls under a finger"), s0 === 0 && (fits || s1 > 0) && !!(await dbg("howto")).open, { from: s0, to: s1, size: sh });
     await run(`(() => { const b = document.querySelector("#howto .box"); if (b) b.scrollTop = b.scrollHeight; })()`); await shot("howto-end");
   } else {
-    check(T("the how-to names the keys"), /WASD/.test(how.text) && /DOUBLE-CLICK/.test(how.text));
+    check(T("the how-to names the keys"), /WASD/.test(how.text) && /Double-click/.test(how.text));
     await shot("howto");
   }
   await targets("with the how-to open");
