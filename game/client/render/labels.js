@@ -6,11 +6,13 @@ export function makeLabels({ layer, project, size }) {
   let labelGuard = null;
   // HTML labels in the page's type, placed at a world point each frame. priority orders the
   // overlap check at render: when two anchors come within LABEL_GAP_PX, the lower one hides.
-  function label(color, priority = 0) {
+  // free: a mark (render/marks.js), a symbol on a block for a moment: it yields to the HUD's guards and to no label,
+  // and no label yields to it.
+  function label(color, priority = 0, free = false) {
     const el = document.createElement("div");
     el.className = "lbl"; el.style.color = color; layer.appendChild(el);
     const h = {
-      el, priority, px: 0, py: 0, w: 0, h: 0, stale: true, on: false, shown: false, blocked: false, clearSince: undefined,
+      el, priority, free, px: 0, py: 0, w: 0, h: 0, stale: true, on: false, shown: false, blocked: false, clearSince: undefined,
       // dy: a screen offset in pixels, down positive, for a label that sits below its point.
       // sym: an item symbol drawn before the text at twice its size.
       // mid: centre the label on its point instead of standing it above.
@@ -48,6 +50,7 @@ export function makeLabels({ layer, project, size }) {
       if (visible && (h.stale || !h.w)) { const w = h.el.offsetWidth, hh = h.el.offsetHeight; if (w) { h.w = w; h.h = hh; h.stale = false; } }
       if (visible && guards.some((g) => h.px + h.w / 2 > g.left - LABEL_GAP_PX && h.px - h.w / 2 < g.right + LABEL_GAP_PX && (h.mid ? h.py + h.h / 2 : h.py) > g.top - LABEL_GAP_PX && (h.mid ? h.py - h.h / 2 : h.py - h.h - 6) < g.bottom + LABEL_GAP_PX)) { visible = false; h.guarded = true; }
       else h.guarded = false;
+      if (visible && h.free) { h.shown = true; h.wasGuarded = h.guarded; h.el.style.display = ""; continue; }
       if (visible) {
         const was = h.shown || h.wasGuarded;
         let clear = true, deep = false;

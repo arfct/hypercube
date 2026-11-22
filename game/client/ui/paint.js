@@ -96,13 +96,16 @@ export function paintLayer(tag = "div") {
       if (!loaded) return null;
       // Every control is the app's own element over the painted cells, so the grid carries no targets.
       if (g.targets.length) g.targets = [];
+      root.style.display = "";
       last = renderDOM(root, g, { face: FACE, scale, theme: THEME, fallback: FALLBACK, iconFont: ICON_FONT, minTarget: 0, ...o });
       host.style.width = `${last.width}px`;
       host.style.height = `${last.height}px`;
       return last;
     },
     clear() {
-      root.replaceChildren();
+      // Hidden, not emptied: renderDOM keeps the stage it built in this root and draws into it again, so a root
+      // emptied here would show nothing from then on (the log's and the feed's lines after the first had gone).
+      root.style.display = "none";
       tiles.replaceChildren();
       host.style.width = host.style.height = "0px";
       last = null;

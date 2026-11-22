@@ -285,6 +285,7 @@ async function session(name, size) {
   const con = async (line) => { await dbg("console", line); await sleep(700); };
   for (const line of ["unlock all", "give Stone 30", "give Glass 6", "give Quartz 9"]) await con(line);
   await dbg("console", false);
+  let spot = null;
   const had = (await dbg("structures")).map((s) => s.id);
   await dbg("send", { type: "found" });
   const base = await until(`(() => { const had = ${JSON.stringify(had)}, s = window.__dbg("structures").find((s) => !had.includes(s.id)); return s ? s.id : null; })()`, 15000);
@@ -294,6 +295,69 @@ async function session(name, size) {
   if (base) {
     await con(`build 15 14 0 pad ${base}`); await dbg("console", false);
     await sleep(1200);
+    // Placing (plan 71, workstream B): a block needed once or costly leaves the Select tool on, every other keeps the
+    // pick, Shift keeps it, a Shift-drag lays only the frames the pool can pay for, and a frame past that is drawn unpaid.
+    if (!p.mobile && base && !process.env.PT_SKIP) {
+      const mouse = (type, x, y, shift, down) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !down ? "none" : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1, modifiers: shift ? 8 : 0 });
+      const clickAt = async ([x, y], shift = false) => { await mouse("mouseMoved", x, y, shift); await mouse("mousePressed", x, y, shift); await mouse("mouseReleased", x, y, shift); await sleep(700); };
+      // The pieces laid here, welded by the figure since or not (it welds what the pool pays for as they are laid).
+      let before = [];
+      const frames = async () => (await dbg("laid", before)) ?? [];
+        // On the base's grid (a ship's is held to its Cockpit's size): a run of seven cells of its area, clear of its pieces by a cell.
+      const focus0 = await dbg("focus");
+      await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    // The cargo's Stone is put at 2 for this (the new base's pool holds none), and given back after.
+    const stone0 = (await dbg("reach"))?.Stone ?? 0;
+    await con("take Stone"); await con("give Stone 2"); await dbg("console", false); await sleep(400);
+      const cells = await dbg("editCells");
+      let row = null, x0 = 0;
+      for (let y = 1; y < cells - 3 && row === null; y++) for (let x = 0; x + 7 <= cells && row === null; x++) { let ok = true; for (let i = 0; i < 7 && ok; i++) ok = (await dbg("editFree", [x + i, y])) && (await dbg("editFree", [x + i, y + 2])); if (ok) { row = y; x0 = x; } }
+      before = ((await dbg("laid")) ?? []).map((q) => q.id);
+      const reach = await dbg("reach"), had = (await frames()).length;
+      check(T("the edited base's reach is 2 Stone and a row of its grid is free"), reach?.Stone === 2 && row !== null && had === 0, { reach, row, x0, had });
+      if (row !== null) {
+        const at = async (x) => dbg("editCellScreen", [x0 + x, row, 0]);
+        await dbg("pick", { block: "armor", kind: "cube", tool: "build" }); await dbg("tool", "build");
+        const a = await at(0), b = await at(4);
+        await mouse("mouseMoved", a[0], a[1], true); await mouse("mousePressed", a[0], a[1], true);
+        for (let i = 1; i <= 16; i++) { await mouse("mouseMoved", a[0] + ((b[0] - a[0]) * i) / 16, a[1] + ((b[1] - a[1]) * i) / 16, true, true); await sleep(40); }
+        await mouse("mouseReleased", b[0], b[1], true); await sleep(900);
+        const run2 = await frames(), toast = await live("text", "toast");
+        check(T("a Shift-drag of Light armor over 5 cells with 2 Stone lays 2 frames"), run2.length === 2 && run2.every((q) => q.block === "armor"), { frames: run2, toast });
+        const fed = (await dbg("feed"))?.lines ?? [];
+        check(T("the feed says the armor the figure welded"), fed.some((l) => /^WELDED( 2)? LIGHT ARMOR$/.test(l)), fed);
+        check(T("and says where the run stopped"), /THE RUN STOPS HERE/.test(toast ?? "") && /NEED 1 STONE/.test(toast ?? ""), toast);
+        check(T("frames the pool pays for are not drawn unpaid"), (await dbg("unpaid")).length === 0, await dbg("unpaid"));
+        check(T("placing Light armor keeps the pick"), (await dbg("tool")) === "build" && (await dbg("pick", {})).block === "armor", await dbg("pick", {}));
+        // A single tap lays one more whatever the pool holds: the third frame is unpaid and carries the Stone symbol.
+        await clickAt(await at(4));
+        const three = await frames(), unpaid = await dbg("unpaid"); await sleep(400);
+        const marks = await dbg("marks");
+        check(T("a tap still lays a frame the pool cannot pay for, and keeps the pick"), three.length === 3 && (await dbg("tool")) === "build", { frames: three.length });
+        check(T("that frame is drawn unpaid with the symbol of what it lacks"), unpaid.length === 1 && unpaid[0].lacks === "Stone" && unpaid[0].id === three[2]?.id && !three[2].welded && marks.length === 1 && !!marks[0].symbol, { unpaid, marks });
+        await shot("frame-unpaid-symbol");
+        // A block needed once: one is laid and the Select tool is on, the block still the first of the recents.
+        await dbg("pick", { block: "sensor", kind: "cube", tool: "build" }); await dbg("tool", "build");
+        await clickAt(await at(6));
+        const four = await frames();
+        check(T("placing a Material sensor leaves the Select tool on"), four.length === 4 && four[3].block === "sensor" && (await dbg("tool")) === "select" && (await dbg("pick", {})).block === "sensor", { n: four.length, tool: await dbg("tool") });
+        await shot("placed-once-select");
+        // Shift held keeps the pick.
+        await dbg("tool", "build");
+        const c = await dbg("editCellScreen", [x0 + 6, row + 2, 0]);
+        await clickAt(c, true);
+        const five = await frames();
+        check(T("Shift held keeps the pick of a block needed once"), five.length === 5 && five[4].block === "sensor" && (await dbg("tool")) === "build", { n: five.length, tool: await dbg("tool") });
+        spot = [x0, row + 2];
+        for (const q of five) await dbg("send", { type: "remove", structure: base, id: q.id });
+        await sleep(900);
+        // The shortfall toast is said once until the shortfall clears: with the frames gone it is free to be said again.
+        await until(`window.__dbg("told") === null`, 4000); await dbg("told", true);
+      }
+      await dbg("tool", "build"); await dbg("pick", { block: "armor", kind: "cube" });
+      await dbg("edit", false); await sleep(600); if (focus0) await dbg("focus", focus0); await sleep(900);
+      if (stone0 > 2) { await con(`give Stone ${stone0 - 2}`); await dbg("console", false); }
+    }
     await dbg("act", "dock");
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
@@ -636,6 +700,32 @@ async function session(name, size) {
     const order = (await dbg("ship"))?.order;
     check(T("Go sends the ship to the nearest Quartz field"), order === "scoop" || order?.kind === "scoop", order);
     await dbg("viewZoom", 0.5); await sleep(900); await shot("scan-fields"); await dbg("viewZoom", 1); await sleep(300);
+  }
+  // A machine shows its batch (plan 71, Proposed 6): a Generator and a Furnace on the base, Coal and Copper ore in
+  // its pool; the Furnace's line stands at the batch's share done, and on the pulse the ingot's symbol lifts off it
+  // and the feed says what was made.
+  if (spot) {
+    await con(`tp ${(await dbg("structures")).find((s) => s.id === base)?.name}`); await dbg("console", false); await sleep(1200); await dbg("act", "dock");
+    const docked = await until(`window.__dbg("ship").pad`, 20000);
+    check(T("the ship is back on its pad for the Furnace"), !!docked, docked ?? (await dbg("ship")));
+    for (const line of ["give Stone 5", "give Glass 2", "give Ceramic 3", `build ${spot[0]} ${spot[1]} 0 generator ${base}`, `build ${spot[0] + 2} ${spot[1]} 0 furnace ${base}`, "give Coal 4 base", "give Copper_ore 8 base"]) await con(line);
+    const built = (await dbg("console"))?.text?.split("> ").slice(-4).join(" | "); await dbg("console", false);
+    // Seen from the base's build view, where a cell is large enough to carry a symbol.
+    await dbg("edit", { kind: "structure", id: base }); await sleep(2200); await dbg("viewZoom", 2.2); await sleep(900);
+    const running = await until(`(() => { const b = window.__dbg("batches").find((b) => b.block === "furnace"); return b && b.share > 0.35 && b.share < 0.8 ? b : null; })()`, 25000);
+    check(T("the Furnace runs a batch and its line stands at the share done"), !!running && !!running.out && Math.abs(running.share - (1 - running.left / 10)) < 1e-6 && running.step === Math.round(running.share * 24), running ?? { built, batches: await dbg("batches") });
+    await shot("furnace-mid-batch");
+    // The symbol: caught as it lifts, a few frames after the pulse's half beat.
+    const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 20000);
+    if (lifted && SHOTS) { const png = await p.page.send("Page.captureScreenshot", { format: "png" }); const f = join(SHOTS, `${TAG}-${name}-symbol-lifting.png`); writeFileSync(f, Buffer.from(png.result.data, "base64")); console.log(`     shot ${f}`); }
+    check(T("on the pulse the product's symbol lifts off the Furnace and fades"), !!lifted && lifted.symbols[0].item === "Copper ingot" && lifted.symbols[0].rise > 0 && lifted.symbols[0].opacity < 1, lifted ?? (await run(`window.__symSeen ?? null`)));
+    // The feed, seen outside the build view: the next ingot's line at the bottom left, for six seconds.
+    await dbg("viewZoom", 1); await sleep(300); await dbg("edit", false); await sleep(1500);
+    const made = await until(`window.__dbg("feed").lines.find((l) => /^FURNACE: \\+\\d+ COPPER INGOT$/.test(l))`, 14000);
+    await sleep(1100);
+    const fr = await live("rect", "#awaylog"), fs = await run(`(() => { const c = getComputedStyle(document.getElementById("awaylog")); return { display: c.display, visibility: c.visibility, opacity: c.opacity, glyphs: document.querySelector("#awaylog .ui-paint").shadowRoot?.querySelector(".sa-paint")?.childElementCount ?? 0 }; })()`);
+    check(T("the feed says what the Furnace made, on screen at the bottom left"), !!made && !!fr && fr.h > 8 && fr.w > 60 && fr.l >= 0 && fr.b <= p.h && fs.display !== "none" && fs.visibility !== "hidden" && fs.glyphs > 0, { made, rect: fr, style: fs, feed: await dbg("feed") });
+    await shot("feed");
   }
   await violations("at the end");
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
