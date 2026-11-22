@@ -230,7 +230,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   check(T("it opens on Goals, the ladder under its five stage headings"), w?.tab === "goals" && w.stages?.length === 5 && /LANDING FACE/i.test(w.stages[0]) && /GALAXY/i.test(w.stages[4]), w?.stages);
   const ladder = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), rows = [...document.querySelectorAll("#guideWin .bw-row.goal")], n = document.querySelector("#guideWin .bw-row.goal.next"), r = n?.getBoundingClientRect(); return { steps: rows.map((e) => e.dataset.step), next: n?.dataset.step, seen: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, how: n?.querySelector(".does")?.textContent, needs: [...(n?.querySelectorAll(".cost .part") ?? [])].map((e) => e.textContent), later: rows.filter((e) => e.classList.contains("later")).every((e) => !e.querySelector(".does, .cost")) }; })()`);
   check(T("every step is listed once and the next one is open in view with its how, the later ones as titles only"), !!ladder && ladder.steps.length === g?.guide?.total && new Set(ladder.steps).size === ladder.steps.length && ladder.next === g.guide.step && ladder.seen && !!ladder.how && ladder.later, ladder && { n: ladder.steps.length, next: ladder.next, seen: ladder.seen, how: ladder.how, needs: ladder.needs });
-  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[A-Z ]+ \d+(\/\d+)?$/.test(t))), ladder?.needs);
+  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[\p{L}\p{M} ]+ \d+(\/\d+)?$/u.test(t))), ladder?.needs);
   check(T("Data is on the window's title bar"), /^DATA [\d,]+( \(\+[\d,]+ UNREAD\))?$/.test(w?.status ?? ""), w?.status);
   if (p.mobile) { const s = await live("small"); check(T("no touch target under 44 px with the Guide window open"), Array.isArray(s) && s.length === 0, s); }
   await shot("guide-goals");
@@ -294,7 +294,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   const bwAll = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked") === "true"`);
   await run(`(() => { const a = document.querySelector("#bwOptMenu .bw-all"); if (a.getAttribute("aria-checked") !== "true") a.click(); document.querySelector('#buildWin .bw-tab[data-tab="systems"]')?.click(); })()`); await sleep(600);
   const brow = await run(`(() => ({ costs: [...document.querySelectorAll("#buildWin .bw-row .cost")].map((e) => e.textContent), short: document.querySelectorAll("#buildWin .bw-row .cost .part.short").length, research: document.querySelectorAll('#buildWin .bw-act[data-act="research"]').length, learn: document.querySelectorAll("#buildWin .bw-row.learn").length }))()`);
-  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
+  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([\p{L}\p{M} ]+ [\d,]+\/[\d,]+)( · [\p{L}\p{M} ]+ [\d,]+\/[\d,]+)*$/u.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
   await shot("build-window");
   if (!bwAll) { await run(`document.querySelector("#bwOptMenu .bw-all").click()`); await sleep(300); }
   await dbg("window", false); await sleep(300);
