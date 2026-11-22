@@ -120,3 +120,7 @@ export function pathClear(F, pts, allowPts = []) {
   for (let i = 1; i < pts.length; i++) if (!clear(R, pts[i - 1], pts[i])) return false;
   return true;
 }
+
+// Where the figure rests in ship build mode, in the ship grid's cells: beside the grid, a cell and a
+// half west of it at its middle row.
+export function shipRest(pieces, n) { return { x: -1.5, y: n / 2 - 0.5 }; }
