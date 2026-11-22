@@ -6,7 +6,7 @@
 // out with the lens that frames the level, overhead outside build mode (plan 59). Flying uses the
 // tier on screen; there is no cockpit view.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, hasSides } from "./picker.js";
+import { createPicker, hasSides, blockRowEl, itemRowEl, actButton } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
@@ -32,8 +32,7 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
-import { itemRows } from "./catalog.js";
-import { makeStateOf } from "./buildmenu.js";
+import { makeStateOf, heldOf } from "./buildmenu.js";
 import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
 import { nextInDirection } from "./padnav.js";
@@ -43,7 +42,7 @@ import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 import { createWindow } from "./windows.js";
-import { toggleBuildWindow, wireBar } from "./guidewin.js";
+import { toggleBuildWindow, wireBar, createGuideWindow, openGuide, closeGuide, toggleGuide } from "./guidewin.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
@@ -154,14 +153,17 @@ export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send:
 // The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
 // the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
 const howto = createHowTo($("howto"));
+// The Guide window (plan 71, client/guidewin.js), made once the picker is; null until then.
+let guideWin = null;
 const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: () => editing, catalog: ui.catalog, ship: ui.ship, coarse,
   // The strip (plan 71) took the place of the dot on the Edit button; the dots inside the windows stay.
   onChange: (g) => { $("btnCatalogRow").classList.toggle("guide", !!g); picker.refreshGuide(); },
-  // Line one opens the step: the Guide window once it lands, the build window where the guide points until then.
-  onStep: () => toggleBuildWindow(true), onHelp: () => openHowTo(), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
+  // Line one opens the step in the Guide window's Goals tab (client/guidewin.js).
+  onStep: (g) => openGuide({ tab: "goals", step: g.step }), onHelp: () => openHowTo(), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
 // The screens the strip's second line opens, one per kind of act (client/guide.js openAct).
 const guideActs = {
-  research: (id) => { toggleBuildWindow(true); picker.openTab(blockOf(id).tab); },
+  // A learn opens the Guide window's Research tab at the block's row; Materials is that window's too (plan 71, Decision 3).
+  research: (id) => openGuide({ tab: "research", block: id }),
   // Build mode on the grid the block goes on, the block picked; its tab open when there is a frame still to lay.
   build: (id, lay = true) => {
     const me = myShip(), b = blockOf(id); if (!me || !state) return;
@@ -177,7 +179,7 @@ const guideActs = {
   computer: () => { const me = myShip(), b = me && state ? nearbyStructures(state, me)[0] : null; if (b) openComputer(b.id); else toast("NO BASE IN REACH"); },
   goMenu: (to) => { if (to && structure(to)) setSelection({ kind: "structure", id: to, field: null }); setMenu("go"); },
   machines: () => { closeOthers("inventory"); if (!inventory.open) inventory.toggle(true); const me = myShip(); inventory.setTab(me && state && nearbyStructures(state, me).length ? "cargo" : "ship"); },
-  materials: () => { toggleBuildWindow(true); picker.openTab("materials"); },
+  materials: (item) => openGuide(item ? { tab: "materials", item } : "materials"),
   // The nearest sample the crew has seen on this face: selected, so its mark and its Go show.
   sample: () => {
     const me = myShip(), p = me && me.surface && !me.warp ? planet(me.surface) : null;
@@ -192,6 +194,12 @@ const guideActs = {
 };
 const guide = guideCtl.guide;
 function updateGuide() { crew.redraw(); guideCtl.update(); }
+/** What your ship's costs are counted against (client/catalog.js heldOf), recomputed once per state message. */
+let heldState = null, heldNow = null;
+function held() {
+  if (state !== heldState) { heldState = state; const me = myShip(); heldNow = state && me ? heldOf(state, me) : null; }
+  return heldNow;
+}
 // A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
 // field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
 function scan(name) {
@@ -237,7 +245,7 @@ function showBed(name) {
   const { best, why } = nearestBed(name);
   if (!best) { toast(`GO: ${why}`); return; }
   if (editing) setEditing(false);
-  toggleBuildWindow(false);
+  toggleBuildWindow(false); closeGuide();
   setSelection(best.sel); sound.cue("select");
   const f = surfaceFrame(best.p), c = focusCentre();
   pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
@@ -474,7 +482,7 @@ function logRoom(lines) {
 // The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
 let logBottom = 104;
 // It hides while a window or menu opens over the bottom left (the inventory, the build window, Crew, a menu).
-function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
+function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen || guideWin?.isOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
 function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
@@ -1001,7 +1009,7 @@ export const inventory = createInventory($("inventory"), {
   // Jettison sounds as it is sent (the scrap cue): the row is only live when the sim's own jettisonCount allows it, and a refusal answers with refuse.
   send: (msg) => { if (msg.type === "jettison") sound.cue("scrap"); net.send(msg); },
   onToggle: (on) => { const b = $("btnInv"); b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); if (on) closeOthers("inventory"); placeRecent(); },
-  buildWindow: () => toggleBuildWindow(true),
+  buildWindow: () => openGuide("materials"),
   // Ship status is the inventory's Ship tab (2026-11-15): redrawn when what it shows changes, never mid-rename.
   shipStatus: (pane, force) => { const me = myShip(); const k = me ? `${shipSheetKey(me)}|${dataOf(state, me)}|${me.unread || 0}|${canAbandon(state, me) ?? ""}` : "none"; if (renaming || (!force && k === shipPaneKey)) return; shipPaneKey = k; buildComputerMenu(pane); },
 });
@@ -1017,10 +1025,21 @@ const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
   roof: { on: () => roofOff, toggle: () => ui.roof.click() },
-  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, items: state && me ? (all) => itemRows(state, me, all, guide(), (n) => nearestBed(n).why ?? null) : null, target: buildSwitch(), guide: guide() }; },
+  model: () => { const me = myShip(); return { editing, data: state && me ? dataOf(state, me) : null, unread: me?.unread ?? 0, held: held(), target: buildSwitch(), guide: guide() }; },
   onChange: (what) => { if (what === "window") placePanels(); },
-  onTarget: (side) => chooseBuildSide(side), onBed: (name) => showBed(name), onScan: (name) => scan(name),
+  onTarget: (side) => chooseBuildSide(side),
   onFound: () => { const me = myShip(); const why = me && state ? canFound(state, me) : "NO SHIP YET"; if (why) { toast(why); return; } sound.cue("accept"); net.send({ type: "found" }); toast("PLACING A BASE HERE"); },
+});
+// The Guide window (plan 71, client/guidewin.js): Goals, Materials and Research outside build mode. Its rows are the
+// build window's (client/picker.js); a block's state there is asked with no grid, so nothing is left out or greyed for
+// the grid being edited.
+guideWin = createGuideWindow(createWindow, {
+  state: () => state, ship: () => myShip(), guide: () => guide(), stateOf: () => makeStateOf(state, myShip(), null),
+  data: () => { const me = myShip(); return state && me ? dataOf(state, me) : 0; }, unread: () => myShip()?.unread ?? 0,
+  all: () => picker.all, setAll: (on) => picker.setAll(on), goReason: (n) => nearestBed(n).why ?? null, thumb: (id) => picker.thumb(id),
+  rows: { blockRowEl, itemRowEl, actButton }, onLearn: (block) => net.send({ type: "learn", block }), onScan: (name) => scan(name), onBed: (name) => showBed(name),
+  inventory: () => inventory.toggle(true),
+  onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
 // The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
 // Base side builds the base in reach this ship may edit; with none, it lists Place base here
@@ -1453,7 +1472,7 @@ export function drawTelemetry(me) {
   // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
   // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
   updateGuide();
-  picker.refreshBlocks(); refreshPickedControls();
+  picker.refreshBlocks(); guideWin?.refresh(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
@@ -2167,6 +2186,7 @@ function closeOthers(keep) {
   if (keep !== "menu" && menuOpen) setMenu(null);
   if (keep !== "inventory" && inventory.open) inventory.toggle(false);
   if (keep !== "window" && picker.windowOpen) { picker.setWindow(false); placePanels(); }
+  if (keep !== "guide" && guideWin?.isOpen) guideWin.toggle(false);
   if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
   if (keep !== "settings" && settingsOpen) setSettings(false);
   if (keep !== "howto" && howto.isOpen) howto.close();
@@ -2239,7 +2259,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
-  if (c === "KeyK") toggleBuildWindow();
+  if (c === "KeyK") toggleGuide();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyT") toggleTilt();
@@ -2267,7 +2287,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2422,7 +2442,7 @@ const gamepad = createGamepad({
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
     if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn();
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) padMenu("view");
@@ -2447,7 +2467,7 @@ function barRow() {
 }
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
-function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : null; }
+function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : guideWin.isOpen ? guideWin.host : null; }
 const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu" || panel.id === "recipeMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
@@ -2560,6 +2580,8 @@ function placePanels() {
   const inv = $("inventory"); inv.style.bottom = `${base + 4}px`; inv.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`;
   // Crew and Chat sit where the inventory does (they never share the screen with it).
   for (const w of [crew.windows.crew.host, crew.windows.chat.host]) { w.style.bottom = `${base + 4}px`; w.style.maxHeight = `${Math.max(120, vh - base - 4 - top)}px`; }
+  // The Guide window sits where they do, and in build mode above the build row.
+  if (guideWin) { guideWin.host.style.bottom = `${base + rh + 4}px`; guideWin.host.style.maxHeight = `${Math.max(120, vh - base - rh - 4 - top)}px`; }
   fitPanels();
 }
 // The room a panel rising from the bottom leaves at the top: the safe area and 8 px, and on a screen tall enough the
@@ -2691,6 +2713,8 @@ window.__dbg = (what, arg) => {
   // The samples on the face shown: cell, standing, seen by the crew, screen point, cells from your ship.
   if (what === "samples") { const sid = shownSurface(), p = sid && planet(sid); if (!p) return []; const f = surfaceFrame(p), me = myShip(); return samplesFor(state, p, shownFace(p)).map((q) => ({ ...q, seen: seenShown(q.x, q.y), at: view.project(f.ox + (q.x + 0.5) * f.k, f.oy + (q.y + 0.5) * f.k, 0), d: me ? Math.hypot(q.x - Math.floor(me.x / CELL_UNITS), q.y - Math.floor(me.y / CELL_UNITS)) : null })); }
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
+  // The Guide window (plan 71): arg true / false opens and closes it; a tab's id or { tab, step, block, item } opens it there.
+  if (what === "guideWin") { if (arg !== undefined) { if (arg === false) guideWin.toggle(false); else openGuide(arg === true ? undefined : arg); } const h = guideWin.host; return { open: guideWin.isOpen, tab: guideWin.tab, all: guideWin.all, status: h.querySelector(".gw-status")?.textContent ?? "", text: h.textContent, rows: [...h.querySelectorAll(".bw-row")].map((r) => r.dataset.step || r.dataset.block || r.dataset.item), at: h.querySelector(".bw-row.at")?.dataset ? { ...h.querySelector(".bw-row.at").dataset } : null, stages: [...h.querySelectorAll(".gd-stage .nm")].map((e) => e.textContent) }; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }

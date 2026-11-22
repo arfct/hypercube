@@ -5,7 +5,9 @@
 // is open. The window is one panel: the tab's rows above, the tabs along the bottom as icons with no labels, the All
 // switch and Data in its head. Structure shows the Light, Heavy and Titanium switch, the cube as its own row and the
 // slope, corner and inner corner grid in every miter; every other tab is a list whose rows say what a block provides
-// and what it takes to build, or, for a block not yet learned, its price and a riddle. Materials lists items.
+// and what it takes to build (each cost with what is held, plan 71), or, for a block not yet learned, its price, a
+// riddle and Research. Materials and the ladder are the Guide window's (client/guidewin.js, plan 71, Decision 3),
+// which draws its rows with this file's blockRowEl and itemRowEl.
 // What a tab lists is client/buildmenu.js; this file draws it and handles the taps.
 // Plan 59: in the game the head starts with the target switch, Base and Ship, which says what is
 // built (model().target); with no base in reach the Base side lists one row, Place base here.
@@ -18,7 +20,7 @@ import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
 import { upItems } from "./catalog.js";
 import { blockParts } from "./render/blockmodels.js";
-import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, guideTab, guideTabs } from "./buildmenu.js";
+import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, costParts, dataText, guideTab, guideTabs } from "./buildmenu.js";
 import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
 
 // The kinds are armor's shapes; a functional block has its own (plan 47).
@@ -70,19 +72,96 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function icon(name) { return el("span", "ms", name); }
 function sphere(colour) { const s = el("span", "sph"); s.style.setProperty("--c", colour); return s; }
 
+// ---- rows, shared by the build window and the Guide window (client/guidewin.js) ----
+// A row's action button on its right (amended 2026-11-15, in place of tap instructions): Research, Scan, Go. Greyed
+// with its reason in the title when it may not run; a press on a greyed one toasts the reason (the handler's).
+export function actButton(label, iconName, reason, onPress, data = {}) {
+  const a = el("button", `bw-act${reason ? " grey" : ""}`); a.type = "button";
+  for (const [k, v] of Object.entries(data)) a.dataset[k] = v;
+  a.title = reason ? `${label}: ${reason}` : label; a.setAttribute("aria-disabled", String(!!reason));
+  a.append(icon(iconName), el("span", "t", label));
+  a.addEventListener("click", (e) => { e.stopPropagation(); onPress(); });
+  // Enter and Space press this button, not the row under it; every other key (Escape, K) goes on to the page.
+  a.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+  return a;
+}
+// A row that is pressed as a whole holds buttons, so it is a div with the button role rather than a button.
+export function pressRow(cls, onPress) {
+  const r = el("div", cls); r.setAttribute("role", "button"); r.tabIndex = 0;
+  r.addEventListener("click", onPress);
+  r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPress(); } });
+  return r;
+}
+// A cost line (plan 71): each item with what is held and what is wanted, `STONE 1/3 · GLASS 0/2`, a short one in
+// chartreuse; `parts` is buildmenu.js costParts. With no parts (the standalone builder holds nothing) the plain cost.
+export function costEl(cost, parts = null, suffix = "") {
+  if (!parts) return el("span", "cost", upItems(costText(cost)) + suffix);
+  const c = el("span", "cost");
+  parts.forEach((p, i) => { if (i) c.append(" · "); const s = el("span", p.short ? "part short" : "part", `${p.name.toUpperCase()} ${p.have.toLocaleString("en-US")}/${p.want.toLocaleString("en-US")}`); s.dataset.item = p.name; c.append(s); });
+  if (suffix) c.append(suffix);
+  return c;
+}
+/**
+ * A block's row (buildmenu.js blockRow): its thumbnail, its name and state, what it provides and its cost with what
+ * is held; unlearned, its price, its riddle and Research. o: { thumb (the image's src), on (the current pick),
+ * onPress() (the row), learnable (Research may run now), onResearch() }.
+ */
+export function blockRowEl(r, { thumb = "", on = false, onPress = () => {}, learnable = false, onResearch = onPress } = {}) {
+  const b = pressRow(`bw-row ${r.status}${on ? " on" : ""}`, onPress); b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
+  const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumb; b.append(img);
+  const text = el("span", "tx"), line1 = el("span", "l1");
+  line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
+  text.append(line1);
+  if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", upItems(r.next ? r.help : r.hint)));
+  else if (r.status === "notyet") text.append(el("span", "hint", upItems(r.hint)));
+  else { text.append(el("span", "does", upItems(r.does)), costEl(r.cost, r.held ?? null)); if (r.next) text.append(el("span", "help", upItems(r.help))); }
+  b.append(text);
+  if (r.status === "learn") b.append(actButton("Research", "science", learnable ? null : r.reason || "CANNOT BE LEARNED HERE", onResearch, { act: "research" }));
+  if (r.next) b.classList.add("next");
+  return b;
+}
+/**
+ * An item's row (catalog.js itemRows; amended 2026-11-15): its buttons on the right, Scan then Go, in place of tap
+ * instructions. Scan (a researched material with an ore field) has the Material sensor on this face show every field of
+ * it here; Go drives to the nearest known bed. A row the guide needs shows its name and its help in chartreuse, found
+ * or not; an undiscovered one otherwise shows only its riddle. Plan 71: what is held beside the name, `HELD 12`, and on
+ * a row the next step needs with an amount, `1/3`, chartreuse while short. o: { onScan(name), onBed(name) }.
+ */
+export function itemRowEl(it, { onScan = () => {}, onBed = () => {} } = {}) {
+  const shown = it.found || it.next;
+  const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
+  r.dataset.item = it.name;
+  if (shown) tile.style.background = it.colour;
+  const text = el("span", "tx"), l1 = el("span", "l1");
+  l1.append(el("span", "nm", shown ? it.name.toUpperCase() : "Undiscovered"));
+  if (shown && !it.notYet && it.have != null) {
+    const wanted = it.next && it.want != null, c = el("span", `cnt${wanted && it.have < it.want ? " short" : ""}`, wanted ? `${it.have.toLocaleString("en-US")}/${it.want.toLocaleString("en-US")}` : `HELD ${it.have.toLocaleString("en-US")}`);
+    c.title = wanted ? `Held ${it.have} of the ${it.want} the next step takes` : `Held: ${it.have}`; l1.append(c);
+  }
+  l1.append(el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
+  if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", upItems(l))); else text.append(el("span", "hint", upItems(it.hint)));
+  r.append(tile, text);
+  if (it.scan || it.go) {
+    const acts = el("span", "bw-acts");
+    if (it.scan) acts.append(actButton("Scan", "radar", it.scan.reason, () => onScan(it.name), { scan: it.name }));
+    if (it.go) acts.append(actButton("Go", "near_me", it.go.reason, () => onBed(it.name), { go: it.name }));
+    r.append(acts);
+  }
+  return r;
+}
+
 /**
  * container: the row (Select, window button, recents). win: the window's element. pick: the shared pick record.
  * opts: onChange(what, value); storageKey; controls (the modifiers' element); blockState(id) -> { reason, locked, learn,
  * hidden } for the grid being edited; onRefused(reason); onLearn(block) (a tap on an unlearned block, plan 56);
  * onTool(tool) (the Select button; omit and it is left out); onModify(what, value) (Colour or Orientation while the
  * Select tool is on, acting on the picked piece); selection() -> the picked piece or null; model() -> { editing, data,
- * items(all), guide } (omitted in the standalone builder: always editing, no Materials, no guide); bindTip(button) (the
- * page's tips); onBed(item) (a Materials row's Go button: drive to the item's nearest known bed); onScan(item) (its Scan
- * button).
- * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, the materials it
- * needs, their tabs and the window button, and its how in chartreuse in place of the riddle.
+ * unread, held, guide } (omitted in the standalone builder: always editing, no counts, no guide); bindTip(button) (the
+ * page's tips).
+ * The guide (plan 52 as amended 2026-11-15, sim/goals.ts guideFor) puts a dot on its block's row, its tab and the
+ * window button, and its how in chartreuse in place of the riddle.
  */
-export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, roof = null, model = () => ({ editing: true, data: null, items: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {}, onBed = () => {}, onScan = () => {} } = {}) {
+export function createPicker(container, win, pick, { onChange, storageKey = "exo.recent", controls = null, blockState = () => ({ reason: null, locked: false }), onRefused = () => {}, onLearn = () => {}, onTool = null, onModify = null, selection = () => null, roof = null, model = () => ({ editing: true, data: null }), bindTip = () => {}, onTarget = () => {}, onFound = () => {} } = {}) {
   pick.block ??= "armor";
   let recent = loadRecent();
   function loadRecent() {
@@ -103,11 +182,28 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   // ---- the row: Select, the window button, then the recents with the current piece first ----
   const selectButton = el("button", "ib"), winButton = el("button", "ib");
   selectButton.type = "button"; selectButton.id = "btnSelect"; selectButton.title = "Select (pick a placed piece)"; selectButton.setAttribute("aria-label", "Select"); selectButton.append(icon("arrow_selector_tool"));
-  winButton.type = "button"; winButton.id = "btnWindow"; winButton.title = "Build window (K)"; winButton.setAttribute("aria-label", "Build window"); winButton.setAttribute("aria-expanded", "false"); winButton.append(icon("apps"));
+  winButton.type = "button"; winButton.id = "btnWindow"; winButton.title = "Build window: every block, by tab"; winButton.setAttribute("aria-label", "Build window"); winButton.setAttribute("aria-expanded", "false"); winButton.append(icon("apps"));
   selectButton.hidden = !onTool;
   selectButton.addEventListener("click", () => onTool?.(selecting() ? "build" : "select"));
   winButton.addEventListener("click", () => setWindow(!winOpen));
   bindTip(selectButton); bindTip(winButton);
+  // Build mode says so, and how to leave (plan 71): two short lines over the row's first buttons, hidden while the
+  // window is open. A finger has no Escape; it leaves by the Edit button.
+  const modeHint = el("div", "pk-mode"); modeHint.id = "buildHint"; modeHint.hidden = true;
+  const fine = () => !matchMedia("(pointer: coarse)").matches;
+  modeHint.append(el("span", "a", "Build mode"), el("span", "b", ""));
+  document.body.append(modeHint);
+  function placeHint() {
+    const show = !container.hidden && !winOpen && !!model().editing;
+    modeHint.hidden = !show; if (!show) return;
+    modeHint.querySelector(".b").textContent = fine() ? "Esc leaves" : "Edit leaves";
+    const r = container.getBoundingClientRect(); if (!r.height) return;
+    modeHint.style.left = `${Math.round(selectButton.hidden ? winButton.getBoundingClientRect().left : selectButton.getBoundingClientRect().left)}px`; modeHint.style.top = `${Math.round(r.top - modeHint.offsetHeight)}px`;
+  }
+  let hintQueued = false;
+  const queueHint = () => { if (hintQueued) return; hintQueued = true; requestAnimationFrame(() => { hintQueued = false; placeHint(); }); };
+  addEventListener("resize", queueHint);
+  new MutationObserver(queueHint).observe(container, { attributes: true, attributeFilter: ["hidden", "style"] });
   const rowButtons = [];
   let rowKey = "";
   // The current piece, then the recents without its twin, five in all.
@@ -194,7 +290,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     colourButton = el("button", "ib"); colourButton.type = "button"; colourButton.id = "btnColour"; colourButton.setAttribute("aria-haspopup", "menu");
     colourButton.addEventListener("click", () => openPop(colourButton, colourItems()));
     rotateButton = el("button", "ib"); rotateButton.type = "button"; rotateButton.id = "btnRotate";
-    rotateButton.append(icon("rotate_right"), el("span", "dirtag"));
+    rotateButton.append(icon("360"), el("span", "dirtag"));
     dirTag = rotateButton.querySelector(".dirtag");
     rotateButton.addEventListener("click", () => rotate(1));
     // Pitch (plan 42, the touch control): the top tips away from the camera, as W.
@@ -228,7 +324,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     colourButton.title = `Colour: ${colourName(shownColour())}` + (selecting() ? (sel ? " (recolours the picked piece)" : ": pick a piece first") : ""); colourButton.setAttribute("aria-label", colourButton.title);
     const o = selecting() ? sel && validOrient(sel.orient) ? sel.orient : 0 : fitOrient(pick.block, pick.kind, pick.orient), tips = selecting() ? !!sel && canTip(sel.block, sel.kind) : canTip(pick.block, pick.kind);
     rotateButton.disabled = !sides; dirTag.textContent = sides && dir ? (selecting() ? dir : pick.dir) + (tiltOf(o) ? "\u2195" : "") : "";
-    rotateButton.title = sides ? `Yaw (A, D): low side ${selecting() ? dir : pick.dir}${tipName(o)}` + (selecting() ? ", of the picked piece" : "; over a placed piece the keys turn it") : "Yaw (A, D)"; rotateButton.setAttribute("aria-label", rotateButton.title);
+    rotateButton.title = sides ? `Turn (A, D): low side ${selecting() ? dir : pick.dir}${tipName(o)}` + (selecting() ? ", of the picked piece" : "; over a placed piece the keys turn it") : "Turn (A, D)"; rotateButton.setAttribute("aria-label", rotateButton.title);
     pitchButton.disabled = !tips; pitchButton.hidden = !sides;
     pitchButton.title = tips ? "Pitch (W, S): tip the top away from the camera" + (selecting() ? ", the picked piece" : "") : "Pitch (W, S): armor's slopes and corners only"; pitchButton.setAttribute("aria-label", pitchButton.title);
     flipButton.hidden = !FLIPS.includes(pick.kind); flipButton.classList.toggle("on", !!pick.flip);
@@ -292,38 +388,8 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     if (selecting()) onTool?.("build");
     remember(); setWindow(false); refresh(); onChange?.("piece", current());
   }
-  // A row's action button on its right (amended 2026-11-15, in place of tap instructions): Research, Scan, Go. Greyed
-  // with its reason in the title when it may not run; a press on a greyed one toasts the reason (the handler's).
-  function actButton(label, iconName, reason, onPress, data = {}) {
-    const a = el("button", `bw-act${reason ? " grey" : ""}`); a.type = "button";
-    for (const [k, v] of Object.entries(data)) a.dataset[k] = v;
-    a.title = reason ? `${label}: ${reason}` : label; a.setAttribute("aria-disabled", String(!!reason));
-    a.append(icon(iconName), el("span", "t", label));
-    a.addEventListener("click", (e) => { e.stopPropagation(); onPress(); });
-    a.addEventListener("keydown", (e) => e.stopPropagation());
-    return a;
-  }
-  // A row that is pressed as a whole holds buttons, so it is a div with the button role rather than a button.
-  function pressRow(cls, onPress) {
-    const r = el("div", cls); r.setAttribute("role", "button"); r.tabIndex = 0;
-    r.addEventListener("click", onPress);
-    r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPress(); } });
-    return r;
-  }
-  const rowClass = (r, extra = "") => `bw-row ${extra} ${r.status}${pick.block === r.id && !selecting() && model().editing ? " on" : ""}`.trim();
-  function blockRowEl(r) {
-    const b = pressRow(rowClass(r), () => chooseBlock(r.id)); b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
-    const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf(shapeKind(r.id, "cube"), "straight", pick.orient, pick.color, r.id); b.append(img);
-    const text = el("span", "tx"), line1 = el("span", "l1");
-    line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
-    text.append(line1);
-    if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", upItems(r.next ? r.help : r.hint)));
-    else { text.append(el("span", "does", upItems(r.does)), el("span", "cost", upItems(costText(r.cost)))); if (r.next) text.append(el("span", "help", upItems(r.help))); }
-    b.append(text);
-    if (r.status === "learn") b.append(actButton("Research", "science", blockState(r.id).learn ? null : r.reason || "CANNOT BE LEARNED HERE", () => chooseBlock(r.id), { act: "research" }));
-    if (r.next) b.classList.add("next");
-    return b;
-  }
+  const isOn = (r) => pick.block === r.id && !selecting() && !!model().editing;
+  const rowEl = (r) => blockRowEl(r, { thumb: thumbOf(shapeKind(r.id, "cube"), "straight", pick.orient, pick.color, r.id), on: isOn(r), onPress: () => chooseBlock(r.id), learnable: !!blockState(r.id).learn });
   function renderStructure(view) {
     const frag = document.createDocumentFragment();
     const sw = el("div", "bw-mats"); sw.setAttribute("role", "radiogroup"); sw.setAttribute("aria-label", "Material");
@@ -340,7 +406,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumbOf("cube", "straight", pick.orient, pick.color, c.id); cube.append(img);
     const text = el("span", "tx"), l1 = el("span", "l1"); l1.append(el("span", "nm", "Cube"), el("span", `tag ${c.status}`, c.tag)); text.append(l1);
     if (c.status === "learn") text.append(el("span", "hint", upItems(c.hint)));
-    else text.append(el("span", "does", upItems(c.does)), el("span", "cost", upItems(`${costText(c.cost)} each`)));
+    else text.append(el("span", "does", upItems(c.does)), costEl(c.cost, c.held ?? null, " each"));
     cube.append(text); cube.addEventListener("click", () => chooseBlock(c.id, "cube"));
     frag.append(cube);
     const grid = el("div", `bw-grid ${c.status}`);
@@ -353,36 +419,11 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     frag.append(grid);
     return frag;
   }
-  // An item's row (amended 2026-11-15): its buttons on the right, Scan then Go, in place of tap instructions. Scan
-  // (a researched material with an ore field) has the Material sensor on this face show every field of it here; Go
-  // drives to the nearest known bed. A row the guide needs shows its name and its help in chartreuse, found or not; an
-  // undiscovered one otherwise shows only its riddle.
-  function renderMaterials(items) {
-    const frag = document.createDocumentFragment();
-    for (const it of items) {
-      const shown = it.found || it.next;
-      const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
-      r.dataset.item = it.name;
-      if (shown) tile.style.background = it.colour;
-      const text = el("span", "tx"), l1 = el("span", "l1");
-      l1.append(el("span", "nm", shown ? it.name.toUpperCase() : "Undiscovered"), el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
-      if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", upItems(l))); else text.append(el("span", "hint", upItems(it.hint)));
-      r.append(tile, text);
-      if (it.scan || it.go) {
-        const acts = el("span", "bw-acts");
-        if (it.scan) acts.append(actButton("Scan", "radar", it.scan.reason, () => onScan(it.name), { scan: it.name }));
-        if (it.go) acts.append(actButton("Go", "near_me", it.go.reason, () => onBed(it.name), { go: it.name }));
-        r.append(acts);
-      }
-      frag.append(r);
-    }
-    return frag;
-  }
   // What the window shows now: the visible tabs, the current one, and its rows. Also its change key.
   function content() {
-    const m = model(), guide = m.guide ?? null, items = m.items ? m.items(allOn) : null, tabs = visibleTabs(allOn, blockState, items, guide);
+    const m = model(), guide = m.guide ?? null, held = m.held ?? null, tabs = visibleTabs(allOn, blockState, guide);
     if (!tabs.some((t) => t.id === tab)) tab = tabs[0]?.id ?? "structure";
-    const view = tab === "materials" ? { items } : tab === "structure" ? structureView(allOn, blockState, material) : { rows: tabRows(tab, allOn, blockState, guide) };
+    const view = tab === "structure" ? structureView(allOn, blockState, material, held) : { rows: tabRows(tab, allOn, blockState, guide, held) };
     return { m, tabs, view };
   }
   // The Base side with no base to build: one row that founds one here (plan 59).
@@ -402,7 +443,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     if (!winOpen) return;
     const { m, tabs, view } = content(), tg = m.target ?? null;
     const dots = guideTabs(m.guide ?? null);
-    const key = JSON.stringify([tab, allOn, material, m.data, m.editing, tabs.map((t) => t.id), view, tg, [...dots]]);
+    const key = JSON.stringify([tab, allOn, material, m.data, m.unread ?? 0, m.editing, tabs.map((t) => t.id), view, tg, [...dots]]);
     if (!force && key === contentKey) return;
     contentKey = key;
     targetSwitch.hidden = !tg;
@@ -414,14 +455,13 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     }
     tabsBar.hidden = false;
     syncOpts();
-    title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? `DATA ${Number(m.data).toLocaleString("en-US")}` : ""; dataTag.hidden = m.data == null;
+    title.textContent = tabs.find((t) => t.id === tab)?.name ?? ""; dataTag.textContent = m.data != null ? dataText(m.data, m.unread) : ""; dataTag.hidden = m.data == null;
     tabsBar.replaceChildren(...tabs.map((t) => {
       const b = el("button", `ib bw-tab${t.id === tab ? " on" : ""}${dots.has(t.id) ? " guide" : ""}`); b.type = "button"; b.dataset.tab = t.id; b.title = t.name; b.setAttribute("aria-label", t.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t.id === tab)); b.append(icon(t.icon));
       b.addEventListener("click", () => { if (tab !== t.id) { tab = t.id; scroll = 0; renderWindow(true); } }); bindTip(b); return b;
     }));
     if (tab === "structure") body.replaceChildren(renderStructure(view));
-    else if (tab === "materials") body.replaceChildren(renderMaterials(view.items ?? []));
-    else body.replaceChildren(...(view.rows.length ? view.rows.map(blockRowEl) : [el("p", "bw-empty", "Nothing here yet.")]));
+    else body.replaceChildren(...(view.rows.length ? view.rows.map(rowEl) : [el("p", "bw-empty", "Nothing here yet.")]));
     body.scrollTop = scroll;
   }
   function setWindow(on, wantTab) {
@@ -436,12 +476,13 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
       closePop(); contentKey = ""; renderWindow(true);
     }
     if (controls) controls.hidden = on || !model().editing;
+    queueHint();
     if (changed) onChange?.("window", on);
   }
   function refreshWindow() { if (winOpen) renderWindow(true); }
 
   // Redraws the row, the modifiers and the window (when open); call after a pick or a turn of the view.
-  function refresh() { refreshRow(); refreshControls(); refreshWindow(); refreshGuide(); }
+  function refresh() { refreshRow(); refreshControls(); refreshWindow(); refreshGuide(); queueHint(); }
   // The window button's dot: there is a next step to guide.
   function refreshGuide() { winButton.classList.toggle("guide", !!model().guide); }
   buildControls(); refresh();
@@ -453,5 +494,7 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     get windowOpen() { return winOpen; }, get targetShown() { return !targetSwitch.hidden; }, get tab() { return tab; }, get all() { return allOn; },
     setAll: (on) => { allOn = !!on; try { localStorage.setItem(ALL_KEY, allOn ? "1" : "0"); } catch {} renderWindow(true); },
     get recent() { return recent.slice(); }, remember: (u) => { remember(u); refresh(); },
+    // A block's thumbnail as the window draws it, for the Guide window's rows.
+    thumb: (id) => thumbOf(shapeKind(id, "cube"), "straight", pick.orient, pick.color, id),
   };
 }

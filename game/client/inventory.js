@@ -77,8 +77,8 @@ export function createInventory(host, deps) {
   const close = iconButton("close", "Close (I)");
   // The close sits on the window's title bar (client/ui/dress.js, client/ui/close.js).
   close.classList.add("ix");
-  // The build window (client/picker.js, plan 58) opens from here: the blocks, what they cost, and the Materials the crew has found.
-  const catalogB = iconButton("apps", "Build window (K)");
+  // The Guide window (client/guidewin.js, plan 71) opens from here on its Materials tab: what the crew has found, what is held and what the next step takes.
+  const catalogB = iconButton("checklist", "Guide: materials (K)");
   catalogB.hidden = !deps.buildWindow;
   // Two tabs at the top (2026-11-15): Cargo (the ship's hold and the base in reach) and Ship (Ship status: the name,
   // the Core, the Data and the machines aboard, the Kit's pause switch among them). The amount chips are Cargo's.
