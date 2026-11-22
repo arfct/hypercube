@@ -4,6 +4,7 @@
 // The world chat shows in the crew panel; invite links open a join sheet. The pure parts (crewLines, chatRows, playerColor, markOf)
 // take no DOM, so scripts/coop-path.mjs runs them.
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
+import { worldPath } from "./sim/worldname.js";
 
 const ROLE_NEXT = { crew: "visitor", visitor: null };
 // The owner's last invite link, shown in its base's panel so it can be copied by hand where the clipboard is refused.
@@ -227,7 +228,7 @@ export function createPings(view) {
 // ---- invites ----
 
 // The link an invite code makes: the world's page with ?join=<code>.
-export function inviteUrl(origin, worldId, code) { return `${origin}/w/${worldId}?join=${encodeURIComponent(code)}`; }
+export function inviteUrl(origin, worldId, code) { return `${origin}/w/${worldPath(worldId)}?join=${encodeURIComponent(code)}`; }
 // A link opened with ?join=<code>: after hello the client asks what it joins, then offers to join
 // as crew in a small sheet; the code leaves the address bar once answered. For the owner, an
 // invite reply copies the link (and shows it in a toast where the clipboard is refused).

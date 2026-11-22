@@ -13,6 +13,7 @@ import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
 import { revealedFor } from "../sim/fog.js";
 // The boundary a message crosses before the sim sees it, and the rule for a world's name (rules 2 and 3).
 import { parseInbound, actChecked, validWorldName, BAD_MESSAGE, type Checked } from "../sim/inbound.js";
+import { worldFromPath, worldPath } from "../sim/worldname.js";
 import { CoopRelay } from "./coop.js";
 import { handleApi, identifySocket, fromOwnOrigin, handleOf, settingsOf, sessionLive, cleanupAccounts, USER_HEADER, HANDLE_HEADER, SESSION_HEADER, type Env } from "./account.js";
 // Agents over MCP (plan 53): the /mcp endpoint, and the world's side of a tool call.
@@ -564,7 +565,11 @@ export default {
     const request = await capBody(incoming);
     if (request instanceof Response) return request;
     if (url.pathname.startsWith("/w/")) {
-      if (!validWorldName(url.pathname.slice(3))) return new Response("NO SUCH WORLD", { status: 404, headers: { "content-type": "text/plain", ...PAGE_HEADERS } });
+      const segment = url.pathname.slice(3);
+      if (!validWorldName(segment)) return new Response("NO SUCH WORLD", { status: 404, headers: { "content-type": "text/plain", ...PAGE_HEADERS } });
+      // Plan 70: a join code's URL is /w/<title>-<code>, the title its home star's; any other title, or none, goes to that one.
+      const canonical = worldPath(worldFromPath(segment));
+      if (canonical !== segment) return Response.redirect(`${url.origin}/w/${canonical}${url.search}`, 302);
       return withPageHeaders(await env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request)));
     }
     const oauth = await handleOAuth(request, env);
