@@ -1,6 +1,6 @@
 // The edge markers' geometry, the cursor's cases and the range's line (plan 71, workstream F): client/markers.js
 // and client/pointer.js, without a browser.
-import { edgePoint, markerAt, clearOf, shortName, stoppedByRange, RANGE_LINE, MARKER_HALF } from "../client/markers.js";
+import { edgePoint, markerAt, clearOf, clearOfBoth, shortName, stoppedByRange, RANGE_LINE, MARKER_HALF } from "../client/markers.js";
 import { cursorFor, HOVER_NAMED } from "../client/pointer.js";
 import { createRig, compassAzimuth, FLAT_FOV } from "../client/render/camera.js";
 const ELEVATIONS = [-30, -15, 15, 30, 60, 90];
@@ -46,6 +46,11 @@ check("a thing behind the camera is still pointed at on its own side", wrongSide
 { const block = { l: 1100, t: 80, r: 1280, b: 220 }, a = clearOf({ x: 1200, y: 102, edge: "t", angle: -60 }, block), b = clearOf({ x: 1258, y: 150, edge: "r", angle: -10 }, block), c = clearOf({ x: 600, y: 102, edge: "t", angle: -90 }, block);
   const clear = (m) => m.x + MARKER_HALF <= block.l || m.y - MARKER_HALF >= block.b;
   check("a marker under the camera control slides clear of it along its edge", clear(a) && a.y === 102 && clear(b) && b.x === 1258 && c.x === 600, { a, b, c }); }
+{ const cam = { l: 1106, t: 56, r: 1274, b: 180 }, strip = { l: 0, t: 76, r: 453, b: 133 }, a = clearOfBoth({ x: 91, y: 107, edge: "t", angle: -150 }, cam, strip), b = clearOfBoth({ x: 22, y: 100, edge: "l", angle: 170 }, cam, strip), c = clearOfBoth({ x: 700, y: 107, edge: "t", angle: -90 }, cam, strip);
+  check("a marker under the guide strip slides to its right along the top, or under it on the left edge", a.x - MARKER_HALF >= strip.r && a.y === 107 && b.y - MARKER_HALF >= strip.b && b.x === 22 && c.x === 700, { a, b, c });
+  // A phone: the strip and the control leave no room between them, so the marker goes under both.
+  const pc = { l: 216, t: 126, r: 384, b: 250 }, ps = { l: 0, t: 125, r: 212, b: 280 }, d = clearOfBoth({ x: 150, y: 147, edge: "t", angle: -90 }, pc, ps);
+  check("with no room between the strip and the control the marker sits under both", d.y - MARKER_HALF >= Math.max(pc.b, ps.b) && d.x === 150, d); }
 check("a marker's name is short and upper case", shortName("Tharsis Deep Station") === "THARSIS DEEP" && shortName("ab") === "AB" && shortName("") === "");
 
 // The cursor's cases.

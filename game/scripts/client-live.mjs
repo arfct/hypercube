@@ -187,12 +187,9 @@ async function barChecks(p, T, where = "") {
   check(T(`every bar button is inside the view${where}`), all.length > 0 && all.every((b) => b.l >= 0 && b.r <= bar.w + 1 && b.t >= 0 && b.b <= bar.h + 1), all.filter((b) => !(b.l >= 0 && b.r <= bar.w + 1)));
   const clash = []; for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) if (Math.min(all[a].r, all[b].r) - Math.max(all[a].l, all[b].l) > 1) clash.push(all[a].id + "/" + all[b].id);
   check(T(`no bar button overlaps another${where}`), clash.length === 0, { clash, bar });
-  // The camera control sits over the middle of the row (client/camctl.js; workstream F moves it). The Guide button
-  // must put nothing under it that the bar before it did not: the left group ends where it does with the Guide
-  // button out and Inventory in, which is the bar as it was.
-  const was = await run(`(() => { const g = document.getElementById("btnGuide"), i = document.getElementById("btnInv"), m = document.getElementById("menus"); const gd = g.style.display, id = i.style.display; g.style.display = "none"; i.style.display = "flex"; const r = Math.round(m.lastElementChild.getBoundingClientRect().right); g.style.display = gd; i.style.display = id; return r; })()`);
-  const end = Math.max(...(bar?.menus ?? []).map((b) => b.r)), under = bar?.cam ? all.filter((b) => Math.min(b.r, bar.cam.r) - Math.max(b.l, bar.cam.l) > 1).map((b) => b.id) : [];
-  check(T(`the Guide button puts no more of the bar under the camera control than was there${where}`), !!bar && (under.length === 0 || end <= was + 1), { end, was, under, cam: bar?.cam });
+  // The camera control is at the top right (client/camctl.js, plan 71 decision 7b): no bar button is under it.
+  const under = bar?.cam ? all.filter((b) => Math.min(b.r, bar.cam.r) - Math.max(b.l, bar.cam.l) > 1 && Math.min(b.b, bar.cam.b) - Math.max(b.t, bar.cam.t) > 1).map((b) => b.id) : [];
+  check(T(`no bar button is under the camera control${where}`), !!bar?.cam && under.length === 0, { under, cam: bar?.cam });
   if (under.length) console.log(`note ${T(`under the camera control${where}: ${under.join(", ")} (left group ends at ${end}; without the Guide button ${was})`)}`);
   check(T(`the bar's left group does not scroll${where}`), bar?.scrolls === false, bar?.menus);
   if (p.mobile) check(T(`every bar button is a 44 px target${where}`), all.every((b) => b.w >= 44 && b.h >= 44), all.filter((b) => b.w < 44 || b.h < 44));
@@ -1185,7 +1182,10 @@ async function cameraSession(name, { w, h, mobile }) {
     const off = m ? Math.abs((m.target[0] - m.centre[0]) * (m.y - m.centre[1]) - (m.target[1] - m.centre[1]) * (m.x - m.centre[0])) / Math.hypot(m.target[0] - m.centre[0], m.target[1] - m.centre[1]) : null;
     const toward = m ? (m.target[0] - m.centre[0]) * (m.x - m.centre[0]) + (m.target[1] - m.centre[1]) * (m.y - m.centre[1]) > 0 : false;
     check(T("a base off screen has a marker within 24 px of the free view's edge"), !!m && edge >= 0 && edge <= 24, m ?? ms);
-    check(T("the marker is on the line from the view's centre to the base"), !!m && Math.abs(m.target[2]) <= 1 && off <= 3 && toward, { off, toward, m });
+    // A marker the guide strip or the camera control would cover has slid along its edge, off the line, clear of both.
+    const covered = await run(`(() => { const b = document.querySelector("#markers .mk.base:not([hidden])"); if (!b) return null; const r = b.getBoundingClientRect(); return ["guide", "cam"].filter((id) => { const e = document.getElementById(id); if (!e || e.hidden) return false; const q = e.getBoundingClientRect(); return q.width > 0 && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0; }); })()`);
+    check(T("the marker is on the line from the view's centre to the base, or has slid clear of the strip and the control"), !!m && Math.abs(m.target[2]) <= 1 && (off <= 3 || m.slid) && toward, { off, toward, m });
+    check(T("the marker is under neither the guide strip nor the camera control"), Array.isArray(covered) && covered.length === 0, covered);
     const box = await run(`(() => { const b = document.querySelector("#markers .mk.base:not([hidden])"); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, name: b.textContent, inside: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 }; })()`);
     check(T("the marker is a 44 px target inside the screen with the base's short name"), !!box && box.w >= 44 && box.h >= 44 && box.inside && box.name.length > 0 && box.name.length <= 12, box);
     await shot("markers");

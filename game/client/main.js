@@ -157,6 +157,7 @@ const howto = createHowTo($("howto"));
 // The Guide window (plan 71, client/guidewin.js), made once the picker is; null until then.
 let guideWin = null;
 const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: () => editing, catalog: ui.catalog, ship: ui.ship, coarse,
+  right: () => { const r = ui.cam && !ui.cam.hidden ? ui.cam.getBoundingClientRect() : null; return r && r.width ? r.left - 4 : 0; },
   // The strip (plan 71) took the place of the dot on the Edit button; the dots inside the windows stay.
   onChange: (g) => { $("btnCatalogRow").classList.toggle("guide", !!g); picker.refreshGuide(); },
   // Line one opens the step in the Guide window's Goals tab (client/guidewin.js).

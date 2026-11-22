@@ -46,6 +46,7 @@ const CSS = `
  * o.onChange(guide): called when the step, its missing items or build mode change;
  * o.catalog, o.ship: the top-left and top-right telemetry blocks the strip sits under;
  * o.coarse(): the main pointer is a finger; o.onStep(guide), o.onAct(guide), o.onHelp(): the three taps;
+ * o.right(): the x the strip stops at when something stands in its half (the camera control on a phone), or 0;
  * o.onPlace(): the strip moved or changed height.
  */
 export function createGuide(o) {
@@ -69,7 +70,9 @@ export function createGuide(o) {
     return { b, region: textRegion(b, { cols: () => cols() }) };
   };
   // The strip takes the telemetry's half of the screen less its padding; the whole width on a phone.
-  const cols = () => Math.max(16, colsFor((innerWidth <= 480 ? innerWidth : innerWidth / 2 - 4) - 24) - 2);
+  // Where the camera control stands in that width (a phone: top right, under the ship's readout) the strip stops at it.
+  const width = () => { const w = innerWidth <= 480 ? innerWidth : innerWidth / 2 - 4, r = o.right?.() || 0; return r > 0 ? Math.min(w, r) : w; };
+  const cols = () => Math.max(12, colsFor(width() - 24) - 2);
   const step = line("guideStep", "The next step: open the guide", () => { const g = guide(); if (g) o.onStep?.(g); });
   const act = line("guideAct", "The next act: open what does it", () => { const g = guide(); if (g) o.onAct?.(g); });
   const help = line("guideHelp", "How to play", () => o.onHelp?.());
@@ -88,6 +91,7 @@ export function createGuide(o) {
     const flick = drawn !== "" && k.split("|")[0] !== drawn.split("|")[0];
     drawn = k; host.hidden = !t;
     if (!t) return;
+    host.style.maxWidth = `${Math.round(width())}px`;
     const count = t.step.indexOf(" ");
     step.b.hidden = act.b.hidden = false; help.b.hidden = !t.help;
     step.region.set(wrapRuns(t.step, n, count, "dim", "accent"), flick ? { flicker: true } : undefined);

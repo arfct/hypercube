@@ -48,11 +48,19 @@ export function markerAt(project, centre, target, rect) {
   }
   return null;
 }
-// A marker that would sit on a blocked box (the camera control) slides along its edge to that box's near side.
-export function clearOf(at, block, half = MARKER_HALF, gap = 4) {
-  if (!block || at.x + half <= block.l - gap || at.x - half >= block.r + gap || at.y + half <= block.t - gap || at.y - half >= block.b + gap) return at;
-  if (at.edge === "t" || at.edge === "b") return { ...at, x: block.l - gap - half };
+// A marker that would sit on a blocked box slides along its edge to that box's near side: the left of the camera
+// control (top right), and with side "r" the right of the guide strip (top left).
+const onBlock = (at, block, half, gap) => !!block && !(at.x + half <= block.l - gap || at.x - half >= block.r + gap || at.y + half <= block.t - gap || at.y - half >= block.b + gap);
+export function clearOf(at, block, half = MARKER_HALF, gap = 4, side = "l") {
+  if (!onBlock(at, block, half, gap)) return at;
+  if (at.edge === "t" || at.edge === "b") return { ...at, x: side === "r" ? block.r + gap + half : block.l - gap - half };
   return { ...at, y: block.b + gap + half };
+}
+// Clear of both: the strip first, then the control; where the two leave no room between them (a phone), under both.
+export function clearOfBoth(at, cam, strip, half = MARKER_HALF, gap = 4) {
+  const a = clearOf(clearOf(at, strip, half, gap, "r"), cam, half, gap);
+  if (!onBlock(a, strip, half, gap) && !onBlock(a, cam, half, gap)) return a;
+  return { ...at, y: Math.max(cam?.b ?? 0, strip?.b ?? 0) + gap + half };
 }
 // The short name on a marker.
 export function shortName(name) { const n = String(name ?? "").toUpperCase().trim(); return n.length > NAME_CHARS ? n.slice(0, NAME_CHARS).trimEnd() : n; }
@@ -121,11 +129,12 @@ function targets() {
   }
   return out.slice(0, MAX_MARKERS);
 }
-// The free view and the camera control's box, read a few times a second (a read forces a layout).
+// The free view, the camera control's box and the guide strip's, read a few times a second (a read forces a layout).
 function freeRects() {
   const box = (id, inner) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = ((inner && e.querySelector(inner)) || e).getBoundingClientRect(); return r.width && r.height ? r : null; };
-  const top = Math.max(0, ...["catalog", "ship"].map((id) => box(id, "canvas")?.bottom ?? 0)), bar = box("bar"), cam = box("cam");
-  return { free: { l: 0, t: top, r: view.width, b: bar ? bar.top : view.height }, cam: cam && { l: cam.left, t: cam.top, r: cam.right, b: cam.bottom } };
+  const top = Math.max(0, ...["catalog", "ship"].map((id) => box(id, "canvas")?.bottom ?? 0)), bar = box("bar"), cam = box("cam"), strip = box("guide");
+  const lrtb = (r) => r && { l: r.left, t: r.top, r: r.right, b: r.bottom };
+  return { free: { l: 0, t: top, r: view.width, b: bar ? bar.top : view.height }, cam: lrtb(cam), strip: lrtb(strip) };
 }
 // Called by the scene once a frame, after the camera has moved.
 export function drawMarkers(now = performance.now()) {
@@ -134,7 +143,7 @@ export function drawMarkers(now = performance.now()) {
   if (!rects || now - rectsAt > LIST_MS) { rectsAt = now; rects = freeRects(); }
   const live = new Set(), sel = host.selection(), c = view.rig.shown.centre;
   for (const t of list) {
-    const raw = markerAt(view.project, { x: c.x, y: c.y, z: 0 }, t, rects.free), at = raw && clearOf(raw, rects.cam);
+    const raw = markerAt(view.project, { x: c.x, y: c.y, z: 0 }, t, rects.free), at = raw && clearOfBoth(raw, rects.cam, rects.strip);
     if (!at) continue;
     live.add(t.key);
     let m = made.get(t.key);
@@ -146,7 +155,7 @@ export function drawMarkers(now = performance.now()) {
       m = { b, path: b.querySelector("path"), nm: b.querySelector(".nm"), t };
       made.set(t.key, m);
     }
-    m.t = t; m.at = at;
+    m.t = t; m.at = at; m.slid = at.x !== raw.x || at.y !== raw.y;
     const name = shortName(t.name), cls = `mk ${t.cls} e-${at.edge}${sel && sel.kind === t.sel.kind && sel.id === t.sel.id && (sel.field ?? null) === (t.sel.field ?? null) && sel.x === t.sel.x && sel.y === t.sel.y ? " sel" : ""}`;
     if (m.name !== name) { m.name = name; m.nm.textContent = name; m.b.setAttribute("aria-label", `${name}, off screen: select`); }
     if (m.b.className !== cls) m.b.className = cls;
@@ -158,5 +167,5 @@ export function drawMarkers(now = performance.now()) {
 }
 // For __dbg("markers"): each marker drawn, with where its target is on the screen.
 export function markersShown() {
-  return [...made.values()].filter((m) => m.at && !m.b.hidden).map((m) => { const q = view.project(m.t.x, m.t.y, m.t.z), c = view.rig.shown.centre, o = view.project(c.x, c.y, 0); return { key: m.t.key, name: m.name, cls: m.t.cls, x: m.at.x, y: m.at.y, edge: m.at.edge, angle: m.at.angle, target: [q[0], q[1], q[2]], centre: [o[0], o[1]], free: rects?.free }; });
+  return [...made.values()].filter((m) => m.at && !m.b.hidden).map((m) => { const q = view.project(m.t.x, m.t.y, m.t.z), c = view.rig.shown.centre, o = view.project(c.x, c.y, 0); return { key: m.t.key, name: m.name, cls: m.t.cls, x: m.at.x, y: m.at.y, edge: m.at.edge, angle: m.at.angle, slid: !!m.slid, target: [q[0], q[1], q[2]], centre: [o[0], o[1]], free: rects?.free }; });
 }
