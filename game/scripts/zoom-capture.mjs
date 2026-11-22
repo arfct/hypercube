@@ -223,7 +223,9 @@ const SURFACE = [
   ["turn", [L("surface")], dbgExpr("rotate", 1)], ["tilt", [L("surface")], dbgExpr("tilt", true)],
 ];
 // Holding in orbit: planet to the ship tier and back (seam 5).
-const ORBIT = [["orbit-planet-ship", [L("planet")], L("ship")], ["orbit-ship-planet", [L("ship")], L("planet")]];
+const ORBIT = [["orbit-planet-ship", [L("planet")], L("ship")], ["orbit-ship-planet", [L("ship")], L("planet")],
+  // In space the ship tier is overhead, so build mode is a tilt to the three-quarter view and back.
+  ["orbit-ship-build", [L("ship")], dbgExpr("edit", true)], ["orbit-build-ship", [L("ship"), dbgExpr("edit", true)], dbgExpr("edit", false)]];
 const TIERS = ["galaxy", "system", "planet", "surface", "ship"];
 
 async function tierShots(size, where, tiers) {

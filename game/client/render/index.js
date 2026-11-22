@@ -139,8 +139,28 @@ export function createView(canvas, labelLayer) {
   resize();
   return {
     renderer, scene, rig, solid, stroke, label: labels.label, labelsChanged: labels.changed, starfield, overlay, under, fade, render, resize,
-    // Compiles every material in the scene now (hidden objects too), so the first frame that shows one does not wait on its shader.
-    compile() { renderer.compile(scene, rig.camera); },
+    // Compiles every material in the scene now and uploads every geometry, hidden objects too, so the
+    // first frame that shows one (build mode's lattices, the ground) waits on neither its shader nor its
+    // buffers. renderer.compile alone walks only visible objects and uploads no buffers, and a program's
+    // first use (its link status read back) still stalls the frame that draws with it; so the whole
+    // scene is drawn once, unculled, into one pixel of the canvas (a render target would build other
+    // programs: its colour space is not the canvas's), and put back as it was. The next frame clears it.
+    compile() {
+      const hidden = [], culled = [];
+      scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+      const mask = rig.camera.layers.mask;
+      try {
+        renderer.compile(scene, rig.camera);
+        renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
+        rig.camera.layers.enableAll();
+        renderer.render(scene, rig.camera);
+      } finally {
+        renderer.setScissorTest(false);
+        rig.camera.layers.mask = mask;
+        for (const o of hidden) o.visible = false;
+        for (const o of culled) o.frustumCulled = true;
+      }
+    },
     get width() { return width; }, get height() { return height; },
     /** fn() returns the rects (CSS pixels) no world label may be drawn over. */
     set labelGuard(fn) { labels.guard(fn); },
