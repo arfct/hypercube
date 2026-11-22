@@ -1192,7 +1192,9 @@ function drawGhost(cell, f, refused = null) {
   if (key !== ghostKey) {
     setGhostKey(key);
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? ALERT : pick.color, welded: false }) : []);
+    const parts = cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false }) : [];
+    // A frame is drawn in chartreuse whatever its colour (pieceModel): the refused ghost's lines are recoloured here.
+    ghost.set(out ? parts.map((m) => ({ ...m, color: ALERT })) : parts);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); ghost.group.rotation.z = f.rot; }

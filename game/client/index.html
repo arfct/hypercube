@@ -103,6 +103,8 @@
      buttons and the camera control (1.4 buttons) share one row. */
   :root { --b:min(56px, calc((100vw - 44px - var(--sal) - var(--sar)) / 7.6)); }
   #menus, #strip { gap:4px; max-width:none; }
+  /* Build mode has a third button, Redo (plan 72): where the row cannot hold them all, Autopilot gives way while editing; opening it would leave build mode. */
+  @media (max-width:560px) { #bar:has(#btnEdit.on) #btnGo { display:none; } }
   .ib.act { width:var(--b); min-width:var(--b); height:var(--b); border:0; background:none; }
   .ib.act .t { display:none; }
   .ib.act .ms { font-size:calc(var(--b) * .72); }

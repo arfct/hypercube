@@ -2702,7 +2702,7 @@ window.__dbg = (what, arg) => {
   // Plan 72, A: what the sim would refuse in a cell of the edited grid; the ghost as drawn (its key, its refusal, alert or not);
   // the box the Cockpit allows as drawn (its ranges and its floor's corners on screen); the pieces sent and not yet echoed.
   if (what === "placeReason") return placeRefusal(arg);
-  if (what === "ghost") return { key: ghostKey, shown: ghost.group.visible, refused: ghostRefused, alert: !!ghostRefused && ghost.group.visible };
+  if (what === "ghost") { let rgb = null; ghost.group.traverse((o) => { const a = o.isLineSegments && o.geometry?.attributes?.color; if (a && !rgb) rgb = [0, 1, 2].map((i) => Math.round(a.array[i] * 1000) / 1000); }); return { key: ghostKey, shown: ghost.group.visible, refused: ghostRefused, alert: !!ghostRefused && ghost.group.visible, rgb }; }
   if (what === "allowBox") { const b = allowBox?.shown; return b ? { x: b.x, y: b.y, z: b.z, limit: b.limit, corners: b.corners.map((c) => view.project(c[0], c[1], c[2]).slice(0, 2).map(Math.round)), grid: gridOutline.line.visible } : null; }
   if (what === "pending") return place.pending.size;
   if (what === "redo") { if (arg) redo(); return undoCtl.redone.length; }
