@@ -11,6 +11,8 @@ import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
 import { loadAccount, createGate, putSettings, putHandle, signOut } from "./account.js";
+import { createUniverses } from "./universes.js";
+import { worldFromPath } from "./sim/worldname.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
@@ -215,8 +217,11 @@ function showBed(name) {
   if (best.rock) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); }
   else navigateTo({ kind: "field", id: best.p.id, field: best.sel.field });
 }
-const worldId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home";
+// Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
+const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
+// Universes (plan 70): Settings' Universe section and the gate's line.
+const universes = createUniverses({ worldId });
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
 // The debug console (issue #195, client/console.js): the back-tick key drops it from the top.
 const devConsole = createConsole({ host: $("console"), send: (m) => net.send(m), state: () => state, me: () => myShip() });
@@ -2403,7 +2408,7 @@ function setSettings(on) {
   const opener = document.activeElement;
   settingsOpen = on; ui.dialog.hidden = !on;
   agentAccess.show(on, !!(account && account.user));
-  if (on) { closeOthers("settings"); refreshSettings(); ui.dlgClose.focus(); unmodal = modal(ui.dialog, { opener, initial: ui.dlgClose, onClose: () => { unmodal = null; if (settingsOpen) setSettings(false); } }); }
+  if (on) { closeOthers("settings"); universes.refresh(); refreshSettings(); ui.dlgClose.focus(); unmodal = modal(ui.dialog, { opener, initial: ui.dlgClose, onClose: () => { unmodal = null; if (settingsOpen) setSettings(false); } }); }
   else if (unmodal) { const u = unmodal; unmodal = null; u(); }
 }
 function refreshSettings() {
