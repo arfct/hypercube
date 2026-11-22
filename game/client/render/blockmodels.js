@@ -63,6 +63,18 @@ export function contentParts(block, base, trays, colourOf) {
   return out;
 }
 
+// A frame the pool cannot pay for (plan 71, Decision 6) keeps its dashes and is drawn dim: the frame's chartreuse
+// three fifths of the way to the ground's eigengrau. The symbol of what it lacks is a mark over it (render/marks.js).
+export const UNPAID_FRAME = "#5C7311";
+export const unpaidParts = (parts) => parts.map((m) => ({ ...m, color: UNPAID_FRAME }));
+// A running machine's batch line (plan 71, Proposed 6): a band round the block's cell, a hair outside it so it shows
+// on every side the camera sees, at the height of the batch's share done. base is the piece's cell model.
+const BAND_OUT = 0.02;
+export function batchLine(base, share) {
+  const k = Math.max(0, Math.min(1, share));
+  return [{ kind: "band", dir: "", profile: "straight", x: base.x - BAND_OUT * base.w, y: base.y - BAND_OUT * base.d, z: base.z + k * base.h, w: base.w * (1 + 2 * BAND_OUT), d: base.d * (1 + 2 * BAND_OUT), h: base.h, color: base.color, frame: false }];
+}
+
 // The parts of each block, as boxes in a unit cell.
 const PARTS = {
     // A quarter cylinder: flat floor and back, the windshield one arc from the top at the back down to the nose (+x).

@@ -98,7 +98,7 @@ export function cuesOf(prev, next, myShipId) {
 }
 
 // Products finished between two states: a machine piece whose batch ended (gone, or replaced by a new one).
-// Returns { item, owner: structure or ship id, mine } for every structure `inSector` admits and every ship in the
+// Returns { item, n: how many the batch made, owner: structure or ship id, mine } for every structure `inSector` admits and every ship in the
 // player's sector, so another player's base is heard making things too.
 // Each product carries the piece that made it (plan 62: the block that pulses). gasOf(grid) names a Condenser's gas;
 // a Condenser produced when its accumulator fell.
@@ -110,13 +110,34 @@ export function productsOf(prev, next, myShipId, inSector = () => true, gasOf = 
     const was = (prev.structures ?? []).find((s) => s.id === g.id) ?? (prev.ships ?? []).find((s) => s.id === g.id); if (!was) continue;
     g.pieces?.forEach((q, i) => {
       const p = was.pieces?.[i], mine = g.id === myShipId || (!!me?.name && g.by === me.name);
-      if (q.block === "condenser" && p?.id === q.id && p.acc != null && q.acc != null && q.acc < p.acc - 1e-6) { const gas = gasOf(g); if (gas) out.push({ item: gas, owner: g.id, piece: q.id, block: q.block, mine }); return; }
+      if (q.block === "condenser" && p?.id === q.id && p.acc != null && q.acc != null && q.acc < p.acc - 1e-6) { const gas = gasOf(g); if (gas) out.push({ item: gas, n: 1, owner: g.id, piece: q.id, block: q.block, mine }); return; }
       if (!p?.batch) return;
       // A batch ends by being cleared or replaced; either way its product was made.
-      if (!q.batch || q.batch.left > p.batch.left || q.batch.out !== p.batch.out) out.push({ item: p.batch.out, owner: g.id, piece: p.id ?? q.id, block: p.block ?? q.block, mine });
+      if (!q.batch || q.batch.left > p.batch.left || q.batch.out !== p.batch.out) out.push({ item: p.batch.out, n: p.batch.n ?? 1, owner: g.id, piece: p.id ?? q.id, block: p.block ?? q.block, mine });
     });
   }
   return out;
+}
+
+// What the player welded between two states (plan 71, the feed): [{ block, n, owner }], a row per block kind and grid.
+// A weld is the player's when this tab's figure sent it (`sent`, a set of piece ids), or when the piece arrived already
+// welded with the player's name on it (a Core laid over a Core is welded as it is placed). A frame another player's
+// figure welded is not, whoever laid it; nor is anything on a grid that was not there before (a base as it is founded).
+export function weldedOf(prev, next, myShipId, sent = null) {
+  const me = next?.ships?.find((s) => s.id === myShipId); if (!me || !prev) return [];
+  const out = new Map();
+  for (const g of [me, ...(next.structures ?? [])]) {
+    const was = g === me ? prev.ships?.find((s) => s.id === myShipId) : (prev.structures ?? []).find((s) => s.id === g.id); if (!was?.pieces) continue;
+    const had = new Map(was.pieces.map((q) => [q.id, q]));
+    for (const q of g.pieces ?? []) {
+      if (!q.welded) continue;
+      const p = had.get(q.id); if (p?.welded) continue;
+      if (!(sent?.has(q.id) || (!p && !!me.name && q.by === me.name))) continue;
+      const key = g.id + "|" + q.block, row = out.get(key) ?? { block: q.block, n: 0, owner: g.id };
+      row.n++; out.set(key, row);
+    }
+  }
+  return [...out.values()];
 }
 
 // What the ship gathered between two states: [{ item, n, how }], an entry for each item whose count in the hold rose

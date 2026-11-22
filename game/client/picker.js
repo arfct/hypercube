@@ -117,8 +117,10 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
     container.append(selectButton, winButton, el("span", "sep"));
     units.forEach((u, i) => {
       const b = thumbButton(() => {
-        if (i === 0) return;
+        // With the Select tool on, a tile takes the build tool back: the current one too (plan 71: a block laid once leaves Select on).
+        if (i === 0) { if (selecting()) onTool?.("build"); return; }
         const st = blockState(u.block); if (st.reason) onRefused(st.reason); if (st.locked) return;
+        if (selecting()) onTool?.("build");
         Object.assign(pick, u); pick.orient = pickOrient(u); remember(u); setWindow(false); refresh(); onChange?.("piece", u);
       });
       if (i === 0) swipeTile(b);

@@ -132,7 +132,7 @@ const cache = new Map();
 export function pieceData(kind, dir, profile, tilt = 0) {
   const key = `${kind}|${dir}|${profile}|${tilt}`;
   if (cache.has(key)) return cache.get(key);
-  if (kind === "pad") { const d = padData(); cache.set(key, d); return d; }
+  if (kind === "pad" || kind === "band") { const d = kind === "pad" ? padData() : bandData(); cache.set(key, d); return d; }
   const tris = [[], [], []], lines = [], contours = [], edges = new Map();
   const faces = kind === "tube" ? tubeFaces(dir, Number(profile)) : solid(topSurface(kind, dir, profile));
   for (const f of tilt ? faces.map((f) => tiltFace(f, ORIENTS[4 * tilt])) : faces) {
@@ -170,6 +170,13 @@ function padData() {
   const z = PAD_LIFT, c = [[0, 0], [1, 0], [1, 1], [0, 1]], lines = [];
   for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; lines.push(a[0], a[1], z, b[0], b[1], z); }
   lines.push(0, 0, z, 1, 1, z, 1, 0, z, 0, 1, z);
+  return { tris: [new Float32Array(), new Float32Array(), new Float32Array()], lines: new Float32Array(lines), contours: new Float32Array() };
+}
+// A band (plan 71): the cell's outline at its floor, lines only. A running machine's batch line is one of these
+// round its cell, set at the height of the batch's share done (render/blockmodels.js, batchLine).
+function bandData() {
+  const c = [[0, 0], [1, 0], [1, 1], [0, 1]], lines = [];
+  for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; lines.push(a[0], a[1], 0, b[0], b[1], 0); }
   return { tris: [new Float32Array(), new Float32Array(), new Float32Array()], lines: new Float32Array(lines), contours: new Float32Array() };
 }
 

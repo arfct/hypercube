@@ -1,7 +1,7 @@
 // Placing with the Edit tool (plan 71, workstream B; moved out of main.js): a tap lays a frame, a Shift-drag lays or
 // removes a run, and the toast that says what a frame the pool cannot pay for is short of. The app (main.js) hands in
 // what this reads of it as `env`; nothing here touches the DOM at import, so a Node test can import the pure parts.
-import { ITEMS, RECIPES, MACHINES, blockShape, isShipCore, isBaseCore, machineOf } from "./sim/index.js";
+import { ITEMS, RECIPES, MACHINES, blockShape, isShipCore, isBaseCore, machineOf, blockOf, buildReach, costShortfall, spendCost, placedOnce } from "./sim/index.js";
 import { placedOrient, pickOrient, orientModel } from "./picker.js";
 
 // Where a material comes from, for the shortfall toast (plan 64): a raw's place, a gas's Condenser, what refines to
@@ -22,10 +22,30 @@ export function lineCells(a, b) {
   for (let i = 0; i <= n; i++) out.push([a[0] + Math.round((dx * i) / n || 0), a[1] + Math.round((dy * i) / n || 0), a[2]]);
   return out;
 }
+// Frames nobody can pay for (plan 71, Decision 6): a frame is laid free and paid for at its weld, so the pool is
+// promised to the frames in the order they were laid. frameDues walks them in that order over a copy of the reach
+// (the pool, then the cargo: sim buildReach) and returns `unpaid`, a Map from the id of each frame the reach cannot
+// pay for to the name of the first material it lacks, and `left`, the reach less what the paid frames are owed.
+export function frameDues(pieces, reach) {
+  const left = (reach ?? []).map((it) => ({ ...it })), unpaid = new Map();
+  const have = (k) => left.reduce((n, it) => n + (it[k] || 0), 0);
+  for (const q of pieces ?? []) {
+    if (q.welded) continue;
+    const cost = blockOf(q.block).cost;
+    if (!costShortfall(left, cost)) { spendCost(left, cost); continue; }
+    unpaid.set(q.id, Object.keys(cost).find((k) => have(k) < cost[k]) ?? Object.keys(cost)[0]);
+  }
+  return { unpaid, left };
+}
+// Why a drag may not lay one more frame of `block`, or null: what the reach, less what the frames already laid are
+// owed, is short of (the sim's own shortfall text). A single tap never asks: it lays its frame whatever the pool holds.
+export function runShortfall(pieces, reach, block) { return costShortfall(frameDues(pieces, reach).left, blockOf(block).cost); }
+// A short key of what is unpaid, for a redraw key.
+export const duesKey = (unpaid) => [...unpaid].map(([id, k]) => id + ":" + k).join(",");
 
 /**
  * env: { pick, figure, net, toast, picker(), myShipId(), flat(kind), editedStructure(), editQuarter(), outsideArea(structure, [x, y]),
- *   structure(id), selectAt(e), targetInfo(s, f, sx, sy, del), cellOnLayer(f, sx, sy, z), deleteAt(s, cell), remember(entry),
+ *   structure(id), selectAt(e), targetInfo(s, f, sx, sy, del), cellOnLayer(f, sx, sy, z), deleteAt(s, cell), remember(entry), myShip(), setTool(tool),
  *   openComputer(id), openRecipes(id, piece), setHover(info, flash), setLastPointer(p) }
  */
 export function createPlace(env) {
@@ -58,6 +78,8 @@ export function createPlace(env) {
     return piece.id;
   }
   let drag = null;
+  // What a weld on the edited grid draws on: the base's pool then the cargo (the docked base's, for the ship's grid).
+  const reachOf = (s) => { const me = env.myShip(); return me ? buildReach(me, s.structure) : []; };
   // A tap (or a right-click, which deletes with any tool) acts on the cell under it and flashes the
   // outline there; with Shift held, a drag then lays or removes a run (a plain drag pans, issue 175).
   function pointerDown(e, del = pick.tool === "delete") {
@@ -74,8 +96,11 @@ export function createPlace(env) {
     const entry = { placed: [], removed: [] };
     const act = (cell) => { if (del) { const q = env.deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
     act(c);
-    if (!del && entry.placed.length) env.picker().remember();
-    drag = { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry, del };
+    // A block that is needed once or is costly is laid once per pick (plan 71, Proposed 4): the tool returns to Select
+    // with the block still first in the recents, and no drag lays a run of it. Shift held keeps the pick.
+    const once = !del && placedOnce(pick.block);
+    if (!del && entry.placed.length) { env.picker().remember(); if (once && !e.shiftKey) env.setTool("select"); }
+    drag = once ? null : { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry, del, spent: false };
     env.remember(entry);
     return true;
   }
@@ -86,16 +111,23 @@ export function createPlace(env) {
     env.setHover(env.targetInfo(s, f, e.clientX, e.clientY, drag ? drag.del : undefined), false);
     if (!drag) return;
     const end = env.cellOnLayer(f, e.clientX, e.clientY, drag.start[2]); if (!end) return;
-    const key = end.join(","); if (key === drag.last) return; drag.last = key;
+    const key = end.join(","); if (key === drag.last || drag.spent) return; drag.last = key;
     for (const c of lineCells(drag.start, end)) {
-      const k = c.join(","); if (drag.done.has(k)) continue; drag.done.set(k, true);
-      if (drag.del) { const q = env.deleteAt(s, c); if (q) drag.entry.removed.push(q); } else { const id = placeAt(s, c); if (id) drag.entry.placed.push(id); }
+      const k = c.join(","); if (drag.done.has(k)) continue;
+      if (drag.del) { drag.done.set(k, true); const q = env.deleteAt(s, c); if (q) drag.entry.removed.push(q); continue; }
+      if (at(s, ...c)) { drag.done.set(k, true); continue; }
+      // The run stops where the pool is spent (plan 71, Decision 6): what the frames laid so far are owed, the ones
+      // not yet echoed among them, leaves too little for one more.
+      const short = runShortfall([...s.pieces, ...[...pending.values()].filter((q) => !s.pieces.some((x) => x.id === q.id))], reachOf(s), pick.block);
+      if (short) { drag.spent = true; env.toast(`THE RUN STOPS HERE\n${short}`); break; }
+      drag.done.set(k, true);
+      const id = placeAt(s, c); if (id) drag.entry.placed.push(id);
     }
   }
   function sweepPending() { const now = performance.now(); for (const [k, v] of pending) if (v.pendingUntil < now) pending.delete(k); }
   setInterval(sweepPending, 1000);
   return {
-    tellShortfall, at, placeAt, pointerDown, pointerMove, pending,
+    tellShortfall, at, placeAt, reachOf, pointerDown, pointerMove, pending,
     /** The next number for a piece id made in this tab. */
     nextSeq: () => pieceSeq++,
     /** The run being dragged, or null. */

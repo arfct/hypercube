@@ -30,15 +30,42 @@ export function breathe(now, tempo, epoch = EPOCH, reduced = false) {
   return 0.1 + 0.25 * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph));
 }
 
+// A machine's batch (plan 71, Proposed 6): the share of it done, 0 as it starts to 1 as it ends, from the seconds left
+// (the sim's piece.batch.left) and the machine's seconds a batch. The line on the block stands at this height.
+export function batchShare(left, seconds) {
+  if (!(seconds > 0) || !(left >= 0)) return 0;
+  return Math.max(0, Math.min(1, 1 - left / seconds));
+}
+// The line is drawn at one of BATCH_STEPS heights, so its geometry is rebuilt that many times a batch, not every frame.
+export const BATCH_STEPS = 24;
+export const batchStep = (share) => Math.round(Math.max(0, Math.min(1, share)) * BATCH_STEPS);
+// The product's symbol (plan 71, Proposed 6): on the pulse it lifts RISE cells off the block's top and fades over END
+// seconds; under reduced motion it stands on the block for the same time and goes, without moving or fading.
+export const SYMBOL = { END: 1, RISE: 1 };
+export function symbolAt(dt, reduced = false) {
+  if (!(dt >= 0) || dt >= SYMBOL.END) return { rise: 0, opacity: 0 };
+  if (reduced) return { rise: 0, opacity: 1 };
+  const k = dt / SYMBOL.END;
+  return { rise: SYMBOL.RISE * (1 - (1 - k) * (1 - k)), opacity: 1 - k * k };
+}
+
 // One scheduler for pulses and tones: schedule() stamps each production with the one time both use; pulseOf()
 // reads a block's current pulse. Keys are `${owner}|${piece}`.
 export function createScheduler() {
   const pulses = new Map();
+  // The product symbols in the air (plan 71): one per production, from its pulse's half beat for SYMBOL.END seconds.
+  let symbols = [];
   return {
     // events: [{ owner, piece, item, ... }] seen at wall time `now`; returns them with `at`, all on one half beat.
     schedule(events, now, tempo, epoch = EPOCH) {
       const at = nextHalfBeat(now, tempo, epoch);
-      return events.map((e) => { const s = { ...e, at }; if (e.piece != null) pulses.set(`${e.owner}|${e.piece}`, s); return s; });
+      return events.map((e) => { const s = { ...e, at }; if (e.piece != null) { pulses.set(`${e.owner}|${e.piece}`, s); symbols.push(s); } return s; });
+    },
+    // The product symbols showing at `now`: [{ owner, piece, item, at, rise, opacity }], each from its pulse's own
+    // half beat (never before it), lifting and fading as symbolAt says.
+    symbolsAt(now, reduced = false) {
+      symbols = symbols.filter((s) => now - s.at < SYMBOL.END);
+      return symbols.filter((s) => now >= s.at).map((s) => ({ ...s, ...symbolAt(now - s.at, reduced) }));
     },
     // The pulse a block shows at `now`: { at, item, k, scale } or null.
     pulseOf(owner, piece, now, reduced = false) {

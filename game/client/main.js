@@ -17,6 +17,7 @@ import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
+import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
@@ -67,7 +68,7 @@ import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
   moonsOf, myShip, onShownFace, orderObjs, outsideArea, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
-  schedulePulses, sectorIndexShown, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
+  schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
 } from "./render/scene.js";
@@ -146,7 +147,7 @@ let labelGuardOn = true;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
-  onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog([]); } }), pings = coop.createPings(view);
+  onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
 // The How to play sheet (plan 52, client/goals.js). The checklist panel went with plan 52's amendment of 2026-11-15:
 // the build window guides instead (sim/goals.ts guideFor): a dot on the next block, the materials it needs, their tabs,
@@ -275,6 +276,7 @@ const net = connect(worldId, {
       state.sector = state.sectors[idx] || state.sectors[state.galaxy.home];
       // Sound never stops a state from landing: a throw here once left state.sector unset and the HUD at SHIP: NONE.
       try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
+      try { feedOnState(prevState, state, msg.type); } catch (e) { console.error("feed", e); }
       if (demo) demo(state);
       rebasePoses(before, at);
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
@@ -397,28 +399,39 @@ setInterval(() => {
 ui.away.addEventListener("click", rejoin);
 $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
 
-// New log lines show for 3 s and go; the history stays behind the Log button (plan 15; nothing
-// stays on screen uninvited).
-const LOG_SHOW_MS = 3000;
+// New log lines and the feed of your own acts (client/feed.js, plan 71) show for six seconds at the bottom left and
+// go; the history stays behind the Log button (plan 15; nothing stays on screen uninvited).
+const feed = createFeed();
 function showLog(lines, loaded) {
   awayLines = lines.slice(-18); awayAll = lines.slice(-100);
-  const fresh = loaded ? lines.slice(-4) : lines.length > prevLog.length ? lines.slice(prevLog.length) : lines.slice(-1);
+  const fresh = loaded ? lines.slice(-4) : newLogLines(prevLog, lines);
   prevLog = lines.slice();
+  // The player's own sample is worded by the feed (SAMPLE: +N DATA UNREAD, READ AT A BASE), not twice.
+  const mine = myShip()?.name, own = (l) => !loaded && !!mine && String(l).startsWith(`${mine} took a sample on `);
+  feed.log(fresh, performance.now(), own);
   // On load the consoles and the log flicker together; after that each new log line flickers in.
-  renderLog(fresh, loaded ? "all" : "new");
-  clearTimeout(logTimer); logTimer = setTimeout(() => renderLog([]), LOG_SHOW_MS);
+  renderLog(loaded ? "all" : "new");
   if (loaded) { ascii.catalog.flicker(); ascii.ship.flicker(); }
 }
-function renderLog(fresh, flicker = null) {
-  const shown = logOpen ? awayLines : fresh, from = shown.length - fresh.length;
+// What the player did between two states, as feed lines. The welds are this tab's figure's (pendingWelds: the ids it
+// sent), so another player's weld on a shared base is theirs to read.
+function feedOnState(prev, next, type) {
+  const events = feedOf(prev, next, myShipId, { type, welds: pendingWelds });
+  if (!events.some((e) => !e.logged)) return;
+  feed.push(events, performance.now()); renderLog("new");
+}
+function renderLog(flicker = null) {
+  const now = performance.now(), live = feed.lines(now), shown = logOpen ? awayLines : live.map((l) => l.text);
   // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
   // Chat is open; the Log tab redraws with each new line.
   // (Their own region, #recentchat, under the log's: the log's flicker never holds them back.)
   ascii.recent.set(crew.recent(colsFor(cssPx(ui.recent, "maxWidth") - 24)), { flicker: false });
   placeRecent();
   if (crew.chatOpen) crew.redraw();
-  const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]);
-  ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh.map((_, i) => from + i) : false });
+  const lines = shown.map((l) => [[String(l).toUpperCase(), "accent"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
+  ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
+  // The next line to go redraws the region.
+  clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
 }
 // The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
 let logBottom = 104;
@@ -1216,7 +1229,7 @@ export function syncPickView() { const q = editQuarter(); if (pick.view !== q) {
 // Placing (client/place.js): a tap's frame, the Shift-drag's run, the pieces not yet echoed and the shortfall toast.
 const place = createPlace({
   pick, figure, net, toast: (t) => toast(t), picker: () => picker, myShipId: () => myShipId, flat: FLAT, editedStructure: () => editedStructure(), editQuarter: () => editQuarter(), outsideArea, structure,
-  selectAt: (e) => selectAt(e), targetInfo: (...a) => targetInfo(...a), cellOnLayer: (...a) => cellOnLayer(...a), deleteAt: (s, c) => deleteAt(s, c), remember: (entry) => remember(entry),
+  selectAt: (e) => selectAt(e), targetInfo: (...a) => targetInfo(...a), cellOnLayer: (...a) => cellOnLayer(...a), deleteAt: (s, c) => deleteAt(s, c), remember: (entry) => remember(entry), myShip, setTool: (tool) => setTool(tool),
   openComputer: (id) => openComputer(id), openRecipes: (id, piece) => openRecipes(id, piece),
   setHover: (info, flash) => { hoverInfo = info; if (flash) flashUntil = performance.now() + FLASH_MS; }, setLastPointer: (p) => { lastEditPointer = p; },
 });
@@ -1614,7 +1627,7 @@ function buildComputerMenu(pane = null) {
   if (g.ship) { if (!mine) kv("Ship", s.name.toUpperCase()); { const c = s.pieces.find((q) => q.welded && isShipCore(q.block)); kv("Core", c ? `COCKPIT MK.${tierOfCore(c.block)}` : "NONE"); } }
   else { if (!mine) kv("Base", s.name.toUpperCase()); kv("Owner", s.by || "NONE"); kv("Core", coreLine(s)); kv("Power", powerLine(s)); }
   // Research (plan 56): the crew's Data, pooled across its members, and what this ship has read but not yet brought home.
-  if (me) { const c = crewOf(state, me.id); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", `${dataOf(state, me)}${g.ship && me.unread ? ` (+${me.unread} UNREAD)` : ""}`); }
+  if (me) { const c = crewOf(state, me.id); if (c) kv("Crew", c.name.toUpperCase()); kv("Data", dataReadout(dataOf(state, me), g.ship ? me.unread || 0 : 0)); if (g.ship && me.unread > 0) kv("", UNREAD_HOW); }
   const hr = document.createElement("div"); hr.className = "sep"; panel.append(hr);
   const ms = s.pieces.filter((q) => q.welded && machineOf(q.block)), seen = {};
   if (!ms.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No machines"; panel.append(e); }
@@ -2099,7 +2112,7 @@ for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id
 // Log opens Chat on its Log tab (2026-11-15): the away log is Chat's second view.
 ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chatTab === "log"); crew.toggleChat(on, "log"); ui.log.classList.toggle("on", on); });
 // The recent chat lines leave the bottom left when their 20 s run out.
-{ let had = 0; setInterval(() => { const n = crew.recent(80).length; if (n || had) renderLog([]); had = n; }, 1000); }
+{ let had = 0; setInterval(() => { const n = crew.recent(80).length; if (n || had) renderLog(); had = n; }, 1000); }
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn());
 ui.zoomOut.addEventListener("click", () => zoomOut());
@@ -2586,6 +2599,17 @@ window.__dbg = (what, arg) => {
   if (what === "produce") { const g = state.structures.find((x) => x.id === arg.owner) ?? state.ships.find((x) => x.id === arg.owner); const [p] = schedulePulses([{ owner: arg.owner, piece: arg.piece, item: arg.item, mine: true }], state.sector); sound.product(p.item, itemOf(p.item)?.stage ?? "material", { at: p.at }); return { at: p.at, now: Date.now() / 1000, grid: !!g }; }
   if (what === "pulseLog") return pulseLog.map((p) => { const h = halfBeat(p.tempo), e = EPOCH; return { ...p, halfBeat: h, wait: p.at - p.seen, index: (p.at - e) / h }; });
   if (what === "pulses") return pulses.pending();
+  // Plan 71: the feed's lines on screen, the marks drawn this frame, the frames the pool cannot pay for, a run's state.
+  if (what === "feed") return { lines: (document.getElementById("awaylog")?.textContent ?? "").split("\n").filter(Boolean), ms: FEED_MS };
+  if (what === "marks") return marks.shown();
+  if (what === "unpaid") { const t = editTarget(), u = t ? unpaidFrames(t.pieces) : null; return u ? [...u].map(([id, lacks]) => ({ id, lacks })) : []; }
+  // The screen point of the middle of a cell's floor on the edited grid, a free cell of its layer 0 row by row, and
+  // what a weld there draws on (summed over the pool and the cargo).
+  if (what === "editCellScreen") { const t = editTarget(); if (!t) return null; const [x, y, z] = cellToWorld(t.frame, arg[0] + 0.5, arg[1] + 0.5, arg[2]); return view.project(x, y, z); }
+  if (what === "reach") { const t = editTarget(), me = myShip(), out = {}; if (!t || !me) return null; for (const it of buildReach(me, t.structure)) for (const k in it) out[k] = (out[k] || 0) + it[k]; return out; }
+  if (what === "tool") { if (typeof arg === "string") setTool(arg); return pick.tool; }
+  if (what === "editFree") { const t = editTarget(); if (!t) return null; const [x, y] = arg; return !(t.kind === "structure" && outsideArea(t.structure, [x, y])) && !t.pieces.some((q) => Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 1); }
+  if (what === "laid") { const t = editTarget(); return t ? t.pieces.filter((q) => !arg || !arg.includes(q.id)).map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, block: q.block, welded: !!q.welded })) : null; }
   if (what === "contents") { const g = arg ? state.structures.find((x) => x.id === arg) : myShip(); return g ? Object.fromEntries(dealContents(g.items, g.pieces)) : null; }
   // The drawn position of your ship each frame, in sim units, for the latency probe (docs/netcode.md).
   if (what === "clock") return { t: simNow(), server: state && state.t, rtt: clock.rtt(), rate: clock.rate(), lead: clock.lead(performance.now()) };
@@ -2636,7 +2660,7 @@ window.__dbg = (what, arg) => {
   if (what === "zoomIn") { zoomIn(); return { ...focus }; }
   if (what === "zoomOut") { zoomOut(); return { ...focus }; }
   if (what === "enter") { enter(); return { ...focus }; }
-  if (what === "edit") { go({ type: "edit", on: !!arg }); return editing; }
+  if (what === "edit") { go(arg && typeof arg === "object" ? { type: "edit", on: true, target: arg } : { type: "edit", on: !!arg }); return editing; }
   if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
   if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, orient: pick.orient, window: ui.win.hidden ? 0 : ui.win.querySelectorAll(".bw-row, .bw-grid .pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
