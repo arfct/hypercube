@@ -294,6 +294,64 @@ async function session(name, size) {
   if (base) {
     await con(`build 15 14 0 pad ${base}`); await dbg("console", false);
     await sleep(1200);
+    // Placing (plan 71, workstream B): a block needed once or costly leaves the Select tool on, every other keeps the
+    // pick, Shift keeps it, a Shift-drag lays only the frames the pool can pay for, and a frame past that is drawn unpaid.
+    if (!p.mobile && base && !process.env.PT_SKIP) {
+      const mouse = (type, x, y, shift, down) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !down ? "none" : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1, modifiers: shift ? 8 : 0 });
+      const clickAt = async ([x, y], shift = false) => { await mouse("mouseMoved", x, y, shift); await mouse("mousePressed", x, y, shift); await mouse("mouseReleased", x, y, shift); await sleep(700); };
+      // The pieces laid here, welded by the figure since or not (it welds what the pool pays for as they are laid).
+      let before = [];
+      const frames = async () => (await dbg("laid", before)) ?? [];
+        // On the base's grid (a ship's is held to its Cockpit's size): a run of seven cells of its area, clear of its pieces by a cell.
+      const focus0 = await dbg("focus");
+      await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    // The cargo's Stone is put at 2 for this (the new base's pool holds none), and given back after.
+    const stone0 = (await dbg("reach"))?.Stone ?? 0;
+    await con("take Stone"); await con("give Stone 2"); await dbg("console", false); await sleep(400);
+      const cells = await dbg("editCells");
+      let row = null, x0 = 0;
+      for (let y = 1; y < cells - 3 && row === null; y++) for (let x = 0; x + 7 <= cells && row === null; x++) { let ok = true; for (let i = 0; i < 7 && ok; i++) ok = (await dbg("editFree", [x + i, y])) && (await dbg("editFree", [x + i, y + 2])); if (ok) { row = y; x0 = x; } }
+      before = ((await dbg("laid")) ?? []).map((q) => q.id);
+      const reach = await dbg("reach"), had = (await frames()).length;
+      check(T("the edited base's reach is 2 Stone and a row of its grid is free"), reach?.Stone === 2 && row !== null && had === 0, { reach, row, x0, had });
+      if (row !== null) {
+        const at = async (x) => dbg("editCellScreen", [x0 + x, row, 0]);
+        await dbg("pick", { block: "armor", kind: "cube", tool: "build" }); await dbg("tool", "build");
+        const a = await at(0), b = await at(4);
+        await mouse("mouseMoved", a[0], a[1], true); await mouse("mousePressed", a[0], a[1], true);
+        for (let i = 1; i <= 16; i++) { await mouse("mouseMoved", a[0] + ((b[0] - a[0]) * i) / 16, a[1] + ((b[1] - a[1]) * i) / 16, true, true); await sleep(40); }
+        await mouse("mouseReleased", b[0], b[1], true); await sleep(900);
+        const run2 = await frames(), toast = await live("text", "toast");
+        check(T("a Shift-drag of Light armor over 5 cells with 2 Stone lays 2 frames"), run2.length === 2 && run2.every((q) => q.block === "armor"), { frames: run2, toast });
+        check(T("and says where the run stopped"), /THE RUN STOPS HERE/.test(toast ?? "") && /NEED 1 STONE/.test(toast ?? ""), toast);
+        check(T("frames the pool pays for are not drawn unpaid"), (await dbg("unpaid")).length === 0, await dbg("unpaid"));
+        check(T("placing Light armor keeps the pick"), (await dbg("tool")) === "build" && (await dbg("pick", {})).block === "armor", await dbg("pick", {}));
+        // A single tap lays one more whatever the pool holds: the third frame is unpaid and carries the Stone symbol.
+        await clickAt(await at(4));
+        const three = await frames(), unpaid = await dbg("unpaid"); await sleep(400);
+        const marks = await dbg("marks");
+        check(T("a tap still lays a frame the pool cannot pay for, and keeps the pick"), three.length === 3 && (await dbg("tool")) === "build", { frames: three.length });
+        check(T("that frame is drawn unpaid with the symbol of what it lacks"), unpaid.length === 1 && unpaid[0].lacks === "Stone" && unpaid[0].id === three[2]?.id && !three[2].welded && marks.length === 1 && !!marks[0].symbol, { unpaid, marks });
+        await shot("frame-unpaid-symbol");
+        // A block needed once: one is laid and the Select tool is on, the block still the first of the recents.
+        await dbg("pick", { block: "sensor", kind: "cube", tool: "build" }); await dbg("tool", "build");
+        await clickAt(await at(6));
+        const four = await frames();
+        check(T("placing a Material sensor leaves the Select tool on"), four.length === 4 && four[3].block === "sensor" && (await dbg("tool")) === "select" && (await dbg("pick", {})).block === "sensor", { n: four.length, tool: await dbg("tool") });
+        await shot("placed-once-select");
+        // Shift held keeps the pick.
+        await dbg("tool", "build");
+        const c = await dbg("editCellScreen", [x0 + 6, row + 2, 0]);
+        await clickAt(c, true);
+        const five = await frames();
+        check(T("Shift held keeps the pick of a block needed once"), five.length === 5 && five[4].block === "sensor" && (await dbg("tool")) === "build", { n: five.length, tool: await dbg("tool") });
+        for (const q of five) await dbg("send", { type: "remove", structure: base, id: q.id });
+        await sleep(900);
+      }
+      await dbg("tool", "build"); await dbg("pick", { block: "armor", kind: "cube" });
+      await dbg("edit", false); await sleep(600); if (focus0) await dbg("focus", focus0); await sleep(900);
+      if (stone0 > 2) { await con(`give Stone ${stone0 - 2}`); await dbg("console", false); }
+    }
     await dbg("act", "dock");
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
