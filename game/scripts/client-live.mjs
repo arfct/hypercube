@@ -14,6 +14,7 @@
 //   --log     the Worker's log, read for "[dev] sign-in code for <email>: <code>" (env EXO_WRANGLER_LOG);
 //   --codes   or a server that answers GET ?email= with the newest code (env EXO_CODES_URL).
 //   --shots   saves one screenshot per screen as <tag>-<desktop|phone>-<screen>.png.
+//   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
 import { spawn, spawnSync } from "node:child_process";
@@ -173,6 +174,147 @@ async function player(name, { w, h, mobile }) {
   return { name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, touch, dragTo, lift, two, me, signedIn: !!gate, handle };
 }
 
+// The bar (plan 71): the Guide button sits between Inventory and Edit, every button on it is inside the view and
+// clear of the others and of the camera control, at least 44 px where the pointer is a finger, and the left group
+// does not scroll. Under 700 px the row has no room for the new button, so the Guide button takes Inventory's
+// place there and Inventory is the fourth tab of the Guide window's head.
+async function barChecks(p, T, where = "") {
+  const { run } = p;
+  const bar = await run(`(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && getComputedStyle(e).display !== "none"; }; const box = (e) => { const r = e.getBoundingClientRect(); return { id: e.id, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; }; const m = document.getElementById("menus"), s = document.getElementById("strip"), c = document.getElementById("cam"); return { w: innerWidth, h: innerHeight, order: [...m.children].map((e) => e.id), menus: [...m.children].filter(vis).map(box), strip: [...s.children].filter(vis).map(box), cam: c && vis(c) ? box(c) : null, scrolls: m.scrollWidth > m.clientWidth + 1, inv: vis(document.getElementById("btnInv")), invTab: vis(document.querySelector("#guideWin .gd-inv") ?? document.body) && !!document.querySelector("#guideWin .gd-inv")?.getClientRects().length }; })()`);
+  const all = [...(bar?.menus ?? []), ...(bar?.strip ?? [])], i = bar?.order ?? [];
+  check(T(`the Guide button sits between Inventory and Edit${where}`), i.indexOf("btnGuide") === i.indexOf("btnInv") + 1 && i.indexOf("btnEdit") === i.indexOf("btnGuide") + 1, i);
+  check(T(`every bar button is inside the view${where}`), all.length > 0 && all.every((b) => b.l >= 0 && b.r <= bar.w + 1 && b.t >= 0 && b.b <= bar.h + 1), all.filter((b) => !(b.l >= 0 && b.r <= bar.w + 1)));
+  const clash = []; for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) if (Math.min(all[a].r, all[b].r) - Math.max(all[a].l, all[b].l) > 1) clash.push(all[a].id + "/" + all[b].id);
+  check(T(`no bar button overlaps another${where}`), clash.length === 0, { clash, bar });
+  // The camera control sits over the middle of the row (client/camctl.js; workstream F moves it). The Guide button
+  // must put nothing under it that the bar before it did not: the left group ends where it does with the Guide
+  // button out and Inventory in, which is the bar as it was.
+  const was = await run(`(() => { const g = document.getElementById("btnGuide"), i = document.getElementById("btnInv"), m = document.getElementById("menus"); const gd = g.style.display, id = i.style.display; g.style.display = "none"; i.style.display = "flex"; const r = Math.round(m.lastElementChild.getBoundingClientRect().right); g.style.display = gd; i.style.display = id; return r; })()`);
+  const end = Math.max(...(bar?.menus ?? []).map((b) => b.r)), under = bar?.cam ? all.filter((b) => Math.min(b.r, bar.cam.r) - Math.max(b.l, bar.cam.l) > 1).map((b) => b.id) : [];
+  check(T(`the Guide button puts no more of the bar under the camera control than was there${where}`), !!bar && (under.length === 0 || end <= was + 1), { end, was, under, cam: bar?.cam });
+  if (under.length) console.log(`note ${T(`under the camera control${where}: ${under.join(", ")} (left group ends at ${end}; without the Guide button ${was})`)}`);
+  check(T(`the bar's left group does not scroll${where}`), bar?.scrolls === false, bar?.menus);
+  if (p.mobile) check(T(`every bar button is a 44 px target${where}`), all.every((b) => b.w >= 44 && b.h >= 44), all.filter((b) => b.w < 44 || b.h < 44));
+  const narrow = (bar?.w ?? 999) <= 700;
+  check(T(narrow ? `under 700 px the Guide button takes Inventory's place on the bar${where}` : `the bar holds Inventory and Guide${where}`), !!bar && bar.menus.some((b) => b.id === "btnGuide") && bar.inv === !narrow, bar?.menus?.map((b) => b.id));
+  if (narrow) {
+    // Inventory is then the Guide window's fourth tab, and opens the inventory.
+    await p.dbg("guideWin", "goals"); await sleep(400);
+    const tab = await p.live("rect", "#guideWin .gd-inv"), head = await p.live("rect", "#guideWin");
+    check(T(`and Inventory is a fourth tab in the Guide window's head, inside it${where}`), !!tab && !!head && tab.l >= head.l && tab.r <= head.r && tab.h >= 44, { tab, head });
+    const drawn = await run(`(() => { const b = document.querySelector("#guideWin .gd-inv"), r = b.getBoundingClientRect(), q = b.querySelector(".ui-paint")?.getBoundingClientRect(); return q ? [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom, q.width].map(Math.round) : null; })()`);
+    check(T(`its icon is drawn on its own target${where}`), Array.isArray(drawn) && drawn[4] > 0 && drawn.slice(0, 4).every((v) => v >= -6), drawn);
+    await p.shot("guide-inv-tab");
+    await p.hit("#guideWin .gd-inv"); await sleep(500);
+    check(T(`which opens the inventory${where}`), (await p.dbg("inventory")).open && !(await p.dbg("guideWin")).open);
+    await p.dbg("inventory", false); await sleep(300);
+  }
+  return bar;
+}
+// The Guide window (plan 71, workstream D): opened by the bar's button and K, its three tabs, costs with what is
+// held, Data on its title bar, Research sending `learn` outside build mode, openGuide() at a step and a block; the
+// build window keeps blocks only; the Edit button's key, the build mode line and the Turn button.
+// build: false leaves out what needs a new player (unlearned rows) and build mode; the full session runs it so,
+// with every block learned, and --guide runs it whole.
+async function guideChecks(p, T, { build = true } = {}) {
+  const { run, dbg, live, shot } = p;
+  const inView = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
+  await dbg("guideWin", false); await dbg("window", false); await dbg("inventory", false); await sleep(300);
+  await barChecks(p, T);
+  const icons = await run(`({ inv: document.querySelector("#btnInv .ms").textContent, row: document.querySelector("#btnInvRow .ms").textContent, guide: document.getElementById("btnGuide").getAttribute("aria-label"), key: (() => { const k = document.querySelector("#btnEdit kbd"); return k && k.getClientRects().length ? k.textContent : ""; })(), edit: document.getElementById("btnEdit").dataset.tip || document.getElementById("btnEdit").title })`);
+  check(T("the inventory's icon is the pallet, on the bar and in the More menu"), icons?.inv === "pallet" && icons.row === "pallet", icons);
+  check(T(p.mobile ? "a finger sees no key on the Edit button" : "the Edit button shows its key"), p.mobile ? icons?.key === "" : icons?.key === "V", icons);
+  // Opened by the bar's button: Goals, on the next step, inside the view.
+  await p.hit("#btnGuide"); await sleep(700);
+  const g = await dbg("guide"), w = await dbg("guideWin"), gr = await live("rect", "#guideWin");
+  check(T("the bar's Guide button opens the Guide window inside the screen"), !!w?.open && inView(gr) && (await run(`document.getElementById("btnGuide").classList.contains("on")`)), { w: w && { open: w.open, tab: w.tab }, gr });
+  check(T("it opens on Goals, the ladder under its five stage headings"), w?.tab === "goals" && w.stages?.length === 5 && /LANDING FACE/i.test(w.stages[0]) && /GALAXY/i.test(w.stages[4]), w?.stages);
+  const ladder = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), rows = [...document.querySelectorAll("#guideWin .bw-row.goal")], n = document.querySelector("#guideWin .bw-row.goal.next"), r = n?.getBoundingClientRect(); return { steps: rows.map((e) => e.dataset.step), next: n?.dataset.step, seen: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, how: n?.querySelector(".does")?.textContent, needs: [...(n?.querySelectorAll(".cost .part") ?? [])].map((e) => e.textContent), later: rows.filter((e) => e.classList.contains("later")).every((e) => !e.querySelector(".does, .cost")) }; })()`);
+  check(T("every step is listed once and the next one is open in view with its how, the later ones as titles only"), !!ladder && ladder.steps.length === g?.guide?.total && new Set(ladder.steps).size === ladder.steps.length && ladder.next === g.guide.step && ladder.seen && !!ladder.how && ladder.later, ladder && { n: ladder.steps.length, next: ladder.next, seen: ladder.seen, how: ladder.how, needs: ladder.needs });
+  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[A-Z ]+ \d+(\/\d+)?$/.test(t))), ladder?.needs);
+  check(T("Data is on the window's title bar"), /^DATA [\d,]+( \(\+[\d,]+ UNREAD\))?$/.test(w?.status ?? ""), w?.status);
+  if (p.mobile) { const s = await live("small"); check(T("no touch target under 44 px with the Guide window open"), Array.isArray(s) && s.length === 0, s); }
+  await shot("guide-goals");
+  // Materials: the item rows with what is held, Scan and Go.
+  await p.hit('#guideWin .gw-tab[data-tab="materials"]'); await sleep(600);
+  const mats = await run(`[...document.querySelectorAll("#guideWin .bw-row.item")].map((r) => ({ item: r.dataset.item, cnt: r.querySelector(".cnt")?.textContent ?? null, next: r.classList.contains("next"), acts: [...r.querySelectorAll(".bw-act")].map((a) => a.textContent) }))`);
+  check(T("Materials lists the items, each with what is held"), (await dbg("guideWin"))?.tab === "materials" && Array.isArray(mats) && mats.length > 0 && mats.every((m) => m.cnt === null || /^(HELD [\d,]+|[\d,]+\/[\d,]+)$/.test(m.cnt)) && mats.some((m) => m.cnt), mats);
+  const stone = Array.isArray(mats) ? mats.find((m) => m.item === "Stone") : null;
+  check(T("Stone carries Go, a found material Scan before Go, and no row a tap instruction"), !!stone && stone.acts.at(-1) === "near_meGo" && mats.every((m) => ["", "near_meGo", "radarScan", "radarScan,near_meGo"].includes(m.acts.join())) && !(await run(`/TAP:/.test(document.getElementById("guideWin").textContent)`)), stone);
+  await shot("guide-materials");
+  // Research: every block by tab; Show all lists the unlearned; Research sends learn outside build mode.
+  await p.hit('#guideWin .gw-tab[data-tab="research"]'); await sleep(600);
+  const wasAll = (await dbg("guideWin")).all;
+  if (!wasAll) { await p.hit("#guideWin .gd-all"); await sleep(600); }
+  const res = await run(`(() => { const rows = [...document.querySelectorAll("#guideWin .bw-row[data-block]")]; return { n: rows.length, heads: [...document.querySelectorAll("#guideWin .gd-stage .nm")].map((e) => e.textContent), learn: rows.filter((r) => r.classList.contains("learn")).length, buttons: document.querySelectorAll('#guideWin .bw-act[data-act="research"]').length, costs: [...document.querySelectorAll("#guideWin .bw-row .cost")].slice(0, 6).map((e) => e.textContent) }; })()`);
+  check(T("Research lists every block by tab with Show all, a Research button on each unlearned one"), !!res && res.heads.length >= 5 && res.n >= 30 && res.buttons === res.learn && (!build || res.learn > 0), res && { n: res.n, heads: res.heads, learn: res.learn, buttons: res.buttons });
+  check(T("every cost is written with what is held"), !!res && res.costs.length > 0 && res.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)), res?.costs);
+  await shot("guide-research");
+  await run(`(() => { window.__sent = []; if (!WebSocket.prototype.__tap) { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { try { if (typeof d === "string") window.__sent.push(d); } catch {} return send.call(this, d); }; WebSocket.prototype.__tap = true; } })()`);
+  const block = await run(`(() => { const b = document.querySelector('#guideWin .bw-act[data-act="research"]:not(.grey)'); if (!b) return null; b.scrollIntoView({ block: "center" }); return b.closest(".bw-row").dataset.block; })()`);
+  if (block) {
+    await sleep(200); await p.hit('#guideWin .bw-act[data-act="research"]:not(.grey)'); await sleep(600);
+    const sent = await run(`(window.__sent || []).filter((m) => /"type":"learn"/.test(m))`);
+    check(T("a Research press on the Research tab, outside build mode, sends learn"), !(await dbg("editing")).editing && Array.isArray(sent) && sent.length === 1 && JSON.parse(sent[0]).block === block, { block, sent });
+  } else check(T("a Research press on the Research tab, outside build mode, sends learn"), !build, "no unlearned row to press");
+  check(T("Research in view sits inside the window"), inView(await live("rect", "#guideWin")));
+  // K, Escape, and openGuide at a step and at a block (what the guide strip's lines call).
+  if (!p.mobile) {
+    await p.press("KeyK"); await sleep(400); const shut = !(await dbg("guideWin")).open;
+    await p.press("KeyK"); await sleep(500); const again = await dbg("guideWin");
+    check(T("K closes and opens the Guide window, on the tab last shown"), shut && again.open && again.tab === "research", { shut, open: again.open, tab: again.tab });
+    await p.press("Escape"); await sleep(400);
+    check(T("Escape closes it"), !(await dbg("guideWin")).open);
+  }
+  const atStep = await dbg("guideWin", { step: "furnace" }); await sleep(400);
+  const stepSeen = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), r = document.querySelector('#guideWin .bw-row[data-step="furnace"]')?.getBoundingClientRect(); return !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()`);
+  check(T("openGuide at a step opens Goals with the step marked and in view"), atStep?.open && atStep.tab === "goals" && atStep.at?.step === "furnace" && stepSeen, { tab: atStep?.tab, at: atStep?.at, stepSeen });
+  await shot("guide-at-step");
+  const atBlock = await dbg("guideWin", { block: "thruster" }); await sleep(400);
+  check(T("openGuide at a block opens Research with its row marked"), atBlock?.tab === "research" && atBlock.at?.block === "thruster", { tab: atBlock?.tab, at: atBlock?.at });
+  const atItem = await dbg("guideWin", { item: "Stone" }); await sleep(300);
+  check(T("openGuide at an item opens Materials with its row marked"), atItem?.tab === "materials" && atItem.at?.item === "Stone", { tab: atItem?.tab, at: atItem?.at });
+  // The inventory and the Guide window never stack; the inventory's head opens the Guide on Materials.
+  await dbg("inventory", true); await sleep(400);
+  check(T("the inventory opening closes the Guide window"), !(await dbg("guideWin")).open && (await dbg("inventory")).open);
+  await dbg("inventory", false); await dbg("guideWin", "goals"); await sleep(300);
+  // Show all as it was found.
+  if ((await dbg("guideWin")).all !== wasAll) { await dbg("guideWin", "research"); await sleep(300); await run(`document.querySelector("#guideWin .gd-all")?.click()`); await sleep(400); }
+  await dbg("guideWin", false); await sleep(300);
+  if (!build) return;
+  // Build mode: the line that says so, the Turn button, the build window with blocks only, the Guide above the row.
+  await dbg("edit", true); await sleep(1500);
+  const bm = await run(`(() => { const h = document.getElementById("buildHint"), r = h && !h.hidden ? h.getBoundingClientRect() : null, row = document.getElementById("picker").getBoundingClientRect(), t = document.getElementById("btnRotate"); return { text: r ? [...h.children].map((e) => e.textContent.toUpperCase()).join(" · ") : null, above: !!r && r.bottom <= row.top + 9 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth, turn: t.dataset.tip || t.title, icon: t.querySelector(".ms").textContent, win: document.getElementById("btnWindow").dataset.tip || document.getElementById("btnWindow").title }; })()`);
+  check(T("build mode says so above the build row, and how to leave"), bm?.text === (p.mobile ? "BUILD MODE · EDIT LEAVES" : "BUILD MODE · ESC LEAVES") && bm.above, bm);
+  check(T("Orientation is the 360 icon, titled Turn (A, D)"), bm?.icon === "360" && /^Turn \(A, D\)/.test(bm.turn) && !/Yaw/.test(bm.turn), { icon: bm?.icon, turn: bm?.turn });
+  await shot("build-mode");
+  await p.hit("#btnWindow"); await sleep(700);
+  const bw = await run(`(() => ({ open: !document.getElementById("buildWin").hidden, tabs: [...document.querySelectorAll("#buildWin .bw-tab")].map((b) => b.dataset.tab), hint: !document.getElementById("buildHint").hidden }))()`);
+  check(T("the build window keeps the block tabs and has no Materials tab"), !!bw?.open && bw.tabs.length > 0 && !bw.tabs.includes("materials") && bw.tabs.includes("structure"), bw?.tabs);
+  const bwAll = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked") === "true"`);
+  await run(`(() => { const a = document.querySelector("#bwOptMenu .bw-all"); if (a.getAttribute("aria-checked") !== "true") a.click(); document.querySelector('#buildWin .bw-tab[data-tab="systems"]')?.click(); })()`); await sleep(600);
+  const brow = await run(`(() => ({ costs: [...document.querySelectorAll("#buildWin .bw-row .cost")].map((e) => e.textContent), short: document.querySelectorAll("#buildWin .bw-row .cost .part.short").length, research: document.querySelectorAll('#buildWin .bw-act[data-act="research"]').length, learn: document.querySelectorAll("#buildWin .bw-row.learn").length }))()`);
+  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
+  await shot("build-window");
+  if (!bwAll) { await run(`document.querySelector("#bwOptMenu .bw-all").click()`); await sleep(300); }
+  await dbg("window", false); await sleep(300);
+  await dbg("guideWin", "goals"); await sleep(600);
+  const over = await run(`(() => { const g = document.getElementById("guideWin").getBoundingClientRect(), r = document.getElementById("picker").getBoundingClientRect(); return { g: [Math.round(g.top), Math.round(g.bottom)], row: Math.round(r.top), build: !document.getElementById("buildWin").hidden }; })()`);
+  check(T("in build mode the Guide window sits above the build row, inside the screen"), !!over && over.g[1] <= over.row + 9 && over.g[0] >= 0 && !over.build && inView(await live("rect", "#guideWin")), over);
+  await shot("guide-in-build-mode");
+  await dbg("guideWin", false); await dbg("edit", false); await sleep(900);
+}
+async function guideSession(name, size) {
+  const p = await player(name, size), T = (s) => `${name}: ${s}`;
+  check(T("signs in through the gate and reaches a state message"), p.signedIn && !!p.me, { gate: p.signedIn, ship: p.me });
+  if (!p.me) return p;
+  if (await p.until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await p.dbg("howto", false); }
+  await sleep(1500);
+  await guideChecks(p, T);
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+  return p;
+}
+
 async function session(name, size) {
   const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
   check(T("signs in through the gate and reaches a state message"), p.signedIn && !!p.me, { gate: p.signedIn, ship: p.me });
@@ -230,6 +372,7 @@ async function session(name, size) {
     ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["build window", () => dbg("window", true), "#buildWin", () => dbg("window", false)],
+    ["guide window", () => dbg("guideWin", true), "#guideWin", () => dbg("guideWin", false)],
     ["settings", () => dbg("settings", true), "#settings .box", () => dbg("settings", false)],
   ];
   for (const [label, open, sel, close] of panels) {
@@ -436,13 +579,13 @@ async function session(name, size) {
     check(T("the autopilot menu lists no unreachable destination but a crew base"), Array.isArray(rows) && rows.length > 0 && rows.filter((r) => r.grey && !r.base && !/Pilot/.test(r.t)).length === 0, rows);
     await shot("autopilot-reachable"); await dbg("menu", null); }
 
-  // The guide (plan 52 as amended 2026-11-15): a new player's Edit button and window button carry the dot, the
-  // window opens where the guide points (Materials while Stone is short, else Systems with the Sensor marked next and
-  // the step's how), Materials is the last tab, and a tap on Stone selects the nearest rock.
+  // The guide (plan 52 as amended 2026-11-15; plan 71): a new player's Edit button and the More menu's Guide row carry
+  // the dot; the Guide window opens on Goals at the next step, the Sensor; its Materials tab marks Stone next while
+  // Stone is short, and Stone's Go selects the nearest rock and closes the window.
   {
     const g = await dbg("guide"), short = g?.guide?.items?.includes("Stone");
     check(T("the guide's first step is the Material sensor"), g?.guide?.step === "sensor" && g.guide.block === "sensor", g?.guide);
-    check(T("the window button carries the guide's dot and the Edit button none: the strip took its place"), Array.isArray(g?.dots) && !g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
+    check(T("the Guide row carries the guide's dot and the Edit button none: the strip took its place"), Array.isArray(g?.dots) && !g.dots.includes("btnEdit") && g.dots.includes("btnCatalogRow"), g?.dots);
     // The strip (plan 71): guideFor's words, under the telemetry, at the surface tier and in build mode; each line a button.
     {
       const want = g?.text, up = (t) => (t ?? "").replace(/\s+/g, " ").trim();
@@ -452,18 +595,19 @@ async function session(name, size) {
       check(T("the strip sits under the telemetry, inside the screen"), !!s0.rect && !!s0.cat && s0.rect.t >= s0.cat.b - 1 && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
       await shot("strip");
       await p.hit("#guideStep"); await sleep(600);
-      const w1 = await dbg("window");
-      check(T("a tap on the strip's first line opens the window at the step"), w1?.open === true && w1.tab === (short ? "materials" : "systems"), w1);
-      await dbg("window", false); await sleep(300);
+      const w1 = await dbg("guideWin"), at1 = await run(`(() => { const r = document.querySelector("#guideWin .bw-row.goal.at"); return r ? { step: r.dataset.step, why: r.querySelector(".help.why")?.textContent ?? null, act: r.querySelector(".help.act")?.textContent ?? null, needs: [...r.querySelectorAll(".cost .part")].map((e) => e.textContent) } : null; })()`);
+      check(T("a tap on the strip's first line opens the Guide window's Goals at the step"), w1?.open === true && w1.tab === "goals" && at1?.step === g.guide.step, { open: w1?.open, tab: w1?.tab, at1 });
+      check(T("the step's row says the guide's why, its needs held/wanted and its next act"), !!at1 && at1.why === g.guide.why && up(at1.act).toUpperCase() === `NEXT: ${g.guide.act.text}`.toUpperCase() && at1.needs.length === g.guide.needs.length && g.guide.needs.every((n, i) => at1.needs[i] === `${n.item.toUpperCase()} ${n.have}/${n.want}`), { at1, guide: { why: g.guide.why, act: g.guide.act, needs: g.guide.needs } });
+      await dbg("guideWin", false); await sleep(300);
       await p.hit("#guideAct"); await sleep(700);
-      const w2 = await dbg("window"), kind = g.guide.act.kind;
-      check(T(`a tap on the second line opens the next act's UI (${kind})`), kind === "collect" ? w2?.open === true && w2.tab === "materials" : kind === "place" ? (await dbg("viewZoom"))?.editing === true && w2?.open === true : true, { kind, w2 });
+      const w2 = await dbg("window"), gw2 = await dbg("guideWin"), kind = g.guide.act.kind;
+      check(T(`a tap on the second line opens the next act's UI (${kind})`), kind === "collect" ? gw2?.open === true && gw2.tab === "materials" : kind === "place" ? (await dbg("viewZoom"))?.editing === true && w2?.open === true : true, { kind, w2 });
       await shot("strip-act");
-      await dbg("window", false); await dbg("edit", false); await sleep(400);
-      // Every kind of act opens its own screen.
+      await dbg("guideWin", false); await dbg("window", false); await dbg("edit", false); await sleep(400);
+      // Every kind of act opens its own screen: Materials and Research are the Guide window's (Decision 3).
       const acts = [
-        ["collect", { kind: "collect", item: "Stone", text: "Collect Stone 1/3" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "materials"; }],
-        ["learn", { kind: "learn", block: "thruster", text: "Learn Flight engine" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "motion"; }],
+        ["collect", { kind: "collect", item: "Stone", text: "Collect Stone 1/3" }, async () => { const w = await dbg("guideWin"); return w?.open && w.tab === "materials" && !!(await run(`document.querySelector('#guideWin .bw-row.at[data-item="Stone"]')`)); }],
+        ["learn", { kind: "learn", block: "thruster", text: "Learn Flight engine" }, async () => { const w = await dbg("guideWin"); return w?.open && w.tab === "research" && !!(await run(`document.querySelector('#guideWin .bw-row.at[data-block="thruster"]')`)); }],
         ["place", { kind: "place", block: "sensor", text: "Place a Material sensor" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "systems" && (await run(`window.__dbg("pick")?.block`)) === "sensor" && (await dbg("viewZoom"))?.editing === true; }],
         ["weld", { kind: "weld", block: "sensor", text: "Weld the Material sensor" }, async () => { const w = await dbg("window"); return !w?.open && (await dbg("viewZoom"))?.editing === true; }],
         ["place a base", { kind: "place", found: true, text: "Place a base" }, async () => !!(await run(`document.querySelector('#buildWin .bw-row[data-act="found"]') && !document.getElementById("buildWin").hidden`))],
@@ -474,7 +618,7 @@ async function session(name, size) {
         await dbg("guideAct", act); await sleep(700);
         check(T(`the act ${label} opens its UI`), !!(await ok()), act);
         if (label === "place") await shot("strip-place");
-        await run(`window.__dbg("menu", null)`); await dbg("inventory", false); await dbg("window", false); await dbg("edit", false); await sleep(350);
+        await run(`window.__dbg("menu", null)`); await dbg("inventory", false); await dbg("guideWin", false); await dbg("window", false); await dbg("edit", false); await sleep(350);
       }
       await dbg("edit", true); await sleep(900);
       const s1 = await strip();
@@ -510,20 +654,17 @@ async function session(name, size) {
       check(T("closer in no face is named"), closer?.list.length === 0 && !(await dbg("labels")).some((t) => /^FACE \d+$/.test(t)), closer?.list);
       if (before?.kind === "surface") { await dbg("viewZoom", before.zoom); await sleep(900); }
     }
-    await dbg("window", true); await sleep(600);
-    const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
-    const w = await state();
-    check(T("the window opens where the guide points, Materials last, the next row green with its help"), w?.last === "materials" && (short ? w.tab === "materials" && w.next?.[0] === "Stone" : w.tab === "systems" && w.next?.[0] === "sensor" && /Scan/.test(w.help ?? "")), { short, ...w });
-    await shot("guide-window");
-    await run(`document.querySelector('.bw-tab[data-tab="materials"]')?.click()`); await sleep(500);
-    await shot("guide-materials");
-    const scanBtn = await run(`(() => { const b = document.querySelector(".bw-act[data-scan]"); return b ? { item: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, acts: [...b.parentElement.children].map((x) => x.textContent) } : null; })()`);
-    check(T("a researched material carries Scan then Go on its right, Scan greyed without a Material sensor, and no tap instruction"), !!scanBtn && scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title) && scanBtn.acts.join() === "radarScan,near_meGo" && !(await run(`/TAP:/.test(document.getElementById("buildWin").textContent)`)), scanBtn);
-    await p.hit('.bw-act[data-go="Stone"]'); await sleep(900);
+    await guideChecks(p, T, { build: false });
+    await dbg("guideWin", "materials"); await sleep(600);
+    const next = await run(`[...document.querySelectorAll("#guideWin .bw-row.next")].map((e) => e.dataset.item)`);
+    check(T("Materials marks what the next step is short of"), Array.isArray(next) && (short ? next[0] === "Stone" : next.length === 0), { short, next });
+    const scanBtn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { item: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title } : null; })()`);
+    check(T("a researched material's Scan is greyed without a Material sensor"), !!scanBtn && scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title), scanBtn);
+    await p.hit('#guideWin .bw-act[data-go="Stone"]'); await sleep(900);
     const sel = await dbg("select");
-    check(T("Stone's Go button selects the nearest rock or known Stone field and closes the window"), (sel?.kind === "rock" || sel?.kind === "field") && !(await dbg("window")).open, sel);
+    check(T("Stone's Go button selects the nearest rock or known Stone field and closes the window"), (sel?.kind === "rock" || sel?.kind === "field") && !(await dbg("guideWin")).open, sel);
     await shot("guide-bed");
-    await dbg("window", false); await dbg("select", null); await dbg("pan", [0, 0]); await sleep(600);
+    await dbg("guideWin", false); await dbg("select", null); await dbg("pan", [0, 0]); await sleep(600);
   }
 
   // The HUD of 2026-11-15: bare bar buttons over a gradient, Autopilot's state, Crew and Chat as windows (the away
@@ -761,7 +902,7 @@ async function session(name, size) {
     check(T("build mode on the ship shows its 13-cell grid"), !!eo && (await dbg("editCells")) === 13, { cells: await dbg("editCells") });
     await shot("edit-ship-grid");
     await dbg("edit", false); await sleep(1500);
-    await dbg("window", "materials"); await sleep(600);
+    await dbg("guideWin", "materials"); await sleep(600);
     const btn = await run(`(() => { const b = document.querySelector('.bw-act[data-scan="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
     check(T("with a Material sensor on the face, Quartz's Scan button is live"), !!btn && !btn.grey, btn);
     await shot("scan-button");
@@ -771,7 +912,7 @@ async function session(name, size) {
     // that a scan reveals no other ore; here the ship may be driving, so its sight moves).
     check(T("a Scan shows every Quartz field on the face"), after?.scanned?.join() === "Quartz" && q(after).length > 0 && q(after).every((f) => f.known), { before: q(before), after: q(after), scanned: after?.scanned });
     check(T("and the view goes to the nearest Quartz field"), (await dbg("select"))?.kind === "field", await dbg("select"));
-    await dbg("window", "materials"); await sleep(500);
+    await dbg("guideWin", "materials"); await sleep(500);
     const go = await run(`(() => { const b = document.querySelector('.bw-act[data-go="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
     check(T("after the scan, Quartz's Go button is live"), !!go && !go.grey, go);
     await shot("scan-go");
@@ -896,6 +1037,25 @@ async function fitSession(name, { w, h, mobile }) {
     }
     await dbg("window", false); await sleep(300);
   }
+  await dbg("edit", false); await sleep(600);
+  // The bar with its Guide button, and the Guide window on every tab, Show all on and off (plan 71).
+  await barChecks(p, T);
+  for (const all of [false, true]) {
+    await dbg("guideWin", "goals"); await sleep(500);
+    for (const tab of ["goals", "materials", "research"]) {
+      await dbg("guideWin", tab); await sleep(400);
+      if (tab !== "goals" && (await dbg("guideWin")).all !== all) { await run(`document.querySelector("#guideWin .gd-all")?.click()`); await sleep(400); }
+      const o = await run(`__fit.out("#guideWin")`); check(T(`the Guide window on ${tab}${all ? " with All" : ""} is inside the view`), o === "", o);
+      const rows = await run(`[...document.querySelectorAll("#guideWin .bw-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.width && b.height; }).map((r) => { const a = [...r.querySelectorAll(".nm, .tag, .cnt, .bw-act")].map((e) => e.getBoundingClientRect()).filter((b) => b.width); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const x = Math.min(a[i].right, a[j].right) - Math.max(a[i].left, a[j].left), y = Math.min(a[i].bottom, a[j].bottom) - Math.max(a[i].top, a[j].top); if (x > 1 && y > 1) return r.dataset.block || r.dataset.item || r.dataset.step || "row"; } const t = r.querySelector(".tx"); return t && t.scrollWidth > t.clientWidth + 1 ? (r.dataset.block || r.dataset.item || r.dataset.step) + " overflows" : null; }).filter(Boolean)`);
+      check(T(`no Guide window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
+      const spill = await run(`(() => { const w = document.getElementById("guideWin").getBoundingClientRect(); return [...document.querySelectorAll("#guideWin .gw-tab, #guideWin .bw-act, #guideWin .gw-x, #guideWin .gd-all")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > w.right + 1 || r.left < w.left - 1); }).map((e) => e.className); })()`);
+      check(T(`every control of the Guide window on ${tab} is inside it`), Array.isArray(spill) && spill.length === 0, spill);
+      await clean(`with the Guide window on ${tab}${all ? " with All" : ""}`);
+      await shot(`fit-guide-${tab}${all ? "-all" : ""}`);
+    }
+    await dbg("guideWin", false); await sleep(300);
+  }
+  await dbg("edit", true); await sleep(900);
   // A browser whose innerHeight differs from the frame its fixed panels use (what Safari's toolbars can do; the
   // cause of the iPad screenshot of 2026-11-15 is not confirmed): the window still opens inside the view.
   await run(`(() => { const real = innerHeight; Object.defineProperty(window, "innerHeight", { configurable: true, get: () => real + 400 }); dispatchEvent(new Event("resize")); })()`);
@@ -908,7 +1068,10 @@ async function fitSession(name, { w, h, mobile }) {
 }
 try {
   const only = args.only ?? null;
-  if (args.fit) {
+  if (args.guide) {
+    if (only !== "phone") await guideSession("desktop", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await guideSession("phone", { w: 390, h: 844, mobile: true });
+  } else if (args.fit) {
     const sizes = (args.fit === "1" ? "810x1050,573x1017,390x664,844x390,1024x700" : args.fit).split(",").map((x) => x.split("x").map(Number));
     for (const [w, h] of sizes) await fitSession(`fit${w}`, { w, h, mobile: w < 1100 });
   } else {
