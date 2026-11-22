@@ -180,6 +180,12 @@
   #settings .err[hidden], #dlgAgent[hidden], #settings .h[hidden] { display:none; }
   #gate { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
   #gate { flex-direction:column; gap:14px; }
+  #gateWorld { font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; color:var(--dim); }
+  #gateWorld b { font-weight:inherit; color:var(--flag); text-transform:none; }
+  /* The join code field (plan 70): one cell row tall inside its three-row frame; padding inside the frame takes its touch target to 45 px, and the text shows (the host makes controls transparent). */
+  #settings #dlgWorldName { box-sizing:content-box !important; padding:13px 0 !important; margin-top:-13px !important; color:#c6ff00 !important; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; outline:none !important; }
+  #settings .line[hidden] { display:none; }
+  #settings #dlgWorldName::placeholder { color:var(--dim); opacity:1; }
   #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:0; width:242px; }
   #gate form[hidden] { display:none; }
   #gate input { font:inherit; font-size:14px; letter-spacing:0; text-transform:uppercase; color:var(--flag); background:var(--fill); border:1px solid var(--lav); border-radius:0; padding:0 10px; width:100%; height:36px; box-sizing:border-box; outline:none; }
@@ -376,6 +382,14 @@
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
   <div class="box">
     <h2 id="settingsTitle">Settings</h2>
+    <!-- Universes (plan 70): this universe's link and join code, join one by code, start a fresh one, the recent ones. -->
+    <div class="h">Universe</div>
+    <div class="row agentrow"><span class="ms">public</span><span class="t">Link</span><span class="u" id="dlgWorldUrl"></span><button id="dlgWorldCopy" class="ib" aria-label="Copy universe link" title="Copy universe link"><span class="ms">content_copy</span></button></div>
+    <div class="line" id="dlgWorldCodeLine"><span class="t">Join code</span><span id="dlgWorldCode"></span></div>
+    <input id="dlgWorldName" placeholder="join code" aria-label="Join code" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+    <button id="dlgWorldJoin" class="row"><span class="ms">login</span><span class="t">Join<span class="in" id="dlgWorldJoinV"></span></span></button>
+    <button id="dlgWorldNew" class="row"><span class="ms">add</span><span class="t">New universe<span class="in" id="dlgWorldNewV"></span></span></button>
+    <div id="dlgWorldRecent"></div>
     <div class="h" id="steeringHead">Steering</div>
     <div role="radiogroup" aria-labelledby="steeringHead">
       <button class="row" role="radio" data-steering="turn"><span class="ms">radio_button_checked</span><span class="t">Turn: rotate, up thrusts</span></button>
@@ -418,6 +432,7 @@
 <div id="gate" class="hidden">
   <img id="gateLogo" src="/brand/logo.svg" alt="" width="96" height="96">
   <img id="gateWordmark" src="/brand/wordmark.svg" alt="exo*space" width="242" height="30">
+  <div id="gateWorld" role="note"></div>
   <form id="gateEmail">
     <input id="emailInput" type="email" placeholder="sign in with email" aria-label="Sign in with email" autocomplete="email" autocapitalize="off" spellcheck="false">
     <button type="submit" class="go" aria-label="Send code" title="Send code"><span class="ms">arrow_forward</span></button>

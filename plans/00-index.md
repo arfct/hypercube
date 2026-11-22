@@ -89,6 +89,7 @@ One plan per subject. A plan is a repo document that settles a question or lays 
 | # | Plan | What it settles |
 |---|---|---|
 | 69 | [The HUD of 2026-11-15](69-hud-2026-11-15.md) | Bare bar buttons over a gradient to the screen's bottom; Crew and Chat as windows, the away log as Chat's Log tab and the newest chat at the bottom left; planet names as SO-5; Autopilot On / Off; Ship status as the inventory's Ship tab; the build window's options menu (Show all, Roof off); a radar for the Material sensor. |
+| 70 | [Universes](70-universes.md) | A universe is named by a six-letter join code, its world's name and seed, at `/w/<title>-<code>` with its home star's name as the title (`/w/cuckoo-upsilon-s-826-abcdef`); a code without its title redirects to it; Settings' Universe section copies the link, shows the code, joins by a code or a pasted link, starts a new universe under a random code and lists the recent ones; the gate names the universe; worlds named before codes keep their names; no protection. |
 | 90 | [Gaps](90-gaps.md) | What has no plan yet, and which gaps block which exit tests. |
 
 ## Decisions the plans leave to the group

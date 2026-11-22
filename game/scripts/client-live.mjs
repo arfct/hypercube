@@ -249,6 +249,17 @@ async function session(name, size) {
       const hints = await run(`[...document.querySelectorAll("kbd")].filter((k) => k.getClientRects().length > 0).map((k) => k.textContent)`);
       check(T(`the ${label} ${p.mobile ? "shows no key hint" : "shows its key hints"}`), Array.isArray(hints) && (p.mobile ? hints.length === 0 : hints.length > 0), hints);
     }
+    if (label === "settings") {
+      // Universes (plan 70): this universe's link, a random join code for a new one, and a typed code or pasted link shown as the universe it opens.
+      const u = await run(`(() => ({ url: document.getElementById("dlgWorldUrl").textContent, here: location.pathname, next: document.getElementById("dlgWorldNewV").textContent, gate: document.getElementById("gateWorld").textContent }))()`);
+      check(T("Settings shows this universe's link and a title and join code for a new one"), !!u && u.url.endsWith(u.here) && /^[a-z0-9-]+ · [A-Z]{6}$/.test(u.next) && u.gate.endsWith(u.here.slice(3)), u);
+      const typed = await run(`(() => { const i = document.getElementById("dlgWorldName"), v = []; for (const s of ["abc def", "https://exospace.fyi/w/x-ABCDEF", "abc12"]) { i.value = s; i.dispatchEvent(new Event("input")); v.push(document.getElementById("dlgWorldJoinV").textContent); } i.value = ""; i.dispatchEvent(new Event("input")); return v; })()`);
+      check(T("a typed code or a pasted link shows the universe it joins"), Array.isArray(typed) && typed[0] === "cuckoo-upsilon-s-826 · ABCDEF" && typed[1] === typed[0] && typed[2] === "NOT A CODE", typed);
+      await run(`(() => { const i = document.getElementById("dlgWorldName"); i.value = "abcdef"; i.dispatchEvent(new Event("input")); })()`); await sleep(300); await shot("settings-join");
+      await run(`(() => { const i = document.getElementById("dlgWorldName"); i.value = ""; i.dispatchEvent(new Event("input")); })()`);
+      const redirected = await run(`Promise.all(["/w/ABCDEF?join=q", "/w/wrong-title-abcdef"].map((p) => fetch(p).then((r) => new URL(r.url).pathname + new URL(r.url).search)))`);
+      check(T("a code with no title, or the wrong one, redirects to its title"), Array.isArray(redirected) && redirected[0] === "/w/cuckoo-upsilon-s-826-abcdef?join=q" && redirected[1] === "/w/cuckoo-upsilon-s-826-abcdef", redirected);
+    }
     if (label === "build window") {
       // The text-size setting moves the build window's labels; nothing in it is under 11 px. The scale is
       // read from --font-px (one font pixel, client/ui/paint.js; plan 68 removed --font-scale).
