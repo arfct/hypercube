@@ -2,6 +2,8 @@
 
 Written 2026-11-10, from a request to look at the 3D rendering, zooming and transitions: whether WebGPU would perform better, and how to make what is drawn simpler and more connected from one level to the next. An evaluation and a build order; no game code changed with it. Builds on plan 20 (one scene, one camera, the zoom path), plan 39 (the sky), plan 59 (detents, build mode) and plan 60 (zoom goes to the vehicle).
 
+Amended 2026-11-21: a move that changes the camera's elevation (overhead to the three-quarter view on landing or in build mode, a tilt) takes at least 250 ms plus 6 ms a degree, 610 ms for overhead to 30 degrees, with the elevation on a sine ease, so it peaks at 154 degrees a second where it peaked at 490 to 602; and the load's warm-up draws every hidden object once into one pixel of the canvas, so build mode's first frame no longer links a shader and uploads 130 KB (`client/render/camera.js` `tiltMs`, `client/render/index.js` `compile`; `scripts/zoom-capture.mjs` captures build mode from the overhead ship tier in orbit).
+
 ## Summary
 
 The renderer is not the bottleneck and WebGPU would not make it faster. A frame costs about 1.6 ms of script and under 1 ms of GPU against an 11.1 ms budget, at every tier and through every transition. In a spike, three's WebGPU renderer was equal or slower than its WebGL renderer in every case but one. The recommendation is to stay on WebGL and revisit when a condition below is met.

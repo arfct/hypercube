@@ -26,6 +26,10 @@ export const MORPH_MS = 500;
 export const ZOOM_MS = 550;
 export const TURN_MS = 350;
 export const TILT_ELEVATION = 60;
+// A move that tilts the camera takes at least this long for its change of elevation: 340 ms for 15
+// degrees, 430 for 30, 610 for overhead to the three-quarter view's 60. At the zoom's own pace a
+// planet-to-surface step turned 60 degrees in 283 ms, peaking near 640 degrees a second.
+export const tiltMs = (deg) => 250 + 6 * Math.abs(deg);
 const RAD = Math.PI / 180;
 const tanHalf = (fovDeg) => Math.tan((fovDeg / 2) * RAD);
 export const distFor = (halfH, fovDeg) => halfH / tanHalf(fovDeg);
@@ -37,6 +41,8 @@ export function nearestCompass(az) { return (Math.round((az - 45) / 90) % 4 + 4)
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+// The elevation's ease: its peak rate is 1.57 times the mean, against the cubic's 3, so a tilt has no lurch at its middle.
+const easeInOutSine = (t) => (1 - Math.cos(Math.PI * t)) / 2;
 const lerpAngle = (a, b, e) => { let d = ((b - a + 540) % 360) - 180; return a + d * e; };
 // The page's projection puts +x down-right and +y down-left on screen, a mirror of a right-handed
 // frame seen from +x+y, so the scene is scaled by -1 in y (index.js) and every game coordinate
@@ -101,6 +107,9 @@ export function createRig(aspect) {
     const from = snapshot();
     generation++; tweenEase = 0;
     pose = normalize(next);
+    // A change of elevation (into or out of the three-quarter view, a tilt) gets its own minimum time.
+    const tilt = Math.abs(pose.el - from.el);
+    if (tilt > 1) ms = Math.max(ms, tiltMs(tilt));
     if (animate && !reduced) { tween = { from, start: performance.now(), ms }; return; }
     tween = null; apply(pose);
   }
@@ -131,7 +140,7 @@ export function createRig(aspect) {
       // point zoomed to leaves the screen mid-tween.
       const halfH = f.halfH * (pose.halfH / f.halfH) ** e, zoomed = Math.abs(Math.log(pose.halfH / f.halfH)) > 0.01;
       const share = zoomed ? (halfH - f.halfH) / (pose.halfH - f.halfH) : e;
-      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * e, halfH, dist: f.dist * (pose.dist / f.dist) ** e, span: f.span && pose.span ? Math.max(f.span, pose.span) : undefined };
+      const p = { centre: f.centre.clone().lerp(pose.centre, share), az: lerpAngle(f.az, pose.az, e), el: f.el + (pose.el - f.el) * (tween.retarget ? e : easeInOutSine(t)), halfH, dist: f.dist * (pose.dist / f.dist) ** e, span: f.span && pose.span ? Math.max(f.span, pose.span) : undefined };
       apply(p);
       if (t >= 1) { tween = null; apply(pose); }
     }

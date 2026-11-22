@@ -578,7 +578,7 @@ function go(ev, opts) {
 }
 // A step between tiers (or into or out of build mode) is one move whose length follows its distance
 // on the zoom line (plan 65, render/zoom.js: 60 ms a doubling, 200 to 900 ms; build mode's tilt takes
-// at least a turn's time); a zoom within a
+// at least a turn's time, and any change of elevation at least render/camera.js's tiltMs); a zoom within a
 // tier eases out over `ms` (ZOOM_EASE_MS by default, 0 or animate false to cut, as the pinch does).
 // A zoom that lands while a move is in flight retargets it rather than restarting it, so a wheel
 // or trackpad stream moves the frame with every event.
