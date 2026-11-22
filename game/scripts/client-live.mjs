@@ -711,10 +711,16 @@ async function session(name, size) {
   if (!p.mobile) {
     await con("take all"); await dbg("console", false);
     await dbg("edit", true); await sleep(1800);
+    // The pick is the session's last (the strip's place act left the Material sensor, laid once per pick): Light armor, the Edit tool.
+    await dbg("pick", { block: "armor", kind: "cube" }); await dbg("tool", "build");
     const n0 = (await dbg("shipPieces"))?.length ?? 0;
-    for (const c of [[4, 3, 0], [3, 4, 0], [5, 4, 0], [4, 5, 0], [2, 2, 0], [6, 6, 0]]) { const at = await dbg("cellScreen", c); if (Array.isArray(at)) await p.click(at[0], at[1]); await sleep(300); if (((await dbg("shipPieces"))?.length ?? 0) > n0) break; }
+    for (const c of [[4, 3, 0], [3, 4, 0], [5, 4, 0], [4, 5, 0], [2, 2, 0], [6, 6, 0]]) {
+      // The cargo is emptied before each tap: a ship the double-click above sent to a Stone field mines there, and would pay.
+      await dbg("console", "take all"); await sleep(250); await dbg("console", false);
+      const at = await dbg("cellScreen", c); if (Array.isArray(at)) await p.click(at[0], at[1]); await sleep(300); if (((await dbg("shipPieces"))?.length ?? 0) > n0) break;
+    }
     const told = await until(`/NEED \\d+ /.test(window.__live.text("toast")) && window.__live.text("toast")`, 6000);
-    check(T("an unpaid frame toasts the shortfall and where the material comes from"), !!told && /\n/.test(told), told);
+    check(T("an unpaid frame toasts the shortfall and where the material comes from"), !!told && /\n/.test(told), told || { n0, pieces: (await dbg("shipPieces"))?.length, editing: await dbg("editing"), ship: await dbg("ship"), toast: await live("text", "toast"), unpaid: await dbg("unpaid") });
     await shot("unpaid-frame");
     await violations("in build mode");
     await p.press("KeyZ"); await sleep(400); await dbg("edit", false); await sleep(1200);

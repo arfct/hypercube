@@ -445,7 +445,8 @@ function feedOnState(prev, next, type) {
   feed.push(events, performance.now()); renderLog("new");
 }
 function renderLog(flicker = null) {
-  const now = performance.now(), live = feed.lines(now), shown = logOpen ? awayLines : live.map((l) => l.text);
+  const now = performance.now(), all = feed.lines(now), keep = logRoom(logOpen ? awayLines : all.map((l) => l.text));
+  const live = logOpen ? all : all.slice(all.length - keep), shown = logOpen ? awayLines.slice(awayLines.length - keep) : live.map((l) => l.text);
   // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
   // Chat is open; the Log tab redraws with each new line.
   // (Their own region, #recentchat, under the log's: the log's flicker never holds them back.)
@@ -458,6 +459,16 @@ function renderLog(flicker = null) {
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
+}
+// How many of the newest lines fit between the guide strip's foot and the log's own (plan 71): on a short screen the
+// lines stop under the strip instead of running through it. Never fewer than one.
+function logRoom(lines) {
+  const strip = guideCtl.host.hidden ? null : guideCtl.host.getBoundingClientRect();
+  if (!strip || !strip.height) return lines.length;
+  const cols = Math.max(1, colsFor(cssPx(ui.awaylog, "maxWidth") - 24)), rows = rowsFor(innerHeight - (parseFloat(ui.awaylog.style.bottom) || logBottom) - strip.bottom - 20);
+  let n = 0, used = 0;
+  while (n < lines.length) { const r = Math.max(1, Math.ceil(String(lines[lines.length - 1 - n]).length / cols)); if (n > 0 && used + r > rows) break; used += r; n++; }
+  return n;
 }
 // The recent chat sits on the bar's top at the bottom left; the log's new lines sit on it.
 let logBottom = 104;
