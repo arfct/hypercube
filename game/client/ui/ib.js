@@ -46,7 +46,8 @@ export function dressIconButton(btn, size = "ib") {
     queued = true;
     requestAnimationFrame(draw);
   };
-  if (size === "fit" || size === "bare") new ResizeObserver(queue).observe(btn);
+  // Every size: a button dressed inside a closed window has no size yet, and is centred again when it gets one.
+  new ResizeObserver(queue).observe(btn);
   new MutationObserver(queue).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-disabled", "aria-selected"], childList: true, subtree: true, characterData: true });
   btn.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse") return;
