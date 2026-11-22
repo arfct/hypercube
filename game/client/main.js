@@ -6,7 +6,7 @@
 // out with the lens that frames the level, overhead outside build mode (plan 59). Flying uses the
 // tier on screen; there is no cockpit view.
 import { labelShortcuts } from "./keys.js";
-import { createPicker, placedOrient, pickOrient, orientModel, hasSides } from "./picker.js";
+import { createPicker, hasSides } from "./picker.js";
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
@@ -16,6 +16,7 @@ import { worldFromPath } from "./sim/worldname.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
+import { createPlace } from "./place.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
@@ -59,7 +60,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, RECIPES, MACHINES, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, blockShape, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL } from "./sim/index.js";
 import { canZoomOut, guideFor } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
@@ -1113,26 +1114,6 @@ function planTrip(s, home, me, from = figure) {
   if (!best) return { batch: [], note: `${open.length} WAITING: ${costShortfall(shipReach, workCost(open[0]))}` };
   return { batch: best.batch, source: best.source, load: best.load, note: "" };
 }
-// A frame the pool cannot pay for (plan 64): the figure's note says what is short; the toast says it once per
-// material, with where that material comes from, and again only after the shortfall has cleared.
-function sourceOf(name) {
-  const it = ITEMS.find((i) => i.name.toUpperCase() === name);
-  if (!it) return "";
-  if (it.stage === "raw") return `${name} COMES FROM ${it.where.toUpperCase()}`;
-  if (it.stage === "gas") return `${name}: A CONDENSER ON ${it.where.toUpperCase()}`;
-  const raws = ITEMS.filter((i) => i.refinesTo === it.name).map((i) => i.name.toUpperCase());
-  if (raws.length) return `${name}: REFINE ${raws.slice(0, 2).join(" OR ")}`;
-  const r = RECIPES.find((x) => x.name === it.name);
-  return r ? `${name}: ${r.inputs.join(" + ").toUpperCase()} IN THE ${(MACHINES.find((m) => m.id === r.machines[0])?.name ?? "LAB").toUpperCase()}` : "";
-}
-function tellShortfall(note) {
-  const m = /NEED \d+ (.+), HAVE \d+$/.exec(note || "");
-  if (!m) { figure.told = null; return; }
-  if (figure.told === m[1]) return;
-  figure.told = m[1];
-  const from = sourceOf(m[1]);
-  toast(from ? `${m[0]}\n${from}` : m[0]);
-}
 // Starts the trip a plan gives: loading at its source, or at once when the figure is already there.
 function beginTrip(s, home, plan) {
   figure.queue = plan.batch.slice(); figure.source = plan.source; figure.carrying = 0; figure.load = plan.load;
@@ -1232,10 +1213,14 @@ const editedStructure = () => (editing ? editTarget() : null);
 // side and the picker's thumbnails follow it, so "toward the camera" stays toward the camera.
 export function editQuarter() { const t = editing ? editTarget() : null; return t && t.frame.rot ? gridQuarter(t.frame, compassAzimuth(compass)) : compass; }
 export function syncPickView() { const q = editQuarter(); if (pick.view !== q) { pick.view = q; picker.refresh(); } }
-// Pieces placed in this tab that the server has not yet echoed, so a drag's cells read as taken.
-const pending = new Map();
-let pieceSeq = 0;
-function at(s, x, y, z) { return s.pieces.find((q) => q.x === x && q.y === y && q.z === z) || pending.get(`${x},${y},${z}`) || null; }
+// Placing (client/place.js): a tap's frame, the Shift-drag's run, the pieces not yet echoed and the shortfall toast.
+const place = createPlace({
+  pick, figure, net, toast: (t) => toast(t), picker: () => picker, myShipId: () => myShipId, flat: FLAT, editedStructure: () => editedStructure(), editQuarter: () => editQuarter(), outsideArea, structure,
+  selectAt: (e) => selectAt(e), targetInfo: (...a) => targetInfo(...a), cellOnLayer: (...a) => cellOnLayer(...a), deleteAt: (s, c) => deleteAt(s, c), remember: (entry) => remember(entry),
+  openComputer: (id) => openComputer(id), openRecipes: (id, piece) => openRecipes(id, piece),
+  setHover: (info, flash) => { hoverInfo = info; if (flash) flashUntil = performance.now() + FLASH_MS; }, setLastPointer: (p) => { lastEditPointer = p; },
+});
+const { at, placeAt, tellShortfall, pointerDown: editPointerDown, pointerMove: editPointerMove } = place;
 // Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
 // cell before it where a new piece attaches; nothing hit, and the tap lands on the picked layer's plane.
 function cellsAlong(s, f, sx, sy) {
@@ -1258,25 +1243,12 @@ function targetInfo(s, f, sx, sy, del = pick.tool === "delete" || pick.tool === 
   return { hit: null, cell: cellOnLayer(f, sx, sy, pick.layer), del: false, live: true };
 }
 function targetCell(s, f, sx, sy, del) { return targetInfo(s, f, sx, sy, del).cell; }
-// A pad or an extractor sits on the foundation: a pick of one lands on layer 1 whatever the layer button says.
-function placeAt(s, [x, y, z]) {
-  if (FLAT(pick.kind)) z = 0;
-  if (at(s, x, y, z)) return null;
-  // The server refuses a cell the base's area does not touch (plan 60); say so at once.
-  if (s.kind === "structure" && outsideArea(s.structure, [x, y])) { toast("OUTSIDE THE BASE'S AREA"); return null; }
-  const kind = blockShape(pick.block, pick.kind);
-  const orient = placedOrient(kind, pick.block, pickOrient(pick), editQuarter());
-  const piece = { id: `${myShipId}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: orientModel(kind, orient).dir, orient, profile: pick.profile, color: pick.color };
-  pending.set(`${x},${y},${z}`, { ...piece, welded: false, pendingUntil: performance.now() + 2000 });
-  net.send({ type: "place", structure: s.id, piece });
-  return piece.id;
-}
 // Deleting is an act of the figure (plan 21): a shot leaves the figure for the block at twice its
 // pace, queued behind any shot still in flight, and the server removes the block when it lands.
 function deleteAt(s, [x, y, z]) {
   const existing = at(s, x, y, z); if (!existing) return null;
   if (shots.some((sh) => sh.id === existing.id)) return null;
-  pending.delete(`${x},${y},${z}`);
+  place.pending.delete(`${x},${y},${z}`);
   const from = [figure.x + 0.5, figure.y + 0.5, figure.z + 0.5], to = [x + 0.5, y + 0.5, z + 0.5];
   const now = performance.now(), travel = (Math.hypot(...to.map((v, k) => v - from[k])) / SHOT_SPEED) * 1000;
   const depart = Math.max(now, shotQueueEnd), arrive = depart + travel;
@@ -1285,44 +1257,17 @@ function deleteAt(s, [x, y, z]) {
   net.send({ type: "remove", structure: s.id, id: existing.id, delay: Math.min(SHOT_MAX_DELAY, (arrive - now) / 1000) });
   return existing;
 }
-function lineCells(a, b) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(Math.abs(dx), Math.abs(dy)), out = [];
-  for (let i = 0; i <= n; i++) out.push([a[0] + Math.round((dx * i) / n || 0), a[1] + Math.round((dy * i) / n || 0), a[2]]);
-  return out;
-}
 // Undo: each tap or drag is one entry of what it placed (ids, undone by removing them) and what it
 // removed (pieces, undone by placing them again as frames).
 const history = [];
 function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH) history.shift(); ui.undo.disabled = false; }
 function undo() {
   const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
-  for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of pending) if (v.id === id) pending.delete(k); }
-  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${pieceSeq++}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, ...(validOrient(q.orient) ? { orient: q.orient } : {}), profile: q.profile, color: q.color } });
+  for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of place.pending) if (v.id === id) place.pending.delete(k); }
+  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${place.nextSeq()}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, ...(validOrient(q.orient) ? { orient: q.orient } : {}), profile: q.profile, color: q.color } });
   for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: 0, orient: t.from });
   for (const r of e.recolored || []) net.send({ type: "recolor", structure: s.id, id: r.id, color: r.color });
   ui.undo.disabled = history.length === 0;
-}
-let drag = null;
-// A tap (or a right-click, which deletes with any tool) acts on the cell under it and flashes the
-// outline there; with Shift held, a drag then lays or removes a run (a plain drag pans, issue 175).
-function editPointerDown(e, del = pick.tool === "delete") {
-  const s = editedStructure(); if (!s) return false;
-  if (pick.tool === "select" && !del) return selectAt(e);
-  const f = s.frame, info = targetInfo(s, f, e.clientX, e.clientY, del), c = info.cell;
-  hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
-  const tapped = !del && info.hit && at(s, ...info.hit);
-  // The grid's Core opens its panel: a base's Computer, or your ship's Cockpit (plan 50).
-  if (tapped && tapped.welded && (s.kind === "ship" ? isShipCore(tapped.block) : isBaseCore(tapped.block) && structure(s.id))) { openComputer(s.id); return true; }
-  // A lab opens its recipe picker (plan 64): it makes nothing until a recipe is set on it.
-  if (tapped && tapped.welded && machineOf(tapped.block)?.kind === "lab") { openRecipes(s.id, tapped.id); return true; }
-  if (!c) return true;
-  const entry = { placed: [], removed: [] };
-  const act = (cell) => { if (del) { const q = deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
-  act(c);
-  if (!del && entry.placed.length) picker.remember();
-  drag = { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry, del };
-  remember(entry);
-  return true;
 }
 // A delete at a screen point from a right-click or a two-finger tap, with whatever tool is on.
 function deleteAtPoint(px, py) {
@@ -1360,21 +1305,6 @@ function turnUnderPointer(axis, n) {
   }
   picker.turn(axis, n);
 }
-function editPointerMove(e) {
-  const s = editedStructure(); if (!s) return;
-  lastEditPointer = { x: e.clientX, y: e.clientY };
-  const f = s.frame;
-  hoverInfo = targetInfo(s, f, e.clientX, e.clientY, drag ? drag.del : undefined);
-  if (!drag) return;
-  const end = cellOnLayer(f, e.clientX, e.clientY, drag.start[2]); if (!end) return;
-  const key = end.join(","); if (key === drag.last) return; drag.last = key;
-  for (const c of lineCells(drag.start, end)) {
-    const k = c.join(","); if (drag.done.has(k)) continue; drag.done.set(k, true);
-    if (drag.del) { const q = deleteAt(s, c); if (q) drag.entry.removed.push(q); } else { const id = placeAt(s, c); if (id) drag.entry.placed.push(id); }
-  }
-}
-function sweepPending() { const now = performance.now(); for (const [k, v] of pending) if (v.pendingUntil < now) pending.delete(k); }
-setInterval(sweepPending, 1000);
 
 // ---- bench: ?bench=N lays N mixed pieces beside the rim point and, after a 1 s warm-up, reports fps and the render call's CPU ms over 5 s ----
 
@@ -2085,8 +2015,8 @@ canvas.addEventListener("pointerdown", (e) => {
     const [a, b] = [...pointers.values()];
     if (gesture && gesture.kind === "boost") { endBoost(); showStick(null); }
     // A placement begun by the first finger is taken back when a second lands: the two-finger tap deletes instead.
-    if (gesture && gesture.kind === "edit" && drag && editing) { const e0 = history[history.length - 1]; if (e0 === drag.entry && !drag.del) { undo(); } }
-    drag = null;
+    if (gesture && gesture.kind === "edit" && place.drag && editing) { const e0 = history[history.length - 1]; if (e0 === place.drag.entry && !place.drag.del) { undo(); } }
+    place.endDrag();
     gesture = { kind: "pinch", base: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, t: performance.now(), first: { x: a.startX, y: a.startY }, moved: false, run: zoomRun() };
   }
 });
@@ -2126,11 +2056,11 @@ function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
   if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y, { shift: e.shiftKey, downAt: gesture.t });
-  if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); drag = null; }
+  if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); place.endDrag(); }
   // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
   if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
   if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) { endBoost(); showStick(null); }
-  if (gesture && gesture.kind === "edit") drag = null;
+  if (gesture && gesture.kind === "edit") place.endDrag();
   if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
   // The finger left after a pinch pans on, except where a finger drives: there it does nothing until it lifts.
   gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
