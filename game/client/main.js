@@ -18,7 +18,8 @@ import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
 import { walkCells } from "./cells.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
-import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf } from "./figpath.js";
+import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
+import { renderGoMenu } from "./gomenu.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat } from "./pulse.js";
@@ -563,7 +564,8 @@ export function levelPose() {
 // within the tier and build mode's return point. go(event) is the one way to change it: the event's step, then the repair to the
 // nearest legal view, then applyView, which writes the variables and moves the camera once.
 export function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, editing, zoom: viewZoom, back: viewBack }; }
-function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection }; }
+// halfH is the client's framing of any tier, for the moves that keep the frame on screen (view-state.js settleZoom).
+function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection, halfH: levelHalfH }; }
 function go(ev, opts) {
   if (!state) return false;
   // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.
@@ -1036,7 +1038,7 @@ export function editTarget() {
   return null;
 }
 // Where the figure rests: at the ship on a structure's grid; beside the grid at the ship level, where the ship is the grid.
-function figureHome(t, f) { return t.kind === "ship" ? { x: -1.5, y: SN / 2 - 0.5 } : shipCell(myShip(), f); }
+function figureHome(t, f) { return t.kind === "ship" ? shipRest(t.pieces, SN) : shipCell(myShip(), f); }
 const homePoint = (home) => ({ x: home.x, y: home.y, z: 0 });
 // What the figure flies through on this grid: every piece is solid; the ship's rest and the figure lie inside the field.
 function figureReach(s, home, from) { return reachFrom(createField(s.pieces, s.frame.n, LAYERS, { extra: [home, from] }), from, [home]); }
@@ -1979,73 +1981,14 @@ function rememberRecent(hit) {
   recentGo = [entry, ...recentGo.filter((r) => JSON.stringify(r) !== key)].slice(0, RECENT_GO);
   localStorage.setItem(RECENT_KEY, JSON.stringify(recentGo));
 }
-// The fields the crew has seen on the face your ship is on, not worked out, nearest first, at most RECENT_GO.
-function detectedFields(me) {
-  const p = me?.surface ? planet(me.surface) : null;
-  if (!p) return [];
-  const face = me.face ?? homeFace(p), layout = layoutOf(p, face), left = state.surfaces[surfaceKey(p.id, face)]?.fields;
-  const sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
-  return layout.fields.map((f, i) => ({ f, i })).filter(({ i }) => !(left && left[i] <= 0) && fieldKnown(state, me, p, face, i))
-    .sort((a, b) => Math.hypot(a.f.x - sx, a.f.y - sy) - Math.hypot(b.f.x - sx, b.f.y - sy)).slice(0, RECENT_GO)
-    .map(({ i }) => ({ kind: "field", id: p.id, field: i, face }));
-}
+// The Go menu (client/gomenu.js): its rows are a pure function of the state; this hands the drawing what it reads and calls.
 function buildGoMenu() {
-  const me0 = myShip(), reach = (r) => !!me0 && !canGo(state, me0, r.home ? { kind: "home" } : { kind: r.kind, id: r.id, field: r.field ?? undefined });
-  const seen = new Set(), rows = [];
-  for (const r of [{ kind: "home", home: true }, ...recentGo, ...detectedFields(me0)]) {
-    const key = r.home ? "home" : `${r.kind}|${r.id}|${r.field ?? ""}`;
-    if (seen.has(key) || !state || !(r.home || planet(r.id)) || !reach(r)) continue;
-    seen.add(key); rows.push(r);
-  }
-  ui.goMenu.innerHTML = "";
-  // Autopilot: On / Off (2026-11-15): on while an order runs or waits in the queue; tapping it while on ends them.
-  { const me = myShip(), on = !!me && (!!me.order || !!me.queue?.length);
-    const b = document.createElement("button"); b.type = "button"; b.className = "row keep autopilot"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(on));
-    b.innerHTML = `<span class="ms">navigation</span><span class="t"></span><span class="v"></span>`;
-    b.querySelector(".t").textContent = "Autopilot"; b.querySelector(".v").textContent = on ? "ON" : "OFF";
-    b.title = on ? "Autopilot: On. Tap to stop" : "Autopilot: Off. Pick a destination below";
-    b.addEventListener("click", () => { if (!on) return; net.send({ type: "pilot", on: false, stop: true }); toast("AUTOPILOT OFF"); setMenu(null); });
-    ui.goMenu.append(b); const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep); }
-  // Go to the selection and Haul to base (plan 44's bar actions), first: each when it has a target, greyed with its reason when refused.
-  { const me = myShip(), acts = me && state ? barActions(state, me, barView()) : [];
-    for (const a of acts.filter((x) => NAV_ACTIONS.includes(x.id) && !x.reason && (x.id === "go" ? !!selection : !!haulBase(state, me)))) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "row" + (a.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.act = a.id;
-      b.setAttribute("aria-disabled", String(!!a.reason)); b.title = a.reason ? `${a.label}: ${a.reason}` : a.label;
-      b.innerHTML = `<span class="ms">${a.icon}</span><span class="t"></span>`;
-      b.querySelector(".t").textContent = a.reason ? `${a.label}: ${a.reason}` : a.label;
-      b.addEventListener("click", () => { setMenu(null); runAction(a.id); });
-      ui.goMenu.append(b);
-    }
-    if (ui.goMenu.children.length) { const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep); } }
-  for (const r of rows) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
-    b.innerHTML = `<span class="ms">${r.home ? "home" : r.kind === "field" || r.kind === "ore" ? "front_loader" : "navigation"}</span><span class="t"></span>`;
-    b.querySelector(".t").textContent = r.home ? "Home" : destinationName(r);
-    b.addEventListener("click", (e) => { const me = myShip(); if (!me) return; navigateTo({ kind: r.kind, id: r.id, field: r.field }, e.shiftKey || !!keys.fast); });
-    ui.goMenu.append(b);
-  }
-  // The Warp section (plan 41): the lane neighbours of your ship's sector, each a warp order.
-  // Only show neighbours whose sector has been visited (state.galaxy.visited).
-  const me = myShip(), g = galaxy(), from = me ? me.sectorIndex : viewedIndex;
-  const visitedNeighbours = me ? neighboursOf(g, from).filter((i) => state.galaxy.visited.includes(i) && !canGo(state, me, { kind: "sector", id: i })) : [];
-  if (visitedNeighbours.length) {
-    const head = document.createElement("div"); head.className = "empty"; head.textContent = "Warp"; ui.goMenu.append(head);
-    for (const to of visitedNeighbours) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem"); b.dataset.warp = String(to);
-      b.innerHTML = `<span class="ms">rocket</span><span class="t"></span>`;
-      b.querySelector(".t").textContent = `Warp to ${g.sectors[to].name}`;
-      b.addEventListener("click", () => { if (warpTo(to) && pilotOn) dropStick(); });
-      ui.goMenu.append(b);
-    }
-  }
-  // Last, Pilot: take the stick yourself, or hand it back to the autopilot.
-  const a = me && state ? barActions(state, me, barView()).find((x) => x.id === "pilot") : null;
-  const sep = document.createElement("div"); sep.className = "sep"; ui.goMenu.append(sep);
-  const p = document.createElement("button"); p.type = "button"; p.className = "row" + (pilotOn ? " on" : "") + (a && a.reason ? " grey" : ""); p.setAttribute("role", "menuitem");
-  p.innerHTML = `<span class="ms">rocket_launch</span><span class="t"></span>`;
-  p.querySelector(".t").textContent = pilotOn ? "Pilot: on (hand back to the autopilot)" : a && a.reason ? `Pilot: ${a.reason}` : "Pilot: take the stick";
-  p.addEventListener("click", () => runAction("pilot"));
-  ui.goMenu.append(p);
+  const me = myShip();
+  renderGoMenu(ui.goMenu, {
+    state, me, recents: recentGo, limit: RECENT_GO, selection, pilotOn, galaxy: state ? galaxy() : null, from: me ? me.sectorIndex : viewedIndex,
+    acts: me && state ? barActions(state, me, barView()) : [], navActions: NAV_ACTIONS, name: destinationName,
+    send: (msg) => net.send(msg), toast, close: () => setMenu(null), run: runAction, navigate: navigateTo, warp: warpTo, dropStick, fast: () => !!keys.fast,
+  });
 }
 // The View menu (plans 44 and 51): the tiers in order, each greyed with its reason when it is not on your ship's path.
 const LEVEL_ICONS = { galaxy: "scatter_plot", system: "public", planet: "explore", surface: "landscape", base: "home_work", ship: "rocket_launch" };

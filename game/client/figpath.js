@@ -120,3 +120,18 @@ export function pathClear(F, pts, allowPts = []) {
   for (let i = 1; i < pts.length; i++) if (!clear(R, pts[i - 1], pts[i])) return false;
   return true;
 }
+
+// Where the figure rests in ship build mode, in the ship grid's cells (plan 71, Proposed 3): beside
+// the hull, the free ground cell nearest the west side (the tail; the nose is along +x) of its
+// footprint at its middle row. The footprint is the welded pieces', so a frame laid beside the hull
+// does not move the rest until it is welded; a piece laid on the rest itself moves it one cell on.
+// The rest used to be a fixed cell west of a 5 cell grid, nine pieces from a hull in the 13 cell grid.
+export function shipRest(pieces, n) {
+  const hull = pieces.some((q) => q.welded) ? pieces.filter((q) => q.welded) : pieces;
+  if (!hull.length) return { x: Math.floor(n / 2) - 1, y: Math.floor(n / 2) };
+  const x0 = Math.min(...hull.map((q) => q.x)), y0 = Math.min(...hull.map((q) => q.y)), y1 = Math.max(...hull.map((q) => q.y));
+  const row = Math.floor((y0 + y1) / 2), taken = new Set(pieces.filter((q) => q.z === 0).map((q) => `${q.x},${q.y}`));
+  let x = x0 - 1;
+  while (taken.has(`${x},${row}`)) x--;
+  return { x, y: row };
+}
