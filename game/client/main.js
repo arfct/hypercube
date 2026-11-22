@@ -1479,6 +1479,8 @@ function placeShipBlock() {
   ui.ship.style.top = stack ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
   ui.ship.style.width = stack ? "calc(100vw - var(--sal) - var(--sar))" : "";
   crewTopAt = null;
+  // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
+  guideCtl.place();
 }
 new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
@@ -2769,6 +2771,8 @@ window.__dbg = (what, arg) => {
   // Replays the load flicker on the named text regions (all when none), as on the first sync.
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   // The UI a guide's act opens, for an act given (the live test walks every kind) or the guide's own.
+  // The strip drawn from a guide given, until null is given: the live test reads how a long line wraps.
+  if (what === "guidePreview") { guideCtl.preview(arg ?? null); return { strip: guideCtl.shown(), text: guideCtl.text() }; }
   if (what === "guideAct") { const g = arg ? { act: arg } : guide(); if (g) openAct(g, guideActs); return g?.act ?? null; }
   // The face view (plan 71): the neighbouring faces' names as drawn, and how many the face the ship is on has.
   if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }

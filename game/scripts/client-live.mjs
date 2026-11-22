@@ -481,6 +481,16 @@ async function session(name, size) {
       check(T("the strip shows in build mode with the same words"), up(s1.step) === want.step && up(s1.act) === up(s0.act) && !!s1.rect, s1);
       await shot("strip-build");
       await dbg("edit", false); await sleep(600);
+      // Data in the way of a learn is a step of its own (Decision 5): its long act wraps inside the screen.
+      {
+        const data = { step: "learn", title: "Read samples", how: "Learn it: 150 Data", why: "Data to learn Flight engine", block: "thruster", items: [], needs: [], found: false, index: 7, total: g.guide.total, data: { need: 40, have: 110, unread: 25, block: "thruster" },
+          act: { kind: "go", text: "Need 40 Data: read 25 at a base with a Computer, 15 more from samples" } };
+        const pv = await dbg("guidePreview", data); await sleep(500);
+        const r = await live("rect", "#guide"), ship = await live("rect", "#ship .ui-box");
+        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN FLIGHT ENGINE" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
+        await shot("strip-data");
+        await dbg("guidePreview", null); await sleep(300);
+      }
       await targets("on the strip");
     }
     // The face view (plan 71, Decision 4): at the surface tier's wide end every neighbouring face is on screen with its name,

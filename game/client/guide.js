@@ -49,9 +49,10 @@ const CSS = `
  * o.onPlace(): the strip moved or changed height.
  */
 export function createGuide(o) {
-  let at = null, now = null, key = "";
+  let at = null, now = null, key = "", forced = null;
   /** The next step's guide for your ship, recomputed once per state message. */
   const guide = () => {
+    if (forced) return forced;
     const s = o.state();
     if (s !== at) { at = s; const me = o.me(); now = s && me ? guideFor(s, me, (ship, b) => nearStructure(s, ship, b)) : null; }
     return now;
@@ -105,7 +106,9 @@ export function createGuide(o) {
     key = k;
     o.onChange(g);
   };
-  return { guide, update, host, place, text: () => stripText(guide(), { coarse: !!o.coarse?.() }), shown: () => (host.hidden ? null : { step: step.region.text().replace(/\n/g, " "), act: act.region.text().replace(/\n/g, " "), help: help.b.hidden ? null : help.region.text() }) };
+  /** Draws the strip from a guide given (a test's), until null is given. */
+  const preview = (g) => { forced = g; draw(true); };
+  return { guide, update, host, place, preview, text: () => stripText(guide(), { coarse: !!o.coarse?.() }), shown: () => (host.hidden ? null : { step: step.region.text().replace(/\n/g, " "), act: act.region.text().replace(/\n/g, " "), help: help.b.hidden ? null : help.region.text() }) };
 }
 
 /**
