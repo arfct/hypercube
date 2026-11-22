@@ -219,7 +219,8 @@ async function barChecks(p, T, where = "") {
 async function guideChecks(p, T, { build = true } = {}) {
   const { run, dbg, live, shot } = p;
   const inView = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
-  await dbg("guideWin", false); await dbg("window", false); await dbg("inventory", false); await sleep(300);
+  // The window opens on the tab last shown, and the strip's acts before this left it on Research: put it on Goals.
+  await dbg("guideWin", "goals"); await dbg("guideWin", false); await dbg("window", false); await dbg("inventory", false); await sleep(300);
   await barChecks(p, T);
   const icons = await run(`({ inv: document.querySelector("#btnInv .ms").textContent, row: document.querySelector("#btnInvRow .ms").textContent, guide: document.getElementById("btnGuide").getAttribute("aria-label"), key: (() => { const k = document.querySelector("#btnEdit kbd"); return k && k.getClientRects().length ? k.textContent : ""; })(), edit: document.getElementById("btnEdit").dataset.tip || document.getElementById("btnEdit").title })`);
   check(T("the inventory's icon is the pallet, on the bar and in the More menu"), icons?.inv === "pallet" && icons.row === "pallet", icons);
