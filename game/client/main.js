@@ -15,6 +15,7 @@ import { createUniverses } from "./universes.js";
 import { worldFromPath } from "./sim/worldname.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { attachPointers, TAP_SLOP_PX } from "./pointer.js";
 import { walkCells } from "./cells.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
@@ -76,12 +77,11 @@ import {
 // lens is the system level's.
 export const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
 export const TRAIL_LENGTH = 48;
-const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
 // deltaY / WHEEL_SCALE of a tier (a 100 px notch is a sixth). A zoom within a tier eases over
 // ZOOM_EASE_MS so the frame follows the wheel without lag; a step between tiers is the morph.
-const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600, ZOOM_EASE_MS = 120;
+const ZOOM_EASE_MS = 120;
 const STICK_SEND_MS = 50;
 export const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The tiers' framings (plan 51's table, view-state.js STOPS): each tier runs continuously from its
@@ -2103,18 +2103,6 @@ function sendOrder(o, queue) {
   else if (o.kind === "follow") toast(orderLabel(o));
 }
 
-// Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
-// along the drag; with the Edit tool, a tap lays or removes, a drag pans and Shift-drag lays a run. Two pointers:
-// a pan by the midpoint and a pinch that zooms with the fingers' spread, one zoom run a contact (plan 59).
-// A finger (plan 64): at the surface, base and ship levels, outside build mode, a one-finger drag from
-// anywhere on the view drives. It takes the stick as a key does (the orders end, with the toast), the
-// drag's direction on the ground is the heading and its length the throttle, full at BOOST_FULL_PX,
-// and lifting the finger stops. The pan there is the two-finger drag, with the pinch. At the galaxy,
-// system and orbit levels and in build mode a finger pans as before, with or without the stick. A tap,
-// a double-tap and the held second tap never move TAP_SLOP_PX, so they stay what they were; a second
-// finger ends the drive and starts the pinch. A mouse is unchanged: a drag pans, or boosts once the stick is taken.
-const pointers = new Map();
-let gesture = null;
 function touchDrives() { const l = levelOf(); return !editing && !!myShip() && (l === "surface" || l === "base" || l === "ship"); }
 // The faint mark of a touch drive: a ring of the full-throttle radius round the touch start and a dot under the finger.
 function showStick(p) {
@@ -2124,76 +2112,15 @@ function showStick(p) {
   ui.stick.firstElementChild.style.transform = `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
 }
 function groundPoint(px, py) { return view.unproject(px, py, 0); }
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("pointerdown", (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  gamepad.release();
-  // A right-click deletes the piece under the pointer with any tool (plan 21).
-  if (e.button === 2) { if (editing && state) deleteAtPoint(e.clientX, e.clientY); return; }
-  // A tap on the world closes the build window and does nothing else (plan 58).
-  if (picker.windowOpen) { picker.setWindow(false); placePanels(); return; }
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
-  if (pointers.size === 1) {
-    // Issue 175: a plain drag pans, a tap lays on release; Shift held down lays or removes a run along the drag.
-    if (editing && state && e.shiftKey && editPointerDown(e)) { gesture = { kind: "edit", id: e.pointerId }; return; }
-    if (editing && state) { gesture = { kind: "etap", id: e.pointerId }; return; }
-    gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
-  } else if (pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    if (gesture && gesture.kind === "boost") { endBoost(); showStick(null); }
-    // A placement begun by the first finger is taken back when a second lands: the two-finger tap deletes instead.
-    if (gesture && gesture.kind === "edit" && drag && editing) { const e0 = history[history.length - 1]; if (e0 === drag.entry && !drag.del) { undo(); } }
-    drag = null;
-    gesture = { kind: "pinch", base: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, t: performance.now(), first: { x: a.startX, y: a.startY }, moved: false, run: zoomRun() };
-  }
+// The canvas's pointer handlers (a tap, a pan, a boost, the edit drag, the pinch and the wheel) are client/pointer.js
+// (plan 71, Settled 4): main.js hands them the state they read and the acts they run.
+const pointer = attachPointers(canvas, {
+  get state() { return state; }, get editing() { return editing; }, get pilotOn() { return pilotOn; }, get focus() { return focus; }, get view() { return view; },
+  get picker() { return picker; }, get history() { return history; },
+  get drag() { return drag; }, set drag(v) { drag = v; }, get hoverInfo() { return hoverInfo; }, set hoverInfo(v) { hoverInfo = v; },
+  releaseGamepad: () => gamepad.release(), ZOOM_EASE_MS,
+  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo, zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
 });
-canvas.addEventListener("pointermove", (e) => {
-  const p = pointers.get(e.pointerId);
-  if (editing && state && (!p || gesture?.kind === "edit")) editPointerMove(e);
-  if (!p || !state) return;
-  const prev = { x: p.x, y: p.y };
-  p.x = e.clientX; p.y = e.clientY;
-  if (!gesture || gesture.kind === "edit") return;
-  if (gesture.kind === "tap" || gesture.kind === "etap") {
-    if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
-    const finger = e.pointerType === "touch";
-    gesture = { kind: gesture.kind === "etap" ? "pan" : (finger ? touchDrives() : pilotOn) ? "boost" : "pan", id: e.pointerId, finger };
-    if (gesture.kind === "boost" && !pilotOn) setPilot(true);
-  }
-  if (gesture.kind === "boost") { sendBoost(p); if (gesture.finger) showStick(p); return; }
-  if (gesture.kind === "pan") { panBy(prev, p); return; }
-  if (gesture.kind === "pinch" && pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    const dist = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if (Math.hypot(mid.x - gesture.mid.x, mid.y - gesture.mid.y) > TAP_SLOP_PX || Math.abs(dist - gesture.base) > TAP_SLOP_PX) gesture.moved = true;
-    if (editing && !gesture.moved) return;
-    panBy(gesture.mid, mid); gesture.mid = mid;
-    // The frame follows the fingers' spread one to one (plan 59): the zoom moves by the log of the
-    // spread's change over the log of the tier's range; one contact is one zoom run.
-    if (gesture.moved && Math.abs(Math.log(dist / gesture.base)) > 1e-3) {
-      const range = Math.log(levelHalfH(focus.kind, focus.id, 0) / levelHalfH(focus.kind, focus.id, 1));
-      if (range > 0) runZoom(gesture.run, Math.log(dist / gesture.base) / range, { animate: false, ms: 0 });
-      gesture.base = dist;
-    }
-  }
-});
-canvas.addEventListener("pointerleave", () => { if (hoverInfo) hoverInfo = { ...hoverInfo, live: false }; });
-const TWO_FINGER_TAP_MS = 350;
-function endPointer(e) {
-  const p = pointers.get(e.pointerId); if (!p) return;
-  pointers.delete(e.pointerId);
-  if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y, { shift: e.shiftKey, downAt: gesture.t });
-  if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); drag = null; }
-  // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
-  if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
-  if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) { endBoost(); showStick(null); }
-  if (gesture && gesture.kind === "edit") drag = null;
-  if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
-  // The finger left after a pinch pans on, except where a finger drives: there it does nothing until it lifts.
-  gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
-  if (gesture && (pilotOn || (e.pointerType === "touch" && touchDrives()))) gesture = null;
-}
-canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
   if (!a || !b) return;
@@ -2209,17 +2136,6 @@ function sendBoost(p) {
   if (now - lastStickSend > STICK_SEND_MS) { lastStickSend = now; sendStick(); }
 }
 function endBoost() { boost = null; sendStick(); }
-// The wheel: events closer than WHEEL_RUN_MS are one zoom run; each moves the zoom by its deltaY over
-// WHEEL_SCALE of a tier (lines and pages are turned into pixels first).
-let wheelRun = null;
-canvas.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  if (!state) return;
-  const now = performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? view.height : 1);
-  if (!wheelRun || now - wheelRun.last > WHEEL_RUN_MS) wheelRun = zoomRun();
-  wheelRun.last = now;
-  runZoom(wheelRun, -dy / WHEEL_SCALE, { ms: ZOOM_EASE_MS });
-}, { passive: false });
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
 
@@ -2824,7 +2740,7 @@ window.__dbg = (what, arg) => {
   if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
-  if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
+  if (what === "gesture") return { pointers: pointer.pointers.size, gesture: pointer.gesture && pointer.gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }
