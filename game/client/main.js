@@ -24,6 +24,7 @@ import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
 import { renderGoMenu } from "./gomenu.js";
+import { createBeds } from "./beds.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat, batchShare, batchStep } from "./pulse.js";
@@ -202,59 +203,23 @@ function held() {
   if (state !== heldState) { heldState = state; const me = myShip(); heldNow = state && me ? heldOf(state, me) : null; }
   return heldNow;
 }
-// A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
-// field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
-function scan(name) {
-  const me = myShip(), why = me && state ? scanReason(state, me, name) : "NO SHIP";
-  if (why) { toast(`SCAN: ${why}`); return; }
-  net.send({ type: "scan", item: name }); sound.cue("select");
-  const raw = bedOf(name), p = planet(me.surface), t0 = performance.now();
-  const wait = () => {
-    if (state && me && p && scannedOres(state, myShip(), p, me.face ?? homeFace(p)).includes(raw)) { showBed(name); return; }
-    if (performance.now() - t0 < 3000) setTimeout(wait, 100);
-  };
-  wait();
-}
-// The nearest known bed of an item's raw on the face your ship is on (plan 58 as amended 2026-11-15): a field with ore
-// left that the crew has seen or scanned for, or for Stone also a seen rock, whichever is nearer. { best } or { why }.
-function nearestBed(name) {
-  const me = myShip(), raw = bedOf(name), it = itemOf(name);
-  if (!raw) return { why: it?.stage === "gas" ? "A CONDENSER DRAWS IT" : "MADE, NOT MINED" };
-  const p = me && me.surface && !me.warp ? planet(me.surface) : null;
-  if (!p) return { why: "NOT ON A SURFACE" };
-  const face = me.face ?? homeFace(p), key = surfaceKey(p.id, face), L = layoutOf(p, face), bits = seenBits(key, L.side);
-  const scanned = scannedOres(state, me, p, face), left = state.surfaces[key]?.fields, sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
-  let best = null;
-  L.fields.forEach((fd, i) => {
-    if (fd.ore !== raw || (left && left[i] <= 0) || !(scanned.includes(raw) || isSeen(bits, L.side, fd.x, fd.y))) return;
-    const d = Math.hypot(fd.x + 0.5 - sx, fd.y + 0.5 - sy);
-    if (!best || d < best.d) best = { d, x: fd.x, y: fd.y, rock: false, p, sel: { kind: "field", id: p.id, field: i } };
-  });
-  // Stone also comes from clearing rock.
-  if (raw === "Stone") {
-    const cleared = new Set(state.surfaces[key]?.cleared ?? []);
-    for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) {
-      if (L.ground(x, y) !== ROCK || cleared.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue;
-      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
-      if (!best || d < best.d) best = { d, x, y, rock: true, p, sel: { kind: "rock", id: p.id, field: null, x, y } };
-    }
-  }
-  return best ? { best } : { why: `NO ${raw.toUpperCase()} ${raw === "Stone" ? "OR ROCK " : ""}KNOWN ON THIS FACE${bedOf(name) && raw !== "Stone" ? ": SCAN FOR IT" : ""}` };
-}
-// A Materials row's Go button: the nearest known bed is selected and the ship sent to it (a field: drive there and
-// collect; a rock: harvest it); the window closes so the view shows it.
-function showBed(name) {
-  const { best, why } = nearestBed(name);
-  if (!best) { toast(`GO: ${why}`); return; }
-  if (editing) setEditing(false);
-  toggleBuildWindow(false); closeGuide();
-  setSelection(best.sel); sound.cue("select");
-  const f = surfaceFrame(best.p), c = focusCentre();
-  pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
-  view.rig.set(levelPose(), { ms: TURN_MS });
-  if (best.rock) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); }
-  else navigateTo({ kind: "field", id: best.p.id, field: best.sel.field });
-}
+// A material's beds, and a Materials row's Scan and Go (client/beds.js).
+const beds = createBeds({
+  state: () => state, ship: () => myShip(),
+  seen: (x, y) => { const me = myShip(), p = me?.surface ? planet(me.surface) : null; if (!p) return false; const face = me.face ?? homeFace(p), n = layoutOf(p, face).side; return isSeen(seenBits(surfaceKey(p.id, face), n), n, x, y); },
+  toast: (text) => toast(text), send: (msg) => net.send(msg), cue: (id) => sound.cue(id),
+  show(best) {
+    if (editing) setEditing(false);
+    toggleBuildWindow(false); closeGuide();
+    setSelection(best.sel); sound.cue("select");
+    const f = surfaceFrame(best.p), c = focusCentre();
+    pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
+    view.rig.set(levelPose(), { ms: TURN_MS });
+  },
+  harvest(best) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); },
+  navigate: (hit) => navigateTo(hit),
+});
+const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name), showBed = (name) => beds.show(name);
 // Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
 const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
