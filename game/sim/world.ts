@@ -127,7 +127,7 @@ export type GalaxyState = { count: number; home: number; visited: number[] };
 // jobs: the home depot's carry jobs (plan 34, sim/jobs.ts).
 // reached: per crew track and surface key, the faces a crew has crossed to (plan 55's first-crossing log line).
 // crews: the crew records (plan 57), defaultCrew is the id of the world's default crew.
-export type WorldState = { fog?: { key: string; bits: string } | null; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25 | 26; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
+export type WorldState = { fog?: { key: string; bits: string } | null; heard?: string[]; reached?: Record<string, boolean>; v: 20 | 21 | 22 | 23 | 24 | 25 | 26; trade: TradeState; drones: Drone[]; wrecks: Wreck[]; goals?: GoalsState; jobs?: JobsState; crews: Crew[]; defaultCrew?: string; seed: string; galaxy: GalaxyState; sectors: Record<number, Sector>; t: number; ships: Ship[]; ore: Ore[]; structures: Structure[]; surfaces: Record<string, SurfaceState>; log: string[]; nextId: number; savedAt: number };
 
 export type ClientOrder = { kind: OrderKind; target?: string; field?: number; face?: number; x?: number; y?: number; land?: string };
 // orient is optional: a piece sent without one (an older client, an agent) takes its dir's upright orientation.

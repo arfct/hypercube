@@ -29,3 +29,4 @@ export * from "./research.js";
 export * from "./samples.js";
 export * from "./inbound.js";
 export * from "./storage.js";
+export * from "./names.js";
