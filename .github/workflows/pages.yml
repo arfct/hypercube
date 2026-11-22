@@ -37,8 +37,10 @@ jobs:
           path: _site
 
   # The three game jobs install without running package scripts and read the Node version from .nvmrc.
+  # They run on Danvers, the self-hosted Mac runner (arfct/internal fleet/setup/danvers.md), one at a time,
+  # so they use no billed GitHub-hosted minutes.
   game-check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
     defaults:
       run:
@@ -65,7 +67,7 @@ jobs:
 
   # The climb to the first warp on two seeds: minutes each, so beside the fast tier, not in it.
   climb:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
     defaults:
       run:
@@ -85,7 +87,7 @@ jobs:
   # made up inside the run (game/scripts/lib/worker.mjs), then every *-live.mjs against it. No
   # repository secret is in this job.
   live:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
     defaults:
       run:
