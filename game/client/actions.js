@@ -6,6 +6,7 @@
 // build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
+import { itemName } from "./names.js";
 import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
@@ -135,7 +136,8 @@ export function selName(state, sel) {
 export function fieldName(state, bodyId, field, face) {
   const p = state.sector.planets.find((q) => q.id === bodyId) ?? state.sector.moons?.find((q) => q.id === bodyId);
   const f = p && Number.isInteger(field) ? layoutOf(state, p, face ?? undefined).fields[field] : null;
-  return `${f ? `${up(f.ore)} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
+  // The ore by the name the crew has for it (plan 71, workstream E): plain once found, else in the phonemic script.
+  return `${f ? `${itemName(f.ore, { met: true })} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a

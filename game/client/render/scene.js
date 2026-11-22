@@ -23,6 +23,7 @@ import { isNpcId } from "../trade.js";
 import { motion } from "../predict.js";
 import { sampleValue } from "../actions.js";
 import { hover, HOVER_NAMED } from "../pointer.js";
+import { itemName } from "../names.js";
 import { drawMarkers } from "../markers.js";
 import * as VS from "../view-state.js";
 import { orderLegs, legPath } from "../orders.js";
@@ -991,7 +992,7 @@ function drawSurface(o, p, a = 1) {
     const visible = written && ore > 0 && (scanned.includes(fd.ore) || o.fog.seen(fd.x, fd.y)), symbol = itemOf(fd.ore)?.symbol || fd.ore[0];
     const colour = oreColour(fd.ore);
     // The symbol is centred on the field; the field you stand in also reads its ore and amount, below the centre.
-    if (i === standing) o.fields[i].label.place(x, y, 0, `${fd.ore.toUpperCase()} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);
+    if (i === standing) o.fields[i].label.place(x, y, 0, `${itemName(fd.ore, { met: true })} ${ore}`, 0, symbol, true); else o.fields[i].label.place(x, y, 0, "", 0, symbol, true);
     o.fields[i].label.show(visible);
     o.fields[i].label.el.style.color = colour;
   });

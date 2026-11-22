@@ -1,6 +1,7 @@
 // The Go menu (plans 44 and 63): its destination rows as a pure function of the state, and the menu
 // drawn from them. goRows and detectedFields read the sim only, so scripts/gomenu-path.mjs runs them
 // in Node; renderGoMenu takes what it reads and calls from main.js and touches the DOM only when called.
+import { upper, setLabel } from "./names.js";
 import { canGo, haulBase, homeFace, layoutOf, surfaceKey, fieldKnown, planetById, neighboursOf, isNpcBase, mayTake, sectorIndexOfStructure, CELL_UNITS } from "./sim/index.js";
 
 // The fields the crew has seen on the face your ship is on, not worked out, nearest first, at most `limit`.
@@ -77,12 +78,12 @@ export function renderGoMenu(host, d) {
         const queue = e.shiftKey || d.fast();
         d.send({ type: "order", kind: "go", target: r.id, ...(queue ? { queue: true } : {}) });
         if (d.pilotOn) d.dropStick();
-        d.toast(`${queue ? "QUEUED" : "NAVIGATING TO"}${queue ? ":" : ""} ${r.name.toUpperCase()}`);
+        d.toast(`${queue ? "QUEUED" : "NAVIGATING TO"}${queue ? ":" : ""} ${upper(r.name)}`);
       });
       host.append(b); continue;
     }
     const b = row("row", r.home ? "home" : r.kind === "field" || r.kind === "ore" ? "front_loader" : "navigation");
-    b.querySelector(".t").textContent = r.home ? "Home" : d.name(r);
+    setLabel(b.querySelector(".t"), r.home ? "Home" : d.name(r));
     b.addEventListener("click", (e) => d.navigate({ kind: r.kind, id: r.id, field: r.field }, e.shiftKey || d.fast()));
     host.append(b);
   }

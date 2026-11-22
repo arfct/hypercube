@@ -14,6 +14,7 @@
 // `state` is { hover, focus }: the id of the row the pointer is over and the one with focus.
 import { Grid, button, divider, faces, field, heading, iconBox, iconButton, icons, kv, note, row, slider, windowFrame } from "@arfct/system-ascii";
 import { FACE, fillBar } from "./theme.js";
+import { upper } from "../names.js";
 
 const len = (s) => [...(s ?? "")].length;
 
@@ -74,13 +75,13 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
         const value = it.input ? " ".repeat(Math.min(iw - 8, Math.max(12, it.input))) : it.value;
         const h = row(g, 1, y, iw, {
           id: it.id,
-          label: it.label.toUpperCase(),
+          label: upper(it.label),
           icon: it.icon,
           key: it.key,
-          value: value ? value.toUpperCase() : value,
+          value: value ? upper(value) : value,
           indent: it.sub ? 2 : 0,
           on: it.on,
-          line2: it.line2 ? it.line2.toUpperCase() : undefined,
+          line2: it.line2 ? upper(it.line2) : undefined,
           tone: it.grey ? "ghostText" : "accent",
           state: st(it.id),
         });
@@ -92,17 +93,17 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
         y += h;
       } else if (it.kind === "kv") {
         if (it.head) {
-          g.line(3, y, it.label.toUpperCase(), { width: Math.max(1, iw - len(it.value) - 5), fg: "accent" });
-          g.textRight(w - 4, y, it.value.toUpperCase(), "dim");
-        } else kv(g, 3, y, iw - 4, it.label.toUpperCase(), it.value.toUpperCase());
+          g.line(3, y, upper(it.label), { width: Math.max(1, iw - len(it.value) - 5), fg: "accent" });
+          g.textRight(w - 4, y, upper(it.value), "dim");
+        } else kv(g, 3, y, iw - 4, upper(it.label), upper(it.value));
         y += 1;
       } else if (it.kind === "sep") {
         divider(g, 0, y, w);
         y += 1;
       } else if (it.kind === "heading") {
-        y += heading(g, 3, y, iw - 4, it.text.toUpperCase());
+        y += heading(g, 3, y, iw - 4, upper(it.text));
       } else if (it.kind === "note") {
-        y += note(g, 3, y, Math.max(4, iw - 4), it.text.toUpperCase(), { fg: it.tone ?? "dim" });
+        y += note(g, 3, y, Math.max(4, iw - 4), upper(it.text), { fg: it.tone ?? "dim" });
       } else if (it.kind === "ctl") {
         // icon, label, then from the right: [button] value [button], or a slider and its value, or text and a button.
         const btns = it.buttons ?? [];
@@ -113,7 +114,7 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
           g.icon(c, ty, 2, 1, it.icon, "accent");
           c += 3;
         }
-        g.line(c, ty, it.label.toUpperCase(), { width: Math.min(len(it.label), iw - c), fg: "accent" });
+        g.line(c, ty, upper(it.label), { width: Math.min(len(it.label), iw - c), fg: "accent" });
         c += (it.range ? rangeL : len(it.label)) + 2;
         let r = w - 3;
         const ib = (b, at) => iconButton(g, at, y, { id: b.id, icon: b.icon, label: b.label, size: "step", face: FACE, scale, state: st(b.id) });
@@ -121,7 +122,7 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
         if (btns.length === 2) {
           ib(btns[1], r - bw + 1);
           r -= bw;
-          const v = (it.value ?? "").toUpperCase();
+          const v = upper(it.value ?? "");
           g.textRight(r - 1, ty, v.padStart(4), "selected");
           r -= Math.max(4, len(v)) + 2;
           ib(btns[0], r - bw + 1);
@@ -144,7 +145,7 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
         y += it.rows;
       } else if (it.kind === "button") {
         const lw = len(it.label) + 2;
-        button(g, w - 3 - lw + 1, y, { id: it.id, label: it.label.toUpperCase(), on: st(it.id) !== "rest" });
+        button(g, w - 3 - lw + 1, y, { id: it.id, label: upper(it.label), on: st(it.id) !== "rest" });
         g.band(y, 1, 44);
         y += 1;
       } else if (it.kind === "chips") {
@@ -152,7 +153,7 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
         let x = 1;
         it.items.forEach((c, i) => {
           const cw = i === n - 1 ? iw + 1 - x : Math.floor(iw / n);
-          row(g, x, y, cw, { id: c.id, label: c.label.toUpperCase(), icon: c.icon, tone: c.grey ? "ghostText" : "accent", state: st(c.id) });
+          row(g, x, y, cw, { id: c.id, label: upper(c.label), icon: c.icon, tone: c.grey ? "ghostText" : "accent", state: st(c.id) });
           x += cw;
         });
         y += 1;
@@ -175,9 +176,9 @@ export function menuGrid(list, { minCols = 28, maxCols = 44, state = {}, title, 
   // same fill, so nothing behind the window shows through it.
   windowFrame(g, 0, 0, w, h, {
     titleStyle: "chip",
-    title: title ? ` ${title.toUpperCase()} ` : undefined,
-    status: status ? { text: ` ${status.toUpperCase()} `, tone: "dim" } : undefined,
-    close: close ? { id: close.id, label: (close.label ?? "Close").toUpperCase(), state: st(close.id) } : undefined,
+    title: title ? ` ${upper(title)} ` : undefined,
+    status: status ? { text: ` ${upper(status)} `, tone: "dim" } : undefined,
+    close: close ? { id: close.id, label: upper(close.label ?? "Close"), state: st(close.id) } : undefined,
   });
   if (title || status || close) fillBar(g, 0, 0, w);
   const { slots } = place(g, y0);

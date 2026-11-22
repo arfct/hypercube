@@ -4,6 +4,7 @@
 // are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
 // string the server refuses with, and a tap on a greyed one says why.
 import { textRegion, colsFor, itemRun } from "./ascii.js";
+import { itemName, cols as colsOf } from "./names.js";
 import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
@@ -28,8 +29,8 @@ export function itemLine(name, n, cols) {
 // itself, tapped while editing, or its row in the Computer's panel); then what it waits on, each need
 // with its count, its symbol and its name written out, a raw marked RAW (the symbol alone does not
 // tell Coal from Carbon), wrapped to the column. A docked ship's machines say whose stock they draw on.
-function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [up(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
-const runsWidth = (runs) => runs.reduce((a, r) => a + r[0].length, 0);
+function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [itemName(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
+const runsWidth = (runs) => runs.reduce((a, r) => a + colsOf(r[0]), 0);
 function machineLines(state, owner, pieces, cols = 40) {
   const ms = pieces.filter((q) => q.welded && machineOf(q.block));
   if (!ms.length) return [];
@@ -42,7 +43,7 @@ function machineLines(state, owner, pieces, cols = 40) {
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
     const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : st.state === "unset" ? "flag" : "alert";
     lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
-    if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [up(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
+    if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [itemName(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
     let line = null, first = true;
     for (const [n, k] of st.needs) {
       const runs = needRuns(n, k);

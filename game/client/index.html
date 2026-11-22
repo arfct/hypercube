@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/buildwin.css">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; --ink:#EDEDF6; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"jgs-vector-cell", "Noto Sans Symbols", ui-monospace, monospace; font-variant-ligatures:none; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--lav); font-family:"jgs-extended-cell", "Noto Sans Symbols", ui-monospace, monospace; font-variant-ligatures:none; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none; -webkit-touch-callout:none; }
   canvas#map { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   /* The text regions (consoles, away log, toast, tip) are cells drawn by system-ascii's renderDOM (client/ascii.js);
      the flicker on load is the system's motion, row by row, off under reduced motion. The text stays in .sr for screen readers. */
@@ -49,11 +49,11 @@
   .gwin .gw-x { width:44px; min-width:44px; height:44px; border:0; background:none; }
   .gwin .gw-body { flex:1; min-height:96px; overflow-y:auto; touch-action:pan-y; padding:4px 12px 8px; }
   .gwin #chatInput.gw-input { position:relative; left:auto; bottom:auto; width:auto; flex:none; margin:0 12px 10px; }
-  #chatInput { position:fixed; left:calc(10px + var(--sal)); bottom:104px; width:min(420px, calc(100vw - 20px - var(--sal) - var(--sar))); box-sizing:border-box; z-index:8; font:var(--cell-font) "jgs-vector-cell", ui-monospace, monospace; letter-spacing:0; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:8px 10px; outline:none; text-transform:uppercase; }
+  #chatInput { position:fixed; left:calc(10px + var(--sal)); bottom:104px; width:min(420px, calc(100vw - 20px - var(--sal) - var(--sar))); box-sizing:border-box; z-index:8; font:var(--cell-font) "jgs-extended-cell", ui-monospace, monospace; letter-spacing:0; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:8px 10px; outline:none; text-transform:uppercase; }
   #chatInput[hidden] { display:none; }
   #chatInput::placeholder { color:var(--dim, #8A8AA8); }
   /* The debug console (issue #195): dropped from the top by the back-tick key, above everything but the sign-in gate. */
-  #console { position:fixed; left:0; right:0; top:0; height:min(45vh, 420px); display:flex; flex-direction:column; box-sizing:border-box; padding:calc(var(--sat) + 8px) calc(12px + var(--sar)) 8px calc(12px + var(--sal)); background:rgba(22,22,29,.94); border-bottom:1px solid var(--lav); z-index:8; font:var(--cell-font) "jgs-vector-cell", ui-monospace, monospace; letter-spacing:0; color:var(--lav); -webkit-user-select:text; user-select:text; }
+  #console { position:fixed; left:0; right:0; top:0; height:min(45vh, 420px); display:flex; flex-direction:column; box-sizing:border-box; padding:calc(var(--sat) + 8px) calc(12px + var(--sar)) 8px calc(12px + var(--sal)); background:rgba(22,22,29,.94); border-bottom:1px solid var(--lav); z-index:8; font:var(--cell-font) "jgs-extended-cell", ui-monospace, monospace; letter-spacing:0; color:var(--lav); -webkit-user-select:text; user-select:text; }
   #console[hidden] { display:none; }
   #console .out { flex:1; overflow-y:auto; white-space:pre-wrap; word-break:break-word; line-height:var(--cell-h); }
   #console .out .cmd { color:var(--flag); }
@@ -186,7 +186,7 @@
   #gateWorld { font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; color:var(--dim); }
   #gateWorld b { font-weight:inherit; color:var(--flag); text-transform:none; }
   /* The join code field (plan 70): one cell row tall inside its three-row frame; padding inside the frame takes its touch target to 45 px, and the text shows (the host makes controls transparent). */
-  #settings #dlgWorldName { box-sizing:content-box !important; padding:13px 0 !important; margin-top:-13px !important; color:#c6ff00 !important; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; outline:none !important; }
+  #settings #dlgWorldName { box-sizing:content-box !important; padding:13px 0 !important; margin-top:-13px !important; color:#c6ff00 !important; font:var(--cell-font) jgs-extended-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; outline:none !important; }
   #settings .line[hidden] { display:none; }
   #settings #dlgWorldName::placeholder { color:var(--dim); opacity:1; }
   #gate form { display:flex; flex-direction:column; gap:10px; font-size:12px; letter-spacing:0; width:242px; }
@@ -236,7 +236,7 @@
   #dragStick::after { content:""; position:absolute; left:-2px; top:-2px; width:4px; height:4px; background:var(--lav); opacity:.4; }
   #dragStick i { position:absolute; left:-11px; top:-11px; width:22px; height:22px; box-sizing:border-box; border:var(--font-px, 1px) solid var(--flag); border-radius:50%; opacity:.5; }
   #labels { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
-  #labels .lbl { position:absolute; left:0; top:0; font-family:jgs-vector-cell; font-size:var(--cell-font); line-height:var(--cell-h); letter-spacing:0; white-space:nowrap; text-transform:uppercase; }
+  #labels .lbl { position:absolute; left:0; top:0; font-family:jgs-extended-cell; font-size:var(--cell-font); line-height:var(--cell-h); letter-spacing:0; white-space:nowrap; text-transform:uppercase; }
   /* An item symbol on a label: twice the label's size, in the symbol font. */
   /* A sample on the surface (plan 56): the lozenge at an item symbol's size, its worth beside it in the label's own size. */
   #labels .lbl.smp { font-size:var(--cell-font); }
@@ -314,13 +314,13 @@
   .sa-win input[type=range].sa-ctl::-webkit-slider-runnable-track { background:transparent; height:100%; }
   .sa-win input[type=range].sa-ctl::-webkit-slider-thumb { -webkit-appearance:none; width:var(--cell-w); height:100%; background:transparent; }
   .sa-win input[type=range].sa-ctl::-moz-range-thumb { width:var(--cell-w); background:transparent; border:0; }
-  .sa-win .sa-ctl input, .sa-win .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-vector-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
+  .sa-win .sa-ctl input, .sa-win .sa-input { position:absolute; margin:0; padding:0; border:0; outline:none; background:transparent; color:#c6ff00; font:var(--cell-font) jgs-extended-cell; line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; text-align:left; }
   .sa-ib { position:relative; background:transparent !important; border:0 !important; padding:0 !important; }
   .sa-ib > .ms { opacity:0; }
   .sa-ib > .ui-paint { position:absolute; pointer-events:none; }
   #away .box, #halt .box { position:relative; }
   /* Text fields (client/ui/field.js): the input in the face, three cells tall, inside the frame the grid draws. */
-  .sa-field { font:var(--cell-font) jgs-vector-cell !important; line-height:var(--cell-h) !important; letter-spacing:0 !important; height:calc(var(--cell-h) * 3) !important; padding:0 calc(var(--cell-w) * 2) !important; border:0 !important; border-radius:0 !important; background:transparent !important; outline:none !important; box-shadow:none !important; box-sizing:border-box !important; color:var(--lav) !important; caret-color:var(--flag); }
+  .sa-field { font:var(--cell-font) jgs-extended-cell !important; line-height:var(--cell-h) !important; letter-spacing:0 !important; height:calc(var(--cell-h) * 3) !important; padding:0 calc(var(--cell-w) * 2) !important; border:0 !important; border-radius:0 !important; background:transparent !important; outline:none !important; box-shadow:none !important; box-sizing:border-box !important; color:var(--lav) !important; caret-color:var(--flag); }
   .sa-field::placeholder { color:var(--dim) !important; }
   .sa-field-bg { pointer-events:none; }
   .sa-sr { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; padding:0 !important; margin:0 !important; border:0 !important; }

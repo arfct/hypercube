@@ -37,6 +37,7 @@ import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipe
 import { makeStateOf, heldOf } from "./buildmenu.js";
 import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
+import { bindNames, knowNow, upper, shortOre, veil, itemName } from "./names.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
 import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
@@ -62,6 +63,7 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
+import { named, spokenName } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
@@ -195,6 +197,8 @@ const guideActs = {
   },
 };
 const guide = guideCtl.guide;
+// Names (plan 71, workstream E): what the crew knows and has heard of, from the newest state and the guide.
+bindNames({ state: () => state, me: () => myShip(), guide: () => guide() });
 function updateGuide() { crew.redraw(); guideCtl.update(); }
 /** What your ship's costs are counted against (client/catalog.js heldOf), recomputed once per state message. */
 let heldState = null, heldNow = null;
@@ -239,7 +243,7 @@ function nearestBed(name) {
       if (!best || d < best.d) best = { d, x, y, rock: true, p, sel: { kind: "rock", id: p.id, field: null, x, y } };
     }
   }
-  return best ? { best } : { why: `NO ${raw.toUpperCase()} ${raw === "Stone" ? "OR ROCK " : ""}KNOWN ON THIS FACE${bedOf(name) && raw !== "Stone" ? ": SCAN FOR IT" : ""}` };
+  return best ? { best } : { why: veil(`NO ${raw.toUpperCase()} ${raw === "Stone" ? "OR ROCK " : ""}KNOWN ON THIS FACE${bedOf(name) && raw !== "Stone" ? ": SCAN FOR IT" : ""}`) };
 }
 // A Materials row's Go button: the nearest known bed is selected and the ship sent to it (a field: drive there and
 // collect; a rock: harvest it); the window closes so the view shows it.
@@ -466,7 +470,7 @@ function renderLog(flicker = null) {
   if (crew.chatOpen) crew.redraw();
   // With the Log open its history is dim and the lines still new are bright; closed, only the new lines and the feed show.
   const from = logOpen ? shown.length - live.filter((l) => l.log).length : 0;
-  const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
+  const lines = shown.map((l, i) => [[upper(veil(String(l))), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
@@ -485,7 +489,7 @@ function logRoom(lines) {
 let logBottom = 104;
 // It hides while a window or menu opens over the bottom left (the inventory, the build window, Crew, a menu).
 function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen || guideWin?.isOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
-function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
+function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? upper(veil(String(text))).split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
 // ---- identity ----
@@ -1472,7 +1476,7 @@ export function drawTelemetry(me) {
     if (chosen) {
       const p = chosen;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o.replace(/ ore$/, "")}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${shortOre(knowNow(), o)}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
       // The hazard is named before landing (plan 40).
       const hz = p.explored ? planetHazardLine(p, pad) : null;
       if (hz) lines.push(hz);
@@ -1880,7 +1884,7 @@ function guideTarget() {
   guideAimState = state; guideAim = null;
   const g = guide(), me = myShip();
   if (!g || !me || !me.surface) return null;
-  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
   return guideAim;
 }
 initMarkers({
@@ -1907,7 +1911,7 @@ function hoverPick(px, py) {
   const hit = pick3(px, py);
   if (!hit) return null;
   const sel = selectionOf(hit), p = sel.kind === "field" ? planet(sel.id) : null;
-  return { sel, name: (selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "").toUpperCase() };
+  return { sel, name: upper(selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "") };
 }
 // A tap selects (plan 44), at every level; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
@@ -2574,7 +2578,7 @@ let tipFor = null, tipTimer = 0;
 function tipText(b) { if (b.title) { b.dataset.tip = b.title; b.removeAttribute("title"); } return b.dataset.tip || b.getAttribute("aria-label") || ""; }
 function showTip(b) {
   const text = tipText(b); if (!text || b.hidden) return hideTip();
-  clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([text.toUpperCase()]);
+  clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([upper(text)]);
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
   // A tip sits above its button; under it for the camera control's, which are at the top of the screen.
   tip.style.left = `${x}px`; tip.style.top = `${b.closest("#cam") ? r.bottom + 4 : r.top - tip.offsetHeight - 8}px`;
@@ -2693,6 +2697,8 @@ window.__dbg = (what, arg) => {
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
   // The Guide window (plan 71): arg true / false opens and closes it; a tab's id or { tab, step, block, item } opens it there.
   if (what === "guideWin") { if (arg !== undefined) { if (arg === false) guideWin.toggle(false); else openGuide(arg === true ? undefined : arg); } const h = guideWin.host; return { open: guideWin.isOpen, tab: guideWin.tab, all: guideWin.all, status: h.querySelector(".gw-status")?.textContent ?? "", text: h.textContent, rows: [...h.querySelectorAll(".bw-row")].map((r) => r.dataset.step || r.dataset.block || r.dataset.item), at: h.querySelector(".bw-row.at")?.dataset ? { ...h.querySelector(".bw-row.at").dataset } : null, stages: [...h.querySelectorAll(".gd-stage .nm")].map((e) => e.textContent) }; }
+  // Names (plan 71, workstream E): each item's state for your crew, and the ores the home face's fields hold.
+  if (what === "names") { const k = knowNow(); return k ? { states: Object.fromEntries(ITEMS.map((i) => [i.name, named(k, i.name).state])), spoken: Object.fromEntries(ITEMS.map((i) => [i.name, spokenName(i.name)])) } : null; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
