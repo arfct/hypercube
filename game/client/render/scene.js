@@ -10,8 +10,10 @@ import { orientOf } from "../sim/orient.js";
 import { gridFrame, axisFrame, cellToWorld } from "../frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "../figure.js";
 import { createView, C, MORPH_MS, SKY_DOLLY } from "./index.js";
-import { blockParts, contentParts } from "./blockmodels.js";
-import { createScheduler, dealContents, contentsKey, breathe, EPOCH } from "../pulse.js";
+import { blockParts, contentParts, batchLine, unpaidParts } from "./blockmodels.js";
+import { createScheduler, dealContents, contentsKey, breathe, EPOCH, batchShare, batchStep, BATCH_STEPS } from "../pulse.js";
+import { createMarks } from "./marks.js";
+import { frameDues, duesKey } from "../place.js";
 import { tempoOf as scoreTempo } from "../music.js";
 import { facePoseOf, blendPose, faceBlend } from "./faceground.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./zoom.js";
@@ -26,7 +28,7 @@ import { damagedColor, damageKey } from "../hazard.js";
 import * as sound from "../sound.js";
 import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
-import { scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS } from "../sim/index.js";
+import { scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
 // steps live in main.js; the scene reads them each frame.
 import {
@@ -500,8 +502,49 @@ function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
     if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: reduced ? itemColour(p.item) : "#" + flashColour.set(pieceModel(q).color).lerp(flashTo.set(itemColour(p.item)), p.k).getHexString(), opacity: reduced ? p.k : 1, scale: p.scale, ...at }); continue; }
     const item = runningItem(q, grid);
     if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), EPOCH, reduced), scale: 1, ...at });
+    // The batch line (plan 71): a band round the block at the height of the batch's share done, in the product's colour.
+    if (item && q.batch) { const step = batchStep(batchShare(q.batch.left, machineOf(q.block)?.seconds)); list.push({ key: `b|${key}|${step}`, models: () => batchLine({ ...pieceModel(q), x: q.x - ox, y: q.y - oy }, step / BATCH_STEPS), faces: false, color: itemColour(item), opacity: 0.9, scale: 1, ...at }); }
   }
   station.fx(list);
+  // The product's symbol (plan 71): from the pulse's half beat it lifts off the block that made it and fades. Drawn
+  // only where a cell is large enough on screen to carry a symbol.
+  for (const sy of pulses.symbolsAt(now, reduced)) {
+    if (sy.owner !== grid.id) continue;
+    const q = grid.pieces?.find((x) => x.id === sy.piece), symbol = itemOf(sy.item)?.symbol; if (!q || !symbol) continue;
+    risen.push({ group: station.group, x: q.x + 0.5 - ox, y: q.y + 0.5 - oy, z: q.z + 1.15 + sy.rise, symbol, color: itemColour(sy.item), opacity: sy.opacity });
+  }
+}
+// The products' symbols of this frame, put as marks once every grid stands where it is drawn (the build view moves
+// its grid after blockStatus has run). Drawn only where a cell is large enough on screen to carry a symbol.
+const risen = [];
+function drawRisen() {
+  for (const r of risen) {
+    if (!r.group.visible) continue;
+    // The group's own matrix, not its world one: labels are placed in the scene's own space (the scene's root turns y over).
+    r.group.updateMatrix();
+    const a = markPoint.set(r.x, r.y, r.z).applyMatrix4(r.group.matrix), b = markBase.set(r.x, r.y, r.z - 1).applyMatrix4(r.group.matrix);
+    const pa = view.project(a.x, a.y, a.z), pb = view.project(b.x, b.y, b.z);
+    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < MARK_MIN_CELL_PX) continue;
+    marks.put(a.x, a.y, a.z, r.symbol, r.color, r.opacity);
+  }
+  risen.length = 0;
+}
+// Marks (render/marks.js): symbols put at world points each frame, between marks.begin() and marks.end() in draw().
+export const marks = createMarks(view);
+const markPoint = new THREE.Vector3(), markBase = new THREE.Vector3(), MARK_MIN_CELL_PX = 9;
+// Unpaid frames (plan 71, Decision 6): on the grid being edited, the frames the pool cannot pay for in the order they
+// were laid, each with the material it lacks (client/place.js). Worked out once per state, as the pieces' key is.
+const duesOfPieces = new WeakMap();
+export function unpaidFrames(pieces) {
+  if (!editing || !pieces) return null;
+  let d = duesOfPieces.get(pieces);
+  if (d === undefined) {
+    const t = editTarget(), me = myShip();
+    d = t && me && t.pieces === pieces && pieces.some((q) => !q.welded) ? frameDues(pieces, buildReach(me, t.structure)).unpaid : null;
+    if (d && !d.size) d = null;
+    duesOfPieces.set(pieces, d);
+  }
+  return d;
 }
 // A structure's pieces as one station, rebuilt when a piece changes (or the roof lifts on the
 // focused one); frames are dashed chartreuse until welded.
@@ -529,7 +572,7 @@ const pieceKeys = new WeakMap();
 function piecesKey(pieces, lifted, items = null) {
   const tag = `${lifted ? 1 : 0}${editing ? 1 : 0}${pieces.length}`, c = pieceKeys.get(pieces);
   if (c && c.tag === tag && c.items === items) return c.key;
-  const key = pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + (q.orient ?? "") + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing && pieces.some((q) => !q.welded) ? "|edit" : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : "");
+  const key = pieces.map((q) => q.id + (q.welded ? "w" : "f") + (q.dark || q.paused ? "d" : "") + q.dir + (q.orient ?? "") + q.color + damageKey(q)).join() + (lifted ? "|roof" : "") + (editing && pieces.some((q) => !q.welded) ? "|edit" : "") + (unpaidFrames(pieces) ? "|u" + duesKey(unpaidFrames(pieces)) : "") + (items ? "|" + contentsKey(dealContents(items, pieces)) : "");
   pieceKeys.set(pieces, { tag, items, key });
   return key;
 }
@@ -540,9 +583,11 @@ function pieceModel(q, z = q.z, frame = !q.welded) {
   return { kind: q.kind === "cube" ? "box" : q.kind === "flat" ? "pad" : q.kind, ...orientModel(q.kind, orientOf(q)), profile: q.profile, x: q.x, y: q.y, z, w: 1, d: 1, h: 1, color, frame };
 }
 function pieceModels(pieces, lifted, items = null) {
-  const dealt = items ? dealContents(items, pieces) : null;
+  const dealt = items ? dealContents(items, pieces) : null, unpaid = unpaidFrames(pieces);
   return pieces.filter((q) => q.welded || editing).flatMap((q) => {
-    const top = lifted && q.z === LAYERS - 1, parts = pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top);
+    const top = lifted && q.z === LAYERS - 1, laid = pieceParts(q, top ? q.z + ROOF_LIFT : q.z, !q.welded || top);
+    // A frame the pool cannot pay for is dim (plan 71); its missing material's symbol is a mark (drawEditView).
+    const parts = !q.welded && unpaid?.has(q.id) ? unpaidParts(laid) : laid;
     // What a welded bin holds (plan 62): a tray of item cubes inside it.
     if (dealt?.has(q.id) && !top) parts.push(...contentParts(q.block, pieceModel(q, q.z, false), dealt.get(q.id), itemColour));
     return parts;
@@ -598,6 +643,7 @@ export function draw(now) {
   pollGamepad();
   trackDirect(now);
   if (!state || !ground) return;
+  marks.begin();
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const { sector } = state, me = myShip(), sim = clock.now(now) ?? state.t;
   drawnAt = sim;
@@ -793,6 +839,7 @@ export function draw(now) {
   pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   sendPose(now);
+  drawRisen(); marks.end();
   const drawMs = view.render(now, lightAt);
   drawTelemetry(me);
   inventory.update();
@@ -1023,6 +1070,8 @@ function drawEditView(t, dt) {
   // The piece the Select tool holds: a chartreuse outline round its cell, kept while the tool is on.
   { const q = editing ? pickedPiece() : null; pickedBox.show(!!q); if (q) pickedBox.place(...cellToWorld(f, q.x, q.y, q.z), f.step, f.rot); }
   drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f, t.kind === "structure" ? t.structure : null);
+  // Each unpaid frame carries the symbol of the material it lacks (plan 71, Decision 6), in the frame's dim colour's brighter kin.
+  { const unpaid = unpaidFrames(t.pieces); if (unpaid) for (const q of t.pieces) { const lacks = !q.welded && unpaid.get(q.id); if (lacks) marks.put(...cellToWorld(f, q.x + 0.5, q.y + 0.5, q.z + 0.5), itemOf(lacks)?.symbol ?? "?", C.FLAG, 0.85); } }
   drawShots(f);
   stepFigure(t, f, dt);
   // A figure that just came out faces its way at once; after that it turns toward each new leg.

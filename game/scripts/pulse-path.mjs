@@ -2,7 +2,10 @@
 // envelope, a running machine's breathing, the dealing of a grid's pool over its bins, and productsOf's piece ids.
 
 import assert from "assert/strict";
-import { halfBeat, nextHalfBeat, EPOCH, createScheduler, envelope, breathe, dealContents, PULSE, LEAD } from "../client/pulse.js";
+import { halfBeat, nextHalfBeat, EPOCH, createScheduler, envelope, breathe, dealContents, PULSE, LEAD, batchShare, batchStep, BATCH_STEPS, symbolAt, SYMBOL } from "../client/pulse.js";
+import { batchLine, unpaidParts, UNPAID_FRAME } from "../client/render/blockmodels.js";
+import { pieceData, mergePieces } from "../client/render/pieces.js";
+import { MACHINES } from "../client/sim/index.js";
 import { productsOf } from "../client/cues.js";
 import { piece } from "../client/music.js";
 
@@ -106,6 +109,59 @@ const onGrid = (t, tempo, epoch) => { const k = (t - epoch) / halfBeat(tempo); r
   assert(gas.length === 1 && gas[0].item === "Argon" && gas[0].piece === "c1", "a Condenser's accumulator falling is a product");
   assert(productsOf(at(base(5, 10)), at(base(4.9, 10.1)), "me", () => true, () => "Argon").length === 0, "a rising accumulator is not");
   console.log("ok   productsOf names the producing piece, Condensers included");
+}
+
+// The batch line (plan 71, Proposed 6): its height is the batch's share done, from the sim's seconds left over the
+// machine's seconds a batch; the band is drawn round the block's cell at that height.
+{
+  assert(batchShare(10, 10) === 0 && batchShare(0, 10) === 1 && near(batchShare(2.5, 10), 0.75) && near(batchShare(15, 20), 0.25));
+  assert(batchShare(11, 10) === 0 && batchShare(-1, 10) === 0 && batchShare(5, 0) === 0 && batchShare(undefined, 10) === 0, "out of range reads as a batch not begun");
+  for (const m of MACHINES) for (let left = m.seconds; left >= 0; left -= m.seconds / 40) {
+    const share = batchShare(left, m.seconds), base = { x: 3, y: 4, z: 1, w: 1, d: 1, h: 1, color: "#fff" }, [band] = batchLine(base, share);
+    assert(near(share, 1 - left / m.seconds, 1e-9), `${m.name}: the share done at ${left} s left`);
+    assert(band.kind === "band" && near(band.z, base.z + share * base.h), `${m.name}: the line stands at the share done`);
+    assert(band.x < base.x && band.y < base.y && band.x + band.w > base.x + base.w && band.y + band.d > base.y + base.d, "the band runs outside the cell's four sides");
+    // The step drawn is within half a step of the share, and climbs with it.
+    assert(Math.abs(batchStep(share) / BATCH_STEPS - share) <= 0.5 / BATCH_STEPS + 1e-9);
+  }
+  assert(batchStep(0) === 0 && batchStep(1) === BATCH_STEPS && batchStep(2) === BATCH_STEPS);
+  // The band is the cell's outline, lines only: four edges at its floor, no faces.
+  const d = pieceData("band", "", "straight");
+  assert(d.lines.length === 4 * 6 && d.tris.every((t) => t.length === 0) && [...d.lines].every((v, i) => (i % 3 === 2 ? v === 0 : v === 0 || v === 1)));
+  const merged = mergePieces(batchLine({ x: 0, y: 0, z: 0, w: 1, d: 1, h: 1, color: "#fff" }, 0.5));
+  assert(merged.lines.length === 48 && [...merged.lines].filter((_, i) => i % 3 === 2).every((z) => z >= 0.5 - 1e-6 && z <= 0.53 + 1e-6), "merged, the line (two outlines a hair apart) lies at half the block's height");
+  console.log("ok   the batch line's height is the batch's share done");
+}
+
+// The product's symbol (plan 71, Proposed 6): scheduled on the pulse's own half beat, lifting and fading over a second;
+// under reduced motion it stands on the block for the second and does not move.
+{
+  const s = createScheduler(), epoch = 0, tempo = 60;
+  const [p] = s.schedule([{ owner: 3, piece: "f1", item: "Copper ingot" }], 10.1, tempo, epoch);
+  assert(near(p.at, 10.5) && near(s.pulseOf(3, "f1", 10.5).at, p.at));
+  assert(s.symbolsAt(10.2).length === 0 && s.symbolsAt(10.49).length === 0, "no symbol before the half beat");
+  const [y0] = s.symbolsAt(10.5);
+  assert(y0 && near(y0.at, p.at) && y0.owner === 3 && y0.piece === "f1" && y0.item === "Copper ingot" && y0.rise === 0 && y0.opacity === 1, "the symbol starts on the pulse's half beat, on the block");
+  const [y1] = s.symbolsAt(11), [y2] = s.symbolsAt(11.4);
+  assert(y1.rise > 0 && y1.rise < SYMBOL.RISE && y1.opacity < 1 && y2.rise > y1.rise && y2.opacity < y1.opacity && y2.opacity > 0, "it lifts and fades");
+  assert(s.pulseOf(3, "f1", 11.2) === null && s.symbolsAt(11.2).length === 1, "the symbol outlasts the pulse");
+  assert(s.symbolsAt(11.5).length === 0, "gone a second after the half beat");
+  assert(SYMBOL.END === 1 && symbolAt(0).rise === 0 && near(symbolAt(0.999).rise, SYMBOL.RISE, 1e-3) && symbolAt(1).opacity === 0 && symbolAt(-0.1).opacity === 0);
+  // Two productions in one half beat: two symbols at one time.
+  const two = createScheduler(); two.schedule([{ owner: 1, piece: "a", item: "Glass" }, { owner: 1, piece: "b", item: "Ceramic" }], 4.3, tempo, epoch);
+  assert(two.symbolsAt(4.6).length === 2 && two.symbolsAt(4.6).every((y) => near(y.at, 4.5)));
+  // Reduced motion: drawn, not moving, not fading, for the same second.
+  const r = createScheduler(); r.schedule([{ owner: 3, piece: "f1", item: "Copper ingot" }], 10.1, tempo, epoch);
+  for (const t of [10.5, 10.9, 11.4]) { const [y] = r.symbolsAt(t, true); assert(y.rise === 0 && y.opacity === 1, "reduced motion: the symbol appears without moving"); }
+  assert(r.symbolsAt(11.5, true).length === 0);
+  console.log("ok   the product's symbol is scheduled on the pulse's half beat");
+}
+
+// An unpaid frame's parts keep their shape and take the dim colour (plan 71, Decision 6).
+{
+  const parts = [{ kind: "box", x: 1, y: 2, z: 0, w: 1, d: 1, h: 1, color: "#C6FF00", frame: true }], dim = unpaidParts(parts);
+  assert(dim.length === 1 && dim[0].color === UNPAID_FRAME && dim[0].frame === true && dim[0].x === 1 && parts[0].color === "#C6FF00");
+  console.log("ok   an unpaid frame is the frame, dim");
 }
 
 console.log("pulse-path: all ok");
