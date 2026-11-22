@@ -71,6 +71,7 @@ import {
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
+  faceView,
 } from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -2769,6 +2770,8 @@ window.__dbg = (what, arg) => {
   if (what === "flicker") { for (const k of arg ?? ["catalog", "ship", "awaylog"]) ascii[k].flicker(); return true; }
   // The UI a guide's act opens, for an act given (the live test walks every kind) or the guide's own.
   if (what === "guideAct") { const g = arg ? { act: arg } : guide(); if (g) openAct(g, guideActs); return g?.act ?? null; }
+  // The face view (plan 71): the neighbouring faces' names as drawn, and how many the face the ship is on has.
+  if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }
   if (what === "guide") { const g = guide(); return { guide: g, strip: guideCtl.shown(), text: guideCtl.text(), dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }

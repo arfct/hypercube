@@ -16,6 +16,7 @@ import { createMarks } from "./marks.js";
 import { frameDues, duesKey } from "../place.js";
 import { tempoOf as scoreTempo } from "../music.js";
 import { facePoseOf, blendPose, faceBlend } from "./faceground.js";
+import { createFaceView, faceViewAlpha, nextStageFace } from "./faceview.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./zoom.js";
 import * as THREE from "three";
 import { isNpcId } from "../trade.js";
@@ -688,6 +689,7 @@ export function draw(now) {
   const onSurface = gid && (groundA > 0 || sid) ? surfaceObjects(planet(gid)) : null;
   // The surface last shown is kept, hidden, so the way back builds and uploads nothing (plan 65).
   if (surface) { surface.shown = !!onSurface; if (!onSurface) surface.hide(); }
+  if (!onSurface) faceView.hide();
   drawn.ground = groundA;
   const focusedStructure = focus.kind === "structure" ? structure(focus.id) : null;
   // At the ship tier in a planet's space, and in build mode on a base there, the body gives way to its
@@ -712,6 +714,7 @@ export function draw(now) {
     const fb = face.id === p.id ? face.b : 0;
     poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
     if (asSurface) drawSurface(onSurface, p, groundA);
+    if (asSurface) drawFaceView(p, groundA);
     showAt(o.marker, p.id === targetId && sid !== p.id, sysA); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && sysA >= 0.5); if (p.id === labelled && sysA >= 0.5) o.label.place(cx, cy, sid === p.id ? 0 : R * 1.6, p.name.toUpperCase());
   }
@@ -1040,6 +1043,18 @@ function stepFaceBlend(faceId, now) {
   } else { faceEase.b = target; faceEase.easing = false; }
   if (!body) faceEase.b = 0;
   return faceEase;
+}
+// The face view (plan 71, render/faceview.js): at the surface tier's wide end, outside build mode, the neighbouring
+// faces' names and the next stage's face outlined in chartreuse.
+export const faceView = createFaceView(view, { name: C.LAV, next: C.FLAG });
+function drawFaceView(p, groundA) {
+  const wide = tierEndHalfH("surface", p.id, 0), close = tierEndHalfH("surface", p.id, 2);
+  const z = focus.kind === "surface" && focus.id === p.id && !editing && close < wide ? Math.log(view.rig.shown.halfH / wide) / Math.log(close / wide) : 1;
+  const a = cut(faceViewAlpha(z) * groundA), me = myShip();
+  if (!(a > 0) || !me || me.surface !== p.id || !onShownFace(p, me)) { faceView.hide(); return; }
+  const f = surfaceFrame(p), faces = facesOf(shapeOf(p)), face = f.layout.face, w = shipWorld(me);
+  faceView.draw({ faces, face, pose: facePoseOf(faces[face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), a, from: [w.x, w.y, 0],
+    next: nextStageFace({ done: state.goals?.tracks[me.id], home: !!p.home, ship: me, face, layout: f.layout, faces }) });
 }
 // Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.
 function poseIntoFace(o, p, cx, cy, R, spin, b) {

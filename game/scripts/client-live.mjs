@@ -477,6 +477,21 @@ async function session(name, size) {
       await dbg("edit", false); await sleep(600);
       await targets("on the strip");
     }
+    // The face view (plan 71, Decision 4): at the surface tier's wide end every neighbouring face is on screen with its name,
+    // and the face the next stage asks for is the chartreuse one; closer in, none is drawn.
+    {
+      const before = await dbg("viewZoom");
+      await dbg("level", "surface"); await sleep(600); await dbg("viewZoom", 0); await sleep(2200);
+      const fv = await dbg("faceView"), labels = await dbg("labels");
+      const onScreen = (q) => q.x >= 0 && q.x <= fv.w && q.y >= 0 && q.y <= fv.h;
+      check(T("at the surface tier's wide end every neighbouring face is on screen with its name"), fv?.want >= 3 && fv.list.length === fv.want && fv.list.every((q) => onScreen(q) && labels.includes(q.name)), { faceView: fv, labels });
+      check(T("one neighbouring face is marked as the next stage's"), fv?.list.filter((q) => q.next).length === 1, fv?.list);
+      await shot("face-view");
+      await dbg("viewZoom", 0.5); await sleep(1800);
+      const closer = await dbg("faceView");
+      check(T("closer in no face is named"), closer?.list.length === 0 && !(await dbg("labels")).some((t) => /^FACE \d+$/.test(t)), closer?.list);
+      if (before?.kind === "surface") { await dbg("viewZoom", before.zoom); await sleep(900); }
+    }
     await dbg("window", true); await sleep(600);
     const state = () => run(`(() => ({ tab: document.querySelector(".bw-tab.on")?.dataset.tab, last: [...document.querySelectorAll(".bw-tab")].pop()?.dataset.tab, dotted: [...document.querySelectorAll(".bw-tab.guide")].map((e) => e.dataset.tab), next: [...document.querySelectorAll(".bw-row.next")].map((e) => e.dataset.item ?? e.dataset.block), help: document.querySelector(".bw-row.next .help")?.textContent }))()`);
     const w = await state();
