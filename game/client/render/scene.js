@@ -22,6 +22,8 @@ import * as THREE from "three";
 import { isNpcId } from "../trade.js";
 import { motion } from "../predict.js";
 import { sampleValue } from "../actions.js";
+import { hover, HOVER_NAMED } from "../pointer.js";
+import { drawMarkers } from "../markers.js";
 import * as VS from "../view-state.js";
 import { orderLegs, legPath } from "../orders.js";
 import { createWreckLayer } from "../wreck.js";
@@ -151,6 +153,7 @@ const droneMarks = createDroneMarks(view, C); // drones (plan 17): marks and rou
 export const shapeOf = (b) => b.shape || "cube";
 export let ground = null, star = null, shipPieces = null, stars = null, surface = null;
 export let selRing = null, selSquare = null;
+let hoverLabel = null;
 export let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null;
 
 export function buildSector() {
@@ -165,6 +168,7 @@ export function buildSector() {
   zoneDim = view.stroke({ shape: "circle", color: C.LAV, opacity: 0.18, segments: 128 }); zoneLit = view.stroke({ shape: "circle", color: C.FLAG, opacity: 0.85, segments: 128 });
   // The selection's ring (plan 44), chartreuse, over the bodies.
   selRing = view.stroke({ shape: "circle", color: C.FLAG, opacity: 0.95, segments: 64 }); view.overlay(selRing, true);
+  if (!hoverLabel) { hoverLabel = view.label(C.FLAG, 4); hoverLabel.el.classList.add("hov"); }
   // A selected rock is its cell's square at the pile's top (plan 63), not a ring over its neighbours.
   selSquare = view.stroke({ shape: "square", color: C.FLAG }); view.overlay(selSquare, true);
   buildOrderMarks();
@@ -325,6 +329,23 @@ function shipModel() {
   return pieces;
 }
 
+// A flying ship's shadow: one unit quad, scaled to the footprint of its pieces (their bounds on the grid, the
+// nose along +x), drawn over the ground and under everything that stands on it.
+const SHADOW_LIFT = 0.03, SHADOW_OPACITY = 0.5;
+let shadowParts = null;
+function makeShadow() {
+  shadowParts ??= { geometry: new THREE.PlaneGeometry(1, 1), material: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: SHADOW_OPACITY, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+  const m = new THREE.Mesh(shadowParts.geometry, shadowParts.material);
+  m.renderOrder = 1; m.visible = false;
+  view.scene.add(m);
+  // A handle as the scene's others are: remove() takes it out with the ship.
+  return { mesh: m, remove() { view.scene.remove(m); } };
+}
+function footprintOf(pieces) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const q of pieces) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x + 1); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y + 1); }
+  return { w: x1 - x0, d: y1 - y0 };
+}
 function shipObjects(ship) {
   let o = sceneObjects.ships.get(ship.id);
   const mine = ship.id === myShipId;
@@ -817,6 +838,14 @@ export function draw(now) {
     const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
     cx = fly.x; cy = fly.y; const z = fly.z + (ship.surface && !galaxyOn ? o.hover : 0);
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
+    // A ship in flight casts its footprint on the ground under it (plan 71): a dark quad on the rock's top or
+    // the plain, turned as the ship is, so the gap between the two reads as height.
+    { const lifted = !!ship.surface && !galaxyOn && ship.mode === "fly" && !ship.pad && seen && shipA >= 0.5 && mineK < 0.5 && !!ship.pieces?.length;
+      if (lifted) {
+        const sh = (o.shadow ??= makeShadow()).mesh, b = footprintOf(ship.pieces);
+        sh.position.set(cx, cy, Math.max(0, (o.hover ?? 0) - ROCK_LEVEL * w.k) + SHADOW_LIFT * w.k); sh.rotation.z = facing; sh.scale.set(Math.max(1, b.w) * s, Math.max(1, b.d) * s, 1);
+        sh.visible = true;
+      } else if (o.shadow) o.shadow.mesh.visible = false; }
     if (mineK > 0) {
       // The grid's pose: the pieces' footprint centre where the ship's frame puts it, the frame's turn and step.
       const f = shipFrame(ship), off = o.markOffset ?? { ox: SN / 2, oy: SN / 2 }, [gx, gy] = cellToWorld(f, off.ox, off.oy), k = mineK, g = o.station.group;
@@ -835,7 +864,15 @@ export function draw(now) {
   wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || groundA < 0.5 || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
   for (const [id, o] of sceneObjects.ships) if (!liveShips.has(id)) { for (const h of Object.values(o)) h?.remove?.(); sceneObjects.ships.delete(id); const f = shipFigures.get(id); if (f) { f.body.remove(); f.load.remove(); shipFigures.delete(id); } }
   const lightAt = { ...levelPose().centre };
-  const ring = selectionAnchor(anchors, minPx, galaxyOn, sid ? onSurface : null);
+  const ring = selectionAnchor(anchors, minPx, galaxyOn, sid ? onSurface : null, selection);
+  // The name of what the mouse rests on (plan 71, client/pointer.js): a field, a sample, a base or a ship, written
+  // above the thing. Your own ship and a field you stand in already read their names.
+  { const h = hover.at, me = myShip(), named = h && HOVER_NAMED.includes(h.sel.kind) && !(h.sel.kind === "ship" && h.sel.id === myShipId) && !(h.sel.kind === "field" && me && sid && me.surface === sid && onSurface && onShownFace(onSurface, me) && fieldAt(layoutOf(onSurface), me.x, me.y) === h.sel.field);
+    // A thing whose own label is up (the base in reach) is named already.
+    const own = h && (h.sel.kind === "structure" ? sceneObjects.structures.get(h.sel.id)?.label?.on : h.sel.kind === "ship" ? sceneObjects.ships.get(h.sel.id)?.label?.on : false);
+    const a = named && !own ? selectionAnchor(anchors, minPx, galaxyOn, sid ? onSurface : null, h.sel) : null;
+    if (a) hoverLabel.place(a.x, a.y, a.z, h.name, h.sel.kind === "field" || h.sel.kind === "sample" ? -14 : -Math.min(40, a.r / view.worldPerPixelAt(a.x, a.y, a.z)));
+    hoverLabel.show(!!a && hoverLabel.on); }
   selRing.show(!!ring && !ring.half); if (ring && !ring.half) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   selSquare.show(!!ring?.half); if (ring?.half) selSquare.place(ring.x, ring.y, ring.z, ring.half);
   drawOrders(me, onSurface, anchors, galaxyOn, minPx);
@@ -844,6 +881,7 @@ export function draw(now) {
   sendPose(now);
   drawRisen(); marks.end();
   const drawMs = view.render(now, lightAt);
+  drawMarkers(now);
   drawTelemetry(me);
   inventory.update();
   bench.frame(now, drawMs);
@@ -893,7 +931,7 @@ function flightPose(ship, x, y, bases, now, ground = false) {
 }
 function asSurfaceOf(onSurface, p) { return !!onSurface && onSurface.id === p.id; }
 // Where the selection's ring goes this frame, or null when the selection is not drawn.
-function selectionAnchor(anchors, minPx, galaxyOn, onSurface) {
+function selectionAnchor(anchors, minPx, galaxyOn, onSurface, selection) {
   if (!selection) return null;
   if (selection.kind === "sector") { if (!galaxyOn) return null; const p = galaxyPos(selection.id); return { x: p.x, y: p.y, z: 0, r: minPx(14, p.x, p.y) }; }
   if (galaxyOn) return null;

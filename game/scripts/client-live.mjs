@@ -15,6 +15,7 @@
 //   --codes   or a server that answers GET ?email= with the newest code (env EXO_CODES_URL).
 //   --shots   saves one screenshot per screen as <tag>-<desktop|phone>-<screen>.png.
 //   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
+//   --camera  runs only the camera control's session (plan 71): the gizmo, zoom, north, the cursor, hover, markers, the shadow.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
 import { spawn, spawnSync } from "node:child_process";
@@ -118,7 +119,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -1067,17 +1068,200 @@ async function fitSession(name, { w, h, mobile }) {
   await run(`(() => { delete window.innerHeight; dispatchEvent(new Event("resize")); })()`);
   await dbg("window", false); await dbg("edit", false); await sleep(500);
 }
+// The camera control, the cursor, hover names, the flight shadow and the edge markers (plan 71, workstream F), each
+// player in a fresh world. --camera runs it alone. The cursor and the hover are a mouse's, so the desktop's only.
+async function cameraSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  const mouse = (type, x, y, down = false) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? (down ? "left" : "none") : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
+  const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+
+  // The control: the gizmo with the compass above it, zoom out on its left and zoom in on its right; 44 px targets
+  // inside the screen that overlap no readout, no bar button and each other not at all.
+  const c = await dbg("camctl");
+  check(T("the camera control is a gizmo with the compass above, zoom out left and zoom in right"), !!c && c.north.y + c.north.h <= c.gizmo.y + 1 && Math.abs(mid(c.north)[0] - mid(c.gizmo)[0]) <= 1 && c.zoomOut.x + c.zoomOut.w <= c.gizmo.x + 1 && c.zoomIn.x >= c.gizmo.x + c.gizmo.w - 1 && Math.abs(mid(c.zoomIn)[1] - mid(c.gizmo)[1]) <= 1 && Math.abs(mid(c.zoomOut)[1] - mid(c.gizmo)[1]) <= 1, c);
+  check(T("the gizmo and its three buttons are 44 px targets"), !!c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].every((r) => r.w >= 44 && r.h >= 44), c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].map((r) => `${r.w}x${r.h}`));
+  const over = await run(`(() => { const cam = document.getElementById("cam").getBoundingClientRect(), hit = (r) => r.width && r.height && Math.min(r.right, cam.right) - Math.max(r.left, cam.left) > 0 && Math.min(r.bottom, cam.bottom) - Math.max(r.top, cam.top) > 0; const out = []; for (const e of [...document.querySelectorAll("#catalog canvas, #ship canvas, #bar button, #toast canvas, #awaylog canvas, #recentchat canvas, #guide, #picker, #pickctl")]) if (!e.closest("[hidden]") && hit(e.getBoundingClientRect())) out.push(e.id || e.parentElement.id || e.className); return { inside: cam.left >= 0 && cam.top >= 0 && cam.right <= innerWidth && cam.bottom <= innerHeight, out }; })()`);
+  check(T("the camera control is inside the screen and overlaps nothing"), !!over && over.inside && over.out.length === 0, over);
+  if (mobile) { const s = await live("small"); check(T("no touch target under 44 px with the camera control"), Array.isArray(s) && s.length === 0, s); }
+  await shot("camera-north");
+
+  // Plus and minus: a third of a tier each, by the existing zoom step.
+  await dbg("viewZoom", 0.3); await sleep(500);
+  const z0 = await dbg("viewZoom");
+  await p.hit("#cam .zin"); await sleep(900);
+  const z1 = await dbg("viewZoom");
+  await p.hit("#cam .zout"); await sleep(900);
+  const z2 = await dbg("viewZoom");
+  check(T("plus zooms in a third of a tier"), !!z0 && !!z1 && z1.kind === z0.kind && Math.abs(z1.zoom - z0.zoom - 1 / 3) < 0.01, [z0?.zoom, z1?.zoom]);
+  check(T("minus zooms out a third of a tier"), !!z2 && z2.kind === z0.kind && Math.abs(z2.zoom - z0.zoom) < 0.01, [z1?.zoom, z2?.zoom]);
+
+  // The compass: its needle is upright at north, turns with the view, follows a drag, and a tap brings north back.
+  const needle = async () => Number(/rotate\(([-\d.]+)\)/.exec((await dbg("camctl")).needle ?? "")?.[1]);
+  check(T("the needle is upright at the north view"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("camctl"));
+  const g = (await dbg("camctl")).gizmo;
+  await (mobile ? p.tap : p.click)(g.x + g.w * 0.88, g.y + g.h / 2); await sleep(900);
+  check(T("a tap on the gizmo's right turns the view a quarter, and the needle with it"), (await dbg("azimuth")) === 135 && (await needle()) === -90, [await dbg("azimuth"), await needle()]);
+  await (mobile ? p.tap : p.click)(g.x + g.w / 2, g.y + g.h * 0.1); await sleep(900);
+  const tilted = await dbg("cam");
+  check(T("a tap on the gizmo's top tilts the view one stop"), tilted?.el === 60, tilted?.el);
+  await shot("camera-turned");
+  await p.hit("#cam .north"); await sleep(900);
+  check(T("a tap on the compass turns the view back to north"), (await dbg("azimuth")) === 45 && (await needle()) === 0, [await dbg("azimuth"), await needle()]);
+  if (!mobile) {
+    const [gx, gy] = mid(g);
+    await mouse("mouseMoved", gx, gy); await mouse("mousePressed", gx, gy);
+    for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", gx + i * 5, gy, true); await sleep(20); }
+    await sleep(200);
+    const mid2 = [await dbg("azimuth"), await needle(), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor`)];
+    await mouse("mouseReleased", gx + 30, gy); await sleep(900);
+    check(T("a drag on the gizmo turns the view and the needle with the pointer, the cursor grabbing"), mid2[0] === 75 && mid2[1] === -30 && mid2[2] === "grabbing", mid2);
+    check(T("the release snaps to the nearest quarter"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("azimuth"));
+    check(T("the gizmo's cursor is grab, a button's is pointer"), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor === "grab" && getComputedStyle(document.querySelector("#cam .zin")).cursor === "pointer"`));
+  } else {
+    await p.dragTo(g.x + g.w / 2, g.y + g.h / 2, g.x + g.w / 2 + 30, g.y + g.h / 2, 6); await sleep(200);
+    const mid2 = [await dbg("azimuth"), await needle()];
+    await p.lift(); await sleep(900);
+    check(T("a finger's drag on the gizmo turns the view and the needle, and the release snaps"), mid2[0] === 75 && mid2[1] === -30 && (await dbg("azimuth")) === 45, mid2);
+  }
+  await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); if ((await dbg("cam"))?.el !== 30) { await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); }
+
+  // The cursor says what a press does; a mouse resting on a thing names it.
+  if (!mobile) {
+    if (await dbg("pilotOn")) { await p.press("Escape"); await sleep(300); }
+    await dbg("viewZoom", 0.7); await sleep(700);
+    const sd = await dbg("shipDraw");
+    // Open ground: the first point of a ring round the ship that a click would select nothing at.
+    let open = null;
+    for (const [dx, dy] of [[-260, 140], [-300, 0], [-220, -160], [260, 160], [0, 220], [-360, 200]]) { await mouse("mouseMoved", sd.px + dx, sd.py + dy); await sleep(350); if (!(await dbg("hover3"))) { open = [sd.px + dx, sd.py + dy]; break; } }
+    check(T("the cursor over ground a drag pans is grab"), !!open && (await dbg("cursor")) === "grab", [open, await dbg("cursor")]);
+    if (open) {
+      await mouse("mousePressed", open[0], open[1]);
+      for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", open[0] + i * 6, open[1] + i * 3, true); await sleep(25); }
+      await sleep(120);
+      const held = await dbg("cursor");
+      await mouse("mouseReleased", open[0] + 36, open[1] + 18); await sleep(300);
+      check(T("the cursor while a drag pans is grabbing, and grab again after"), held === "grabbing" && (await dbg("cursor")) === "grab", [held, await dbg("cursor")]);
+      await dbg("pan", [0, 0]); await sleep(500);
+    }
+    const s2 = await dbg("shipDraw");
+    await mouse("mouseMoved", s2.px, s2.py); await sleep(400);
+    const onShip = [await dbg("cursor"), await dbg("hover3"), await dbg("hover3", [s2.px, s2.py]), s2, await dbg("gesture")];
+    check(T("the cursor over a thing a click selects is pointer"), onShip[0] === "pointer" && onShip[1]?.sel?.kind === "ship", onShip);
+    await mouse("mouseMoved", s2.px - 200, s2.py + 150); await sleep(200);
+    await dbg("edit", true); await sleep(900);
+    check(T("the cursor in build mode is crosshair"), (await dbg("cursor")) === "crosshair", await dbg("cursor"));
+    await dbg("edit", false); await sleep(900);
+  }
+
+  // A base off screen: a marker at the free view's edge on the line to it; a tap selects it.
+  for (const line of ["unlock all", "give Stone 30", "give Glass 6", "give Quartz 9"]) await con(line);
+  await dbg("console", false);
+  const had = (await dbg("structures")).map((s) => s.id);
+  await dbg("send", { type: "found" });
+  const base = await until(`(() => { const had = ${JSON.stringify(had)}, s = window.__dbg("structures").find((s) => !had.includes(s.id)); return s ? s.id : null; })()`, 15000);
+  check(T("a base is founded"), !!base, base);
+  if (base) {
+    await dbg("viewZoom", 0.7); await sleep(600);
+    check(T("a base on screen has no marker"), ((await dbg("markers")) ?? []).every((m) => m.key !== `structure:${base}`), await dbg("markers"));
+    if (!mobile) {
+      const at = await dbg("screenOf", { kind: "structure", id: base });
+      await mouse("mouseMoved", at[0], at[1]); await sleep(500);
+      const hv = await dbg("hover3"), nm = (await dbg("structures")).find((s) => s.id === base)?.name?.toUpperCase();
+      check(T("a mouse resting on a base has its name written at it, once"), hv?.sel?.kind === "structure" && hv.sel.id === base && hv.name === nm && hv.labels === 1, { hv, nm });
+      await shot("hover-name");
+    }
+    const sd = await dbg("shipDraw");
+    // Pan until the base is off the screen and still in front of the camera.
+    for (const k of [2.5, 4, 6, 9, 13]) { await dbg("pan", [sd.halfH * k, sd.halfH * 0.4]); await sleep(700); const at = await dbg("screenOf", { kind: "structure", id: base }); if (at && (at[0] < 0 || at[0] > w || at[1] < 60 || at[1] > h - 70)) break; }
+    await sleep(400);
+    const ms = await dbg("markers"), m = Array.isArray(ms) ? ms.find((k) => k.key === `structure:${base}`) : null;
+    const edge = m ? Math.min(m.x - m.free.l, m.free.r - m.x, m.y - m.free.t, m.free.b - m.y) : null;
+    // The distance of the marker from the line through the view's centre and the base, both as drawn.
+    const off = m ? Math.abs((m.target[0] - m.centre[0]) * (m.y - m.centre[1]) - (m.target[1] - m.centre[1]) * (m.x - m.centre[0])) / Math.hypot(m.target[0] - m.centre[0], m.target[1] - m.centre[1]) : null;
+    const toward = m ? (m.target[0] - m.centre[0]) * (m.x - m.centre[0]) + (m.target[1] - m.centre[1]) * (m.y - m.centre[1]) > 0 : false;
+    check(T("a base off screen has a marker within 24 px of the free view's edge"), !!m && edge >= 0 && edge <= 24, m ?? ms);
+    check(T("the marker is on the line from the view's centre to the base"), !!m && Math.abs(m.target[2]) <= 1 && off <= 3 && toward, { off, toward, m });
+    const box = await run(`(() => { const b = document.querySelector("#markers .mk.base:not([hidden])"); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, name: b.textContent, inside: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 }; })()`);
+    check(T("the marker is a 44 px target inside the screen with the base's short name"), !!box && box.w >= 44 && box.h >= 44 && box.inside && box.name.length > 0 && box.name.length <= 12, box);
+    await shot("markers");
+    if (box) { await dbg("select", null); await (mobile ? p.tap : p.click)(box.x, box.y); await sleep(400); }
+    const sel = await dbg("select");
+    check(T("a tap on the marker selects the base"), sel?.kind === "structure" && sel.id === base, sel);
+    await dbg("select", null); await dbg("pan", [0, 0]); await sleep(700);
+  }
+
+  // Flight: a Flight engine welded on by the console, then the ship casts its footprint on the rock under it.
+  for (const line of ["take all", "give Resin 2", 'give "Copper ingot" 1', "give Ceramic 1", "give Carbon 8"]) await con(line);
+  const hull = (await dbg("shipPieces")) ?? [];
+  const free = (() => { for (const q of hull) for (const [dx, dy] of [[-1, 0], [0, -1], [0, 1], [1, 0]]) { const x = q.x + dx, y = q.y + dy; if (x >= 0 && y >= 0 && x < 13 && y < 13 && !hull.some((k) => k.x === x && k.y === y && k.z === q.z)) return [x, y, q.z]; } return null; })();
+  if (free) await con(`build ${free[0]} ${free[1]} ${free[2]} thruster ship`);
+  const built = (await dbg("console"))?.text?.split("\n").slice(-3);
+  await dbg("console", false); await sleep(800);
+  await dbg("act", "mode");
+  const flying = await until(`window.__dbg("ship").mode === "fly"`, 8000);
+  check(T("the ship takes off with a Flight engine"), !!flying, { free, built, toast: await live("text", "toast"), ship: (await dbg("ship"))?.mode });
+  if (flying) {
+    const rock = await dbg("rockNear");
+    // Over the nearest rock: a move order flies there.
+    const r = rock?.best ?? rock;
+    if (r && Number.isFinite(r.x)) { await dbg("send", { type: "order", kind: "move", x: r.x, y: r.y }); await until(`(() => { const s = window.__dbg("ship"); return Math.floor(s.x / 256) === ${r.x} && Math.floor(s.y / 256) === ${r.y} && !s.order; })()`, 25000); }
+    await dbg("viewZoom", 0.85); await sleep(1800);
+    const sh = await dbg("shadow");
+    check(T("a flying ship casts a shadow on the ground under it, below the ship"), !!sh && sh.visible && sh.z < sh.shipZ && sh.w > 0 && sh.d > 0, sh);
+    await shot("shadow");
+    await dbg("act", "mode"); await until(`window.__dbg("ship").mode !== "fly"`, 8000); await sleep(700);
+    const down = await dbg("shadow");
+    check(T("a ship that drives casts none"), !down || !down.visible, down);
+  }
+  // The range: the first time the vehicle is held by one, one line says what crosses it; never again after.
+  if (!mobile) {
+    // W drives the way the view's up is, so the ship is first turned that way; then the cell is found along it.
+    await dbg("rangeTold", true);
+    await p.keyDown("KeyW"); await sleep(2500); await p.keyUp("KeyW");
+    await until(`window.__dbg("ship").v === 0`, 8000);
+    // The drive toward the cell can carry the ship off its line (another face, a turn still under way), so the
+    // placing is tried up to three times; the line itself is asked for once.
+    await dbg("viewZoom", 0.6); await sleep(600);
+    await dbg("rangeTold", false);
+    let cell = null, told = false, said = null, before = null;
+    for (let n = 0; n < 3 && !told; n++) {
+      if (n) { await sleep(300); await until(`window.__dbg("ship").v === 0`, 8000); }
+      cell = await dbg("rangeAhead");
+      if (!cell) break;
+      await con(`tp ${cell.x} ${cell.y}`); said = (await dbg("console"))?.text?.slice(-90); await dbg("console", false); await sleep(800);
+      before = await dbg("ship");
+      await p.keyDown("KeyW");
+      for (let i = 0; i < 25 && !told; i++) { await sleep(200); told = String(await live("text", "toast")).includes("THE RANGE: A FLIGHT ENGINE MK2 FLIES OVER IT"); }
+      if (told) await shot("range-line");
+      await p.keyUp("KeyW");
+    }
+    check(T("the face has open ground before a range along the ship's heading"), !!cell, cell);
+    check(T("held by a range, the line says a Flight engine Mk2 flies over it"), told, { toast: await live("text", "toast"), cell, said, before: before && [before.x / 256, before.y / 256, before.heading, before.face, before.v], after: await dbg("ship") });
+    check(T("the line is remembered as told"), (await dbg("rangeTold")) === true);
+  }
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 try {
   const only = args.only ?? null;
   if (args.guide) {
     if (only !== "phone") await guideSession("desktop", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await guideSession("phone", { w: 390, h: 844, mobile: true });
+  } else if (args.camera) {
+    if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
   } else if (args.fit) {
     const sizes = (args.fit === "1" ? "810x1050,573x1017,390x664,844x390,1024x700" : args.fit).split(",").map((x) => x.split("x").map(Number));
     for (const [w, h] of sizes) await fitSession(`fit${w}`, { w, h, mobile: w < 1100 });
   } else {
     if (only !== "phone") await session("desktop", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await session("phone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);

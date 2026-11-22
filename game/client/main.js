@@ -15,6 +15,8 @@ import { createUniverses } from "./universes.js";
 import { worldFromPath } from "./sim/worldname.js";
 import { createAgentAccess } from "./agent-access.js";
 import { createCameraControl, snapElevation, CAMCTL_CSS } from "./camctl.js";
+import { attachPointers, hover, TAP_SLOP_PX } from "./pointer.js";
+import { initMarkers, markersShown, stoppedByRange, RANGE_LINE } from "./markers.js";
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
 import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
@@ -62,7 +64,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
@@ -80,12 +82,11 @@ import {
 // lens is the system level's.
 export const LANE_CELLS = 2400, GALAXY_HALF_UNITS = 2.5, GALAXY_MIN_UNITS = 1.5, GALAXY_LENS_RATIO = 0.8;
 export const TRAIL_LENGTH = 48;
-const TAP_SLOP_PX = 8;
 const BOOST_FULL_PX = 80;
 // Zoom runs (plan 59): wheel events closer than WHEEL_RUN_MS are one run; each moves the zoom by
 // deltaY / WHEEL_SCALE of a tier (a 100 px notch is a sixth). A zoom within a tier eases over
 // ZOOM_EASE_MS so the frame follows the wheel without lag; a step between tiers is the morph.
-const WHEEL_RUN_MS = 250, WHEEL_SCALE = 600, ZOOM_EASE_MS = 120;
+const ZOOM_EASE_MS = 120;
 const STICK_SEND_MS = 50;
 export const SN = SHIP_CELLS, LAYERS = STRUCTURE_LAYERS, ROOF_LIFT = 2.4;
 // The tiers' framings (plan 51's table, view-state.js STOPS): each tier runs continuously from its
@@ -143,7 +144,7 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
@@ -766,6 +767,14 @@ function rotate(quarters) {
   if (!state) return;
   view.rig.set(levelPose(), { ms: TURN_MS });
 }
+// The compass (plan 71, decision 7b): the view turns back to north, the short way round; the tilt stays.
+function faceNorth() {
+  if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
+  if (dragView) return;
+  compass = 0;
+  pick.view = editQuarter(); picker.refresh();
+  if (state) view.rig.set(levelPose(), { ms: TURN_MS });
+}
 function setElevation(e) {
   elev = e === levelElevation() ? null : e;
   setBelowRow();
@@ -792,6 +801,8 @@ function setBelowRow() {}
 // The camera control's drag: the view turns and tilts with the finger from the pose on screen,
 // and the release snaps to the nearest quarter turn and the nearest stop (plan 20).
 const camctl = createCameraControl(ui.cam, {
+  pose: () => (state ? view.rig.shown : null),
+  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), north: () => faceNorth(),
   rotate: (q) => rotate(q),
   rotateRefused: (reason) => toast(reason),
   tilt: (d) => tiltStep(d),
@@ -838,6 +849,7 @@ function nearbyStructure(me) { return nearbyStructures(state, me)[0] || null; }
 let lastSituation = null, opened = false;
 function afterState({ animate = true } = {}) {
   const me = myShip();
+  tellRange(me);
   // The first state with your ship opens on its surface (plan 22: every ship starts on the home planet).
   if (!opened && me) { opened = true; if (focus.kind === "system") openAtOrbit(me); warmSurface(me); }
   if (menuOpen === "jobs" && jobsKey(state, me) !== jobsSheetKey) buildJobsMenu();
@@ -1245,7 +1257,7 @@ function setEditing(on) {
   picker.setWindow(false); picker.refresh(); placePanels();
 }
 function setTool(tool) {
-  pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); canvas.style.cursor = tool === "delete" ? "not-allowed" : tool === "select" ? "pointer" : "";
+  pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); 
   if (tool !== "select") pickedId = null;
   hoverInfo = null; picker.refresh();
 }
@@ -1816,6 +1828,9 @@ function nearestBody(me) {
 
 // ---- input ----
 
+// The height a ship is picked at: on the ground on a surface, where a cell is a few hundredths of a unit and the
+// 0.2 that suits a ship in space put the point a third of the screen above the ship in a tilted view.
+const shipPickZ = (ship) => (ship.surface ? 0 : 0.2);
 function pick3(px, py) {
   if (!state) return null;
   const now = drawTime(), hits = [], sid = shownSurface();
@@ -1830,7 +1845,7 @@ function pick3(px, py) {
     const near = hits.filter((h) => h.d < h.r).sort((a, b) => a.d - b.d);
     return near[0] || null;
   }
-  for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && (ship.surface !== sid || !onShownFace(planet(sid), ship)))) continue; const w = shipWorld(ship), q = screen(w.x, w.y, 0.2); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
+  for (const ship of state.ships) { if (!inShownSector(ship) || (ship.surface && (ship.surface !== sid || !onShownFace(planet(sid), ship)))) continue; const w = shipWorld(ship), q = screen(w.x, w.y, shipPickZ(ship)); hits.push({ kind: "ship", id: ship.id, d: Math.hypot(q[0] - px, q[1] - py), r: 18 }); }
   for (const o of state.ore) { if (sid === o.planet || !planet(o.planet)) continue; const at = orePos(state, o, now); if (!at) continue; const q = screen(cell(at.pos.x), cell(at.pos.y), 0); hits.push({ kind: "ore", id: o.planet, d: Math.hypot(q[0] - px, q[1] - py), r: 12 }); }
   for (const p of [...state.sector.planets, ...moonsOf(state.sector)]) { if (sid === p.id) continue; const at = drawn.at.get(p.id), { pos } = planetAt(p, now), cx = at ? at.cx : cell(pos.x), cy = at ? at.cy : cell(pos.y), R = drawn.planets.get(p.id) ?? bodyRadius(p.radius, wppAt(cx, cy, 0)), q = screen(cx, cy, 0); hits.push({ kind: "planet", id: p.id, d: Math.hypot(q[0] - px, q[1] - py), r: Math.max(16, (R / wppAt(cx, cy, R)) * 0.8) }); }
   if (sid) {
@@ -1856,6 +1871,43 @@ function pick3(px, py) {
   return inRange[0] || null;
 }
 
+// The edge markers (plan 71, client/markers.js): the crew's bases, crewmates and the guide's target, when off screen.
+// The guide's target is the nearest known bed of the first thing the next step needs that has one on this face.
+let guideAimState = null, guideAim = null;
+function guideTarget() {
+  if (state === guideAimState) return guideAim;
+  guideAimState = state; guideAim = null;
+  const g = guide(), me = myShip();
+  if (!g || !me || !me.surface) return null;
+  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  return guideAim;
+}
+initMarkers({
+  state: () => state, viewedIndex: () => viewedIndex, guideTarget, selection: () => selection, editing: () => editing,
+  select: (sel) => { setSelection(sel); sound.cue("select"); },
+  scene: { view, myShip, planet, shownSurface, shownFace, surfaceFrame, structureFrame, shipWorld, inShownSector, onShownFace, atGalaxy },
+});
+// A face's range is a wall nobody explained (plans 54, 55; plan 71): the first time your vehicle is held by one,
+// one line says what crosses it. Once per browser.
+const RANGE_TOLD_KEY = "exo.told.range";
+let rangeTold = !!localStorage.getItem(RANGE_TOLD_KEY);
+function tellRange(me) {
+  if (rangeTold || !me || !me.surface || me.warp) return;
+  const p = planet(me.surface); if (!p) return;
+  const L = layoutOf(p, me.face ?? homeFace(p));
+  let stops = null;
+  if (!stoppedByRange(me, (x, y) => L.ground(x, y), (x, y) => (stops ??= shipBlockedAt(state, me, p))(x, y), CELL_UNITS)) return;
+  rangeTold = true; localStorage.setItem(RANGE_TOLD_KEY, "1");
+  toast(RANGE_LINE);
+}
+// What a mouse resting at a screen point is over (plan 71, client/pointer.js): the selection a click there would
+// make, and its name as the telemetry's SEL line writes it. A field is named on the face shown.
+function hoverPick(px, py) {
+  const hit = pick3(px, py);
+  if (!hit) return null;
+  const sel = selectionOf(hit), p = sel.kind === "field" ? planet(sel.id) : null;
+  return { sel, name: (selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "").toUpperCase() };
+}
 // A tap selects (plan 44), at every level; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
 function selectionOf(hit) { return hit.kind === "rock" ? { kind: "rock", id: hit.id, field: null, x: hit.x, y: hit.y } : hit.kind === "sample" ? { kind: "sample", id: hit.id, face: hit.face, field: null, x: hit.x, y: hit.y } : { kind: hit.kind, id: hit.id, field: hit.field ?? null }; }
@@ -2017,7 +2069,7 @@ function setZoomButtons() {
   ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
   canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
   if (menuOpen === "view") buildViewMenu();
-  camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY");
+  camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY"); camctl.setZoom({ in: inReason, out: outReason });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
 function navigateTo(hit, queue = false) {
@@ -2043,18 +2095,6 @@ function sendOrder(o, queue) {
   else if (o.kind === "follow") toast(orderLabel(o));
 }
 
-// Pointer Events, each pointer by id. One pointer: a tap, a pan, or in the pilot's hands a boost
-// along the drag; with the Edit tool, a tap lays or removes, a drag pans and Shift-drag lays a run. Two pointers:
-// a pan by the midpoint and a pinch that zooms with the fingers' spread, one zoom run a contact (plan 59).
-// A finger (plan 64): at the surface, base and ship levels, outside build mode, a one-finger drag from
-// anywhere on the view drives. It takes the stick as a key does (the orders end, with the toast), the
-// drag's direction on the ground is the heading and its length the throttle, full at BOOST_FULL_PX,
-// and lifting the finger stops. The pan there is the two-finger drag, with the pinch. At the galaxy,
-// system and orbit levels and in build mode a finger pans as before, with or without the stick. A tap,
-// a double-tap and the held second tap never move TAP_SLOP_PX, so they stay what they were; a second
-// finger ends the drive and starts the pinch. A mouse is unchanged: a drag pans, or boosts once the stick is taken.
-const pointers = new Map();
-let gesture = null;
 function touchDrives() { const l = levelOf(); return !editing && !!myShip() && (l === "surface" || l === "base" || l === "ship"); }
 // The faint mark of a touch drive: a ring of the full-throttle radius round the touch start and a dot under the finger.
 function showStick(p) {
@@ -2064,76 +2104,15 @@ function showStick(p) {
   ui.stick.firstElementChild.style.transform = `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
 }
 function groundPoint(px, py) { return view.unproject(px, py, 0); }
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("pointerdown", (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  gamepad.release();
-  // A right-click deletes the piece under the pointer with any tool (plan 21).
-  if (e.button === 2) { if (editing && state) deleteAtPoint(e.clientX, e.clientY); return; }
-  // A tap on the world closes the build window and does nothing else (plan 58).
-  if (picker.windowOpen) { picker.setWindow(false); placePanels(); return; }
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
-  if (pointers.size === 1) {
-    // Issue 175: a plain drag pans, a tap lays on release; Shift held down lays or removes a run along the drag.
-    if (editing && state && e.shiftKey && editPointerDown(e)) { gesture = { kind: "edit", id: e.pointerId }; return; }
-    if (editing && state) { gesture = { kind: "etap", id: e.pointerId }; return; }
-    gesture = { kind: "tap", id: e.pointerId, t: performance.now() };
-  } else if (pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    if (gesture && gesture.kind === "boost") { endBoost(); showStick(null); }
-    // A placement begun by the first finger is taken back when a second lands: the two-finger tap deletes instead.
-    if (gesture && gesture.kind === "edit" && place.drag && editing) { const e0 = history[history.length - 1]; if (e0 === place.drag.entry && !place.drag.del) { undo(); } }
-    place.endDrag();
-    gesture = { kind: "pinch", base: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, t: performance.now(), first: { x: a.startX, y: a.startY }, moved: false, run: zoomRun() };
-  }
+// The canvas's pointer handlers (a tap, a pan, a boost, the edit drag, the pinch and the wheel) are client/pointer.js
+// (plan 71, Settled 4): main.js hands them the state they read and the acts they run.
+const pointer = attachPointers(canvas, {
+  get state() { return state; }, get editing() { return editing; }, get pilotOn() { return pilotOn; }, get focus() { return focus; }, get view() { return view; },
+  get picker() { return picker; }, get history() { return history; }, get tool() { return pick.tool; }, pick: hoverPick,
+  get drag() { return place.drag; }, set drag(v) { if (v == null) place.endDrag(); }, get hoverInfo() { return hoverInfo; }, set hoverInfo(v) { hoverInfo = v; },
+  releaseGamepad: () => gamepad.release(), ZOOM_EASE_MS,
+  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo, zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
 });
-canvas.addEventListener("pointermove", (e) => {
-  const p = pointers.get(e.pointerId);
-  if (editing && state && (!p || gesture?.kind === "edit")) editPointerMove(e);
-  if (!p || !state) return;
-  const prev = { x: p.x, y: p.y };
-  p.x = e.clientX; p.y = e.clientY;
-  if (!gesture || gesture.kind === "edit") return;
-  if (gesture.kind === "tap" || gesture.kind === "etap") {
-    if (Math.hypot(p.x - p.startX, p.y - p.startY) < TAP_SLOP_PX) return;
-    const finger = e.pointerType === "touch";
-    gesture = { kind: gesture.kind === "etap" ? "pan" : (finger ? touchDrives() : pilotOn) ? "boost" : "pan", id: e.pointerId, finger };
-    if (gesture.kind === "boost" && !pilotOn) setPilot(true);
-  }
-  if (gesture.kind === "boost") { sendBoost(p); if (gesture.finger) showStick(p); return; }
-  if (gesture.kind === "pan") { panBy(prev, p); return; }
-  if (gesture.kind === "pinch" && pointers.size === 2) {
-    const [a, b] = [...pointers.values()];
-    const dist = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if (Math.hypot(mid.x - gesture.mid.x, mid.y - gesture.mid.y) > TAP_SLOP_PX || Math.abs(dist - gesture.base) > TAP_SLOP_PX) gesture.moved = true;
-    if (editing && !gesture.moved) return;
-    panBy(gesture.mid, mid); gesture.mid = mid;
-    // The frame follows the fingers' spread one to one (plan 59): the zoom moves by the log of the
-    // spread's change over the log of the tier's range; one contact is one zoom run.
-    if (gesture.moved && Math.abs(Math.log(dist / gesture.base)) > 1e-3) {
-      const range = Math.log(levelHalfH(focus.kind, focus.id, 0) / levelHalfH(focus.kind, focus.id, 1));
-      if (range > 0) runZoom(gesture.run, Math.log(dist / gesture.base) / range, { animate: false, ms: 0 });
-      gesture.base = dist;
-    }
-  }
-});
-canvas.addEventListener("pointerleave", () => { if (hoverInfo) hoverInfo = { ...hoverInfo, live: false }; });
-const TWO_FINGER_TAP_MS = 350;
-function endPointer(e) {
-  const p = pointers.get(e.pointerId); if (!p) return;
-  pointers.delete(e.pointerId);
-  if (gesture && gesture.kind === "tap" && gesture.id === e.pointerId && e.type === "pointerup") tap(p.x, p.y, { shift: e.shiftKey, downAt: gesture.t });
-  if (gesture && gesture.kind === "etap" && gesture.id === e.pointerId && e.type === "pointerup" && editing && state) { editPointerDown(e); place.endDrag(); }
-  // A two-finger tap with the Edit tool on deletes the piece under the first finger (plan 21).
-  if (gesture && gesture.kind === "pinch" && editing && state && !gesture.moved && performance.now() - gesture.t < TWO_FINGER_TAP_MS && e.type === "pointerup") { deleteAtPoint(gesture.first.x, gesture.first.y); gesture.moved = true; }
-  if (gesture && gesture.kind === "boost" && gesture.id === e.pointerId) { endBoost(); showStick(null); }
-  if (gesture && gesture.kind === "edit") place.endDrag();
-  if (e.pointerType !== "mouse" && hoverInfo) hoverInfo = { ...hoverInfo, live: false };
-  // The finger left after a pinch pans on, except where a finger drives: there it does nothing until it lifts.
-  gesture = pointers.size === 1 ? { kind: "pan", id: [...pointers.keys()][0] } : null;
-  if (gesture && (pilotOn || (e.pointerType === "touch" && touchDrives()))) gesture = null;
-}
-canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
   if (!a || !b) return;
@@ -2149,17 +2128,6 @@ function sendBoost(p) {
   if (now - lastStickSend > STICK_SEND_MS) { lastStickSend = now; sendStick(); }
 }
 function endBoost() { boost = null; sendStick(); }
-// The wheel: events closer than WHEEL_RUN_MS are one zoom run; each moves the zoom by its deltaY over
-// WHEEL_SCALE of a tier (lines and pages are turned into pixels first).
-let wheelRun = null;
-canvas.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  if (!state) return;
-  const now = performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? view.height : 1);
-  if (!wheelRun || now - wheelRun.last > WHEEL_RUN_MS) wheelRun = zoomRun();
-  wheelRun.last = now;
-  runZoom(wheelRun, -dy / WHEEL_SCALE, { ms: ZOOM_EASE_MS });
-}, { passive: false });
 
 for (const [id, b] of barButtons) b.addEventListener("click", () => runAction(id));
 
@@ -2554,14 +2522,13 @@ export function pollGamepad() {
 // the telemetry and the toast; the menus sit above the bar and float over the build toolbar (z-index 7 over its 6,
 // 2026-11-15), as the inventory does.
 function placePanels() {
-  // The camera control shares the row, 1.4 buttons tall; the panels above clear whichever is taller.
+  // The camera control is a corner cluster at the top right (plan 71) and takes no room in the bar's row.
   // Every offset is measured in the frame fixed panels are placed in: the bar sits at bottom 0, so its rect's bottom
   // is that frame's height. innerHeight is not used: Safari can report one that differs from the frame its fixed
   // panels use (its toolbars), which put the window's top off the screen (2026-11-15).
   const br = ui.bar.getBoundingClientRect(), vh = Math.round(br.bottom), top = topClear();
-  const h = ui.bar.offsetHeight, cr = ui.cam.getBoundingClientRect();
-  // The camera control counts only while it is drawn in the bar's row (a hidden one measures 0).
-  const base = Math.min(Math.max(h, cr.height ? vh - cr.top + 4 : 0), Math.round(vh / 2));
+  const h = ui.bar.offsetHeight;
+  const base = Math.min(h, Math.round(vh / 2));
   // The row sits right above the bar and the camera control; the modifiers stack above it over the current block; the window
   // takes the modifiers' place (they hide while it is open) or, outside editing, sits above the bar alone.
   ui.picker.style.bottom = `${base}px`;
@@ -2601,7 +2568,8 @@ function showTip(b) {
   const text = tipText(b); if (!text || b.hidden) return hideTip();
   clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([text.toUpperCase()]);
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
-  tip.style.left = `${x}px`; tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
+  // A tip sits above its button; under it for the camera control's, which are at the top of the screen.
+  tip.style.left = `${x}px`; tip.style.top = `${b.closest("#cam") ? r.bottom + 4 : r.top - tip.offsetHeight - 8}px`;
 }
 function hideTip(delay = 0) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; tipFor = null; }, delay); }
 function bindTip(b, popup = false) {
@@ -2614,6 +2582,8 @@ function bindTip(b, popup = false) {
   b.addEventListener("click", () => { if (popup || b.getAttribute("aria-haspopup")) hideTip(); });
 }
 for (const b of ui.bar.querySelectorAll(".ib")) bindTip(b);
+for (const b of ui.cam.querySelectorAll(".cc")) bindTip(b);
+camctl.below(ui.ship);
 placePanels();
 // A panel that rises from the bottom never runs off the top or a side, whatever made its placement stale (a font
 // load, the text size, Safari's toolbars): measured after layout, it shrinks so its top clears topClear() (its list
@@ -2689,7 +2659,7 @@ window.__dbg = (what, arg) => {
   if (what === "trip") { const t = editTarget(), me = myShip(); if (!t || !me) return null; const f = t.frame, home = figureHome(t, f), extra = arg || []; const plan = planTrip({ ...t, pieces: [...t.pieces, ...extra] }, home, me); return { ...plan, home, mode: figure.mode, queue: figure.queue.slice(), carrying: figure.carrying }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
-  if (what === "camctl") { const r = ui.cam.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
   if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
   // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
@@ -2780,17 +2750,28 @@ window.__dbg = (what, arg) => {
   if (what === "tap") { tap(arg[0], arg[1], arg[2] || {}); return { ...focus }; }
   // Plan 63: the order, the queue and the legs drawn; a rock cell's screen point (the pile's top).
   if (what === "orders") { const me = myShip(); return me ? { order: me.order && { kind: me.order.kind, target: me.order.target, cell: me.order.cell ?? null, exe: me.order.exe }, queue: me.queue ?? [], legs: orderLegs(state, me).map((l) => ({ n: l.n, kind: l.kind, to: l.to.map((v) => +v.toFixed(2)), current: l.current })), drawn: orderObjs ? { cur: orderObjs.cur.line.visible, queued: orderObjs.queued.line.visible, marks: orderObjs.marks.filter((m) => m.sq.line.visible).length } : null, selection, square: !!selSquare?.line.visible, ring: !!selRing?.line.visible } : null; }
-  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, 0.2); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
+  if (what === "shipScreen") { const sh = state.ships.find((x) => x.id === arg || x.name === arg); if (!sh) return null; const w = shipWorld(sh), q = view.project(w.x, w.y, shipPickZ(sh)); return { id: sh.id, px: q[0], py: q[1], surface: sh.surface, face: sh.face, order: sh.order && sh.order.kind }; }
   if (what === "rockScreen") { const p = planet(shownSurface()); if (!p) return null; const f = surfaceFrame(p), [x, y] = arg; const q = view.project(f.ox + (x + 0.5) * f.k, f.oy + (y + 0.5) * f.k, groundTop(p, x, y) * f.k); return { px: q[0], py: q[1], pick: rockCellAt(q[0], q[1]) }; }
   if (what === "hit") return pick3(arg[0], arg[1]);
   if (what === "pickPlane") { const g = view.pickPlane(arg[0], arg[1], 0); return g && { x: g.x * CELL_UNITS, y: g.y * CELL_UNITS }; }
-  if (what === "gesture") return { pointers: pointers.size, gesture: gesture && gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
+  if (what === "gesture") return { pointers: pointer.pointers.size, gesture: pointer.gesture && pointer.gesture.kind, boost, stick: !ui.stick.hidden, pilot: pilotOn, drives: touchDrives(), age: performance.now() - receivedAt };
   if (what === "pan") { pan = { x: arg[0], y: arg[1] }; view.rig.set(levelPose(), { animate: false }); return { ...pan }; }
   if (what === "skyFov") return view.skyFov;
   if (what === "menu") { setMenu(arg === true ? "more" : arg || null); return menuOpen; }
   if (what === "settings") { if (arg !== undefined) setSettings(!!arg); return { open: settingsOpen, steering, rows: [...ui.dialog.querySelectorAll(".row")].map((b) => ({ text: b.querySelector(".t").textContent, on: b.classList.contains("on") })), pad: ui.dlgPad.textContent }; }
   if (what === "steering") { if (arg) setSteering(arg); return { steering, want: directWant(), message: pilotOn && steering === "direct" ? directMessage() : null }; }
   if (what === "menuRows") { const [, panel] = MENUS[arg] || MENUS.more; return [...panel.querySelectorAll(".row")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.dataset.level || b.querySelector(".t").textContent, on: b.classList.contains("on"), text: b.querySelector(".t").textContent })); }
+  if (what === "cursor") return canvas.style.cursor;
+  if (what === "screenOf") { const s = arg?.kind === "structure" ? structure(arg.id) : null; if (!s) return null; const f = structureFrame(s), q = view.project(f.ox + (f.n / 2) * f.step, f.oy + (f.n / 2) * f.step, 0); return [q[0], q[1]]; }
+  if (what === "shadow") { const o = sceneObjects.ships.get(myShipId), m = o?.shadow?.mesh; return m ? { visible: m.visible, z: m.position.z, shipZ: o.station.group.position.z, w: m.scale.x, d: m.scale.y } : null; }
+  if (what === "markers") return markersShown();
+  // The open cell nearest the ship whose next cell along the ship's heading is range (for the range line's check).
+  if (what === "rangeAhead") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const L = layoutOf(p, me.face ?? homeFace(p)), hx = Math.cos(me.heading), hy = Math.sin(me.heading), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
+    for (let y = 1; y < L.side - 1; y++) for (let x = 1; x < L.side - 1; x++) { if (L.ground(x, y) !== 0 || L.ground(Math.floor(x + 0.5 + hx), Math.floor(y + 0.5 + hy)) !== RANGE) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
+    return best; }
+  if (what === "rangeTold") { if (arg === false) { rangeTold = false; localStorage.removeItem(RANGE_TOLD_KEY); } else if (arg === true) rangeTold = true; return rangeTold; }
+  if (what === "hover3" && Array.isArray(arg)) return hoverPick(arg[0], arg[1]);
+  if (what === "hover3") return hover.at && { ...hover.at, labels: [...document.querySelectorAll("#labels .lbl")].filter((e) => e.style.display !== "none" && e.textContent.trim().toUpperCase() === hover.at.name).length };
   if (what === "select") { if (arg !== undefined) setSelection(arg); return selection; }
   // The bar as drawn: each action's id, label, greyed reason (null when available) and title.
   if (what === "bar") return [...barButtons].map(([id, b]) => ({ id, label: b.querySelector(".t").textContent, grey: b.classList.contains("grey"), title: b.title, reason: barState.get(id)?.reason ?? null }));
