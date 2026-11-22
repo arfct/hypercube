@@ -564,7 +564,8 @@ export function levelPose() {
 // within the tier and build mode's return point. go(event) is the one way to change it: the event's step, then the repair to the
 // nearest legal view, then applyView, which writes the variables and moves the camera once.
 export function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, editing, zoom: viewZoom, back: viewBack }; }
-function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection }; }
+// halfH is the client's framing of any tier, for the moves that keep the frame on screen (view-state.js settleZoom).
+function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection, halfH: levelHalfH }; }
 function go(ev, opts) {
   if (!state) return false;
   // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.

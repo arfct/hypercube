@@ -3,6 +3,11 @@
 // view to the nearest legal one. Pure: every function takes a context { state, me, view, selection }
 // and returns a value, so main.js and scripts/view-walk.mjs run the same logic.
 //
+// The context may carry halfH(kind, id, zoom), the client's own framing of a tier in world cells
+// (main.js levelHalfH): a move that lands on another tier without a zoom of its own (a tier that left
+// the path, LEAVE, build mode's return point gone) uses it to keep the frame on screen, and without it
+// lands where the tier opens.
+//
 // view: { kind, id, editing, zoom, back }
 //   kind: galaxy | system | planet | surface | structure | ship (the focus of the zoom path)
 //   editing: build mode (plan 59), only at a base tier (a base in reach) or the ship tier
@@ -60,6 +65,24 @@ export function midZoom(kind, onSurface = false) {
   return s ? q(placeOf(...s)) : 0.5;
 }
 const midOf = (ctx, kind) => midZoom(kind, !!ctx.me?.surface);
+
+// The zoom of a tier framed wide to close whose half-height is nearest h (the range is geometric,
+// plan 59), held between the tier's lowest zoom and where it opens.
+export function nearestZoom(wide, close, h, lo = 0, open = 1) {
+  if (!(wide > 0) || !(close > 0) || !(h > 0) || wide === close) return open;
+  return q(Math.min(open, Math.max(lo, Math.log(h / wide) / Math.log(close / wide))));
+}
+// Where a tier opens: its mid framing, or its lowest zoom when that is closer (the ship tier after a base).
+export function openZoom(ctx, t) { return Math.max(t.lo ?? 0, midOf(ctx, t.kind)); }
+const frameOf = (ctx, v) => { try { const h = ctx.halfH ? ctx.halfH(v.kind, v.id ?? null, v.zoom) : NaN; return Number.isFinite(h) ? h : NaN; } catch { return NaN; } };
+// The zoom a view settles at on tier t when it arrives with no zoom of its own (plan 71, Proposed 1):
+// the one whose frame is nearest the frame of `from` (the view on screen, or build mode's return
+// point), never closer than where the tier opens, so no such move ends on a tier's close end.
+export function settleZoom(ctx, t, from = ctx.view) {
+  const open = openZoom(ctx, t);
+  if (!ctx.halfH || !from) return open;
+  return nearestZoom(frameOf(ctx, { kind: t.kind, id: t.id, zoom: 0 }), frameOf(ctx, { kind: t.kind, id: t.id, zoom: 1 }), frameOf(ctx, from), t.lo ?? 0, open);
+}
 
 export const initialView = () => ({ kind: "system", id: null, editing: false, zoom: midZoom("system"), back: null });
 export const building = (v) => BUILDING.has(v.kind);
@@ -207,11 +230,13 @@ export function nextOut(ctx, by = ZOOM_STEP, cross = true) {
   const t = path[i - 1];
   return t ? { focus: { kind: t.kind, id: t.id }, zoom: 1 } : { reason: path[0].kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
 }
-// One tier out (Escape, LEAVE): the previous tier on the path at its close end.
+// One tier out (Escape, LEAVE): the previous tier on the path, framed as near the view on screen as
+// that tier allows and never closer than where it opens (plan 71: leaving a base parked at on a
+// surface used to land on the surface tier's close end, the vehicle at full zoom).
 export function tierOut(ctx) {
   const path = viewPath(ctx), i = indexOn(path, ctx.view);
   if (i <= 0) return { reason: path[0]?.kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
-  return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, zoom: 1 };
+  return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, zoom: settleZoom(ctx, path[i - 1]) };
 }
 // What Edit builds by default (plan 59, Proposed 5): the base in reach when this ship may edit it, else the ship.
 export function editTargetOf(ctx) {
@@ -370,8 +395,9 @@ export function reconcile(ctx, prev, { follow = false } = {}) {
   return repair({ ...ctx, view: v });
 }
 // The nearest legal view: each rule drops the least it can (build mode, back to its return point;
-// then the tier, which falls back to the deepest tier on the path above it, at its close end; then
-// the zoom, clamped into the tier).
+// then the tier, which falls back to the deepest tier on the path above it, framed as near the view it
+// replaces as it can be and never closer than where it opens (settleZoom); then the zoom, clamped
+// into the tier). A return point off the path is replaced the same way, from its own frame.
 export function repair(ctx) {
   let v = ctx.view;
   for (let n = 0; n < 6; n++) {
@@ -382,7 +408,7 @@ export function repair(ctx) {
     if (indexOn(path, v) < 0) {
       const top = RANK[v.kind] ?? 0;
       const t = [...path].reverse().find((x) => RANK[x.kind] <= top) ?? (path[0].kind === "galaxy" ? path[1] : path[0]);
-      v = withFocus(v, t, t.kind === v.kind ? v.zoom : 1);
+      v = withFocus(v, t, t.kind === v.kind ? v.zoom : settleZoom(ctx, t, v));
     }
     const i = indexOn(path, v), lo = i < 0 ? 0 : path[i].lo;
     if (!Number.isFinite(v.zoom) || v.zoom < lo - EPS || v.zoom > 1 + EPS) v = { ...v, zoom: q(Math.min(1, Math.max(lo, Number.isFinite(v.zoom) ? v.zoom : midOf(ctx, v.kind)))) };

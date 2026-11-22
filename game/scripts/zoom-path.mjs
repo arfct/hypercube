@@ -2,7 +2,7 @@
 // kind's opacity is whole or nothing at a tier's own framings and runs monotonically between them,
 // the same out as in; a step's length follows its distance.
 import { edgeBetween, above, below, bandsAt, stepMs, zoomOf, groundOpacity, fadeLevel, FADE, FADE_LEVELS, STEP_MIN_MS, STEP_MAX_MS, MS_PER_DOUBLING } from "../client/render/zoom.js";
-import { STOPS } from "../client/view-state.js";
+import { STOPS, nearestZoom, midZoom, SURFACE_WIDE_CELLS, SURFACE_CLOSE_CELLS } from "../client/view-state.js";
 
 let bad = 0, n = 0;
 const check = (name, ok, detail = "") => { n++; if (!ok) { bad++; console.log("BAD", name, detail); } };
@@ -53,6 +53,18 @@ check("a step is longer the farther it zooms", stepMs(0.54, 19.1) < stepMs(0.54,
 // The ground and the fade levels.
 check("the ground is gone with no blend and whole by half of it", groundOpacity(0) === 0 && groundOpacity(0.5) === 1 && groundOpacity(1) === 1 && groundOpacity(0.25) > 0 && groundOpacity(0.25) < 1);
 check("fade levels run 0 to FADE_LEVELS", fadeLevel(0) === 0 && fadeLevel(1) === FADE_LEVELS && fadeLevel(0.5) === FADE_LEVELS / 2 && fadeLevel(-1) === 0 && fadeLevel(2) === FADE_LEVELS);
+
+// The zoom a view settles at on a tier it did not zoom to (plan 71, view-state.js nearestZoom): the
+// one whose frame is nearest the frame on screen, never closer than where the tier opens.
+{
+  const wide = SURFACE_WIDE_CELLS, close = SURFACE_CLOSE_CELLS, open = midZoom("surface"), at = (z) => wide * (close / wide) ** z;
+  check("the surface tier opens at 11.8 cells, the middle of its range", Math.abs(at(open) - Math.sqrt(wide * close)) < 1e-3 && Math.abs(open - 0.5) < 1e-6, at(open));
+  for (const h of [30, 60, 100]) check(`a frame of ${h} cells settles at the zoom that frames ${h} cells`, Math.abs(at(nearestZoom(wide, close, h, 0, open)) / h - 1) < 1e-4, at(nearestZoom(wide, close, h, 0, open)));
+  for (const h of [11, 5, 1.25, 0.2]) check(`a frame of ${h} cells, closer than the tier opens, settles where it opens`, nearestZoom(wide, close, h, 0, open) === open);
+  check("a frame wider than the tier settles at its wide end", nearestZoom(wide, close, 500, 0, open) === 0);
+  check("a tier with a lowest zoom is never entered below it", nearestZoom(16, 0.4, 16, 0.37, 0.37) === 0.37 && nearestZoom(16, 0.4, 16, 0.2, 0.37) === 0.2);
+  check("with no frame to go by it settles where the tier opens", [NaN, 0, undefined].every((h) => nearestZoom(wide, close, h, 0, open) === open) && nearestZoom(NaN, close, 30, 0, open) === open);
+}
 
 if (bad) { console.log(`${bad} of ${n} checks failed`); process.exit(1); }
 console.log(`zoom: ${n} checks pass`);
