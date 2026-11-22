@@ -105,9 +105,11 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
 {
   const { state, ship } = world();
   const off = itemRows(state, ship, false), on = itemRows(state, ship, true);
-  ok(off.every((r) => r.found && r.lines.length > 0), "Materials lists found items with where they come from or what they are made from");
+  // Plan 71, workstream E: an item the crew has heard of and not found is listed too, its name in the phonemic script.
+  ok(off.every((r) => (r.found || r.state === "heard") && r.lines.length > 0), "Materials lists found and heard items with where they come from or what they are made from");
+  ok(off.every((r) => r.found === (r.state === "known")) && off.filter((r) => !r.found).every((r) => r.label && r.label !== r.name.toUpperCase()), "a found item is named plain and a heard one in the script");
   eq(on.length, ITEMS.length, "with All on every item has a row");
-  ok(on.filter((r) => !r.found).every((r) => r.hint && !("lines" in r)), "an undiscovered item is its riddle alone");
+  ok(on.filter((r) => r.state === "riddle").every((r) => r.hint && !("lines" in r) && r.label === null) && on.some((r) => r.state === "riddle"), "an item never met is its riddle alone");
 }
 
 // The recolor message: validated like turn, free, and undone by sending the old colour.
