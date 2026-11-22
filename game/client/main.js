@@ -20,7 +20,7 @@ import { initMarkers, markersShown, stoppedByRange, RANGE_LINE } from "./markers
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
 import { createUndo } from "./undo.js";
-import { createBuildSide } from "./buildside.js";
+import { createBuildSide, leavesBuild } from "./buildside.js";
 import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
@@ -71,7 +71,7 @@ import { turnInView, canTip, orientOf } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
-  moonsOf, myShip, onShownFace, orderObjs, outsideArea, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
+  moonsOf, myShip, onShownFace, orderObjs, outsideArea, allowBox, ghostRefused, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
@@ -113,7 +113,7 @@ const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), recent: $("recentchat"), toast: $("toast"),
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
-  edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
+  edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), redo: $("btnRedo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgDistance: $("dlgDistance"), dlgDistanceV: $("dlgDistanceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
   gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
@@ -661,6 +661,8 @@ export function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   focus = { kind: next.kind, id: next.id };
   viewZoom = next.zoom; viewBack = next.back ?? null;
   if (next.editing && !editing) setEditing(true);
+  // Undo belongs to the grid edited (plan 72): another grid, however it was reached, starts it again.
+  if (editing) undoCtl.sync();
   // Entering or leaving build mode tilts to its three-quarter view or back overhead (plan 59), in the one morph.
   if (prev.editing !== next.editing) elev = null;
   setBelowRow();
@@ -1041,6 +1043,7 @@ const buildSide = createBuildSide({
   editing: () => editing, setEditingFlag: (on) => { editing = on; }, state: () => state, myShip: () => myShip(), focus: () => focus, go: (ev) => go(ev),
   picker: () => picker, pick, figure: () => figure, ghost: () => ghost, ui, compass: () => compass, setEditPivot: (v) => setEditPivot(v), setActions: () => setActions(),
   setTool: (tool) => setTool(tool), clearHover: () => { hoverInfo = null; }, placePanels: () => placePanels(),
+  undo: () => undoCtl, closePanels: () => closeOthers("window"),
 });
 const { buildSwitch, chooseBuildSide, followFounded, setEditing } = buildSide;
 const picker = createPicker(ui.picker, ui.win, pick, {
@@ -1069,6 +1072,8 @@ view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(picked
 export const ghost = view.solid();
 export let ghostKey = "";
 export const setGhostKey = (v) => { ghostKey = v; };
+// What the sim would refuse in a cell of the grid edited, asked before the ghost is drawn (client/placeok.js); null where a tap would lay the frame.
+export const placeRefusal = (cell) => { const t = editing ? editTarget() : null; return t ? place.reasonAt(t, cell) : null; };
 // The figure, Bolo's builder with a jetpack (plan 14): IDLE at the ship, then trips. A trip
 // plans a batch: the frames it can build now (unlocked, affordable from what is in reach after the
 // batch's earlier frames and the welds sent but not yet echoed), nearest first from where it loads,
@@ -1248,7 +1253,7 @@ export function pickedPiece() { const s = pick.tool === "select" ? editedStructu
 function modifyPicked(what, v) {
   const s = editedStructure(), q = pickedPiece(); if (!s || !q) return false;
   if (what === "color") {
-    if (q.color !== v) { net.send({ type: "recolor", structure: s.id, id: q.id, color: v }); remember({ placed: [], removed: [], recolored: [{ id: q.id, color: q.color }] }); q.color = v; }
+    if (q.color !== v) { net.send({ type: "recolor", structure: s.id, id: q.id, color: v }); remember({ placed: [], removed: [], recolored: [{ id: q.id, color: q.color, to: v }] }); q.color = v; }
     return true;
   }
   if (what === "turn") return turnPlaced(s, q, v.axis, v.n);
@@ -1276,6 +1281,7 @@ const place = createPlace({
   selectAt: (e) => selectAt(e), targetInfo: (...a) => targetInfo(...a), cellOnLayer: (...a) => cellOnLayer(...a), deleteAt: (s, c) => deleteAt(s, c), remember: (entry) => remember(entry), myShip, setTool: (tool) => setTool(tool),
   openComputer: (id) => openComputer(id), openRecipes: (id, piece) => openRecipes(id, piece),
   setHover: (info, flash) => { hoverInfo = info; if (flash) flashUntil = performance.now() + FLASH_MS; }, setLastPointer: (p) => { lastEditPointer = p; },
+  noGrid: () => buildSide.noGrid(),
 });
 const { at, placeAt, tellShortfall, pointerDown: editPointerDown, pointerMove: editPointerMove } = place;
 // Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
@@ -1317,12 +1323,13 @@ function deleteAt(s, [x, y, z]) {
 // Undo (client/undo.js): each tap or drag is one entry of what it placed and what it removed.
 const undoCtl = createUndo({
   depth: UNDO_DEPTH, send: (msg) => net.send(msg), editedStructure: () => editedStructure(), pending: place.pending, nextSeq: () => place.nextSeq(),
-  onChange: (n) => { ui.undo.disabled = n === 0; },
+  onChange: (undoable, redoable) => { ui.undo.disabled = undoable === 0; ui.redo.disabled = redoable === 0; },
 });
-const { history, remember, undo } = undoCtl;
+const { history, remember, undo, redo } = undoCtl;
 // A delete at a screen point from a right-click or a two-finger tap, with whatever tool is on.
 function deleteAtPoint(px, py) {
   const s = editedStructure(); if (!s) return false;
+  if (buildSide.noGrid()) return true;
   const f = s.frame, info = targetInfo(s, f, px, py, true);
   hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
   if (!info.hit) return true;
@@ -1561,7 +1568,7 @@ function setEnterButton(me) {
 }
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
-// are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
+// are not shown; every available one is also in the overflow. While editing they are Delete, Undo and Redo.
 const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
@@ -1571,7 +1578,7 @@ const RELEVANCE = ["scoop", "descend", "dock", "enter", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
-  if (editing) return [ui.del, ui.undo];
+  if (editing) return [ui.del, ui.undo, ui.redo];
   if (!me || !state) return [];
   const prim = barPrimary, out = [];
   if (prim && !prim.reason) out.push(barButtons.has(prim.id) && prim.id !== "edit" && barState.get(prim.id) && !barState.get(prim.id).reason ? barButtons.get(prim.id) : ui.enter);
@@ -2085,7 +2092,7 @@ const pointer = attachPointers(canvas, {
   get picker() { return picker; }, get history() { return history; }, get tool() { return pick.tool; }, pick: hoverPick,
   get drag() { return place.drag; }, set drag(v) { if (v == null) place.endDrag(); }, get hoverInfo() { return hoverInfo; }, set hoverInfo(v) { hoverInfo = v; },
   releaseGamepad: () => gamepad.release(), ZOOM_EASE_MS,
-  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo, zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
+  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo: () => undoCtl.drop(), zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
 });
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
@@ -2116,6 +2123,7 @@ function toggleMode() { runAction("mode"); }
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
+ui.redo.addEventListener("click", redo);
 
 // The three menus bottom left (plan 20): View (the levels), Go (recent destinations and home) and
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
@@ -2125,6 +2133,8 @@ ui.undo.addEventListener("click", undo);
 // One panel at a time: opening a menu, the inventory, the build window, the trade sheet, Settings or
 // the how-to closes every other one. The goals and crew panels stay; they are part of the screen.
 function closeOthers(keep) {
+  // The inventory, the Guide window and the Go menu leave build mode (plan 72, Decision 3; client/buildside.js).
+  if (editing && leavesBuild(keep, menuOpen)) go({ type: "edit", on: false });
   if (keep !== "menu" && menuOpen) setMenu(null);
   if (keep !== "inventory" && inventory.open) inventory.toggle(false);
   if (keep !== "window" && picker.windowOpen) { picker.setWindow(false); placePanels(); }
@@ -2179,7 +2189,7 @@ function toggleDamping() {
 // Keys are physical positions (e.code), so the WASD cluster and the shortcuts sit in the same
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
-// the stick keys are off and Z is Undo.
+// the stick keys are off, Z is Undo and Shift+Z Redo.
 // S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct. C (Collect) is an action, not the stick.
 const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
@@ -2197,7 +2207,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
-  if (c === "KeyZ" && editing) undo();
+  if (c === "KeyZ" && editing) { if (e.shiftKey) redo(); else undo(); }
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
@@ -2675,7 +2685,7 @@ window.__dbg = (what, arg) => {
   if (what === "zoomOut") { zoomOut(); return { ...focus }; }
   if (what === "enter") { enter(); return { ...focus }; }
   if (what === "edit") { go(arg && typeof arg === "object" ? { type: "edit", on: true, target: arg } : { type: "edit", on: !!arg }); return editing; }
-  if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
+  if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, redo: undoCtl.redone.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
   if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, orient: pick.orient, window: ui.win.hidden ? 0 : ui.win.querySelectorAll(".bw-row, .bw-grid .pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
   if (what === "leave") { net.leave(); return true; }
@@ -2689,6 +2699,14 @@ window.__dbg = (what, arg) => {
   // The zoom within the tier (plan 59), set when given: { kind, id, zoom, halfH, wide, close }.
   // The build window's target switch (plan 59): read it, or choose a side ("base" or "ship").
   if (what === "buildSide") { if (arg) chooseBuildSide(arg); return buildSwitch(); }
+  // Plan 72, A: what the sim would refuse in a cell of the edited grid; the ghost as drawn (its key, its refusal, alert or not);
+  // the box the Cockpit allows as drawn (its ranges and its floor's corners on screen); the pieces sent and not yet echoed.
+  if (what === "placeReason") return placeRefusal(arg);
+  if (what === "ghost") return { key: ghostKey, shown: ghost.group.visible, refused: ghostRefused, alert: !!ghostRefused && ghost.group.visible };
+  if (what === "allowBox") { const b = allowBox?.shown; return b ? { x: b.x, y: b.y, z: b.z, limit: b.limit, corners: b.corners.map((c) => view.project(c[0], c[1], c[2]).slice(0, 2).map(Math.round)), grid: gridOutline.line.visible } : null; }
+  if (what === "pending") return place.pending.size;
+  if (what === "redo") { if (arg) redo(); return undoCtl.redone.length; }
+  if (what === "undo") { if (arg) undo(); return history.length; }
   // Your vehicle as drawn (one object, plan 65): as the mark (flight) or on its grid (ship tier, build mode), the world point of its pieces' footprint centre, its turn and scale, how far it is between the two, and the ship's grid frame.
   if (what === "vehiclePose") { const me = myShip(); if (!me) return null; const o = sceneObjects.ships.get(myShipId), f = shipFrame(me), g = o && o.station.group.visible ? o.station.group : null, pose = g && { at: [g.position.x, g.position.y], rot: g.rotation.z, scale: g.scale.x }, k = drawn.grid ?? 0;
     return { heading: predicted(me).heading, mark: k < 1 ? pose : null, grid: k >= 1 ? pose : null, blend: k, frame: { cx: f.cx, cy: f.cy, px: f.px, py: f.py, step: f.step, rot: f.rot }, quarter: editQuarter(), compass }; }
