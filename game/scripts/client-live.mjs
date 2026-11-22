@@ -489,7 +489,9 @@ async function session(name, size) {
         const r = await live("rect", "#guide"), ship = await live("rect", "#ship .ui-box");
         check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN FLIGHT ENGINE" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
         await shot("strip-data");
-        await dbg("guidePreview", null); await sleep(300);
+        const back = await dbg("guidePreview", null); await sleep(300);
+        const helpRect = await live("rect", "#guideHelp");
+        check(T("the strip returns to the guide's own words, the how-to line with them"), up(back?.strip?.step) === want.step && !!back.strip.help && !!helpRect && helpRect.h > 0 && (await run(`document.querySelector("#guideHelp .ui-box").getBoundingClientRect().width`)) > 40, { back, helpRect });
       }
       await targets("on the strip");
     }

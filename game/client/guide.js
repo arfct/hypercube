@@ -92,7 +92,8 @@ export function createGuide(o) {
     step.b.hidden = act.b.hidden = false; help.b.hidden = !t.help;
     step.region.set(wrapRuns(t.step, n, count, "dim", "accent"), flick ? { flicker: true } : undefined);
     act.region.set(wrapRuns(t.act, n, 5, "dim", "flag"), flick ? { flicker: true } : undefined);
-    help.region.set(t.help ? [[[t.help, "dim"]]] : []);
+    // The line is hidden, not emptied: a region set empty and then to the words it had does not draw them again.
+    if (t.help) help.region.set([[[t.help, "dim"]]]);
     host.dataset.step = g.step; host.dataset.act = g.act.kind;
     place();
   }
