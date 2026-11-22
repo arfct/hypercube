@@ -2551,6 +2551,13 @@ function placePanels() {
   // The Guide window sits where they do, and in build mode above the build row.
   if (guideWin) { guideWin.host.style.bottom = `${base + rh + 4}px`; guideWin.host.style.maxHeight = `${Math.max(120, vh - base - rh - 4 - top)}px`; }
   fitPanels();
+  // A sheet that reaches the camera control (a short phone) covers it: the control hides rather than draw through the sheet.
+  const cr = ui.cam.getBoundingClientRect();
+  ui.cam.style.visibility = [ui.win, inv, crew.windows.crew.host, crew.windows.chat.host, guideWin?.host].some((e) => {
+    if (!e || e.hidden) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && Math.min(r.right, cr.right) - Math.max(r.left, cr.left) > 0 && Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top) > 0;
+  }) ? "hidden" : "";
 }
 // The room a panel rising from the bottom leaves at the top: the safe area and 8 px, and on a screen tall enough the
 // two-line top readout too (on a short one a panel may cover it; it is never pushed off the screen).
@@ -2598,7 +2605,7 @@ function keepInView(el) {
 }
 function fitPanels() { for (const el of [ui.win, $("inventory"), ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
 { let queued = false; const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placePanels(); }); };
-  const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory")]) if (e) ro.observe(e);
+  const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host]) if (e) ro.observe(e);
   for (const [, p] of Object.values(MENUS)) ro.observe(p); }
 window.visualViewport?.addEventListener("resize", () => placePanels());
 addEventListener("resize", () => { placePanels(); crew.redraw(); view.resize(); if (state && !view.rig.animating) view.rig.set(levelPose(), { animate: false }); });
