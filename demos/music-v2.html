@@ -71,6 +71,7 @@
   <div class="row">
     <button id="play" class="big">Start</button>
     <button id="wrap" title="Lead out: a cadence on the next bar line, then silence, as when the tab goes to the background. Again to lead back in on the shared clock.">Wrap</button>
+    <label>Palette <select id="pal"><option value="acoustic" selected>Harp and bells</option><option value="synth">Synthesized</option></select></label>
     <label>Volume <input type="range" id="vol" min="0" max="100" value="70"></label>
     <label>Distance <input type="range" id="dist" min="0" max="100" value="0"></label>
     <label><input type="checkbox" id="tex" checked> Texture</label>
@@ -141,6 +142,7 @@ TAP START</div>
 <h2>Notes</h2>
 <p class="note">One piece for each sector on absolute time: the bar is 240 / tempo seconds counted from the Unix epoch, so two tabs with the same seed, star and depth are in the same bar of the same chord. A period is 16 bars: four chords of four bars drawn by function from the mode's table, the first half ending open and the second on the tonic. Four periods make a group, A A′ B A″. The theme is two bars, chosen from 32 seeded candidates by rule; a phrase is the theme and an answer; A′ and A″ vary the theme with the group's operator. The section picks which layers sound and how many phrases the line takes, never the harmony, and lands on a bar or phrase line.</p>
 <p class="note">Voices: horn, reed and pads are synthesized. Harp, kalimba, marimba, frame drum, shaker, wine glass, bells and chimes are from the Versilian Community Sample Library, and the viola section from VSCO 2 Community Edition, both CC0, cut by <code>sound/build-samples.mjs</code>. No model generates anything here.</p>
+<p class="note">Palette: the same score in two sets of voices, switched from the next note scheduled (under half a second), so the two can be compared in one phrase; notes already ringing finish in the set they began in. Harp and bells is the plan's set. Synthesized puts a soft pluck (30 ms attack, a low-pass closing from at most 2.6 kHz) in place of the harp and of the kalimba, marimba and vibes wherever they play; one sine voice with a trace of second harmonic in place of horn, reed and the arrival's viola, tied through a phrase with a glide between pitches, the last note of a run held an eighth longer and released slowly, vibrato arriving late; and a swell on the chord's root and fifth in place of the arrival bells, glockenspiel and chimes. Pads, drone, glass, the viola under the pads, frame drum and shaker are the same in both. <code>P</code> switches.</p>
 <p class="note" id="status"></p>
 </div>
 
@@ -405,13 +407,16 @@ function loadSamples(decoder) {
 // ---------- the engine: one graph for a context, live or offline ----------
 const LAYERS = ["bed", "harmony", "figure", "line", "counter", "pulse", "events"];
 const LAYER_NOTE = { bed: "drone, air, glass", harmony: "pads, viola at base", figure: "harp, ostinato", line: "theme", counter: "answers, doubling", pulse: "frame drum, shaker", events: "arrival bells" };
+// The synthesized palette (plan 71, decision 8): what each layer's note reads when it is chosen. Layers not named are the same.
+const LAYER_NOTE_SYNTH = { figure: "synth pluck, ostinato", line: "theme, sine", counter: "answers, doubling, sine", events: "arrival swells" };
+const palette = () => $("pal")?.value === "synth" ? "synth" : "acoustic";
 const MASTER = 1.0, PAD_LEVEL = 0.05;
 // Each layer's trim, set by rendering the layers one at a time (exoMusic.layerLoudness) so that the whole sits near -26 LUFS
 // with the line a little over the harmony and the bed and pulse under both.
 const LAYER_TRIM = { bed: 0.6, harmony: 0.2, figure: 0.42, line: 0.16, counter: 0.14, pulse: 0.8, events: 0.3 };
 const TRIM = { harp: 1.0, kalimba: 1.0, marimba: 1.0, viola: 1.0, perc: 1.0, glass: 1.0, bells: 1.0, chimes: 1.0, glock: 1.0 };
 function makeEngine(ctx, live) {
-  const E = { ctx, live, nodes: 0, voices: 0, L: {}, drones: [] };
+  const E = { ctx, live, nodes: 0, voices: 0, L: {}, drones: [], pal: palette(), glides: {} };
   const N = (n) => { E.nodes++; return n; }, G = (v = 1) => { const g = N(ctx.createGain()); g.gain.value = v; return g; };
   const LP = (f, q = 0.5) => { const b = N(ctx.createBiquadFilter()); b.type = "lowpass"; b.frequency.value = f; b.Q.value = q; return b; };
   const comp = N(ctx.createDynamicsCompressor()); comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.4;
@@ -437,7 +442,9 @@ function makeEngine(ctx, live) {
   }
   // Waves: the horn's harmonics fall as 1/k^2.2; the reed has odd harmonics only, falling as 1/k^2.4; the pad is a soft hollow wave.
   const wave = (f, n = 16) => { const re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) im[k] = f(k); return ctx.createPeriodicWave(re, im); };
-  E.waves = { horn: wave((k) => 1 / k ** 2.2, 12), reed: wave((k) => (k % 2 ? 1 / k ** 2.4 : 0), 12), pad: wave((k) => (1 / k) * (k % 2 ? 1 : 0.35) * Math.exp(-k / 2.5)) };
+  E.waves = { horn: wave((k) => 1 / k ** 2.2, 12), reed: wave((k) => (k % 2 ? 1 / k ** 2.4 : 0), 12), pad: wave((k) => (1 / k) * (k % 2 ? 1 : 0.35) * Math.exp(-k / 2.5)),
+    // The synthesized palette: the pluck's harmonics fall as 1/k^2 with the even ones halved; the sine carries a trace of the second and third.
+    pluck: wave((k) => (k % 2 ? 1 : 0.5) / k ** 2, 10), sine: wave((k) => [0, 1, 0.1, 0.03][k] ?? 0, 4) };
   // The drone's own path: a low-pass that opens with progress in travel.
   E.droneLp = LP(300, 0.7); E.droneLp.connect(E.L.bed.in);
   // Air: looped noise through a band-pass and a low-pass, each moved by a slow oscillator of a different period.
@@ -522,14 +529,76 @@ function standIn(E, inst, midi, at, dur, gain, dest, pan) {
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain * 0.6, at + 0.005); g.gain.exponentialRampToValueAtTime(0.0005, at + len);
   o.connect(g).connect(dest); o.start(at); o.stop(at + len + 0.05); ended(E, o, 2, [o, g]);
 }
+// ---------- the synthesized palette (plan 71, decision 8) ----------
+// The pluck, in place of the harp and the struck voices: two oscillators 8 cents apart through a low-pass that opens no higher
+// than 2.6 kHz and closes toward the fundamental as the note decays. The attack is 30 ms (12 ms for the short struck notes),
+// which with the capped filter keeps it out of a harpsichord's register: no click, no buzz above the fourth harmonic.
+// Levels of the three voices were set by rendering each layer alone in both palettes (exoMusic.layerLoudness with `palette`)
+// until the figure, line, counter and events layers read within a decibel or two of the sampled set.
+const PLUCK_LEVEL = 0.17, SHORT = { kalimba: 1, marimba: 1, vibes: 1, glock: 1 };
+function pluck(E, midi, at, dur, gain, dest, pan = 0, short = false, rel = 0.3) {
+  const ctx = E.ctx, f = mtof(midi), env = ctx.createGain(), lp = ctx.createBiquadFilter(), atk = short ? 0.012 : 0.03;
+  const tc = short ? Math.min(0.6, Math.max(0.07, (dur + rel) / 3)) : Math.min(1.2, Math.max(0.3, dur / 3.2)), end = at + atk + tc * 5;
+  const top = Math.min(2600, f * 5), low = Math.min(top, f * 1.4), peak = gain * PLUCK_LEVEL * (short ? 0.85 : 1);
+  lp.type = "lowpass"; lp.Q.value = 0.6; lp.frequency.setValueAtTime(top, at); lp.frequency.setTargetAtTime(low, at + atk, tc * 0.4);
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(peak, at + atk); env.gain.setTargetAtTime(0, at + atk, tc);
+  const oscs = [-4, 4].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(E.waves.pluck); o.detune.value = c; o.frequency.value = f; o.connect(lp); o.start(at); o.stop(end); return o; });
+  const nodes = [lp, env, ...oscs]; let out = env; lp.connect(env);
+  if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; env.connect(p); out = p; nodes.push(p); }
+  out.connect(dest); ended(E, oscs[0], nodes.length, nodes);
+}
+// The sine line: one oscillator for each part (theme, answer, doubling, the closing note), built when first used and left
+// running, so a note can glide from the last one's pitch. `tie` says the next note of the phrase follows in this part: the
+// release is then set half an eighth late and the next note cancels it, so a phrase is one held sound whose pitch moves.
+// A note after a rest starts on its pitch. Level in over about 200 ms, out over about a second; vibrato of half a percent
+// arrives a third of a second into a note.
+const SINE_LEVEL = 0.82;
+function glideNote(E, key, midi, at, dur, gain, dest, pan = 0, tie = 0) {
+  const ctx = E.ctx, f = mtof(midi);
+  let V = E.glides[key];
+  if (!V) {
+    const o = ctx.createOscillator(), env = ctx.createGain(), p = ctx.createStereoPanner(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    o.setPeriodicWave(E.waves.sine); env.gain.value = 0; depth.gain.value = 0; lfo.frequency.value = 5.2; p.pan.value = pan;
+    lfo.connect(depth).connect(o.frequency); o.connect(env).connect(p).connect(dest); o.start(); lfo.start(); E.nodes += 5;
+    V = E.glides[key] = { o, env, depth, until: -Infinity };
+  }
+  const fp = V.o.frequency, gp = V.env.gain, dp = V.depth.gain, held = at < V.until + 0.05, near = at < V.until + 0.9, end = at + dur + tie;
+  fp.cancelScheduledValues(at); gp.cancelScheduledValues(at); dp.cancelScheduledValues(at);
+  if (near) fp.setTargetAtTime(f, at, held ? 0.045 : 0.03); else fp.setValueAtTime(f, at);
+  if (!held) dp.setTargetAtTime(0, at, 0.02);
+  dp.setTargetAtTime(f * 0.005, at + 0.33, 0.3);
+  gp.setTargetAtTime(gain * SINE_LEVEL, at, 0.07); gp.setTargetAtTime(0, end, 0.32);
+  V.until = end;
+}
+// The swell, in place of a bell: the pad's wave on two oscillators, level and low-pass rising together, a hold, a long fall.
+const SWELL_LEVEL = 0.11;
+function swell(E, midi, at, { atk, hold, rel }, gain, dest, pan = 0) {
+  const ctx = E.ctx, f = mtof(midi), lp = ctx.createBiquadFilter(), env = ctx.createGain(), p = ctx.createStereoPanner(), top = at + atk, end = top + hold + rel; p.pan.value = pan;
+  lp.type = "lowpass"; lp.Q.value = 0.6; lp.frequency.setValueAtTime(f * 1.2, at); lp.frequency.linearRampToValueAtTime(f * 3.2, top); lp.frequency.setValueAtTime(f * 3.2, top + hold); lp.frequency.linearRampToValueAtTime(f * 1.4, end);
+  env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(gain * SWELL_LEVEL, top); env.gain.setValueAtTime(gain * SWELL_LEVEL, top + hold); env.gain.linearRampToValueAtTime(0, end);
+  const oscs = [-6, 6].map((c) => { const o = ctx.createOscillator(); o.setPeriodicWave(E.waves.pad); o.detune.value = c; o.frequency.value = f; o.connect(lp); o.start(at); o.stop(end + 0.05); return o; });
+  lp.connect(env).connect(p).connect(dest); ended(E, oscs[0], 5, [lp, env, p, ...oscs]);
+}
 function voice(E, inst, midi, at, dur, gain, dest, pan = 0, o = {}) {
   at = Math.max(at, 0);
+  if (E.pal === "synth" && (inst === "harp" || SHORT[inst])) return pluck(E, midi, at, dur, gain * (inst === "kalimba" && dur < 0.3 ? 1.65 : 1), dest, pan, !!SHORT[inst], o.rel);   // the two kalimba ticks peak higher than the pluck at this length
   if (inst === "horn" || inst === "reed") return synth(E, inst, midi, at, dur, gain, dest, pan);
   return sampler(E, inst, midi, at, dur, gain * (TRIM[inst] ?? 1), dest, pan, o);
 }
 
 // ---------- arrivals: each place has a bell signature (kept from plan 25) ----------
-function signature(P, kind, place) {
+function signature(P, kind, place) { return { ...bellSignature(P, kind, place), kind, place }; }
+// The synthesized palette's arrival: the chord's root and fifth as swells, the place still choosing the order and whether the
+// octave joins. A system is low and slow (1.6 s in), a planet an octave up, a base between them and the quickest (0.7 s in).
+function swellSignature(P, kind, place, c) {
+  const u = (i) => unit(place, "swell" + kind, i), e = P.eighth, lo = kind === "system" ? 43 : kind === "planet" ? 55 : 48;
+  const root = fold(sm(P, c, 3), lo, lo + 11), fifth = root + sm(P, c + 4, 3) - sm(P, c, 3), fifthFirst = kind !== "system" && u(0) < 0.4;
+  const env = kind === "system" ? { atk: 1.6, hold: 1.2, rel: 3.6 } : kind === "planet" ? { atk: 1.0, hold: 0.7, rel: 2.6 } : { atk: 0.7, hold: 0.5, rel: 2.2 };
+  const gap = (kind === "system" ? 2 : 1) * e, notes = [{ t: fifthFirst ? gap : 0, midi: root, pan: -0.2 }, { t: fifthFirst ? 0 : gap, midi: fifth, pan: 0.2 }];
+  if (u(1) < 0.5) notes.push({ t: 2 * gap, midi: root + 12, pan: 0, g: 0.6 });
+  return { inst: "swell", gain: 0.5, env, notes };
+}
+function bellSignature(P, kind, place) {
   const u = (i) => unit(place, "sig" + kind, i), e = P.eighth, triad = [0, 2, 4];
   if (kind === "system") { const n = 3 + (u(0) < 0.5 ? 1 : 0), seq = Array.from({ length: n - 1 }, (_, i) => triad[Math.floor(u(i + 1) * 3)]); seq.push(0); return { inst: "bells", gain: 0.5, notes: seq.map((d, i) => ({ t: i * e * 2, midi: sm(P, d, i === n - 1 ? 3 : 3 + (u(i + 9) < 0.5 ? 1 : 0)), dur: 6 })) }; }
   if (kind === "planet") { let d = Math.floor(u(0) * 7); return { inst: "glock", gain: 0.45, notes: [0, 1, 2, 3].map((i) => { if (i) d = Math.max(0, Math.min(9, d + (u(i) < 0.5 ? -1 : 1) * (u(i + 4) < 0.7 ? 1 : 2))); return { t: i * e, midi: sm(P, d, 5), dur: 3 }; }) }; }
@@ -537,7 +606,15 @@ function signature(P, kind, place) {
   return { inst: "chimes", gain: 0.5, notes: (two ? [d, d3] : [d, d2, d3]).map((x, i) => ({ t: i * e * 2, midi: sm(P, x, 4), dur: 5 })) };
 }
 const BELL_GAIN = 1.2;
-function playSignature(E, P, sig, at) {
+// `base` is the song's base (song time less audio time); the swells read the chord a second after they begin from it.
+function playSignature(E, P, sig, at, base = null) {
+  if (E.pal === "synth" && sig.kind) {
+    const w = swellSignature(P, sig.kind, sig.place, base == null ? 0 : chordAt(P, Math.floor((base + at + 1) / P.bar + 1e-9)).deg), g = E.duck.gain, t0 = Math.max(0, at - 0.2);
+    const last = w.notes.reduce((a, n) => Math.max(a, n.t), 0);
+    g.cancelScheduledValues(t0); g.setTargetAtTime(0.6, t0, 0.3); g.setTargetAtTime(1, at + last + w.env.atk + w.env.hold, 0.9);
+    for (const n of w.notes) swell(E, n.midi, Math.max(0, at + n.t), w.env, w.gain * BELL_GAIN * (n.g ?? 1), E.L.events.in, n.pan);
+    return;
+  }
   const last = sig.notes.reduce((a, n) => Math.max(a, n.t), 0), end = at + last + P.eighth, g = E.duck.gain, t0 = Math.max(0, at - 0.35);
   g.cancelScheduledValues(t0); g.setTargetAtTime(0.4, t0, 0.1); g.setTargetAtTime(1, end, 0.7);
   for (const n of sig.notes) voice(E, sig.inst, n.midi, at + n.t, n.dur, sig.gain * BELL_GAIN, E.L.events.in);
@@ -609,6 +686,15 @@ function lineNote(E, P, st, ph, n, a, q) {
   const at = Math.max(0, a + 0.012 + (unit(P.seed, "hum", q * 64 + n.e) - 0.5) * 0.016);             // a few milliseconds of give
   const shape = 0.78 + 0.22 * (ph.hi === ph.lo ? 1 : (n.deg - ph.lo) / (ph.hi - ph.lo));               // the higher notes of a phrase a little stronger
   const dur = n.len * P.eighth * 0.95, g = (theme ? 0.4 : 0.34) * shape, bowed = inst === "viola";
+  if (E.pal === "synth") {
+    // One sine part for the theme and one for the answer when a crewmate takes it. A note is tied to the next of its part when
+    // that follows within an eighth; the last of a run is held an eighth longer.
+    const part = (m) => m.role === "theme" || crew < 1 ? "line" : "answer", nx = ph.notes.filter((m) => m.e > n.e).sort((x, y) => x.e - y.e)[0];
+    const tied = !!nx && part(nx) === part(n) && nx.e - (n.e + n.len) <= 1, hold = tied ? (nx.e - n.e) * P.eighth : (n.len + 1) * P.eighth;
+    glideNote(E, part(n), degMidi(P, n.deg), at, hold, g * (layer === "counter" ? 1.3 : arrival ? 0.5 : 1), E.L[layer].in, theme ? -0.15 : 0.3, tied ? P.eighth / 2 : 0);
+    if ((crew >= 2 || arrival) && n.len >= 4) { const c = ph.chord, d = isChordTone(n.deg - 2, c) ? n.deg - 2 : isChordTone(n.deg - 5, c) ? n.deg - 5 : n.deg - 2; glideNote(E, "double", degMidi(P, d), at + 0.02, (n.len + 1) * P.eighth, g * 0.55 * 1.3, E.L.counter.in, theme ? 0.4 : -0.4); }
+    return;
+  }
   voice(E, inst, degMidi(P, n.deg), at, bowed ? dur - 0.12 : dur, bowed ? g * 0.75 : g, E.L[layer].in, theme ? -0.15 : 0.3, bowed ? { atk: 0.16, rel: 0.45 } : {});
   // With a second crewmate, and in arrival, long notes are doubled a third or a sixth below by the other voice.
   if ((crew >= 2 || arrival) && n.len >= 4) { const c = ph.chord, d = isChordTone(n.deg - 2, c) ? n.deg - 2 : isChordTone(n.deg - 5, c) ? n.deg - 5 : n.deg - 2; voice(E, theme ? P.voices.answer : P.voices.line, degMidi(P, d), at + 0.02, dur, g * 0.55, E.L.counter.in, theme ? 0.4 : -0.4); }
@@ -888,7 +974,7 @@ async function renderMix({ seconds = 60, startBar = 16000 } = {}) {
     if (solo === "ui" || solo === "world") for (const n of LAYERS) E.L[n].mute.gain.value = 0;
     E.ui.gain.value = solo == null || solo === "ui" ? 1 : 0; E.world.gain.value = solo == null || solo === "world" ? 1 : 0;
     const C = makeCues(E, { base: () => base, piece: () => P, target: () => P, section: () => "work" }), by = {};
-    const beat = 2 * P.eighth; playSignature(E, P, signature(P, "base", P.seed), Math.ceil((base + 6.4) / beat) * beat - base);
+    const beat = 2 * P.eighth; playSignature(E, P, signature(P, "base", P.seed), Math.ceil((base + 6.4) / beat) * beat - base, base);
     for (let b = 0; b < bars; b++) sched(E, S, b * P.bar, (b + 1) * P.bar, inp);
     for (const e of events) { if (e.loop) { C.loop(e.loop, e.on, e.t); continue; } const x = C.fire(e.id, { at: e.t }), k = by[e.id] ??= { asked: 0, played: 0 }; k.asked++; if (x.played) k.played++; }
     const buf = await off.startRendering(), m = metrics(buf.getChannelData(0), buf.getChannelData(1), 48000, seconds);
@@ -912,24 +998,25 @@ function currentPiece() { const key = `${$("seed").value.trim().toUpperCase() ||
 
 // Renders `bars` of the piece offline at 48 kHz from a bar line, and measures the result. `script` is a list of
 // { bar, section, tier, activity, machines, crew, progress } changes, each landing on its bar; `solo` renders one layer.
-async function render({ bars = 16, seed, cls, depth, section, tier, activity, machines, crew, progress, texture, startBar, script = [], solo = null, arrival = null, stats = true } = {}) {
+async function render({ bars = 16, seed, cls, depth, section, tier, activity, machines, crew, progress, texture, startBar, script = [], solo = null, arrival = null, stats = true, palette: pal = null } = {}) {
   const t0 = performance.now(), off0 = new OfflineAudioContext(1, 1, 48000); await loadSamples(off0);
   const P = seed != null || cls != null || depth != null ? piece(seed ?? $("seed").value, cls ?? $("cls").value, depth ?? $("depth").value) : currentPiece();
   const live = inputs(), inp = { tier: tier ?? live.tier, act: activity ?? live.act, mach: machines ?? live.mach, crew: crew ?? live.crew, progress: progress ?? live.progress, texture: texture ?? live.texture };
   const sec0 = section ?? $("sec").value;
   if (startBar == null) startBar = Math.floor(Date.now() / 1000 / P.bar / 16) * 16;            // the start of the period now playing
   const seconds = bars * P.bar, off = new OfflineAudioContext(2, Math.ceil((seconds + 3) * 48000), 48000), E = makeEngine(off, false);
+  if (pal) E.pal = pal === "synth" ? "synth" : "acoustic";
   if (solo) for (const name of LAYERS) E.L[name].mute.gain.value = name === solo ? 1 : 0;
   const S = newSong(P, startBar * P.bar, startBar * 8, sec0, inp);
   for (const c of script) if (c.section) S.timeline.push({ e: (startBar + c.bar) * 8, sec: c.section });
   S.timeline.sort((a, b) => a.e - b.e);
-  if (arrival != null) playSignature(E, P, signature(P, arrival.kind ?? "base", arrival.place ?? P.seed), (arrival.bar ?? 0) * P.bar + 0.01);
+  if (arrival != null) playSignature(E, P, signature(P, arrival.kind ?? "base", arrival.place ?? P.seed), (arrival.bar ?? 0) * P.bar + 0.01, startBar * P.bar);
   for (let b = 0; b < bars; b++) {
     for (const c of script) if (c.bar === b) { if (c.tier != null) inp.tier = c.tier; if (c.activity != null) inp.act = c.activity; if (c.machines != null) inp.mach = c.machines; if (c.crew != null) inp.crew = c.crew; if (c.progress != null) inp.progress = c.progress; }
     sched(E, S, b * P.bar, (b + 1) * P.bar, inp);
   }
   const buf = await off.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
-  const out = { seed: P.seed, cls: P.cls, depth: P.depth, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, section: sec0, tier: inp.tier, bars, startBar, seconds: +seconds.toFixed(2), solo,
+  const out = { seed: P.seed, cls: P.cls, depth: P.depth, key: `${NAMES[P.root]} ${P.modeName}`, tempo: P.tempo, section: sec0, tier: inp.tier, bars, startBar, seconds: +seconds.toFixed(2), solo, palette: E.pal,
     metrics: metrics(L, R, 48000, seconds), sectionChanges: S.st.changes, renderMs: Math.round(performance.now() - t0), wav: () => new Blob([wavBytes(L, R, 48000)], { type: "audio/wav" }),
     wavBase64: (maxSeconds = 60) => { const b = wavBytes(L.subarray(0, Math.min(L.length, maxSeconds * 48000)), R.subarray(0, Math.min(R.length, maxSeconds * 48000)), 48000); let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
   if (stats) { const lined = lineRate(sec0, inp.act) > 0; out.score = scoreStats(P, { section: lined ? sec0 : "work", activity: inp.act, bar0: startBar }); }
@@ -998,7 +1085,7 @@ function wrapSong(suspend) {
   const cur = S.st.padV ?? v[2];
   v[2].forEach((m, i) => E.setPad(i, m, at, m !== cur[i] ? "move" : "swell")); P.home.forEach((m, i) => E.setPad(i, m, at + bar, m !== v[2][i] ? "move" : "swell"));
   [36 + P.root, ...P.home].forEach((m, i) => voice(E, "harp", m, at + bar + i * 0.085, 4, 0.4 - 0.05 * i, E.L.figure.in, PANS[i]));
-  voice(E, P.voices.line, degMidi(P, 0), at + bar, 1.2 * bar, 0.3, E.L.line.in);
+  if (E.pal === "synth") glideNote(E, "close", degMidi(P, 0), at + bar, 1.2 * bar, 0.3, E.L.line.in); else voice(E, P.voices.line, degMidi(P, 0), at + bar, 1.2 * bar, 0.3, E.L.line.in);
   E.songGate.gain.setTargetAtTime(0, close, 0.9); E.bedGate.gain.setTargetAtTime(0, close, 1.2); E.pads.forEach((p) => p.g.gain.setTargetAtTime(0, close + 2, 0.5));
   wrapState = { at, close, endAt: close + 5, timer: suspend ? setTimeout(() => { if (wrapState && away()) { clearInterval(timer); timer = null; ctx.suspend(); } }, (close + 5 - ctx.currentTime) * 1000) : null };
 }
@@ -1029,7 +1116,7 @@ function arrive(atLanding = false) {
   if (!playing || !S || wrapState) return;
   requestSection("arrival"); $("sec").value = "arrival";
   const P = S.P, beat = 2 * P.eighth, now = S.base + ctx.currentTime + 0.4, t = atLanding && pending ? pending.e * P.eighth : Math.ceil(now / beat) * beat;
-  playSignature(E, P, signature(P, ["system", "system", "planet", "base"][+$("tier").value], P.seed), t - S.base);
+  playSignature(E, P, signature(P, ["system", "system", "planet", "base"][+$("tier").value], P.seed), t - S.base, S.base);
 }
 // A change of sector: the song leads out on its next bar line, the drone moves to a pitch both keys share (the new root when
 // the old scale has it, otherwise the new fifth) and holds it alone, and the new piece joins on its own line with the system's bells.
@@ -1045,7 +1132,7 @@ function transition() {
   const tier = +$("tier").value, after = $("sec").value === "arrival" ? lastSection : $("sec").value, song = newSong(Q, old.base, inE, tier >= 1 ? "arrival" : after, inputs());
   song.bedFrom = inA;
   if (tier >= 1) { const back = Math.ceil((inE + 128) / 32) * 32; song.timeline.push({ e: back, sec: after }); song.revert = { e: back, sec: after }; lastSection = after; $("sec").value = "arrival"; }
-  playSignature(E, Q, signature(Q, "system", Q.seed), inA);
+  playSignature(E, Q, signature(Q, "system", Q.seed), inA, old.base);
   old.next = { song, outA, inA, pivot };
 }
 const SECTORS = ["LIBRA", "VEGA", "ALTAIR", "DENEB", "MIRA", "SPICA", "RIGEL", "POLLUX", "CAPH", "THUBAN", "ALCOR", "SADR"], CLASSES = "OBAFGKM";
@@ -1064,12 +1151,15 @@ document.addEventListener("visibilitychange", onAway); window.addEventListener("
 // One short line under each control, in place of tooltips and paragraphs.
 const HINTS = {
   dist: "The music from another room: at the far end, 12 dB lower, dull to 300 Hz, mostly reverb. Cues stay close.",
-  play: "Starts or stops the piece.", wrap: "Leads out on the next bar line; again leads back in.", vol: "Music level.", tex: "Glass loops and air under the drone.", night: "The 22:00 to 06:00 mix: darker, 3 dB lower.", tour: "Walks the sections, then warps.",
+  pal: "Same piece, other voices: pluck, sine line, swells. P switches.", play: "Starts or stops the piece.", wrap: "Leads out on the next bar line; again leads back in.", vol: "Music level.", tex: "Glass loops and air under the drone.", night: "The 22:00 to 06:00 mix: darker, 3 dB lower.", tour: "Walks the sections, then warps.",
   seed: "Names the sector; picks tempo and theme.", cls: "Star class; picks the mode.", depth: "Each lane moves the root a fifth.", warp: "Leads out, holds a pivot note, joins the new key.",
   sec: "Which layers and phrases sound.", tier: "A ceiling on the layers.", act: "Density inside a section.", prog: "Travel rises and grows with it.", mach: "Machines running; they drive the pulse.", crew: "Crewmates answer the line.", arrive: "The place's bells, then the arrival section.",
   cueVol: "Level of both cue buses.", burst: "A button fires its cue ten times in two seconds.", follow: "Cues also move the music, as in the game.", cueMeasure: "Each cue alone and as a burst, offline.", cueMix: "A busy minute at a base, bus by bus, offline.",
   bars: "Length of the render.", render: "Renders from the period's first bar and measures.", save: "The last render as a wav.",
 };
+// What a cue or a material reads in the synthesized palette, where its voice changes.
+const CUE_HINT_SYNTH = { accept: "Pluck on the root or fifth.", found: "The theme's first three notes, pluck.", goal: "The theme's first four notes, pluck.", chat: "One short pluck.", arrive: "Pluck root and fifth of the chord.",
+  land: "Pluck fifth to root, then a thud.", launch: "Pluck root to fifth over a swell.", dock: "Clunk and click, before the swell.", rock: "The figure sets to its rock: a knock, a chip and a low pluck on the root or fifth.", weld: "Pluck on a chord tone; a run climbs." };
 const CUE_HINT = {
   select: "Soft tip, every tap.", accept: "Kalimba on the root or fifth.", refuse: "Two dull knocks; one when repeated.", toast: "Two paper flicks.", zoomin: "A breath rising over the morph.", zoomout: "A breath falling over the morph.",
   found: "The theme's first three notes, harp.", goal: "The theme's first four notes, marimba.", log: "Faintest tick; silent after a louder cue.", chat: "One kalimba note.", linklost: "Reed, fifth to root, quiet.",
@@ -1081,6 +1171,7 @@ function hint(el, text) {
   host.removeAttribute("title"); el.removeAttribute("title"); host.replaceWith(w); w.append(host, h);
 }
 for (const [id, text] of Object.entries(HINTS)) hint($(id), text);
+$("pal").closest(".ctl").style.maxWidth = "36ch";
 const mutes = new Set(); let solo = null;
 for (const name of LAYERS) {
   const m = document.createElement("button"), s = document.createElement("button"), nm = document.createElement("span"), bar = document.createElement("div"), db = document.createElement("span");
@@ -1088,7 +1179,7 @@ for (const name of LAYERS) {
   m.dataset.mute = name; s.dataset.solo = name; bar.dataset.meter = name; db.dataset.db = name;
   m.onclick = () => { mutes.has(name) ? mutes.delete(name) : mutes.add(name); syncLayers(); writeUrl(); };
   s.onclick = () => { solo = solo === name ? null : name; syncLayers(); writeUrl(); };
-  const hn = document.createElement("span"); hn.className = "hint"; hn.textContent = LAYER_NOTE[name][0].toUpperCase() + LAYER_NOTE[name].slice(1) + ".";
+  const hn = document.createElement("span"); hn.className = "hint"; hn.dataset.layerNote = name;
   $("layers").append(m, s, nm, bar, db, hn);
 }
 function syncLayers() { for (const b of document.querySelectorAll("[data-mute]")) b.classList.toggle("on", mutes.has(b.dataset.mute)); for (const b of document.querySelectorAll("[data-solo]")) b.classList.toggle("on", solo === b.dataset.solo); setMix(); }
@@ -1099,8 +1190,18 @@ $("mach").oninput = () => { $("machN").textContent = $("mach").value; }; $("crew
 $("sec").onchange = () => { if ($("sec").value === "arrival") arrive(); else requestSection($("sec").value); };
 $("arrive").onclick = async () => { if (!playing) { await ensureContext(); await ctx.resume(); setPlaying(true); } arrive(); };
 $("warp").onclick = warp;
+// The palette: the live engine takes it at once, so the next note scheduled is in the new set; the labels follow.
+function setPalette() {
+  const pal = palette(), syn = pal === "synth"; if (E) E.pal = pal;
+  for (const el of document.querySelectorAll("[data-layer-note]")) { const t = (syn && LAYER_NOTE_SYNTH[el.dataset.layerNote]) || LAYER_NOTE[el.dataset.layerNote]; el.textContent = t[0].toUpperCase() + t.slice(1) + "."; }
+  for (const el of document.querySelectorAll("[data-cue]")) { const h = el.closest(".ctl")?.querySelector(".hint"); if (h) h.textContent = (syn && CUE_HINT_SYNTH[el.dataset.cue]) || CUE_HINT[el.dataset.cue]; }
+  for (const el of document.querySelectorAll("[data-stage]")) { const h = el.closest(".ctl")?.querySelector(".hint"), st = el.dataset.stage, v = syn ? "pluck" : st === "raw" ? "marimba" : "vibes"; if (h) h.textContent = st === "raw" ? `Mined: ${v}, a third.` : st === "composite" ? `Made: ${v}, an octave.` : `Refined: ${v}, a fifth.`; }
+  $("arrive").closest(".ctl").querySelector(".hint").textContent = syn ? "A swell on the chord's root and fifth, then the arrival section." : HINTS.arrive;
+}
+$("pal").onchange = setPalette;
 for (const id of ["seed", "cls", "depth"]) $(id).addEventListener("change", () => transition());
-addEventListener("keydown", (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === " ") { e.preventDefault(); $("play").click(); } });
+addEventListener("keydown", (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === " ") { e.preventDefault(); $("play").click(); }
+  if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey) { $("pal").value = palette() === "synth" ? "acoustic" : "synth"; $("pal").dispatchEvent(new Event("change", { bubbles: true })); } });
 
 // The tour: a period in each section, the change asked for in the last bar and a half so that it lands on the period line.
 const TOUR = ["drift", "work", "travel", "arrival", "work", "drift", "still", "warp"]; let tourStep = 0, tourPer = null;
@@ -1113,7 +1214,7 @@ function tourCheck(w) {
 }
 
 // The state lives in the URL: every control, defaults left out, so a link reproduces the piece and the view.
-const URL_STATE = ["seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "dist", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
+const URL_STATE = ["pal", "seed", "cls", "depth", "sec", "tier", "act", "prog", "mach", "crew", "vol", "dist", "tex", "night", "tour", "bars", "cueVol", "burst", "follow"];
 const valueOf = (id) => $(id).type === "checkbox" ? String($(id).checked) : $(id).value;
 const DEFAULTS = Object.fromEntries(URL_STATE.map((id) => [id, valueOf(id)]));
 function writeUrl() {
@@ -1175,7 +1276,7 @@ for (const bus of ["ui", "world"]) {
   $("cues").append(g, set);
 }
 { const g = document.createElement("span"), set = document.createElement("div"); g.className = "grp"; g.textContent = "material"; set.className = "set";
-  for (const [item, stage] of MATERIALS) { const b = document.createElement("button"); b.textContent = item; b.onclick = () => materialClick(item, stage); set.append(b); hint(b, stage === "raw" ? "Mined: marimba, a third." : stage === "composite" ? "Made: vibes, an octave." : "Refined: vibes, a fifth."); }
+  for (const [item, stage] of MATERIALS) { const b = document.createElement("button"); b.textContent = item; b.dataset.stage = stage; b.onclick = () => materialClick(item, stage); set.append(b); hint(b, stage === "raw" ? "Mined: marimba, a third." : stage === "composite" ? "Made: vibes, an octave." : "Refined: vibes, a fifth."); }
   $("cues").append(g, set); }
 const signed = (x, n = 1) => (x >= 0 ? "+" : "") + x.toFixed(n), nth = (n) => n + (["TH", "ST", "ND", "RD"][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]);
 function cueReadout() {
@@ -1231,7 +1332,8 @@ function readout() {
     L.push(`LINE: ${t.lineSounding ? `<span class="c">SOUNDING</span>, ${t.phraseOp === "plain" ? "THE THEME" : "THEME, " + t.phraseOp}` : t.silentPeriod ? "RESTING (THE GROUP'S SILENT PERIOD)" : "RESTING"}  OPERATOR THIS GROUP: ${t.operator}`);
   } else L.push(`SECTION: ${$("sec").value}  ZOOM: ${TIERS[+$("tier").value]}`);
   L.push(`THEME: ${t.theme.join(" ")}  <span class="k">(CANDIDATE ${P.themeCandidate + 1} OF 32, SCORE ${t.themeScore.toFixed(1)})</span>`);
-  L.push(`VOICES: LINE ${P.voices.line}, ANSWER ${P.voices.answer}, FIGURE HARP, OSTINATO ${P.ostinato}, ARRIVAL VIOLA`);
+  L.push(palette() === "synth" ? "VOICES: <span class=\"c\">SYNTHESIZED</span>  LINE SINE, ANSWER SINE, FIGURE PLUCK, OSTINATO PLUCK, ARRIVAL SINE AND SWELLS"
+    : `VOICES: <span class="c">HARP AND BELLS</span>  LINE ${P.voices.line}, ANSWER ${P.voices.answer}, FIGURE HARP, OSTINATO ${P.ostinato}, ARRIVAL VIOLA`);
   if (t.state) L.push(`ENGINE: ${t.nodes} NODES  ${t.voices} VOICES  CTX ${t.state} ${t.sampleRate} HZ  CLOCK DRIFT ${t.driftMs} MS`);
   $("console").innerHTML = L.join("\n");
   if (S && ctx && playing) { const w = where(S.P, S.base + ctx.currentTime); if (S.revert && w.e >= S.revert.e) { $("sec").value = S.revert.sec; S.revert = null; writeUrl(); } tourCheck(w); }
@@ -1255,7 +1357,7 @@ function report(r) {
   const m = r.metrics, s = r.score, pc = (x) => (100 * x).toFixed(0) + " %", row = (k, v, target) => `${(k + ": " + v).padEnd(58)} <span class="k">${target}</span>`;
   const band = { still: "UNDER 10 %", drift: "25 TO 35 %", work: "40 TO 55 %", arrival: "NOT SET" }[s.section];
   return [
-    `RENDER: ${r.bars} BARS, ${r.seconds} S, ${r.section} AT ${TIERS[r.tier]}, ${r.seed} ${r.cls}, ${r.key}, FROM BAR ${r.startBar}  <span class="k">(${r.renderMs} MS)</span>`,
+    `RENDER: ${r.bars} BARS, ${r.seconds} S, ${r.section} AT ${TIERS[r.tier]}, ${r.seed} ${r.cls}, ${r.key}, ${r.palette === "synth" ? "SYNTHESIZED" : "HARP AND BELLS"}, FROM BAR ${r.startBar}  <span class="k">(${r.renderMs} MS)</span>`,
     row("LOUDNESS, INTEGRATED, BS.1770 ESTIMATE", m.lufs + " LUFS", "TARGET -26, WITHIN 2"),
     row("LOUDNESS RANGE OF THIS RENDER", m.lra + " LU", "TARGET 6 TO 12 OVER AN HOUR"),
     row("SAMPLE PEAK", m.peakDb + " DBFS", "TARGET -1 DBTP OR UNDER (TRUE PEAK NOT MEASURED)"),
@@ -1286,11 +1388,11 @@ $("render").onclick = async () => {
 };
 $("save").onclick = () => { if (!lastRender) return; const a = document.createElement("a"); a.href = URL.createObjectURL(lastRender.wav()); a.download = `exo-music-v2-${lastRender.seed}-${lastRender.section}.wav`; a.click(); };
 
-window.exoMusic = { get E() { return E; }, piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, signature, render, layerLoudness, report, telemetry, unit,
+window.exoMusic = { get E() { return E; }, get palette() { return palette(); }, set palette(v) { $("pal").value = v === "synth" ? "synth" : "acoustic"; $("pal").dispatchEvent(new Event("change", { bubbles: true })); }, piece, plan, phrase, voicing, lineOn, lineRate, scoreStats, signature, render, layerLoudness, report, telemetry, unit,
   start: async () => { await ensureContext(); await ctx.resume(); if (!playing) setPlaying(true); }, stop: () => { if (playing) setPlaying(false); },
   wrap: () => $("wrap").click(), arrive: () => arrive(), warp, section: (s) => { $("sec").value = s; $("sec").dispatchEvent(new Event("change", { bubbles: true })); },
   get ctx() { return ctx; }, get song() { return S; }, get samples() { return sampleInfo; } };
-readUrl(); draw(); setInterval(() => { readout(); cueReadout(); }, 100); readout();
+readUrl(); setPalette(); draw(); setInterval(() => { readout(); cueReadout(); }, 100); readout();
 </script>
 </body>
 </html>
