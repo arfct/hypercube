@@ -3,10 +3,12 @@
 // exactly the blocks lockReason accepts here; an unlearned row carries no cost or does text; Systems has five Computer
 // rows; the Structure tab's cube row follows the chosen material; the recolor message is validated like turn and
 // undoes by sending the old colour. The window itself (DOM) is checked in the browser, see the plan's screenshots.
+// Plan 71 (Decision 3): the build window keeps the block tabs only, Materials is the Guide window's
+// (scripts/guidewin-path.mjs); an unlearned row still carries its price for Research; a cost is counted against what is held.
 // Usage: node scripts/buildmenu-path.mjs [seed]
 import { spawnFlyer } from "./flyer.mjs";
 import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
-import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows, guideTab, guideTabs } from "../client/buildmenu.js";
+import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows, guideTab, guideTabs, BLOCK_TABS, costParts, heldText, heldOf, dataText } from "../client/buildmenu.js";
 import { guideFor } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "buildmenu";
@@ -51,9 +53,9 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
   eq(idsOf(allRows(false, stateOf)).sort(), [...known].sort(), `${name}, All off: the window lists the blocks lockReason accepts here`);
   eq(idsOf(allRows(true, stateOf)).sort(), [...holdable].sort(), `${name}, All on: every block the grid can hold`);
   ok(allRows(true, stateOf).every((r) => !neverHere(grid, r.id)), `${name}: blocks it can never hold are left out even with All on`);
-  const tabsOff = visibleTabs(false, stateOf, null).map((t) => t.id), tabsOn = visibleTabs(true, stateOf, null).map((t) => t.id);
+  const tabsOff = visibleTabs(false, stateOf).map((t) => t.id), tabsOn = visibleTabs(true, stateOf).map((t) => t.id);
   ok(TABS.filter((t) => t.id !== "materials").every((t) => tabsOff.includes(t.id) === (tabRows(t.id, false, stateOf).length > 0)), `${name}: a tab with nothing to list hides`);
-  ok(!tabsOn.includes("materials") && tabsOn.includes("structure"), `${name}: no items given, no Materials tab`);
+  ok(!tabsOn.includes("materials") && tabsOn.includes("structure"), `${name}: the build window has no Materials tab (plan 71, Decision 3)`);
   // Unlearned rows: the name, the price and the riddle, no cost and no does.
   const learn = allRows(true, stateOf).filter((r) => r.status === "learn");
   ok(learn.length > 0 && learn.every((r) => !("cost" in r) && !("does" in r) && r.hint === BLOCKS.find((b) => b.id === r.id).hint && /^LEARN [\d,]+ DATA$/.test(r.tag)), `${name}: an unlearned row carries its price and riddle and no cost or does`);
@@ -191,14 +193,36 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
   ok(motion.filter((r) => r.next).length === 1, "only the guide's block is marked next");
   eq(guideTab(g), "motion", "with nothing missing the window opens on the block's tab");
   const g2 = { ...g, items: ["Titanium ore"] };
-  eq(guideTab(g2), "materials", "with items missing it opens on Materials");
-  eq([...guideTabs(g2)].sort(), ["materials", "motion"], "the dots: the block's tab and Materials");
+  eq(guideTab(g2), "motion", "with items missing the build window still opens on the block's tab (Materials is the Guide window's)");
+  eq([...guideTabs(g2)].sort(), ["motion"], "the dot: the block's tab");
+  eq(guideTab({ ...g, block: null }), null, "a step with no block points at no tab");
   const rows = itemRows(state, ship, false, g2, () => "NO TITANIUM ORE KNOWN ON THIS FACE: SCAN FOR IT"), ti = rows.find((r) => r.name === "Titanium ore");
   ok(!!ti && ti.next && rows[0] === ti && ti.lines.length > 0 && !ti.lines.some((l) => /TAP/.test(l)), "a needed item is listed first with All off, marked next, its help where it is found, no tap instruction");
   ok(!!ti && ti.go && /SCAN/.test(ti.go.reason) && ti.scan === null, "it carries Go (greyed with its reason) and, not yet researched, no Scan");
   ok(!itemRows(state, ship, false, null).some((r) => r.name === "Titanium ore" && !r.found), "with no guide an undiscovered item stays hidden with All off");
   const real = guideFor(state, ship);
   ok(real && typeof real.step === "string" && Array.isArray(real.items), "guideFor answers for a docked ship");
+}
+
+// Plan 71: the tabs the build window keeps; a cost against what is held; Data with what is unread.
+{
+  const { state, ship, base } = world();
+  eq(BLOCK_TABS.map((t) => t.id), ["structure", "supply", "refinement", "power", "motion", "systems"], "the build window keeps the six block tabs");
+  knowAll(state);
+  const stateOf = makeStateOf(state, ship, SHIP);
+  ok(visibleTabs(true, stateOf, { step: "mine", title: "", how: "", block: null, items: ["Quartz"], found: false, index: 1, total: 24 }).every((t) => t.id !== "materials"), "a guide that needs items adds no Materials tab to it");
+  eq(costParts({ Stone: 3, Glass: 2 }, { Stone: 1 }), [{ name: "Stone", have: 1, want: 3, short: true }, { name: "Glass", have: 0, want: 2, short: true }], "a cost in parts: what is held, what is wanted, whether it is short");
+  eq(heldText(costParts({ Stone: 3, Glass: 2 }, { Stone: 5 })), "Stone 5/3 · Glass 0/2", "and as the row writes it");
+  ship.items = { Stone: 2 }; base.items = { Stone: 4, Glass: 1 };
+  const held = heldOf(state, ship);
+  eq([held.Stone, held.Glass], [6, 1], "what is held: the ship's cargo plus the base it is docked at");
+  const row = tabRows("systems", false, stateOf, null, held).find((r) => r.id === "sensor"), want = BLOCKS.find((b) => b.id === "sensor").cost;
+  eq(row?.held, costParts(want, held), "a learned row carries its cost against what is held");
+  ok(!("held" in tabRows("systems", false, stateOf).find((r) => r.id === "sensor")), "with nothing to count against (the standalone builder) a row carries the plain cost only");
+  crewOf(state, ship.id).known = crewOf(state, ship.id).known.filter((b) => b !== "thruster");
+  const learn = tabRows("motion", true, stateOf, null, held).find((r) => r.id === "thruster");
+  ok(learn?.status === "learn" && /^LEARN [\d,]+ DATA$/.test(learn.tag) && !("held" in learn) && stateOf("thruster").learn === true, "an unlearned row keeps its price and can be researched from the build window");
+  eq([dataText(120, 0), dataText(120, 25), dataText(1200)], ["DATA 120", "DATA 120 (+25 UNREAD)", "DATA 1,200"], "Data in a window's head, with what is unread");
 }
 
 console.log(failures ? `${failures} FAILED` : "all ok");

@@ -168,6 +168,8 @@ export function dressChip(btn) {
     btn.style.minWidth = `${Math.max(44, Math.ceil(d.width))}px`;
   });
   new MutationObserver(draw).observe(btn, { attributes: true, attributeFilter: ["class", "disabled", "aria-pressed", "aria-checked", "aria-disabled"], childList: true, subtree: true, characterData: true });
+  // A chip dressed inside a closed window has no size yet: drawn again when it gets one (the window opens).
+  new ResizeObserver(draw).observe(btn);
   onRedraw(draw);
   draw();
 }
