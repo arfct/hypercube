@@ -43,27 +43,28 @@ export const READ_MS_PER_CHAR = 70;
 // The frame's title: plan 11's name for the first stage.
 export const INTRO_TITLE = "LANDFALL";
 // Where the player is and what they are reaching for, in the first two lines (plan 71, Proposed 10).
-export const introOpening = (planet) => `You are stranded on ${planet || "this world"}. The way off is up: a base, then the mountains, then the stars.`;
-// The story, after the opening and before the climb (the owner's ask of 2026-11-22): why there is a way here and none
-// back, in the Chronicle's facts. Each sentence is from lore/: the Wind and what the Library kept (history.md, The
-// Wind; the-art.md, "the making of things by recipe"), the throw and what it carries (history.md, W1580; the-firmament.md,
-// The throw), the Ledger, the rim and the Founding (powers.md; history.md, Now), no throw home and the Earth's lamp
-// (history.md, The quiet: W1790, ten years before the book's W1800), the Athanor and its expeditions (the-firmament.md;
-// history.md). Names a first-timer has not met are said in the sentence that brings them.
+export const introOpening = (planet) => `You are stranded on ${planet || "this world"}. The way off is up.`;
+// The story, after the opening and before the climb (the owner's asks of 2026-11-22: more story, then half as long):
+// why there is a way here and none back, in the Chronicle's facts and its flat register (lore/voice.md). Each sentence
+// is from lore/: the Library and the Art, "the making of things by recipe" (history.md, The Wind; the-art.md); the
+// fold (the lore's throw until the same day's rename) and the Ledger that lands Foundings to become Houses (history.md, W1580 and Now; powers.md); no fold home and
+// the Earth's lamp (history.md, The quiet); the Athanor and its expeditions (the-firmament.md; history.md). The names
+// The names
+// stand unexplained here; the Records, the depots and the sky resolve them.
 export const INTRO_STORY = [
-  "The Library of Alexandria never burned. The wind turned, the fire stopped at the palace wall, and nothing the Library had copied was lost. What it kept was the Art: the making of things by recipe.",
-  "The Art reached the sky. Quintessence, found above the Moon and burned in a vessel with a ship inside it, puts the ship beside another star. That is a throw, and it carries no more than a small ship and a rover.",
-  "The Ledger runs the throw-yards. It landed your crew on the rim of the Firmament, the stars the throw reaches, to found a House. No throw goes home: it would take more quintessence than any House has gathered, and the Earth's lamp stopped answering ten years ago.",
-  "A red-gold glow stands in your sky, toward the centre: the Athanor. Four expeditions have gone toward it, and two came back.",
+  "The Library of Alexandria never burned. It kept the Art, the making of things by recipe.",
+  "The Art reached the sky. A fold puts a ship beside another star. The Ledger landed your crew here to found a House.",
+  "No fold goes home. The Earth's lamp does not answer.",
+  "A red-gold glow stands in your sky: the Athanor. Four expeditions went toward it. Two came back.",
 ];
-// How to play's shorter story: the circumstance in two sentences.
-export const HOWTO_STORY = "The Ledger landed your crew here with a rover, and no throw goes home. Everything else is made here.";
-// The climb in three stages, each a heading and one line of means. goals: the ladder's steps each covers
+// How to play's shorter story: the circumstance.
+export const HOWTO_STORY = "The Ledger landed your crew here with a rover. No fold goes home. Everything else is made here.";
+// The climb in three stages, each a heading and its means, two short sentences at most. goals: the ladder's steps each covers
 // (sim/goals.ts GOALS, in order; scripts/check-catalog.mjs fails when a step is in none or in two).
 export const CLIMB = [
-  { n: 1, head: "Create shelter", means: "Mine the ground; the rover's Crucible makes glass and ceramic, and a base's Furnace smelts metal.", goals: ["sensor", "mine", "smelt", "found", "power", "furnace", "refine", "learn", "thruster", "lab", "mk2"] },
-  { n: 2, head: "Climb the edge range", means: "A Flight engine flies over the mountains at this face's edge.", goals: ["flight", "cross", "propellant", "mk3"] },
-  { n: 3, head: "To the stars", means: "Launch to orbit and the moon, then warp out of the system.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
+  { n: 1, head: "Create shelter", means: "The rover's Crucible refines ore. A base's Furnace smelts metal.", goals: ["sensor", "mine", "smelt", "found", "power", "furnace", "refine", "learn", "thruster", "lab", "mk2"] },
+  { n: 2, head: "Climb the edge range", means: "Mountains close this face's edge. A Flight engine flies over them.", goals: ["flight", "cross", "propellant", "mk3"] },
+  { n: 3, head: "To the stars", means: "Launch to orbit, then the moon, then fold out.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
 ];
 export const INTRO_DISMISS = { fine: "Press any key to begin.", coarse: "Tap to begin." };
 // Under every page but the last.
@@ -87,35 +88,37 @@ export function climbLines(cols) {
 }
 const flatOf = (l) => (typeof l === "string" ? l : l.map((r) => r[0]).join(""));
 /**
- * The introduction as pages for a frame `cols` wide and `rows` tall inside (Infinity: the story on one page). The
- * opening and the story fill the first pages, a paragraph never cut where a page holds it whole; the climb is the last
- * page, so its three stages are read together. Each page ends on a blank line and the line that says how to go on,
- * with the page's number where there is more than one. planet: the world's name for the body the crew stands on.
+ * The introduction as pages for a frame `cols` wide and `rows` tall inside (Infinity: one page). Where the whole text
+ * fits the screen it is one page. Where it does not, the opening and the story fill the first pages, a paragraph never
+ * cut where a page holds it whole, and the climb is the last page, so its three stages are read together. Each page
+ * ends on a blank line and the line that says how to go on, with the page's number where there is more than one.
+ * planet: the world's name for the body the crew stands on.
  */
 export function introPages(planet, cols, rows = Infinity, { coarse = false } = {}) {
   const para = (t, role) => wrapTo(t, cols).map((l) => [[l, role]]);
-  const room = Math.max(4, rows - 2), pages = [];
-  let page = [];
-  const flush = () => { if (page.length) pages.push(page); page = []; };
-  for (const block of [para(introOpening(planet), "accent"), ...INTRO_STORY.map((t) => para(t, "dim"))]) {
-    if (page.length && page.length + 1 + block.length > room) flush();
-    if (page.length) page.push("");
-    // A paragraph taller than a page runs over to the next.
-    for (const l of block) { if (page.length >= room) flush(); page.push(l); }
+  const room = Math.max(4, rows - 2), pages = [], blocks = [para(introOpening(planet), "accent"), ...INTRO_STORY.map((t) => para(t, "dim"))], climb = climbLines(cols);
+  const whole = [...blocks.flatMap((b, i) => (i ? ["", ...b] : b)), "", ...climb];
+  if (whole.length <= room) pages.push(whole);
+  else {
+    let page = [];
+    const flush = () => { if (page.length) pages.push(page); page = []; };
+    for (const block of blocks) {
+      if (page.length && page.length + 1 + block.length > room) flush();
+      if (page.length) page.push("");
+      // A paragraph taller than a page runs over to the next.
+      for (const l of block) { if (page.length >= room) flush(); page.push(l); }
+    }
+    flush();
+    for (const l of climb) { if (page.length >= room) flush(); page.push(l); }
+    flush();
   }
-  flush();
-  for (const l of climbLines(cols)) { if (page.length >= room) flush(); page.push(l); }
-  flush();
   return pages.map((lines, i) => {
     const last = i === pages.length - 1, how = (last ? INTRO_DISMISS : INTRO_NEXT)[coarse ? "coarse" : "fine"];
     return [...lines, "", [[how, "flag"], ...(pages.length > 1 ? [[" ".repeat(Math.max(1, cols - how.length - `${i + 1}/${pages.length}`.length)) + `${i + 1}/${pages.length}`, "dim"]] : [])]];
   });
 }
-/** The whole introduction as one plain text, as a screen reader and a script read it: every page, in order. */
-export function introText(planet, opts) {
-  const [story, climb] = introPages(planet, 400, Infinity, opts);
-  return [...story.slice(0, -2), "", ...climb].map(flatOf).join("\n").replace(/ +\d\/\d$/, "");
-}
+/** The whole introduction as one plain text, as a screen reader and a script read it. */
+export function introText(planet, opts) { return introPages(planet, 400, Infinity, opts)[0].map(flatOf).join("\n"); }
 /** One page's plain text. */
 export const pageText = (lines) => lines.map(flatOf).join("\n");
 

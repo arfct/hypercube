@@ -346,7 +346,7 @@ async function session(name, size) {
   { const flat = (how?.text ?? "").replace(/\s+/g, " ").trim(), first = flat.split(". ")[0];
     check(T("the how-to's first sentence says where: stranded on the planet the introduction named"), !!p.intro?.planet && first === `You are stranded on ${p.intro.planet}`, { first, planet: p.intro?.planet });
     check(T("the how-to's top is the introduction's three stages, in its words"), /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(flat) && flat.indexOf("3 To the stars") < flat.indexOf("Move"), flat.slice(0, 200));
-    check(T("the how-to is in sentence case, with the names as they are now"), /The Ledger landed your crew here with a rover/.test(flat) && /Crucible makes glass and ceramic/.test(flat) && !/YOUR CREW|DRIVE THERE|\bKit\b|Mk2 flies/.test(flat), flat.slice(0, 160)); }
+    check(T("the how-to is in sentence case, with the names as they are now"), /The Ledger landed your crew here with a rover/.test(flat) && /Crucible refines ore/.test(flat) && !/YOUR CREW|DRIVE THERE|\bKit\b|Mk2 flies/.test(flat), flat.slice(0, 160)); }
   if (p.mobile) {
     const sheet = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
     check(T("the how-to fits a phone without a scroll past two screens"), !!sheet && sheet[0] <= 2 * sheet[1], sheet);
@@ -1027,7 +1027,7 @@ async function fitSession(name, { w, h, mobile }) {
   if (!p.me) return;
   await run(PAGE_FIT);
   // The introduction, the first thing a new universe shows: every page inside the view, whole (no scroll).
-  { check(T("the introduction is open on its first page"), !!p.intro?.open && p.intro.page === 0 && p.intro.pages >= 2, p.intro && { open: p.intro.open, page: p.intro.page, pages: p.intro.pages });
+  { check(T("the introduction is open on its first page"), !!p.intro?.open && p.intro.page === 0 && p.intro.pages >= 1, p.intro && { open: p.intro.open, page: p.intro.page, pages: p.intro.pages });
     for (let i = 0; i < (p.intro?.pages ?? 0); i++) {
       const out = await run(`__fit.out("#intro .box")`), box = await run(`(() => { const b = document.querySelector("#intro .box"); return b ? [b.scrollHeight, b.clientHeight, b.scrollWidth, b.clientWidth] : null; })()`);
       check(T(`the introduction's page ${i + 1} of ${p.intro.pages} is inside the view, whole, with no scroll`), out === "" && !!box && box[0] <= box[1] + 1 && box[2] <= box[3] + 1, { out, box });
@@ -1682,12 +1682,13 @@ async function loreSession(name, size) {
   const world = await run(`location.pathname`), ship = await dbg("ship"), planet = p.intro?.planet;
   const flatten = (t) => (t ?? "").replace(/\s+/g, " ").trim();
   const flat = flatten(p.intro?.all), first = flatten(p.intro?.text), pages = p.intro?.pages ?? 0;
-  check(T("the introduction shows on a new universe, on its first page"), !!p.intro?.open && p.intro.pending === true && p.intro.page === 0 && pages >= 2, p.intro);
+  check(T("the introduction shows on a new universe, on its first page"), !!p.intro?.open && p.intro.pending === true && p.intro.page === 0 && pages >= 1, p.intro);
   check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && first.startsWith(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), first.slice(0, 140));
-  check(T("where and what for are the first page's first two lines"), /^You are stranded on \S+\. The way off is up: a base, then the mountains, then the stars\./.test(first), first.slice(0, 160));
-  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*That is a throw.*The Ledger runs the throw-yards\..*No throw goes home.*the Athanor\./.test(flat), flat.slice(0, 300));
-  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter Mine the ground; the rover's Crucible makes glass and ceramic, and a base's Furnace smelts metal\. 2 Climb the edge range A Flight engine flies over.*3 To the stars Launch to orbit/.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
-  check(T(p.mobile ? "a finger is told to tap to go on" : "a keyboard is told any key goes on"), (p.mobile ? /Tap to go on\. +1\/\d$/ : /Press any key to go on\. +1\/\d$/).test(first), first.slice(-40));
+  check(T("where and what for are the first page's first two lines"), /^You are stranded on \S+\. The way off is up\. /.test(first), first.slice(0, 160));
+  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*A fold puts a ship beside another star\..*The Ledger landed your crew here.*No fold goes home\..*the Athanor\..*Two came back\./.test(flat), flat.slice(0, 300));
+  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter The rover's Crucible refines ore\. A base's Furnace smelts metal\. 2 Climb the edge range Mountains close this face's edge\. A Flight engine flies over them\. 3 To the stars Launch to orbit, then the moon, then fold out\./.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
+  check(T(p.mobile ? "a finger is told to tap" : "a keyboard is told any key"), (pages > 1 ? (p.mobile ? /Tap to go on\. +1\/\d$/ : /Press any key to go on\. +1\/\d$/) : p.mobile ? /Tap to begin\.$/ : /Press any key to begin\.$/).test(first), first.slice(-40));
+  check(T("it is one page where the whole text fits this screen"), pages === 1, pages);
   const face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
   check(T("it is drawn in the jgs-extended cell face"), /jgs-extended/.test(face), face);
   // Every page: inside the screen, drawn whole with no scroll. A key on the desktop, a tap on the phone turns the page.
@@ -1700,8 +1701,8 @@ async function loreSession(name, size) {
     if (p.mobile) await p.tap(p.w / 2, p.h / 2); else await p.press("Space");
     await sleep(700);
   }
-  check(T("the last page is the climb and says how to begin"), /^1 Create shelter .*3 To the stars .*(Tap|Press any key) to begin\. +\d\/\d$/.test(read.at(-1) ?? ""), read.at(-1));
-  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "That is a throw", "The Ledger runs", "the Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
+  check(T("the last page holds the climb and says how to begin"), /1 Create shelter .*3 To the stars .*(Tap|Press any key) to begin\.( +\d\/\d)?$/.test(read.at(-1) ?? ""), read.at(-1));
+  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "A fold puts", "The Ledger landed", "the Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
   const gone = await dbg("intro");
   check(T(`past the last page ${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
   const how = await until(`window.__dbg("howto").open`, 5000) ? await dbg("howto") : null, howFlat = (how?.text ?? "").replace(/\s+/g, " ");
