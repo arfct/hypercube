@@ -17,6 +17,9 @@
 //   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
 //   --camera  runs only the camera control's session (plan 71): the gizmo, zoom, north, the cursor, hover, markers, the shadow.
 //   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
+//   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
+//   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
+//   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
 import { spawn, spawnSync } from "node:child_process";
@@ -301,7 +304,9 @@ async function guideChecks(p, T, { build = true } = {}) {
   await dbg("window", false); await sleep(300);
   await dbg("guideWin", "goals"); await sleep(600);
   const over = await run(`(() => { const g = document.getElementById("guideWin").getBoundingClientRect(), r = document.getElementById("picker").getBoundingClientRect(); return { g: [Math.round(g.top), Math.round(g.bottom)], row: Math.round(r.top), build: !document.getElementById("buildWin").hidden }; })()`);
-  check(T("in build mode the Guide window sits above the build row, inside the screen"), !!over && over.g[1] <= over.row + 9 && over.g[0] >= 0 && !over.build && inView(await live("rect", "#guideWin")), over);
+  // Plan 72, Decision 3: the Guide window and build mode do not share the screen; opening it leaves build mode.
+  const stillEditing = (await dbg("editing"))?.editing;
+  check(T("opened in build mode the Guide window leaves build mode and stands inside the screen"), !!over && over.g[0] >= 0 && !over.build && stillEditing === false && inView(await live("rect", "#guideWin")), { ...over, editing: stillEditing });
   await shot("guide-in-build-mode");
   await dbg("guideWin", false); await dbg("edit", false); await sleep(900);
 }
@@ -1502,10 +1507,10 @@ async function launchSession(name, { w, h, mobile }) {
   const said = await dbg("act", "descend"); await sleep(300);
   let l = await launch();
   const armedBar = (await dbg("bar"))?.find((b) => b.id === "descend");
-  check(T("one tap on Launch arms it and starts nothing: LAUNCH TO ORBIT: TAP AGAIN"), /LAUNCH TO ORBIT: TAP AGAIN/i.test(String(said)) && /tap again/i.test(armedBar?.label ?? "") && l.count === null && !l.shown && !!l.surface, { said, label: armedBar?.label, l });
+  check(T("one tap on Launch arms it and starts nothing: LAUNCH TO ORBIT: TAP AGAIN"), /LAUNCH TO ORBIT: TAP AGAIN/i.test(String(said)) && /tap again/i.test(armedBar?.title ?? "") && l.count === null && !l.shown && !!l.surface, { said, title: armedBar?.title, l });
   await sleep(3400);
   l = await launch();
-  check(T("left alone for three seconds it disarms, the ship still down"), !/tap again/i.test((await dbg("bar"))?.find((b) => b.id === "descend")?.label ?? "") && l.count === null && !!l.surface, { label: (await dbg("bar"))?.find((b) => b.id === "descend")?.label, l });
+  check(T("left alone for three seconds it disarms, the ship still down"), !/tap again/i.test((await dbg("bar"))?.find((b) => b.id === "descend")?.title ?? "x tap again") && l.count === null && !!l.surface, { title: (await dbg("bar"))?.find((b) => b.id === "descend")?.title, l });
   // The first launch counts from 10 on the second tap, and a tap anywhere cancels it.
   await pressLaunch();
   l = await launch();

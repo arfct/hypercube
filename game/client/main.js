@@ -1557,7 +1557,8 @@ function runAction(id) {
   // where startLaunch counts a crew's first down (plan 72 D). No onLaunchConfirmed hook is set, so it is taken once.
   if (id === "descend" && me.surface && a.msg && a.msg.on === false) {
     const r = launch.press(state, me, a, (msg) => net.send(msg));
-    if (r.toast) toast(r.toast);
+    // The second tap takes the first's line down: under a count a tap now cancels, so TAP AGAIN must not stand.
+    if (r.toast) toast(r.toast); else if (r.confirmed) toast("");
     sound.cue(r.confirmed ? "accept" : "select");
     return;
   }
