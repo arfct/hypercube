@@ -838,7 +838,9 @@ export function draw(now) {
     // Your ship through its lift-off (plan 72): in space for the sim, drawn climbing from where it stood.
     const lifting = mine && lift && !ship.surface && !galaxyOn && planet(lift.planet) ? lift : null;
     // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
-    const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!body : true);
+    // A ship on another face of the body whose face is the ground is under that ground: its mark goes as the body turns into the face.
+    const underK = body && !onGround && face.id === body.id ? face.b : 0;
+    const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!body && underK < 1 : true);
     // In space a ship is an orbiter, drawn over the bodies, and so is the mark of one on a surface; on the ground it sits among the structures.
     const orbiter = !ship.surface || gk < 1;
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
@@ -846,7 +848,7 @@ export function draw(now) {
     if (!!o.carried !== (gk >= 1)) { o.carried = gk >= 1; view.carry(o.station, o.carried); }
     // The heading and thrust lines are not drawn (owner's call, 2026-11-08).
     // A ship fades with the system or, as a mark in the galaxy, with the galaxy; the trail is off through a lift-off.
-    const shipA = markA;
+    const shipA = markA * (1 - underK);
     const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible && !lifting, shipA * (1 - (ship.id === myShipId ? gridK : 0)));
     o.heading.show(false); o.thrust.show(false);
     o.label.show(seen && shipA >= 0.5 && ship.id === myShipId && !galaxyOn && gridK < 0.5); if (!visible) { o.marker.show(false); continue; }
