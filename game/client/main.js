@@ -1495,7 +1495,8 @@ function placeShipBlock() {
   // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
   guideCtl.place();
 }
-new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
+// The ship block too: its lines come and go (an order, the cargo, the Data), and the strip sits under it on a phone.
+{ const ro = new ResizeObserver(placeShipBlock); ro.observe(ui.catalog); ro.observe(ui.ship); } addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
