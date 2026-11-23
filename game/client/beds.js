@@ -3,16 +3,10 @@
 // the body the ship is on, seen or scanned, on any face, can be sent to; one on another face is flown to, and a ship
 // that cannot fly there is told why. knownFields and nearestBed are pure, so scripts/beds-path.mjs runs them in Node;
 // createBeds takes from the page what Scan and Go read and call.
-import { bedOf, itemOf, planetById, homeFace, surfaceKey, layoutOf, scannedOres, scanReason, canGo, facesOf, faceTo3, CELL_UNITS, ROCK } from "./sim/index.js";
-import * as W from "./sim/world.js";
+import { bedOf, itemOf, planetById, homeFace, surfaceKey, layoutOf, scannedOres, scanned, scanReason, canGo, facesOf, faceTo3, CELL_UNITS, ROCK } from "./sim/index.js";
 
-// Has the ship's face been scanned for an item's raw? The sim's own `scanned` (plan 72, workstream B) when the built
-// sim has it, else the same answer read from the face's scans.
-export function faceScanned(state, ship, name) {
-  if (typeof W.scanned === "function") return !!W.scanned(state, ship, name);
-  const raw = bedOf(name), p = state && ship?.surface ? planetById(state, ship.surface) : null;
-  return !!raw && !!p && scannedOres(state, ship, p, ship.face ?? homeFace(p)).includes(raw);
-}
+// Has the ship's face been scanned for an item's raw? The sim's own `scanned` (plan 72, workstream B).
+export function faceScanned(state, ship, name) { return !!state && !!ship?.surface && scanned(state, ship, name); }
 
 // A cell of a face as a point of the body's solid at unit circumradius.
 function onSolid(p, L, x, y) { return faceTo3(facesOf(p.shape)[L.face], (x - L.origin[0]) / L.scale, (y - L.origin[1]) / L.scale); }

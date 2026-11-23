@@ -204,6 +204,14 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
   eq([dataLine(120, 25), dataLine(120, 0), dataLine(0)], ["DATA 120 +25", "DATA 120", "DATA 0"], "the telemetry's Data line: the count, then the unread");
   eq(headText(state, ship, 120, 25), "DATA 120 (+25 UNREAD)", "with no research under way the head reads the Data");
   const crew = S.crewOf(state, ship.id);
+  // The sim's own learn (workstream B): the head counts its RESEARCH_SECONDS down, and at the end the block is known.
+  { const c = structuredClone(state), sh = c.ships.find((q) => q.id === ship.id), cr = S.crewOf(c, sh.id), block = BLOCKS.find((b) => !cr.known.includes(b.id) && !b.notYet && S.priceOf(b.id) > 0);
+    cr.data = S.priceOf(block.id);
+    const said = S.learn(c, sh, block.id), name = block.name.toUpperCase();
+    eq([said, headText(c, sh, 0, 0)], [null, `RESEARCHING ${name} 0:${S.RESEARCH_SECONDS}`], "a learn in the sim: the head reads RESEARCHING, the block and the sim's time left");
+    const before = structuredClone(c);
+    c.t += S.RESEARCH_SECONDS; S.finishResearch(c);
+    eq([headText(c, sh, 0, 0), feedOf(before, c, sh.id).filter((e) => e.kind === "learn").map((e) => e.text)], ["DATA 0", [`LEARNED ${name}`]], "and when the sim ends it the head is the Data again and the feed writes LEARNED"); }
   crew.research = { block: "furnace", t0: state.t, t1: state.t + 42 };
   eq([headText(state, ship, 120, 25), researchLine(state, ship.id)], ["RESEARCHING FURNACE 0:42", "RESEARCHING FURNACE 0:42"], "while research runs the head reads RESEARCHING FURNACE 0:42");
   crew.research.t1 = state.t + 75;

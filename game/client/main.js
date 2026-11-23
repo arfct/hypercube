@@ -422,7 +422,9 @@ function showLog(lines, loaded) {
   const fresh = loaded ? lines.slice(-4) : newLogLines(prevLog, lines);
   prevLog = lines.slice();
   // The player's own sample is worded by the feed (SAMPLE: +N DATA UNREAD, READ AT A BASE), not twice.
-  const mine = myShip()?.name, own = (l) => !loaded && !!mine && String(l).startsWith(`${mine} took a sample on `);
+  // So is the crew's research ending (LEARNED FURNACE): the log's own line (<CREW> LEARNED FURNACE) stays in the history.
+  const mine = myShip()?.name, crewName = state && myShipId ? crewOf(state, myShipId)?.name : null, learned = crewName ? `${crewName} learned `.toUpperCase() : null;
+  const own = (l) => !loaded && ((!!mine && String(l).startsWith(`${mine} took a sample on `)) || (!!learned && String(l).toUpperCase().startsWith(learned)));
   feed.log(fresh, performance.now(), own);
   // On load the consoles and the log flicker together; after that each new log line flickers in.
   renderLog(loaded ? "all" : "new");
@@ -1551,7 +1553,8 @@ function runAction(id) {
   const a = barActions(state, me, barView()).find((b) => b.id === id) || primaryAction(state, me, barView());
   if (!a) return;
   if (a.reason) { toast(a.reason); sound.cue("refuse"); return; }
-  // Launch: the first tap arms it and says so, the second sends it (or hands it to the first launch's count, plan 72 D).
+  // Launch: the first tap arms it and says so; the second sends it through net.send, the one place a launch passes,
+  // where startLaunch counts a crew's first down (plan 72 D). No onLaunchConfirmed hook is set, so it is taken once.
   if (id === "descend" && me.surface && a.msg && a.msg.on === false) {
     const r = launch.press(state, me, a, (msg) => net.send(msg));
     if (r.toast) toast(r.toast);

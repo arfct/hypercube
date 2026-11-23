@@ -31,13 +31,18 @@ export function itemLine(name, n, cols) {
 // tell Coal from Carbon), wrapped to the column. A docked ship's machines say whose stock they draw on.
 function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [itemName(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
 const runsWidth = (runs) => runs.reduce((a, r) => a + colsOf(r[0]), 0);
-// What an idle machine could take, under its status and without the word NEEDS (plan 72, workstream C): a refiner (the
-// Kit, a Furnace) lists by name the raws it takes that the crew has found, with no counts; a lab's missing inputs
-// keep theirs. found(name): has the viewer's crew found the item (sim researched).
-export function needList(m, needs, found) {
-  if (m.kind !== "refiner") return needs.map(([n, k]) => needRuns(n, k));
-  return needs.filter(([n]) => found(n)).map(([n]) => [itemRun(n), [itemName(n), "accent"]]);
+// A machine's list under its status, without the word NEEDS (plan 72, workstreams B and C), from the sim's
+// machineStatus: a Kit with nothing waiting on it (state "idle") lists what it could make from the hold (st.could),
+// names only; a refiner that waits lists by name the raws it takes that the crew has found, with no counts; a lab's
+// missing inputs keep theirs. found(name): has the viewer's crew found the item (sim researched).
+export function needList(m, st, found) {
+  const named = (n) => [itemRun(n), [itemName(n), "accent"]];
+  if (st.state === "idle") return (st.could ?? []).map(named);
+  if (m.kind !== "refiner") return st.needs.map(([n, k]) => needRuns(n, k));
+  return st.needs.filter(([n]) => found(n)).map(([n]) => named(n));
 }
+// A status line's colour: an idle machine is not a fault, so it is dim, never the alert colour.
+export const statusTone = (state) => (state === "running" ? "cyan" : state === "waiting" || state === "stocked" ? "accent" : state === "unset" ? "flag" : state === "idle" ? "dim" : "alert");
 function machineLines(state, owner, pieces, cols = 40, viewer = owner) {
   const ms = pieces.filter((q) => q.welded && machineOf(q.block));
   if (!ms.length) return [];
@@ -48,11 +53,10 @@ function machineLines(state, owner, pieces, cols = 40, viewer = owner) {
     const m = machineOf(q.block), st = machineStatus(state, owner, q);
     if (!st) continue;
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
-    const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : st.state === "unset" ? "flag" : "alert";
-    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
+    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, statusTone(st.state)]]);
     if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [itemName(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
     let line = null;
-    for (const runs of needList(m, st.needs, (n) => researched(state, viewer, n))) {
+    for (const runs of needList(m, st, (n) => researched(state, viewer, n))) {
       if (line && runsWidth(line) + 2 + runsWidth(runs) > cols) { lines.push(line); line = null; }
       line = line ? [...line, ["  ", "dim"], ...runs] : [["  ", "dim"], ...runs];
     }

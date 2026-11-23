@@ -3,7 +3,7 @@
 // played from (client/cues.js, plan 67). They are local and never stored, so the world's log does not fill with one
 // player's welds. No DOM: importable by node tests (scripts/feed-path.mjs).
 import { weldedOf, gatheredOf, productsOf } from "./cues.js";
-import { blockOf, machineOf, crewOf } from "./sim/index.js";
+import { blockOf, machineOf, researchOf as crewResearch, researchLeft } from "./sim/index.js";
 
 // How long a line of the feed, and a new line of the log, stays on screen.
 export const FEED_MS = 6000;
@@ -29,13 +29,14 @@ export function newLogLines(was, now) {
 export function dataReadout(data, unread = 0) { return `${data}${unread > 0 ? ` (+${unread} UNREAD)` : ""}`; }
 // The ship's telemetry line (plan 72, Proposed 11): DATA 120 +25, the second number the unread.
 export function dataLine(data, unread = 0) { return `DATA ${data ?? 0}${unread > 0 ? ` +${unread}` : ""}`; }
-// The crew's research under way ({ block, t0, t1 }, plan 72, Decision 1; null until the sim keeps one), and what the
-// Guide window's head reads while it runs: RESEARCHING FURNACE 0:42.
-export function researchOf(state, shipId) { const r = state?.crews && shipId ? crewOf(state, shipId)?.research : null; return r && r.block ? r : null; }
+// The crew's research under way (the sim's researchOf: { block, t0, t1 }, plan 72, Decision 1) by the ship's id, and
+// what the Guide window's head reads while it runs, from the sim's researchLeft: RESEARCHING FURNACE 0:42.
+const shipOf = (state, shipId) => (state?.crews && shipId ? state.ships?.find((s) => s.id === shipId) ?? { id: shipId } : null);
+export function researchOf(state, shipId) { const ship = shipOf(state, shipId); return ship ? crewResearch(state, ship) : null; }
 export function researchLine(state, shipId) {
   const r = researchOf(state, shipId);
   if (!r) return null;
-  const left = Math.max(0, Math.ceil((r.t1 ?? 0) - (state.t ?? 0)));
+  const left = Math.ceil(researchLeft(state, shipOf(state, shipId)));
   return `RESEARCHING ${up(blockOf(r.block)?.name ?? r.block)} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 // The line under it while Data is unread: what has to happen for it to count (plan 56: read where the ship sets down).

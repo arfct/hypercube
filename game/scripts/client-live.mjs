@@ -1498,9 +1498,17 @@ async function launchSession(name, { w, h, mobile }) {
   d = await drawnShip();
   check(T("and on the ground at the surface tier"), d.kind === "surface" && onScreen(d), d);
 
-  // The first launch counts from 10, and a tap anywhere cancels it.
-  await pressLaunch();
+  // The bar's Launch asks a second tap (stream C): one tap arms it, says so and starts no count; left alone it disarms.
+  const said = await dbg("act", "descend"); await sleep(300);
   let l = await launch();
+  const armedBar = (await dbg("bar"))?.find((b) => b.id === "descend");
+  check(T("one tap on Launch arms it and starts nothing: LAUNCH TO ORBIT: TAP AGAIN"), /LAUNCH TO ORBIT: TAP AGAIN/i.test(String(said)) && /tap again/i.test(armedBar?.label ?? "") && l.count === null && !l.shown && !!l.surface, { said, label: armedBar?.label, l });
+  await sleep(3400);
+  l = await launch();
+  check(T("left alone for three seconds it disarms, the ship still down"), !/tap again/i.test((await dbg("bar"))?.find((b) => b.id === "descend")?.label ?? "") && l.count === null && !!l.surface, { label: (await dbg("bar"))?.find((b) => b.id === "descend")?.label, l });
+  // The first launch counts from 10 on the second tap, and a tap anywhere cancels it.
+  await pressLaunch();
+  l = await launch();
   check(T("the first launch shows a count from 10 and sends nothing yet"), l.count === 10 && l.shown && l.text === "LAUNCH IN 10" && !!l.surface, l);
   const box = await p.live("rect", "#launchCount");
   check(T("the count is inside the screen"), !!box && box.l >= 0 && box.t >= 0 && box.r <= w && box.b <= h, box);
