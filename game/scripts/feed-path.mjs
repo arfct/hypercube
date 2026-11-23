@@ -140,7 +140,7 @@ const texts = (events) => events.map((e) => e.text);
   assert(/Press any key to begin\.$/.test(text) && /Tap to begin\.$/.test(introText("CUS-3", { coarse: true })));
   const words = text.split(/\s+/).length;
   assert(words >= 95 && words <= 125, `the story and the climb, about 110 words: ${words}`);
-  assert(/The rover's Crucible refines ore\. A base's Furnace smelts metal\./.test(flat) && /A Flight engine flies over them\./.test(flat) && /orbit, then the moon, then fold out\./.test(flat) && !/Kit|Mk2|[Tt]hrow|[Ww]arp/.test(flat), "the stages carry their facts, in the names as they are now");
+  assert(/The rover's Crucible refines ore\. A base's Furnace smelts metal\./.test(flat) && /A Flight engine flies over them\./.test(flat) && /orbit, then the moon, then fold away\./.test(flat) && !/Kit|Mk2|[Tt]hrow|[Ww]arp/.test(flat), "the stages carry their facts, in the names as they are now");
   assert(CLIMB.length === 3 && CLIMB.every((s) => s.means.split(". ").length <= 2 && s.means.split(" ").length <= 11), "each stage's means is two short sentences at most");
   // Paged to the screen: one page where the whole text fits; else no line past the columns, no page past the rows,
   // every paragraph once, the climb whole on the last page. The first page opens on the goal; each says how to go on.

@@ -55,7 +55,7 @@ export const INTRO_STORY = [
   "The Library of Alexandria never burned. It kept the Art, the making of things by recipe.",
   "The Art reached the sky. A fold puts a ship beside another star. The Ledger landed your crew here to found a House.",
   "No fold goes home. The Earth's lamp does not answer.",
-  "A red-gold glow stands in your sky: the Athanor. Four expeditions went toward it. Two came back.",
+  "The Athanor stains the sky. Four expeditions went toward it. None came back.",
 ];
 // How to play's shorter story: the circumstance.
 export const HOWTO_STORY = "The Ledger landed your crew here with a rover. No fold goes home. Everything else is made here.";
@@ -64,7 +64,7 @@ export const HOWTO_STORY = "The Ledger landed your crew here with a rover. No fo
 export const CLIMB = [
   { n: 1, head: "Create shelter", means: "The rover's Crucible refines ore. A base's Furnace smelts metal.", goals: ["sensor", "mine", "smelt", "found", "power", "furnace", "refine", "learn", "thruster", "lab", "mk2"] },
   { n: 2, head: "Climb the edge range", means: "Mountains close this face's edge. A Flight engine flies over them.", goals: ["flight", "cross", "propellant", "mk3"] },
-  { n: 3, head: "To the stars", means: "Launch to orbit, then the moon, then fold out.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
+  { n: 3, head: "To the stars", means: "Launch to orbit, then the moon, then fold away.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
 ];
 export const INTRO_DISMISS = { fine: "Press any key to begin.", coarse: "Tap to begin." };
 // Under every page but the last.

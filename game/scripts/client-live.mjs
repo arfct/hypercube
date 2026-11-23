@@ -1685,8 +1685,8 @@ async function loreSession(name, size) {
   check(T("the introduction shows on a new universe, on its first page"), !!p.intro?.open && p.intro.pending === true && p.intro.page === 0 && pages >= 1, p.intro);
   check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && first.startsWith(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), first.slice(0, 140));
   check(T("where and what for are the first page's first two lines"), /^You are stranded on \S+\. The way off is up\. /.test(first), first.slice(0, 160));
-  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*A fold puts a ship beside another star\..*The Ledger landed your crew here.*No fold goes home\..*the Athanor\..*Two came back\./.test(flat), flat.slice(0, 300));
-  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter The rover's Crucible refines ore\. A base's Furnace smelts metal\. 2 Climb the edge range Mountains close this face's edge\. A Flight engine flies over them\. 3 To the stars Launch to orbit, then the moon, then fold out\./.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
+  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*A fold puts a ship beside another star\..*The Ledger landed your crew here.*No fold goes home\..*The Athanor stains the sky\. Four expeditions went toward it\. None came back\./.test(flat), flat.slice(0, 300));
+  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter The rover's Crucible refines ore\. A base's Furnace smelts metal\. 2 Climb the edge range Mountains close this face's edge\. A Flight engine flies over them\. 3 To the stars Launch to orbit, then the moon, then fold away\./.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
   check(T(p.mobile ? "a finger is told to tap" : "a keyboard is told any key"), (pages > 1 ? (p.mobile ? /Tap to go on\. +1\/\d$/ : /Press any key to go on\. +1\/\d$/) : p.mobile ? /Tap to begin\.$/ : /Press any key to begin\.$/).test(first), first.slice(-40));
   check(T("it is one page where the whole text fits this screen"), pages === 1, pages);
   const face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
@@ -1702,7 +1702,7 @@ async function loreSession(name, size) {
     await sleep(700);
   }
   check(T("the last page holds the climb and says how to begin"), /1 Create shelter .*3 To the stars .*(Tap|Press any key) to begin\.( +\d\/\d)?$/.test(read.at(-1) ?? ""), read.at(-1));
-  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "A fold puts", "The Ledger landed", "the Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
+  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "A fold puts", "The Ledger landed", "The Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
   const gone = await dbg("intro");
   check(T(`past the last page ${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
   const how = await until(`window.__dbg("howto").open`, 5000) ? await dbg("howto") : null, howFlat = (how?.text ?? "").replace(/\s+/g, " ");
