@@ -5,7 +5,8 @@
 //   Goals      the ladder under its five stage headings; done steps ticked, the next one open with its why, its how
 //              and what it still takes with counts, later steps as titles only. It opens on the next step.
 //   Materials  the items the crew has found and the ones the next step needs, each with what is held (`1/3` where the
-//              step names an amount), Scan and Go on the right.
+//              step names an amount), and Scan or Go on the right, never both; the one row the next act names is
+//              marked (plan 72).
 //   Research   every block by tab with its state and price and the Research button on an unlearned one.
 // Show all (the build window's switch, the same setting) lists what is not found or not learned too. Data, with
 // unread Data, is on the title bar.
@@ -16,6 +17,8 @@
 // menu's buttons for the windows. The page hands in what they act on (wireBar).
 import { BLOCK_TABS, tabRows, itemRows, heldOf, guideNeeds, dataText } from "./buildmenu.js";
 import { goalsFor } from "./sim/goals.js";
+import { faceScanned } from "./beds.js";
+import { researchLine } from "./feed.js";
 
 // ---- the model ----
 // The ladder's five stages (sim/goals.ts lists the steps in this order; each stage starts at the step named). A step
@@ -62,8 +65,30 @@ export function goalsView(state, ship, guide = null, held = {}) {
   });
   return { stages, next: g.next >= 0 ? g.steps[g.next].id : null, count: g.count, total: g.total };
 }
-/** The Materials tab: the build window's item rows as they were (catalog.js itemRows), each with what is held. */
-export function materialsView(state, ship, all, guide = null, goReason = null) { return itemRows(state, ship, all, guide, goReason); }
+/**
+ * The Materials tab: the build window's item rows (catalog.js itemRows), each with what is held, then (plan 72):
+ *   one mark. Of the rows the step's chain names, only the one the guide's next act names (a collect's or a refine's
+ *   item) keeps `next`; the rest carry `chain` and keep their counts. An act that names no item (learn, place, weld,
+ *   go, a sample) marks none.
+ *   Scan or Go, never both. Go when a bed is known (greyed with the reason when the ship cannot be sent: a rover and
+ *   a field over the range); Scan when none is known and the ship's face is not scanned for it; where the face is
+ *   scanned, or the item cannot be scanned for yet, Go greyed with what is known.
+ * bed(name): beds.js nearestBed's answer for the ship, { best } or { why }; without it a row has no Go.
+ */
+export function materialsView(state, ship, all, guide = null, bed = null) {
+  const act = guide?.act, marked = act && typeof act === "object" && (act.kind === "collect" || act.kind === "refine") ? act.item ?? null : null;
+  return itemRows(state, ship, all, guide, bed ? (name) => bed(name)?.why ?? null : null).map((r) => {
+    const row = r.next ? { ...r, chain: true, next: r.name === marked } : { ...r };
+    if (!r.scan && !r.go) return row;
+    const b = bed ? bed(r.name) ?? {} : {};
+    if (b.best) { row.go = { reason: b.best.reason ?? null }; row.scan = null; }
+    else if (r.scan && !faceScanned(state, ship, r.name)) row.go = null;
+    else { row.scan = null; row.go = bed && r.go ? { reason: b.why ?? r.go.reason ?? "NO BED KNOWN" } : null; }
+    return row;
+  });
+}
+/** The window's head (plan 72, Decision 1): RESEARCHING FURNACE 0:42 while the crew's research runs, else the Data. */
+export function headText(state, ship, data, unread) { return researchLine(state, ship?.id) ?? dataText(data, unread); }
 /** The Research tab: [{ tab, name, rows }], every block tab that lists something, its rows the build window's (tabRows). */
 export function researchView(all, stateOf, guide = null, held = null) {
   return BLOCK_TABS.map((t) => ({ tab: t.id, name: t.name, rows: tabRows(t.id, all, stateOf, guide, held) })).filter((s) => s.rows.length > 0);
@@ -89,7 +114,7 @@ export function toggleGuide() { if (win) { if (win.isOpen) win.toggle(false); el
 /**
  * createWindow: client/windows.js's. d: { state(), ship(), guide() (guideFor's answer), stateOf() -> (id) => a block's
  * state with no grid (buildmenu.js makeStateOf), data(), unread(), all() / setAll(on) (Show all, the build window's),
- * goReason(item), thumb(blockId), rows: { blockRowEl, itemRowEl, actButton } (client/picker.js), onLearn(block),
+ * bed(item) (beds.js nearestBed's answer), thumb(blockId), rows: { blockRowEl, itemRowEl, actButton } (client/picker.js), onLearn(block),
  * onScan(item), onBed(item), onToggle(open), inventory() (opens it; the head's fourth tab where the bar has no room) }.
  */
 export function createGuideWindow(createWindow, d) {
@@ -125,6 +150,13 @@ export function createGuideWindow(createWindow, d) {
     return r;
   }
   const empty = (text) => el("p", "bw-empty", text);
+  // A Materials row. One of the step's chain that is not the next act's is drawn with its count and its help, as the
+  // marked one is (client/picker.js draws both from `next`), and then loses the mark.
+  function itemRow(it) {
+    const r = d.rows.itemRowEl(it.chain && !it.next ? { ...it, next: true } : it, { onScan: d.onScan, onBed: d.onBed });
+    if (it.chain && !it.next) { r.classList.remove("next"); r.classList.add("chain"); const tag = r.querySelector(".l1 .tag"); if (tag) tag.textContent = it.stage; }
+    return r;
+  }
   function draw(tab) {
     const state = d.state(), ship = d.ship();
     all = !!d.all();
@@ -135,13 +167,13 @@ export function createGuideWindow(createWindow, d) {
       return { key: JSON.stringify(["goals", v, v.stages.flatMap((s) => s.steps).filter((s) => s.block).map((s) => stOf(s.block).locked)]), build: () => v.stages.flatMap((s, i) => [stageEl(`${i + 1} ${s.name}`, `${s.done}/${s.total}`), ...s.steps.map(goalRow)]) };
     }
     if (tab === "materials") {
-      const rows = materialsView(state, ship, all, guide, d.goReason);
-      return { key: JSON.stringify(["materials", all, rows]), build: () => [allRow(), ...(rows.length ? rows.map((it) => d.rows.itemRowEl(it, { onScan: d.onScan, onBed: d.onBed })) : [empty("Nothing found yet.")])] };
+      const rows = materialsView(state, ship, all, guide, d.bed);
+      return { key: JSON.stringify(["materials", all, rows]), build: () => [allRow(), ...(rows.length ? rows.map(itemRow) : [empty("Nothing found yet.")])] };
     }
     const stOf = d.stateOf(), v = researchView(all, stOf, guide, held);
     return { key: JSON.stringify(["research", all, v, d.data()]), build: () => [allRow(), ...(v.length ? v.flatMap((s) => [stageEl(s.name, `${s.rows.filter((r) => r.status !== "learn" && r.status !== "notyet").length}/${s.rows.length}`), ...s.rows.map((r) => d.rows.blockRowEl(r, { thumb: d.thumb(r.id), learnable: !!stOf(r.id).learn, onPress: () => { if (r.status === "learn" && stOf(r.id).learn) d.onLearn(r.id); }, onResearch: () => d.onLearn(r.id) }))]) : [empty("Nothing learned yet: Show all lists what there is to learn.")])] };
   }
-  const w = createWindow({ id: "guideWin", title: "Guide", tabs: GUIDE_TABS, draw, status: () => { const s = d.state(), me = d.ship(); return s && me ? dataText(d.data(), d.unread()) : ""; }, onTab: () => { mark = null; if (w.tab === "goals") reveal(); },
+  const w = createWindow({ id: "guideWin", title: "Guide", tabs: GUIDE_TABS, draw, status: () => { const s = d.state(), me = d.ship(); return s && me ? headText(s, me, d.data(), d.unread()) : ""; }, onTab: () => { mark = null; if (w.tab === "goals") reveal(); },
     onToggle: (on) => { const b = $("btnGuide"); if (b) { b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); } d.onToggle?.(on); } });
   // Inventory as a fourth tab in the head (plan 71): shown only where the bar has no room for both buttons (index.html
   // hides the bar's Inventory button there), so the inventory is still one tap from the bar.

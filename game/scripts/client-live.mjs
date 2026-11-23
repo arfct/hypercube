@@ -659,7 +659,11 @@ async function session(name, size) {
     const next = await run(`[...document.querySelectorAll("#guideWin .bw-row.next")].map((e) => e.dataset.item)`);
     check(T("Materials marks what the next step is short of"), Array.isArray(next) && (short ? next[0] === "Stone" : next.length === 0), { short, next });
     const scanBtn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { item: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("a researched material's Scan is greyed without a Material sensor"), !!scanBtn && scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title), scanBtn);
+    // Scan or Go, never both (plan 72, bug 7): a material with a known bed (Stone, with rock in sight) has Go alone.
+    const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan || r.go)`);
+    check(T("no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length > 0 && pair.every((r) => r.scan !== r.go), pair);
+    check(T("a researched material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
+    check(T("one Materials row at most is marked"), Array.isArray(next) && next.length <= 1, next);
     await p.hit('#guideWin .bw-act[data-go="Stone"]'); await sleep(900);
     const sel = await dbg("select");
     check(T("Stone's Go button selects the nearest rock or known Stone field and closes the window"), (sel?.kind === "rock" || sel?.kind === "field") && !(await dbg("guideWin")).open, sel);
@@ -893,7 +897,9 @@ async function session(name, size) {
   // which a cheat makes researched; every Quartz field then shows through the fog.
   if (!p.mobile && base) {
     // Behind the rover's Cargo (x 7, y 6 on the 13-cell grid), inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
-    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
+    // Every ore of the face is made researched: one whose fields are out of sight carries Scan (one in sight has Go).
+    for (const ore of [...new Set(["Quartz", ...((await dbg("scans"))?.known ?? []).map((f) => f.ore)])]) await con(`give ${ore} 1`);
+    await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
     check(T("a Material sensor is welded on the ship for the scan"), /welded/i.test(built ?? ""), { built, ship: (await dbg("ship"))?.surface });
@@ -904,22 +910,24 @@ async function session(name, size) {
     await shot("edit-ship-grid");
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
-    const btn = await run(`(() => { const b = document.querySelector('.bw-act[data-scan="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("with a Material sensor on the face, Quartz's Scan button is live"), !!btn && !btn.grey, btn);
+    const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
+    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn);
+    { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
+      check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
-    await p.hit('.bw-act[data-scan="Quartz"]'); await sleep(1500);
-    const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === "Quartz") ?? [];
-    // Only Quartz is scanned; other ores' fields still show only as the ship's sight reaches them (research-path checks
-    // that a scan reveals no other ore; here the ship may be driving, so its sight moves).
-    check(T("a Scan shows every Quartz field on the face"), after?.scanned?.join() === "Quartz" && q(after).length > 0 && q(after).every((f) => f.known), { before: q(before), after: q(after), scanned: after?.scanned });
-    check(T("and the view goes to the nearest Quartz field"), (await dbg("select"))?.kind === "field", await dbg("select"));
+    await p.hit(`.bw-act[data-scan="${ore}"]`); await sleep(1500);
+    const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === ore) ?? [];
+    // Only that ore is scanned; other ores' fields still show only as the ship's sight reaches them (research-path
+    // checks that a scan reveals no other ore; here the ship may be driving, so its sight moves).
+    check(T(`a Scan shows every ${ore} field on the face`), after?.scanned?.join() === ore && q(after).length > 0 && q(after).every((f) => f.known), { before: q(before), after: q(after), scanned: after?.scanned });
+    check(T(`and the view goes to the nearest ${ore} field`), (await dbg("select"))?.kind === "field", await dbg("select"));
     await dbg("guideWin", "materials"); await sleep(500);
-    const go = await run(`(() => { const b = document.querySelector('.bw-act[data-go="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("after the scan, Quartz's Go button is live"), !!go && !go.grey, go);
+    const go = await run(`(() => { const b = document.querySelector('.bw-act[data-go="${ore}"]'); return b ? { grey: b.classList.contains("grey"), title: b.title, scan: !!b.closest(".bw-row").querySelector(".bw-act[data-scan]") } : null; })()`);
+    check(T(`after the scan, ${ore}'s Go button is live and its Scan is gone`), !!go && !go.grey && !go.scan, go);
     await shot("scan-go");
-    await p.hit('.bw-act[data-go="Quartz"]'); await sleep(1200);
+    await p.hit(`.bw-act[data-go="${ore}"]`); await sleep(1200);
     const order = (await dbg("ship"))?.order;
-    check(T("Go sends the ship to the nearest Quartz field"), order === "scoop" || order?.kind === "scoop", order);
+    check(T(`Go sends the ship to the nearest ${ore} field`), order === "scoop" || order?.kind === "scoop", order);
     await dbg("viewZoom", 0.5); await sleep(900); await shot("scan-fields"); await dbg("viewZoom", 1); await sleep(300);
   }
   // A machine shows its batch (plan 71, Proposed 6): a Generator and a Furnace on the base, Coal and Copper ore in
@@ -1014,6 +1022,17 @@ async function fitSession(name, { w, h, mobile }) {
     check(T(`no text overlaps ${where}`), Array.isArray(t) && t.length === 0 && Array.isArray(c) && c.length === 0, { text: t, canvases: c });
   };
   await sleep(1200); await clean("on the surface"); await shot("fit-surface");
+  // Plan 72, workstream C: the telemetry carries the Data count, the Go menu's first line says where the ship is, and
+  // on a surface the large button is not Launch.
+  { const tel = await dbg("telemetry"), data = (tel?.ship?.text ?? "").split("\n").filter((l) => /\bDATA \d+( \+\d+)?\s*$/.test(l));
+    check(T("the telemetry has the Data line"), data.length === 1 && tel.ship.longest <= tel.ship.cols, { lines: tel?.ship?.text, cols: tel?.ship?.cols });
+    const o = await run(`__fit.out("#ship")`); check(T("the ship's telemetry is inside the view"), o === "" || o === null || o === undefined, o);
+    await dbg("menu", "go"); await sleep(500);
+    const at = await run(`(() => { const h = document.getElementById("goMenu"), e = h?.querySelector(".at"); if (!e) return null; const r = e.getBoundingClientRect(), m = h.getBoundingClientRect(); return { text: e.textContent, first: ![...h.querySelectorAll(".row, .sep, .empty")].some((x) => x !== e && (x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) && [...h.querySelectorAll(".row")].every((x) => x.getBoundingClientRect().top >= r.bottom - 1), inside: r.left >= m.left - 1 && r.right <= m.right + 1 && r.width > 0, button: e.tagName === "BUTTON" }; })()`);
+    check(T("the Go menu's first line says where the ship is"), !!at && at.first && at.inside && !at.button && /^AT \S.*, FACE \d+$/.test(at.text), at);
+    await dbg("menu", null); await sleep(300);
+    const pr = await dbg("primary"), bar = await dbg("bar"), l = (bar ?? []).find((b) => b.id === "descend");
+    check(T("on a surface the large button is not Launch, and the bar's Launch is there"), pr?.id !== "descend" && !/launch/i.test(pr?.label ?? "") && !!l && /^Launch/.test(l.label), { primary: pr?.label ?? null, launch: l }); }
   for (const [label, open, sel, close] of [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
     ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],

@@ -8,7 +8,11 @@
 import { spawnFlyer } from "./flyer.mjs";
 import { BLOCKS, ITEMS, createWorld, found, dock, planetAt, HOLD_RADII, crewOf, guideFor, GOALS, goalsFor, tickGoals, basesInReach, nearStructure } from "../client/sim/index.js";
 import { makeStateOf, tabRows, itemRows, costParts, BLOCK_TABS } from "../client/buildmenu.js";
-import { STAGES, GUIDE_TABS, goalsView, materialsView, researchView, heldOf, dataText, actText } from "../client/guidewin.js";
+import { STAGES, GUIDE_TABS, goalsView, materialsView, researchView, heldOf, dataText, actText, headText } from "../client/guidewin.js";
+import { nearestBed } from "../client/beds.js";
+import { feedOf, dataLine, researchLine } from "../client/feed.js";
+import * as S from "../client/sim/index.js";
+import { isRevealed } from "../client/sim/fog.js";
 import { guideNeeds } from "../client/catalog.js";
 
 const seed = process.argv[2] ?? "guidewin";
@@ -93,20 +97,22 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
 // Materials equals itemRows; a row the next step needs carries the amount.
 {
   const { state, ship } = world();
-  const goReason = () => "NO BED";
+  // The rows are itemRows': the same items in the same order with the same counts and help. The mark, Scan and Go are
+  // set here (plan 72; the last block of this file).
+  const bed = () => ({ why: "NO BED" }), same = (r) => [r.name, r.symbol, r.stage, r.found, r.have, r.want, r.lines, r.hint];
   for (const all of [false, true]) {
     const g = guideFor(state, ship);
-    eq(materialsView(state, ship, all, g, goReason), itemRows(state, ship, all, g, goReason), `Materials equals itemRows${all ? " with Show all" : ""}`);
+    eq(materialsView(state, ship, all, g, bed).map(same), itemRows(state, ship, all, g, () => "NO BED").map(same), `Materials lists itemRows' rows${all ? " with Show all" : ""}`);
   }
   eq(materialsView(state, ship, true, null).length, ITEMS.length, "with Show all every item has a row");
   ship.items = { Stone: 1 };
-  const g = { step: "sensor", title: "Weld a Material sensor", how: "Weld it", block: "sensor", items: ["Stone"], found: false, index: 0, total: 24 }, cost = BLOCKS.find((b) => b.id === "sensor").cost.Stone;
+  const g = { step: "sensor", title: "Weld a Material sensor", how: "Weld it", block: "sensor", items: ["Stone"], act: { kind: "collect", item: "Stone", text: "Collect Stone" }, found: false, index: 0, total: 24 }, cost = BLOCKS.find((b) => b.id === "sensor").cost.Stone;
   const stone = materialsView(state, ship, false, g).find((r) => r.name === "Stone");
   eq([stone?.next, stone?.have, stone?.want], [true, 1, cost], `Stone on the Sensor step reads 1/${cost}`);
   eq(guideNeeds(g, heldOf(state, ship)), [{ item: "Stone", have: 1, want: cost }], "what the step needs, from the block's cost until the guide carries its own");
-  const mine = { ...g, step: "mine", block: null, items: ["Quartz", "Clay"] };
+  const mine = { ...g, step: "mine", block: null, items: ["Quartz", "Clay"], act: { kind: "collect", item: "Quartz", text: "Collect Quartz or Clay" } };
   eq(guideNeeds(mine, {}).map((n) => [n.item, n.want]), [["Quartz", null], ["Clay", null]], "a step's own items name no amount");
-  eq(materialsView(state, ship, false, mine).filter((r) => r.next).map((r) => [r.name, r.want]), [["Quartz", null], ["Clay", null]], "and their rows carry what is held only");
+  eq(materialsView(state, ship, false, mine).filter((r) => r.chain).map((r) => [r.name, r.want, r.next]), [["Quartz", null, true], ["Clay", null, false]], "and their rows carry what is held only, the act's one marked");
   // Workstream C's fields are used when the guide carries them.
   const withC = { ...g, why: "to find the ore fields", needs: [{ item: "Stone", have: 2, want: 3 }], act: { kind: "collect", item: "Stone", have: 2, want: 3 } };
   eq(guideNeeds(withC, { Stone: 99 }), [{ item: "Stone", have: 2, want: 3 }], "the guide's own needs win over the block's cost");
@@ -131,6 +137,86 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
   ok(allRows.filter((r) => r.status === "learn").every((r) => /^LEARN [\d,]+ DATA$/.test(r.tag) && stateOf(r.id).learn), "an unlearned row carries its price and can be researched");
   ok(researchView(false, stateOf, null, held).flatMap((s) => s.rows).every((r) => r.status !== "learn"), "with Show all off only what is learned is listed");
   eq([dataText(120, 25), dataText(0, 0)], ["DATA 120 (+25 UNREAD)", "DATA 0"], "the head: Data, and unread Data when there is any");
+}
+
+// Plan 72, workstream C: one marked row, the act's; Scan or Go, never both; the head while research runs.
+{
+  const state = createWorld(`${seed}-rover`, 0), ship = S.spawnShip(state, "ROVER");
+  state.sector = state.sectors[ship.sectorIndex];
+  const p = S.planetById(state, ship.surface), face = S.faceOf(ship, p), L = S.layoutOf(state, p, face), key = S.surfaceKey(p.id, face), who = S.crewOf(state, ship.id)?.id ?? ship.id;
+  S.seenBy(state, ship, p, face, 0, 0); // the rover's own surroundings are seen
+  const knows = { cell: (x, y) => isRevealed(state, ship, key, L.side, x, y), field: (f, i, fd) => !blind && f === face && isRevealed(state, ship, key, L.side, fd.x, fd.y) };
+  let blind = false; // the fields in sight of the landing site left out, for the rows of an ore with no field seen
+  const bed = (name) => nearestBed(state, ship, name, knows);
+  const both = (rows) => rows.filter((r) => r.scan && r.go).map((r) => r.name), marks = (rows) => rows.filter((r) => r.next).map((r) => r.name);
+  const view = (all = false, g = guideFor(state, ship)) => materialsView(state, ship, all, g, bed);
+  // Every step of the ladder a new rover can be shown, as the guide words it: one mark at most, and it is the act's.
+  ship.items = { Stone: 1 };
+  { const g = guideFor(state, ship), rows = view(false, g);
+    ok(g.act.kind === "collect" && g.items.length >= 1, `a new rover's next act is a collect (${g.act.text})`);
+    eq(marks(rows), [g.act.item], "exactly one row is marked, the act's");
+    ok(rows.filter((r) => r.chain).length === g.items.length && rows.filter((r) => r.chain).every((r) => "want" in r), "every row of the step's chain keeps its count");
+    eq(both(view(true, g)), [], "no row has both Scan and Go"); }
+  // A deep chain (Glass from Quartz for a Sensor is one level; a Furnace's ingots are two): still one mark.
+  { ship.items = { Stone: 40, "Copper ore": 1, Quartz: 1, Clay: 1, Coal: 1, Carbon: 6 };
+    for (const step of GOALS.slice(0, 8)) {
+      const g = guideFor(state, ship); if (!g) break;
+      const rows = view(false, g), m = marks(rows), want = (g.act.kind === "collect" || g.act.kind === "refine") && rows.some((r) => r.name === g.act.item) ? [g.act.item] : [];
+      eq(m, want, `step ${g.step} (${g.act.text}): ${want.length ? "one row is marked, the act's" : "the act names no material, so no row is marked"}`);
+      eq(both(view(true, g)), [], `step ${g.step}: no row has both Scan and Go`);
+      state.goals ??= { tracks: {}, of: {} }; (state.goals.tracks[ship.id] ??= {})[g.step] = state.t;
+    }
+    state.goals.tracks[ship.id] = {}; }
+  // Scan or Go on one found ore, Copper, through its three states.
+  ship.items = { "Copper ore": 1, Stone: 1 }; blind = true;
+  const copper = () => view().find((r) => r.name === "Copper ore");
+  { const r = copper();
+    ok(!bed("Copper ore").best && r.scan && !r.go, `no Copper field known and the face not scanned: Scan alone (${r.scan?.reason})`);
+    eq(r.scan.reason, S.scanReason(state, ship, "Copper ore"), "Scan carries the sim's reason (no Material sensor yet)"); }
+  { S.surfaceStateOf(state, p, face).scans = { [who]: ["Copper ore"] };
+    const r = copper(), b = bed("Copper ore");
+    ok(!!b.best && !r.scan && r.go && r.go.reason === null, "the face scanned and a Copper field known: Go alone, open"); }
+  { const left = S.fieldsLeft(state, p, face), was = left.slice();
+    L.fields.forEach((fd, i) => { if (fd.ore === "Copper ore") left[i] = 0; });
+    const r = copper();
+    ok(!r.scan && r.go && r.go.reason === `NO COPPER ORE KNOWN ON ${p.name.toUpperCase()}: SCAN ANOTHER FACE`, `the face scanned and its Copper worked out: Go alone, greyed with what is known (${r.go?.reason})`);
+    was.forEach((n, i) => { left[i] = n; }); }
+  { // A rover and a field over the range: Go, greyed with canGo's reason.
+    const other = S.facesOf(p.shape).findIndex((_, i) => i !== face), Lo = S.layoutOf(state, p, other), [x, y] = Lo.clearCell(Math.round(Lo.origin[0]), Math.round(Lo.origin[1])), was = { face: ship.face, x: ship.x, y: ship.y };
+    Object.assign(ship, { face: other, x: (x + 0.5) * S.CELL_UNITS, y: (y + 0.5) * S.CELL_UNITS });
+    const r = copper(), why = S.canGo(state, ship, { kind: "field", id: p.id, field: L.fields.findIndex((fd) => fd.ore === "Copper ore"), face });
+    ok(!r.scan && r.go && typeof why === "string" && r.go.reason === why, `from another face a rover's Go is greyed with why it cannot fly there (${r.go?.reason})`);
+    Object.assign(ship, was); }
+  { // The rover beside a rock: seen, so it is a bed of Stone.
+    let rock = null;
+    for (let y = 2; y < L.side - 2 && !rock; y++) for (let x = 2; x < L.side - 2 && !rock; x++) if (L.ground(x, y) === S.ROCK && L.ground(x - 1, y) === S.CLEAR) rock = [x, y];
+    Object.assign(ship, { x: (rock[0] - 0.5) * S.CELL_UNITS, y: (rock[1] + 0.5) * S.CELL_UNITS }); S.seenBy(state, ship, p, face, rock[0], rock[1]);
+    const r = view().find((q) => q.name === "Stone");
+    ok(r && !r.scan && r.go && r.go.reason === null, `Stone, with rock in sight: Go alone (${JSON.stringify([r?.scan, r?.go, bed("Stone").best?.rock, bed("Stone").why])})`); }
+  eq(both(view(true)), [], "with Show all, no row has both Scan and Go");
+  // An item the step needs that is not found and has no known bed cannot be scanned for: Go, greyed, says so.
+  { ship.items = {}; S.surfaceStateOf(state, p, face).scans = {};
+    const g = { step: "x", title: "", how: "", why: "", block: null, items: ["Zinc ore"], needs: [], act: { kind: "collect", item: "Zinc ore", text: "Collect Zinc ore" }, found: false, index: 0, total: 24 };
+    const r = view(false, g).find((q) => q.name === "Zinc ore");
+    ok(r.next && !r.scan && r.go && /^NO ZINC ORE KNOWN ON /.test(r.go.reason), `an ore not found yet: marked, Go greyed (${r.go?.reason})`); }
+
+  // The head: the Data, and while the crew's research runs (plan 72, Decision 1) what is being learned and the time left.
+  eq([dataLine(120, 25), dataLine(120, 0), dataLine(0)], ["DATA 120 +25", "DATA 120", "DATA 0"], "the telemetry's Data line: the count, then the unread");
+  eq(headText(state, ship, 120, 25), "DATA 120 (+25 UNREAD)", "with no research under way the head reads the Data");
+  const crew = S.crewOf(state, ship.id);
+  crew.research = { block: "furnace", t0: state.t, t1: state.t + 42 };
+  eq([headText(state, ship, 120, 25), researchLine(state, ship.id)], ["RESEARCHING FURNACE 0:42", "RESEARCHING FURNACE 0:42"], "while research runs the head reads RESEARCHING FURNACE 0:42");
+  crew.research.t1 = state.t + 75;
+  eq(researchLine(state, ship.id), "RESEARCHING FURNACE 1:15", "minutes and seconds");
+  // The feed writes LEARNED FURNACE when it ends, and nothing while it runs or when it is replaced before its time.
+  const snap = (t, research) => { const c = structuredClone(state); c.t = t; const cr = S.crewOf(c, ship.id); if (research) cr.research = research; else delete cr.research; return c; };
+  const r0 = { block: "furnace", t0: 0, t1: 30 };
+  eq(feedOf(snap(29, r0), snap(30, null), ship.id).filter((e) => e.kind === "learn").map((e) => e.text), ["LEARNED FURNACE"], "the feed writes LEARNED FURNACE when the research ends");
+  eq(feedOf(snap(10, r0), snap(11, r0), ship.id).filter((e) => e.kind === "learn").length, 0, "nothing while it runs");
+  eq(feedOf(snap(29, r0), snap(30, { block: "alembic", t0: 30, t1: 60 }), ship.id).filter((e) => e.kind === "learn").map((e) => e.text), ["LEARNED FURNACE"], "one research ending as the next starts is still learned");
+  eq(feedOf(snap(10, r0), snap(11, null), ship.id).filter((e) => e.kind === "learn").length, 0, "research gone before its time is not learned");
+  eq(feedOf(snap(29, r0), snap(30, null), ship.id, { type: "sync" }).length, 0, "and a resync writes nothing");
+  delete crew.research;
 }
 
 console.log(failures ? `${failures} FAILED` : "all ok");

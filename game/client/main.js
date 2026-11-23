@@ -21,11 +21,12 @@ import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
 import { createUndo } from "./undo.js";
 import { createBuildSide, leavesBuild } from "./buildside.js";
-import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
+import { createFeed, feedOf, newLogLines, dataReadout, dataLine, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
-import { renderGoMenu } from "./gomenu.js";
+import { renderGoMenu, createGoLists } from "./gomenu.js";
+import { createBeds, createSeenFields } from "./beds.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat, batchShare, batchStep } from "./pulse.js";
@@ -52,7 +53,7 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, createLaunch, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
@@ -204,59 +205,27 @@ function held() {
   if (state !== heldState) { heldState = state; const me = myShip(); heldNow = state && me ? heldOf(state, me) : null; }
   return heldNow;
 }
-// A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
-// field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
-function scan(name) {
-  const me = myShip(), why = me && state ? scanReason(state, me, name) : "NO SHIP";
-  if (why) { toast(`SCAN: ${why}`); return; }
-  net.send({ type: "scan", item: name }); sound.cue("select");
-  const raw = bedOf(name), p = planet(me.surface), t0 = performance.now();
-  const wait = () => {
-    if (state && me && p && scannedOres(state, myShip(), p, me.face ?? homeFace(p)).includes(raw)) { showBed(name); return; }
-    if (performance.now() - t0 < 3000) setTimeout(wait, 100);
-  };
-  wait();
-}
-// The nearest known bed of an item's raw on the face your ship is on (plan 58 as amended 2026-11-15): a field with ore
-// left that the crew has seen or scanned for, or for Stone also a seen rock, whichever is nearer. { best } or { why }.
-function nearestBed(name) {
-  const me = myShip(), raw = bedOf(name), it = itemOf(name);
-  if (!raw) return { why: it?.stage === "gas" ? "A CONDENSER DRAWS IT" : "MADE, NOT MINED" };
-  const p = me && me.surface && !me.warp ? planet(me.surface) : null;
-  if (!p) return { why: "NOT ON A SURFACE" };
-  const face = me.face ?? homeFace(p), key = surfaceKey(p.id, face), L = layoutOf(p, face), bits = seenBits(key, L.side);
-  const scanned = scannedOres(state, me, p, face), left = state.surfaces[key]?.fields, sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
-  let best = null;
-  L.fields.forEach((fd, i) => {
-    if (fd.ore !== raw || (left && left[i] <= 0) || !(scanned.includes(raw) || isSeen(bits, L.side, fd.x, fd.y))) return;
-    const d = Math.hypot(fd.x + 0.5 - sx, fd.y + 0.5 - sy);
-    if (!best || d < best.d) best = { d, x: fd.x, y: fd.y, rock: false, p, sel: { kind: "field", id: p.id, field: i } };
-  });
-  // Stone also comes from clearing rock.
-  if (raw === "Stone") {
-    const cleared = new Set(state.surfaces[key]?.cleared ?? []);
-    for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) {
-      if (L.ground(x, y) !== ROCK || cleared.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue;
-      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
-      if (!best || d < best.d) best = { d, x, y, rock: true, p, sel: { kind: "rock", id: p.id, field: null, x, y } };
-    }
-  }
-  return best ? { best } : { why: `NO ${raw.toUpperCase()} ${raw === "Stone" ? "OR ROCK " : ""}KNOWN ON THIS FACE${bedOf(name) && raw !== "Stone" ? ": SCAN FOR IT" : ""}` };
-}
-// A Materials row's Go button: the nearest known bed is selected and the ship sent to it (a field: drive there and
-// collect; a rock: harvest it); the window closes so the view shows it.
-function showBed(name) {
-  const { best, why } = nearestBed(name);
-  if (!best) { toast(`GO: ${why}`); return; }
-  if (editing) setEditing(false);
-  toggleBuildWindow(false); closeGuide();
-  setSelection(best.sel); sound.cue("select");
-  const f = surfaceFrame(best.p), c = focusCentre();
-  pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
-  view.rig.set(levelPose(), { ms: TURN_MS });
-  if (best.rock) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); }
-  else navigateTo({ kind: "field", id: best.p.id, field: best.sel.field });
-}
+// A material's beds, and a Materials row's Scan and Go (client/beds.js). What the crew has seen: the state's fog for
+// the face the ship is on, and for the other faces of its body the fields this browser saw there (seenFields).
+const seenCell = (x, y) => { const me = myShip(), p = me?.surface ? planet(me.surface) : null; if (!p) return false; const face = me.face ?? homeFace(p), n = layoutOf(p, face).side; return isSeen(seenBits(surfaceKey(p.id, face), n), n, x, y); };
+const knows = { cell: seenCell, field: (face, i, fd) => { const me = myShip(), p = me?.surface ? planet(me.surface) : null; if (!p) return false; return face === (me.face ?? homeFace(p)) ? seenCell(fd.x, fd.y) : seenFields.has(surfaceKey(p.id, face), i); } };
+const beds = createBeds({
+  state: () => state, ship: () => myShip(), knows,
+  toast: (text) => toast(text), send: (msg) => net.send(msg), cue: (id) => sound.cue(id),
+  show(best) {
+    if (editing) setEditing(false);
+    toggleBuildWindow(false); closeGuide(); sound.cue("select");
+    // A bed on another face is not on the face shown: nothing to select or bring into view.
+    if (!best.here) return;
+    setSelection(best.sel);
+    const f = surfaceFrame(best.p), c = focusCentre();
+    pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
+    view.rig.set(levelPose(), { ms: TURN_MS });
+  },
+  harvest(best) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); },
+  navigate: (hit) => navigateTo(hit),
+});
+const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name), showBed = (name) => beds.show(name);
 // Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
 const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
@@ -314,6 +283,7 @@ const net = connect(worldId, {
       // Sound never stops a state from landing: a throw here once left state.sector unset and the HUD at SHIP: NONE.
       try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
       try { feedOnState(prevState, state, msg.type); } catch (e) { console.error("feed", e); }
+      try { noteGo(); } catch (e) { console.error("go", e); }
       if (demo) demo(state);
       rebasePoses(before, at);
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
@@ -1061,7 +1031,7 @@ const picker = createPicker(ui.picker, ui.win, pick, {
 guideWin = createGuideWindow(createWindow, {
   state: () => state, ship: () => myShip(), guide: () => guide(), stateOf: () => makeStateOf(state, myShip(), null),
   data: () => { const me = myShip(); return state && me ? dataOf(state, me) : 0; }, unread: () => myShip()?.unread ?? 0,
-  all: () => picker.all, setAll: (on) => picker.setAll(on), goReason: (n) => nearestBed(n).why ?? null, thumb: (id) => picker.thumb(id),
+  all: () => picker.all, setAll: (on) => picker.setAll(on), bed: (n) => nearestBed(n), thumb: (id) => picker.thumb(id),
   rows: { blockRowEl, itemRowEl, actButton }, onLearn: (block) => net.send({ type: "learn", block }), onScan: (name) => scan(name), onBed: (name) => showBed(name),
   inventory: () => inventory.toggle(true),
   onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
@@ -1477,7 +1447,11 @@ export function drawTelemetry(me) {
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}${me.queue?.length ? ` +${me.queue.length} QUEUED` : ""}`); }
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
-  { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
+  // The cargo and the Data (plan 72, Proposed 11: DATA 120 +25, the second number the unread): on one line where the
+  // column holds both, else two; the Data line is always shown, the lines over it giving way.
+  { const held = itemsInline(me.items).trim(), data = dataLine(dataOf(state, me), me.unread || 0), both = `${held}  ${data}`, cols = ascii.ship.grid?.cols ?? 0;
+    const tail = !held ? [data] : [...both].length <= cols ? [both] : [held, data];
+    s.splice(TELEMETRY_LINES - tail.length); s.push(...tail); }
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
@@ -1501,21 +1475,24 @@ function placeShipBlock() {
   // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
   guideCtl.place();
 }
-new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
+// The ship block too: its lines come and go (an order, the cargo, the Data), and the strip sits under it on a phone.
+{ const ro = new ResizeObserver(placeShipBlock); ro.observe(ui.catalog); ro.observe(ui.ship); } addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
 export let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
 export const setLastShipDraw = (v) => { lastShipDraw = v; };
-function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent }; }
+// The bar's Launch asks a second tap (plan 72, Decision 5a; client/actions.js createLaunch).
+const launch = createLaunch();
+function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent, launchArmed: launch.armed(myShip()) }; }
 // The bar is interface work, not frame work (plan 65): its actions, the large act and the pair are
 // worked out when something they read changes (a state message, the selection, the view, build
 // mode, the stick, the roof, the land intent), not every frame.
 let barStamp = "", barPrimary = null;
 function barChanged(me) {
   const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
-  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}`;
+  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}|${v.launchArmed}`;
   if (stamp === barStamp) return false;
   barStamp = stamp;
   return true;
@@ -1544,6 +1521,13 @@ function runAction(id) {
   const a = barActions(state, me, barView()).find((b) => b.id === id) || primaryAction(state, me, barView());
   if (!a) return;
   if (a.reason) { toast(a.reason); sound.cue("refuse"); return; }
+  // Launch: the first tap arms it and says so, the second sends it (or hands it to the first launch's count, plan 72 D).
+  if (id === "descend" && me.surface && a.msg && a.msg.on === false) {
+    const r = launch.press(state, me, a, (msg) => net.send(msg));
+    if (r.toast) toast(r.toast);
+    sound.cue(r.confirmed ? "accept" : "select");
+    return;
+  }
   sound.cue("accept");
   if (id === "enter") { const s = enterBase(state, me, selection); if (s) goToStructure(s); return; }
   if (id === "edit") { go({ type: "edit", on: !editing }); return; }
@@ -1860,7 +1844,7 @@ function guideTarget() {
   guideAimState = state; guideAim = null;
   const g = guide(), me = myShip();
   if (!g || !me || !me.surface) return null;
-  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  for (const k of g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
   return guideAim;
 }
 initMarkers({
@@ -1989,7 +1973,7 @@ function order(hit, queue = false) {
   const q = queue ? { queue: true } : {};
   if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id, ...q });
   else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id, ...q });
-  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field, ...q });
+  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field, ...(Number.isInteger(hit.face) ? { face: hit.face } : {}), ...q });
   else if (hit.kind === "home") net.send({ type: "order", kind: "return", ...q });
   else return;
   rememberDestination(hit);
@@ -1999,6 +1983,10 @@ function order(hit, queue = false) {
 // them. The menu lists only what the ship can reach now (canGo), and the fields detected on its face (seen, not
 // worked out), nearest first (amended 2026-11-15).
 const RECENT_KEY = `exo.go.${worldId}`;
+// The fields the ship last entered and the bases it last visited (plan 72, Decision 6a; client/gomenu.js), and the
+// fields seen on each face (client/beds.js): kept per world beside the recents, noted on every state message.
+const goLists = createGoLists(localStorage, `${RECENT_KEY}.visited`, RECENT_GO), seenFields = createSeenFields(localStorage, `${RECENT_KEY}.seen`);
+function noteGo() { const me = myShip(); if (!state || !me) return; seenFields.note(state, me, seenCell); if (goLists.note(state, me) && menuOpen === "go") buildGoMenu(); }
 let recentGo = (() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } })();
 function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? fieldName(state, hit.id, hit.field, hit.face ?? (planet(hit.id) ? shownFace(planet(hit.id)) : undefined)) : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
 function rememberDestination(hit) {
@@ -2007,7 +1995,7 @@ function rememberDestination(hit) {
   rememberRecent(hit);
 }
 function rememberRecent(hit) {
-  const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null }, key = JSON.stringify(entry);
+  const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null, ...(Number.isInteger(hit.face) ? { face: hit.face } : {}) }, key = JSON.stringify(entry);
   recentGo = [entry, ...recentGo.filter((r) => JSON.stringify(r) !== key)].slice(0, RECENT_GO);
   localStorage.setItem(RECENT_KEY, JSON.stringify(recentGo));
 }
@@ -2015,7 +2003,7 @@ function rememberRecent(hit) {
 function buildGoMenu() {
   const me = myShip();
   renderGoMenu(ui.goMenu, {
-    state, me, recents: recentGo, limit: RECENT_GO, selection, pilotOn, galaxy: state ? galaxy() : null, from: me ? me.sectorIndex : viewedIndex,
+    state, me, recents: recentGo, fields: goLists.fields, bases: goLists.bases, knows, limit: RECENT_GO, selection, pilotOn, galaxy: state ? galaxy() : null, from: me ? me.sectorIndex : viewedIndex,
     acts: me && state ? barActions(state, me, barView()) : [], navActions: NAV_ACTIONS, name: destinationName,
     send: (msg) => net.send(msg), toast, close: () => setMenu(null), run: runAction, navigate: navigateTo, warp: warpTo, dropStick, fast: () => !!keys.fast,
   });
