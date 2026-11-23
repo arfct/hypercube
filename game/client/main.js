@@ -1692,7 +1692,7 @@ function buildMoreMenu() {
 // The Computer's panel (plan 50, v1): the base's name, its owner and its machines with their pause
 // switches; a switch row keeps the sheet open. Opened from the overflow at a base or by tapping
 // the Computer while editing, deferred so the tap that opens it does not also close it. Your ship's
-// Cockpit opens the same panel the same ways (the ship's name, its Core and its machines: the Kit);
+// Cockpit opens the same panel the same ways (the ship's name, its Core and its machines: the Crucible);
 // access and drones are base settings, so the ship's panel has neither yet.
 // The crew panel's toggle and a ping of the selection (or your ship), plan 23.
 function toggleCrew() { crew.toggle(); if (state) crew.update(state, myShipId, (myShip() || {}).sectorIndex); }
@@ -2864,7 +2864,7 @@ window.__dbg = (what, arg) => {
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
-  if (what === "intro") { if (arg === true) openIntro(); else if (arg === false) intro.close(); return { open: intro.isOpen, text: intro.text(), planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
+  if (what === "intro") { if (arg === true) openIntro(); else if (arg === false) intro.close(); else if (arg === "next") intro.next(); return { open: intro.isOpen, text: intro.text(), all: intro.all(), page: intro.page, pages: intro.pages, planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
   // The riddles and Record texts the feed has written this session (client/lore.js), oldest first.
   if (what === "lore") return loreSeen.slice();
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }

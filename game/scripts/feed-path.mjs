@@ -4,7 +4,7 @@
 import assert from "assert/strict";
 import { feedOf, lineOf, createFeed, newLogLines, dataReadout, FEED_MS, FEED_MAX } from "../client/feed.js";
 import { weldedOf, productsOf } from "../client/cues.js";
-import { riddleOf, newFirsts, firstItem, hoverLine, isRecordLine, READ_MS_PER_CHAR, CLIMB, introText, introLines, introDue, introSeen, introKey } from "../client/lore.js";
+import { riddleOf, newFirsts, firstItem, hoverLine, isRecordLine, READ_MS_PER_CHAR, CLIMB, INTRO_STORY, introText, introPages, pageText, introDue, introSeen, introKey } from "../client/lore.js";
 import { RECORDS, recordLine } from "../client/sim/records.js";
 
 const ME = "me";
@@ -59,7 +59,7 @@ const texts = (events) => events.map((e) => e.text);
   assert.deepEqual(feedOf(world({ items: {} }), world({ items: { Stone: 5 } }), ME), []);
   console.log("ok   a figure's load and a scoop give one line with the count");
 }
-// A product: my Furnace's batch of 1 ends; a Refinery's batch of 2; the Kit on my ship; another player's base gives none.
+// A product: my Furnace's batch of 1 ends; a Refinery's batch of 2; the Crucible on my ship; another player's base gives none.
 {
   const mach = (block, batch) => ({ id: "m1", block, welded: true, batch, x: 0, y: 0, z: 0, by: "ACE" });
   const a = world({ base: [mach("furnace", { out: "Copper ingot", n: 1, left: 0.1 })] }), b = world({ base: [mach("furnace", null)] });
@@ -67,7 +67,7 @@ const texts = (events) => events.map((e) => e.text);
   assert.deepEqual(texts(e), ["FURNACE: +1 COPPER INGOT"]);
   assert(e[0].kind === "product" && e[0].n === 1 && productsOf(a, b, ME)[0].n === 1);
   assert.deepEqual(texts(feedOf(world({ base: [mach("refinery", { out: "Iron ingot", n: 2, left: 0.1 })] }), world({ base: [mach("refinery", { out: "Iron ingot", n: 2, left: 6 })] }), ME)), ["REFINERY: +2 IRON INGOT"]);
-  assert.deepEqual(texts(feedOf(world({ pieces: [mach("cockpit", { out: "Glass", n: 1, left: 0.1 })] }), world({ pieces: [mach("cockpit", null)], items: { Glass: 1 } }), ME)), ["KIT: +1 GLASS"]);
+  assert.deepEqual(texts(feedOf(world({ pieces: [mach("cockpit", { out: "Glass", n: 1, left: 0.1 })] }), world({ pieces: [mach("cockpit", null)], items: { Glass: 1 } }), ME)), ["CRUCIBLE: +1 GLASS"]);
   const theirs = (batch) => ({ ...world(), structures: [{ id: 9, by: "BEE", pieces: [mach("furnace", batch)], items: {} }] });
   assert.deepEqual(feedOf(theirs({ out: "Copper ingot", n: 1, left: 0.1 }), theirs(null), ME), []);
   console.log("ok   a product gives one line with its machine and count");
@@ -135,12 +135,26 @@ const texts = (events) => events.map((e) => e.text);
 {
   const text = introText("CUS-3"), flat = text.replace(/\s+/g, " ");
   assert(/^You are stranded on CUS-3\. The way off is up: a base, then the mountains, then the stars\./.test(flat), flat.slice(0, 120));
-  const at = ["1 Create shelter", "2 Climb the edge range", "3 To the stars"].map((h) => text.indexOf(h));
-  assert(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2], "the three stages, in order");
+  const at = ["The Library of Alexandria never burned.", "1 Create shelter", "2 Climb the edge range", "3 To the stars"].map((h) => text.indexOf(h));
+  assert(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2] && at[2] < at[3], "the story, then the three stages, in order");
   assert(/Press any key to begin\.$/.test(text) && /Tap to begin\.$/.test(introText("CUS-3", { coarse: true })));
-  assert(text.split(/\s+/).length <= 85, `readable in under 20 seconds: ${text.split(/\s+/).length} words`);
-  for (const cols of [28, 35, 56]) assert(introLines("CUS-3", cols).every((l) => (typeof l === "string" ? l : l.map((r) => r[0]).join("")).length <= cols), `no line past ${cols} columns`);
+  const words = text.split(/\s+/).length;
+  assert(words >= 150 && words <= 230, `the story and the climb, 150 to 230 words: ${words}`);
+  assert(/Crucible makes glass and ceramic, and a base's Furnace smelts metal\./.test(flat) && /A Flight engine flies over the mountains/.test(flat) && !/Kit|Mk2/.test(flat), "the stages use the names as they are now");
   assert(CLIMB.length === 3 && CLIMB.every((s) => s.means.split(". ").length === 1), "each stage has one line of means");
+  // Paged to the screen: no line past the columns, no page past the rows, every word once, the climb whole on the
+  // last page, the first page opening on the goal, and each page saying how to go on.
+  const all = (pages) => pages.map(pageText).join("\n").replace(/\s+/g, " ");
+  for (const [cols, rows] of [[56, 38], [35, 30], [35, 40], [28, 24], [35, 12]]) {
+    const pages = introPages("CUS-3", cols, rows);
+    assert(pages.every((p) => p.length <= Math.max(6, rows) && p.every((l) => (typeof l === "string" ? l : l.map((r) => r[0]).join("")).length <= cols)), `every page inside ${cols} x ${rows}`);
+    assert(pages.length >= 2 && pageText(pages[0]).startsWith("You are stranded on CUS-3."), "the goal opens the first page");
+    const last = pageText(pages.at(-1));
+    if (rows >= 24) assert(["1 Create shelter", "2 Climb the edge range", "3 To the stars"].every((h) => last.includes(h)) && !/Library/.test(last), `the climb is the last page, whole (${cols} x ${rows})`);
+    assert(pages.every((p, i) => new RegExp(i === pages.length - 1 ? `Press any key to begin\\. +${i + 1}/${pages.length}$` : `Press any key to go on\\. +${i + 1}/${pages.length}$`).test(pageText(p))), "each page says how to go on, and its number");
+    for (const t of [...INTRO_STORY, ...CLIMB.map((c) => c.means)]) assert(all(pages).split(t.replace(/\s+/g, " ").slice(0, 30)).length === 2, `every paragraph once at ${cols} x ${rows}`);
+  }
+  assert(introPages("CUS-3", 56, 38).length === 2 && introPages("CUS-3", 35, 30).length >= 3, "two pages on a desktop, more on a short phone");
   const store = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; })();
   assert(introDue("abcdef", store, []) === true && introDue("abcdef", store, ["abcdef"]) === true, "a new universe is due until dismissed, a reload included");
   introSeen("abcdef", store);

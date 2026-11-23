@@ -7,7 +7,7 @@ import { textRegion, colsFor } from "./ascii.js";
 import { modal } from "@arfct/system-ascii";
 import { setCloseHit } from "./ui/close.js";
 import { cell } from "./ui/paint.js";
-import { introOpening, INTRO_CREW, climbLines, wrapTo } from "./lore.js";
+import { introOpening, HOWTO_STORY, climbLines, wrapTo } from "./lore.js";
 
 // How to play (cut to movement and collection, amended 2026-11-15; rewritten goal first for plan 71, Proposed 10):
 // the goal, the circumstance and the means, then sections, each a heading over [keys, what they do]
@@ -25,7 +25,7 @@ const HOW = [
     ["Zoom", "The wheel, or - and =. Esc steps out."],
   ]],
   ["Collect", [
-    ["C", "Collect: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["C", "Collect: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
     ["Double-click", "A rock, to harvest it for Stone."],
     ["I", "Inventory."],
   ]],
@@ -39,7 +39,7 @@ const HOW_TOUCH = [
     ["Pan", "Two fingers pan the ground view. A pinch zooms."],
   ]],
   ["Collect", [
-    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
     ["Double-tap", "A rock, to harvest it for Stone."],
     ["Inventory", "The box button on the left."],
   ]],
@@ -89,7 +89,7 @@ export function createHowTo(host, { planet = () => "" } = {}) {
   new ResizeObserver(pinX).observe(body);
   const sheet = () => {
     const para = (t, role) => wrapTo(t, Math.max(10, cols())).map((l) => [[l, role]]);
-    const out = [...para(introOpening(planet()), "accent"), "", ...para(INTRO_CREW, "dim"), "", ...climbLines(cols()), "", ...para(STRIP, "dim")];
+    const out = [...para(introOpening(planet()), "accent"), "", ...para(HOWTO_STORY, "dim"), "", ...climbLines(cols()), "", ...para(STRIP, "dim")];
     for (const [head, rows] of coarse() ? HOW_TOUCH : HOW) {
       if (out.length) out.push("");
       if (head) out.push([[head, "accent"]]);

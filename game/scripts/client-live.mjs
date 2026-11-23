@@ -346,7 +346,7 @@ async function session(name, size) {
   { const flat = (how?.text ?? "").replace(/\s+/g, " ").trim(), first = flat.split(". ")[0];
     check(T("the how-to's first sentence says where: stranded on the planet the introduction named"), !!p.intro?.planet && first === `You are stranded on ${p.intro.planet}`, { first, planet: p.intro?.planet });
     check(T("the how-to's top is the introduction's three stages, in its words"), /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(flat) && flat.indexOf("3 To the stars") < flat.indexOf("Move"), flat.slice(0, 200));
-    check(T("the how-to is in sentence case"), /Your rover carries a Kit/.test(flat) && !/YOUR ROVER|DRIVE THERE/.test(flat), flat.slice(0, 160)); }
+    check(T("the how-to is in sentence case, with the names as they are now"), /The Ledger landed your crew here with a rover/.test(flat) && /Crucible makes glass and ceramic/.test(flat) && !/YOUR CREW|DRIVE THERE|\bKit\b|Mk2 flies/.test(flat), flat.slice(0, 160)); }
   if (p.mobile) {
     const sheet = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
     check(T("the how-to fits a phone without a scroll past two screens"), !!sheet && sheet[0] <= 2 * sheet[1], sheet);
@@ -619,7 +619,7 @@ async function session(name, size) {
       // Every kind of act opens its own screen: Materials and Research are the Guide window's (Decision 3).
       const acts = [
         ["collect", { kind: "collect", item: "Stone", text: "Collect Stone 1/3" }, async () => { const w = await dbg("guideWin"); return w?.open && w.tab === "materials" && !!(await run(`document.querySelector('#guideWin .bw-row.at[data-item="Stone"]')`)); }],
-        ["learn", { kind: "learn", block: "thruster", text: "Learn Flight engine" }, async () => { const w = await dbg("guideWin"); return w?.open && w.tab === "research" && !!(await run(`document.querySelector('#guideWin .bw-row.at[data-block="thruster"]')`)); }],
+        ["learn", { kind: "learn", block: "thruster", text: "Learn Antigravity field" }, async () => { const w = await dbg("guideWin"); return w?.open && w.tab === "research" && !!(await run(`document.querySelector('#guideWin .bw-row.at[data-block="thruster"]')`)); }],
         ["place", { kind: "place", block: "sensor", text: "Place a Material sensor" }, async () => { const w = await dbg("window"); return w?.open && w.tab === "systems" && (await run(`window.__dbg("pick")?.block`)) === "sensor" && (await dbg("viewZoom"))?.editing === true; }],
         ["weld", { kind: "weld", block: "sensor", text: "Weld the Material sensor" }, async () => { const w = await dbg("window"); return !w?.open && (await dbg("viewZoom"))?.editing === true; }],
         ["place a base", { kind: "place", found: true, text: "Place a base" }, async () => !!(await run(`document.querySelector('#buildWin .bw-row[data-act="found"]') && !document.getElementById("buildWin").hidden`))],
@@ -639,11 +639,11 @@ async function session(name, size) {
       await dbg("edit", false); await sleep(600);
       // Data in the way of a learn is a step of its own (Decision 5): its long act wraps inside the screen.
       {
-        const data = { step: "learn", title: "Read samples", how: "Learn it: 150 Data", why: "Data to learn Flight engine", block: "thruster", items: [], needs: [], found: false, index: 7, total: g.guide.total, data: { need: 40, have: 110, unread: 25, block: "thruster" },
+        const data = { step: "learn", title: "Read samples", how: "Learn it: 150 Data", why: "Data to learn Antigravity field", block: "thruster", items: [], needs: [], found: false, index: 7, total: g.guide.total, data: { need: 40, have: 110, unread: 25, block: "thruster" },
           act: { kind: "go", text: "Need 40 Data: read 25 at a base with a Computer, 15 more from samples" } };
         const pv = await dbg("guidePreview", data); await sleep(500);
         const r = await live("rect", "#guide"), ship = await live("rect", "#ship .ui-box");
-        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN FLIGHT ENGINE" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
+        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN ANTIGRAVITY FIELD" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
         await shot("strip-data");
         const back = await dbg("guidePreview", null); await sleep(300);
         const helpRect = await live("rect", "#guideHelp");
@@ -717,7 +717,7 @@ async function session(name, size) {
     await dbg("inventory", true); await sleep(500);
     await run(`document.querySelector('#inventory .itab[data-tab="ship"]').click()`); await sleep(700);
     const pane = await run(`(() => { const p = document.querySelector("#inventory .ipane"); return p && !p.hidden ? { text: p.textContent, pause: [...p.querySelectorAll(".row[role=menuitemcheckbox]")].map((r) => r.textContent) } : null; })()`);
-    check(T("Ship status is the inventory's Ship tab, the Kit's pause switch in it"), !!pane && /Core/.test(pane.text) && pane.pause.some((t) => /Kit/i.test(t)), pane);
+    check(T("Ship status is the inventory's Ship tab, the Crucible's pause switch in it"), !!pane && /Core/.test(pane.text) && pane.pause.some((t) => /Crucible/i.test(t)), pane);
     await shot("hud-ship-tab");
     await run(`document.querySelector('#inventory .itab[data-tab="cargo"]').click()`); await dbg("inventory", false); await sleep(300);
     await dbg("window", true); await sleep(600);
@@ -956,7 +956,7 @@ async function session(name, size) {
     const running = await until(`(() => { const b = window.__dbg("batches").find((b) => b.block === "furnace"); return b && b.share > 0.35 && b.share < 0.8 ? b : null; })()`, 25000);
     check(T("the Furnace runs a batch and its line stands at the share done"), !!running && !!running.out && Math.abs(running.share - (1 - running.left / 10)) < 1e-6 && running.step === Math.round(running.share * 24), running ?? { built, batches: await dbg("batches") });
     await shot("furnace-mid-batch");
-    // The symbol: caught as it lifts, a few frames after the pulse's half beat. The Kit no longer refines what nothing
+    // The symbol: caught as it lifts, a few frames after the pulse's half beat. The Crucible no longer refines what nothing
     // waits on (plan 72, Decision 2a), so the Quartz and Coal the ship brought are the Furnace's first batches: the
     // Copper ingot's comes third, and the wait allows for it.
     const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 50000);
@@ -1026,11 +1026,15 @@ async function fitSession(name, { w, h, mobile }) {
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
   await run(PAGE_FIT);
-  // The introduction, the first thing a new universe shows: inside the view, whole (no scroll), no line cut.
-  { const out = await run(`__fit.out("#intro .box")`), box = await run(`(() => { const b = document.querySelector("#intro .box"); return b ? [b.scrollHeight, b.clientHeight, b.scrollWidth, b.clientWidth] : null; })()`);
-    check(T("the introduction is open and inside the view"), !!p.intro?.open && out === "", { open: p.intro?.open, out });
-    check(T("the introduction shows whole, with no scroll"), !!box && box[0] <= box[1] + 1 && box[2] <= box[3] + 1, box);
-    await shot("fit-intro"); await dbg("intro", false); await sleep(300); }
+  // The introduction, the first thing a new universe shows: every page inside the view, whole (no scroll).
+  { check(T("the introduction is open on its first page"), !!p.intro?.open && p.intro.page === 0 && p.intro.pages >= 2, p.intro && { open: p.intro.open, page: p.intro.page, pages: p.intro.pages });
+    for (let i = 0; i < (p.intro?.pages ?? 0); i++) {
+      const out = await run(`__fit.out("#intro .box")`), box = await run(`(() => { const b = document.querySelector("#intro .box"); return b ? [b.scrollHeight, b.clientHeight, b.scrollWidth, b.clientWidth] : null; })()`);
+      check(T(`the introduction's page ${i + 1} of ${p.intro.pages} is inside the view, whole, with no scroll`), out === "" && !!box && box[0] <= box[1] + 1 && box[2] <= box[3] + 1, { out, box });
+      await sleep(2200); await shot(`fit-intro-${i + 1}`); await dbg("intro", "next"); await sleep(500);
+    }
+    check(T("past its last page the introduction is gone"), !(await dbg("intro"))?.open);
+    await dbg("intro", false); await sleep(300); }
   // The text size setting (Settings > Size): --scale=N steps it up N times, as a player who reads larger text has it.
   if (+args.scale > 0) { await dbg("settings", true); await sleep(300); for (let i = 0; i < +args.scale; i++) { await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(150); } check(T(`text size ${await run(`document.getElementById("dlgFontSizeValV").textContent`)}`), true); await dbg("settings", false); await sleep(800); }
   if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
@@ -1235,7 +1239,7 @@ async function cameraSession(name, { w, h, mobile }) {
     await dbg("select", null); await dbg("pan", [0, 0]); await sleep(700);
   }
 
-  // Flight: a Flight engine welded on by the console, then the ship casts its footprint on the rock under it.
+  // Flight: an Antigravity field welded on by the console, then the ship casts its footprint on the rock under it.
   for (const line of ["take all", "give Resin 2", 'give "Copper ingot" 1', "give Ceramic 1", "give Carbon 8"]) await con(line);
   const hull = (await dbg("shipPieces")) ?? [];
   const free = (() => { for (const q of hull) for (const [dx, dy] of [[-1, 0], [0, -1], [0, 1], [1, 0]]) { const x = q.x + dx, y = q.y + dy; if (x >= 0 && y >= 0 && x < 13 && y < 13 && !hull.some((k) => k.x === x && k.y === y && k.z === q.z)) return [x, y, q.z]; } return null; })();
@@ -1244,7 +1248,7 @@ async function cameraSession(name, { w, h, mobile }) {
   await dbg("console", false); await sleep(800);
   await dbg("act", "mode");
   const flying = await until(`window.__dbg("ship").mode === "fly"`, 8000);
-  check(T("the ship takes off with a Flight engine"), !!flying, { free, built, toast: await live("text", "toast"), ship: (await dbg("ship"))?.mode });
+  check(T("the ship takes off with an Antigravity field"), !!flying, { free, built, toast: await live("text", "toast"), ship: (await dbg("ship"))?.mode });
   if (flying) {
     const rock = await dbg("rockNear");
     // Over the nearest rock: a move order flies there.
@@ -1276,12 +1280,12 @@ async function cameraSession(name, { w, h, mobile }) {
       await con(`tp ${cell.x} ${cell.y}`); said = (await dbg("console"))?.text?.slice(-90); await dbg("console", false); await sleep(800);
       before = await dbg("ship");
       await p.keyDown("KeyW");
-      for (let i = 0; i < 25 && !told; i++) { await sleep(200); told = String(await live("text", "toast")).includes("THE RANGE: A FLIGHT ENGINE MK2 FLIES OVER IT"); }
+      for (let i = 0; i < 25 && !told; i++) { await sleep(200); told = String(await live("text", "toast")).includes("THE RANGE: A FLIGHT ENGINE FLIES OVER IT"); }
       if (told) await shot("range-line");
       await p.keyUp("KeyW");
     }
     check(T("the face has open ground before a range along the ship's heading"), !!cell, cell);
-    check(T("held by a range, the line says a Flight engine Mk2 flies over it"), told, { toast: await live("text", "toast"), cell, said, before: before && [before.x / 256, before.y / 256, before.heading, before.face, before.v], after: await dbg("ship") });
+    check(T("held by a range, the line says a Flight engine flies over it"), told, { toast: await live("text", "toast"), cell, said, before: before && [before.x / 256, before.y / 256, before.heading, before.face, before.v], after: await dbg("ship") });
     check(T("the line is remembered as told"), (await dbg("rangeTold")) === true);
   }
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
@@ -1676,23 +1680,30 @@ async function loreSession(name, size) {
   if (!p.me) return;
   const inView = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
   const world = await run(`location.pathname`), ship = await dbg("ship"), planet = p.intro?.planet;
-  const flat = (p.intro?.text ?? "").replace(/[│┌┐└┘─╭╮╰╯|+]/g, " ").replace(/\s+/g, " ").trim();
-  check(T("the introduction shows on a new universe"), !!p.intro?.open && p.intro.pending === true, p.intro);
-  check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && flat.includes(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), flat.slice(0, 140));
-  check(T("where and what for are its first two lines"), flat.indexOf("stranded on") < 40 && /The way off is up: a base, then the mountains, then the stars\./.test(flat), flat.slice(0, 160));
-  check(T("the climb is three stages, in order, each with its means"), /1 Create shelter Mine the ground.*2 Climb the edge range A Flight engine Mk2.*3 To the stars Launch to orbit/.test(flat), flat);
-  check(T(p.mobile ? "a finger is told to tap" : "a keyboard is told any key"), (p.mobile ? /Tap to begin\.$/ : /Press any key to begin\.$/).test(flat), flat.slice(-40));
-  const box = await live("rect", "#intro .box"), face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
-  check(T("its frame is inside the screen, in the jgs-extended cell face"), inView(box) && /jgs-extended/.test(face), { box, face });
-  const whole = await run(`(() => { const b = document.querySelector("#intro .box"), u = b.querySelector(".ui-box"), r = b.getBoundingClientRect(), q = u.getBoundingClientRect(); return { box: [r.top, r.bottom, r.left, r.right], drawn: [q.top, q.bottom, q.left, q.right], scroll: [b.scrollHeight, b.clientHeight] }; })()`);
-  check(T("the frame is drawn whole inside its box, with no scroll"), !!whole?.drawn && whole.drawn[1] <= whole.box[1] + 1 && whole.drawn[3] <= whole.box[3] + 1 && whole.scroll[0] <= whole.scroll[1] + 1, whole);
-  console.log("     intro box", JSON.stringify(whole));
-  await shot("intro");
-  // Dismissed as this player would: a key on the desktop, a tap on the phone. How to play follows on a first session.
-  if (p.mobile) await p.tap(p.w / 2, p.h / 2); else await p.press("Space");
-  await sleep(600);
+  const flatten = (t) => (t ?? "").replace(/\s+/g, " ").trim();
+  const flat = flatten(p.intro?.all), first = flatten(p.intro?.text), pages = p.intro?.pages ?? 0;
+  check(T("the introduction shows on a new universe, on its first page"), !!p.intro?.open && p.intro.pending === true && p.intro.page === 0 && pages >= 2, p.intro);
+  check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && first.startsWith(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), first.slice(0, 140));
+  check(T("where and what for are the first page's first two lines"), /^You are stranded on \S+\. The way off is up: a base, then the mountains, then the stars\./.test(first), first.slice(0, 160));
+  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*That is a throw.*The Ledger runs the throw-yards\..*No throw goes home.*the Athanor\./.test(flat), flat.slice(0, 300));
+  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter Mine the ground; the rover's Crucible makes glass and ceramic, and a base's Furnace smelts metal\. 2 Climb the edge range A Flight engine flies over.*3 To the stars Launch to orbit/.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
+  check(T(p.mobile ? "a finger is told to tap to go on" : "a keyboard is told any key goes on"), (p.mobile ? /Tap to go on\. +1\/\d$/ : /Press any key to go on\. +1\/\d$/).test(first), first.slice(-40));
+  const face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
+  check(T("it is drawn in the jgs-extended cell face"), /jgs-extended/.test(face), face);
+  // Every page: inside the screen, drawn whole with no scroll. A key on the desktop, a tap on the phone turns the page.
+  const read = [];
+  for (let i = 0; i < pages; i++) {
+    const now = await dbg("intro"), whole = await run(`(() => { const b = document.querySelector("#intro .box"), u = b.querySelector(".ui-box"), r = b.getBoundingClientRect(), q = u.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, drawn: [q.top, q.bottom, q.left, q.right], scroll: [b.scrollHeight, b.clientHeight] }; })()`);
+    read.push(flatten(now?.text));
+    check(T(`page ${i + 1} of ${pages} is inside the screen, drawn whole, with no scroll`), now?.open && now.page === i && inView(whole) && whole.drawn[1] <= whole.b + 1 && whole.drawn[3] <= whole.r + 1 && whole.scroll[0] <= whole.scroll[1] + 1, { page: now?.page, whole });
+    await sleep(2200); await shot(`intro-${i + 1}`);
+    if (p.mobile) await p.tap(p.w / 2, p.h / 2); else await p.press("Space");
+    await sleep(700);
+  }
+  check(T("the last page is the climb and says how to begin"), /^1 Create shelter .*3 To the stars .*(Tap|Press any key) to begin\. +\d\/\d$/.test(read.at(-1) ?? ""), read.at(-1));
+  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "That is a throw", "The Ledger runs", "the Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
   const gone = await dbg("intro");
-  check(T(`${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
+  check(T(`past the last page ${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
   const how = await until(`window.__dbg("howto").open`, 5000) ? await dbg("howto") : null, howFlat = (how?.text ?? "").replace(/\s+/g, " ");
   check(T("How to play follows, opening with the same words"), !!how?.open && howFlat.includes(`You are stranded on ${planet}.`) && /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(howFlat), howFlat.slice(0, 200));
   await dbg("howto", false); await sleep(300);
