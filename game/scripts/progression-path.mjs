@@ -8,7 +8,7 @@
 // Titanium and Silver, the Fabricator and a Mk.4 (stage 3); Launch thrusters Mk2 out of the well for
 // Lithium and the depot's Isotope, and a Mk.5 (stage 4); a Reactor, the Foundry, a Condenser on the
 // home base for Argon (paused once the jump's Argon is in, so the gas does not fill the pool) and a
-// Warp core, whose Gold the Alembic makes and whose Lattice the depot's Import row sells (stage 5);
+// Folding Core, whose Gold the Alembic makes and whose Lattice the depot's Import row sells (stage 5);
 // then Quintessence for the jump, from the Condenser's Argon and Hydrogen bought at the depot (the
 // home sector may hold no exotic world to draw it from), and warps.
 // It prints the sim time each milestone is reached at and fails past the limit (plan 36's staging).
@@ -49,7 +49,7 @@ const PLAN = [
   ["thrusterMk3", "all"], ["computer5"],
   ["reactor"], ["foundry"], ["condenser"], ["warpDrive", "lead"],
 ];
-const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 ANTIGRAVITY FIELDS", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT ENGINES", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 LAUNCH THRUSTERS MK2", condenser: "S4 CONDENSER", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP CORE" };
+const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 ANTIGRAVITY FIELDS", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT ENGINES", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 LAUNCH THRUSTERS MK2", condenser: "S4 CONDENSER", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 FOLDING CORE" };
 let step = 0, done = new Set(); // done: ship ids that have the current "all" entry
 
 const welded = (block, on = base) => !!on && on.pieces.some((q) => q.welded && q.block === block);
@@ -60,7 +60,7 @@ const keepOf = (s, k) => Math.max(k === "Carbon" ? S.FUEL_RESERVE : 0, S.fuelRes
 const pool = () => { const p = { ...items() }; for (const s of ships) for (const [k, n] of Object.entries(s.items)) if (n > keepOf(s, k)) p[k] = (p[k] || 0) + n - keepOf(s, k); return p; };
 // The Launch thrusters' fuel, once any ship has them welded.
 const FUEL2 = "Propellant", burnsFuel2 = () => ships.some((s) => S.fuelsOf(s.pieces).includes(FUEL2));
-// What the Warp core burns a jump, and the gas the home base's Condenser draws.
+// What the Folding Core burns a jump, and the gas the home base's Condenser draws.
 const JUMP = S.blockOf("warpDrive").jump, HOME_GAS = S.GAS_OF_KIND[S.surfaceType(homeP)];
 
 // ---- where things come from ----
@@ -110,7 +110,7 @@ function needs(lookahead = 2) {
   const next = nextEntry(), ahead = [next, ...PLAN.slice(step, step + lookahead)].filter((e, i, a) => e && (i === 0 || e !== a[0]));
   for (const e of ahead) for (const [k, n] of Object.entries(entryCost(e))) rawNeeds(k, n, out, have);
   // Fuel: Carbon for the Antigravity fields, Propellant for the Launch thrusters, Coal for the Generators,
-  // Lithium for a Reactor, and the Warp core's Quintessence once it is next.
+  // Lithium for a Reactor, and the Folding Core's Quintessence once it is next.
   rawNeeds("Carbon", 10, out, have);
   if (burnsFuel2()) rawNeeds(FUEL2, 10, out, have);
   if (ahead.some(([b]) => b === "warpDrive") || welded("warpDrive", lead)) rawNeeds(JUMP.item, JUMP.n, out, have);
@@ -251,7 +251,7 @@ function relieve(ship) {
   for (const [c, m] of Object.entries(ship.items)) if (cost[c] && m > 0) { const room = S.structureCapacity(base) - S.totalOf(items()); if (room > 0) send(ship, { type: "transfer", structure: base.id, item: c, n: Math.min(m, room, cost[c] - (items()[c] || 0)), to: "base" }); }
 }
 // Each fuel the ship burns topped up from the pool: Carbon always, Propellant once it has Launch
-// thrusters, the Warp core's Quintessence once it has one.
+// thrusters, the Folding Core's Quintessence once it has one.
 function refuel(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
   for (const [k, want] of [["Carbon", S.FUEL_RESERVE + 4], [FUEL2, S.fuelReserve(ship, FUEL2) ? S.FUEL_RESERVE + 4 : 0], [JUMP.item, S.fuelReserve(ship, JUMP.item)]]) {

@@ -39,7 +39,7 @@ Each block is a 1 m cube (1 m³) built mostly as a shell or a frame round air; t
 | Battery | 0.2 m³ of cells at 2,200 kg/m³ (440 kg) and a case | zinc, copper, aluminium | 450 kg |
 | Drill | drill head, gearbox, motor | carbide, aluminium | 350 kg |
 | Heat Shield | 20 mm tile shell (0.12 m³) at 1,900 kg/m³ (228 kg) and a frame | ceramic | 250 kg |
-| Warp core | a dense coil and its housing | titanium, alloy, copper, iron, gold | 2,000 kg |
+| Folding Core | a dense coil and its housing | titanium, alloy, copper, iron, gold | 2,000 kg |
 
 Armour comes in every shape, so its mass scales with the shell's area against the cube's: cube 1, inner corner 0.9, slope 0.75 (two faces, the 1.41 m² diagonal and two half faces: 4.4 of 6 m²), corner 0.4, flat 0.2. Other blocks have one shape and one mass.
 
@@ -167,3 +167,5 @@ Mass is derived from the pieces and the cargo every tick, so nothing is stored a
 - Screenshots of the speed line while driving at 1280 x 800 and 390 x 844.
 
 Renamed 2026-11-22 (plan 71, the Introduction addendum): The mass table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): the rows naming the Warp core carry the name the game now shows, Folding Core, and "a fold" where they said "a jump", because `npm run check` reads them. The text above keeps the names as written.

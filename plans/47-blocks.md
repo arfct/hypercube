@@ -64,7 +64,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Reactor | B | cube | Titanium ingot 30, Carbide 12, Lithium ingot 20 | burns 1 Lithium ingot per 600 s at full draw; makes 20 U/s | 2500 | S5 |
 | Large battery | B | cube | Alloy 2, Plastic 1, Lithium ingot 2 | stores 500 U; rate 25 U/s | 1500 | S5 |
 | Foundry | B | cube | Steel 20, Ceramic 12, Tungsten ingot 40, Isotope 1 | refines every raw, 1 to 1; draws 8 U/s | 2000 | S5 |
-| Warp core | S | cube | Titanium ingot 40, Alloy 16, Copper ingot 120, Iron ingot 100, Gold 10, Lattice 2 | a jump to a neighbouring sector along a lane (plan 41); burns 1 Quintessence a jump | 5000 | S5 |
+| Folding Core | S | cube | Titanium ingot 40, Alloy 16, Copper ingot 120, Iron ingot 100, Gold 10, Lattice 2 | a fold to a neighbouring sector along a lane (plan 41); burns 1 Quintessence a fold | 5000 | S5 |
 
 ## Grid and shape
 
@@ -116,3 +116,5 @@ Proposed numbers, in `sim/world.ts` (`driveFactor`, `thrusterBoost`):
 - The starter rover is four Wheels with the Cockpit between the front two and a Cargo between the back two, nose along +x, the Cockpit in the centre cell of the 5×5 ship grid (`SHIP_CELLS` 5, was 6).
 
 Renamed 2026-11-22 (plan 71, the Introduction addendum): The block table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): the rows naming the Warp core carry the name the game now shows, Folding Core, and "a fold" where they said "a jump", because `npm run check` reads them. The text above keeps the names as written.

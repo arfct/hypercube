@@ -68,7 +68,7 @@ Coal is the fuel a crew finds first and burns as it comes out of the ground: the
 | Lead ingot | ♄ | Lead ore | Computer Mk.3, Fabricator, Gold (Alchemy) |
 | Silver ingot | 🜛 | Silver ore | Fabricator |
 | Vitriol | 🜖 | Glass + Carbon (Alchemy) | Gold, Titanium ingot |
-| Gold | 🜚 | Lead ingot + Vitriol (Alchemy) | Warp core |
+| Gold | 🜚 | Lead ingot + Vitriol (Alchemy) | Folding Core |
 
 ## Exotics
 
@@ -77,7 +77,7 @@ No ore, no refining, no quality: only NPC stock has them (plan 49), and later jo
 | Exotic | Symbol | Sold by | First uses |
 |---|---|---|---|
 | Isotope | 🜀 | rim Depots | Foundry (plan 36) |
-| Lattice | 🜎 | middle Works; the home base imports it | Warp core |
+| Lattice | 🜎 | middle Works; the home base imports it | Folding Core |
 | Culture | 🝇 | core Archives | Drone core (plan 17) |
 | Record | 🝮 | wrecks, core Archives | Read by a base's Computer for Data (plan 56) |
 
@@ -102,7 +102,7 @@ Made in an Alembic or Fabricator (Astroneer's), one of each input to one output,
 | Carbide | 🝒 | Tungsten ingot, Carbon | Drill, Reactor |
 | Plastic | 🝊 | Resin, Carbon | Large battery |
 | Propellant | 🝈 | Resin, Carbon | Launch thrusters' fuel |
-| Quintessence | 🜉 | Hydrogen, Argon | the Warp core's fuel, 1 a jump; the Fabricator alone makes it |
+| Quintessence | 🜉 | Hydrogen, Argon | the Folding Core's fuel, 1 a fold; the Fabricator alone makes it |
 
 Astroneer's Steel also takes Argon, and its other composites take gases; those inputs stay dropped, and only Quintessence takes gases. Rubber (Resin and Compound) is reserved for wheels (plan 12's T1) and is not made in v1.
 
@@ -132,3 +132,5 @@ Each tick a machine with Power and no batch in progress starts one:
 In reach means the grid's inventory: a base's pool, or a ship's cargo plus the pool of the base it is docked at, cargo first (plan 32). Output goes to the cargo when there is room, else the docked pool.
 
 Renamed 2026-11-22 (plan 71, the Introduction addendum): The machine table's first row carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): the rows naming the Warp core carry the name the game now shows, Folding Core, and "a fold" where they said "a jump", because `npm run check` reads them. The text above keeps the names as written.

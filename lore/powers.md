@@ -28,7 +28,7 @@ WANTS:   ISOTOPE; THE METALS A WORKS LACKS
 KEEPS:   THE GREAT WORK
 ```
 
-The Hall of the Cinnabar Furnace was the Daqin House's workshop, rebuilt after the fire-drug burned it to the ground in about W690, and the makers trained there have built every vessel the Library has sent above the air: the Pharos Above, the first lamp set in orbit, in W1536; the vessel that carried Rohini of the Taxila House nine times round the Earth in W1540; the ship that landed on the Moon in W1545; and the vessel of the first throw in W1580. The Furnace keeps the Great Work, the making of the Stone that turns any metal to gold, and it means to reach the Athanor, where the Records say the Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster. The Furnace treats a Founding as hands. It pays for quintessence carried in from the rim, for the metals a Works lacks and for makers, and a crew whose work is good is given the Furnace's chains of blueprints. It will pay a crew to rush quintessence to a Works before a firing, to bring a metal the Works lacks, or to test a vessel on a new world's matter. Its names are Chinese and Greek, often both: `MASTER YAN, CALLED THE BELLOWS`.
+The Hall of the Cinnabar Furnace was the Daqin House's workshop, rebuilt after the fire-drug burned it to the ground in about W690, and the makers trained there have built every vessel the Library has sent above the air: the Pharos Above, the first lamp set in orbit, in W1536; the vessel that carried Rohini of the Taxila House nine times round the Earth in W1540; the ship that landed on the Moon in W1545; and the vessel of the first fold in W1580. The Furnace keeps the Great Work, the making of the Stone that turns any metal to gold, and it means to reach the Athanor, where the Records say the Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster. The Furnace treats a Founding as hands. It pays for quintessence carried in from the rim, for the metals a Works lacks and for makers, and a crew whose work is good is given the Furnace's chains of blueprints. It will pay a crew to rush quintessence to a Works before a firing, to bring a metal the Works lacks, or to test a vessel on a new world's matter. Its names are Chinese and Greek, often both: `MASTER YAN, CALLED THE BELLOWS`.
 
 Of the four Furnace expeditions toward the Athanor, two came back, and the Furnace has published nothing of what they found. The Readers keep all four in the Book of Falls.
 
@@ -42,12 +42,12 @@ WANTS:   LATTICE, STEEL, THE UNIVERSAL MATERIALS
 KEEPS:   THE TABLES
 ```
 
-The Ledger is the company that runs the throw-yards and decides who is thrown from them. It descends from the Table-keepers who wrote the rates of goods for goods when the gold coin failed, by W340, and it was chartered in W1610 to run the yards above the Moon; since the last throw from the Sun landed in W1760 its yards have been in the Firmament. It takes no coin, because gold has been cheap since anyone with an Alembic could make it. It writes a rate once, when a Depot is founded, and does not change it, so a row in the Tables reads the same for every crew that opens it. It lands Foundings on the rim, keeps a Depot in every sector it has landed one in, and lends a hull to a crew that has lost its own, to fetch what is left of it. It treats a Founding as a line in the Tables: a crew's standing is its line in the Ledger, and a better line opens better rows. It will pay a crew to carry crates between Depots, to fetch a wreck, or to hold a landfall's pad clear. Its names are Persian, Aramaic and Prakrit, the old merchant tongues, and a Depot is named for a place, for its first factor or by an ordinal: `FARRUKH OF KESSLER DEPOT`.
+The Ledger is the company that runs the folding harbors and decides who is folded from them. It descends from the Table-keepers who wrote the rates of goods for goods when the gold coin failed, by W340, and it was chartered in W1610 to run the harbors above the Moon; since the last fold from the Sun landed in W1760 its harbors have been in the Firmament. It takes no coin, because gold has been cheap since anyone with an Alembic could make it. It writes a rate once, when a Depot is founded, and does not change it, so a row in the Tables reads the same for every crew that opens it. It lands Foundings on the rim, keeps a Depot in every sector it has landed one in, and lends a hull to a crew that has lost its own, to fetch what is left of it. It treats a Founding as a line in the Tables: a crew's standing is its line in the Ledger, and a better line opens better rows. It will pay a crew to carry crates between Depots, to fetch a wreck, or to hold a landfall's pad clear. Its names are Persian, Aramaic and Prakrit, the old merchant tongues, and a Depot is named for a place, for its first factor or by an ordinal: `FARRUKH OF KESSLER DEPOT`.
 
-The Ledger holds every throw-yard and the gathering of quintessence, sells charts toward the Athanor, and has never sent a ship there. The Tables have a row for the throw home to the Sun, which would take more quintessence than any House has gathered, and the row reads:
+The Ledger holds every folding harbor and the gathering of quintessence, sells charts toward the Athanor, and has never sent a ship there. The Tables have a row for the fold home to the Sun, which would take more quintessence than any House has gathered, and the row reads:
 
 ```
-ROW:     THROW, TO THE SUN
+ROW:     FOLD, TO THE SUN
 RATE:
 ```
 
@@ -89,7 +89,7 @@ JOB:      RUSH 4 ISOTOPE BEFORE THE FIRING. 1 LANE.
 
 ### Notes
 
-- The Ledger's rate written once and never changed is the in-world reason the game's trade rates are fixed (plan 33). The blank rate for the throw home is the in-world form of plan 11, Proposed 13: the Earth is a goal past the Athanor, not a sector.
+- The Ledger's rate written once and never changed is the in-world reason the game's trade rates are fixed (plan 33). The blank rate for the fold home is the in-world form of plan 11, Proposed 13: the Earth is a goal past the Athanor, not a sector.
 - The Truce of the Houses is the in-world form of the rule that NPC bases cannot be damaged.
 - The loaner (plan 40) is the hull the Ledger lends a crew that has lost its own.
 - The smoke-eaters are plan 40's threat; what is known of them is in [the-firmament.md](the-firmament.md), Life. They are animals (style.md, Never written).
@@ -101,5 +101,5 @@ JOB:      RUSH 4 ISOTOPE BEFORE THE FIRING. 1 LANE.
 |---|---|
 | The Readers, an unbroken line of Keepers who pay for what they have not seen | The Bodleian's oath and its right to a copy of every book printed, 1610 |
 | The Furnace, a workshop that became the only builder of engines and keeps its findings | The Venetian Arsenal, and the state arsenals that followed it |
-| The Quiet Ledger, chartered to run the yards, writing a rate once | The chartered companies of 1600 and 1602 (history.md); the Hudson's Bay Company's Standard of Trade, priced in Made Beaver and held for decades |
+| The Quiet Ledger, chartered to run the harbors, writing a rate once | The chartered companies of 1600 and 1602 (history.md); the Hudson's Bay Company's Standard of Trade, priced in Made Beaver and held for decades |
 | The Truce of the Houses | The Antarctic Treaty of 1959, under which no station has fired on another |

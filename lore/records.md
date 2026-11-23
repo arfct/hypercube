@@ -40,7 +40,7 @@ On the way home from the Moon in W1545 the crew opened their empty tanks to the 
 
 In W1567 five ships left to round the spheres, out past Saturn and home by the far side of the Sun. One came back, in W1570, with eighteen of the crew that had sailed.
 
-## 10. THE FIRST THROW
+## 10. THE FIRST FOLD
 
 In W1580 the Furnace burned quintessence in a vessel of the Art with a ship inside it, and the ship was gone. Forty days later the ship's lamp was seen beside a star of the eighth sphere.
 
@@ -62,11 +62,11 @@ The Furnace has sent four expeditions toward the Athanor. Two of the four came b
 
 ## 15. THE BLANK ROW
 
-The Ledger writes a rate once and does not change it. Its Tables have a row for the throw home to the Sun, which would take more quintessence than any House has gathered. The row reads ROW: THROW, TO THE SUN. RATE:
+The Ledger writes a rate once and does not change it. Its Tables have a row for the fold home to the Sun, which would take more quintessence than any House has gathered. The row reads ROW: FOLD, TO THE SUN. RATE:
 
 ## 16. THE LAMP
 
-The last throw from the Sun landed in W1760. Lamp signals came through the sighting tubes for thirty years after, a Catalogue entry at a time. In W1790 the Earth's lamp did not answer. The Readers filed it.
+The last fold from the Sun landed in W1760. Lamp signals came through the sighting tubes for thirty years after, a Catalogue entry at a time. In W1790 the Earth's lamp did not answer. The Readers filed it.
 
 ## 17. LOG OF A FOUNDING
 

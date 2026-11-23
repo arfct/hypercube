@@ -5,7 +5,7 @@
 // stage is open, the block it needs is welded and every item of its cost can be made. The next
 // stage's ores open only when its gate thruster is welded; the gases once a Condenser is (the climb
 // reaches terran and exotic worlds by then). It fails when a block cannot be welded at its own
-// stage, when a thruster's fuel or the Warp core's cannot be made at its stage, or when stage 1's
+// stage, when a thruster's fuel or the Folding Core's cannot be made at its stage, or when stage 1's
 // Power cannot be paid from the Crucible's outputs and the raws alone.
 import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, GASES, itemOf, blockOf } from "../client/sim/index.js";
 

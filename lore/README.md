@@ -8,7 +8,7 @@ The Library of Alexandria never burned. In 48 BCE the wind turned and Caesar's f
 
 In this world the ancients were right. The Earth is a solid of 1002 flat faces; Eratosthenes measured one fold between Syene and Alexandria, took it for a curve, and got the girth right, and the Library's road survey found the folds eleven centuries later. The Art works: Bolos of Mendes's gold is gold, which wrecked the gold coin by the third century and left trade running on fixed tables of goods. Chemistry never replaced alchemy, because the Library annotates its recipes instead of discarding them; the Art, fused with the Daqin House's fire-drug, Taxila's numerals and Han cast iron, became exact without becoming a science. It reached orbit by extending a firing table.
 
-The age of exploration happened in the sky. The last face of the Earth was charted in 1472 CE; the first object went to orbit in 1488, the first person in 1492, and in 1497 a crew found quintessence above the Moon's sphere, where Aristotle said it would be. Burned in a vessel of the Art, quintessence throws a small ship to the stars, and nothing else does. The game begins in W1800 (1752 CE), with a crew thrown to the rim of the Firmament, a long way out from the Athanor, the glow at the centre where the Records say the Great Work completes itself.
+The age of exploration happened in the sky. The last face of the Earth was charted in 1472 CE; the first object went to orbit in 1488, the first person in 1492, and in 1497 a crew found quintessence above the Moon's sphere, where Aristotle said it would be. Burned in a vessel of the Art, quintessence folds a small ship to the stars, and nothing else does. The game begins in W1800 (1752 CE), with a crew folded to the rim of the Firmament, a long way out from the Athanor, the glow at the centre where the Records say the Great Work completes itself.
 
 ## Files
 
@@ -17,7 +17,7 @@ The age of exploration happened in the sky. The last face of the Earth was chart
 | [history.md](history.md) | The Chronicle: the history a Founding carries in the Founder's Book, from the Library's founding to W1800, with a table for writers of what is ours, what is invented, and which later event each invented one follows. |
 | [voice.md](voice.md) | Who tells the Chronicle, where its lift comes from, what it never does, and its mechanics. |
 | [the-art.md](the-art.md) | How making works, why there is no chemistry, and every game noun's meaning in the world. |
-| [the-firmament.md](the-firmament.md) | The throw, the regions, the solids, life, the Athanor, ruins and signals, and the mysteries kept unanswered. |
+| [the-firmament.md](the-firmament.md) | The fold, the regions, the solids, life, the Athanor, ruins and signals, and the mysteries kept unanswered. |
 | [powers.md](powers.md) | The Readers, the Furnace and the Ledger (the three NPC base kinds), the players' Foundings, and the smoke-eaters. |
 | [records.md](records.md) | The first twenty Record texts, which the game prints when a Record is read (`game/sim/records.ts` is its copy). |
 | [style.md](style.md) | The Catalogue voice, names by culture, dates and units, and what is never written. |

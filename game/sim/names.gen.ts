@@ -85,5 +85,5 @@ export const PHONEMIC: Record<string, string> = {
   "Reactor": "ɹɪǽktɚ",
   "Large battery": "Lɑɑɹdʒ bæɾɚɹi",
   "Foundry": "Faʊndɹi",
-  "Warp core": "Wɔɔɹp kooɹ",
+  "Folding Core": "Foʊldɪŋ Kooɹ",
 };

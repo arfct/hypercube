@@ -83,7 +83,7 @@ export function withFloors(rows: TradeRow[]): TradeRow[] {
   return out;
 }
 
-// What the home base imports besides its Supply rows (plan 49, amended): what the Warp core needs
+// What the home base imports besides its Supply rows (plan 49, amended): what the Folding Core needs
 // that the home sector cannot give before its first warp. The Lattice is the middle's exotic, a lane
 // or more away; Hydrogen is drawn only by a Condenser on an exotic world, which a home sector may
 // lack. Taken whole like any row, outside the Exotic row's daily cap.
@@ -91,7 +91,7 @@ export const HOME_IMPORTS = ["Lattice", "Hydrogen"];
 // What the home base supplies besides its five rows (plan 49, The home base): Carbon and Aluminum
 // ingot always (the fuel, the Steel and Carbide every climb burns through, and the starter metal a
 // sector can run short of), and each later metal the home sector has no ore of, so a crew is never
-// stuck below the Warp core for something it cannot mine.
+// stuck below the Folding Core for something it cannot mine.
 export const HOME_SUPPLY = ["Carbon", "Aluminum ingot", "Titanium ingot", "Iron ingot"];
 const HOME_ALWAYS = new Set(["Carbon", "Aluminum ingot"]);
 const UNIVERSAL = ["Aluminum ingot", "Ceramic", "Glass", "Carbon"];

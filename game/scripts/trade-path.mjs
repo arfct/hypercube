@@ -96,13 +96,13 @@ function docked(seed = "trade") {
     check(`the fuel reserve is never traded away (${canTrade(s, ship, carbonAt)})`, canTrade(s, ship, carbonAt) === `NEED ${need} CARBON, HAVE ${need - 1}`);
   }
   // The Isotope pays for the top tier: the Computer Mk.5's and the Foundry's costs name it, one each;
-  // the Warp core takes Gold and the Lattice the home base imports instead.
+  // the Folding Core takes Gold and the Lattice the home base imports instead.
   ship.items = { Carbon: 6 };
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
   const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("computer5"), foundedAt: 0, lastPad: {} };
   check(`the Computer Mk.5 needs an Isotope (${shortfall(ship, owned, "computer5")})`, shortfall(ship, owned, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
   check(`so does the Foundry (${shortfall(ship, { ...owned, items: without("foundry") }, "foundry")})`, shortfall(ship, { ...owned, items: without("foundry") }, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
-  check("the Warp core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
+  check("the Folding Core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
   ship.items.Isotope = 1;
   check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 

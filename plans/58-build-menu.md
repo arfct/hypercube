@@ -82,7 +82,7 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Reactor | A small sun fed light metal. |
 | Large battery | A cistern of lightning. |
 | Foundry | The last fire: nothing is lost. |
-| Warp core | The fifth essence, spent. |
+| Folding Core | The fifth essence, spent. |
 
 Items get a riddle the same way (`hint` on each item), written with the item catalog's change; Quintessence's is drawn in Fig. M1.
 
@@ -123,3 +123,5 @@ From two screenshots Nicholas posted on 2026-11-15: an iPad in portrait with the
 - Length (2026-11-15): a riddle, a guide step's how and an item row's line are each one line on a phone, 32 characters or fewer (`scripts/goals-path.mjs` checks the riddles and hows). A how leaves the block's cost to its row.
 
 Renamed 2026-11-22 (plan 71, the Introduction addendum): The riddle table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): the rows naming the Warp core carry the name the game now shows, Folding Core, and "a fold" where they said "a jump", because `npm run check` reads them. The text above keeps the names as written.

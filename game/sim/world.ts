@@ -211,24 +211,24 @@ export function warpEdge(state: WorldState, ship: Ship, to: number): Vec | null 
   if (!laneBetween(g, ship.sectorIndex, to)) return null;
   return laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to);
 }
-// The refusal when the ship lacks a jump's fuel for its Warp core (`NO QUINTESSENCE`), else null.
+// The refusal when the ship lacks a jump's fuel for its Folding Core (`NO QUINTESSENCE`), else null.
 function jumpShort(ship: Ship): string | null {
   const j = blockOf("warpDrive").jump!;
   return (ship.items[j.item] || 0) < j.n ? `NO ${j.item.toUpperCase()}` : null;
 }
 function beginWarp(state: WorldState, ship: Ship, lane: Lane, to: number, at = state.t): void {
-  // The jump burns the Warp core's fuel (plan 36): checked by canGo, taken here as the lane opens.
+  // The jump burns the Folding Core's fuel (plan 36): checked by canGo, taken here as the lane opens.
   { const j = blockOf("warpDrive").jump!; takeItem(ship.items, j.item, j.n); }
   ship.warp = { from: ship.sectorIndex, to, t0: at, t1: at + warpSeconds(lane) };
   ship.vx = ship.vy = 0; ship.thrust = 0; ship.landed = null; ship.holding = null; leavePad(ship);
-  if (ship.order) ship.order.exe = "WARPING";
+  if (ship.order) ship.order.exe = "FOLDING";
 }
 // Arrival: the ship is placed at the new sector's edge nearest the lane, at rest, facing the star.
 function arriveWarp(state: WorldState, ship: Ship): void {
   const w = ship.warp!, g = galaxy(state), sector = visitSector(state, w.to), at = laneEdgePoint(g, sector, w.to, w.from);
   ship.sectorIndex = w.to; ship.x = at.x; ship.y = at.y; ship.vx = ship.vy = 0; ship.heading = Math.atan2(-at.y, -at.x);
   ship.thrust = 0; ship.warp = null; ship.order = null; ship.launchedAt = -1e9; ship.holding = null; ship.landed = null; ship.surface = null; leavePad(ship);
-  log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
+  log(state, `FOLD: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 
 export const computerPiece = (id: string, x: number, y: number, z: number, by: string): Piece => ({ id, x, y, z, kind: "cube", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
@@ -424,7 +424,7 @@ export function unload(ship: Ship, s: Structure): number {
 }
 // The cargo a Haul or a dock would unload: everything but the fuel reserves.
 export function cargoToUnload(ship: Ship): number { return cargoOf(ship) - fuelsOf(ship.pieces).reduce((a, f) => a + Math.min(ship.items[f] || 0, fuelReserve(ship, f)), 0); }
-// What a ship keeps of an item: its reserve of each fuel its thrusters (or Warp core) burn, else 0.
+// What a ship keeps of an item: its reserve of each fuel its thrusters (or Folding Core) burn, else 0.
 export function fuelReserve(ship: Ship, item: string): number { return reserveOf(ship.pieces, item); }
 // What blocks a ship on a surface: structures' pieces and the face's edge always; rock and the
 // border range when driving (plans 16, 54); the range in flight too below a Flight engine's reach
@@ -1401,9 +1401,9 @@ export function canGo(state: WorldState, ship: Ship, target: GoTarget | null): s
     const to = Number(target.id), g = galaxy(state);
     if (!Number.isInteger(to) || !g.sectors[to]) return "NO SUCH SECTOR";
     if (to === ship.sectorIndex) return `ALREADY IN ${up(g.sectors[to].name)}`;
-    // The Warp core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
+    // The Folding Core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
     // sector, and each jump burns its Quintessence.
-    if (!ship.pieces.some((q) => q.welded && q.block === "warpDrive")) return "NO WARP CORE";
+    if (!ship.pieces.some((q) => q.welded && q.block === "warpDrive")) return "NO FOLDING CORE";
     { const dry = jumpShort(ship); if (dry) return dry; }
     return laneBetween(g, ship.sectorIndex, to) ? null : `NO LANE TO ${up(g.sectors[to].name)}`;
   }

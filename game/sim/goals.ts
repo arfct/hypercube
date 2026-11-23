@@ -73,7 +73,7 @@ export const GOALS: Goal[] = [
   { id: "drone", title: "Build a drone", how: "Base Computer: Build drone", why: "to haul while you fly", use: "Build a drone at the Computer", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base!.id) },
   { id: "mk5", title: "Computer Mk.5", how: "Place it on the base", why: "to run stage 5 machines", block: "computer5", done: ({ base }) => own(base) && builtTier(base!) >= 5 },
   // Stage 5, the galaxy.
-  { id: "warp", title: "Warp", how: "Weld it, load Quintessence, Warp", why: "to leave this system", go: "Warp", block: "warpDrive", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
+  { id: "warp", title: "Fold", how: "Weld it, load Quintessence, Fold", why: "to leave this system", go: "Fold", block: "warpDrive", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 
 export function emptyGoals(): GoalsState { return { tracks: {}, of: {} }; }

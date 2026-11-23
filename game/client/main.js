@@ -736,7 +736,7 @@ function warpChoice(to) {
   const me = myShip(), g = galaxy();
   if (!me || to === null || to === undefined || !g.sectors[to]) return null;
   const name = g.sectors[to].name.toUpperCase();
-  if (me.warp) return { to, name, ok: false, reason: "WARPING" };
+  if (me.warp) return { to, name, ok: false, reason: "FOLDING" };
   if (to === me.sectorIndex) return { to, name, ok: false, reason: "HERE" };
   const lane = laneBetween(g, me.sectorIndex, to);
   if (!lane) return { to, name, ok: false, reason: "NO LANE" };
@@ -748,7 +748,7 @@ function warpTo(to) {
   if (!w.ok) { toast(w.reason); return false; }
   galaxySelected = to;
   net.send({ type: "order", kind: "warp", target: String(to) });
-  toast(`WARP TO ${w.name}`);
+  toast(`FOLD TO ${w.name}`);
   return true;
 }
 // The ship level: your own ship's grid, from wherever the ship is (plan 22); it remembers the level it came from.
@@ -1618,7 +1618,7 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing they are Delete, Undo and Redo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Fold", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
@@ -1802,7 +1802,7 @@ const MINING_BAR_CELLS = 5;
 function miningBar(me) { const n = Math.min(MINING_BAR_CELLS, Math.ceil((me.mining || 0) * MINING_BAR_CELLS)); return `[${"#".repeat(n)}${" ".repeat(MINING_BAR_CELLS - n)}]`; }
 function damping(ship) { return ship.damping !== false; }
 function planetName(id) { const p = planet(id); return p ? p.name : id; }
-function targetName(order) { if (order.kind === "follow") return `FOLLOW ${(state.ships.find((s) => s.id === order.target)?.name ?? "").toUpperCase()}`; if (order.kind === "clear") return order.cell ? `ROCK ${order.cell[0]},${order.cell[1]}` : "ROCK"; if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `WARP ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? (order.field !== null && order.field !== undefined ? fieldName(state, order.target, order.field, order.face ?? shownFace(planet(order.target))) : planetName(order.target)) : ""; }
+function targetName(order) { if (order.kind === "follow") return `FOLLOW ${(state.ships.find((s) => s.id === order.target)?.name ?? "").toUpperCase()}`; if (order.kind === "clear") return order.cell ? `ROCK ${order.cell[0]},${order.cell[1]}` : "ROCK"; if (order.kind === "move") return order.cell ? `${planetName(order.target)} ${order.cell[0]},${order.cell[1]}` : planetName(order.target); if (order.kind === "warp") return `FOLD ${galaxy().sectors[Number(order.target)]?.name ?? order.target}`; const s = order.kind === "haul" ? structure(order.target) : null; if (s) return s.name; return order.target ? (order.field !== null && order.field !== undefined ? fieldName(state, order.target, order.field, order.face ?? shownFace(planet(order.target))) : planetName(order.target)) : ""; }
 // The target's position now: a planet (or its ore field) for go, build, scoop and return; for a
 // haul, its base (on the ship's own surface) or the base's planet.
 function orderTarget(me, order) {

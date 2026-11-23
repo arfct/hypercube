@@ -18,7 +18,7 @@ import { CONSOLE_TOOL, runConsoleTool } from "../client/sim/console.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
 import { galaxyOf } from "../client/sim/galaxy.js";
-// A welded Warp core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
+// A welded Folding Core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
 const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); sh.items.Quintessence = (sh.items.Quintessence || 0) + 4; return; } };
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -177,7 +177,7 @@ function inProcess() {
   check("a lane from home leads to a sector with an NPC base", !!lane, lane?.name);
   call("launch");
   const nod = call("fly_to", { target: lane.name });
-  check("fly_to another sector without a Warp core is refused", !nod.ok && /NO WARP CORE/.test(nod.text), nod.text);
+  check("fly_to another sector without a Folding Core is refused", !nod.ok && /NO FOLDING CORE/.test(nod.text), nod.text);
   giveDrive(ship);
   const w = call("fly_to", { target: lane.name });
   check("fly_to a sector by name orders the warp", w.ok && ship.order?.kind === "warp", w.text);
@@ -254,7 +254,7 @@ function gotoChecks(state, ship, call, runUntil, away) {
   check("goto a walled-off cell is refused: NO PATH and the blocker", !np.ok && /^NO PATH: STRUCTURES CUT IT OFF \(.*PEN/.test(np.text) && ship.order === null, np.text);
   check("goto off the surface is refused", call("goto", { x: side + 5, y: 1 }).text === "OFF THE SURFACE");
   state.structures = state.structures.filter((x) => x !== ring);
-  // Another planet without an antigravity field; a sector with no lane; a sector a lane away without a Warp core.
+  // Another planet without an antigravity field; a sector with no lane; a sector a lane away without a Folding Core.
   const ap = call("goto", { target: away.name });
   check("goto another planet without an antigravity field is refused", ap.text === "NO ANTIGRAVITY FIELD", ap.text);
   const m = call("map").data, lanes = new Set(m.lanes.map((x) => x.index));
@@ -263,7 +263,7 @@ function gotoChecks(state, ship, call, runUntil, away) {
   if (far >= 0) { const r = call("goto", { target: String(far) }); check("goto a sector with no lane from here is refused: NO LANE TO <SECTOR>", !r.ok && /^NO LANE TO /.test(r.text), r.text); }
   else check("a sector with no lane from home exists to test", false, `${state.galaxy.count} sectors`);
   const nw = call("goto", { target: m.lanes[0].name });
-  check("goto a sector a lane away without a Warp core is refused: NO WARP CORE", !nw.ok && nw.text === "NO WARP CORE", nw.text);
+  check("goto a sector a lane away without a Folding Core is refused: NO FOLDING CORE", !nw.ok && nw.text === "NO FOLDING CORE", nw.text);
   check("goto nowhere is refused", /^NO SUCH PLACE/.test(call("goto", { target: "nowhere" }).text));
   check("goto with nothing is refused", call("goto").text === "GOTO NEEDS A target, A field OR x AND y");
   ship.order = null;

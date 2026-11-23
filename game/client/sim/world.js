@@ -113,13 +113,13 @@ export function warpEdge(state, ship, to) {
         return null;
     return laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to);
 }
-// The refusal when the ship lacks a jump's fuel for its Warp core (`NO QUINTESSENCE`), else null.
+// The refusal when the ship lacks a jump's fuel for its Folding Core (`NO QUINTESSENCE`), else null.
 function jumpShort(ship) {
     const j = blockOf("warpDrive").jump;
     return (ship.items[j.item] || 0) < j.n ? `NO ${j.item.toUpperCase()}` : null;
 }
 function beginWarp(state, ship, lane, to, at = state.t) {
-    // The jump burns the Warp core's fuel (plan 36): checked by canGo, taken here as the lane opens.
+    // The jump burns the Folding Core's fuel (plan 36): checked by canGo, taken here as the lane opens.
     {
         const j = blockOf("warpDrive").jump;
         takeItem(ship.items, j.item, j.n);
@@ -131,7 +131,7 @@ function beginWarp(state, ship, lane, to, at = state.t) {
     ship.holding = null;
     leavePad(ship);
     if (ship.order)
-        ship.order.exe = "WARPING";
+        ship.order.exe = "FOLDING";
 }
 // Arrival: the ship is placed at the new sector's edge nearest the lane, at rest, facing the star.
 function arriveWarp(state, ship) {
@@ -149,7 +149,7 @@ function arriveWarp(state, ship) {
     ship.landed = null;
     ship.surface = null;
     leavePad(ship);
-    log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
+    log(state, `FOLD: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 export const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 // The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
@@ -382,7 +382,7 @@ export function unload(ship, s) {
 }
 // The cargo a Haul or a dock would unload: everything but the fuel reserves.
 export function cargoToUnload(ship) { return cargoOf(ship) - fuelsOf(ship.pieces).reduce((a, f) => a + Math.min(ship.items[f] || 0, fuelReserve(ship, f)), 0); }
-// What a ship keeps of an item: its reserve of each fuel its thrusters (or Warp core) burn, else 0.
+// What a ship keeps of an item: its reserve of each fuel its thrusters (or Folding Core) burn, else 0.
 export function fuelReserve(ship, item) { return reserveOf(ship.pieces, item); }
 // What blocks a ship on a surface: structures' pieces and the face's edge always; rock and the
 // border range when driving (plans 16, 54); the range in flight too below a Flight engine's reach
@@ -1693,10 +1693,10 @@ export function canGo(state, ship, target) {
             return "NO SUCH SECTOR";
         if (to === ship.sectorIndex)
             return `ALREADY IN ${up(g.sectors[to].name)}`;
-        // The Warp core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
+        // The Folding Core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
         // sector, and each jump burns its Quintessence.
         if (!ship.pieces.some((q) => q.welded && q.block === "warpDrive"))
-            return "NO WARP CORE";
+            return "NO FOLDING CORE";
         {
             const dry = jumpShort(ship);
             if (dry)
