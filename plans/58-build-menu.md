@@ -69,7 +69,7 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Alembic | The Art's second door. |
 | Solar panel | A leaf that drinks the star. |
 | Battery | A jar that keeps lightning. |
-| Flight engine | Fire that climbs the folds. |
+| Flight engine | Fire that climbs the seams. |
 | Launch thrusters | From the face to the sphere. |
 | Ion thruster | A whisper that pushes. |
 | Fabricator | Where the Art makes rare metals. |

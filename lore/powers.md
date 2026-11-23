@@ -30,7 +30,7 @@ KEEPS:   THE GREAT WORK
 
 The Hall of the Cinnabar Furnace was the Daqin House's workshop, rebuilt after the fire-drug burned it to the ground in about W690, and the makers trained there have built every vessel the Library has sent above the air: the Pharos Above, the first lamp set in orbit, in W1536; the vessel that carried Rohini of the Taxila House nine times round the Earth in W1540; the ship that landed on the Moon in W1545; and the vessel of the first fold in W1580. The Furnace keeps the Great Work, the making of the Stone that turns any metal to gold, and it means to reach the Athanor, where the Records say the Work completes itself. Every expedition inward burns quintessence, which the Ledger sells by the Tables and will not sell faster. The Furnace treats a Founding as hands. It pays for quintessence carried in from the rim, for the metals a Works lacks and for makers, and a crew whose work is good is given the Furnace's chains of blueprints. It will pay a crew to rush quintessence to a Works before a firing, to bring a metal the Works lacks, or to test a vessel on a new world's matter. Its names are Chinese and Greek, often both: `MASTER YAN, CALLED THE BELLOWS`.
 
-Of the four Furnace expeditions toward the Athanor, two came back, and the Furnace has published nothing of what they found. The Readers keep all four in the Book of Falls.
+Of the four Furnace expeditions toward the Athanor, none came back, and the Furnace has published nothing about them. The Readers keep all four in the Book of Falls.
 
 ## The Quiet Ledger
 

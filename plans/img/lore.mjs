@@ -140,7 +140,7 @@ const files = {};
   let s = body;
   const [ax, ay] = scr(alex), [sx, sy] = scr(syene);
   s += line([ax, ay], [470, 96], C.CYAN, "2 3") + text(476, 92, "ALEXANDRIA'S FACE", C.CYAN, 10);
-  s += line([sx, sy], [470, 116], C.PEACH, "2 3") + text(476, 120, "SYENE'S FACE, ONE FOLD SOUTH", C.PEACH, 10);
+  s += line([sx, sy], [470, 116], C.PEACH, "2 3") + text(476, 120, "SYENE'S FACE, ONE SEAM SOUTH", C.PEACH, 10);
   const pv = E.pent.filter((k) => dot(normals[k], VIEW) > 0.35).map((k) => ({ k, p: scr(k) })).sort((a, b) => a.p[0] - b.p[0]).pop();
   s += line(pv.p, [470, 140], C.FLAG, "2 3") + text(476, 144, "ONE OF THE TWELVE: FIVE NEIGHBOURS, NOT SIX", C.FLAG, 10);
   s += text(30, 36, `THE EARTH: ${faces.length} FLAT FACES, EACH ABOUT 5,000 STADIA ACROSS`, C.MUTED, 10);

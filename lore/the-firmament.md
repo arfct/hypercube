@@ -18,7 +18,7 @@ Sectors are joined by lanes: the paths along which a fold holds, charted by the 
 
 ## The worlds are solids
 
-Every body in the Firmament is a solid, and so is the Earth, which has one thousand and two faces, is in neither of the Library's two books of solids, and passed for a sphere for eleven centuries. The worlds of the Firmament are smaller solids: one of the five of the *Timaeus* or one of Archimedes's thirteen. The Readers name a world's solid on arrival from those two books, and the solid is the first field a Surveyor fills after the body's name. Each face is a land. Each edge is a range, and a ship that flies over the range finds the sky turned on the other side, as it is at a fold at home, where two of the Earth's faces meet. A Surveyor's entry for a body begins:
+Every body in the Firmament is a solid, and so is the Earth, which has one thousand and two faces, is in neither of the Library's two books of solids, and passed for a sphere for eleven centuries. The worlds of the Firmament are smaller solids: one of the five of the *Timaeus* or one of Archimedes's thirteen. The Readers name a world's solid on arrival from those two books, and the solid is the first field a Surveyor fills after the body's name. Each face is a land. Each edge is a range, and a ship that flies over the range finds the sky turned on the other side, as it is at a seam at home, where two of the Earth's faces meet. A Surveyor's entry for a body begins:
 
 ```
 BODY:    TESS-3
@@ -38,7 +38,7 @@ PLACE:   THE ATHANOR
 STATUS:  NOT VISITED
 ```
 
-Each power reads the Record its own way. The Furnace means to reach the place and has sent four expeditions toward it; two came back, and the Furnace has not published what they found. The Readers will shelve nothing about what is inside until someone has stood there and proven it. The Ledger sells charts toward it and has never sent a ship. All four expeditions are in the Book of Falls.
+Each power reads the Record its own way. The Furnace means to reach the place and has sent four expeditions toward it; none came back, and the Furnace has published nothing about them. The Readers will shelve nothing about what is inside until someone has stood there and proven it. The Ledger sells charts toward it and has never sent a ship. All four expeditions are in the Book of Falls.
 
 ## What is found
 

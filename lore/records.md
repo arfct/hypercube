@@ -18,7 +18,7 @@ The Daqin House keeps the roll of its masters who took their own elixir, with th
 
 ## 4. RIGHT IN THE NUMBER
 
-Eratosthenes wrote the Earth's girth as two hundred and fifty thousand stadia. The Road Survey set a gnomon at every milestone and found the folds. The margin of his book reads: right in the number, wrong in the shape.
+Eratosthenes wrote the Earth's girth as two hundred and fifty thousand stadia. The Road Survey set a gnomon at every milestone and found the seams. The margin of his book reads: right in the number, wrong in the shape.
 
 ## 5. THE FIRE-DRUG
 
@@ -58,7 +58,7 @@ From every world in the Firmament a red-gold glow stands in the sky toward the c
 
 ## 14. FOUR EXPEDITIONS
 
-The Furnace has sent four expeditions toward the Athanor. Two of the four came back. The Furnace has not published what they found, and the Readers keep all four in the Book of Falls.
+The Furnace has sent four expeditions toward the Athanor. None came back. The Furnace has published nothing about them, and the Readers keep all four in the Book of Falls.
 
 ## 15. THE BLANK ROW
 

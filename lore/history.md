@@ -76,9 +76,9 @@ Fire arrows came first, then rockets, then the iron-cased rocket tubes of the De
 
 ![Fig. L2. The Earth: 1002 faces, round to two gnomons and faceted to a road of them](../plans/img/lore-earth.svg)
 
-The Earth is a solid of one thousand and two flat faces: nine hundred and ninety hexagons and twelve pentagons, each about five thousand stadia across, which is the road from Alexandria to Syene. Down is square to the face underfoot. A face is level from edge to edge, the noon Sun stands at one height everywhere on it, and a plumb line hangs the same way at both ends. At the fold between two faces the ground turns by about seven degrees, and the sky turns with it. Nothing on the ground marks a fold. Alexandria and Syene stand on neighbouring faces, and the step between them, a fiftieth of a circle, is one fold.
+The Earth is a solid of one thousand and two flat faces: nine hundred and ninety hexagons and twelve pentagons, each about five thousand stadia across, which is the road from Alexandria to Syene. Down is square to the face underfoot. A face is level from edge to edge, the noon Sun stands at one height everywhere on it, and a plumb line hangs the same way at both ends. At the seam between two faces the ground turns by about seven degrees, and the sky turns with it. Nothing on the ground marks a seam. Alexandria and Syene stand on neighbouring faces, and the step between them, a fiftieth of a circle, is one seam.
 
-The Road Survey found the fold. From about W900 the Library set a gnomon at every milestone of the Royal Road and of the road south to Syene, and wrote the noon heights into the Engines' tables year on year. The heights did not change for days of travel and then changed all at once, by the same step, along lines that ran straight across the country and followed no river and no ridge. The surveyors called the lines folds, and the Engines were set to carry the sky's step at each of them. The Readers took Eratosthenes's book down, wrote in the margin `right in the number, wrong in the shape`, and put it back.
+The Road Survey found the seam. From about W900 the Library set a gnomon at every milestone of the Royal Road and of the road south to Syene, and wrote the noon heights into the Engines' tables year on year. The heights did not change for days of travel and then changed all at once, by the same step, along lines that ran straight across the country and followed no river and no ridge. The surveyors called the lines seams, and the Engines were set to carry the sky's step at each of them. The Readers took Eratosthenes's book down, wrote in the margin `right in the number, wrong in the shape`, and put it back.
 
 The twelve pentagons are where the pattern breaks: a face with five neighbours. The Atlas of the Faces numbers every face from them, and each of the Twelve has a house, founded when its face was reached. The last of the Twelve is a glacier face far to the south. A crew of the Taxila House reached it in W1520, and the Atlas was closed at one thousand and two entries.
 
@@ -88,7 +88,7 @@ By W1400 the Book of Falls held nearly seven centuries of fire-drug shots, and t
 
 Spirit of nitre, the fuming acid made by distilling saltpetre with vitriol, was a reagent of the assayers, and oil of turpentine, distilled from pine resin, was older than the Library. Both were standard stock in every distillery of the Art, and the two burst into flame on touching. The Readers filed the pair under the Art's oldest image, the marriage of opposites, and the name held: the Wedding. An engine of the Wedding is two tanks, two valves and a chamber, with nothing to light.
 
-The Library had no account of why a thing falls, and worked from the Book of Falls instead. Over a century of shots the engine-makers found that a rocket fast enough came down several folds away. Later they found that some came down after a full circuit of the Earth. By W1530 the tables gave the angle and the charge for a shot that would not come down, and the rocket to make it took the Furnace six years.
+The Library had no account of why a thing falls, and worked from the Book of Falls instead. Over a century of shots the engine-makers found that a rocket fast enough came down several seams away. Later they found that some came down after a full circuit of the Earth. By W1530 the tables gave the angle and the charge for a shot that would not come down, and the rocket to make it took the Furnace six years.
 
 ## New shores, from W1536
 
@@ -140,7 +140,7 @@ PLACE:   THE ATHANOR
 STATUS:  NOT VISITED
 ```
 
-The Furnace has sent four expeditions toward it. Two of the four came back. The Furnace has not published what they found, and the Readers keep all four in the Book of Falls.
+The Furnace has sent four expeditions toward it. None came back. The Furnace has published nothing about them, and the Readers keep all four in the Book of Falls.
 
 ## The quiet, from W1700
 
@@ -182,7 +182,7 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | | c. 283 BCE | The Museum and Library founded under the first two Ptolemies, advised by Demetrius of Phalerum | ours | |
 | | 3rd c. BCE | Ptolemy III and the Athenian tragedians (Galen); the ships' books (Galen); Pergamon and parchment (Pliny, citing Varro); the Septuagint for the Library (Letter of Aristeas) | ours | |
 | | 3rd c. BCE | Callimachus's *Pinakes*, 120 scrolls | ours | |
-| | c. 240 BCE | Eratosthenes, third Keeper, measures the Earth: a fiftieth of a circle, 5,000 stadia, 250,000 stadia round | ours; here the step is one fold, and the number still stands | |
+| | c. 240 BCE | Eratosthenes, third Keeper, measures the Earth: a fiftieth of a circle, 5,000 stadia, 250,000 stadia round | ours; here the step is one seam, and the number still stands | |
 | | 3rd c. BCE | Ctesibius; Archimedes's thirteen solids (Pappus); Aristarchus's heliocentrism; Bolos of Mendes's books on gold | ours; here Bolos's gold assays as gold and Aristarchus is wrong | |
 | | 145 BCE | Ptolemy VIII expels the scholars; they teach across the Greek world (Athenaeus) | ours | |
 | | c. 129 BCE | Hipparchus's catalogue of about 850 stars; precession | ours | |
@@ -196,7 +196,7 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | 577 | 529 CE | The schools of Athens closed; seven philosophers go to Ctesiphon (Agathias) | ours | |
 | c. 690 | c. 640 CE | The fire-drug at the Daqin House | invented, two centuries before the first warning in a Daoist text and four before the printed formula of 1044 | Gunpowder |
 | 720 | 672 CE | The Book of Falls opened | invented | The artillery firing tables that the first electronic computer was built to compute, 1945 |
-| c. 900 | c. 850 CE | The Road Survey finds the folds | invented | The meridian arc surveys of the 1600s and 1700s; the Great Trigonometrical Survey of India |
+| c. 900 | c. 850 CE | The Road Survey finds the seams | invented | The meridian arc surveys of the 1600s and 1700s; the Great Trigonometrical Survey of India |
 | c. 950 | c. 900 CE | Breath engines pump the Library's mines | invented | The atmospheric engine of 1712 |
 | c. 1400 | c. 1350 CE | The Wedding | invented; nitric acid and turpentine do ignite on contact | Liquid-fuelled rockets |
 | 1520 | 1472 CE | The last face charted, a glacier face far south; the Atlas closed | invented | The South Pole, 1911; the closed frontier |
@@ -211,7 +211,7 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | 1610 | 1562 CE | The Ledger chartered | invented | The chartered companies of 1600 and 1602 |
 | 1624 | 1576 CE | The second House poisoned by a proven recipe; the Rule of Proof | invented | The starving time at Jamestown, 1609 to 1610 |
 | 1690 | 1642 CE | A Record in the Art's symbols, read because the symbols are shared | invented | The Rosetta Stone, found 1799, read 1822 |
-| after 1690 | after 1642 CE | Four Furnace expeditions toward the Athanor; two return and the Furnace publishes nothing | invented | The lost expedition of 1845 and the searches for it |
+| after 1690 | after 1642 CE | Four Furnace expeditions toward the Athanor; none returns and the Furnace publishes nothing | invented | The lost expedition of 1845 and the searches for it |
 | 1700 to 1760 | 1652 to 1712 CE | Folds from the Sun fall from twelve a decade to one | invented | The Moon programme's cancelled flights, 1970 to 1972 |
 | 1760 | 1712 CE | The last fold from the Sun | invented | The last Moon landing, 1972 |
 | 1790 | 1742 CE | The Earth's lamp stops answering | invented, with the direction reversed | The last ship from Norse Greenland, 1410, after which the colony was never heard from |
