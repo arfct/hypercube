@@ -90,11 +90,11 @@ function placeName(state, ship, viewSector) {
 // What a ship is doing, from its state: the first that holds of warping, building, mining, an order, flying, docked, holding.
 export function doingOf(state, ship) {
   if (!ship.online) return "AWAY";
-  if (ship.warp) return "WARPING";
+  if (ship.warp) return "FOLDING";
   if (typeof ship.builtAt === "number" && state.t - ship.builtAt < BUILDING_FOR) return "BUILDING";
   if (ship.figure || (ship.order && ship.order.kind === "scoop" && ship.surface)) return "COLLECTING";
   if (ship.order && ship.order.kind === "scoop") return "SCOOPING";
-  if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "WARPING", move: "DRIVING" }[ship.order.kind] || "FLYING";
+  if (ship.order) return { go: "FLYING", haul: "HAULING", return: "RETURNING", warp: "FOLDING", move: "DRIVING" }[ship.order.kind] || "FLYING";
   if (ship.pilot) return ship.surface && ship.mode === "drive" ? "DRIVING" : "FLYING";
   if (ship.pad) return "DOCKED";
   if (ship.holding) return "HOLDING";

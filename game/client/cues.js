@@ -143,7 +143,7 @@ export function weldedOf(prev, next, myShipId, sent = null) {
 // What the ship gathered between two states: [{ item, n, how }], an entry for each item whose count in the hold rose
 // and that a gather explains. how is "scoop" under a scooping, collecting or harvesting order (in either state: the
 // last unit can land as the order ends), "haul" when the figure came home with that ore, which for a harvest is after
-// its order has finished. A Kit's product (productsOf has its tone), a transfer, a trade, a refund and salvage are not gathers.
+// its order has finished. A Crucible's product (productsOf has its tone), a transfer, a trade, a refund and salvage are not gathers.
 const GATHERING = new Set(["SCOOPING", "COLLECTING", "HARVESTING"]);
 export function gatheredOf(prev, next, myShipId) {
   const was = prev?.ships?.find((s) => s.id === myShipId), now = next?.ships?.find((s) => s.id === myShipId);

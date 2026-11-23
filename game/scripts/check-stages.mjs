@@ -1,12 +1,12 @@
 // Plan 36, Coherence pass: the staged tech tree, checked against the catalog itself (the built sim,
 // so run after `npm run build:sim`, as `npm run check` does). Per stage, from the ores that stage
 // reaches, it grows what the crew can make and weld to a fixpoint: a raw refines in any refiner
-// welded (the Kit always), a recipe runs in an alchemy machine welded, a block is welded once its
+// welded (the Crucible always), a recipe runs in an alchemy machine welded, a block is welded once its
 // stage is open, the block it needs is welded and every item of its cost can be made. The next
 // stage's ores open only when its gate thruster is welded; the gases once a Condenser is (the climb
 // reaches terran and exotic worlds by then). It fails when a block cannot be welded at its own
-// stage, when a thruster's fuel or the Warp core's cannot be made at its stage, or when stage 1's
-// Power cannot be paid from the Kit's outputs and the raws alone.
+// stage, when a thruster's fuel or the Folding Core's cannot be made at its stage, or when stage 1's
+// Power cannot be paid from the Crucible's outputs and the raws alone.
 import { BLOCKS, MACHINES, RECIPES, ALCHEMY_ONLY, GASES, itemOf, blockOf } from "../client/sim/index.js";
 
 // The ores each stage adds (plan 36, Where the ores lie), and the block whose weld opens them.
@@ -44,13 +44,13 @@ function grow(open) {
 }
 
 const problems = [];
-// Stage 1's Power before any refiner runs: a Power block paid from the raws and the Kit's outputs.
+// Stage 1's Power before any refiner runs: a Power block paid from the raws and the Crucible's outputs.
 {
   for (const k of STAGES[0].adds) items.add(k);
   for (const raw of STAGES[0].adds) if (kit.takes.includes(raw) && refines(raw)) items.add(refines(raw));
   const power = BLOCKS.filter((b) => b.stage === "S1" && b.makes && !b.needs && payable(b.id)).map((b) => b.id);
-  if (!power.length) problems.push("stage 1: no Power block payable from the Kit's outputs and the raws alone; the Furnace cannot start");
-  else console.log(`stage 1 Power from the Kit alone: ${power.join(", ")}`);
+  if (!power.length) problems.push("stage 1: no Power block payable from the Crucible's outputs and the raws alone; the Furnace cannot start");
+  else console.log(`stage 1 Power from the Crucible alone: ${power.join(", ")}`);
 }
 for (const [i, s] of STAGES.entries()) {
   // The stage opens on what the last one reached; its ores come only once its gate is welded.

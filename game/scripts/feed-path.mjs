@@ -4,6 +4,8 @@
 import assert from "assert/strict";
 import { feedOf, lineOf, createFeed, newLogLines, dataReadout, FEED_MS, FEED_MAX } from "../client/feed.js";
 import { weldedOf, productsOf } from "../client/cues.js";
+import { riddleOf, newFirsts, firstItem, hoverLine, isRecordLine, READ_MS_PER_CHAR, CLIMB, INTRO_STORY, introText, introPages, pageText, introDue, introSeen, introKey } from "../client/lore.js";
+import { RECORDS, recordLine } from "../client/sim/records.js";
 
 const ME = "me";
 // A minimal state: my ship (ME, named ACE) on a surface, another player's (BEE), one base of mine.
@@ -57,7 +59,7 @@ const texts = (events) => events.map((e) => e.text);
   assert.deepEqual(feedOf(world({ items: {} }), world({ items: { Stone: 5 } }), ME), []);
   console.log("ok   a figure's load and a scoop give one line with the count");
 }
-// A product: my Furnace's batch of 1 ends; a Refinery's batch of 2; the Kit on my ship; another player's base gives none.
+// A product: my Furnace's batch of 1 ends; a Refinery's batch of 2; the Crucible on my ship; another player's base gives none.
 {
   const mach = (block, batch) => ({ id: "m1", block, welded: true, batch, x: 0, y: 0, z: 0, by: "ACE" });
   const a = world({ base: [mach("furnace", { out: "Copper ingot", n: 1, left: 0.1 })] }), b = world({ base: [mach("furnace", null)] });
@@ -65,7 +67,7 @@ const texts = (events) => events.map((e) => e.text);
   assert.deepEqual(texts(e), ["FURNACE: +1 COPPER INGOT"]);
   assert(e[0].kind === "product" && e[0].n === 1 && productsOf(a, b, ME)[0].n === 1);
   assert.deepEqual(texts(feedOf(world({ base: [mach("refinery", { out: "Iron ingot", n: 2, left: 0.1 })] }), world({ base: [mach("refinery", { out: "Iron ingot", n: 2, left: 6 })] }), ME)), ["REFINERY: +2 IRON INGOT"]);
-  assert.deepEqual(texts(feedOf(world({ pieces: [mach("cockpit", { out: "Glass", n: 1, left: 0.1 })] }), world({ pieces: [mach("cockpit", null)], items: { Glass: 1 } }), ME)), ["KIT: +1 GLASS"]);
+  assert.deepEqual(texts(feedOf(world({ pieces: [mach("cockpit", { out: "Glass", n: 1, left: 0.1 })] }), world({ pieces: [mach("cockpit", null)], items: { Glass: 1 } }), ME)), ["CRUCIBLE: +1 GLASS"]);
   const theirs = (batch) => ({ ...world(), structures: [{ id: 9, by: "BEE", pieces: [mach("furnace", batch)], items: {} }] });
   assert.deepEqual(feedOf(theirs({ out: "Copper ingot", n: 1, left: 0.1 }), theirs(null), ME), []);
   console.log("ok   a product gives one line with its machine and count");
@@ -91,6 +93,75 @@ const texts = (events) => events.map((e) => e.text);
   assert.deepEqual(newLogLines([], ["a"]), ["a"]);
   assert.deepEqual(newLogLines(["a", "a"], ["a", "a", "a"]), ["a"]);
   console.log("ok   a first gives one event with its worth, and is the log's line");
+}
+// Lore (plan 71, Proposed 11): a first that is your own crew's carries the item's riddle, written under the log's
+// line; another crew's first carries none; a learn carries the block's riddle under LEARNED; the riddle is never
+// written twice, and a Record's text stays long enough to read.
+{
+  const crews = (firsts, research = null) => [{ id: "c1", name: "ACES", members: [ME], firsts, research, data: 0, known: [] }, { id: "c2", name: "BEES", members: ["bee"], firsts: [], data: 0, known: [] }];
+  const FIRST = "FIRST COPPER INGOT: +100 DATA", RIDDLE = "The current's road, poured.";
+  const a = { ...world({ log: [] }), crews: crews([]) }, b = { ...world({ log: [FIRST] }), crews: crews(["Copper ingot"]) };
+  const e = feedOf(a, b, ME);
+  assert(e.length === 1 && e[0].logged && e[0].lore === RIDDLE && riddleOf("Copper ingot") === RIDDLE && riddleOf("COPPER INGOT") === RIDDLE, "your crew's first carries its riddle");
+  assert.deepEqual(newFirsts(a, b, ME), ["Copper ingot"]);
+  assert(firstItem(FIRST) === "Copper ingot" && firstItem("ACE docked") === null);
+  const theirs = { ...world({ log: [FIRST] }), crews: crews([]) };
+  assert(feedOf(a, theirs, ME)[0].lore === undefined, "another crew's first carries none");
+  assert.deepEqual(newFirsts(null, b, ME), [], "the first state is a baseline");
+  // On screen: the riddle under the log's line, once, for as long as the line.
+  const f = createFeed(), under = (l) => (l === FIRST ? RIDDLE : null);
+  f.log([FIRST, "ACE docked"], 0, null, under);
+  let l = f.lines(10);
+  assert.deepEqual(l.map((x) => [x.text, x.lore]), [[FIRST, false], [RIDDLE, true], ["ACE docked", false]]);
+  assert(f.lines(5999).length === 3 && f.lines(6001).length === 0);
+  // A learn: LEARNED FURNACE, then the Furnace's riddle.
+  const r = { block: "furnace", t0: 0, t1: 30 };
+  const la = { ...world(), crews: crews([], r), t: 29 }, lb = { ...world(), crews: crews([], null), t: 30 };
+  const le = feedOf(la, lb, ME);
+  assert(le.length === 1 && le[0].kind === "learn" && le[0].lore === riddleOf("furnace") && riddleOf("furnace") === "The first fire: two become one.");
+  f.clear(); f.push(le, 0);
+  assert.deepEqual(f.lines(10).map((x) => [x.text, x.lore]), [["LEARNED FURNACE", false], [riddleOf("furnace"), true]]);
+  assert(hoverLine("Furnace", riddleOf("furnace")) === "Furnace: The first fire: two become one." && hoverLine("Furnace", null) === "Furnace");
+  // A Record's text (sim/records.ts) is a line of the log: it stays READ_MS_PER_CHAR per character.
+  const rec = recordLine(RECORDS[0]);
+  assert(isRecordLine(rec) && !isRecordLine("RECORD READ: +500 DATA") && rec.length * READ_MS_PER_CHAR > FEED_MS);
+  f.clear(); f.log(["RECORD READ: +500 DATA", rec], 0);
+  assert.deepEqual(f.lines(FEED_MS + 1).map((x) => x.text), [rec]);
+  assert(f.lines(rec.length * READ_MS_PER_CHAR + 1).length === 0);
+  console.log("ok   a first and a learn write the riddle under their line, once; a Record's text stays to be read");
+}
+// The introduction (the owner's ask of 2026-11-22): the planet's name in the first sentence, the three stages in
+// order, once per universe per device.
+{
+  const text = introText("CUS-3"), flat = text.replace(/\s+/g, " ");
+  assert(/^You are stranded on CUS-3\. The way off is up\. /.test(flat), flat.slice(0, 120));
+  const at = ["The Library of Alexandria never burned.", "1 Create shelter", "2 Climb the edge range", "3 To the stars"].map((h) => text.indexOf(h));
+  assert(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2] && at[2] < at[3], "the story, then the three stages, in order");
+  assert(/Press any key to begin\.$/.test(text) && /Tap to begin\.$/.test(introText("CUS-3", { coarse: true })));
+  const words = text.split(/\s+/).length;
+  assert(words >= 95 && words <= 125, `the story and the climb, about 110 words: ${words}`);
+  assert(/The rover's Crucible refines ore\. A base's Furnace smelts metal\./.test(flat) && /A Flight engine flies over them\./.test(flat) && /orbit, then the moon, then fold away\./.test(flat) && !/Kit|Mk2|[Tt]hrow|[Ww]arp/.test(flat), "the stages carry their facts, in the names as they are now");
+  assert(CLIMB.length === 3 && CLIMB.every((s) => s.means.split(". ").length <= 2 && s.means.split(" ").length <= 11), "each stage's means is two short sentences at most");
+  // Paged to the screen: one page where the whole text fits; else no line past the columns, no page past the rows,
+  // every paragraph once, the climb whole on the last page. The first page opens on the goal; each says how to go on.
+  const all = (pages) => pages.map(pageText).join("\n").replace(/\s+/g, " ");
+  for (const [cols, rows] of [[56, 38], [35, 31], [35, 40], [35, 20], [28, 24], [35, 12]]) {
+    const pages = introPages("CUS-3", cols, rows), n = pages.length;
+    assert(pages.every((p) => p.length <= Math.max(6, rows) && p.every((l) => (typeof l === "string" ? l : l.map((r) => r[0]).join("")).length <= cols)), `every page inside ${cols} x ${rows}`);
+    assert(pageText(pages[0]).startsWith("You are stranded on CUS-3."), "the goal opens the first page");
+    const last = pageText(pages.at(-1));
+    if (rows >= 20) assert(["1 Create shelter", "2 Climb the edge range", "3 To the stars"].every((h) => last.includes(h)) && (n === 1 || !/Library/.test(last)), `the climb is whole on the last page (${cols} x ${rows})`);
+    assert(pages.every((p, i) => (n === 1 ? /Press any key to begin\.$/ : new RegExp(i === n - 1 ? `Press any key to begin\\. +${i + 1}/${n}$` : `Press any key to go on\\. +${i + 1}/${n}$`)).test(pageText(p))), "each page says how to go on, and its number where there are more");
+    for (const t of [...INTRO_STORY, ...CLIMB.map((c) => c.means)]) assert(all(pages).split(t.replace(/\s+/g, " ").slice(0, 24)).length === 2, `every paragraph once at ${cols} x ${rows}`);
+  }
+  assert(introPages("CUS-3", 56, 38).length === 1 && introPages("CUS-3", 35, 40).length === 1 && introPages("CUS-3", 35, 20).length === 2, "one page where it fits, the climb on a second where it does not");
+  const store = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; })();
+  assert(introDue("abcdef", store, []) === true && introDue("abcdef", store, ["abcdef"]) === true, "a new universe is due until dismissed, a reload included");
+  introSeen("abcdef", store);
+  assert(introDue("abcdef", store, []) === false && store.getItem(introKey("abcdef")) === "1");
+  assert(introDue("home", store, ["home"]) === false, "a universe this device opened before the introduction existed is seen");
+  assert(introDue("qwerty", store, ["home"]) === true, "another universe is its own");
+  console.log("ok   the introduction names the planet and the three stages, and is due once per universe");
 }
 // The first state and a resync give none.
 {

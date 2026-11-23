@@ -75,7 +75,7 @@
 .bw-row .l1 { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; column-gap:8px; row-gap:0; min-width:0; }
 .bw-row .nm { font-size:var(--cell-font); letter-spacing:0; color:var(--lav); flex:0 1 auto; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bw-row .tag { font-size:var(--cell-font); letter-spacing:0; color:var(--dim); text-align:right; flex:0 1 auto; margin-left:auto; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bw-row .does, .bw-row .cost, .bw-row .hint, .bw-row .help { overflow-wrap:anywhere; }
+.bw-row .does, .bw-row .cost, .bw-row .hint, .bw-row .help, .bw-row .lore, .bw-row .seek { overflow-wrap:anywhere; }
 /* What is held beside an item's name (plan 71): HELD 12, or 1/3 on a row the next step needs, chartreuse while short. */
 .bw-row .cnt { font-size:var(--cell-font); letter-spacing:0; color:var(--cyan); flex:none; white-space:nowrap; }
 .bw-row .cnt.short { color:var(--flag); }
@@ -88,6 +88,10 @@
 .bw-row .does { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--dim); white-space:normal; }
 .bw-row .cost { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--peach); white-space:normal; }
 .bw-row .hint { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:none; color:var(--dim); white-space:normal; }
+/* The riddle kept on a learned block's row and a found item's (plan 71, Proposed 11): the row's last line, dimmer than
+   what the thing does. Under a riddle never met, how the item is come by (Proposed 9). */
+.bw-row .lore { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:none; color:var(--dim); opacity:.7; white-space:normal; }
+.bw-row .seek { font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--dim); white-space:normal; }
 .bw-row.learn img, .bw-row.learn .nm { opacity:.55; }
 .bw-row.tier, .bw-row.short { opacity:.55; }
 .bw-row.on, .bw-row.on:hover { background:var(--fill2); color:var(--lav); box-shadow:inset 2px 0 0 var(--flag); }

@@ -30,7 +30,7 @@ Spirit of nitre is distilled from saltpetre with oil of vitriol. It fumes, it di
 
 A Founding's first vessel is the Furnace: fire, a crucible and a bellows, which is what Bolos's workshop had. The Alembic is the still and its Bath, and it makes Vitriol, turns Lead to Gold and makes the composites. The Fabricator is the vessel of the Hall of the Cinnabar Furnace, the second rank of the Alembic, and the only vessel in the Catalogue that refines Titanium. The Refinery is a larger furnace that loses less of what goes into it. The Generator burns Carbon under a breath engine that turns an amber-wheel, and what the wheel gives is Power. The Computer is the Engine, from the first Mark to the fifth, each Mark adding rings of gearing, and a House is judged by its Engine. The Engine's bearings and contacts are gold, which has been cheaper than brass since W340.
 
-Three of the Catalogue's matters have no recipe on Earth. The Isotope, `🜀`, is quintessence: thin everywhere above the Moon's sphere, thickest on the rim of the Firmament, and the fuel of the throw and of every throw-vessel a House builds for itself. The Lattice, `🜎`, is philosophers' sulfur, the Cinnabar Furnace's crystal, grown in the Works on matter that suits it and nowhere else yet. The Culture, `🝇`, is Spirit, a living ferment the Readers breed, which keeps a rhythm and learns a route, and it is what quickens a drone.
+Three of the Catalogue's matters have no recipe on Earth. The Isotope, `🜀`, is quintessence: thin everywhere above the Moon's sphere, thickest on the rim of the Firmament, and the fuel of the fold and of every fold-vessel a House builds for itself. The Lattice, `🜎`, is philosophers' sulfur, the Cinnabar Furnace's crystal, grown in the Works on matter that suits it and nowhere else yet. The Culture, `🝇`, is Spirit, a living ferment the Readers breed, which keeps a rhythm and learns a route, and it is what quickens a drone.
 
 ## What the Art has not done
 
@@ -68,11 +68,11 @@ In our history chemistry separated from alchemy in the seventeenth and eighteent
 | The Wedding | nitric acid and turpentine, which ignite on contact | liquid rocket engines, from about W1400 |
 | The Bath | a water bath for gentle heat | every Alembic |
 | Pot ashes glass | soda-potash glass | vessels; the Engines' sighting tubes |
-| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, the sky's step at each fold, firing tables, navigation |
+| The Engine | a geared computer, descended from the Rhodian engine of the heavens | calendars, the sky's step at each seam, firing tables, navigation |
 | The breath engine | an atmospheric steam engine in cast iron | pumping mines; turning dynamos |
 | Amber-fire | electricity, made by dynamos built by recipe | Power; the Engines' later rings |
 | Bolos's gold | gold, made from lead with vitriol over weeks of heat | the end of gold coin; Engine bearings |
-| The throw | quintessence (aether) burned in a vessel of the Art | a small ship to another star; the only way between stars |
+| The fold | quintessence (aether) burned in a vessel of the Art | a small ship to another star; the only way between stars |
 
 ### The game's nouns
 
@@ -87,7 +87,7 @@ In our history chemistry separated from alchemy in the seventeenth and eighteent
 | Computer, Core Mk.1 to Mk.5 | The Engine. Each Mark adds rings of gearing; a House is judged by its Engine. |
 | Generator | A breath engine turning an amber-wheel, burning Carbon. Power (U) is amber-fire. |
 | Gold for the Computer Mk.3 | The Engine's bearings and contacts are gold, cheaper than brass since the coin failed in W340. |
-| Isotope 🜀 | Quintessence, the matter of the heavens, thickest on the rim; fuel for the throw and the Warp drive. |
+| Isotope 🜀 | Quintessence, the matter of the heavens, thickest on the rim; fuel for the fold and the Folding Core. |
 | Lattice 🜎 | Philosophers' sulfur: the Furnace's crystal, grown in the Works. |
 | Culture 🝇 | Spirit: a living ferment the Readers breed, which keeps a rhythm and learns a route. It is what quickens a drone. |
 | Data | Proofs. A first is a recipe proven on local matter; a sample is a specimen for the Catalogue; a Record is a copy. |
@@ -99,7 +99,7 @@ In our history chemistry separated from alchemy in the seventeenth and eighteent
 | Flight and Launch thrusters | Engines of the Wedding. |
 | Orbital thruster | An engine of the Wedding refined for vacuum. |
 | Ion thruster | An amber-fire engine that throws a thin stream of charged vapour. |
-| Warp drive | A throw-vessel a House builds for itself. |
+| Folding Core | A fold-vessel a House builds for itself. |
 
 ### The vocabulary rule
 

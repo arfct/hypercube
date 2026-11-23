@@ -34,9 +34,9 @@ check("the rover: a Cockpit, a Cargo and four Wheels (5x5 grid), holding 20, emp
 }
 
 // ---- ground only ----
-check("the rover cannot launch: NO FLIGHT ENGINE", S.canLaunch(state, a) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "land", on: false }) === "NO FLIGHT ENGINE" && a.surface === home.id);
+check("the rover cannot launch: NO ANTIGRAVITY FIELD", S.canLaunch(state, a) === "NO ANTIGRAVITY FIELD" && S.act(state, a, { type: "land", on: false }) === "NO ANTIGRAVITY FIELD" && a.surface === home.id);
 const other = state.sectors[state.galaxy.home].planets.find((p) => p.id !== home.id);
-check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO FLIGHT ENGINE" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO FLIGHT ENGINE");
+check("nor fly to another planet, nor fly over rock", S.act(state, a, { type: "order", kind: "go", target: other.id }) === "NO ANTIGRAVITY FIELD" && S.act(state, a, { type: "mode", mode: "fly" }) === "NO ANTIGRAVITY FIELD");
 check("but it drives (the stick) and may scoop a field here", S.canPilot(state, a) === null && S.canScoop(state, a, home.id) === null);
 const bare = S.spawnShip(state, "BARE"); bare.pieces = bare.pieces.filter((q) => q.block !== "wheels");
 check("a ship with neither Wheels nor a thruster cannot move", S.canPilot(state, bare) === "NO WHEELS");
@@ -64,29 +64,29 @@ run(state, 1);
 const goal = (ship, id) => !!state.goals.tracks[S.trackOf(state, ship)]?.[id];
 check("goal: mine ore", goal(a, "mine"));
 const waitFor = (fn, limit) => { const t1 = state.t; while (!fn() && state.t - t1 < limit) run(state, 1); return fn(); };
-check("the Kit smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 1, 120) && goal(a, "smelt"), JSON.stringify(a.items));
-// Plan 72, Decision 2a: with the step done and nothing waiting on Ceramic, the Kit leaves the rest of the Clay alone.
+check("the Crucible smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 1, 120) && goal(a, "smelt"), JSON.stringify(a.items));
+// Plan 72, Decision 2a: with the step done and nothing waiting on Ceramic, the Crucible leaves the rest of the Clay alone.
 { const clay = a.items.Clay || 0; run(state, 30); check("and then stops: nothing waits on more", (a.items.Ceramic || 0) === 1 && (a.items.Clay || 0) >= clay && clay >= 3, JSON.stringify(a.items)); }
-check("the Kit leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
+check("the Crucible leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
 a.items["Copper ingot"] = 1; delete a.items["Copper ore"]; // a Furnace's ingot, given here: the base comes later in this script
 check("Resin from its field, used as it is", mineFor(a, "Resin", 2) === null, JSON.stringify(a.items));
 const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0; y < S.SHIP_CELLS; y++) if (!a.pieces.some((q) => q.x === x && q.y === y) && !S.sizeReason(a.pieces, { x, y, z: 0 }, "thruster")) return [x, y]; return null; };
 const [tx, ty] = slopeCell();
-// Plan 56: the Flight engine is learned, not in the starter set; the crew is given its price here, as firsts would.
-S.defaultCrew(state).data += S.priceOf("thruster"); check("the Flight engine is learned for its price", S.act(state, a, { type: "learn", block: "thruster" }) === null);
+// Plan 56: the Antigravity field is learned, not in the starter set; the crew is given its price here, as firsts would.
+S.defaultCrew(state).data += S.priceOf("thruster"); check("the Antigravity field is learned for its price", S.act(state, a, { type: "learn", block: "thruster" }) === null);
 // Plan 72, Decision 1: the research takes RESEARCH_SECONDS.
 check("and is known 30 s later, not before", !S.isKnown(state, a, "thruster") && (run(state, S.RESEARCH_SECONDS - 1), !S.isKnown(state, a, "thruster")) && (run(state, 1.1), S.isKnown(state, a, "thruster")));
 const thruster = { id: "t1", x: tx, y: ty, z: 0, kind: "slope", dir: "W", profile: "straight", color: S.PIECE_COLORS[2], block: "thruster" };
-check("a Flight engine is welded onto the rover on the ground", S.act(state, a, { type: "place", structure: a.id, piece: thruster }) === null && S.act(state, a, { type: "weld", structure: a.id, id: "t1" }) === null, JSON.stringify(a.items));
+check("an Antigravity field is welded onto the rover on the ground", S.act(state, a, { type: "place", structure: a.id, piece: thruster }) === null && S.act(state, a, { type: "weld", structure: a.id, id: "t1" }) === null, JSON.stringify(a.items));
 run(state, 1.1);
-check("goal: weld a Flight engine", goal(a, "thruster"));
+check("goal: weld an Antigravity field", goal(a, "thruster"));
 check("with no Carbon it still cannot fly: NO CARBON", S.canLaunch(state, a) === "NO CARBON");
-check("Coal through the Kit makes the Carbon", mineFor(a, "Coal", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
-check("with a Flight engine and Carbon it flies its face", S.canMode(a, "fly", state) === null);
+check("Coal through the Crucible makes the Carbon", mineFor(a, "Coal", 3) === null && waitFor(() => (a.items.Carbon || 0) >= 1, 120), JSON.stringify(a.items));
+check("with an Antigravity field and Carbon it flies its face", S.canMode(a, "fly", state) === null);
 check("but cannot lift off: NEEDS LAUNCH THRUSTERS", S.canLaunch(state, a) === "NEEDS LAUNCH THRUSTERS" && S.act(state, a, { type: "land", on: false }) === "NEEDS LAUNCH THRUSTERS");
 { const blocked = S.blockedAt(state, home, "fly", S.homeFace(home), S.shipReach(state, a)), g = S.groundAt(state, home, S.homeFace(home)), L = S.layoutOf(state, home);
   let range = null; for (let y = 0; y < L.side && !range; y++) for (let x = 0; x < L.side; x++) if (g(x, y) === S.RANGE) { range = [x, y]; break; }
-  check("in flight the range is solid below a Flight engine Mk2", !!range && blocked(...range) && !S.blockedAt(state, home, "fly", S.homeFace(home), S.REACH.flight)(...range)); }
+  check("in flight the range is solid below a Flight engine", !!range && blocked(...range) && !S.blockedAt(state, home, "fly", S.homeFace(home), S.REACH.flight)(...range)); }
 // Launch thrusters are stage 2 (plan 36); the climb reaches them later. Here they are given to test the launch.
 a.pieces.find((q) => q.id === "t1").block = "launchThruster";
 check("Launch thrusters with only Carbon aboard cannot lift off: NO PROPELLANT", S.canLaunch(state, a) === "NO PROPELLANT", S.canLaunch(state, a));
@@ -116,7 +116,7 @@ check("it starts out of reach", !near);
   check("and unloads into the base's pool", waitFor(() => !b.order, 300) && (base.items["Copper ore"] || 0) + (base.items["Copper ingot"] || 0) > 0, JSON.stringify(base.items));
 }
 // Plan 57: the third ship is of the founder's crew, so the base is its to haul to; it is refused for what it lacks, not for a base.
-check("a crewmate with nothing to haul is refused for its thruster or cargo, not for a base", ["NO FLIGHT ENGINE", "CARGO EMPTY"].includes(S.canHaul(state, ships[2])), S.canHaul(state, ships[2]));
+check("a crewmate with nothing to haul is refused for its thruster or cargo, not for a base", ["NO ANTIGRAVITY FIELD", "CARGO EMPTY"].includes(S.canHaul(state, ships[2])), S.canHaul(state, ships[2]));
 
 // ---- Return comes home ----
 const flyer = ships[3];

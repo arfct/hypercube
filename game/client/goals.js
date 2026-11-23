@@ -7,16 +7,17 @@ import { textRegion, colsFor } from "./ascii.js";
 import { modal } from "@arfct/system-ascii";
 import { setCloseHit } from "./ui/close.js";
 import { cell } from "./ui/paint.js";
+import { introOpening, HOWTO_STORY, climbLines, wrapTo } from "./lore.js";
 
 // How to play (cut to movement and collection, amended 2026-11-15; rewritten goal first for plan 71, Proposed 10):
-// three sentences, the goal, the circumstance and the means, then sections, each a heading over [keys, what they do]
+// the goal, the circumstance and the means, then sections, each a heading over [keys, what they do]
 // rows, in sentence case as the build window's rows are. The keys sit in a column KEY_COLS wide and each row's text
 // wraps under its own start, not under the keys. Building is taught by the guide strip and the build window's green
 // dots (plan 52), not here.
-const GOAL = "Leave this world: over the ranges, up to orbit and the moon, then out of the system on a warp drive.";
-const STORY = `${GOAL} Your crew has landed a rover here with a cockpit Kit and little else. Mine the ground, refine what you carry and raise a base: the two lines at the top left name the next step and the next thing to do, and each opens what it names.`;
+// The sheet opens with the introduction's own words (client/lore.js; the owner's ask of 2026-11-22): where the crew is
+// and the climb in three stages, so the player reads one story. Then where the next step is always named.
+const STRIP = "The two lines at the top left name the next step and the next thing to do, and each opens what it names.";
 const HOW = [
-  ["", [["", STORY]]],
   ["Move", [
     ["WASD", "Drive. Shift drives fast."],
     ["Double-click", "The ground to drive there, another ship to follow it. With Shift held, the order waits its turn."],
@@ -24,14 +25,13 @@ const HOW = [
     ["Zoom", "The wheel, or - and =. Esc steps out."],
   ]],
   ["Collect", [
-    ["C", "Collect: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["C", "Collect: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
     ["Double-click", "A rock, to harvest it for Stone."],
     ["I", "Inventory."],
   ]],
 ];
 // The same sheet for a coarse pointer (plan 64): the bar's buttons by name and the gestures; no key is named.
 const HOW_TOUCH = [
-  ["", [["", STORY]]],
   ["Move", [
     ["Drag", "One finger, from anywhere on the ground view: drive. The way you drag is the way you go, further is faster, lift to stop."],
     ["Double-tap", "The ground to drive there, another ship to follow it. Hold the second tap and the order waits its turn."],
@@ -39,7 +39,7 @@ const HOW_TOUCH = [
     ["Pan", "Two fingers pan the ground view. A pinch zooms."],
   ]],
   ["Collect", [
-    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Kit in your cockpit refines it."],
+    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
     ["Double-tap", "A rock, to harvest it for Stone."],
     ["Inventory", "The box button on the left."],
   ]],
@@ -49,7 +49,8 @@ const KEY_COLS = 14;
 export const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 
-export function createHowTo(host) {
+/** o.planet(): the world's name for the body the crew stands on, as the introduction writes it. */
+export function createHowTo(host, { planet = () => "" } = {}) {
   // The host is the dimmed backdrop; .box is the scrolling sheet (max-height: calc(100dvh - 20px), index.html) with the
   // text region and a close button that stays at its top right corner while the text scrolls.
   const box = document.createElement("div"), body = document.createElement("div"), x = document.createElement("button");
@@ -86,9 +87,9 @@ export function createHowTo(host) {
   };
   box.addEventListener("scroll", pinX, { passive: true });
   new ResizeObserver(pinX).observe(body);
-  const wrapTo = (text, n) => { const out = []; let line = ""; for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } if (line) out.push(line); return out; };
   const sheet = () => {
-    const out = [];
+    const para = (t, role) => wrapTo(t, Math.max(10, cols())).map((l) => [[l, role]]);
+    const out = [...para(introOpening(planet()), "accent"), "", ...para(HOWTO_STORY, "dim"), "", ...climbLines(cols()), "", ...para(STRIP, "dim")];
     for (const [head, rows] of coarse() ? HOW_TOUCH : HOW) {
       if (out.length) out.push("");
       if (head) out.push([[head, "accent"]]);

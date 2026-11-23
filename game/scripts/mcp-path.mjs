@@ -18,7 +18,7 @@ import { CONSOLE_TOOL, runConsoleTool } from "../client/sim/console.js";
 import { canTrade } from "../client/sim/trade.js";
 import { npcSectors } from "../client/sim/npc.js";
 import { galaxyOf } from "../client/sim/galaxy.js";
-// A welded Warp core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
+// A welded Folding Core (plan 36's last rung) in the ship's first free cell and Quintessence for its jumps, as a crew that built one has.
 const giveDrive = (sh) => { for (let z = 0; z < 3; z++) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (!sh.pieces.some((q) => q.x === x && q.y === y && q.z === z)) { sh.pieces.push({ id: `wd-${sh.id}`, x, y, z, kind: "cube", dir: "", profile: "straight", color: "#B7B7FF", welded: true, by: sh.name, block: "warpDrive" }); sh.items.Quintessence = (sh.items.Quintessence || 0) + 4; return; } };
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -45,10 +45,10 @@ function inProcess() {
   check("look: land is greyed with the validator's reason", l.actions.land === canDescend(state, ship), l.actions.land);
   const refused = call("land");
   check("a refused land returns the same string as the validator", !refused.ok && refused.text === canDescend(state, ship), refused.text);
-  check("launch is refused: no Thruster", call("launch").text === "NO FLIGHT ENGINE");
+  check("launch is refused: no Thruster", call("launch").text === "NO ANTIGRAVITY FIELD");
   check("fly_to an unknown place is refused", !call("fly_to", { target: "nowhere" }).ok);
   const away = l.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
-  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO FLIGHT ENGINE");
+  check("fly_to another planet is refused: no Thruster", call("fly_to", { target: away.name }).text === "NO ANTIGRAVITY FIELD");
   gotoChecks(state, ship, call, runUntil, away);
   gotoFlightChecks();
   const m = call("map").data;
@@ -177,7 +177,7 @@ function inProcess() {
   check("a lane from home leads to a sector with an NPC base", !!lane, lane?.name);
   call("launch");
   const nod = call("fly_to", { target: lane.name });
-  check("fly_to another sector without a Warp core is refused", !nod.ok && /NO WARP CORE/.test(nod.text), nod.text);
+  check("fly_to another sector without a Folding Core is refused", !nod.ok && /NO FOLDING CORE/.test(nod.text), nod.text);
   giveDrive(ship);
   const w = call("fly_to", { target: lane.name });
   check("fly_to a sector by name orders the warp", w.ok && ship.order?.kind === "warp", w.text);
@@ -219,7 +219,7 @@ function inProcess() {
   check("a tool runs through the console too", lk.ok && /"ship"/.test(lk.text), lk.text.split("\n")[1]);
 }
 
-// goto (plan 53): a drive on this face to a base without a flight engine, and the refusals, each with its reason.
+// goto (plan 53): a drive on this face to a base without an antigravity field, and the refusals, each with its reason.
 function gotoChecks(state, ship, call, runUntil, away) {
   const body = state.sectors[state.galaxy.home].planets.find((p) => p.id === ship.surface), face = faceOf(ship, body), side = layoutOf(state, body, face).side;
   const at = () => [Math.floor(ship.x / CELL_UNITS), Math.floor(ship.y / CELL_UNITS)];
@@ -235,7 +235,7 @@ function gotoChecks(state, ship, call, runUntil, away) {
   check("fly_to a base on this surface drives to it, not ALREADY AT the planet", fl.ok && ship.order?.kind === "go" && ship.order.target === fb.id, fl.text);
   ship.order = null;
   const g = call("goto", { target: "outpost" });
-  check("goto a base on this surface without a flight engine: one drive leg and an ETA", g.ok && g.data.route.length === 1 && g.data.route[0].leg === "drive" && g.data.eta_s > 0 && ship.order?.kind === "go", g.text);
+  check("goto a base on this surface without an antigravity field: one drive leg and an ETA", g.ok && g.data.route.length === 1 && g.data.route[0].leg === "drive" && g.data.eta_s > 0 && ship.order?.kind === "go", g.text);
   check("look follows the goto as the ship's order", call("look").data.ship.order?.kind === "go");
   const took = runUntil(() => !ship.order, 600);
   check("it arrives beside the base, inside its area", !ship.order && nearStructure(state, ship, fb) && ship.surface === body.id, `${baseDistance(ship, fb).toFixed(1)} cells from its centre after ${took.toFixed(1)} s (ETA ${g.data.eta_s} s)`);
@@ -254,16 +254,16 @@ function gotoChecks(state, ship, call, runUntil, away) {
   check("goto a walled-off cell is refused: NO PATH and the blocker", !np.ok && /^NO PATH: STRUCTURES CUT IT OFF \(.*PEN/.test(np.text) && ship.order === null, np.text);
   check("goto off the surface is refused", call("goto", { x: side + 5, y: 1 }).text === "OFF THE SURFACE");
   state.structures = state.structures.filter((x) => x !== ring);
-  // Another planet without a flight engine; a sector with no lane; a sector a lane away without a Warp core.
+  // Another planet without an antigravity field; a sector with no lane; a sector a lane away without a Folding Core.
   const ap = call("goto", { target: away.name });
-  check("goto another planet without a flight engine is refused", ap.text === "NO FLIGHT ENGINE", ap.text);
+  check("goto another planet without an antigravity field is refused", ap.text === "NO ANTIGRAVITY FIELD", ap.text);
   const m = call("map").data, lanes = new Set(m.lanes.map((x) => x.index));
   let far = -1;
   for (let i = 0; i < state.galaxy.count && far < 0; i++) if (i !== ship.sectorIndex && !lanes.has(i)) far = i;
   if (far >= 0) { const r = call("goto", { target: String(far) }); check("goto a sector with no lane from here is refused: NO LANE TO <SECTOR>", !r.ok && /^NO LANE TO /.test(r.text), r.text); }
   else check("a sector with no lane from home exists to test", false, `${state.galaxy.count} sectors`);
   const nw = call("goto", { target: m.lanes[0].name });
-  check("goto a sector a lane away without a Warp core is refused: NO WARP CORE", !nw.ok && nw.text === "NO WARP CORE", nw.text);
+  check("goto a sector a lane away without a Folding Core is refused: NO FOLDING CORE", !nw.ok && nw.text === "NO FOLDING CORE", nw.text);
   check("goto nowhere is refused", /^NO SUCH PLACE/.test(call("goto", { target: "nowhere" }).text));
   check("goto with nothing is refused", call("goto").text === "GOTO NEEDS A target, A field OR x AND y");
   ship.order = null;
@@ -293,7 +293,7 @@ function foldChecks() {
   check("fold with no player ship keeps the agent ship for the player to take", st.ships.includes(lone));
 }
 
-// goto another body with a flight engine and Carbon: one order that launches, flies and lands.
+// goto another body with an antigravity field and Carbon: one order that launches, flies and lands.
 function gotoFlightChecks() {
   const st = createWorld("mcp-goto", 11), sh = spawnShip(st, "ACE");
   const call = (tool, args = {}) => runTool(st, sh, tool, args);
@@ -301,7 +301,7 @@ function gotoFlightChecks() {
   const homeP = homePlanet(st);
   const to = call("look").data.bodies.find((p) => !p.moonOf && p.id !== homeP.id && !p.hazard) ?? call("look").data.bodies.find((p) => !p.moonOf && p.id !== homeP.id);
   const g = call("goto", { target: to.name, risk: true });
-  check(`goto ${to.name} with a flight engine: the route's legs end in a landing`, g.ok && g.data.route.at(-1).leg === "land" && g.data.route.some((l) => l.leg === "fly"), g.text);
+  check(`goto ${to.name} with an antigravity field: the route's legs end in a landing`, g.ok && g.data.route.at(-1).leg === "land" && g.data.route.some((l) => l.leg === "fly"), g.text);
   const t0 = st.t;
   while (sh.surface !== to.id && st.t - t0 < 900) step(st, DT);
   check(`it lands on ${to.name} in one order`, sh.surface === to.id && !sh.order, `${(st.t - t0).toFixed(1)} s, ETA ${g.data?.eta_s} s; ${st.log.at(-1)}`);

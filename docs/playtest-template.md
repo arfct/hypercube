@@ -12,10 +12,10 @@ One record per playtest session, filled in by whoever ran it, so a number in the
 | Players | how many, and whether each had played before (handles only, no names) | a first-timer's ten minutes are the ones that matter |
 | Wall-clock time at each rung | minutes from the first connect to the first weld of a Furnace (R1), a Chemistry Lab (R2), a Refinery (R3), a Reactor | plan 36's staging table, line by line |
 | Ore mined per kind | the count of each raw mined by hand, and by Extractor where one ran | which ores the climb really needed, against plan 47's costs |
-| Waiting on the Kit or a machine | minutes spent with nothing to do while the Kit or a Furnace finished a batch | the Kit's 3 to 1 and 10 s are meant to be the first chore a Furnace removes |
+| Waiting on the Crucible or a machine | minutes spent with nothing to do while the Crucible or a Furnace finished a batch | the Crucible's 3 to 1 and 10 s are meant to be the first chore a Furnace removes |
 | Power shortfalls | each `WENT DARK` line, with the machine and the minute | plan 48's numbers against what a crew actually welds |
 | First trip off the home planet | the minute, the destination, and what it was for | plan 36 expects it to be the moon, for Tungsten ore |
-| What the player tried and could not do | each refusal string seen (`NEED 2 CERAMIC, HAVE 0`, `CARGO FULL`, `NO FLIGHT ENGINE`) and each thing tried that the game has no verb for | the gaps a plan does not know about |
+| What the player tried and could not do | each refusal string seen (`NEED 2 CERAMIC, HAVE 0`, `CARGO FULL`, `NO ANTIGRAVITY FIELD`) and each thing tried that the game has no verb for | the gaps a plan does not know about |
 | Notes | anything else: confusion, a toast nobody read, a number that felt wrong | |
 | Proposed changes | each number the session suggests changing, as old, new and the evidence | the input to the next catalog PR (below) |
 
@@ -45,7 +45,7 @@ ORE MINED (by hand / by Extractor)
   GRAPHITE:       /
   <home ores>:    /
 
-WAITING ON THE KIT OR A MACHINE (minutes, what):
+WAITING ON THE CRUCIBLE OR A MACHINE (minutes, what):
 POWER SHORTFALLS (minute, machine):
 FIRST TRIP OFF HOME (minute, where, for what):
 TRIED AND COULD NOT (refusal or missing verb):
@@ -61,15 +61,15 @@ Plan 36's pacing proposal (proposal 5) predicts the first rung. This row is the 
 | Field | Predicted by plan 36 | How it is reached |
 |---|---|---|
 | R1 Furnace | under 10 minutes | the Furnace costs 3 Aluminum ingot and 2 Ceramic (plan 47) |
-| Ore mined by hand | 9 Aluminum ore, 6 Clay | at the Kit's 3 to 1 (plan 46), 15 raw, which the starter ship's 20 holds |
+| Ore mined by hand | 9 Aluminum ore, 6 Clay | at the Crucible's 3 to 1 (plan 46), 15 raw, which the starter ship's 20 holds |
 | Time mining | about 30 s | 15 ore at one per 2 s (`HAND_SCOOP_PERIOD` in `game/sim/constants.ts`) |
-| Waiting on the Kit | about 50 s, mostly overlapping the mining | 5 batches of 10 s, run while the ship mines and flies |
+| Waiting on the Crucible | about 50 s, mostly overlapping the mining | 5 batches of 10 s, run while the ship mines and flies |
 | Welding | two figure trips | 5 units of material at 4 a trip (`FIGURE_LOAD`) |
 | The rest of the ten minutes | descending, finding the fields, opening the ship level or founding a base, picking the Furnace | the margin the target leaves for a first-timer |
 | R2 | end of a first hour | the moon trip for Tungsten ore |
 | R3 | a first evening | Iron ore from another planet |
 
-A real session that welds the Furnace at 4 minutes says the margin is wide and the Kit is not yet a chore; one at 15 minutes says where the time went in its waiting and could-not lines, and the proposed change follows from that.
+A real session that welds the Furnace at 4 minutes says the margin is wide and the Crucible is not yet a chore; one at 15 minutes says where the time went in its waiting and could-not lines, and the proposed change follows from that.
 
 ## A worked example: the scripted climb to the first warp
 

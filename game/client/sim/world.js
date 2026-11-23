@@ -45,6 +45,8 @@ const SLOPE_DIRS = ["N", "E", "S", "W"], CORNER_DIRS = ["NE", "SE", "SW", "NW"];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const HALF = K.STRUCTURE_CELLS / 2;
 // A structure's grid side in cells: SURFACE_BASE_CELLS on a surface (plan 60), STRUCTURE_CELLS in space.
+// A name with its article, in the log's capitals: A PAD, AN ANTIGRAVITY FIELD.
+const a = (name) => `${/^[AEIOU]/.test(name) ? "AN" : "A"} ${name}`;
 export function gridCells(s) { return s.plane === "surface" ? K.SURFACE_BASE_CELLS : K.STRUCTURE_CELLS; }
 export function createWorld(seed, now) {
     const g = galaxyOf(seed, K.GALAXY_SECTORS), sector = generateSector(seed);
@@ -111,13 +113,13 @@ export function warpEdge(state, ship, to) {
         return null;
     return laneEdgePoint(g, sectorOf(state, ship), ship.sectorIndex, to);
 }
-// The refusal when the ship lacks a jump's fuel for its Warp core (`NO QUINTESSENCE`), else null.
+// The refusal when the ship lacks a jump's fuel for its Folding Core (`NO QUINTESSENCE`), else null.
 function jumpShort(ship) {
     const j = blockOf("warpDrive").jump;
     return (ship.items[j.item] || 0) < j.n ? `NO ${j.item.toUpperCase()}` : null;
 }
 function beginWarp(state, ship, lane, to, at = state.t) {
-    // The jump burns the Warp core's fuel (plan 36): checked by canGo, taken here as the lane opens.
+    // The jump burns the Folding Core's fuel (plan 36): checked by canGo, taken here as the lane opens.
     {
         const j = blockOf("warpDrive").jump;
         takeItem(ship.items, j.item, j.n);
@@ -129,7 +131,7 @@ function beginWarp(state, ship, lane, to, at = state.t) {
     ship.holding = null;
     leavePad(ship);
     if (ship.order)
-        ship.order.exe = "WARPING";
+        ship.order.exe = "FOLDING";
 }
 // Arrival: the ship is placed at the new sector's edge nearest the lane, at rest, facing the star.
 function arriveWarp(state, ship) {
@@ -147,7 +149,7 @@ function arriveWarp(state, ship) {
     ship.landed = null;
     ship.surface = null;
     leavePad(ship);
-    log(state, `WARP: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
+    log(state, `FOLD: ${g.sectors[w.from].name} -> ${g.sectors[w.to].name}`);
 }
 export const computerPiece = (id, x, y, z, by) => ({ id, x, y, z, kind: "cube", dir: "", orient: 0, profile: "straight", color: PIECE_COLORS[1], welded: true, by, block: "computer" });
 // The FIG. 03 hull (plan 22, proposal 5), the reference ship that thrust over mass is measured
@@ -380,10 +382,10 @@ export function unload(ship, s) {
 }
 // The cargo a Haul or a dock would unload: everything but the fuel reserves.
 export function cargoToUnload(ship) { return cargoOf(ship) - fuelsOf(ship.pieces).reduce((a, f) => a + Math.min(ship.items[f] || 0, fuelReserve(ship, f)), 0); }
-// What a ship keeps of an item: its reserve of each fuel its thrusters (or Warp core) burn, else 0.
+// What a ship keeps of an item: its reserve of each fuel its thrusters (or Folding Core) burn, else 0.
 export function fuelReserve(ship, item) { return reserveOf(ship.pieces, item); }
 // What blocks a ship on a surface: structures' pieces and the face's edge always; rock and the
-// border range when driving (plans 16, 54); the range in flight too below a Flight engine Mk2's reach
+// border range when driving (plans 16, 54); the range in flight too below a Flight engine's reach
 // (plan 36). Cleared rock is clear.
 export function blockedAt(state, planet, mode, face = homeFace(planet), reach = REACH.system) {
     const layout = layoutOf(state, planet, face), ground = groundAt(state, planet, face), cells = new Set();
@@ -1159,7 +1161,7 @@ export function validPiece(p, cells = K.STRUCTURE_CELLS) {
         if (hasSides(p.kind) && dirOfOrient(p.kind, p.orient) !== p.dir)
             return "BAD PIECE";
         if (tiltOf(p.orient) && hasSides(p.kind) && !canTip(block.id, p.kind))
-            return `A ${block.name.toUpperCase()} STAYS UPRIGHT`;
+            return `${a(block.name.toUpperCase())} STAYS UPRIGHT`;
     }
     if (p.kind === "flat" && p.z !== 0)
         return `A ${block.name.toUpperCase()} SITS ON THE FOUNDATION`;
@@ -1334,7 +1336,7 @@ export function turnPiece(state, ship, id, pieceId, quarters, orient) {
         if (!validOrient(orient))
             return "BAD ORIENTATION";
         if (tiltOf(orient) && !canTip(piece.block, piece.kind))
-            return `A ${blockOf(piece.block).name.toUpperCase()} STAYS UPRIGHT`;
+            return `${a(blockOf(piece.block).name.toUpperCase())} STAYS UPRIGHT`;
         next = orient;
     }
     else
@@ -1383,7 +1385,7 @@ export function weldPiece(state, ship, id, pieceId) {
     ship.builtAt = state.t;
     return null;
 }
-// The new core takes the old one's state (the Kit's batch, the Cockpit's charge, a pause) as it takes its place.
+// The new core takes the old one's state (the Crucible's batch, the Cockpit's charge, a pause) as it takes its place.
 function moveCore(old, to, pieces) {
     pieces.splice(pieces.indexOf(old), 1);
     if (old.batch)
@@ -1538,7 +1540,7 @@ export function extractorCell(state, s) {
         }
     return best;
 }
-// Each fuel thruster fires on its own fuel (the Flight engines on Carbon, the Launch thrusters on
+// Each fuel thruster fires on its own fuel (the Antigravity fields on Carbon, the Launch thrusters on
 // Propellant); with none fuelled the reason names the fuel the first dry one wants.
 export function thrustOf(state, ship) {
     let fuel = 0, ions = [], dry = null;
@@ -1558,7 +1560,7 @@ export function thrustOf(state, ship) {
     const ionThrust = blockOf("ion").thrust, ionDraw = blockOf("ion").draws;
     const lit = ship.thrust > 0 ? ions.filter((q) => !q.dark).length : Math.min(ions.length, Math.floor(powerAvailable(state, ship) / ionDraw + 1e-9));
     const ion = lit * ionThrust, thrust = fuel + ion, wants = dry ? `NO ${dry.toUpperCase()}` : null;
-    const reason = thrust > 0 ? null : !wants && !ions.length ? "NO FLIGHT ENGINE" : wants && ions.length ? `${wants} OR POWER` : wants ?? "NO POWER";
+    const reason = thrust > 0 ? null : !wants && !ions.length ? "NO ANTIGRAVITY FIELD" : wants && ions.length ? `${wants} OR POWER` : wants ?? "NO POWER";
     return { thrust, fuel, ion, reason };
 }
 // Whether a ship can feed a thruster that burns `item`: burn left of it, or one aboard.
@@ -1691,10 +1693,10 @@ export function canGo(state, ship, target) {
             return "NO SUCH SECTOR";
         if (to === ship.sectorIndex)
             return `ALREADY IN ${up(g.sectors[to].name)}`;
-        // The Warp core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
+        // The Folding Core (plans 36, 41) is the last rung of the climb: a ship without one welded stays in its
         // sector, and each jump burns its Quintessence.
         if (!ship.pieces.some((q) => q.welded && q.block === "warpDrive"))
-            return "NO WARP CORE";
+            return "NO FOLDING CORE";
         {
             const dry = jumpShort(ship);
             if (dry)
@@ -1964,7 +1966,7 @@ export function canHaul(state, ship) {
         if (why)
             return why;
     }
-    // From another face of the base's body, the haul crosses (plan 55): a Flight engine Mk2 or above.
+    // From another face of the base's body, the haul crosses (plan 55): a Flight engine or above.
     if (otherFace) {
         const why = reachWhy(state, ship, REACH.flight);
         if (why)
@@ -1982,7 +1984,7 @@ export function canMode(ship, mode, state) {
         return "NO SUCH MODE";
     if (!ship.surface)
         return "ONLY ON A SURFACE";
-    return mode === "fly" ? (state ? thrustReason(state, ship) : hasThruster(ship) ? null : "NO FLIGHT ENGINE") : driveReason(ship);
+    return mode === "fly" ? (state ? thrustReason(state, ship) : hasThruster(ship) ? null : "NO ANTIGRAVITY FIELD") : driveReason(ship);
 }
 // The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
 export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }
@@ -2247,11 +2249,11 @@ function shipMember(state, ship, s) {
     const thrusting = ship.thrust > 0 && !ship.surface && !ship.landed && !ship.holding && !ship.warp;
     return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting, wants: () => kitWants(state, ship) };
 }
-// What a ship's Kit may refine (plan 72, Decision 2a): only what something waits on, as how many
+// What a ship's Crucible may refine (plan 72, Decision 2a): only what something waits on, as how many
 // more of each item are wanted than are held. Three things wait: a frame in reach (unwelded, on the
 // ship's own grid or a base it is at) short of its cost, and what a composite in that cost is made
 // from; the guide's next step (its block's cost, its items, and the thing its act says to refine; and
-// the Smelt at the Kit step while it is undone, whatever the order the ship takes the ladder in);
+// the Smelt at the Crucible step while it is undone, whatever the order the ship takes the ladder in);
 // and plan 46's emergency fuel, which planBatch reads from the ship itself. Held is the cargo and
 // the pools of the bases the ship is at; the guide counts the crew's bases too.
 export function kitWants(state, ship) {
@@ -2274,7 +2276,7 @@ export function kitWants(state, ship) {
             for (const i of made.inputs)
                 want(i, short - held(i));
     }
-    // Smelt at the Kit is the step that asks the Kit itself: until the ship's track has it, one of anything the Kit makes is waited on.
+    // Smelt at the Crucible is the step that asks the Crucible itself: until the ship's track has it, one of anything the Crucible makes is waited on.
     if (state.goals?.tracks[ship.id]?.smelt === undefined)
         for (const raw of machineOf("cockpit")?.takes ?? []) {
             const mat = itemOf(raw)?.refinesTo;
@@ -2354,7 +2356,7 @@ function tickEconomy(state, dt) {
         }
         const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch.has(q.id))
             darkWatch.set(q.id, { line: `${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined, 
-        // A machine that stops for room says so once (plan 72, bug 9): ALPHA: KIT OUTPUT FULL, 1 GLASS WAITS.
+        // A machine that stops for room says so once (plan 72, bug 9): ALPHA: CRUCIBLE OUTPUT FULL, 1 GLASS WAITS.
         (q, mem, item, n) => { const line = `${mem.name}: ${machineOf(q.block)?.name ?? blockOf(q.block).name} output full, ${n} ${item} waits`; if (fullWatch)
             fullWatch.push(line);
         else
@@ -3176,7 +3178,7 @@ function surfaceTicks(state, ship, dt) {
             ship.speed = Math.max(cap, ship.speed - K.DRIVE_ACCEL);
         const a = headingOf(ship.brad), dx = Math.cos(a) * ship.speed, dy = Math.sin(a) * ship.speed;
         const aheadX = ship.x + dx + Math.sign(dx) * K.OBSTACLE_AHEAD, aheadY = ship.y + dy + Math.sign(dy) * K.OBSTACLE_AHEAD;
-        // Flying into the face's edge with a Flight engine Mk2 or above crosses it (plan 55).
+        // Flying into the face's edge with a Flight engine or above crosses it (plan 55).
         if (ship.mode === "fly" && ship.speed > 0 && ground(cell(aheadX), cell(aheadY)) === OFF && shipReach(state, ship) >= REACH.flight) {
             const near = edgeNear(layout, aheadX / K.CELL_UNITS, aheadY / K.CELL_UNITS);
             if (!crossEdge(state, ship, near.k))

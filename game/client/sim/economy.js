@@ -59,11 +59,11 @@ export function shipCapacity(pieces) { return pieces.filter((q) => q.welded && i
 export function structureCapacity(s) { return s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
-// wants (plan 72, Decision 2a): given, a Kit starts a batch only for a product it names as wanted;
+// wants (plan 72, Decision 2a): given, a Crucible starts a batch only for a product it names as wanted;
 // the emergency fuel above needs no one's asking.
 export function planBatch(m, reach, outs, fuelShort = false, on, wants) {
     let best = null, bestCount = Infinity;
-    // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
+    // Emergency fuel (plan 46, The Kit): a Crucible whose ship is nearly dry (under FUEL_LOW) makes Carbon
     // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
     // that ran out with ore aboard can still get home.
     if (fuelShort && m.id === "kit") {
@@ -119,8 +119,8 @@ function deliver(outs, name, n) {
     addItem(d.items, name, n);
     return true;
 }
-// A Kit's ship is nearly out of fuel: it has a thruster that burns Carbon and under FUEL_LOW in reach.
-// The Kit makes only Carbon, so a ship dry of Propellant waits for an Alembic.
+// A Crucible's ship is nearly out of fuel: it has a thruster that burns Carbon and under FUEL_LOW in reach.
+// The Crucible makes only Carbon, so a ship dry of Propellant waits for an Alembic.
 export const FUEL_LOW = 2;
 export function fuelShortOf(m, mem) {
     return m.id === "kit" && countIn(mem.reach, KIT_FUEL) < FUEL_LOW && mem.pieces.some((q) => q.welded && blockOf(q.block).burns?.item === KIT_FUEL);
@@ -152,7 +152,7 @@ function runMachine(m, q, mem, dt, onFull) {
                 continue;
             }
             // The batch's own inputs made room in the first inventory when it started; a scoop that has
-            // filled it since does not strand the output (a Kit mining to a full hold stalled for good).
+            // filled it since does not strand the output (a Crucible mining to a full hold stalled for good).
             const first = mem.outs[0];
             if (first && (q.batch.took ?? 0) >= q.batch.n && totalOf(first.items) + q.batch.n <= first.cap + (q.batch.took ?? 0)) {
                 addItem(first.items, q.batch.out, q.batch.n);

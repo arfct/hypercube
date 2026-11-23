@@ -41,17 +41,17 @@ export const GOALS: Goal[] = [
   { id: "sensor", title: "Weld a Material sensor", how: "Weld it on your ship, then Scan", why: "to find ore fields", block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
   // Stage 1, the landing face (plan 36).
   { id: "mine", title: "Mine ore", how: "Mine a Quartz or Clay field", why: "ore for Glass and Ceramic", items: ["Quartz", "Clay"], done: ({ ship }) => holdsStage(ship.items, "raw", "Stone") || ship.pieces.some((q) => !!q.batch) },
-  { id: "smelt", title: "Smelt at the Kit", how: "The Kit refines 3 raw to 1", why: "materials to build with", use: "Wait for the Kit", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
+  { id: "smelt", title: "Smelt at the Crucible", how: "The Crucible refines 3 raw to 1", why: "materials to build with", use: "Wait for the Crucible", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
   { id: "found", title: "Place a base", how: "Place base, away from rock", why: "a house for the Furnace", found: true, done: ({ base }) => own(base) },
   { id: "power", title: "Power it", how: "Weld it on the base; burns Coal", why: "to run the base's machines", block: "generator", done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
   { id: "furnace", title: "Weld a Furnace", how: "Weld it in the base", why: "to smelt Copper and Iron", block: "furnace", done: ({ base }) => own(base) && welded(base, "furnace") },
-  { id: "refine", title: "Refine at the base", how: "Haul ore in; it runs itself", why: "ingots for the Flight engine", use: "Haul ore into the base", items: ["Coal"], done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
-  { id: "learn", title: "Learn the Flight engine", how: `Learn it: ${priceOf("thruster")} Data`, why: "to fly over rock", block: "thruster", done: ({ state, ship }) => isKnown(state, ship, "thruster") },
-  { id: "thruster", title: "Weld a Flight engine", how: "Weld it; carry Carbon for fuel", why: "to fly over rock", block: "thruster", done: ({ ship }) => ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust) },
+  { id: "refine", title: "Refine at the base", how: "Haul ore in; it runs itself", why: "ingots for the Antigravity field", use: "Haul ore into the base", items: ["Coal"], done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
+  { id: "learn", title: "Learn the Antigravity field", how: `Learn it: ${priceOf("thruster")} Data`, why: "to fly over rock", block: "thruster", done: ({ state, ship }) => isKnown(state, ship, "thruster") },
+  { id: "thruster", title: "Weld an Antigravity field", how: "Weld it; carry Carbon for fuel", why: "to fly over rock", block: "thruster", done: ({ ship }) => ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust) },
   { id: "lab", title: "Weld an Alembic", how: "Weld it on the base", why: "to make Propellant", block: "alembic", done: ({ base }) => own(base) && welded(base, "alembic") },
   { id: "mk2", title: "Computer Mk.2", how: "Place it on the base", why: "to run stage 2 machines", block: "computer2", done: ({ base }) => own(base) && builtTier(base!) >= 2 },
   // Stage 2, the home planet's faces.
-  { id: "flight", title: "Weld a Flight engine Mk2", how: "Weld it; it flies over ranges", why: "to fly over the ranges", block: "flightThruster", done: ({ ship }) => ship.pieces.some((q) => q.welded && reach(q.block) >= 2) },
+  { id: "flight", title: "Weld a Flight engine", how: "Weld it; it flies over ranges", why: "to fly over the ranges", block: "flightThruster", done: ({ ship }) => ship.pieces.some((q) => q.welded && reach(q.block) >= 2) },
   { id: "cross", title: "Cross to another face", how: "Fly into the face's edge", why: "Aluminum ore lies past the range", go: "Fly across the face's edge", items: ["Aluminum ore"], done: ({ ship }) => !!ship.crossed },
   { id: "propellant", title: "Make Propellant", how: "The Alembic: Resin + Carbon", why: "fuel for the launch", items: ["Propellant"], done: ({ ship, base }) => (ship.items.Propellant ?? 0) > 0 || (!!base && (base.items.Propellant ?? 0) > 0) },
   { id: "mk3", title: "Computer Mk.3", how: "Place it on the base", why: "to run stage 3 machines", block: "computer3", done: ({ base }) => own(base) && builtTier(base!) >= 3 },
@@ -73,7 +73,7 @@ export const GOALS: Goal[] = [
   { id: "drone", title: "Build a drone", how: "Base Computer: Build drone", why: "to haul while you fly", use: "Build a drone at the Computer", done: ({ state, base }) => own(base) && (state.drones ?? []).some((d) => d.base === base!.id) },
   { id: "mk5", title: "Computer Mk.5", how: "Place it on the base", why: "to run stage 5 machines", block: "computer5", done: ({ base }) => own(base) && builtTier(base!) >= 5 },
   // Stage 5, the galaxy.
-  { id: "warp", title: "Warp", how: "Weld it, load Quintessence, Warp", why: "to leave this system", go: "Warp", block: "warpDrive", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
+  { id: "warp", title: "Fold", how: "Weld it, load Quintessence, Fold", why: "to leave this system", go: "Fold", block: "warpDrive", done: ({ state, ship }) => !!ship.warp || ship.sectorIndex !== state.galaxy.home },
 ];
 
 export function emptyGoals(): GoalsState { return { tracks: {}, of: {} }; }
@@ -194,7 +194,7 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
     const it = itemOf(k), miss = n - count(k);
     const raw = it?.stage === "raw" ? null : bedOf(k);
     if (raw && depth < 3) {
-      // The best refiner the crew has welded, else the Kit for what it takes, else the Furnace's 2 to 1.
+      // The best refiner the crew has welded, else the Crucible for what it takes, else the Furnace's 2 to 1.
       const built = MACHINES.filter((m) => REFINERS.includes(m.block) && mine.some((s) => welded(s, m.block))).sort((a, b) => a.batchIn / a.batchOut - b.batchIn / b.batchOut)[0];
       const kit = MACHINES.find((m) => m.id === "kit"), m = built ?? (kit?.takes?.includes(raw) ? kit : MACHINES.find((x) => x.id === "furnace"));
       const rawWant = m ? Math.ceil(miss / m.batchOut) * m.batchIn : miss;
@@ -222,7 +222,7 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
       return { kind: "place", block: id, text: `Place a ${name}` };
     }
     for (const k of g.items ?? []) if (has(k)) return then(g);
-    // Mine ore: either field does. The Kit's step: the ore it takes, then the wait.
+    // Mine ore: either field does. The Crucible's step: the ore it takes, then the wait.
     if (g.id === "mine") return { kind: "collect", item: "Quartz", have: 0, want: 1, text: "Collect Quartz or Clay" };
     if (g.id === "smelt") { const kit = MACHINES.find((m) => m.id === "kit"), raw = kit?.takes?.find((k) => has(k, kit.batchIn)); return raw ? then(g) : { kind: "collect", item: "Quartz", have: count("Quartz"), want: kit?.batchIn ?? 3, text: `Collect Quartz or Clay ${Math.max(count("Quartz"), count("Clay"))}/${kit?.batchIn ?? 3}` }; }
     if (g.id === "propellant") return short("Propellant", 1) ?? then(g);

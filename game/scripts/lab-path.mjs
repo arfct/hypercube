@@ -106,7 +106,7 @@ const METALS = ["Lead ingot", "Aluminum ingot", "Copper ingot", "Iron ingot", "G
   check("the batch it was making finishes, and it then makes nothing more", b.items.Steel === 1 && Object.keys(made(b)).length === 1 && machineStatus(loaded, b, l).state === "unset", JSON.stringify(made(b)));
 }
 
-// 6. A docked ship's Kit draws on the base's stock (the owner's decision on issue 177): docked, it
+// 6. A docked ship's Crucible draws on the base's stock (the owner's decision on issue 177): docked, it
 // refines the base's raw into the ship's cargo; beside the base and not docked, it does not.
 {
   const { state, base, ship } = world({ flies: false, items: { Clay: 9 } });
@@ -114,7 +114,7 @@ const METALS = ["Lead ingot", "Aluminum ingot", "Copper ingot", "Iron ingot", "G
   run(state, 120);
   check("a ship holding beside the base, not docked, leaves the base's Clay alone", base.items.Clay === 9 && !ship.items.Ceramic, JSON.stringify([base.items, ship.items]));
   ship.pad = { structure: base.id, piece: base.pieces.find((q) => q.block === "pad").id };
-  // Plan 72, Decision 2a: the Kit refines what something waits on, here three Flight engine frames' Ceramic.
+  // Plan 72, Decision 2a: the Crucible refines what something waits on, here three Antigravity field frames' Ceramic.
   for (let i = 0; i < 3; i++) ship.pieces.push({ id: `wait${i}`, x: 12, y: 12 - i, z: 2, kind: "slope", dir: "W", orient: 0, profile: "straight", color: "", welded: false, by: ship.name, block: "thruster" });
   run(state, 150);
   check("docked, it refines the base's Clay into the ship's cargo", !base.items.Clay && ship.items.Ceramic === 3, JSON.stringify([base.items, ship.items]));

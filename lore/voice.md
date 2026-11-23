@@ -4,7 +4,7 @@ First pass, 2026-11-09. Who tells the story in `lore/`, and the rules that write
 
 ## Who is speaking
 
-The Chronicle is written by a Reader of the Third Archive in W1800 for the Founder's Book, the short history every Founding carries on the throw. She has never seen the Earth. She has read the copies of everything the Library kept for eighteen centuries, and she writes for three people who are about to be thrown to a world no catalogue holds, who will read her once on the way out and then use the book for its recipes.
+The Chronicle is written by a Reader of the Third Archive in W1800 for the Founder's Book, the short history every Founding carries on the fold. She has never seen the Earth. She has read the copies of everything the Library kept for eighteen centuries, and she writes for three people who are about to be folded to a world no catalogue holds, who will read her once on the way out and then use the book for its recipes.
 
 What she believes shapes every sentence:
 

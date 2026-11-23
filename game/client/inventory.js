@@ -32,7 +32,7 @@ export function itemLine(name, n, cols) {
 function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [itemName(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
 const runsWidth = (runs) => runs.reduce((a, r) => a + colsOf(r[0]), 0);
 // A machine's list under its status, without the word NEEDS (plan 72, workstreams B and C), from the sim's
-// machineStatus: a Kit with nothing waiting on it (state "idle") lists what it could make from the hold (st.could),
+// machineStatus: a Crucible with nothing waiting on it (state "idle") lists what it could make from the hold (st.could),
 // names only; a refiner that waits lists by name the raws it takes that the crew has found, with no counts; a lab's
 // missing inputs keep theirs. found(name): has the viewer's crew found the item (sim researched).
 export function needList(m, st, found) {
@@ -92,7 +92,7 @@ export function createInventory(host, deps) {
   const catalogB = iconButton("checklist", "Guide: materials (K)");
   catalogB.hidden = !deps.buildWindow;
   // Two tabs at the top (2026-11-15): Cargo (the ship's hold and the base in reach) and Ship (Ship status: the name,
-  // the Core, the Data and the machines aboard, the Kit's pause switch among them). The amount chips are Cargo's.
+  // the Core, the Data and the machines aboard, the Crucible's pause switch among them). The amount chips are Cargo's.
   const tabs = el("div", "itabs"); tabs.setAttribute("role", "tablist");
   const tabEls = [["cargo", "Cargo"], ["ship", "Ship"]].map(([id, label]) => { const b = el("button", "chip itab"); b.type = "button"; b.dataset.tab = id; b.textContent = label; b.setAttribute("role", "tab"); b.title = id === "ship" ? "Ship status: name, Core, Data, machines and their pause switches" : "Cargo: the ship's hold and the base in reach"; b.onclick = () => setTab(id); tabs.append(b); return b; });
   head.append(tabs, title, chips, catalogB, close);
@@ -164,7 +164,7 @@ export function createInventory(host, deps) {
     const bases = basesInReach(st, me), b = bases.length ? bases[baseIdx % bases.length] : null;
     swap.hidden = bases.length < 2;
     const n = amount, amt = up(amountLabel(n)), sCols = ship.width(), bCols = base.width();
-    // The ship: the cargo, then the machines aboard (the Kit and any Furnace).
+    // The ship: the cargo, then the machines aboard (the Crucible and any Furnace).
     ship.hdrR.set([[["SHIP ", "dim"], [up(me.name), "accent"]], [["CARGO ", "dim"], ...capacityBar(totalOf(me.items), shipCap(me))]]);
     fillRows(ship, me.items, sCols, (item) => {
       const t = b ? transferCount(st, me, b.id, item, n, "base") : "NO BASE IN REACH", j = jettisonCount(st, me, item, n);

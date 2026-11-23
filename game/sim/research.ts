@@ -9,6 +9,7 @@ import { RESEARCH_SECONDS } from "./constants.js";
 import { blockOf, itemOf, BLOCKS, NOT_IN_GAME } from "./catalog.js";
 import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
+import { recordFor, recordLine } from "./records.js";
 
 // Known from the start (plan 56, Settled 4).
 export const STARTER_KNOWN: string[] = ["cockpit", "cargo", "wheels", "armor", "pad", "computer", "storage", "furnace", "generator", "sensor"];
@@ -145,6 +146,8 @@ export function tickResearch(state: WorldState): void {
         s.recordAt = state.t;
         const worth = RECORD_WORTH;
         crew.data += worth; state.log.push(`RECORD READ: +${worth} DATA`);
+        // The Record's text (plan 11, step 5): the log prints what was read.
+        state.log.push(recordLine(recordFor(state.seed, s.id, state.t)));
       }
     } else delete s.recordAt;
   }

@@ -78,7 +78,7 @@ export function stoppedByRange(ship, ground, blocked, cellUnits, range = RANGE) 
   const held = (x, y) => ground(x, y) === range && blocked(x, y);
   return (Math.abs(hx) > 0.05 && held(cell(ship.x + Math.sign(hx) * reach), cell(ship.y))) || (Math.abs(hy) > 0.05 && held(cell(ship.x), cell(ship.y + Math.sign(hy) * reach)));
 }
-export const RANGE_LINE = "THE RANGE: A FLIGHT ENGINE MK2 FLIES OVER IT";
+export const RANGE_LINE = "THE RANGE: A FLIGHT ENGINE FLIES OVER IT";
 
 // ---- the page's side ----
 

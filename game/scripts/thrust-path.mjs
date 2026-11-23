@@ -42,15 +42,15 @@ function arrive(state, ship, label, limit = 400) {
   const light = world(); add(light.ship, "thruster", 6); const a3 = shipAccel(light.state, light.ship);
   // 8 thrusters total (2 starter + 6 added), thrusterBonus = 1 + (8-1)*0.05 = 1.35, ratio clamped at ACCEL_MAX
   // accel = MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35 = 2025
-  check("more Flight engines raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
+  check("more Antigravity fields raise it, clamped at one and a half (with thruster bonus)", Math.abs(a3 - MAIN_ENGINE_ACCEL * ACCEL_MAX * 1.35) < 1e-6, `${a3}`);
   const mk2 = world(); strip(mk2.ship, "thruster"); add(mk2.ship, "thrusterMk3", 1); const a4 = shipAccel(mk2.state, mk2.ship);
-  // One Launch thrusters Mk2 alone (thrust 2, 260 kg for the two Flight engines' 320): no count boost.
-  check("one Launch thrusters Mk2 gives the starter's two Flight engines' thrust on a lighter hull", Math.abs(a4 - MAIN_ENGINE_ACCEL * hull / shipMass(mk2.ship)) < 1e-6, `${a4.toFixed(1)}`);
+  // One Launch thrusters Mk2 alone (thrust 2, 260 kg for the two Antigravity fields' 320): no count boost.
+  check("one Launch thrusters Mk2 gives the starter's two Antigravity fields' thrust on a lighter hull", Math.abs(a4 - MAIN_ENGINE_ACCEL * hull / shipMass(mk2.ship)) < 1e-6, `${a4.toFixed(1)}`);
   const frames = world(); frames.ship.pieces.push({ ...frames.ship.pieces[0], id: "frame", x: 9, welded: false, block: "heavy" });
   check("a frame weighs nothing", shipAccel(frames.state, frames.ship) === a0);
 }
 
-// 2b. Each fuel thruster burns its own fuel: Flight engines Carbon, Launch thrusters Propellant.
+// 2b. Each fuel thruster burns its own fuel: Antigravity fields Carbon, Launch thrusters Propellant.
 {
   const { state, ship } = world(); add(ship, "launchThruster", 2);
   ship.items = { Carbon: 6, Propellant: 6 };
@@ -59,7 +59,7 @@ function arrive(state, ship, label, limit = 400) {
   const lt = world(); strip(lt.ship, "thruster"); add(lt.ship, "launchThruster", 2); lt.ship.items = { Carbon: 6 }; lt.ship.burn = {};
   check("Launch thrusters with only Carbon aboard read NO PROPELLANT", thrustOf(lt.state, lt.ship).thrust === 0 && thrustOf(lt.state, lt.ship).reason === "NO PROPELLANT", thrustOf(lt.state, lt.ship).reason);
   const mix = world(); add(mix.ship, "launchThruster", 2); mix.ship.items = { Carbon: 6 }; mix.ship.burn = {};
-  check("with Carbon only, the Flight engines still fire and the Launch thrusters do not", thrustOf(mix.state, mix.ship).fuel === 2, `${thrustOf(mix.state, mix.ship).fuel}`);
+  check("with Carbon only, the Antigravity fields still fire and the Launch thrusters do not", thrustOf(mix.state, mix.ship).fuel === 2, `${thrustOf(mix.state, mix.ship).fuel}`);
 }
 
 // 2. Fuel thrust stops without fuel, with the reason.
@@ -74,7 +74,7 @@ function arrive(state, ship, label, limit = 400) {
   check("out of fuel, the thrust stops and the reason names it: NO CARBON", thrustOf(state, ship).thrust === 0 && ship.thrust === 0 && thrustOf(state, ship).reason === "NO CARBON", `v ${v.toFixed(0)}`);
   check("Go and the stick are refused with NO CARBON", canGo(state, ship, { kind: "planet", id: state.sector.planets[0].id }) === "NO CARBON" && canPilot(state, ship) === "NO CARBON");
   const none = world(); strip(none.ship, "thruster");
-  check("no thruster at all reads NO FLIGHT ENGINE", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO FLIGHT ENGINE");
+  check("no thruster at all reads NO ANTIGRAVITY FIELD", canGo(none.state, none.ship, { kind: "planet", id: none.state.sector.planets[0].id }) === "NO ANTIGRAVITY FIELD");
 }
 
 // 3. Ion thrust stops without Power.
