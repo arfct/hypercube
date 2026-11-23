@@ -30,7 +30,28 @@ delete a.items.Record;
 check("an unknown block is refused", S.learn(s, a, "nope") === "UNKNOWN BLOCK");
 check("a starter block is already known", S.learn(s, a, "furnace") === "ALREADY KNOWN");
 check(`the Flight engine needs ${S.priceOf("thruster")}`, S.learn(s, a, "computer2") === "NEEDS 400 DATA" && S.lockReason(s, a, "thruster") === "LEARN FLIGHT ENGINE: 150 DATA");
-check("learning the Thruster spends the Data", S.act(s, a, { type: "learn", block: "thruster" }) === null && crew.data === 0 && crew.known.includes("thruster") && S.lockReason(s, a, "thruster") === null);
+// Research takes time (plan 72, Decision 1): the Data is spent at once, the block is known RESEARCH_SECONDS later, one at a time.
+const tLearn = s.t;
+check("learning the Thruster spends the Data and starts its research", S.act(s, a, { type: "learn", block: "thruster" }) === null && crew.data === 0 && !crew.known.includes("thruster") && crew.research?.block === "thruster" && crew.research.t0 === tLearn && crew.research.t1 === tLearn + S.RESEARCH_SECONDS && S.RESEARCH_SECONDS === 30);
+check("the log says so", s.log.some((l) => l === "ALPHA IS RESEARCHING FLIGHT ENGINE: 30 S"), s.log.at(-1));
+check("under research it is not yet welded: RESEARCHING FLIGHT ENGINE", S.lockReason(s, a, "thruster") === "RESEARCHING FLIGHT ENGINE" && S.researchOf(s, b)?.block === "thruster" && Math.abs(S.researchLeft(s, a) - 30) < 1e-6);
+crew.data = 1000;
+check("a second learn is refused while one runs, by a crewmate too, and spends nothing", S.learn(s, b, "computer2") === "RESEARCHING FLIGHT ENGINE" && S.learn(s, a, "thruster") === "RESEARCHING FLIGHT ENGINE" && crew.data === 1000);
+crew.data = 0;
+run(s, S.RESEARCH_SECONDS - 0.5);
+check("half a second short it is still unknown", !crew.known.includes("thruster") && S.researchLeft(s, a) > 0.4);
+run(s, 0.6);
+check("at 30 s it is known, the research cleared and logged", crew.known.includes("thruster") && !crew.research && S.lockReason(s, a, "thruster") === null && s.log.some((l) => l === `${crew.name.toUpperCase()} LEARNED FLIGHT ENGINE`), s.log.at(-1));
+// Counted while away: a world that sleeps across t1 wakes with the block known, by the closed form and by ticks.
+for (const gap of [20, 3600 * 5]) {
+  const w = S.createWorld("research-away", 0), sh = S.spawnShip(w, "AWAY"), c = S.defaultCrew(w);
+  run(w, 1); c.data = 150;
+  const ok = S.learn(w, sh, "thruster") === null, saved = JSON.parse(JSON.stringify(w));
+  S.upgradeState(saved);
+  const short = S.fastForward(saved, gap);
+  const c2 = S.defaultCrew(saved), want = gap >= S.RESEARCH_SECONDS;
+  check(`away ${gap} s through a save: the Flight engine is ${want ? "known on waking, with its line" : "still under research"}`, ok && c2.known.includes("thruster") === want && !!c2.research === !want && (!want || [...saved.log, ...(Array.isArray(short) ? short : short?.lines ?? [])].some((l) => /LEARNED FLIGHT ENGINE/i.test(l))), JSON.stringify(c2.research));
+}
 check("a crewmate may weld it", S.lockReason(s, b, "thruster") === null, S.lockReason(s, b, "thruster"));
 const visitor = S.spawnShip(s, "VISITOR");
 S.newCrew(s, "crew-v", "VISITORS", { ...crew.home }, visitor);

@@ -7,6 +7,8 @@
 // as a tap on the thing would. The geometry is pure (edgePoint, markerAt) and tested in scripts/markers-path.mjs;
 // the scene draws the markers each frame (render/scene.js) once main.js has handed over its side with initMarkers.
 // Nothing here imports the scene, so the file loads in Node for its test.
+import { upper } from "./names.js";
+import { cellsOf } from "@arfct/system-ascii";
 import { accessOf, crewOf, sectorIndexOfStructure, isNpcId, RANGE, OBSTACLE_AHEAD, CAP_FLIGHT } from "./sim/index.js";
 
 // Half a marker's box: the box is a 44 px target, so its centre stands 22 px inside the free view's edge.
@@ -63,7 +65,7 @@ export function clearOfBoth(at, cam, strip, half = MARKER_HALF, gap = 4) {
   return { ...at, y: Math.max(cam?.b ?? 0, strip?.b ?? 0) + gap + half };
 }
 // The short name on a marker.
-export function shortName(name) { const n = String(name ?? "").toUpperCase().trim(); return n.length > NAME_CHARS ? n.slice(0, NAME_CHARS).trimEnd() : n; }
+export function shortName(name) { const n = upper(String(name ?? "")).trim(), c = cellsOf(n); return c.length > NAME_CHARS ? c.slice(0, NAME_CHARS).join("").trimEnd() : n; }
 
 // Is this ship held by a face's range (plans 54, 55)? It is pushing forward and, on an axis it is moving along, the
 // cell the sim checks (OBSTACLE_AHEAD units ahead, plus a tick's travel; sim/world.ts surfaceTicks) is range and
@@ -82,7 +84,7 @@ export const RANGE_LINE = "THE RANGE: A FLIGHT ENGINE MK2 FLIES OVER IT";
 
 export const MARKERS_CSS = `
   #markers { position:absolute; inset:0; pointer-events:none; }
-  #markers .mk { position:absolute; left:0; top:0; width:44px; height:44px; min-width:44px; margin:-22px 0 0 -22px; padding:0; border:0; border-radius:0; background:none; color:var(--lav); cursor:pointer; pointer-events:auto; font-family:"jgs-vector-cell", ui-monospace, monospace; font-size:var(--cell-font); line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; }
+  #markers .mk { position:absolute; left:0; top:0; width:44px; height:44px; min-width:44px; margin:-22px 0 0 -22px; padding:0; border:0; border-radius:0; background:none; color:var(--lav); cursor:pointer; pointer-events:auto; font-family:"jgs-extended-cell", ui-monospace, monospace; font-size:var(--cell-font); line-height:var(--cell-h); letter-spacing:0; text-transform:uppercase; }
   #markers .mk[hidden] { display:none; }
   #markers .mk.guide { color:var(--flag); }
   #markers .mk.mate { color:var(--cyan); }

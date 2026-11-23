@@ -7,7 +7,7 @@
 // (scripts/guidewin-path.mjs); an unlearned row still carries its price for Research; a cost is counted against what is held.
 // Usage: node scripts/buildmenu-path.mjs [seed]
 import { spawnFlyer } from "./flyer.mjs";
-import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
+import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, researchNow, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
 import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows, guideTab, guideTabs, BLOCK_TABS, costParts, heldText, heldOf, dataText } from "../client/buildmenu.js";
 import { guideFor } from "../client/sim/index.js";
 
@@ -105,9 +105,11 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
 {
   const { state, ship } = world();
   const off = itemRows(state, ship, false), on = itemRows(state, ship, true);
-  ok(off.every((r) => r.found && r.lines.length > 0), "Materials lists found items with where they come from or what they are made from");
+  // Plan 71, workstream E: an item the crew has heard of and not found is listed too, its name in the phonemic script.
+  ok(off.every((r) => (r.found || r.state === "heard") && r.lines.length > 0), "Materials lists found and heard items with where they come from or what they are made from");
+  ok(off.every((r) => r.found === (r.state === "known")) && off.filter((r) => !r.found).every((r) => r.label && r.label !== r.name.toUpperCase()), "a found item is named plain and a heard one in the script");
   eq(on.length, ITEMS.length, "with All on every item has a row");
-  ok(on.filter((r) => !r.found).every((r) => r.hint && !("lines" in r)), "an undiscovered item is its riddle alone");
+  ok(on.filter((r) => r.state === "riddle").every((r) => r.hint && !("lines" in r) && r.label === null) && on.some((r) => r.state === "riddle"), "an item never met is its riddle alone");
 }
 
 // The recolor message: validated like turn, free, and undone by sending the old colour.
@@ -178,6 +180,7 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
   for (const id of ["battery", "ion", "extractor", "drill", "heavy", "refinery", "heatShield", "titanium", "largeBattery"]) {
     const b = BLOCKS.find((x) => x.id === id), before = crewOf(state, ship.id).data;
     const why = act(state, ship, { type: "learn", block: id });
+    researchNow(state, crewOf(state, ship.id)); // plan 72: research takes 30 s; ended here (scripts/research-path.mjs times it)
     ok(why === null && b.price > 0 && crewOf(state, ship.id).data === before - b.price && lockReason(state, ship, id) === null && Object.keys(b.cost).every((n) => ITEMS.some((i) => i.name === n && !i.notYet)), `${b.name} is learned for ${b.price} Data and costs only items in the game (${why})`);
   }
 }

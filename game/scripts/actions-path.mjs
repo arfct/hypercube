@@ -6,7 +6,8 @@
 import { flyer } from "./flyer.mjs";
 import { knowAll } from "../client/sim/index.js";
 import { createWorld, spawnShip, setLanded, found, dock, act, planetAt, layoutOf, homePlanet, HOLD_RADII, CELL_UNITS, STRUCTURE_CELLS, galaxyOf, neighboursOf } from "../client/sim/index.js";
-import { barActions, primaryAction, ACTION_IDS } from "../client/actions.js";
+import { barActions, primaryAction, createLaunch, onLaunchConfirmed, goMessage, LAUNCH_ARMED, LAUNCH_ARM_MS, ACTION_IDS } from "../client/actions.js";
+import { defaultHull, canLaunch, FUEL_RESERVE, facesOf, faceOf } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "actions";
 let failures = 0;
@@ -117,6 +118,59 @@ for (const [name, build] of situations) {
     ["in space the act reads Dock, then Undock", dk.label === "Dock" && dk.icon === "flight_land" && un.label === "Undock"],
   ];
   for (const [what, ok] of checks) { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); }
+}
+// Launch (plan 72, Decision 5a): on a surface the large button and Enter are never Launch; the bar's Launch arms on the
+// first tap and sends on the second, within three seconds.
+{
+  const note = (what, ok, detail = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail === "" ? "" : ` (${typeof detail === "string" ? detail : JSON.stringify(detail)})`}`); };
+  const { state, ship } = roverWorld(), view = { selection: null, editing: false, pilotOn: false };
+  const launchOf = (v = view) => barActions(state, ship, v).find((a) => a.id === "descend");
+  const isLaunch = (a) => !!a && (a.id === "descend" || a.msg?.type === "land" || /LAUNCH/i.test(a.label ?? ""));
+  note("a new rover has no flight engine: the bar's Launch is greyed with the sim's reason", launchOf().label === "Launch" && launchOf().reason === canLaunch(state, ship) && launchOf().reason !== null, launchOf().reason);
+  note("and the large button is not Launch", !isLaunch(primaryAction(state, ship, view)), primaryAction(state, ship, view)?.label ?? "none");
+  { let t = 0; const sent = [], l = createLaunch({ now: () => t }), r = l.press(state, ship, launchOf(), (m) => sent.push(m));
+    note("a tap on a greyed Launch says why and arms nothing", r.toast === launchOf().reason && !r.armed && !l.armed(ship) && sent.length === 0, r); }
+  // A ship that can reach orbit, on the surface with nothing near.
+  ship.pieces = defaultHull(ship.id, "thrusterMk3"); ship.items = { Carbon: FUEL_RESERVE, Propellant: FUEL_RESERVE };
+  note("with a thruster that reaches orbit the bar's Launch is open", canLaunch(state, ship) === null && launchOf().reason === null && launchOf().msg.type === "land" && launchOf().msg.on === false);
+  const sels = [null, { kind: "planet", id: ship.surface }, { kind: "field", id: ship.surface, field: 0 }, { kind: "rock", id: ship.surface, x: 1, y: 1 }];
+  note("on a surface the large button, which Enter runs, is never Launch, whatever is selected", sels.every((selection) => !isLaunch(primaryAction(state, ship, { ...view, selection }))) && !isLaunch(primaryAction(state, { ...ship, mode: "fly" }, view)), sels.map((selection) => primaryAction(state, ship, { ...view, selection })?.label ?? "none"));
+  let t = 0; const sent = [], send = (m) => sent.push(m), l = createLaunch({ now: () => t });
+  const first = l.press(state, ship, launchOf(), send);
+  note("one tap on the bar's Launch sends nothing: it arms and says LAUNCH TO ORBIT: TAP AGAIN", sent.length === 0 && first.armed === true && first.toast === LAUNCH_ARMED && LAUNCH_ARMED === "LAUNCH TO ORBIT: TAP AGAIN" && l.armed(ship), first);
+  note("while armed the bar's Launch says so", launchOf({ ...view, launchArmed: l.armed(ship) }).label === "Launch to orbit: tap again" && launchOf({ ...view, launchArmed: l.armed(ship) }).on === true && launchOf().label === "Launch");
+  t = 1000;
+  const second = l.press(state, ship, launchOf(), send);
+  note("a second tap sends land off", second.confirmed === true && second.taken === false && sent.length === 1 && sent[0].type === "land" && sent[0].on === false && !l.armed(ship), sent);
+  note("and the sim lifts the ship off with it", act(state, ship, structuredClone(sent[0])) === null && !ship.surface, ship.surface ?? "in space");
+  // Back on the ground: the arm runs out after three seconds, and belongs to one ship.
+  const back = roverWorld(); back.ship.pieces = defaultHull(back.ship.id, "thrusterMk3"); back.ship.items = { Carbon: FUEL_RESERVE, Propellant: FUEL_RESERVE };
+  const bar = () => barActions(back.state, back.ship, view).find((a) => a.id === "descend");
+  sent.length = 0; t = 0; l.press(back.state, back.ship, bar(), send); t = LAUNCH_ARM_MS - 1;
+  note("the arm holds for three seconds", LAUNCH_ARM_MS === 3000 && l.armed(back.ship));
+  t = LAUNCH_ARM_MS;
+  const late = l.press(back.state, back.ship, bar(), send);
+  note("after three seconds a tap arms again and sends nothing", late.armed === true && sent.length === 0, late);
+  note("the arm is one ship's, and only on a surface", !l.armed({ ...back.ship, id: "other" }) && !l.armed({ ...back.ship, surface: null }) && l.armed(back.ship));
+  l.disarm();
+  note("disarmed, a tap arms again", !l.armed(back.ship) && l.press(back.state, back.ship, bar(), send).armed === true && sent.length === 0);
+  // The hook for the first launch's count (workstream D): it may take the confirmed launch over and send it later.
+  let held = null; const was = onLaunchConfirmed((ctx) => { held = ctx; return true; });
+  const taken = l.press(back.state, back.ship, bar(), send);
+  note("a hook that takes the launch over holds the message back", was === null && taken.confirmed === true && taken.taken === true && sent.length === 0 && held.msg.type === "land" && held.ship === back.ship && held.state === back.state, taken);
+  held.send(); held.send();
+  note("and its send() sends it once", sent.length === 1 && sent[0].on === false, sent.length);
+  onLaunchConfirmed(() => false); sent.length = 0;
+  l.press(back.state, back.ship, bar(), send); l.press(back.state, back.ship, bar(), send);
+  note("a hook that declines leaves the launch to go at once", sent.length === 1);
+  note("the hook is put back", typeof onLaunchConfirmed(was) === "function" && onLaunchConfirmed(null) === null);
+  sent.length = 0; l.press(back.state, back.ship, bar(), send); l.press(back.state, back.ship, bar(), send);
+  note("with no hook the second tap sends", sent.length === 1);
+  // A field on another face of the body (Decision 6a): Go's message carries the face; on the ship's own it does not.
+  const p = back.p, face = faceOf(back.ship, p), other = facesOf(p.shape).findIndex((_, i) => i !== face);
+  const away = goMessage(back.state, back.ship, { kind: "field", id: p.id, field: 0, face: other }), here = goMessage(back.state, back.ship, { kind: "field", id: p.id, field: 0 });
+  note("Go to a field on another face sends the order with its face", away.type === "order" && away.kind === "scoop" && away.field === 0 && away.face === other && !("face" in here), [away, here]);
+  note("and the bar's Go for it is open to a ship that flies, and the sim takes the order", barActions(back.state, back.ship, { ...view, selection: { kind: "field", id: p.id, field: 0, face: other } })[0].reason === null && act(back.state, back.ship, structuredClone(away)) === null && back.ship.order?.face === other, back.ship.order?.face);
 }
 // Founding is the build window's (plan 59): no bar action sends found.
 if (ACTION_IDS.includes("found")) { failures++; console.log("FAIL found is still on the bar"); } else console.log("ok   Place base is not on the bar");

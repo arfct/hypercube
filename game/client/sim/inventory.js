@@ -4,7 +4,8 @@
 // sends, or null; the client's sheet greys its buttons with the same strings.
 import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE } from "./catalog.js";
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf } from "./economy.js";
-import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf } from "./world.js";
+import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, kitWants, researched } from "./world.js";
+import { crewById } from "./crew.js";
 import { planetAt } from "./universe.js";
 import { takeRefusal, dockRefusal, mayTake } from "./access.js";
 import { isNpcBase } from "./npc.js";
@@ -204,6 +205,14 @@ export function loadFor(state, ship, structure, block, n = 1) {
         addItem(ship.items, item, takeItem(s.items, item, k));
     return null;
 }
+export const KIT_IDLE = "IDLE: NOTHING WAITS ON IT";
+// Whether a grid's crew has found an item: a ship's crew by researched (its firsts and what it holds); a base's by
+// its crew's firsts and its pool.
+function foundBy(state, owner, name) {
+    if (!("foundedAt" in owner))
+        return researched(state, owner, name);
+    return (owner.items[name] ?? 0) > 0 || !!crewById(state, owner.access?.crew)?.firsts?.includes(name);
+}
 // A machine's reach and outputs: a base's pool; a ship's cargo, then the pool it is docked at.
 export function machineGrid(state, owner) {
     if ("pieces" in owner && "foundedAt" in owner)
@@ -231,14 +240,26 @@ export function machineStatus(state, owner, q) {
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
     if (q.batch)
         return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes))
+    // A ship's Kit refines only what something waits on (plan 72, Decision 2a).
+    const wants = m.id === "kit" && !("foundedAt" in owner) ? kitWants(state, owner) : null;
+    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
     if (m.kind === "refiner") {
         const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && !ALCHEMY_ONLY.includes(raw));
-        const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in]);
-        if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k))
+        const batch = (raw) => (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in, ready = takes.filter((raw) => countIn(g.reach, raw) >= batch(raw));
+        if (wants) {
+            const asked = takes.filter((raw) => (wants[itemOf(raw).refinesTo] || 0) > 0);
+            // Nothing it makes is waited on: idle, with what it could make from its reach, names only.
+            if (!asked.length)
+                return { state: "idle", text: KIT_IDLE, needs: [], could: [...new Set(ready.map((raw) => itemOf(raw).refinesTo))] };
+            if (asked.some((raw) => ready.includes(raw)))
+                return { state: "full", text: "OUTPUT FULL", needs: [] };
+            const known = asked.filter((raw) => foundBy(state, owner, raw)), first = known[0] ?? asked[0];
+            return { state: "waiting", text: `WAITING ON ${up(first)} FOR ${up(itemOf(first).refinesTo)}`, needs: known.map((raw) => [raw, batch(raw)]) };
+        }
+        if (ready.length)
             return { state: "full", text: "OUTPUT FULL", needs: [] };
-        return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
+        return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs: takes.filter((raw) => foundBy(state, owner, raw)).map((raw) => [raw, batch(raw)]) };
     }
     // A lab makes only the recipes set on it (plan 64): with none set it says so.
     const set = RECIPES.filter((c) => c.machines.includes(m.id) && q.recipes?.includes(c.name));

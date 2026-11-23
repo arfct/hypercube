@@ -19,11 +19,14 @@ import { attachPointers, hover, TAP_SLOP_PX } from "./pointer.js";
 import { initMarkers, markersShown, stoppedByRange, RANGE_LINE } from "./markers.js";
 import { walkCells } from "./cells.js";
 import { createPlace } from "./place.js";
-import { createFeed, feedOf, newLogLines, dataReadout, UNREAD_HOW, FEED_MS } from "./feed.js";
+import { createUndo } from "./undo.js";
+import { createBuildSide, leavesBuild } from "./buildside.js";
+import { createFeed, feedOf, newLogLines, dataReadout, dataLine, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
-import { renderGoMenu } from "./gomenu.js";
+import { renderGoMenu, createGoLists } from "./gomenu.js";
+import { createBeds, createSeenFields } from "./beds.js";
 import { createView, C, compassAzimuth, nearestCompass, COMPASS_ELEVATION, TILT_ELEVATION, BELOW_ELEVATION, LOW_ELEVATION, OVERHEAD_ELEVATION, VIEW_FOV, TURN_MS, MORPH_MS, SKY_DOLLY } from "./render/index.js";
 import { blockParts, contentParts } from "./render/blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, EPOCH, halfBeat, batchShare, batchStep } from "./pulse.js";
@@ -37,6 +40,7 @@ import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipe
 import { makeStateOf, heldOf } from "./buildmenu.js";
 import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
+import { bindNames, knowNow, upper, shortOre, veil, itemName } from "./names.js";
 import { nextInDirection } from "./padnav.js";
 import { hostWindow } from "./ui/host.js";
 import { dressAll, BUILD_RULES, TEXT_RULES } from "./ui/dress.js";
@@ -50,7 +54,8 @@ import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, createLaunch, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { liftEase, initLaunch, startLaunch, cancelLaunch, launchCount, beginLift, endLift, liftNow, isFirstLaunch, liftMs, createCountView } from "./launch.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
@@ -62,14 +67,15 @@ import { createConsole } from "./console.js";
 import * as sound from "./sound.js";
 import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
+import { named, spokenName } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canLaunch, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
-  moonsOf, myShip, onShownFace, orderObjs, outsideArea, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
+  moonsOf, myShip, onShownFace, orderObjs, outsideArea, allowBox, ghostRefused, perfReport, planet, planetRing, pulseLog, pulses, renderer, sceneObjects,
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
@@ -111,7 +117,7 @@ const ui = {
   catalog: $("catalog"), ship: $("ship"), awaylog: $("awaylog"), recent: $("recentchat"), toast: $("toast"),
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
-  edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
+  edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), redo: $("btnRedo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
   view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgDistance: $("dlgDistance"), dlgDistanceV: $("dlgDistanceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
   gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
@@ -195,6 +201,8 @@ const guideActs = {
   },
 };
 const guide = guideCtl.guide;
+// Names (plan 71, workstream E): what the crew knows and has heard of, from the newest state and the guide.
+bindNames({ state: () => state, me: () => myShip(), guide: () => guide() });
 function updateGuide() { crew.redraw(); guideCtl.update(); }
 /** What your ship's costs are counted against (client/catalog.js heldOf), recomputed once per state message. */
 let heldState = null, heldNow = null;
@@ -202,59 +210,27 @@ function held() {
   if (state !== heldState) { heldState = state; const me = myShip(); heldNow = state && me ? heldOf(state, me) : null; }
   return heldNow;
 }
-// A Materials row's Scan button (plan 47 as amended 2026-11-15): the Material sensor on your ship's face shows every
-// field of the item's raw there; once the scan is in the state, the nearest is shown as a tap on the row would.
-function scan(name) {
-  const me = myShip(), why = me && state ? scanReason(state, me, name) : "NO SHIP";
-  if (why) { toast(`SCAN: ${why}`); return; }
-  net.send({ type: "scan", item: name }); sound.cue("select");
-  const raw = bedOf(name), p = planet(me.surface), t0 = performance.now();
-  const wait = () => {
-    if (state && me && p && scannedOres(state, myShip(), p, me.face ?? homeFace(p)).includes(raw)) { showBed(name); return; }
-    if (performance.now() - t0 < 3000) setTimeout(wait, 100);
-  };
-  wait();
-}
-// The nearest known bed of an item's raw on the face your ship is on (plan 58 as amended 2026-11-15): a field with ore
-// left that the crew has seen or scanned for, or for Stone also a seen rock, whichever is nearer. { best } or { why }.
-function nearestBed(name) {
-  const me = myShip(), raw = bedOf(name), it = itemOf(name);
-  if (!raw) return { why: it?.stage === "gas" ? "A CONDENSER DRAWS IT" : "MADE, NOT MINED" };
-  const p = me && me.surface && !me.warp ? planet(me.surface) : null;
-  if (!p) return { why: "NOT ON A SURFACE" };
-  const face = me.face ?? homeFace(p), key = surfaceKey(p.id, face), L = layoutOf(p, face), bits = seenBits(key, L.side);
-  const scanned = scannedOres(state, me, p, face), left = state.surfaces[key]?.fields, sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS;
-  let best = null;
-  L.fields.forEach((fd, i) => {
-    if (fd.ore !== raw || (left && left[i] <= 0) || !(scanned.includes(raw) || isSeen(bits, L.side, fd.x, fd.y))) return;
-    const d = Math.hypot(fd.x + 0.5 - sx, fd.y + 0.5 - sy);
-    if (!best || d < best.d) best = { d, x: fd.x, y: fd.y, rock: false, p, sel: { kind: "field", id: p.id, field: i } };
-  });
-  // Stone also comes from clearing rock.
-  if (raw === "Stone") {
-    const cleared = new Set(state.surfaces[key]?.cleared ?? []);
-    for (let y = 0; y < L.side; y++) for (let x = 0; x < L.side; x++) {
-      if (L.ground(x, y) !== ROCK || cleared.has(y * L.side + x) || !isSeen(bits, L.side, x, y)) continue;
-      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
-      if (!best || d < best.d) best = { d, x, y, rock: true, p, sel: { kind: "rock", id: p.id, field: null, x, y } };
-    }
-  }
-  return best ? { best } : { why: `NO ${raw.toUpperCase()} ${raw === "Stone" ? "OR ROCK " : ""}KNOWN ON THIS FACE${bedOf(name) && raw !== "Stone" ? ": SCAN FOR IT" : ""}` };
-}
-// A Materials row's Go button: the nearest known bed is selected and the ship sent to it (a field: drive there and
-// collect; a rock: harvest it); the window closes so the view shows it.
-function showBed(name) {
-  const { best, why } = nearestBed(name);
-  if (!best) { toast(`GO: ${why}`); return; }
-  if (editing) setEditing(false);
-  toggleBuildWindow(false); closeGuide();
-  setSelection(best.sel); sound.cue("select");
-  const f = surfaceFrame(best.p), c = focusCentre();
-  pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
-  view.rig.set(levelPose(), { ms: TURN_MS });
-  if (best.rock) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); }
-  else navigateTo({ kind: "field", id: best.p.id, field: best.sel.field });
-}
+// A material's beds, and a Materials row's Scan and Go (client/beds.js). What the crew has seen: the state's fog for
+// the face the ship is on, and for the other faces of its body the fields this browser saw there (seenFields).
+const seenCell = (x, y) => { const me = myShip(), p = me?.surface ? planet(me.surface) : null; if (!p) return false; const face = me.face ?? homeFace(p), n = layoutOf(p, face).side; return isSeen(seenBits(surfaceKey(p.id, face), n), n, x, y); };
+const knows = { cell: seenCell, field: (face, i, fd) => { const me = myShip(), p = me?.surface ? planet(me.surface) : null; if (!p) return false; return face === (me.face ?? homeFace(p)) ? seenCell(fd.x, fd.y) : seenFields.has(surfaceKey(p.id, face), i); } };
+const beds = createBeds({
+  state: () => state, ship: () => myShip(), knows,
+  toast: (text) => toast(text), send: (msg) => net.send(msg), cue: (id) => sound.cue(id),
+  show(best) {
+    if (editing) setEditing(false);
+    toggleBuildWindow(false); closeGuide(); sound.cue("select");
+    // A bed on another face is not on the face shown: nothing to select or bring into view.
+    if (!best.here) return;
+    setSelection(best.sel);
+    const f = surfaceFrame(best.p), c = focusCentre();
+    pan = { x: f.ox + (best.x + 0.5) * f.k - c.x, y: f.oy + (best.y + 0.5) * f.k - c.y };
+    view.rig.set(levelPose(), { ms: TURN_MS });
+  },
+  harvest(best) { sendOrder({ kind: "clear", x: best.x, y: best.y }, false); toast(`HARVEST ROCK ${best.x},${best.y}: ${Math.round(best.d)} CELLS`); },
+  navigate: (hit) => navigateTo(hit),
+});
+const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name), showBed = (name) => beds.show(name);
 // Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
 const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
@@ -312,6 +288,7 @@ const net = connect(worldId, {
       // Sound never stops a state from landing: a throw here once left state.sector unset and the HUD at SHIP: NONE.
       try { soundOnState(prevState, state, msg.type); } catch (e) { console.error("sound", e); }
       try { feedOnState(prevState, state, msg.type); } catch (e) { console.error("feed", e); }
+      try { noteGo(); } catch (e) { console.error("go", e); }
       if (demo) demo(state);
       rebasePoses(before, at);
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
@@ -356,7 +333,10 @@ function linkStopped(why) {
 // Your stick, stamped with the client clock, which is the server time it will be applied at, so
 // the prediction replays it there.
 const sendNow = net.send;
-net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
+const deliver = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
+// A launch (`land` off) goes through startLaunch (plan 72, client/launch.js): a crew's first is counted down and
+// sent at zero unless cancelled, any other is sent at once. Every sender of the message passes here.
+net.send = (msg) => { if (msg && msg.type === "land" && msg.on === false) startLaunch(() => deliver(msg)); else deliver(msg); };
 
 // Your ship's pose (docs/netcode.md): while it is under your hand the client's position is the
 // ship's, sent every POSE_MS while it changes, and once more when it comes to rest.
@@ -442,7 +422,9 @@ function showLog(lines, loaded) {
   const fresh = loaded ? lines.slice(-4) : newLogLines(prevLog, lines);
   prevLog = lines.slice();
   // The player's own sample is worded by the feed (SAMPLE: +N DATA UNREAD, READ AT A BASE), not twice.
-  const mine = myShip()?.name, own = (l) => !loaded && !!mine && String(l).startsWith(`${mine} took a sample on `);
+  // So is the crew's research ending (LEARNED FURNACE): the log's own line (<CREW> LEARNED FURNACE) stays in the history.
+  const mine = myShip()?.name, crewName = state && myShipId ? crewOf(state, myShipId)?.name : null, learned = crewName ? `${crewName} learned `.toUpperCase() : null;
+  const own = (l) => !loaded && ((!!mine && String(l).startsWith(`${mine} took a sample on `)) || (!!learned && String(l).toUpperCase().startsWith(learned)));
   feed.log(fresh, performance.now(), own);
   // On load the consoles and the log flicker together; after that each new log line flickers in.
   renderLog(loaded ? "all" : "new");
@@ -466,7 +448,7 @@ function renderLog(flicker = null) {
   if (crew.chatOpen) crew.redraw();
   // With the Log open its history is dim and the lines still new are bright; closed, only the new lines and the feed show.
   const from = logOpen ? shown.length - live.filter((l) => l.log).length : 0;
-  const lines = shown.map((l, i) => [[String(l).toUpperCase(), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
+  const lines = shown.map((l, i) => [[upper(veil(String(l))), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
@@ -485,7 +467,7 @@ function logRoom(lines) {
 let logBottom = 104;
 // It hides while a window or menu opens over the bottom left (the inventory, the build window, Crew, a menu).
 function placeRecent() { let over = false; try { over = !!(inventory.open || picker.windowOpen || crew.open || menuOpen || guideWin?.isOpen); } catch { /* before they exist */ } ui.recent.hidden = over; ui.recent.style.bottom = `${logBottom}px`; const h = ui.recent.querySelector(".ui-box")?.offsetHeight ? ui.recent.offsetHeight : 0; ui.awaylog.style.bottom = `${logBottom + h}px`; }
-function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? String(text).toUpperCase().split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
+function toast(text) { if (text) sound.cue("toast"); ascii.toast.set(text ? upper(veil(String(text))).split("\n") : [], { flicker: !!text }); clearTimeout(toastTimer); toastTimer = setTimeout(() => ascii.toast.set([]), 3000); }
 const tradeSheet = createTradeSheet({ send: (m) => net.send(m), toast });
 
 // ---- identity ----
@@ -630,8 +612,9 @@ export function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, 
 function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection, halfH: levelHalfH }; }
 function go(ev, opts) {
   if (!state) return false;
-  // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.
+  // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach, and a lift-off's pull-out.
   if (approach) endApproach();
+  endLift();
   const r = VS.step(viewCtx(), ev);
   // Sight (plan 51): canZoomOut refuses nothing today; the Sensor gate went with plan 47.s amendment of 2026-11-15.
   const blind = r.view && r.view.kind !== focus.kind ? canZoomOut(state, myShip(), r.view.kind) : null;
@@ -659,6 +642,8 @@ export function applyView(next, { animate = true, ms = ZOOM_EASE_MS } = {}) {
   focus = { kind: next.kind, id: next.id };
   viewZoom = next.zoom; viewBack = next.back ?? null;
   if (next.editing && !editing) setEditing(true);
+  // Undo belongs to the grid edited (plan 72): another grid, however it was reached, starts it again.
+  if (editing) undoCtl.sync();
   // Entering or leaving build mode tilts to its three-quarter view or back overhead (plan 59), in the one morph.
   if (prev.editing !== next.editing) elev = null;
   setBelowRow();
@@ -863,8 +848,29 @@ function afterState({ animate = true } = {}) {
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
   lastSituation = sit;
+  liftOff(me, animate);
   followFounded();
 }
+// The lift-off (plan 72, client/launch.js): the state in which your ship has left the ground starts it, whoever sent
+// the launch. The view pulls out to where reconcile put it over the lift-off's length, and the scene draws the ship's
+// climb and the face's blend from the same record. Reduced motion, build mode and the galaxy cut as before.
+let lastGround = null;
+function liftOff(me, animate) {
+  const from = lastGround, lifted = VS.liftedOff(from, me) && planet(from.planet) && me.sectorIndex === from.sector;
+  lastGround = me && me.surface ? { planet: me.surface, face: me.face ?? homeFace(planet(me.surface)), x: me.x, y: me.y, sector: me.sectorIndex, first: isFirstLaunch(state, me) } : null;
+  if (!lifted || !animate || editing || atGalaxy() || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const pose = levelPose(), ms = liftMs(from.first), h0 = view.rig.shown.halfH;
+  beginLift({ planet: from.planet, face: from.face, x: from.x, y: from.y, t0: performance.now(), ms, h0, h1: pose.halfH });
+  view.rig.set(pose, { ms, ease: liftEase });
+}
+// The first launch's count (plan 72, Decision 5), drawn in cells over the view; a tap anywhere or Escape cancels it.
+const countView = createCountView({ textRegion, cancel: () => cancelLaunch(), coarse: () => matchMedia("(pointer: coarse)").matches });
+initLaunch({
+  first: () => isFirstLaunch(state, myShip()),
+  valid: () => { const me = myShip(); return !!state && !!me && !canLaunch(state, me); },
+  show: (n) => countView.show(n),
+  cancelled: () => toast("LAUNCH CANCELLED"),
+});
 // At load the surface your ship stands on is built, hidden, and every material in the scene is
 // compiled (plan 65), so the first frame that shows the ground does not wait on its geometry or its shader.
 function warmSurface(me) {
@@ -1034,6 +1040,14 @@ function openShipStatus() { setTimeout(() => { setMenu(null); if (!inventory.ope
 // More row open it, in or out of editing; it and the inventory never stack, and Escape closes it.
 // (toggleBuildWindow and the bar's and the More menu's buttons for it and the inventory are client/guidewin.js.)
 wireBar({ picker: () => picker, inventory: () => inventory, closeOthers: (keep) => closeOthers(keep), placePanels: () => placePanels() });
+// The build window's target switch and build mode's on and off (client/buildside.js).
+const buildSide = createBuildSide({
+  editing: () => editing, setEditingFlag: (on) => { editing = on; }, state: () => state, myShip: () => myShip(), focus: () => focus, go: (ev) => go(ev),
+  picker: () => picker, pick, figure: () => figure, ghost: () => ghost, ui, compass: () => compass, setEditPivot: (v) => setEditPivot(v), setActions: () => setActions(),
+  setTool: (tool) => setTool(tool), clearHover: () => { hoverInfo = null; }, placePanels: () => placePanels(),
+  undo: () => undoCtl, closePanels: () => closeOthers("window"),
+});
+const { buildSwitch, chooseBuildSide, followFounded, setEditing } = buildSide;
 const picker = createPicker(ui.picker, ui.win, pick, {
   controls: ui.pickctl, blockState, bindTip: (b) => bindTip(b, true), onRefused: (reason) => toast(reason), onLearn: (block) => net.send({ type: "learn", block }),
   onTool: (tool) => setTool(tool), onModify: (what, v) => modifyPicked(what, v), selection: () => pickedPiece(),
@@ -1049,41 +1063,19 @@ const picker = createPicker(ui.picker, ui.win, pick, {
 guideWin = createGuideWindow(createWindow, {
   state: () => state, ship: () => myShip(), guide: () => guide(), stateOf: () => makeStateOf(state, myShip(), null),
   data: () => { const me = myShip(); return state && me ? dataOf(state, me) : 0; }, unread: () => myShip()?.unread ?? 0,
-  all: () => picker.all, setAll: (on) => picker.setAll(on), goReason: (n) => nearestBed(n).why ?? null, thumb: (id) => picker.thumb(id),
+  all: () => picker.all, setAll: (on) => picker.setAll(on), bed: (n) => nearestBed(n), thumb: (id) => picker.thumb(id),
   rows: { blockRowEl, itemRowEl, actButton }, onLearn: (block) => net.send({ type: "learn", block }), onScan: (name) => scan(name), onBed: (name) => showBed(name),
   inventory: () => inventory.toggle(true),
   onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
-// The build window's target switch (plan 59): Base and Ship while in build mode out of a lane. The
-// Base side builds the base in reach this ship may edit; with none, it lists Place base here
-// (foundSide), and the base founded becomes the target once it is in the state (afterState).
-let foundSide = false;
-function buildSwitch() {
-  const me = myShip(); if (!editing || !state || !me || me.warp) return null;
-  const b = buildTarget(state, me), base = b && b.kind === "structure" ? b : null;
-  const side = focus.kind === "structure" || foundSide ? "base" : "ship";
-  return { side, baseName: base ? base.name : null, shipName: me.name, found: side === "base" && !base ? { reason: canFound(state, me) } : null };
-}
-function chooseBuildSide(side) {
-  const me = myShip(); if (!me || !state) return;
-  const b = buildTarget(state, me);
-  if (side === "ship") { foundSide = false; go({ type: "edit", on: true, target: { kind: "ship", id: me.id } }); }
-  else if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); }
-  else { foundSide = true; }
-  picker.refresh();
-}
-// A base founded from the Base side becomes the build target when it appears in the state.
-function followFounded() {
-  if (!foundSide || !editing || !state) return;
-  const me = myShip(), b = me ? buildTarget(state, me) : null;
-  if (b && b.kind === "structure") { foundSide = false; go({ type: "edit", on: true, target: { kind: "structure", id: b.id } }); picker.refresh(); }
-}
 export const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
 // The ghost: the picked piece as a dashed frame in the cell a tap would fill, so its profile and low side show before the tap.
 export const ghost = view.solid();
 export let ghostKey = "";
 export const setGhostKey = (v) => { ghostKey = v; };
+// What the sim would refuse in a cell of the grid edited, asked before the ghost is drawn (client/placeok.js); null where a tap would lay the frame.
+export const placeRefusal = (cell) => { const t = editing ? editTarget() : null; return t ? place.reasonAt(t, cell) : null; };
 // The figure, Bolo's builder with a jetpack (plan 14): IDLE at the ship, then trips. A trip
 // plans a batch: the frames it can build now (unlocked, affordable from what is in reach after the
 // batch's earlier frames and the welds sent but not yet echoed), nearest first from where it loads,
@@ -1251,12 +1243,6 @@ function nextFrame(s, home, me) {
   while (figure.queue.length) { const id = figure.queue.shift(), q = s.pieces.find((p) => p.id === id); if (q && isWork(q, pendingWelds)) { figure.target = id; startLeg("GOING", s, home); return; } }
   beginTripOrHome(s, home, me);
 }
-function setEditing(on) {
-  editing = on; setEditPivot(null); ui.edit.classList.toggle("on", on); ui.picker.hidden = !on; ui.pickctl.hidden = !on;
-  setActions();
-  if (!on) { foundSide = false; setTool("build"); hoverInfo = null; figure.mode = "IDLE"; figure.carrying = 0; ghost.group.visible = false; pick.view = compass; }
-  picker.setWindow(false); picker.refresh(); placePanels();
-}
 function setTool(tool) {
   pick.tool = tool; ui.del.classList.toggle("on", tool === "delete"); 
   if (tool !== "select") pickedId = null;
@@ -1269,7 +1255,7 @@ export function pickedPiece() { const s = pick.tool === "select" ? editedStructu
 function modifyPicked(what, v) {
   const s = editedStructure(), q = pickedPiece(); if (!s || !q) return false;
   if (what === "color") {
-    if (q.color !== v) { net.send({ type: "recolor", structure: s.id, id: q.id, color: v }); remember({ placed: [], removed: [], recolored: [{ id: q.id, color: q.color }] }); q.color = v; }
+    if (q.color !== v) { net.send({ type: "recolor", structure: s.id, id: q.id, color: v }); remember({ placed: [], removed: [], recolored: [{ id: q.id, color: q.color, to: v }] }); q.color = v; }
     return true;
   }
   if (what === "turn") return turnPlaced(s, q, v.axis, v.n);
@@ -1297,6 +1283,7 @@ const place = createPlace({
   selectAt: (e) => selectAt(e), targetInfo: (...a) => targetInfo(...a), cellOnLayer: (...a) => cellOnLayer(...a), deleteAt: (s, c) => deleteAt(s, c), remember: (entry) => remember(entry), myShip, setTool: (tool) => setTool(tool),
   openComputer: (id) => openComputer(id), openRecipes: (id, piece) => openRecipes(id, piece),
   setHover: (info, flash) => { hoverInfo = info; if (flash) flashUntil = performance.now() + FLASH_MS; }, setLastPointer: (p) => { lastEditPointer = p; },
+  noGrid: () => buildSide.noGrid(),
 });
 const { at, placeAt, tellShortfall, pointerDown: editPointerDown, pointerMove: editPointerMove } = place;
 // Where a tap lands (cells.js): the first occupied cell along the pointer's ray is the hit, the
@@ -1335,21 +1322,16 @@ function deleteAt(s, [x, y, z]) {
   net.send({ type: "remove", structure: s.id, id: existing.id, delay: Math.min(SHOT_MAX_DELAY, (arrive - now) / 1000) });
   return existing;
 }
-// Undo: each tap or drag is one entry of what it placed (ids, undone by removing them) and what it
-// removed (pieces, undone by placing them again as frames).
-const history = [];
-function remember(entry) { history.push(entry); if (history.length > UNDO_DEPTH) history.shift(); ui.undo.disabled = false; }
-function undo() {
-  const s = editedStructure(), e = history.pop(); if (!s || !e) { ui.undo.disabled = history.length === 0; return; }
-  for (const id of e.placed) { net.send({ type: "remove", structure: s.id, id }); for (const [k, v] of place.pending) if (v.id === id) place.pending.delete(k); }
-  for (const q of e.removed) net.send({ type: "place", structure: s.id, piece: { id: `${q.id}-u${place.nextSeq()}`, x: q.x, y: q.y, z: q.z, kind: q.kind, block: q.block, dir: q.dir, ...(validOrient(q.orient) ? { orient: q.orient } : {}), profile: q.profile, color: q.color } });
-  for (const t of e.turned || []) net.send({ type: "turn", structure: s.id, id: t.id, quarters: 0, orient: t.from });
-  for (const r of e.recolored || []) net.send({ type: "recolor", structure: s.id, id: r.id, color: r.color });
-  ui.undo.disabled = history.length === 0;
-}
+// Undo (client/undo.js): each tap or drag is one entry of what it placed and what it removed.
+const undoCtl = createUndo({
+  depth: UNDO_DEPTH, send: (msg) => net.send(msg), editedStructure: () => editedStructure(), pending: place.pending, nextSeq: () => place.nextSeq(),
+  onChange: (undoable, redoable) => { ui.undo.disabled = undoable === 0; ui.redo.disabled = redoable === 0; },
+});
+const { history, remember, undo, redo } = undoCtl;
 // A delete at a screen point from a right-click or a two-finger tap, with whatever tool is on.
 function deleteAtPoint(px, py) {
   const s = editedStructure(); if (!s) return false;
+  if (buildSide.noGrid()) return true;
   const f = s.frame, info = targetInfo(s, f, px, py, true);
   hoverInfo = { ...info, live: false }; flashUntil = performance.now() + FLASH_MS;
   if (!info.hit) return true;
@@ -1472,7 +1454,7 @@ export function drawTelemetry(me) {
     if (chosen) {
       const p = chosen;
       lines = [`${pad("BODY")}: ${p.name}`];
-      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${o.replace(/ ore$/, "")}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
+      if (p.explored) { const l = layoutOf(p); lines.push(`${pad("TYPE")}: ${p.type}${p.parent ? ` of ${planetName(p.parent)}` : ""}`, `${pad("ORES")}: ${l.ores.slice(0, 2).map((o) => `${itemMark(o)}${shortOre(knowNow(), o)}`).join(" ")}${extractorAt(state, p.id) ? " EXTRACTOR" : ""}`); }
       // The hazard is named before landing (plan 40).
       const hz = p.explored ? planetHazardLine(p, pad) : null;
       if (hz) lines.push(hz);
@@ -1497,7 +1479,11 @@ export function drawTelemetry(me) {
   if (me.warp) { const g = galaxy(); s.push(`TO: ${g.sectors[me.warp.to].name}`, `LEFT: ${Math.max(0, Math.ceil(me.warp.t1 - simNow()))} S`); }
   else if (me.order) { const eta = orderEta(me, me.order); s.push(`TGT: ${targetName(me.order)}`, `${me.order.exe}${me.order.exe === "MINING" ? " " + miningBar(me) : ""}${eta && Number.isFinite(eta) ? ` ${Math.ceil(eta)} S` : ""}${me.queue?.length ? ` +${me.queue.length} QUEUED` : ""}`); }
   if (me.figure) s.push(`FIGURE: ${me.figure.phase.toUpperCase()} ${me.figure.load}`);
-  { const held = itemsInline(me.items).trim(); if (held) s.push(held); }
+  // The cargo and the Data (plan 72, Proposed 11: DATA 120 +25, the second number the unread): on one line where the
+  // column holds both, else two; the Data line is always shown, the lines over it giving way.
+  { const held = itemsInline(me.items).trim(), data = dataLine(dataOf(state, me), me.unread || 0), both = `${held}  ${data}`, cols = ascii.ship.grid?.cols ?? 0;
+    const tail = !held ? [data] : [...both].length <= cols ? [both] : [held, data];
+    s.splice(TELEMETRY_LINES - tail.length); s.push(...tail); }
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
@@ -1521,21 +1507,24 @@ function placeShipBlock() {
   // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
   guideCtl.place();
 }
-new ResizeObserver(placeShipBlock).observe(ui.catalog); addEventListener("resize", placeShipBlock);
+// The ship block too: its lines come and go (an order, the cargo, the Data), and the strip sits under it on a phone.
+{ const ro = new ResizeObserver(placeShipBlock); ro.observe(ui.catalog); ro.observe(ui.ship); } addEventListener("resize", placeShipBlock);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
 let landIntent = null;
 export let lastShipDraw = null; // the drawn pose of your ship, for the shipDraw debug hook
 export const setLastShipDraw = (v) => { lastShipDraw = v; };
-function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent }; }
+// The bar's Launch asks a second tap (plan 72, Decision 5a; client/actions.js createLaunch).
+const launch = createLaunch();
+function barView() { if (myShip()?.surface) landIntent = null; return { selection, editing, pilotOn, seen: seenShown, landIntent, launchArmed: launch.armed(myShip()) }; }
 // The bar is interface work, not frame work (plan 65): its actions, the large act and the pair are
 // worked out when something they read changes (a state message, the selection, the view, build
 // mode, the stick, the roof, the land intent), not every frame.
 let barStamp = "", barPrimary = null;
 function barChanged(me) {
   const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
-  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}`;
+  const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}|${v.launchArmed}`;
   if (stamp === barStamp) return false;
   barStamp = stamp;
   return true;
@@ -1564,6 +1553,15 @@ function runAction(id) {
   const a = barActions(state, me, barView()).find((b) => b.id === id) || primaryAction(state, me, barView());
   if (!a) return;
   if (a.reason) { toast(a.reason); sound.cue("refuse"); return; }
+  // Launch: the first tap arms it and says so; the second sends it through net.send, the one place a launch passes,
+  // where startLaunch counts a crew's first down (plan 72 D). No onLaunchConfirmed hook is set, so it is taken once.
+  if (id === "descend" && me.surface && a.msg && a.msg.on === false) {
+    const r = launch.press(state, me, a, (msg) => net.send(msg));
+    // The second tap takes the first's line down: under a count a tap now cancels, so TAP AGAIN must not stand.
+    if (r.toast) toast(r.toast); else if (r.confirmed) toast("");
+    sound.cue(r.confirmed ? "accept" : "select");
+    return;
+  }
   sound.cue("accept");
   if (id === "enter") { const s = enterBase(state, me, selection); if (s) goToStructure(s); return; }
   if (id === "edit") { go({ type: "edit", on: !editing }); return; }
@@ -1588,7 +1586,7 @@ function setEnterButton(me) {
 }
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
-// are not shown; every available one is also in the overflow. While editing the pair is Delete and Undo.
+// are not shown; every available one is also in the overflow. While editing they are Delete, Undo and Redo.
 const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Warp", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
@@ -1598,7 +1596,7 @@ const RELEVANCE = ["scoop", "descend", "dock", "enter", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
-  if (editing) return [ui.del, ui.undo];
+  if (editing) return [ui.del, ui.undo, ui.redo];
   if (!me || !state) return [];
   const prim = barPrimary, out = [];
   if (prim && !prim.reason) out.push(barButtons.has(prim.id) && prim.id !== "edit" && barState.get(prim.id) && !barState.get(prim.id).reason ? barButtons.get(prim.id) : ui.enter);
@@ -1880,7 +1878,7 @@ function guideTarget() {
   guideAimState = state; guideAim = null;
   const g = guide(), me = myShip();
   if (!g || !me || !me.surface) return null;
-  for (const k of g.items) { const { best } = nearestBed(k); if (best) { guideAim = { sel: best.sel, name: bedOf(k) ?? k, id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  for (const k of g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
   return guideAim;
 }
 initMarkers({
@@ -1907,7 +1905,7 @@ function hoverPick(px, py) {
   const hit = pick3(px, py);
   if (!hit) return null;
   const sel = selectionOf(hit), p = sel.kind === "field" ? planet(sel.id) : null;
-  return { sel, name: (selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "").toUpperCase() };
+  return { sel, name: upper(selName(state, p ? { ...sel, face: shownFace(p) } : sel) || "") };
 }
 // A tap selects (plan 44), at every level; empty space clears the selection.
 // A second tap on the selection runs Go, or Enter for a base in reach, else steps the view in.
@@ -2009,7 +2007,7 @@ function order(hit, queue = false) {
   const q = queue ? { queue: true } : {};
   if (hit.kind === "planet") net.send({ type: "order", kind: "go", target: hit.id, ...q });
   else if (hit.kind === "ore") net.send({ type: "order", kind: "scoop", target: hit.id, ...q });
-  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field, ...q });
+  else if (hit.kind === "field") net.send({ type: "order", kind: "scoop", target: hit.id, field: hit.field, ...(Number.isInteger(hit.face) ? { face: hit.face } : {}), ...q });
   else if (hit.kind === "home") net.send({ type: "order", kind: "return", ...q });
   else return;
   rememberDestination(hit);
@@ -2019,6 +2017,10 @@ function order(hit, queue = false) {
 // them. The menu lists only what the ship can reach now (canGo), and the fields detected on its face (seen, not
 // worked out), nearest first (amended 2026-11-15).
 const RECENT_KEY = `exo.go.${worldId}`;
+// The fields the ship last entered and the bases it last visited (plan 72, Decision 6a; client/gomenu.js), and the
+// fields seen on each face (client/beds.js): kept per world beside the recents, noted on every state message.
+const goLists = createGoLists(localStorage, `${RECENT_KEY}.visited`, RECENT_GO), seenFields = createSeenFields(localStorage, `${RECENT_KEY}.seen`);
+function noteGo() { const me = myShip(); if (!state || !me) return; seenFields.note(state, me, seenCell); if (goLists.note(state, me) && menuOpen === "go") buildGoMenu(); }
 let recentGo = (() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } })();
 function destinationName(hit) { return hit.kind === "home" ? `HOME, ${planetName(homePlanet(state).id)}` : hit.kind === "field" ? fieldName(state, hit.id, hit.field, hit.face ?? (planet(hit.id) ? shownFace(planet(hit.id)) : undefined)) : hit.kind === "ore" ? `ORE AT ${planetName(hit.id)}` : planetName(hit.id); }
 function rememberDestination(hit) {
@@ -2027,7 +2029,7 @@ function rememberDestination(hit) {
   rememberRecent(hit);
 }
 function rememberRecent(hit) {
-  const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null }, key = JSON.stringify(entry);
+  const entry = { kind: hit.kind, id: hit.id, field: hit.field ?? null, ...(Number.isInteger(hit.face) ? { face: hit.face } : {}) }, key = JSON.stringify(entry);
   recentGo = [entry, ...recentGo.filter((r) => JSON.stringify(r) !== key)].slice(0, RECENT_GO);
   localStorage.setItem(RECENT_KEY, JSON.stringify(recentGo));
 }
@@ -2035,7 +2037,7 @@ function rememberRecent(hit) {
 function buildGoMenu() {
   const me = myShip();
   renderGoMenu(ui.goMenu, {
-    state, me, recents: recentGo, limit: RECENT_GO, selection, pilotOn, galaxy: state ? galaxy() : null, from: me ? me.sectorIndex : viewedIndex,
+    state, me, recents: recentGo, fields: goLists.fields, bases: goLists.bases, knows, limit: RECENT_GO, selection, pilotOn, galaxy: state ? galaxy() : null, from: me ? me.sectorIndex : viewedIndex,
     acts: me && state ? barActions(state, me, barView()) : [], navActions: NAV_ACTIONS, name: destinationName,
     send: (msg) => net.send(msg), toast, close: () => setMenu(null), run: runAction, navigate: navigateTo, warp: warpTo, dropStick, fast: () => !!keys.fast,
   });
@@ -2112,7 +2114,7 @@ const pointer = attachPointers(canvas, {
   get picker() { return picker; }, get history() { return history; }, get tool() { return pick.tool; }, pick: hoverPick,
   get drag() { return place.drag; }, set drag(v) { if (v == null) place.endDrag(); }, get hoverInfo() { return hoverInfo; }, set hoverInfo(v) { hoverInfo = v; },
   releaseGamepad: () => gamepad.release(), ZOOM_EASE_MS,
-  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo, zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
+  deleteAtPoint, placePanels, editPointerDown, editPointerMove, endBoost, showStick, undo: () => undoCtl.drop(), zoomRun, runZoom, touchDrives, setPilot, sendBoost, panBy, levelHalfH, tap,
 });
 function panBy(from, to) {
   const a = groundPoint(from.x, from.y), b = groundPoint(to.x, to.y);
@@ -2143,6 +2145,7 @@ function toggleMode() { runAction("mode"); }
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
+ui.redo.addEventListener("click", redo);
 
 // The three menus bottom left (plan 20): View (the levels), Go (recent destinations and home) and
 // More (the uncommon actions); each a popover above its button that closes on a choice, a tap
@@ -2152,6 +2155,8 @@ ui.undo.addEventListener("click", undo);
 // One panel at a time: opening a menu, the inventory, the build window, the trade sheet, Settings or
 // the how-to closes every other one. The goals and crew panels stay; they are part of the screen.
 function closeOthers(keep) {
+  // The inventory, the Guide window and the Go menu leave build mode (plan 72, Decision 3; client/buildside.js).
+  if (editing && leavesBuild(keep, menuOpen)) go({ type: "edit", on: false });
   if (keep !== "menu" && menuOpen) setMenu(null);
   if (keep !== "inventory" && inventory.open) inventory.toggle(false);
   if (keep !== "window" && picker.windowOpen) { picker.setWindow(false); placePanels(); }
@@ -2206,7 +2211,7 @@ function toggleDamping() {
 // Keys are physical positions (e.code), so the WASD cluster and the shortcuts sit in the same
 // place on every layout; the menu's shortcut tags read the layout's own letter for each position
 // through navigator.keyboard where the browser has it, QWERTY's otherwise. With the Edit tool on,
-// the stick keys are off and Z is Undo.
+// the stick keys are off, Z is Undo and Shift+Z Redo.
 // S is the down arrow, as WASD reads: a brake in Turn steering, the down direction in Direct. C (Collect) is an action, not the stick.
 const KEYMAP = { KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyW: "thrust", ArrowUp: "thrust", Space: "thrust", KeyS: "brake", ArrowDown: "brake", ShiftLeft: "fast", ShiftRight: "fast" };
 addEventListener("keydown", (e) => {
@@ -2224,7 +2229,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
   if (c === "Enter" || c === "NumpadEnter") { if (!menuOpen) enter(); }
   if (c === "Escape") escapeAct();
-  if (c === "KeyZ" && editing) undo();
+  if (c === "KeyZ" && editing) { if (e.shiftKey) redo(); else undo(); }
   if (c === "KeyF") { if (editing && picker.canFlip()) picker.flip(); else toggleDamping(); }
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
@@ -2574,7 +2579,7 @@ let tipFor = null, tipTimer = 0;
 function tipText(b) { if (b.title) { b.dataset.tip = b.title; b.removeAttribute("title"); } return b.dataset.tip || b.getAttribute("aria-label") || ""; }
 function showTip(b) {
   const text = tipText(b); if (!text || b.hidden) return hideTip();
-  clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([text.toUpperCase()]);
+  clearTimeout(tipTimer); tipFor = b; tip.hidden = false; ascii.tip.set([upper(text)]);
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, x = Math.max(10 + w / 2, Math.min(innerWidth - 10 - w / 2, r.left + r.width / 2));
   // A tip sits above its button; under it for the camera control's, which are at the top of the screen.
   tip.style.left = `${x}px`; tip.style.top = `${b.closest("#cam") ? r.bottom + 4 : r.top - tip.offsetHeight - 8}px`;
@@ -2665,6 +2670,7 @@ window.__dbg = (what, arg) => {
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
   if (what === "trip") { const t = editTarget(), me = myShip(); if (!t || !me) return null; const f = t.frame, home = figureHome(t, f), extra = arg || []; const plan = planTrip({ ...t, pieces: [...t.pieces, ...extra] }, home, me); return { ...plan, home, mode: figure.mode, queue: figure.queue.slice(), carrying: figure.carrying }; }
+  if (what === "launch") { if (arg === "cancel") cancelLaunch(); const me = myShip(), l = liftNow(performance.now()); return { count: launchCount(), text: countView.text(), shown: !countView.host.hidden, first: isFirstLaunch(state, me), lift: l && { planet: l.planet, face: l.face, u: l.u, h: l.h, rise: l.rise, h0: l.h0, h1: l.h1 }, blend: faceEase.b, halfH: view.rig.shown.halfH, surface: me ? me.surface : null, holding: me ? me.holding : null }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
   if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }
@@ -2693,6 +2699,8 @@ window.__dbg = (what, arg) => {
   if (what === "catalog" || what === "window") { if (arg !== undefined) { if (arg && typeof arg === "string") { toggleBuildWindow(true); picker.openTab(arg); } else toggleBuildWindow(!!arg); } return { open: picker.windowOpen, tab: picker.tab, all: picker.all, text: ui.win.textContent, rows: [...ui.win.querySelectorAll(".bw-row, .bw-grid .pk")].map((r) => r.dataset.block || r.dataset.kind || r.querySelector(".nm")?.textContent), tabs: [...ui.win.querySelectorAll(".bw-tab")].map((b) => b.dataset.tab) }; }
   // The Guide window (plan 71): arg true / false opens and closes it; a tab's id or { tab, step, block, item } opens it there.
   if (what === "guideWin") { if (arg !== undefined) { if (arg === false) guideWin.toggle(false); else openGuide(arg === true ? undefined : arg); } const h = guideWin.host; return { open: guideWin.isOpen, tab: guideWin.tab, all: guideWin.all, status: h.querySelector(".gw-status")?.textContent ?? "", text: h.textContent, rows: [...h.querySelectorAll(".bw-row")].map((r) => r.dataset.step || r.dataset.block || r.dataset.item), at: h.querySelector(".bw-row.at")?.dataset ? { ...h.querySelector(".bw-row.at").dataset } : null, stages: [...h.querySelectorAll(".gd-stage .nm")].map((e) => e.textContent) }; }
+  // Names (plan 71, workstream E): each item's state for your crew, and the ores the home face's fields hold.
+  if (what === "names") { const k = knowNow(); return k ? { states: Object.fromEntries(ITEMS.map((i) => [i.name, named(k, i.name).state])), spoken: Object.fromEntries(ITEMS.map((i) => [i.name, spokenName(i.name)])) } : null; }
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
@@ -2702,7 +2710,7 @@ window.__dbg = (what, arg) => {
   if (what === "zoomOut") { zoomOut(); return { ...focus }; }
   if (what === "enter") { enter(); return { ...focus }; }
   if (what === "edit") { go(arg && typeof arg === "object" ? { type: "edit", on: true, target: arg } : { type: "edit", on: !!arg }); return editing; }
-  if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
+  if (what === "editing") return { editing, tool: pick.tool, layer: pick.layer, figure: { ...figure, leg: undefined }, history: history.length, redo: undoCtl.redone.length, picker: ui.picker.hidden ? 0 : ui.picker.querySelectorAll(".pk").length };
   if (what === "pick") { Object.assign(pick, arg); picker.refresh(); return { ...pick }; }
   if (what === "picker") { if (arg === "rotate") picker.rotate(1); if (arg === "profile") picker.stepProfile(1); return { kind: pick.kind, profile: pick.profile, dir: pick.dir, orient: pick.orient, window: ui.win.hidden ? 0 : ui.win.querySelectorAll(".bw-row, .bw-grid .pk").length, controls: [...ui.pickctl.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => ({ id: b.id || b.getAttribute("aria-label"), on: b.classList.contains("on"), disabled: b.disabled })), ghost: ghostKey }; }
   if (what === "leave") { net.leave(); return true; }
@@ -2716,6 +2724,14 @@ window.__dbg = (what, arg) => {
   // The zoom within the tier (plan 59), set when given: { kind, id, zoom, halfH, wide, close }.
   // The build window's target switch (plan 59): read it, or choose a side ("base" or "ship").
   if (what === "buildSide") { if (arg) chooseBuildSide(arg); return buildSwitch(); }
+  // Plan 72, A: what the sim would refuse in a cell of the edited grid; the ghost as drawn (its key, its refusal, alert or not);
+  // the box the Cockpit allows as drawn (its ranges and its floor's corners on screen); the pieces sent and not yet echoed.
+  if (what === "placeReason") return placeRefusal(arg);
+  if (what === "ghost") { let rgb = null; ghost.group.traverse((o) => { const a = o.isLineSegments && o.geometry?.attributes?.color; if (a && !rgb) rgb = [0, 1, 2].map((i) => Math.round(a.array[i] * 1000) / 1000); }); return { key: ghostKey, shown: ghost.group.visible, refused: ghostRefused, alert: !!ghostRefused && ghost.group.visible, rgb }; }
+  if (what === "allowBox") { const b = allowBox?.shown; return b ? { x: b.x, y: b.y, z: b.z, limit: b.limit, corners: b.corners.map((c) => view.project(c[0], c[1], c[2]).slice(0, 2).map(Math.round)), grid: gridOutline.line.visible } : null; }
+  if (what === "pending") return place.pending.size;
+  if (what === "redo") { if (arg) redo(); return undoCtl.redone.length; }
+  if (what === "undo") { if (arg) undo(); return history.length; }
   // Your vehicle as drawn (one object, plan 65): as the mark (flight) or on its grid (ship tier, build mode), the world point of its pieces' footprint centre, its turn and scale, how far it is between the two, and the ship's grid frame.
   if (what === "vehiclePose") { const me = myShip(); if (!me) return null; const o = sceneObjects.ships.get(myShipId), f = shipFrame(me), g = o && o.station.group.visible ? o.station.group : null, pose = g && { at: [g.position.x, g.position.y], rot: g.rotation.z, scale: g.scale.x }, k = drawn.grid ?? 0;
     return { heading: predicted(me).heading, mark: k < 1 ? pose : null, grid: k >= 1 ? pose : null, blend: k, frame: { cx: f.cx, cy: f.cy, px: f.px, py: f.py, step: f.step, rot: f.rot }, quarter: editQuarter(), compass }; }

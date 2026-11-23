@@ -1,6 +1,7 @@
 // Labels (plan 65's third drawable): HTML in the page's type, placed at a world point each frame
 // and settled against each other after the render. project(x, y, z) gives a point's CSS pixel and
 // depth, size() the view's width and height.
+import { hasSpoken, upper } from "../names.js";
 export function makeLabels({ layer, project, size }) {
   const labels = new Set();
   let labelGuard = null;
@@ -24,7 +25,10 @@ export function makeLabels({ layer, project, size }) {
         if (h.text !== text || h.sym !== sym) {
           h.text = text; h.sym = sym; h.stale = true; el.textContent = "";
           if (sym) { const s = document.createElement("span"); s.className = "sym"; s.textContent = sym; el.appendChild(s); }
-          if (text) el.append(sym ? ` ${text}` : text);
+          // A name in the phonemic script keeps its own letters: the stylesheet's capitals are written here instead.
+          const spoken = !!text && hasSpoken(text);
+          el.style.textTransform = spoken ? "none" : "";
+          if (text) el.append(sym ? ` ${spoken ? upper(text) : text}` : spoken ? upper(text) : text);
         }
         el.style.transform = mid ? `translate(-50%, -50%) translate(${px.toFixed(1)}px, ${(py + dy).toFixed(1)}px)` : `translate(-50%, -100%) translate(${px.toFixed(1)}px, ${(py - 6 + dy).toFixed(1)}px)`;
       },

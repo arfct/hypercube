@@ -12,20 +12,27 @@
 import { guideFor, nearStructure } from "./sim/index.js";
 import { textRegion, colsFor } from "./ascii.js";
 import { stackTopLeft } from "./topleft.js";
+import { veilText, knowNow, cols as colsOf } from "./names.js";
 
-/** The strip's lines as plain text, from a guide: { step, act, help }. Pure, so a script reads the same words. */
-export function stripText(g, { coarse = false } = {}) {
+/**
+ * The strip's lines as plain text, from a guide: { step, act, help }. Pure, so a script reads the same words.
+ * know (sim knowledgeOf; plan 71, workstream E): with it, an item the crew has not found is written in the phonemic
+ * script, `NEXT: COLLECT Stoʊn 1/3`; without it every name is plain.
+ */
+export function stripText(g, { coarse = false, know = null } = {}) {
   if (!g) return null;
+  const say = (text) => (know ? veilText(know, text) : text);
   return {
-    step: `${g.index + 1}/${g.total} ${g.title}: ${g.why}`.toUpperCase(),
-    act: `NEXT: ${g.act.text}`.toUpperCase(),
+    step: say(`${g.index + 1}/${g.total} ${g.title}: ${g.why}`.toUpperCase()),
+    act: say(`NEXT: ${g.act.text}`.toUpperCase()),
     help: g.index === 0 ? (coarse ? "HOW TO PLAY" : "H: HOW TO PLAY") : null,
   };
 }
 // Words wrapped to n columns, each row a list of runs; `head` is the count of leading characters drawn in `lead`.
 function wrapRuns(text, n, head, lead, rest) {
   const rows = []; let line = "";
-  for (const w of text.split(" ")) { if (line && line.length + 1 + w.length > n) { rows.push(line); line = w; } else line = line ? `${line} ${w}` : w; }
+  // Columns, not characters: an accent of the phonemic script shares its letter's cell.
+  for (const w of text.split(" ")) { if (line && colsOf(line) + 1 + colsOf(w) > n) { rows.push(line); line = w; } else line = line ? `${line} ${w}` : w; }
   if (line) rows.push(line);
   return rows.map((r, i) => (i === 0 && head > 0 && head < r.length ? [[r.slice(0, head), lead], [r.slice(head), rest]] : [[r, i === 0 && head >= r.length ? lead : rest]]));
 }
@@ -86,7 +93,7 @@ export function createGuide(o) {
     if (host.style.top !== before) o.onPlace?.();
   }
   function draw(force = false) {
-    const g = guide(), t = stripText(g, { coarse: !!o.coarse?.() }), n = cols(), k = t ? `${t.step}|${t.act}|${t.help}|${n}` : "";
+    const g = guide(), t = stripText(g, { coarse: !!o.coarse?.(), know: knowNow() }), n = cols(), k = t ? `${t.step}|${t.act}|${t.help}|${n}` : "";
     if (k === drawn && !force) return;
     const flick = drawn !== "" && k.split("|")[0] !== drawn.split("|")[0];
     drawn = k; host.hidden = !t;

@@ -80,6 +80,16 @@ export function createView(canvas, labelLayer) {
   // The body whose face is the ground draws in a pass of its own before the world while it turns
   // into the face (plan 65), so the ground and what stands on it are never behind the turning solid:
   // under(handle, true) moves a handle there. The pass runs only while something is in it.
+  // The carrier (plan 72): a group under one transform, the identity but through a lift-off, when it is the move of
+  // the body's face from the ground to where the solid has turned it; so the ground and what stands on it ride the
+  // face as it sinks into the solid. carry(handle, true) puts a handle's objects in it; carryPose(m) sets the
+  // transform (a Matrix4 in world cells), null for none. A carried handle is placed as any other.
+  const carrier = new THREE.Group(); carrier.matrixAutoUpdate = false; scene.add(carrier);
+  function carry(handle, on) {
+    const root = rootOf(handle), to = on ? carrier : scene;
+    if (root.parent !== to) to.add(root);
+  }
+  function carryPose(m) { if (m) carrier.matrix.copy(m); else carrier.matrix.identity(); carrier.matrixWorldNeedsUpdate = true; }
   const unders = new Set();
   function under(handle, on) {
     const root = rootOf(handle);
@@ -138,7 +148,7 @@ export function createView(canvas, labelLayer) {
 
   resize();
   return {
-    renderer, scene, rig, solid, stroke, label: labels.label, labelsChanged: labels.changed, starfield, overlay, under, fade, render, resize,
+    renderer, scene, rig, solid, stroke, label: labels.label, labelsChanged: labels.changed, starfield, overlay, under, carry, carryPose, fade, render, resize,
     // Compiles every material in the scene now and uploads every geometry, hidden objects too, so the
     // first frame that shows one (build mode's lattices, the ground) waits on neither its shader nor its
     // buffers. renderer.compile alone walks only visible objects and uploads no buffers, and a program's

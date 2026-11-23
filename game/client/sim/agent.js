@@ -302,7 +302,8 @@ function learnTool(state, ship, args) {
     }
     const block = BLOCKS.find((b) => b.id === raw || b.name.toLowerCase() === raw.toLowerCase())?.id ?? raw;
     const why = learn(state, ship, block);
-    return why ? { ok: false, text: why, data: { data: crew.data } } : { ok: true, text: `Learned ${blockOf(block).name}; ${crew.data} Data left`, data: { data: crew.data, known: crew.known }, broadcast: true };
+    // Research takes time (plan 72, Decision 1): the block is known when the sim reaches crew.research.t1.
+    return why ? { ok: false, text: why, data: { data: crew.data, research: crew.research ?? null } } : { ok: true, text: `Researching ${blockOf(block).name}: known in ${Math.ceil((crew.research?.t1 ?? state.t) - state.t)} s; ${crew.data} Data left`, data: { data: crew.data, known: crew.known, research: crew.research ?? null }, broadcast: true };
 }
 function send(state, ship, msg, done) {
     const why = act(state, ship, msg);

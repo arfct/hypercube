@@ -177,5 +177,23 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
   // The tiles draw each symbol from its outline; a symbol without one draws an empty tile.
   for (const s of new Set(all)) { checked++; if (!GLYPHS[s]) { failures++; console.log(`FAIL client/glyphs.js has no outline for ${s} (run scripts/alchemy-glyphs-24.py)`); } }
 }
+// Plan 71, workstream E: every item and block has a name in the phonemic script (sim/names.gen.ts, written by
+// scripts/build-names.mjs; `npm run check` also fails when the file is not what that script writes), and the client's
+// face draws every character of every name: counted in cells, where an accent shares its letter's cell.
+{
+  const { PHONEMIC } = await import("../client/sim/names.gen.js");
+  const { canDraw, cellsOf } = await import("@arfct/system-ascii");
+  const { FACE } = await import("../client/ui/theme.js");
+  for (const { name } of [...ITEMS, ...BLOCKS]) { checked++; if (!PHONEMIC[name]) { failures++; console.log(`FAIL sim/names.gen.ts has no name for ${name} (run scripts/build-names.mjs)`); } }
+  const known = new Set([...ITEMS, ...BLOCKS].map((x) => x.name));
+  for (const name of Object.keys(PHONEMIC)) { checked++; if (!known.has(name)) { failures++; console.log(`FAIL sim/names.gen.ts names ${name}, which the catalog does not have`); } }
+  for (const [name, text] of Object.entries(PHONEMIC)) {
+    checked++;
+    const missing = cellsOf(text).filter((c) => !canDraw(FACE, c));
+    if (missing.length) { failures++; console.log(`FAIL ${FACE} cannot draw ${missing.map((c) => `${c} (${[...c].map((x) => `U+${x.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ")})`).join(", ")} of ${name}: ${text}`); }
+    // A veiled item's name must not read as the plain one, or as nothing.
+    if (ITEMS.some((i) => i.name === name)) { checked++; if (!text.trim() || text === name) { failures++; console.log(`FAIL the phonemic name of ${name} is the plain name`); } }
+  }
+}
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);
 process.exitCode = failures ? 1 : 0;

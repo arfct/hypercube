@@ -11,6 +11,7 @@ import { crewmatesOf, refreshNames } from "../sim/access.js";
 import { crewOf } from "../sim/crew.js";
 import { planetById, faceOf, surfaceKey, layoutOf } from "../sim/world.js";
 import { revealedFor } from "../sim/fog.js";
+import { seenOres } from "../sim/names.js";
 // The boundary a message crosses before the sim sees it, and the rule for a world's name (rules 2 and 3).
 import { parseInbound, actChecked, validWorldName, BAD_MESSAGE, type Checked } from "../sim/inbound.js";
 import { worldFromPath, worldPath } from "../sim/worldname.js";
@@ -425,7 +426,17 @@ export class World extends Server<Env> {
     const surfaces = Object.fromEntries(Object.entries(this.state.surfaces).map(([k, s]) => [k, s.revealed || s.scans ? { fields: s.fields, cleared: s.cleared, samples: s.samples, ...(who && s.scans?.[who] ? { scans: { [who]: s.scans[who] } } : {}) } : s]));
     const ship = viewer ? this.state.ships.find((s) => s.id === viewer) : undefined, body = ship?.surface ? planetById(this.state, ship.surface) : undefined;
     const fog = ship && body ? (() => { const face = faceOf(ship, body), key = surfaceKey(body.id, face); return { key, bits: revealedFor(this.state, ship, key, layoutOf(this.state, body, face).side) }; })() : null;
-    return { ...this.state, ships, surfaces, fog } as WorldState;
+    return { ...this.state, ships, surfaces, fog, ...(ship ? { heard: this.heardFor(ship) } : {}) } as WorldState;
+  }
+  // The ores whose fields the viewer's crew has seen on any face (plan 71, sim/names.ts seenOres): the fog stays on
+  // the server, so the client is told which names it has heard. Worked out per crew at most once every two seconds.
+  private heardAt = new Map<string, { at: number; ores: string[] }>();
+  heardFor(ship: Ship): string[] {
+    const who = crewOf(this.state, ship.id)?.id ?? ship.id, now = Date.now(), had = this.heardAt.get(who);
+    if (had && now - had.at < 2000) return had.ores;
+    const ores = seenOres(this.state, ship);
+    this.heardAt.set(who, { at: now, ores });
+    return ores;
   }
 
   get worldStorage() { return this.ctx.storage; }

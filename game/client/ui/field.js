@@ -1,5 +1,5 @@
 // Text entry in system-ascii (plan 68, EX-5): the app's own <input> keeps its id, form, autofill,
-// caret and handlers, set in the jgs-vector face at the cell size, and a paint layer behind it
+// caret and handlers, set in the jgs-extended face at the cell size, and a paint layer behind it
 // draws system-ascii's `field` frame around it in whole cells (the line in `focus` while focused).
 // The layer is placed over the input's box (position: fixed, from its client rect) and follows it.
 import { Grid, field } from "@arfct/system-ascii";

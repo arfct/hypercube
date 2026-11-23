@@ -4,7 +4,8 @@
 // sends, or null; the client's sheet greys its buttons with the same strings.
 import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE } from "./catalog.js";
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf, type Items, type Dest } from "./economy.js";
-import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, type WorldState, type Ship, type Structure, type Piece } from "./world.js";
+import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, kitWants, researched, type WorldState, type Ship, type Structure, type Piece } from "./world.js";
+import { crewById } from "./crew.js";
 import { planetAt } from "./universe.js";
 import { takeRefusal, dockRefusal, mayTake } from "./access.js";
 import { isNpcBase } from "./npc.js";
@@ -161,8 +162,18 @@ export function loadFor(state: WorldState, ship: Ship, structure: string, block:
 
 // What a machine is doing, or what it waits on (plan 46: machines take from their reach on their own).
 // state: running, paused, halted (no Computer), dark (no Power), full (output has no room),
-// waiting (inputs short), stocked (a lab at its reserve of every recipe set on it), unset (a lab with no recipe set).
-export type MachineStatus = { state: "running" | "paused" | "halted" | "dark" | "full" | "waiting" | "stocked" | "unset"; text: string; needs: [string, number][] };
+// waiting (inputs short), stocked (a lab at its reserve of every recipe set on it), unset (a lab with no recipe set),
+// idle (a Kit with nothing waiting on what it makes, plan 72 Decision 2a).
+// needs: what it waits on, as items and batch sizes; a refiner's are the raws its crew has found (plan 72, Proposed 8).
+// could: an idle Kit's, the names of what it could make from its reach now.
+export type MachineStatus = { state: "running" | "paused" | "halted" | "dark" | "full" | "waiting" | "stocked" | "unset" | "idle"; text: string; needs: [string, number][]; could?: string[] };
+export const KIT_IDLE = "IDLE: NOTHING WAITS ON IT";
+// Whether a grid's crew has found an item: a ship's crew by researched (its firsts and what it holds); a base's by
+// its crew's firsts and its pool.
+function foundBy(state: WorldState, owner: Structure | Ship, name: string): boolean {
+  if (!("foundedAt" in owner)) return researched(state, owner as Ship, name);
+  return (owner.items[name] ?? 0) > 0 || !!crewById(state, owner.access?.crew)?.firsts?.includes(name);
+}
 // A machine's reach and outputs: a base's pool; a ship's cargo, then the pool it is docked at.
 export function machineGrid(state: WorldState, owner: Structure | Ship): { reach: Items[]; outs: Dest[]; halted: boolean } {
   if ("pieces" in owner && "foundedAt" in owner) return { reach: [owner.items], outs: [{ items: owner.items, cap: structureCapacity(owner) }], halted: !hasComputer(owner) };
@@ -186,12 +197,22 @@ export function machineStatus(state: WorldState, owner: Structure | Ship, q: Pie
   if (g.halted) return { state: "halted", text: "NO COMPUTER", needs: [] };
   if (q.batch && q.batch.left > 1e-9) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
   if (q.batch) return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-  if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes)) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
+  // A ship's Kit refines only what something waits on (plan 72, Decision 2a).
+  const wants = m.id === "kit" && !("foundedAt" in owner) ? kitWants(state, owner as Ship) : null;
+  if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants)) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
   if (m.kind === "refiner") {
     const takes = RAW_ORDER.filter((raw) => itemOf(raw)!.refinesTo && (!m.takes || m.takes.includes(raw)) && !ALCHEMY_ONLY.includes(raw));
-    const needs = takes.map((raw) => [raw, (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in] as [string, number]);
-    if (needs.some(([raw, k]) => countIn(g.reach, raw) >= k)) return { state: "full", text: "OUTPUT FULL", needs: [] };
-    return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs };
+    const batch = (raw: string) => (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in, ready = takes.filter((raw) => countIn(g.reach, raw) >= batch(raw));
+    if (wants) {
+      const asked = takes.filter((raw) => (wants[itemOf(raw)!.refinesTo!] || 0) > 0);
+      // Nothing it makes is waited on: idle, with what it could make from its reach, names only.
+      if (!asked.length) return { state: "idle", text: KIT_IDLE, needs: [], could: [...new Set(ready.map((raw) => itemOf(raw)!.refinesTo!))] };
+      if (asked.some((raw) => ready.includes(raw))) return { state: "full", text: "OUTPUT FULL", needs: [] };
+      const known = asked.filter((raw) => foundBy(state, owner, raw)), first = known[0] ?? asked[0];
+      return { state: "waiting", text: `WAITING ON ${up(first)} FOR ${up(itemOf(first)!.refinesTo!)}`, needs: known.map((raw) => [raw, batch(raw)] as [string, number]) };
+    }
+    if (ready.length) return { state: "full", text: "OUTPUT FULL", needs: [] };
+    return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs: takes.filter((raw) => foundBy(state, owner, raw)).map((raw) => [raw, batch(raw)] as [string, number]) };
   }
   // A lab makes only the recipes set on it (plan 64): with none set it says so.
   const set = RECIPES.filter((c) => c.machines.includes(m.id) && q.recipes?.includes(c.name));

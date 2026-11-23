@@ -14,6 +14,8 @@ export type Crew = {
   id: string; name: string; founder: string | null; home: CrewHome; members: string[];
   data: number; known: string[]; firsts: string[];
   standing: Record<string, number>; visited: number[]; foundedAt: number;
+  // The block the crew is learning (plan 72, Decision 1; sim/research.ts): its Data is spent at t0 and it is known at t1. One at a time.
+  research?: { block: string; t0: number; t1: number } | null;
 };
 
 const up = (s: string) => s.toUpperCase();

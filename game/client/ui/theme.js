@@ -2,9 +2,11 @@
 // Pure, so the layouts and scripts/ui-path.mjs can import it outside a browser.
 import { themes } from "@arfct/system-ascii";
 
-export const FACE = "jgs-vector";
+// jgs-extended (plan 71, workstream E): jgs-vector with the phonemic script's letters added, the same cell and
+// metrics and every jgs-vector glyph unchanged, so a heard name stays on the grid and nothing else moves.
+export const FACE = "jgs-extended";
 export const THEME = themes.landroid;
-/** jgs-vector's cell in font px (spec/faces.json). */
+/** The face's cell in font px (spec/faces.json; jgs-vector's and jgs-extended's are the same). */
 export const CELL = [7, 15];
 /** Plan 37's item symbols are not in jgs; the renderer draws a missing glyph in this family. */
 export const FALLBACK = { family: "Noto Sans Symbols", weight: 600 };
