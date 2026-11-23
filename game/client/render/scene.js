@@ -15,7 +15,8 @@ import { createScheduler, dealContents, contentsKey, breathe, EPOCH, batchShare,
 import { createMarks } from "./marks.js";
 import { frameDues, duesKey } from "../place.js";
 import { tempoOf as scoreTempo } from "../music.js";
-import { facePoseOf, blendPose, faceBlend } from "./faceground.js";
+import { facePoseOf, blendPose, faceBlend, liftBlend, posePoint } from "./faceground.js";
+import { liftNow, liftFace, liftShare, RISE_BLOCKS } from "../launch.js";
 import { createFaceView, faceViewAlpha, nextStageFace } from "./faceview.js";
 import { zoomOf, edgeBetween, bandsAt, groundOpacity } from "./zoom.js";
 import * as THREE from "three";
@@ -32,7 +33,7 @@ import * as sound from "../sound.js";
 import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
 import { allowedBox } from "../placeok.js";
-import { scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach } from "../sim/index.js";
+import { STRUCTURE_LAYERS, scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
 // steps live in main.js; the scene reads them each frame.
 import {
@@ -78,6 +79,9 @@ export function shownFace(p) {
   if (s && s.plane === "surface" && s.planet === p.id) return s.face ?? homeFace(p);
   const me = myShip();
   if (me && me.surface === p.id && me.face != null) return me.face;
+  // Through a lift-off the face the ship left stays the ground (plan 72).
+  const lifting = liftFace(p.id);
+  if (lifting != null) return lifting;
   return homeFace(p);
 }
 export function layoutOf(p, face = shownFace(p)) { return surfaceLayout(state.sector.seed, p, face); }
@@ -344,7 +348,7 @@ function makeShadow() {
   m.renderOrder = 1; m.visible = false;
   view.scene.add(m);
   // A handle as the scene's others are: remove() takes it out with the ship.
-  return { mesh: m, remove() { view.scene.remove(m); } };
+  return { mesh: m, remove() { m.removeFromParent(); } };
 }
 function footprintOf(pieces) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -427,6 +431,8 @@ export function surfaceObjects(p) {
   // the sim's square map sits inside it, its wall a dim hairline.
   const edge = view.stroke({ color: p.explored ? C.LAV : C.PINK, max: 8, closed: true }), fog = makeFog(layout, key);
   edge.set(layout.polygon, 0);
+  // The ground rides its face through a lift-off (view.carry, plan 72).
+  for (const h of [grid, rocks, edge, fog]) view.carry(h, true);
   const hide = () => { grid.show(false); rocks.group.visible = false; edge.show(false); fog.mesh.visible = false; for (const f of fields) f.label.show(false); for (const l of samples.values()) l.show(false); };
   surface = { id: p.id, key: base, bits, layout, grid, rocks, fields, samples, edge, fog, shown: true, hide, remove() { grid.remove(); rocks.remove(); edge.remove(); fog.remove(); for (const f of fields) f.label.remove(); for (const l of samples.values()) l.remove(); } };
   return surface;
@@ -454,8 +460,15 @@ const TILE_SHADE = 0.06, FIELD_TINT = 0.16;
 const tileShade = (x, y) => { let h = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; };
 // The crew's seen cells of a surface, decoded, or null when none have come.
 let fogCache = { raw: null, key: null, n: 0, bits: null };
+// Through a lift-off the seen cells of the face the ship left are kept (the server sends them only for the surface
+// the ship is on), so the ground is still there to sink into the body (plan 72, bug 12).
+let fogLast = null;
+function fogNow() {
+  if (state.fog) fogLast = state.fog;
+  return state.fog ?? (fogLast && liftNow(performance.now()) ? fogLast : null);
+}
 export function seenBits(key, n) {
-  const raw = state.fog && state.fog.key === key ? state.fog.bits : null;
+  const fog = fogNow(), raw = fog && fog.key === key ? fog.bits : null;
   if (raw !== fogCache.raw || key !== fogCache.key || n !== fogCache.n) fogCache = { raw, key, n, bits: raw ? decodeBits(raw, Math.ceil((n * n) / 8)) : null };
   return fogCache.bits;
 }
@@ -489,7 +502,7 @@ function makeFog(layout, key) {
     mesh.visible = view.fade({ mesh }, a) && !hidden;
     mesh.position.set(f.ox + (n * f.k) / 2, f.oy + (n * f.k) / 2, -FOG_DEPTH_CELLS * f.k); mesh.scale.set(n * f.k, n * f.k, 1);
   }
-  return { mesh, draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { view.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
+  return { mesh, draw, seen, hide(on) { hidden = on; if (on) mesh.visible = false; }, remove() { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); } };
 }
 // ---- block status (plan 62) ----
 // One scheduler for a production's pulse and its tone: both at the next half beat of the sector's piece (plan 66's
@@ -710,7 +723,9 @@ export function draw(now) {
   // The ground belongs to the body's face (plan 65): it is drawn, at the cells the crew has seen, for
   // as long as the body is turned into its face at all, fading with the blend; so it is there through
   // the whole descent and the whole ascent, whatever tier the view names.
-  const sid = shownSurface(), face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || null, now);
+  // A lift-off of your ship (plan 72, client/launch.js): its height drives the face's blend, the ship's climb and the view.
+  const lift = galaxyOn || !me || me.surface ? null : liftNow(now);
+  const sid = shownSurface(), face = stepFaceBlend(galaxyOn ? null : sid || (me && me.surface) || (lift && lift.planet) || null, now, lift);
   const gid = systemOff ? null : sid ?? (face.b > 0 ? face.id : null), groundA = gid ? (face.id === gid ? cut(groundOpacity(face.b)) : 1) * sysA : 0;
   const onSurface = gid && (groundA > 0 || sid) ? surfaceObjects(planet(gid)) : null;
   // The surface last shown is kept, hidden, so the way back builds and uploads nothing (plan 65).
@@ -724,6 +739,7 @@ export function draw(now) {
   // One label per kind on the map (plan 20): the selected structure and your own ship.
   const labelledStructure = selectedStructure(me, sid ? onSurface : null)?.id ?? null;
   const anchors = new Map();
+  let carryTo = null;
   drawn.at.clear();
   perimeter.show(false); perimeterBase = null;
   for (const p of [...sector.planets, ...moonsOf(sector)]) {
@@ -738,12 +754,15 @@ export function draw(now) {
     // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
     o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
     const fb = face.id === p.id ? face.b : 0;
-    poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb);
-    if (asSurface) drawSurface(onSurface, p, groundA);
+    drawn.pose.set(p.id, poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb));
+    // Through a lift-off the ground rides the face: the carrier takes the move from the face's pose as the ground to the pose drawn.
+    if (lift && lift.planet === p.id) carryTo = fb > 0 && fb < 1 ? faceMove(p, drawn.pose.get(p.id)) : null;
+    if (asSurface) drawSurface(onSurface, p, groundA, !lift);
     if (asSurface) drawFaceView(p, groundA);
     showAt(o.marker, p.id === targetId && sid !== p.id, sysA); if (p.id === targetId) o.marker.place(cx, cy, 0, R + minPx(6, cx, cy));
     o.label.show(p.id === labelled && sysA >= 0.5); if (p.id === labelled && sysA >= 0.5) o.label.place(cx, cy, sid === p.id ? 0 : R * 1.6, p.name.toUpperCase());
   }
+  view.carryPose(carryTo);
   // Each moon's orbit round its planet, at the planet's drawn scale, fading behind the moon (plan 18).
   moonsOf(sector).forEach((m, i) => {
     const r = sceneObjects.moonOrbits[i], host = drawn.at.get(m.parent), scale = moonScale(m);
@@ -780,6 +799,7 @@ export function draw(now) {
     const o = structureObjects(s), f = structureFrame(s, sim);
     const onShownSurface = s.plane === "surface" && onSurface && onSurface.id === s.planet && onShownFace(planet(s.planet), s);
     showAt(o.station, s.plane === "space" || !!onShownSurface, s.plane === "space" ? sysA : groundA);
+    if (o.carried !== (s.plane === "surface")) { o.carried = s.plane === "surface"; view.carry(o.station, o.carried); }
     let step = f.step;
     const cx = f.ox + (f.n / 2) * f.step, cy = f.oy + (f.n / 2) * f.step;
     if (s.plane === "space") step = Math.max(f.step, minPx(10, cx, cy) / 4);
@@ -813,19 +833,32 @@ export function draw(now) {
   const liveShips = new Set();
   for (const ship of state.ships) {
     liveShips.add(ship.id);
-    const o = shipObjects(ship), w = shipWorld(ship, galaxyOn); let cx = w.x, cy = w.y;
+    const o = shipObjects(ship), w = shipWorld(ship, galaxyOn), mine = ship.id === myShipId; let cx = w.x, cy = w.y;
+    // A ship on a surface is drawn at every tier (plan 72, bug 11; it used to be drawn only with the ground it stands
+    // on, so from orbit and the system a landed ship was nowhere): on the ground while its face is the ground shown,
+    // else as a mark on its face of the body, the one pose blended between the two by the ground's opacity (gk).
+    const body = ship.surface && !galaxyOn && inShownSector(ship) ? planet(ship.surface) : null;
+    const onGround = !!body && !!onSurface && onSurface.id === body.id && onShownFace(body, ship);
+    const gk = onGround ? cut(sysA > 0 ? Math.min(1, groundA / sysA) : 0) : 0;
+    // Your ship through its lift-off (plan 72): in space for the sim, drawn climbing from where it stood.
+    const lifting = mine && lift && !ship.surface && !galaxyOn && planet(lift.planet) ? lift : null;
     // At the galaxy level every ship shows as a mark at its sector; below it, only the ships in the shown sector.
-    const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!(onSurface && onSurface.id === ship.surface && onShownFace(planet(ship.surface), ship)) : true);
-    // In space a ship is an orbiter, drawn over the bodies; on a surface it sits among the structures.
-    const orbiter = !ship.surface;
+    // A ship on another face of the body whose face is the ground is under that ground: its mark goes as the body turns into the face.
+    const underK = body && !onGround && face.id === body.id ? face.b : 0;
+    const visible = galaxyOn ? true : inShownSector(ship) && (ship.surface ? !!body && underK < 1 : true);
+    // In space a ship is an orbiter, drawn over the bodies, and so is the mark of one on a surface; on the ground it sits among the structures.
+    const orbiter = !ship.surface || gk < 1;
     if (o.orbiter !== orbiter) { o.orbiter = orbiter; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, orbiter); }
+    // On the ground a ship rides the face with it through a lift-off (view.carry).
+    if (!!o.carried !== (gk >= 1)) { o.carried = gk >= 1; view.carry(o.station, o.carried); }
     // The heading and thrust lines are not drawn (owner's call, 2026-11-08).
-    // On the ground a ship fades with it; in space, and as a mark in the galaxy, with the system or the galaxy.
-    const shipA = ship.surface && !galaxyOn ? groundA : markA;
-    const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible, shipA * (1 - (ship.id === myShipId ? gridK : 0)));
+    // A ship fades with the system or, as a mark in the galaxy, with the galaxy; the trail is off through a lift-off.
+    const shipA = markA * (1 - underK);
+    const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible && !lifting, shipA * (1 - (ship.id === myShipId ? gridK : 0)));
     o.heading.show(false); o.thrust.show(false);
     o.label.show(seen && shipA >= 0.5 && ship.id === myShipId && !galaxyOn && gridK < 0.5); if (!visible) { o.marker.show(false); continue; }
-    const s = ship.surface && !galaxyOn ? w.k * VS.SURFACE_SHIP_STEP : shipScale(wppAt(cx, cy), galaxyOn, bands.orbits);
+    const sGround = ship.surface && !galaxyOn ? w.k * VS.SURFACE_SHIP_STEP : 0;
+    let s = sGround || shipScale(wppAt(cx, cy), galaxyOn, bands.orbits);
     const mineK = ship.id === myShipId ? gridK : 0;
     rememberTrail(ship, cx, cy);
     const tr = trails.get(ship.id);
@@ -837,15 +870,27 @@ export function draw(now) {
     const pose = predicted(ship), facing = pose.heading, thrust = pose.thrust;
     // On a surface a flying ship off a pad floats one rock level above the ground under it (a pile's
     // top, the range's crest), easing between heights; a driving or padded ship sits on the ground.
-    if (ship.surface && !galaxyOn) { const want = ship.mode === "fly" && !ship.pad ? (groundTop(planet(ship.surface), cell(pose.x), cell(pose.y)) + ROCK_LEVEL) * w.k : 0; const face = ship.face ?? null; if (o.hoverFace !== undefined && o.hoverFace !== face) o.hoverEase = now + CROSS_EASE_MS; o.hoverFace = face;
+    if (onGround) { const want = ship.mode === "fly" && !ship.pad ? (groundTop(planet(ship.surface), cell(pose.x), cell(pose.y)) + ROCK_LEVEL) * w.k : 0; const face = ship.face ?? null; if (o.hoverFace !== undefined && o.hoverFace !== face) o.hoverEase = now + CROSS_EASE_MS; o.hoverFace = face;
       // A face crossing eases the hover height slowly, so the ship is carried over the edge, not dropped a step (#179).
       o.hover = o.hover === undefined ? want : o.hover + (want - o.hover) * (1 - Math.exp(-dt / (now < (o.hoverEase ?? 0) ? CROSS_HOVER_TAU : HOVER_TAU))); }
     const fly = galaxyOn ? { x: cx, y: cy, z: 0 } : flightPose(ship, cx, cy, drawnBases, now, !!ship.surface);
-    cx = fly.x; cy = fly.y; const z = fly.z + (ship.surface && !galaxyOn ? o.hover : 0);
+    cx = fly.x; cy = fly.y; let z = fly.z + (ship.surface && !galaxyOn ? o.hover ?? 0 : 0);
+    if (body && gk < 1) {
+      // The mark: on the ship's own face of the solid as it is posed this frame, at a mark's size.
+      const pose = drawn.pose.get(body.id), F = pose ? posePoint(pose, facesOf(shapeOf(body))[ship.face ?? homeFace(body)].c) : [cx, cy, z];
+      const sm = shipScale(wppAt(F[0], F[1], F[2]), false, bands.orbits);
+      cx = F[0] + (cx - F[0]) * gk; cy = F[1] + (cy - F[1]) * gk; z = F[2] + (z - F[2]) * gk; s = sm * (s / sm) ** gk;
+    }
+    if (lifting) {
+      // From where it stood, straight up at first, then out to its place in orbit by the share of the frame's growth, so it stays in frame.
+      const f = surfaceFrame(planet(lifting.planet)), gx = f.ox + cell(lifting.x) * f.k, gy = f.oy + cell(lifting.y) * f.k, sg = f.k * VS.SURFACE_SHIP_STEP;
+      const k = liftShare(lifting.h, lifting.h0, lifting.h1);
+      cx = gx + (cx - gx) * k; cy = gy + (cy - gy) * k; z = z * k + (1 - k) * lifting.rise * RISE_BLOCKS * sg; s = sg * (s / sg) ** lifting.h;
+    }
     o.station.group.position.set(cx, cy, z); o.station.group.scale.setScalar(s); o.station.group.rotation.z = facing;
     // A ship in flight casts its footprint on the ground under it (plan 71): a dark quad on the rock's top or
     // the plain, turned as the ship is, so the gap between the two reads as height.
-    { const lifted = !!ship.surface && !galaxyOn && ship.mode === "fly" && !ship.pad && seen && shipA >= 0.5 && mineK < 0.5 && !!ship.pieces?.length;
+    { const lifted = !!ship.surface && !galaxyOn && ship.mode === "fly" && !ship.pad && gk >= 1 && seen && shipA >= 0.5 && mineK < 0.5 && !!ship.pieces?.length;
       if (lifted) {
         const sh = (o.shadow ??= makeShadow()).mesh, b = footprintOf(ship.pieces);
         sh.position.set(cx, cy, Math.max(0, (o.hover ?? 0) - ROCK_LEVEL * w.k) + SHADOW_LIFT * w.k); sh.rotation.z = facing; sh.scale.set(Math.max(1, b.w) * s, Math.max(1, b.d) * s, 1);
@@ -863,7 +908,7 @@ export function draw(now) {
     if (!galaxyOn && mineK < 0.5) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (ship.id === myShipId) setLastShipDraw({ x: cx, y: cy, z });
     if (!galaxyOn && mineK < 0.5) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
-    drawShipFigure(ship, seen && shipA >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
+    drawShipFigure(ship, seen && shipA >= 0.5 && gk >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
   wreckLayer.draw(state.wrecks || [], (w) => { if (galaxyOn || groundA < 0.5 || !onSurface || onSurface.id !== w.surface || !onShownFace(planet(w.surface), w)) return null; const f = surfaceFrame(planet(w.surface)); return { x: f.ox + cell(w.x) * f.k, y: f.oy + cell(w.y) * f.k, s: f.k / 3 }; }, (pieces) => pieces.flatMap((q) => pieceParts(q, q.z, true)));
@@ -895,7 +940,9 @@ export function draw(now) {
 // passes over the base, never into it, as it passes in front of a planet. Near a base it rises to
 // that height and away from one it settles to the plane. Setting down on a pad it first moves to
 // hover over the pad, then descends onto it; lifting off it rises first.
-export const HOVER_LEVEL = LAYERS + 1, PAD_MOVE_MS = 700, PAD_DROP_MS = 600, LIFT_MS = 500;
+// (STRUCTURE_LAYERS, not main.js's LAYERS: this module is evaluated before main.js has set it, and LAYERS + 1 was
+// NaN, which made the height of every ship in a sector with a base in space NaN and so drew none of them, plan 72 bug 11.)
+export const HOVER_LEVEL = STRUCTURE_LAYERS + 1, PAD_MOVE_MS = 700, PAD_DROP_MS = 600, LIFT_MS = 500;
 export const flights = new Map();
 const ease01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 function hoverZ(x, y, bases) {
@@ -981,8 +1028,9 @@ function drawShipFigure(ship, on, dt) {
 }
 // The ground at opacity a (plan 65): its fill, edge and rock fade with the body's turn into its face;
 // what is written on it (the fields' symbols, the samples, the perimeter, the orders) shows from half.
-function drawSurface(o, p, a = 1) {
-  const f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields, written = a >= 0.5;
+// labels: off through a lift-off, when the ground rides the turning face and a label would stay where the ground was.
+function drawSurface(o, p, a = 1, labels = true) {
+  const f = surfaceFrame(p), left = (state.surfaces[surfaceKeyOf(p)] || {}).fields, written = labels && a >= 0.5;
   o.opacity = a;
   o.grid.line.position.set(f.ox, f.oy, 0); o.grid.line.scale.setScalar(f.k); o.grid.line.userData.center.set(f.cx, -f.cy, 0); o.grid.line.userData.radius = o.layout.side * 4 * f.k;
   o.rocks.group.position.set(f.ox, f.oy, 0); o.rocks.group.scale.setScalar(f.k); showAt(o.rocks, true, a);
@@ -1075,8 +1123,17 @@ function drawSamples(o, p, f, written, me) {
 // of body (a descent, a launch) eases, over FACE_EASE_S; reduced motion cuts.
 const FACE_EASE_S = 0.15, FACE_DEPTH_CELLS = 0.05, REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
 export const faceEase = { id: null, b: 0, t: 0, easing: false };
-function stepFaceBlend(faceId, now) {
+// Through a lift-off (plan 72, bug 12) the blend is a function of the ship's height (faceground.js's liftBlend), the
+// number the view pulls out by: the face sinks into the solid as the ship climbs. Before, the launch was a change
+// of body like any other and the face fell away over FACE_EASE_S whatever the camera showed, so the ground and the
+// body under it came apart.
+function stepFaceBlend(faceId, now, lift = null) {
   const dt = Math.min(0.1, Math.max(0, (now - (faceEase.t || now)) / 1000)); faceEase.t = now;
+  if (lift && planet(lift.planet) && faceId === lift.planet) {
+    faceEase.id = lift.planet; faceEase.easing = false;
+    faceEase.b = liftBlend(lift.h, lift.h0, lift.h1, levelHalfH("planet", lift.planet, 1), levelHalfH("planet", lift.planet, VS.midZoom("planet")));
+    return faceEase;
+  }
   if (faceEase.id !== faceId) { if (faceEase.b === 0 || REDUCED_MOTION.matches) faceEase.id = faceId; faceEase.easing = true; }
   const body = faceEase.id && planet(faceEase.id);
   const target = body && faceEase.id === faceId ? faceBlend(view.rig.shown.halfH, levelHalfH("planet", body.id, 1), levelHalfH("planet", body.id, VS.midZoom("planet"))) : 0;
@@ -1100,11 +1157,22 @@ function drawFaceView(p, groundA) {
     next: nextStageFace({ done: state.goals?.tracks[me.id], home: !!p.home, ship: me, face, layout: f.layout, faces }) });
 }
 // Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.
+// Returns the pose the solid is drawn in, standing or turned, so a thing on one of its faces can be put there.
 function poseIntoFace(o, p, cx, cy, R, spin, b) {
   o.body.showRing(cut(1 - Math.min(1, b * 4)));
-  if (b === 0) return;
-  const f = surfaceFrame(p);
-  o.body.pose(blendPose({ x: cx, y: cy, z: 0, r: R, a: spin }, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b));
+  const stand = { x: cx, y: cy, z: 0, r: R, a: spin };
+  if (b === 0) return blendPose(stand, null, 0);
+  const f = surfaceFrame(p), pose = blendPose(stand, facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), b);
+  o.body.pose(pose);
+  return pose;
+}
+// The move that takes the ground of a body's shown face to where the solid, in `pose`, has that face (plan 72):
+// pose after the inverse of the face's own pose as the ground. The identity when the solid is whole in its face.
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+function faceMove(p, pose) {
+  const f = surfaceFrame(p), flat = facePoseOf(facesOf(shapeOf(p))[f.layout.face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS);
+  _m1.compose(_p.set(flat.x, flat.y, flat.z), flat.q, _s.setScalar(flat.r)).invert();
+  return _m2.compose(_p.set(pose.x, pose.y, pose.z), pose.q, _s.setScalar(pose.r)).multiply(_m1);
 }
 // The edit view, structure view and the ship level alike (plan 21): in build mode (plan 59) the grid
 // outline, the picked layer's outline and the subcell lattice under the pointer; at every zoom the figure's trip.
@@ -1240,7 +1308,7 @@ function drawShots(f) {
 // The pixel scale is taken at the far edge of the system, where the lens makes a cell smallest.
 const BODY_FLOOR_PX = 22, BODY_MIN_PX = 6;
 const GAP_SHARE = 0.4, STAR_SHARE = 0.5, MIN_FORESHORTENING = 0.2;
-export const drawn = { star: 0, planets: new Map(), at: new Map() };
+export const drawn = { star: 0, planets: new Map(), at: new Map(), pose: new Map() };
 // Where a body is drawn: a planet at its place, raised to its pixel floor and held under its cap; a
 // moon (plan 18) offset from its drawn planet by its true offset times the planet's scale, so it
 // stays outside a planet drawn larger than life at the system tier, and at least MOON_MIN_PX.

@@ -120,7 +120,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -1461,6 +1461,114 @@ async function buildSession(name, { w, h, mobile }) {
   }
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+
+// Plan 72, workstream D (bugs 11 and 12, the first launch): a ship is on screen at the orbit and system tiers,
+// landed and in space; the crew's first launch counts down from 10 (a tap cancels it), then the ship lifts, the
+// face sinks into the body with the ship's height and the view pulls out to orbit; a second launch shows no count.
+// Launch thrusters Mk2 are welded by a cheat, so the system tier is in reach.
+async function launchSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  for (const line of ["unlock all", "take all", "give Titanium_ingot 2", "give Carbide 1", "give Ceramic 1", "build 6 6 0 thrusterMk3 ship", "take all", "give Propellant 8"]) await con(line);
+  await dbg("console", false); await sleep(600);
+  // The ship as drawn: its solid shown, at a finite place, inside the screen.
+  const drawnShip = async () => { const s = await dbg("scene"), d = await dbg("shipDraw"); return { on: (s?.vis.vehicle ?? 0) > 0, kind: s?.kind, px: d ? [d.px, d.py] : null, finite: !!d && [d.x, d.y, d.z, d.px, d.py].every((v) => typeof v === "number" && Number.isFinite(v)), inside: !!d && d.px >= 0 && d.px <= w && d.py >= 0 && d.py <= h }; };
+  const onScreen = (d) => d.on && d.finite && d.inside;
+  const launch = () => dbg("launch");
+  // The bar's Launch as the player presses it: once here, and a second time where the bar asks for it (stream C).
+  const pressLaunch = async () => { await dbg("act", "descend"); await sleep(250); const l = await launch(); if (l.count === null && l.surface) { await dbg("act", "descend"); await sleep(250); } };
+
+  check(T("a new crew's launch is its first"), (await launch())?.first === true, await launch());
+  check(T("the Launch action is open with Launch thrusters Mk2 and Propellant"), (await dbg("bar"))?.find((b) => b.id === "descend")?.reason === null, (await dbg("bar"))?.find((b) => b.id === "descend"));
+  // Bug 11, landed: the ship is a mark on its body at the orbit and system tiers.
+  await dbg("level", "planet"); await sleep(1500);
+  let d = await drawnShip();
+  check(T("a landed ship is on screen at the orbit tier"), d.kind === "planet" && onScreen(d) && Math.hypot(d.px[0] - w / 2, d.px[1] - h / 2) < Math.min(w, h) * 0.45, d);
+  await shot("launch-orbit-landed");
+  await dbg("level", "system"); await sleep(1500);
+  d = await drawnShip();
+  check(T("a landed ship is on screen at the system tier"), d.kind === "system" && onScreen(d), d);
+  await shot("launch-system-landed");
+  await dbg("level", "surface"); await sleep(1500);
+  d = await drawnShip();
+  check(T("and on the ground at the surface tier"), d.kind === "surface" && onScreen(d), d);
+
+  // The first launch counts from 10, and a tap anywhere cancels it.
+  await pressLaunch();
+  let l = await launch();
+  check(T("the first launch shows a count from 10 and sends nothing yet"), l.count === 10 && l.shown && l.text === "LAUNCH IN 10" && !!l.surface, l);
+  const box = await p.live("rect", "#launchCount");
+  check(T("the count is inside the screen"), !!box && box.l >= 0 && box.t >= 0 && box.r <= w && box.b <= h, box);
+  await shot("launch-count-10");
+  await sleep(1300);
+  l = await launch();
+  check(T("the count runs down"), l.count !== null && l.count < 10 && l.count >= 7, l);
+  await (mobile ? p.tap : p.click)(Math.round(w / 2), Math.round(h * 0.6)); await sleep(400);
+  l = await launch();
+  check(T("a tap cancels the count and the ship stays down"), l.count === null && !l.shown && !!l.surface, l);
+  await sleep(1500);
+  check(T("and nothing is sent after it"), !!(await launch()).surface);
+
+  // The first launch again, to zero: the ship stays down through the count, then lifts.
+  await run(`(() => { window.__counts = []; window.__countTimer = setInterval(() => { const l = window.__dbg("launch"); if (l.count !== null && window.__counts.at(-1) !== l.count) window.__counts.push(l.count); if (l.count !== null && !l.surface) window.__counts.push("up"); }, 40); })()`);
+  await pressLaunch();
+  for (let i = 0; i < 80; i++) { l = await launch(); if (l.count === null) break; if (l.count === 3 && i < 79) { i = 79; await shot("launch-count-3"); l = await launch(); if (l.count === null) break; } await sleep(100); }
+  for (let i = 0; i < 60 && l.count !== null; i++) { await sleep(50); l = await launch(); }
+  const seen = await run(`(() => { clearInterval(window.__countTimer); return window.__counts; })()`);
+  check(T("the count shows 10 down to 1 in order, the ship down all the while"), Array.isArray(seen) && seen.join(",") === "10,9,8,7,6,5,4,3,2,1", seen);
+  check(T("and the count is taken down at zero"), !!l && l.count === null && !l.shown, l);
+  // The lift-off: sampled through its length. The blend never rises, the frame never narrows, the ship stays on screen.
+  // A frame is captured at each sample and the three nearest a fifth, a half and four fifths of the way are kept.
+  const frames = [], caps = [];
+  const t0 = Date.now();
+  for (let i = 0; i < 120 && Date.now() - t0 < 9000; i++) {
+    l = await launch(); d = await drawnShip();
+    if (l.lift || frames.length) frames.push({ t: Date.now() - t0, u: l.lift ? +l.lift.u.toFixed(3) : null, h: l.lift ? +l.lift.h.toFixed(3) : null, b: +l.blend.toFixed(4), halfH: +l.halfH.toFixed(4), ok: onScreen(d), px: d.px && d.px.map(Math.round) });
+    if (frames.length && !l.lift) break;
+    if (SHOTS && l.lift) { const png = (await p.page.send("Page.captureScreenshot", { format: "png" })).result?.data, at = await launch(); if (png && at.lift) caps.push({ u: at.lift.u, b: at.blend, png }); } else await sleep(60);
+  }
+  [0.2, 0.5, 0.8].forEach((u, i) => { const c = caps.slice().sort((a, b) => Math.abs(a.u - u) - Math.abs(b.u - u))[0]; if (!c) return; const f = join(SHOTS, `${TAG}-${name}-launch-lift-${i + 1}.png`); writeFileSync(f, Buffer.from(c.png, "base64")); console.log("     shot", f, `u ${c.u.toFixed(2)} blend ${c.b.toFixed(2)}`); });
+  // And the frames nearest three quarters, a half and a quarter of the face's blend, where it turns into the solid.
+  [0.75, 0.5, 0.25].forEach((b) => { const c = caps.filter((x) => x.b > 0.02 && x.b < 0.98).sort((x, y) => Math.abs(x.b - b) - Math.abs(y.b - b))[0]; if (!c) return; const f = join(SHOTS, `${TAG}-${name}-launch-face-${b * 100}.png`); writeFileSync(f, Buffer.from(c.png, "base64")); console.log("     shot", f, `u ${c.u.toFixed(2)} blend ${c.b.toFixed(2)}`); });
+  const lifted = frames.filter((f) => f.u !== null);
+  check(T("at zero the launch is sent and the lift-off plays"), lifted.length >= 4, frames.slice(0, 4));
+  check(T("the face's blend falls from the ground to nothing and never rises"), lifted.length > 0 && lifted[0].b > 0.9 && frames[frames.length - 1].b === 0 && frames.every((f, i) => i === 0 || f.b <= frames[i - 1].b + 1e-6), frames.map((f) => f.b));
+  check(T("the view pulls out and never narrows"), frames.every((f, i) => i === 0 || f.halfH >= frames[i - 1].halfH * 0.999) && frames[frames.length - 1].halfH > frames[0].halfH * 4, frames.map((f) => f.halfH));
+  check(T("the ship is on screen through the lift-off"), frames.every((f) => f.ok), frames.filter((f) => !f.ok));
+  check(T("the first lift-off takes about four seconds"), lifted.length > 0 && lifted[lifted.length - 1].t - lifted[0].t > 2500 && lifted[lifted.length - 1].t - lifted[0].t < 5200, lifted.length ? lifted[lifted.length - 1].t - lifted[0].t : null);
+  await sleep(700);
+  l = await launch(); d = await drawnShip();
+  check(T("the launch ends in orbit: the planet tier, the ship holding in its space"), d.kind === "planet" && !l.surface && !!l.holding && l.lift === null && l.blend === 0, { l, d });
+  // Bug 11, in space: the ship is drawn at the orbit and system tiers (a base in space made its height NaN).
+  check(T("a ship in space is on screen at the orbit tier"), onScreen(d), d);
+  await shot("launch-orbit-space");
+  await dbg("level", "system"); await sleep(1500);
+  d = await drawnShip();
+  check(T("a ship in space is on screen at the system tier"), d.kind === "system" && onScreen(d), d);
+  await shot("launch-system-space");
+  await dbg("level", "planet"); await sleep(1200);
+
+  // A later launch: no count, and the lift-off at once.
+  await until(`window.__dbg("launch").first === false`, 6000);
+  check(T("after it the crew's launch is no longer its first"), (await launch()).first === false);
+  await dbg("send", { type: "land", on: true });
+  const down = await until(`window.__dbg("launch").surface`, 15000);
+  check(T("the ship lands again"), !!down, await launch());
+  await sleep(3500);
+  await pressLaunch();
+  l = await launch();
+  check(T("a second launch shows no count"), l.count === null && !l.shown, l);
+  const up = await until(`!window.__dbg("launch").surface`, 3000);
+  check(T("and goes at once"), !!up, await launch());
+  await sleep(3000);
+  d = await drawnShip();
+  check(T("and ends in orbit with the ship on screen"), d.kind === "planet" && onScreen(d) && (await launch()).lift === null, d);
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 try {
   const only = args.only ?? null;
   if (args.build) {
@@ -1469,6 +1577,9 @@ try {
   } else if (args.guide) {
     if (only !== "phone") await guideSession("desktop", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await guideSession("phone", { w: 390, h: 844, mobile: true });
+  } else if (args.launch) {
+    if (only !== "phone") await launchSession("launch", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await launchSession("launchphone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });

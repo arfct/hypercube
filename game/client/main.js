@@ -54,6 +54,7 @@ import { tradeBase, canAbandon, canFound } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
 import { barActions, primaryAction, createLaunch, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { liftEase, initLaunch, startLaunch, cancelLaunch, launchCount, beginLift, endLift, liftNow, isFirstLaunch, liftMs, createCountView } from "./launch.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
@@ -67,8 +68,8 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
-import { turnInView, canTip, orientOf } from "./sim/orient.js";
+import { accessOf, poseOf, haulBase, canLaunch, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
+import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
   extent, faceEase, flights, galaxy, galaxyObjs, galaxyPos, galaxyShipPos, gridOutline, groundTop, inShownSector, isSeen, layoutOf,
@@ -328,7 +329,10 @@ function linkStopped(why) {
 // Your stick, stamped with the client clock, which is the server time it will be applied at, so
 // the prediction replays it there.
 const sendNow = net.send;
-net.send = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
+const deliver = (msg) => { if (state && (msg.type === "pilot" || msg.type === "order")) own.input(msg, simNow()); sendNow(msg); if (state) approachSent(msg); };
+// A launch (`land` off) goes through startLaunch (plan 72, client/launch.js): a crew's first is counted down and
+// sent at zero unless cancelled, any other is sent at once. Every sender of the message passes here.
+net.send = (msg) => { if (msg && msg.type === "land" && msg.on === false) startLaunch(() => deliver(msg)); else deliver(msg); };
 
 // Your ship's pose (docs/netcode.md): while it is under your hand the client's position is the
 // ship's, sent every POSE_MS while it changes, and once more when it comes to rest.
@@ -602,8 +606,9 @@ export function viewRecord() { return { kind: focus.kind, id: focus.id ?? null, 
 function viewCtx() { return { state, me: myShip(), view: viewRecord(), selection, halfH: levelHalfH }; }
 function go(ev, opts) {
   if (!state) return false;
-  // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach.
+  // A view event of the player's (a zoom, a level, build mode, Escape) ends an approach, and a lift-off's pull-out.
   if (approach) endApproach();
+  endLift();
   const r = VS.step(viewCtx(), ev);
   // Sight (plan 51): canZoomOut refuses nothing today; the Sensor gate went with plan 47.s amendment of 2026-11-15.
   const blind = r.view && r.view.kind !== focus.kind ? canZoomOut(state, myShip(), r.view.kind) : null;
@@ -837,8 +842,29 @@ function afterState({ animate = true } = {}) {
   if (touched) { approach = null; if (animate) startLanding(sit); }
   else watchApproach(me, sit);
   lastSituation = sit;
+  liftOff(me, animate);
   followFounded();
 }
+// The lift-off (plan 72, client/launch.js): the state in which your ship has left the ground starts it, whoever sent
+// the launch. The view pulls out to where reconcile put it over the lift-off's length, and the scene draws the ship's
+// climb and the face's blend from the same record. Reduced motion, build mode and the galaxy cut as before.
+let lastGround = null;
+function liftOff(me, animate) {
+  const from = lastGround, lifted = VS.liftedOff(from, me) && planet(from.planet) && me.sectorIndex === from.sector;
+  lastGround = me && me.surface ? { planet: me.surface, face: me.face ?? homeFace(planet(me.surface)), x: me.x, y: me.y, sector: me.sectorIndex, first: isFirstLaunch(state, me) } : null;
+  if (!lifted || !animate || editing || atGalaxy() || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const pose = levelPose(), ms = liftMs(from.first), h0 = view.rig.shown.halfH;
+  beginLift({ planet: from.planet, face: from.face, x: from.x, y: from.y, t0: performance.now(), ms, h0, h1: pose.halfH });
+  view.rig.set(pose, { ms, ease: liftEase });
+}
+// The first launch's count (plan 72, Decision 5), drawn in cells over the view; a tap anywhere or Escape cancels it.
+const countView = createCountView({ textRegion, cancel: () => cancelLaunch(), coarse: () => matchMedia("(pointer: coarse)").matches });
+initLaunch({
+  first: () => isFirstLaunch(state, myShip()),
+  valid: () => { const me = myShip(); return !!state && !!me && !canLaunch(state, me); },
+  show: (n) => countView.show(n),
+  cancelled: () => toast("LAUNCH CANCELLED"),
+});
 // At load the surface your ship stands on is built, hidden, and every material in the scene is
 // compiled (plan 65), so the first frame that shows the ground does not wait on its geometry or its shader.
 function warmSurface(me) {
@@ -2636,6 +2662,7 @@ window.__dbg = (what, arg) => {
   if (what === "hover") return hoverInfo && { ...hoverInfo, flashing: performance.now() < flashUntil, loop: hoverLoop.line.visible, box: hoverBox.line.visible };
   if (what === "recent") return { go: recentGo, pieces: picker.recent };
   if (what === "trip") { const t = editTarget(), me = myShip(); if (!t || !me) return null; const f = t.frame, home = figureHome(t, f), extra = arg || []; const plan = planTrip({ ...t, pieces: [...t.pieces, ...extra] }, home, me); return { ...plan, home, mode: figure.mode, queue: figure.queue.slice(), carrying: figure.carrying }; }
+  if (what === "launch") { if (arg === "cancel") cancelLaunch(); const me = myShip(), l = liftNow(performance.now()); return { count: launchCount(), text: countView.text(), shown: !countView.host.hidden, first: isFirstLaunch(state, me), lift: l && { planet: l.planet, face: l.face, u: l.u, h: l.h, rise: l.rise, h0: l.h0, h1: l.h1 }, blend: faceEase.b, halfH: view.rig.shown.halfH, surface: me ? me.surface : null, holding: me ? me.holding : null }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
   if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }

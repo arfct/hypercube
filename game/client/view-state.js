@@ -327,6 +327,9 @@ export function landed(prev, sit) {
   if (sit.place === "pad") return prev.place !== "pad" || prev.at !== sit.at;
   return sit.place === "surface" && prev.place !== "surface" && prev.place !== "pad";
 }
+// A lift-off: the ship was on a surface and is now in space (plan 72); the pull-out to orbit follows it in main.js.
+// ground: where the ship last stood on a surface ({ planet, ... }, kept by main.js from the state before), or null.
+export function liftedOff(ground, me) { return !!ground && !!me && !me.surface && !me.pad && !me.warp && me.holding != null; }
 // The tier a landing ends at: the base for a pad, the surface for a descent.
 export function landingFocus(sit) { return sit.place === "pad" ? { kind: "structure", id: sit.at } : { kind: "surface", id: sit.at }; }
 
