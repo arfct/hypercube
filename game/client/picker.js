@@ -18,7 +18,8 @@ import { C } from "./render/palette.js";
 import { renderThumb } from "./render/thumbs.js";
 import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
-import { upItems } from "./catalog.js";
+import { upItems as upKnown } from "./catalog.js";
+import { veil, itemName } from "./names.js";
 import { blockParts } from "./render/blockmodels.js";
 import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, costParts, dataText, guideTab, guideTabs } from "./buildmenu.js";
 import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
@@ -94,10 +95,13 @@ export function pressRow(cls, onPress) {
 }
 // A cost line (plan 71): each item with what is held and what is wanted, `STONE 1/3 · GLASS 0/2`, a short one in
 // chartreuse; `parts` is buildmenu.js costParts. With no parts (the standalone builder holds nothing) the plain cost.
+// Running text of a row: an item the crew has not found is written in the phonemic script (plan 71, workstream E,
+// client/names.js), a found one in capitals as before.
+const upItems = (text) => upKnown(veil(text));
 export function costEl(cost, parts = null, suffix = "") {
   if (!parts) return el("span", "cost", upItems(costText(cost)) + suffix);
   const c = el("span", "cost");
-  parts.forEach((p, i) => { if (i) c.append(" · "); const s = el("span", p.short ? "part short" : "part", `${p.name.toUpperCase()} ${p.have.toLocaleString("en-US")}/${p.want.toLocaleString("en-US")}`); s.dataset.item = p.name; c.append(s); });
+  parts.forEach((p, i) => { if (i) c.append(" · "); const s = el("span", p.short ? "part short" : "part", `${itemName(p.name)} ${p.have.toLocaleString("en-US")}/${p.want.toLocaleString("en-US")}`); s.dataset.item = p.name; c.append(s); });
   if (suffix) c.append(suffix);
   return c;
 }
@@ -128,17 +132,20 @@ export function blockRowEl(r, { thumb = "", on = false, onPress = () => {}, lear
  * a row the next step needs with an amount, `1/3`, chartreuse while short. o: { onScan(name), onBed(name) }.
  */
 export function itemRowEl(it, { onScan = () => {}, onBed = () => {} } = {}) {
-  const shown = it.found || it.next;
-  const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
+  // Plan 71, workstream E: the three states. Known is the plain name; heard, the name in the phonemic script with its
+  // help and Go, the act that resolves it; a riddle, the riddle alone.
+  const shown = it.found || it.next || it.state === "heard", veiled = shown && !!it.state && it.state !== "known";
+  const r = el("div", `bw-row item${shown ? "" : " learn"}${it.next ? " next" : ""}${veiled ? " heard" : ""}`), tile = el("span", "itile", shown ? it.symbol : "?");
+  r.dataset.state = it.state ?? (it.found ? "known" : "riddle");
   r.dataset.item = it.name;
   if (shown) tile.style.background = it.colour;
   const text = el("span", "tx"), l1 = el("span", "l1");
-  l1.append(el("span", "nm", shown ? it.name.toUpperCase() : "Undiscovered"));
+  l1.append(el("span", veiled ? "nm veil" : "nm", shown ? it.label ?? it.name.toUpperCase() : "Undiscovered"));
   if (shown && !it.notYet && it.have != null) {
     const wanted = it.next && it.want != null, c = el("span", `cnt${wanted && it.have < it.want ? " short" : ""}`, wanted ? `${it.have.toLocaleString("en-US")}/${it.want.toLocaleString("en-US")}` : `HELD ${it.have.toLocaleString("en-US")}`);
     c.title = wanted ? `Held ${it.have} of the ${it.want} the next step takes` : `Held: ${it.have}`; l1.append(c);
   }
-  l1.append(el("span", "tag", it.next && !it.found ? "NEXT" : it.stage)); text.append(l1);
+  l1.append(el("span", "tag", it.next && !it.found ? "NEXT" : veiled ? "HEARD" : it.stage)); text.append(l1);
   if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", upItems(l))); else text.append(el("span", "hint", upItems(it.hint)));
   r.append(tile, text);
   if (it.scan || it.go) {

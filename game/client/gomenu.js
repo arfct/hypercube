@@ -1,6 +1,7 @@
 // The Go menu (plans 44 and 63, amended by plan 72): its destination rows as a pure function of the state, and the
 // menu drawn from them. goRows, whereLine and the lists read the sim only, so scripts/gomenu-path.mjs runs them in
 // Node; renderGoMenu takes what it reads and calls from main.js and touches the DOM only when called.
+import { upper, setLabel } from "./names.js";
 import { canGo, haulBase, homeFace, layoutOf, surfaceKey, fieldKnown, planetById, neighboursOf, nearbyStructures, sectorIndexOfStructure, galaxyOf, CELL_UNITS } from "./sim/index.js";
 import { knownFields } from "./beds.js";
 import { onField } from "./tap.js";
@@ -143,7 +144,7 @@ export function renderGoMenu(host, d) {
   // A row greyed with its reason on a second line: a tap says it.
   const shut = (b, name, reason) => {
     b.setAttribute("aria-disabled", String(!!reason)); b.title = reason ? `${name}: ${reason}` : `Go to ${name}`;
-    b.querySelector(".t").textContent = name;
+    setLabel(b.querySelector(".t"), name);
     if (reason) { const why = el("span", "why"); why.textContent = reason; b.querySelector(".t").append(why); }
   };
   for (const r of rows) {
@@ -156,7 +157,7 @@ export function renderGoMenu(host, d) {
         const queue = e.shiftKey || d.fast();
         d.send({ type: "order", kind: "go", target: r.id, ...(queue ? { queue: true } : {}) });
         if (d.pilotOn) d.dropStick();
-        d.toast(`${queue ? "QUEUED" : "NAVIGATING TO"}${queue ? ":" : ""} ${r.name.toUpperCase()}`);
+        d.toast(`${queue ? "QUEUED" : "NAVIGATING TO"}${queue ? ":" : ""} ${upper(r.name)}`);
       });
       host.append(b); continue;
     }
@@ -168,7 +169,7 @@ export function renderGoMenu(host, d) {
       host.append(b); continue;
     }
     const b = row("row", r.home ? "home" : r.kind === "ore" ? "front_loader" : "navigation");
-    b.querySelector(".t").textContent = r.home ? "Home" : d.name(r);
+    setLabel(b.querySelector(".t"), r.home ? "Home" : d.name(r));
     b.addEventListener("click", (e) => d.navigate({ kind: r.kind, id: r.id, field: r.field }, e.shiftKey || d.fast()));
     host.append(b);
   }

@@ -1,5 +1,5 @@
 // The one place the client draws cells (plan 68): system-ascii's HTML renderer, renderDOM, in the
-// jgs-vector face and the Landroid theme, at the player's text size. A paint layer is an element
+// jgs-extended face and the Landroid theme, at the player's text size. A paint layer is an element
 // whose shadow root holds one renderDOM stage; the shadow keeps the painted glyphs out of the
 // page's textContent, so scripts and screen readers read the app's own elements and mirrors,
 // never the cells. Every surface (text regions, windows, rows, the bar) paints through here.

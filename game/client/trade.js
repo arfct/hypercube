@@ -5,6 +5,7 @@
 // the menus' frame; the icons are Material Symbols Sharp. Built on demand, so index.html is untouched.
 import { textRegion, colsFor, itemRun, itemMark } from "./ascii.js";
 import { modal } from "@arfct/system-ascii";
+import { itemName } from "./names.js";
 import { hostWindow } from "./ui/host.js";
 import { menuGrid } from "./ui/menus.js";
 import { tradeBase, canTrade, standingOf, rowTakes, exoticLeft, totalOf, shipCapacity, isNpcId, npcBaseById, STANDING_MAX, EXOTIC_DAILY } from "./sim/index.js";
@@ -26,7 +27,9 @@ const CSS = `
 `;
 
 // A count, the symbol's tile, then the name: 5 🜃 CERAMIC.
-const goods = (n, name) => [[`${n} `, "accent"], itemRun(name), [name.toUpperCase(), "accent"]];
+// The name is the crew's for it (plan 71, workstream E): plain once found, else in the phonemic script, with the row
+// itself, the trade, the act that resolves it.
+const goods = (n, name) => [[`${n} `, "accent"], itemRun(name), [itemName(name, { met: true }), "accent"]];
 const pad = (k) => k.padStart(8);
 
 // The catalog entry (plan 49) as plain lines, for the sheet's head and the top-left console.
@@ -38,8 +41,8 @@ export function npcEntry(state, id, shipName) {
     `${pad("KIND")}: ${b.kind.toUpperCase()}`,
     `${pad("FACTION")}: ${b.faction}`,
     `${pad("REGION")}: ${b.region.toUpperCase()}`,
-    `${pad("SELLS")}: ${itemMark(b.sells)}${b.sells.toUpperCase()}`,
-    `${pad("WANTS")}: ${itemMark(b.wants)}${b.wants.toUpperCase()}`,
+    `${pad("SELLS")}: ${itemMark(b.sells)}${itemName(b.sells, { met: true })}`,
+    `${pad("WANTS")}: ${itemMark(b.wants)}${itemName(b.wants, { met: true })}`,
     `${pad("STANDING")}: ${standingOf(state, b.id, shipName)} / ${STANDING_MAX}`,
   ];
 }

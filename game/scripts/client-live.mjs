@@ -120,7 +120,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -231,7 +231,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   check(T("it opens on Goals, the ladder under its five stage headings"), w?.tab === "goals" && w.stages?.length === 5 && /LANDING FACE/i.test(w.stages[0]) && /GALAXY/i.test(w.stages[4]), w?.stages);
   const ladder = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), rows = [...document.querySelectorAll("#guideWin .bw-row.goal")], n = document.querySelector("#guideWin .bw-row.goal.next"), r = n?.getBoundingClientRect(); return { steps: rows.map((e) => e.dataset.step), next: n?.dataset.step, seen: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, how: n?.querySelector(".does")?.textContent, needs: [...(n?.querySelectorAll(".cost .part") ?? [])].map((e) => e.textContent), later: rows.filter((e) => e.classList.contains("later")).every((e) => !e.querySelector(".does, .cost")) }; })()`);
   check(T("every step is listed once and the next one is open in view with its how, the later ones as titles only"), !!ladder && ladder.steps.length === g?.guide?.total && new Set(ladder.steps).size === ladder.steps.length && ladder.next === g.guide.step && ladder.seen && !!ladder.how && ladder.later, ladder && { n: ladder.steps.length, next: ladder.next, seen: ladder.seen, how: ladder.how, needs: ladder.needs });
-  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[A-Z ]+ \d+(\/\d+)?$/.test(t))), ladder?.needs);
+  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[\p{L}\p{M} ]+ \d+(\/\d+)?$/u.test(t))), ladder?.needs);
   check(T("Data is on the window's title bar"), /^DATA [\d,]+( \(\+[\d,]+ UNREAD\))?$/.test(w?.status ?? ""), w?.status);
   if (p.mobile) { const s = await live("small"); check(T("no touch target under 44 px with the Guide window open"), Array.isArray(s) && s.length === 0, s); }
   await shot("guide-goals");
@@ -248,7 +248,8 @@ async function guideChecks(p, T, { build = true } = {}) {
   if (!wasAll) { await p.hit("#guideWin .gd-all"); await sleep(600); }
   const res = await run(`(() => { const rows = [...document.querySelectorAll("#guideWin .bw-row[data-block]")]; return { n: rows.length, heads: [...document.querySelectorAll("#guideWin .gd-stage .nm")].map((e) => e.textContent), learn: rows.filter((r) => r.classList.contains("learn")).length, buttons: document.querySelectorAll('#guideWin .bw-act[data-act="research"]').length, costs: [...document.querySelectorAll("#guideWin .bw-row .cost")].slice(0, 6).map((e) => e.textContent) }; })()`);
   check(T("Research lists every block by tab with Show all, a Research button on each unlearned one"), !!res && res.heads.length >= 5 && res.n >= 30 && res.buttons === res.learn && (!build || res.learn > 0), res && { n: res.n, heads: res.heads, learn: res.learn, buttons: res.buttons });
-  check(T("every cost is written with what is held"), !!res && res.costs.length > 0 && res.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)), res?.costs);
+  // A part's name is plain capitals, or the phonemic script for an item the crew has not found (workstream E).
+  check(T("every cost is written with what is held"), !!res && res.costs.length > 0 && res.costs.every((t) => /^([\p{L}\p{M} ]+ [\d,]+\/[\d,]+)( · [\p{L}\p{M} ]+ [\d,]+\/[\d,]+)*$/u.test(t)), res?.costs);
   await shot("guide-research");
   await run(`(() => { window.__sent = []; if (!WebSocket.prototype.__tap) { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { try { if (typeof d === "string") window.__sent.push(d); } catch {} return send.call(this, d); }; WebSocket.prototype.__tap = true; } })()`);
   const block = await run(`(() => { const b = document.querySelector('#guideWin .bw-act[data-act="research"]:not(.grey)'); if (!b) return null; b.scrollIntoView({ block: "center" }); return b.closest(".bw-row").dataset.block; })()`);
@@ -294,7 +295,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   const bwAll = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked") === "true"`);
   await run(`(() => { const a = document.querySelector("#bwOptMenu .bw-all"); if (a.getAttribute("aria-checked") !== "true") a.click(); document.querySelector('#buildWin .bw-tab[data-tab="systems"]')?.click(); })()`); await sleep(600);
   const brow = await run(`(() => ({ costs: [...document.querySelectorAll("#buildWin .bw-row .cost")].map((e) => e.textContent), short: document.querySelectorAll("#buildWin .bw-row .cost .part.short").length, research: document.querySelectorAll('#buildWin .bw-act[data-act="research"]').length, learn: document.querySelectorAll("#buildWin .bw-row.learn").length }))()`);
-  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
+  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([\p{L}\p{M} ]+ [\d,]+\/[\d,]+)( · [\p{L}\p{M} ]+ [\d,]+\/[\d,]+)*$/u.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
   await shot("build-window");
   if (!bwAll) { await run(`document.querySelector("#bwOptMenu .bw-all").click()`); await sleep(300); }
   await dbg("window", false); await sleep(300);
@@ -1569,6 +1570,77 @@ async function launchSession(name, { w, h, mobile }) {
   check(T("and ends in orbit with the ship on screen"), d.kind === "planet" && onScreen(d) && (await launch()).lift === null, d);
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+// Undiscovered names (plan 71, workstream E), in a fresh world: the Materials tab with All on shows the three states
+// (a riddle, a heard item in the phonemic script, a found one plain); the field you stand in is named in the script
+// until its ore's first, and plain after. --names runs it alone.
+async function namesSession(name, size) {
+  const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await dbg("howto", false); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); const t = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(300); return t; };
+  const rowsOf = () => run(`[...document.querySelectorAll("#guideWin .bw-row.item")].map((r) => { const nm = r.querySelector(".nm"), c = getComputedStyle(nm), b = r.getBoundingClientRect(), n = nm.getBoundingClientRect(); return { item: r.dataset.item ?? null, state: r.dataset.state, nm: nm.textContent, tag: r.querySelector(".tag")?.textContent ?? "", face: c.fontFamily, upper: c.textTransform, inside: n.left >= b.left - 1 && n.right <= b.right + 1, go: !!r.querySelector("[data-go]"), help: [...r.querySelectorAll(".help, .does, .cost")].map((e) => e.textContent) }; })`);
+  const names = await dbg("names");
+  check(T("the client knows each item's state"), !!names && Object.values(names.states).every((v) => ["riddle", "heard", "known"].includes(v)), names && Object.entries(names.states).filter(([, v]) => v !== "riddle").map(([k, v]) => `${k}: ${v}`));
+
+  // An ore on the home face the crew has not found: its field, far enough not to be in sight yet where there is one.
+  const ship = await dbg("ship"), fields = (await dbg("fields", ship.surface))?.layout ?? [];
+  const f = fields.map((fd, i) => ({ ...fd, i })).filter((fd) => names.states[fd.ore] !== "known").sort((a, b) => (names.states[a.ore] === "riddle" ? 0 : 1) - (names.states[b.ore] === "riddle" ? 0 : 1))[0];
+  check(T("the home face has a field of an ore the crew has not found"), !!f, fields.map((x) => `${x.ore}: ${names.states[x.ore]}`));
+  if (!f) return;
+  const spoken = names.spoken[f.ore], was = names.states[f.ore];
+
+  // Standing in the field: its label is the phonemic name and the amount, never in capitals; the ore is heard.
+  // Drawn close, so the field's label clears the ship's own name above it (labels that meet hide the lower one).
+  // The field you stand in is labelled at its centre with its ore's name and amount. On a phone that label meets the
+  // ship's own name above the ship and the lower of two labels that meet is hidden (render/labels.js settle), so the
+  // text is read from the label whether shown or not, and a phone's screenshot shows the selection's name instead.
+  await p.page.send("Page.bringToFront");
+  const told = await con(`tp ${f.x} ${f.y}`);
+  const labelNow = `(() => { const e = [...document.querySelectorAll("#labels .lbl")].find((x) => /\\d/.test(x.textContent) && (x.textContent.includes(${JSON.stringify(spoken)}) || x.textContent.toUpperCase().includes(${JSON.stringify(f.ore.toUpperCase())}))); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect(); return { text: e.textContent, shown: e.style.display !== "none", face: c.fontFamily, upper: e.style.textTransform || c.textTransform, l: r.left, r: r.right, t: r.top, b: r.bottom }; })()`;
+  await until(`(${labelNow})?.text.includes(${JSON.stringify(spoken)})`, 8000);
+  const lab = await run(labelNow), label = lab?.text;
+  check(T(`standing in a ${f.ore} field (${was} before), its label is ${spoken} and the amount`), !!label && label.includes(spoken) && !label.toUpperCase().includes(f.ore.toUpperCase()) && /\d/.test(label), { label, told });
+  check(T("the label is in the jgs-extended cell face, its letters not raised"), !!lab && /jgs-extended/.test(lab.face) && lab.upper === "none", lab);
+  if (!p.mobile) check(T("and is shown inside the screen"), !!lab && lab.shown && lab.l >= 0 && lab.r <= p.w + 1 && lab.t >= 0 && lab.b <= p.h + 1, lab);
+  check(T("the ore is heard once its field is seen"), (await dbg("names"))?.states[f.ore] === "heard");
+  // Selected, the field is named in the script too (its ring's label and the Go button's destination).
+  await dbg("select", { kind: "field", id: ship.surface, field: f.i }); await sleep(700);
+  const selText = await run(`document.body.innerText`);
+  check(T("selected, the field's name is written in the script"), typeof selText === "string" && selText.includes(spoken) && !new RegExp(`\\b${f.ore.toUpperCase()} FIELD`).test(selText.toUpperCase().replace(spoken.toUpperCase(), "")), (selText ?? "").split("\n").filter((l) => l.includes(spoken)).slice(0, 4));
+  // For the screenshot, a cell off the centre so the ship does not cover the label, where the label stays shown.
+  if (!p.mobile && f.r >= 2) { await con(`tp ${f.x + 2} ${f.y}`); await sleep(1200); if (!(await run(labelNow))?.shown) { await con(`tp ${f.x} ${f.y}`); await sleep(1200); } }
+  const mk = await run(`[...document.querySelectorAll("#markers .mk")].map((e) => e.textContent)`);
+  check(T("no edge marker names an unfound item plainly"), Array.isArray(mk) && !mk.some((t) => Object.entries(names.states).some(([n, st]) => st !== "known" && new RegExp("\\b" + n + "\\b", "i").test(t))), mk);
+  await shot("field-heard");
+
+  // The Materials tab, All on: the three states.
+  await dbg("guideWin", "materials"); await sleep(500); await dbg("windowAll", true); await dbg("guideWin", { tab: "materials", item: f.ore }); await sleep(700);
+  const rows = await rowsOf(), by = (st) => rows.filter((r) => r.state === st), mine = rows.find((r) => r.item === f.ore);
+  check(T("Materials with All on shows riddles, heard items and found ones"), by("riddle").length > 0 && by("heard").length > 0 && by("known").length > 0, { riddle: by("riddle").length, heard: by("heard").length, known: by("known").length });
+  check(T("a heard row is named in the script, as the table spells it, tagged HEARD, with its help"), by("heard").every((r) => r.nm === names.spoken[r.item] && r.upper === "none" && (r.tag === "HEARD" || r.tag === "NEXT") && r.help.length > 0), by("heard").map((r) => [r.item, r.nm, r.tag, r.upper]));
+  check(T("a found row is the plain name and a riddle is Undiscovered with no name"), by("known").every((r) => r.nm === r.item.toUpperCase()) && by("riddle").every((r) => r.nm === "Undiscovered" && r.help.length === 0), { known: by("known").map((r) => r.nm), riddle: by("riddle").slice(0, 2) });
+  check(T("every name sits inside its row in the jgs-extended cell face"), rows.every((r) => r.inside && /jgs-extended/.test(r.face)), rows.filter((r) => !r.inside).map((r) => r.nm));
+  check(T(`the ${f.ore} row is heard and carries Go, the act that resolves it`), mine?.state === "heard" && mine.go, mine);
+  check(T("no heard row's help names an unfound item plainly"), by("heard").every((r) => r.help.every((h) => !Object.entries(names.states).some(([n, st]) => st !== "known" && new RegExp(`\\b${n}\\b`, "i").test(h)))), by("heard").map((r) => r.help));
+  await shot("materials-states");
+  await dbg("guideWin", false); await sleep(300);
+
+  // The first: the same field and row in plain capitals.
+  await con(`give ${f.ore.replace(/ /g, "_")} 1`);
+  await until(`window.__dbg("names").states[${JSON.stringify(f.ore)}] === "known"`, 6000);
+  await until(`(${labelNow})?.text.includes(${JSON.stringify(f.ore.toUpperCase())})`, 6000);
+  const after = await run(labelNow);
+  check(T(`at its first, ${f.ore} is known and its field's label is plain`), (await dbg("names"))?.states[f.ore] === "known" && !!after && after.text.includes(f.ore.toUpperCase()) && !after.text.includes(spoken), after);
+  await shot("field-known");
+  await dbg("guideWin", { tab: "materials", item: f.ore }); await sleep(700);
+  const mine2 = (await rowsOf()).find((r) => r.item === f.ore);
+  check(T("and its Materials row is the plain name"), mine2?.state === "known" && mine2.nm === f.ore.toUpperCase(), mine2);
+  await shot("materials-known");
+  await dbg("guideWin", false); await dbg("windowAll", false);
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 try {
   const only = args.only ?? null;
   if (args.build) {
@@ -1580,6 +1652,9 @@ try {
   } else if (args.launch) {
     if (only !== "phone") await launchSession("launch", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await launchSession("launchphone", { w: 390, h: 844, mobile: true });
+  } else if (args.names) {
+    if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
@@ -1593,6 +1668,8 @@ try {
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await buildSession("build", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);

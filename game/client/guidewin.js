@@ -19,6 +19,7 @@ import { BLOCK_TABS, tabRows, itemRows, heldOf, guideNeeds, dataText } from "./b
 import { goalsFor } from "./sim/goals.js";
 import { faceScanned } from "./beds.js";
 import { researchLine } from "./feed.js";
+import { veil, itemName } from "./names.js";
 
 // ---- the model ----
 // The ladder's five stages (sim/goals.ts lists the steps in this order; each stage starts at the step named). A step
@@ -136,13 +137,13 @@ export function createGuideWindow(createWindow, d) {
     if (s.state !== "next") return r;
     r.classList.add("next");
     if (s.why) text.append(el("span", "help why", s.why));
-    text.append(el("span", "does", s.how));
+    text.append(el("span", "does", veil(s.how)));
     if (s.needs.length) {
       const c = el("span", "cost");
-      s.needs.forEach((n, i) => { if (i) c.append(" · "); const p = el("span", n.short ? "part short" : "part", `${n.item.toUpperCase()} ${n.want != null ? `${n.have}/${n.want}` : n.have}`); p.dataset.item = n.item; c.append(p); });
+      s.needs.forEach((n, i) => { if (i) c.append(" · "); const p = el("span", n.short ? "part short" : "part", `${itemName(n.item)} ${n.want != null ? `${n.have}/${n.want}` : n.have}`); p.dataset.item = n.item; c.append(p); });
       text.append(c);
     }
-    if (s.act) text.append(el("span", "help act", `NEXT: ${s.act}`));
+    if (s.act) text.append(el("span", "help act", `NEXT: ${veil(s.act)}`));
     const acts = el("span", "bw-acts"), st = s.block ? d.stateOf()(s.block) : null;
     if (s.needs.length) acts.append(d.rows.actButton("Materials", "category", null, () => api.open({ tab: "materials", item: s.needs.find((n) => n.short)?.item ?? s.needs[0].item }), { act: "materials" }));
     if (st && st.locked && st.learn) acts.append(d.rows.actButton("Research", "science", null, () => api.open({ tab: "research", block: s.block }), { act: "research" }));
