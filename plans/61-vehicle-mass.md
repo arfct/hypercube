@@ -22,15 +22,15 @@ Each block is a 1 m cube (1 m³) built mostly as a shell or a frame round air; t
 | Light armor | 4 mm plate on six 1 m² faces (0.024 m³) and stiffeners | steel, 7,850 kg/m³ | 200 kg |
 | Heavy armor | 12 mm plate shell (0.072 m³) and stiffeners: three times Light | steel, 7,850 kg/m³ | 600 kg |
 | Titanium armor | 8 mm plate shell (0.048 m³) | titanium, 4,510 kg/m³ | 230 kg |
-| Cockpit | 3 mm frame on three faces (70 kg), 8 mm canopy on three (60 kg, glass 2,500), seat and controls (40), the Kit (50), the 10 U battery (30), the pilot (80) | mostly air | 330 kg |
+| Cockpit | 3 mm frame on three faces (70 kg), 8 mm canopy on three (60 kg, glass 2,500), seat and controls (40), the Crucible (50), the 10 U battery (30), the pilot (80) | mostly air | 330 kg |
 | Cockpit Mk.2 | as the Cockpit | mostly air | 330 kg |
 | Cockpit Mk.3 | as the Cockpit | mostly air | 330 kg |
 | Cockpit Mk.4 | as the Cockpit | mostly air | 330 kg |
 | Cockpit Mk.5 | as the Cockpit | mostly air | 330 kg |
 | Cargo (empty) | 6 mm shell (0.036 m³) at 1,800 kg/m³ (65 kg) and a frame (35) | resin fibre composite | 100 kg |
 | Wheels | tyre (25), rim (15), hub motor (50), suspension arm (30) | rubber, aluminium, copper, steel | 120 kg |
-| Flight engine | chamber and nozzle (60), tank and lines (50), mount (50) | copper, ceramic, resin | 160 kg |
-| Flight engine Mk2 | the same in iron | iron, 7,870 kg/m³ | 200 kg |
+| Antigravity field | chamber and nozzle (60), tank and lines (50), mount (50) | copper, ceramic, resin | 160 kg |
+| Flight engine | the same in iron | iron, 7,870 kg/m³ | 200 kg |
 | Launch thrusters | a larger chamber, Propellant tank | aluminium, iron, ceramic | 300 kg |
 | Launch thrusters Mk2 | the same in titanium and carbide | titanium, carbide | 260 kg |
 | Ion thruster | grid, coils, Power conditioning | aluminium, copper, glass | 150 kg |
@@ -39,7 +39,7 @@ Each block is a 1 m cube (1 m³) built mostly as a shell or a frame round air; t
 | Battery | 0.2 m³ of cells at 2,200 kg/m³ (440 kg) and a case | zinc, copper, aluminium | 450 kg |
 | Drill | drill head, gearbox, motor | carbide, aluminium | 350 kg |
 | Heat Shield | 20 mm tile shell (0.12 m³) at 1,900 kg/m³ (228 kg) and a frame | ceramic | 250 kg |
-| Warp core | a dense coil and its housing | titanium, alloy, copper, iron, gold | 2,000 kg |
+| Folding Core | a dense coil and its housing | titanium, alloy, copper, iron, gold | 2,000 kg |
 
 Armour comes in every shape, so its mass scales with the shell's area against the cube's: cube 1, inner corner 0.9, slope 0.75 (two faces, the 1.41 m² diagonal and two half faces: 4.4 of 6 m²), corner 0.4, flat 0.2. Other blocks have one shape and one mass.
 
@@ -165,3 +165,7 @@ Mass is derived from the pieces and the cargo every tick, so nothing is stored a
 - `npm test` with `scripts/mass-path.mjs`: the starter rover's mass and its full-cargo masses; unladen against laden top speed and acceleration in the sim's own tick; more Wheels lowering the penalty; the 80% and 50% floors; a hovering and a flying vehicle keeping its top speed while a wheeled one loses it; space acceleration from the one mass; this plan's block table equal to `sim/mass.ts`.
 - `progression-path` still reaches warp on every seed (`npm run climb`).
 - Screenshots of the speed line while driving at 1280 x 800 and 390 x 844.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): The mass table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): the rows naming the Warp core carry the name the game now shows, Folding Core, and "a fold" where they said "a jump", because `npm run check` reads them. The text above keeps the names as written.

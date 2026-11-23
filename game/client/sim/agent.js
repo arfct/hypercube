@@ -29,9 +29,9 @@ const props = (p = {}) => ({ world: WORLD, ...p });
 // The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.
 export const AGENT_TOOLS = [
     { name: "look", title: "Look", readOnly: true, description: "Your ship's situation (the player's own ship, the one they fly in the game): where it is, its order and progress, cargo and room, the bases in reach and their pools, the bodies of this sector nearest first, ore fields in range on a surface, other ships in sight, every action with null when it can run now or the reason it cannot, the next goal and the crew's goals track. Call it first and after each action.", inputSchema: { type: "object", properties: props() } },
-    { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the home planet and its landing site, every base, and the warp lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
-    { name: "goto", title: "Go to", readOnly: false, description: "Go to a place in one order: a base (id or name), a ship (name), a wreck (id), an ore field on this face (field: index from look), a cell on this face (x and y, cells from look's where), a planet or moon (id or name: flies there and lands), 'home' (the home planet's landing site) or a neighbouring sector (name or index: warps along the lane). Checked before it is given: it refuses with the game's reason when the place cannot be reached (NO PATH and what cuts it off on a surface; NO FLIGHT ENGINE or NO CARBON for another body; NO WARP CORE or NO LANE for a sector; a surface hazard the ship does not answer, naming the block that would, unless risk is true). On success it returns the route as legs (undock, drive, launch, cross, fly, land, dock, warp) with seconds each and the ETA, null where unknown; the ship then runs it and look follows the order. Like a click in the game, it replaces the ship's current order and queue, including one your player gave; a click or the stick in the game replaces it in turn.", inputSchema: { type: "object", properties: props({ target: { type: "string" }, x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, field: { type: "integer", minimum: 0 }, risk: { type: "boolean", description: "Land on a hazardous surface the ship does not answer anyway." } }) } },
-    { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name; on your surface it drives there) or a neighbouring sector (name or index, warps along the lane). Every flight needs a Flight engine and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land. goto does the same with the route checked first and the landing included. Replaces the ship's current order, as a click in the game does.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
+    { name: "map", title: "Map", readOnly: true, description: "The sector: star, planets and moons with their types, the home planet and its landing site, every base, and the fold lanes to neighbouring sectors with their travel times.", inputSchema: { type: "object", properties: props() } },
+    { name: "goto", title: "Go to", readOnly: false, description: "Go to a place in one order: a base (id or name), a ship (name), a wreck (id), an ore field on this face (field: index from look), a cell on this face (x and y, cells from look's where), a planet or moon (id or name: flies there and lands), 'home' (the home planet's landing site) or a neighbouring sector (name or index: folds along the lane). Checked before it is given: it refuses with the game's reason when the place cannot be reached (NO PATH and what cuts it off on a surface; NO ANTIGRAVITY FIELD or NO CARBON for another body; NO FOLDING CORE or NO LANE for a sector; a surface hazard the ship does not answer, naming the block that would, unless risk is true). On success it returns the route as legs (undock, drive, launch, cross, fly, land, dock, warp) with seconds each and the ETA, null where unknown; the ship then runs it and look follows the order. Like a click in the game, it replaces the ship's current order and queue, including one your player gave; a click or the stick in the game replaces it in turn.", inputSchema: { type: "object", properties: props({ target: { type: "string" }, x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, field: { type: "integer", minimum: 0 }, risk: { type: "boolean", description: "Land on a hazardous surface the ship does not answer anyway." } }) } },
+    { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name; on your surface it drives there) or a neighbouring sector (name or index, folds along the lane). Every flight needs an Antigravity field and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land. goto does the same with the route checked first and the landing included. Replaces the ship's current order, as a click in the game does.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
     { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
     { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
     { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
@@ -112,7 +112,7 @@ function actionsOf(state, ship) {
 // One line on what to do next, from the situation: the first-hour loop of mine, haul, build.
 function goalOf(state, ship, a) {
     if (ship.warp)
-        return "Wait for the warp to end, then look.";
+        return "Wait for the fold to end, then look.";
     if (ship.order)
         return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
     const room = cargoRoom(ship), carried = cargoToUnload(ship);
@@ -120,7 +120,7 @@ function goalOf(state, ship, a) {
     if (room <= 0)
         return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
     if (ship.surface && !flies)
-        return a.mine ? `${a.mine}. Your rover only drives: weld a Flight engine on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Kit smelts it. Weld a Flight engine on your ship to fly.";
+        return a.mine ? `${a.mine}. Your rover only drives: weld an Antigravity field on your ship (build, structure: ship) and carry Carbon to fly.` : "Mine a field here (mine); the Crucible smelts it. Weld an Antigravity field on your ship to fly.";
     if (ship.surface)
         return a.mine ? `${a.mine}. Go to another planet (goto).` : "Mine a field here (mine), then haul.";
     if (ship.holding)
@@ -317,7 +317,7 @@ function flyTo(state, ship, args) {
     if (t.kind === "home")
         return send(state, ship, { type: "order", kind: "return" }, "Returning home");
     if (t.kind === "sector")
-        return send(state, ship, { type: "order", kind: "warp", target: String(t.index) }, `Warping to sector ${t.index}`);
+        return send(state, ship, { type: "order", kind: "warp", target: String(t.index) }, `Folding to sector ${t.index}`);
     if (t.kind === "base") {
         const why = canGo(state, ship, { kind: "structure", id: t.s.id });
         if (why)
@@ -593,12 +593,12 @@ function planGoto(state, ship, args, env) {
     if (!t)
         return "NO SUCH PLACE: USE AN ID OR NAME FROM look OR map, A FIELD, OR x AND y";
     if (t.kind === "sector") {
-        // The place first, then the ship: a sector with no lane from here, then the Warp core, then the rest of canGo.
+        // The place first, then the ship: a sector with no lane from here, then the Folding Core, then the rest of canGo.
         const gx = galaxy(state);
         if (t.index !== ship.sectorIndex && gx.sectors[t.index] && !laneBetween(gx, ship.sectorIndex, t.index))
             return `NO LANE TO ${upper(gx.sectors[t.index].name)}`;
         if (t.index !== ship.sectorIndex && !ship.pieces.some((q) => q.welded && q.block === "warpDrive"))
-            return "NO WARP CORE";
+            return "NO FOLDING CORE";
         const why = canGo(state, ship, { kind: "sector", id: t.index });
         if (why)
             return why;

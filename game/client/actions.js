@@ -152,9 +152,9 @@ export function primaryAction(state, ship, view) {
   if ((sel && sel.kind === "sector") || ship.warp) {
     const to = sel && sel.kind === "sector" ? sel.id : ship.warp.to;
     const name = up(galaxyOf(state.seed, state.galaxy.count).sectors[to]?.name ?? "");
-    if (ship.warp) return { id: "warp", label: `WARPING TO ${name}`, icon: "rocket", reason: "IN THE LANE" };
+    if (ship.warp) return { id: "warp", label: `FOLDING TO ${name}`, icon: "rocket", reason: "IN THE LANE" };
     const reason = canGo(state, ship, { kind: "sector", id: to });
-    return { id: "warp", label: reason ? reason : `WARP TO ${name}`, icon: "rocket", reason, msg: { type: "order", kind: "warp", target: String(to) } };
+    return { id: "warp", label: reason ? reason : `FOLD TO ${name}`, icon: "rocket", reason, msg: { type: "order", kind: "warp", target: String(to) } };
   }
   // In build mode the pair is Delete and Undo; there is no large act.
   if (view.editing) return null;

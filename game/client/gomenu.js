@@ -178,10 +178,10 @@ export function renderGoMenu(host, d) {
   const g = d.galaxy;
   const visitedNeighbours = me ? neighboursOf(g, d.from).filter((i) => state.galaxy.visited.includes(i) && !canGo(state, me, { kind: "sector", id: i })) : [];
   if (visitedNeighbours.length) {
-    const head = el("div", "empty"); head.textContent = "Warp"; host.append(head);
+    const head = el("div", "empty"); head.textContent = "Fold"; host.append(head);
     for (const to of visitedNeighbours) {
       const b = row("row", "rocket"); b.dataset.warp = String(to);
-      b.querySelector(".t").textContent = `Warp to ${g.sectors[to].name}`;
+      b.querySelector(".t").textContent = `Fold to ${g.sectors[to].name}`;
       b.addEventListener("click", () => { if (d.warp(to) && d.pilotOn) d.dropStick(); });
       host.append(b);
     }

@@ -4,6 +4,7 @@
 // player's welds. No DOM: importable by node tests (scripts/feed-path.mjs).
 import { weldedOf, gatheredOf, productsOf } from "./cues.js";
 import { blockOf, machineOf, researchOf as crewResearch, researchLeft } from "./sim/index.js";
+import { riddleOf, newFirsts, READ_MS_PER_CHAR } from "./lore.js";
 
 // How long a line of the feed, and a new line of the log, stays on screen.
 export const FEED_MS = 6000;
@@ -61,6 +62,8 @@ export function lineOf(e) {
  *   { kind: "sample", n }                  a sample's Data, carried unread
  *   { kind: "learn", block, name }         the crew's research ended (plan 72, Decision 1): LEARNED FURNACE
  *   { kind: "first", item, n, logged }     the crew's first of an item; its line is the log's own, so it is not shown twice
+ * A learn, and a first that is your own crew's, carries `lore`: the thing's riddle (client/lore.js; plan 71, Proposed
+ * 11), written under its line the one time it happens.
  * The first state and a resync (opts.type "sync") are a baseline and give none; another player's weld gives none.
  */
 export function feedOf(prev, next, myShipId, { type = "tick", welds = null } = {}) {
@@ -74,9 +77,10 @@ export function feedOf(prev, next, myShipId, { type = "tick", welds = null } = {
   if (!!was.loaner === !!me.loaner && (me.unread ?? 0) > (was.unread ?? 0)) out.push({ kind: "sample", n: (me.unread ?? 0) - (was.unread ?? 0) });
   // Research that was under way and is not now, with its time run out: learned.
   { const r0 = researchOf(prev, myShipId), r1 = researchOf(next, myShipId);
-    if (r0 && (!r1 || r1.block !== r0.block || r1.t0 !== r0.t0) && (next.t ?? 0) >= (r0.t1 ?? Infinity) - 1e-6) out.push({ kind: "learn", block: r0.block, name: blockOf(r0.block)?.name ?? r0.block, n: 1 }); }
-  for (const line of newLogLines(prev.log, next.log)) { const m = FIRST_RE.exec(line); if (m) out.push({ kind: "first", item: m[1], n: Number(m[2]), logged: true, text: line }); }
-  for (const e of out) e.text = lineOf(e);
+    if (r0 && (!r1 || r1.block !== r0.block || r1.t0 !== r0.t0) && (next.t ?? 0) >= (r0.t1 ?? Infinity) - 1e-6) out.push({ kind: "learn", block: r0.block, name: blockOf(r0.block)?.name ?? r0.block, n: 1, lore: riddleOf(r0.block) }); }
+  const firsts = new Map(newFirsts(prev, next, myShipId).map((n) => [n.toUpperCase(), n]));
+  for (const line of newLogLines(prev.log, next.log)) { const m = FIRST_RE.exec(line); if (m) out.push({ kind: "first", item: m[1], n: Number(m[2]), logged: true, text: line, ...(firsts.has(m[1]) ? { lore: riddleOf(m[1]) } : {}) }); }
+  for (const e of out) e.text = e.logged ? e.text : lineOf(e);
   return out;
 }
 
@@ -95,12 +99,25 @@ export function createFeed({ ms = FEED_MS, max = FEED_MAX } = {}) {
         const key = keyOf(e), r = live(now).find((x) => x.key === key);
         if (r && e.kind !== "sample") { r.event = { ...r.event, n: r.event.n + e.n }; r.text = lineOf(r.event); r.until = now + ms; r.fresh = true; }
         else rows.push({ key, event: { ...e }, text: lineOf(e), until: now + ms, fresh: true, id: seq++ });
+        if (e.lore) rows.push({ key: null, text: e.lore, until: now + ms, fresh: true, lore: true, id: seq++ });
       }
     },
-    /** Adds new lines of the world's log at `now`. skip(line) leaves one out (the player's own sample, which the feed words better). */
-    log(lines, now, skip = null) { live(now); for (const text of lines) if (!skip?.(text)) rows.push({ key: null, text: String(text), until: now + ms, fresh: true, log: true, id: seq++ }); },
-    /** The lines showing at `now`, oldest first: [{ text, fresh, log }]. fresh is true once, for a line new or added to since the last call. */
-    lines(now) { const out = live(now).slice(-max).map((r) => ({ text: r.text, fresh: r.fresh, log: !!r.log })); for (const r of rows) r.fresh = false; return out; },
+    /**
+     * Adds new lines of the world's log at `now`. skip(line) leaves one out (the player's own sample, which the feed
+     * words better). lore(line): a riddle to write under the line (your crew's first of an item), or null. A line too
+     * long to read in `ms` (a Record's text) stays READ_MS_PER_CHAR per character.
+     */
+    log(lines, now, skip = null, lore = null) {
+      live(now);
+      for (const line of lines) {
+        if (skip?.(line)) continue;
+        const text = String(line), until = now + Math.max(ms, text.length * READ_MS_PER_CHAR), under = lore?.(text) ?? null;
+        rows.push({ key: null, text, until, fresh: true, log: true, id: seq++ });
+        if (under) rows.push({ key: null, text: under, until, fresh: true, lore: true, id: seq++ });
+      }
+    },
+    /** The lines showing at `now`, oldest first: [{ text, fresh, log, lore }]. fresh is true once, for a line new or added to since the last call. lore: a riddle, drawn dim. */
+    lines(now) { const out = live(now).slice(-max).map((r) => ({ text: r.text, fresh: r.fresh, log: !!r.log, lore: !!r.lore })); for (const r of rows) r.fresh = false; return out; },
     /** When the next line goes, or null with none showing. */
     nextExpiry(now) { const l = live(now); return l.length ? Math.min(...l.map((r) => r.until)) : null; },
     clear() { rows = []; },

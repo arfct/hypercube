@@ -23,10 +23,10 @@ function world(core, generators, extra = [], items = { Coal: 30, Carbon: 20 }, k
   const blocks = [core, ...Array(generators).fill("generator"), "storage", "storage", ...extra];
   const base = { id: "tb", name: "TEST BASE", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [...blocks.map((b, i) => piece(b, i)), piece("pad", 0, 3), piece("pad", 2, 3)], items: { ...items }, foundedAt: 0, lastPad: {}, access: { crew: ship.crew.crewId, members: {}, open: true } };
   state.structures.push(base);
-  // A hull that burns both fuels, so it keeps a reserve of each: a Flight engine beside the Launch thrusters.
+  // A hull that burns both fuels, so it keeps a reserve of each: an Antigravity field beside the Launch thrusters.
   ship.pieces.push({ id: "fe", x: 0, y: 0, z: 2, kind: "slope", dir: "E", profile: "straight", color: PIECE_COLORS[0], welded: true, by: "", block: "thruster" });
   ship.items = { Carbon: FUEL_RESERVE, Propellant: FUEL_RESERVE };
-  // The Kit is paused: a docked ship's Kit refines the pool's Coal into Carbon at 3 to 1 on its own
+  // The Crucible is paused: a docked ship's Crucible refines the pool's Coal into Carbon at 3 to 1 on its own
   // (plan 64, Decision 2, not changed here), which is a machine's doing, not the Generators'.
   ship.pieces.find((q) => q.block === "cockpit").paused = !kit;
   const docked = act(state, ship, { type: "dock" });
@@ -91,11 +91,11 @@ for (const [core, gens, label] of [["computer2", 1, "Mk.2 with 1 Generator"], ["
   check("and lights again on Coal in the pool", !base.pieces.find((q) => q.block === "computer2").dark);
 }
 
-// The Kit, measured and not asserted (Decision 2): what a docked ship's running Kit does to the same pool in a day away.
+// The Crucible, measured and not asserted (Decision 2): what a docked ship's running Crucible does to the same pool in a day away.
 {
   const { state, base, ship } = world("computer2", 1, [], { Coal: 30, Carbon: 20 }, true);
   ship.online = false; fastForward(state, DAY);
-  console.log(`note a docked ship's Kit left running: pool Coal 30 to ${base.items.Coal ?? 0}, pool Carbon 20 to ${base.items.Carbon ?? 0}, ship Carbon ${FUEL_RESERVE} to ${ship.items.Carbon ?? 0} (Coal refined 3 to 1, none burnt)`);
+  console.log(`note a docked ship's Crucible left running: pool Coal 30 to ${base.items.Coal ?? 0}, pool Carbon 20 to ${base.items.Carbon ?? 0}, ship Carbon ${FUEL_RESERVE} to ${ship.items.Carbon ?? 0} (Coal refined 3 to 1, none burnt)`);
 }
 
 // 5. The away scoop: the trip at the ship's own speed, a unit a trip at the live rate, Drills counted.

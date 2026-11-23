@@ -7,7 +7,7 @@ import { isBaseCore, isShipCore, tierNeeded, tierOfCore } from "./cores.js";
 
 export type Items = Record<string, number>;
 // A batch in progress on a machine piece: what it makes, how many, the seconds left.
-// took: the units the batch took from its first output inventory when it started (a Kit from its
+// took: the units the batch took from its first output inventory when it started (a Crucible from its
 // own cargo), the room its output may land in when mining has filled that inventory since.
 export type Batch = { out: string; n: number; left: number; took?: number };
 // A grid's Power this tick (plan 48): supplied over demanded in U/s, stored over capacity in U.
@@ -58,9 +58,9 @@ export type Dest = { items: Items; cap: number };
 // halted: a base with no welded Computer (plan 50), whose machines start nothing and draw nothing.
 // gas: what a Condenser on this member draws (its planet's atmosphere), null where there is none.
 // away: a base none of whose crew is online (plan 64), whose Core draws only while something else there does.
-// wants: what this member's Kit may refine (plan 72, Decision 2a), as how many more of each item
-// something waits on (world.ts, kitWants); asked only when the Kit has a raw to start on. Absent, a
-// Kit refines whatever it is given, as it did before (the tests of this module alone).
+// wants: what this member's Crucible may refine (plan 72, Decision 2a), as how many more of each item
+// something waits on (world.ts, kitWants); asked only when the Crucible has a raw to start on. Absent, a
+// Crucible refines whatever it is given, as it did before (the tests of this module alone).
 export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean; wants?: () => Items };
 // fuel: what the burners take from, in order; keep, beside it, what each of those holds back (a
 // docked ship's reserve of the fuels it burns, plan 64).
@@ -71,11 +71,11 @@ export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?:
 // set it makes nothing), the one lowest under its reserve (ties by the table); null when nothing is
 // in reach, nothing is set or the output would not fit.
 export type Plan = { take: [string, number][]; out: string; n: number };
-// wants (plan 72, Decision 2a): given, a Kit starts a batch only for a product it names as wanted;
+// wants (plan 72, Decision 2a): given, a Crucible starts a batch only for a product it names as wanted;
 // the emergency fuel above needs no one's asking.
 export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[], wants?: (() => Items) | Items | null): Plan | null {
   let best: Plan | null = null, bestCount = Infinity;
-  // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
+  // Emergency fuel (plan 46, The Kit): a Crucible whose ship is nearly dry (under FUEL_LOW) makes Carbon
   // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
   // that ran out with ore aboard can still get home.
   if (fuelShort && m.id === "kit") {
@@ -113,8 +113,8 @@ function deliver(outs: Dest[], name: string, n: number): boolean {
   addItem(d.items, name, n);
   return true;
 }
-// A Kit's ship is nearly out of fuel: it has a thruster that burns Carbon and under FUEL_LOW in reach.
-// The Kit makes only Carbon, so a ship dry of Propellant waits for an Alembic.
+// A Crucible's ship is nearly out of fuel: it has a thruster that burns Carbon and under FUEL_LOW in reach.
+// The Crucible makes only Carbon, so a ship dry of Propellant waits for an Alembic.
 export const FUEL_LOW = 2;
 export function fuelShortOf(m: Machine, mem: { reach: Items[]; pieces: Piece[] }): boolean {
   return m.id === "kit" && countIn(mem.reach, KIT_FUEL) < FUEL_LOW && mem.pieces.some((q) => q.welded && blockOf(q.block).burns?.item === KIT_FUEL);
@@ -138,7 +138,7 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number, onFull?: 
     if (!deliver(mem.outs, q.batch.out, q.batch.n)) {
       if (mem.outs.every((o) => totalOf(o.items) > o.cap)) { addItem(mem.outs[0].items, q.batch.out, q.batch.n); q.batch = null; continue; }
       // The batch's own inputs made room in the first inventory when it started; a scoop that has
-      // filled it since does not strand the output (a Kit mining to a full hold stalled for good).
+      // filled it since does not strand the output (a Crucible mining to a full hold stalled for good).
       const first = mem.outs[0];
       if (first && (q.batch.took ?? 0) >= q.batch.n && totalOf(first.items) + q.batch.n <= first.cap + (q.batch.took ?? 0)) { addItem(first.items, q.batch.out, q.batch.n); q.batch = null; continue; }
       // Stopped for room: told once, until it delivers (plan 72, bug 9).

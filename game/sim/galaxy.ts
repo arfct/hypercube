@@ -1,4 +1,4 @@
-// The galaxy (plan 41): a disc of sectors laid out from the world seed and joined by warp lanes.
+// The galaxy (plan 41): a disc of sectors laid out from the world seed and joined by fold lanes.
 // Nothing here is stored; the client and the server derive the same layout from the seed. Positions
 // are in lane units: a Poisson disc by dart throwing (no two sectors closer than one unit), denser
 // toward the centre by a radial falloff; the home sector is the one nearest the rim in a seeded

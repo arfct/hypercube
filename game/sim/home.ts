@@ -1,5 +1,5 @@
 // The ground start (plan 22, The ground start): there is no hub. Every player begins as a rover
-// (a Cockpit with the Kit, one Cargo and two Wheels, no Thruster) at one landing site on the world's
+// (a Cockpit with the Crucible, one Cargo and two Wheels, no Thruster) at one landing site on the world's
 // home planet, a terran planet of the home sector picked from the seed. The rover drives and cannot
 // fly; welding a Thruster and carrying Carbon is how a ship leaves the ground.
 // Types only from world.ts, plus the functions it exports, which are read at call time.
@@ -76,7 +76,7 @@ export function setDownHome(state: WorldState, ship: Ship, k = state.ships.index
   return at.planet;
 }
 
-// The starter rover (plan 22): four Wheels, the Cockpit (the Kit) between the front two and a Cargo
+// The starter rover (plan 22): four Wheels, the Cockpit (the Crucible) between the front two and a Cargo
 // between the back two, nose along +x, the Cockpit in the grid's centre cell. Six pieces; it holds 20 and cannot fly.
 // How many cells forward of the grid's centre the starting rover's cockpit sits.
 const ROVER_FORWARD = 2;

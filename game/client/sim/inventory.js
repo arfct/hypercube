@@ -240,7 +240,7 @@ export function machineStatus(state, owner, q) {
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
     if (q.batch)
         return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-    // A ship's Kit refines only what something waits on (plan 72, Decision 2a).
+    // A ship's Crucible refines only what something waits on (plan 72, Decision 2a).
     const wants = m.id === "kit" && !("foundedAt" in owner) ? kitWants(state, owner) : null;
     if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };

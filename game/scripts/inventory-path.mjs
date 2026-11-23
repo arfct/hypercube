@@ -162,9 +162,9 @@ function holdAt(state, ship, p) {
   eq(machineStatus(state, base, furnace).state, "paused", "a paused machine says so");
   const kit = ship.pieces.find((q) => q.block === "cockpit");
   ship.items = {};
-  // Plan 72, Decision 2a: the Kit refines only what something waits on, and says so.
+  // Plan 72, Decision 2a: the Crucible refines only what something waits on, and says so.
   state.goals.tracks[ship.id] = Object.fromEntries(GOALS.map((g) => [g.id, 0])); // every step done: the guide asks for nothing
-  { const st = machineStatus(state, ship, kit); eq([st.state, st.text, st.could], ["idle", "IDLE: NOTHING WAITS ON IT", []], "the ship's Kit is idle with nothing waiting on it"); }
+  { const st = machineStatus(state, ship, kit); eq([st.state, st.text, st.could], ["idle", "IDLE: NOTHING WAITS ON IT", []], "the ship's Crucible is idle with nothing waiting on it"); }
   ship.items = { Quartz: 3, Coal: 2 };
   eq(machineStatus(state, ship, kit).could, ["Glass"], "idle, it names what it could make from the hold");
   ship.items = {}; waitFor(ship, "battery");
@@ -175,7 +175,7 @@ function holdAt(state, ship, p) {
   eq(machineStatus(state, ship, kit).state, "running", "with the raw aboard it starts");
 }
 
-// The Kit mining to a full hold: a batch takes its 3 raw, a scoop fills the hold to the brim while
+// The Crucible mining to a full hold: a batch takes its 3 raw, a scoop fills the hold to the brim while
 // it runs, and the ingot still lands (it had stalled for good, found in the group playtest).
 {
   const { state, ship, p } = world();
@@ -185,13 +185,13 @@ function holdAt(state, ship, p) {
   waitFor(ship, "battery", 6); // plan 72: six frames wait on Aluminum ingot
   step(state, DT);
   const kit = ship.pieces.find((q) => q.block === "cockpit");
-  ok(!!kit.batch && totalOf(ship.items) === cap - 3, `the Kit starts a batch, taking 3 ore (${JSON.stringify(ship.items)})`);
+  ok(!!kit.batch && totalOf(ship.items) === cap - 3, `the Crucible starts a batch, taking 3 ore (${JSON.stringify(ship.items)})`);
   ship.items["Aluminum ore"] += 3;
   eq(totalOf(ship.items), cap, "the hold is filled again while the batch runs");
   for (let i = 0; i < Math.ceil(11 / DT); i++) step(state, DT);
   ok((ship.items["Aluminum ingot"] || 0) >= 1 && totalOf(ship.items) <= cap + 3, `the ingot lands anyway, at most the batch's input over (${JSON.stringify(ship.items)}, ${totalOf(ship.items)}/${cap})`);
   for (let i = 0; i < Math.ceil(60 / DT); i++) step(state, DT);
-  ok((ship.items["Aluminum ingot"] || 0) >= 5 && totalOf(ship.items) <= cap, `and the Kit keeps refining the hold down (${JSON.stringify(ship.items)})`);
+  ok((ship.items["Aluminum ingot"] || 0) >= 5 && totalOf(ship.items) <= cap, `and the Crucible keeps refining the hold down (${JSON.stringify(ship.items)})`);
 }
 
 console.log(failures ? `${failures} FAILED` : "inventory path: all passed");

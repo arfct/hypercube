@@ -27,9 +27,9 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | Tool | What it does |
 |---|---|
 | `look` | Where your ship is, its order and progress, cargo and room, bases in reach and their pools, the sector's bodies nearest first, ore fields in range on a surface, other ships in sight, every action with `null` when it can run or its reason when it cannot, a goal, the last log lines |
-| `map` | The sector's star, planets, moons, hub and bases, and the warp lanes from it with their times |
+| `map` | The sector's star, planets, moons, hub and bases, and the fold lanes from it with their times |
 | `goto {target?, x?, y?, field?, risk?}` | Go to a base, a ship, a wreck, an ore field on this face (`field`), a cell on this face (`x`, `y`), a planet or moon (flies there and lands), `home` or a neighbouring sector, in one order. The route is checked first; see Goto |
-| `fly_to {target}` | Kept for existing callers: autopilot to a planet or moon, `home`, a base (on your surface it drives there), or a neighbouring sector (warp; the ship needs a welded Warp core, else `NO WARP CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
+| `fly_to {target}` | Kept for existing callers: autopilot to a planet or moon, `home`, a base (on your surface it drives there), or a neighbouring sector (a fold; the ship needs a welded Folding Core, else `NO FOLDING CORE`, and a Quintessence aboard for the jump, else `NO QUINTESSENCE`) |
 | `land {target?}` | Descend to the planet held at, or land on a moon or an orbital base's pad |
 | `launch` | Lift off a surface |
 | `dock`, `undock` | Set down on a free pad here (unloading the cargo into the base's pool), lift off it |
@@ -69,7 +69,7 @@ Settings, Agent access shows the MCP address with a copy button, and lists each 
 
 - On this face: a path on the surface grid round rock, the range and structures. `NO PATH: STRUCTURES CUT IT OFF (<NAMES>)`, `NO PATH: ROCK CUTS IT OFF (CLEAR A WAY OR FLY)`, `NO PATH: THE RANGE CUTS IT OFF`, `CANNOT DRIVE THERE: ...` for the cell itself, `OFF THE SURFACE`, `ALREADY AT <BASE>`.
 - Another body: `NO FLIGHT ENGINE`, `NO CARBON` and the rest of the autopilot's checks; leaving a moon also needs the launch reach.
-- Another sector: `NO LANE TO <SECTOR>`, then `NO WARP CORE`, then the warp's own checks.
+- Another sector: `NO LANE TO <SECTOR>`, then `NO FOLDING CORE`, then the warp's own checks.
 - A hazardous surface the ship does not answer: `<BODY> IS <HAZARD>: WELD A <BLOCK> (OR risk: true)`.
 
 On success it returns `route`, the legs in order (`undock`, `drive`, `launch`, `cross`, `fly`, `land`, `dock`, `warp`) with seconds each, and `eta_s`, their sum, or `null` when a leg cannot be timed ahead (a launch, a crossing between faces). The ship then runs it as one order, which `look` shows. `look`'s `actions.goto` is `null` while the ship can move at all.

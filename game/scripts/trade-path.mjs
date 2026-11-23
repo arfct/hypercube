@@ -96,21 +96,21 @@ function docked(seed = "trade") {
     check(`the fuel reserve is never traded away (${canTrade(s, ship, carbonAt)})`, canTrade(s, ship, carbonAt) === `NEED ${need} CARBON, HAVE ${need - 1}`);
   }
   // The Isotope pays for the top tier: the Computer Mk.5's and the Foundry's costs name it, one each;
-  // the Warp core takes Gold and the Lattice the home base imports instead.
+  // the Folding Core takes Gold and the Lattice the home base imports instead.
   ship.items = { Carbon: 6 };
   const without = (id) => Object.fromEntries(Object.entries(blockOf(id).cost).filter(([k]) => k !== "Isotope"));
   const owned = { id: "own", name: "OWN", planet: p.id, plane: "space", x: 0, y: 0, by: "ALPHA", pieces: [], items: without("computer5"), foundedAt: 0, lastPad: {} };
   check(`the Computer Mk.5 needs an Isotope (${shortfall(ship, owned, "computer5")})`, shortfall(ship, owned, "computer5") === "NEED 1 ISOTOPE, HAVE 0");
   check(`so does the Foundry (${shortfall(ship, { ...owned, items: without("foundry") }, "foundry")})`, shortfall(ship, { ...owned, items: without("foundry") }, "foundry") === "NEED 1 ISOTOPE, HAVE 0");
-  check("the Warp core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
+  check("the Folding Core takes no Isotope but Gold 10 and Lattice 2", !("Isotope" in blockOf("warpDrive").cost) && blockOf("warpDrive").cost.Gold === 10 && blockOf("warpDrive").cost.Lattice === 2);
   ship.items.Isotope = 1;
   check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 
-  // A ship docked at an NPC base keeps its own grid: its Kit refines, the base runs nothing.
+  // A ship docked at an NPC base keeps its own grid: its Crucible refines, the base runs nothing.
   ship.items = { Carbon: 6, "Aluminum ore": 3 };
   ship.pieces.push({ id: "wait", x: 12, y: 12, z: 2, kind: "cube", dir: "", orient: 0, profile: "straight", color: "", welded: false, by: ship.name, block: "battery" }); // plan 72: a frame waits on the ingot
   for (let i = 0; i < Math.ceil(11 / DT); i++) step(s, DT);
-  check("a docked ship's Kit refines in its own cargo; the base gains nothing", ship.items["Aluminum ingot"] === 1 && Object.keys(npc.items).length === 0 && !npc.power);
+  check("a docked ship's Crucible refines in its own cargo; the base gains nothing", ship.items["Aluminum ingot"] === 1 && Object.keys(npc.items).length === 0 && !npc.power);
   check("Undock lifts off the NPC pad", act(s, ship, { type: "undock" }) === null && !ship.pad);
   check("trading off the pad is refused", canTrade(s, ship, 0) === "DOCK AT A TRADING BASE");
 }

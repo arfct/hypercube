@@ -55,7 +55,7 @@ export function discovered(state, ship) {
   if (crew) for (const s of state.structures) if (s.access?.crew === crew.id) add(s.items);
   return [...out].sort((a, b) => (ORDER.get(a) ?? 99) - (ORDER.get(b) ?? 99));
 }
-// The machines that refine a raw and at what ratio: the Kit only for the raws it takes, the fixed
+// The machines that refine a raw and at what ratio: the Crucible only for the raws it takes, the fixed
 // batches (Regolith, Scrap) the same in every machine.
 function refinersOf(raw) {
   return REFINERS.filter((m) => !m.takes || m.takes.includes(raw)).map((m) => { const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut }; return `${SHORT(m)} ${b.in}:${b.out}`; });
@@ -100,19 +100,20 @@ export function helpLines(name) {
 }
 // The Materials tab's rows: every item the crew has found, with how it is made, and every item the guide's next step
 // needs (sim/goals.ts, guideFor), marked next with its help in place of the riddle; with `all`, every other item too
-// as its riddle alone (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, next, lines | hint }.
+// as its riddle (it carries no recipe until found). Each row: { name, symbol, colour, stage, found, next, lines | hint }.
 // goReason(name): why the row's Go button may not run now (no known bed), or null; omitted, no Go button.
 // Plan 71: every row also carries `have`, what is held (heldOf), and a row the next step needs `want`, the amount the
 // step asks for (guideNeeds; null where it names no amount).
 // Plan 71, workstream E: every row carries `state` (sim/names.ts: riddle, heard or known) and `label`, the name as
 // written: plain when found, in the phonemic script when heard. A heard item is listed with All off too, with its
 // help (written in the script where it names what the crew has not found) and Go where a bed of it is known: the
-// veiled name stands beside the act that resolves it. A riddle row is the riddle alone, as before.
+// veiled name stands beside the act that resolves it. A riddle row is the riddle and `seek`, how the item is come by.
+// Plan 71, workstream G: a found row carries `lore`, its riddle, kept as the row's last line.
 export function itemRows(state, ship, all, guide = null, goReason = null) {
   const know = knowledgeOf(state, ship, guide), nm = (r) => {
     if (r.notYet) return { ...r, state: "known", label: up(r.name) };
     const n = shownName(know, r.name);
-    return { ...r, state: n.state, label: n.state === "riddle" ? null : n.text, ...(r.lines ? { lines: r.lines.map((l) => veilText(know, l)) } : {}) };
+    return { ...r, state: n.state, label: n.state === "riddle" ? null : n.text, ...(r.lines ? { lines: r.lines.map((l) => veilText(know, l)) } : {}), ...(r.seek ? { seek: r.seek.map((l) => veilText(know, l)) } : {}) };
   };
   const heard = (name) => named(know, name).state === "heard";
   const held = heldOf(state, ship), needs = guideNeeds(guide, held), wants = new Map(needs.map((n) => [n.item, n]));
@@ -126,9 +127,11 @@ export function itemRows(state, ship, all, guide = null, goReason = null) {
     const scan = found.has(it.name) && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
     const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name) || heard(it.name)) ? { reason: goReason(it.name) } : null;
     if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan, go });
-    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: helpLines(it.name), scan, go });
+    // A found item keeps its riddle (plan 71, Proposed 11): `lore`, the row's dim last line.
+    else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: helpLines(it.name), lore: it.hint, scan, go });
     else if (heard(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: false, heard: true, lines: helpLines(it.name), scan: null, go });
-    else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
+    // A riddle is never shown alone (plan 71, Proposed 9): `seek` is how the item is come by, the act that resolves it.
+    else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint, seek: helpLines(it.name) });
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).
   const order = [...need];

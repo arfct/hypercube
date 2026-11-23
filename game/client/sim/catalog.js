@@ -116,7 +116,7 @@ const ITEM_HINTS = {
     Carbide: "The hardest edge.",
     Plastic: "Resin made patient.",
     Propellant: "Resin made violent, for lifting.",
-    Quintessence: "Found only above the Moon.",
+    Quintessence: "Joined breaths, fuel for a fold.",
     Isotope: "Traded food for heavy fires.",
     Lattice: "A frame for crossing, traded.",
     Culture: "A living good from far stalls.",
@@ -146,7 +146,7 @@ export const FIXED_BATCHES = { Regolith: { in: 4, out: 1 }, Scrap: { in: 1, out:
 // An Alembic or Fabricator stops making a composite once its reach holds this many.
 export const LAB_RESERVE = 10;
 export const MACHINES = [
-    { id: "kit", block: "cockpit", name: "Kit", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Coal", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, stage: "S1" },
+    { id: "kit", block: "cockpit", name: "Crucible", grid: "ship", kind: "refiner", takes: ["Aluminum ore", "Clay", "Quartz", "Coal", "Regolith", "Scrap"], batchIn: 3, batchOut: 1, seconds: 10, power: 0, stage: "S1" },
     { id: "furnace", block: "furnace", name: "Furnace", grid: "base", kind: "refiner", takes: null, batchIn: 2, batchOut: 1, seconds: 10, power: 1, stage: "S1" },
     { id: "refinery", block: "refinery", name: "Refinery", grid: "base", kind: "refiner", takes: null, batchIn: 3, batchOut: 2, seconds: 6, power: 4, stage: "S4" },
     { id: "foundry", block: "foundry", name: "Foundry", grid: "base", kind: "refiner", takes: null, batchIn: 1, batchOut: 1, seconds: 2, power: 8, stage: "S5" },
@@ -166,16 +166,16 @@ export const TABS = [
 export const BLOCKS = [
     { id: "armor", name: "Light armor", grid: "both", shape: "any", cost: { Stone: 1 }, does: "hull", stage: "S1", price: 0, tab: "structure", hint: "Between the Art and the void." },
     { id: "pad", name: "Pad", grid: "B", shape: "flat", cost: { Stone: 2 }, does: "a ship sets down on it (plan 44)", stage: "S1", price: 0, tab: "systems", hint: "A place to come down." },
-    { id: "cockpit", name: "Cockpit", grid: "S", shape: "cube", cost: { Stone: 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Kit (plan 46); holds 10; a 10 U battery; ship up to 3x4x2", once: true, stage: "S1", price: 0, tab: "systems", hint: "Where the hand sits." },
-    { id: "cockpit2", name: "Cockpit Mk.2", grid: "S", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 5x5x2", once: true, stage: "S1", price: 400, tab: "systems", hint: "The hand reaches wider." },
-    { id: "cockpit3", name: "Cockpit Mk.3", grid: "S", shape: "cube", cost: { "Lead ingot": 10, "Aluminum ingot": 6, "Zinc ingot": 40, "Iron ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 5x6x3", once: true, stage: "S2", price: 1000, tab: "systems", hint: "The hand learns a third floor." },
-    { id: "cockpit4", name: "Cockpit Mk.4", grid: "S", shape: "cube", cost: { "Titanium ingot": 16, "Silver ingot": 12, Carbide: 12, "Zinc ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 7x9x3", once: true, stage: "S3", price: 2000, tab: "systems", hint: "A hand for a long keel." },
-    { id: "cockpit5", name: "Cockpit Mk.5", grid: "S", shape: "cube", cost: { Steel: 20, "Lithium ingot": 40, Isotope: 1 }, holds: 10, store: 10, rate: 1, does: "the Kit; holds 10; a 10 U battery; ship up to 9x12x3", once: true, stage: "S4", price: 4000, tab: "systems", hint: "A hand the size of a hall." },
+    { id: "cockpit", name: "Cockpit", grid: "S", shape: "cube", cost: { Stone: 4, Glass: 2 }, holds: 10, store: 10, rate: 1, does: "the Crucible (plan 46); holds 10; a 10 U battery; ship up to 3x4x2", once: true, stage: "S1", price: 0, tab: "systems", hint: "Where the hand sits." },
+    { id: "cockpit2", name: "Cockpit Mk.2", grid: "S", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, holds: 10, store: 10, rate: 1, does: "the Crucible; holds 10; a 10 U battery; ship up to 5x5x2", once: true, stage: "S1", price: 400, tab: "systems", hint: "The hand reaches wider." },
+    { id: "cockpit3", name: "Cockpit Mk.3", grid: "S", shape: "cube", cost: { "Lead ingot": 10, "Aluminum ingot": 6, "Zinc ingot": 40, "Iron ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Crucible; holds 10; a 10 U battery; ship up to 5x6x3", once: true, stage: "S2", price: 1000, tab: "systems", hint: "The hand learns a third floor." },
+    { id: "cockpit4", name: "Cockpit Mk.4", grid: "S", shape: "cube", cost: { "Titanium ingot": 16, "Silver ingot": 12, Carbide: 12, "Zinc ingot": 40 }, holds: 10, store: 10, rate: 1, does: "the Crucible; holds 10; a 10 U battery; ship up to 7x9x3", once: true, stage: "S3", price: 2000, tab: "systems", hint: "A hand for a long keel." },
+    { id: "cockpit5", name: "Cockpit Mk.5", grid: "S", shape: "cube", cost: { Steel: 20, "Lithium ingot": 40, Isotope: 1 }, holds: 10, store: 10, rate: 1, does: "the Crucible; holds 10; a 10 U battery; ship up to 9x12x3", once: true, stage: "S4", price: 4000, tab: "systems", hint: "A hand the size of a hall." },
     { id: "computer", name: "Computer", grid: "B", shape: "cube", cost: { Stone: 2, Glass: 1 }, does: "the base core (plan 50)", once: true, stage: "S1", price: 0, tab: "systems", hint: "The reader of the house." },
     { id: "cargo", name: "Cargo", grid: "S", shape: "cube", cost: { Resin: 2 }, holds: 10, does: "holds 10", stage: "S1", price: 0, tab: "supply", hint: "A belly that travels." },
     { id: "wheels", name: "Wheels", grid: "S", shape: "flat", cost: { Resin: 1 }, does: "drives on a surface; no flight", stage: "S1", price: 0, tab: "motion", hint: "To go round, not up." },
     { id: "storage", name: "Storage", grid: "B", shape: "cube", cost: { Stone: 2, Resin: 2 }, holds: 50, does: "holds 50", stage: "S1", price: 0, tab: "supply", hint: "A belly that stays home." },
-    { id: "thruster", name: "Flight engine", grid: "S", shape: "slope", cost: { Resin: 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns Carbon; flies its face, not over a range", stage: "S1", price: 150, tab: "motion", hint: "Fire fed on black earth." },
+    { id: "thruster", name: "Antigravity field", grid: "S", shape: "slope", cost: { Resin: 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns Carbon; flies its face, not over a range", stage: "S1", price: 150, tab: "motion", hint: "Weight let go, for black earth." },
     { id: "furnace", name: "Furnace", grid: "B", shape: "cube", cost: { Stone: 3, Ceramic: 2 }, draws: 1, does: "refines every raw, 2 to 1", stage: "S1", price: 0, tab: "refinement", hint: "The first fire: two become one." },
     { id: "generator", name: "Generator", grid: "B", shape: "cube", cost: { Stone: 2, Glass: 2, Ceramic: 1 }, makes: 4, fuel: { item: "Coal", seconds: 60, alt: "Carbon", altSeconds: 120 }, does: "burns 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw", stage: "S1", price: 0, tab: "power", hint: "Black stone into current." },
     { id: "computer2", name: "Computer Mk.2", grid: "B", shape: "cube", cost: { Stone: 6, "Copper ingot": 20, "Iron ingot": 20, Glass: 4 }, draws: 2, does: "the base core at Mk.2: runs stage 2 machines", once: true, stage: "S1", price: 400, tab: "systems", hint: "The reader's second tongue." },
@@ -183,7 +183,7 @@ export const BLOCKS = [
     { id: "alembic", name: "Alembic", grid: "B", shape: "cube", cost: { Stone: 4, Glass: 6, "Copper ingot": 4 }, draws: 2, does: "Vitriol, Gold, Propellant and the composites (Alchemy)", stage: "S2", price: 300, tab: "refinement", hint: "The Art's second door." },
     { id: "solar", name: "Solar panel", grid: "both", shape: "flat", cost: { "Aluminum ingot": 1, Glass: 2 }, makes: 1, solar: true, does: "Power from the star", stage: "S2", price: 300, tab: "power", hint: "A leaf that drinks the star." },
     { id: "battery", name: "Battery", grid: "both", shape: "cube", cost: { "Aluminum ingot": 1, "Zinc ingot": 1, "Copper ingot": 1 }, store: 50, rate: 5, does: "stores 50 U", stage: "S2", price: 300, tab: "power", hint: "A jar that keeps lightning." },
-    { id: "flightThruster", name: "Flight engine Mk2", grid: "S", shape: "slope", cost: { "Iron ingot": 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns Carbon; flies over ranges and across a face's edge", stage: "S2", price: 300, tab: "motion", hint: "Fire that climbs the folds." },
+    { id: "flightThruster", name: "Flight engine", grid: "S", shape: "slope", cost: { "Iron ingot": 2, "Copper ingot": 1, Ceramic: 1 }, thrust: 1, burns: { item: "Carbon", seconds: 60 }, does: "thrust 1; burns Carbon; flies over ranges and across a face's edge", stage: "S2", price: 300, tab: "motion", hint: "Fire that climbs the seams." },
     { id: "launchThruster", name: "Launch thrusters", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, "Iron ingot": 1, Ceramic: 1 }, thrust: 1.5, burns: { item: "Propellant", seconds: 60 }, does: "thrust 1.5; burns Propellant; lifts off to the planet's space and flies it to its moons", stage: "S2", price: 600, tab: "motion", hint: "From the face to the sphere." },
     { id: "computer3", name: "Computer Mk.3", grid: "B", shape: "cube", cost: { "Lead ingot": 10, "Aluminum ingot": 6, "Zinc ingot": 40, "Iron ingot": 40 }, draws: 5, does: "the base core at Mk.3: runs stage 3 machines", once: true, stage: "S2", price: 1000, tab: "systems", hint: "The reader's third tongue." },
     { id: "ion", name: "Ion thruster", grid: "S", shape: "slope", cost: { "Aluminum ingot": 2, "Copper ingot": 1, Glass: 1 }, draws: 2, thrust: 0.5, does: "thrust 0.5 on Power, inside the planet's space", stage: "S3", price: 600, tab: "motion", hint: "A whisper that pushes." },
@@ -201,7 +201,7 @@ export const BLOCKS = [
     { id: "reactor", name: "Reactor", grid: "B", shape: "cube", cost: { "Titanium ingot": 30, Carbide: 12, "Lithium ingot": 20 }, makes: 20, fuel: { item: "Lithium ingot", seconds: 600 }, does: "burns 1 Lithium ingot per 600 s at full draw", stage: "S5", price: 2500, tab: "power", hint: "A small sun fed light metal." },
     { id: "largeBattery", name: "Large battery", grid: "B", shape: "cube", cost: { Alloy: 2, Plastic: 1, "Lithium ingot": 2 }, store: 500, rate: 25, does: "stores 500 U", stage: "S5", price: 1500, tab: "power", hint: "A cistern of lightning." },
     { id: "foundry", name: "Foundry", grid: "B", shape: "cube", cost: { Steel: 20, Ceramic: 12, "Tungsten ingot": 40, Isotope: 1 }, draws: 8, does: "refines every raw, 1 to 1", stage: "S5", price: 2000, tab: "refinement", hint: "The last fire: nothing is lost." },
-    { id: "warpDrive", name: "Warp core", grid: "S", shape: "cube", cost: { "Titanium ingot": 40, Alloy: 16, "Copper ingot": 120, "Iron ingot": 100, Gold: 10, Lattice: 2 }, jump: { item: "Quintessence", n: 1 }, does: "a jump to a neighbouring sector along a lane (plan 41); burns 1 Quintessence a jump", once: true, stage: "S5", price: 5000, tab: "motion", hint: "The fifth essence, spent." },
+    { id: "warpDrive", name: "Folding Core", grid: "S", shape: "cube", cost: { "Titanium ingot": 40, Alloy: 16, "Copper ingot": 120, "Iron ingot": 100, Gold: 10, Lattice: 2 }, jump: { item: "Quintessence", n: 1 }, does: "a fold to a neighbouring sector along a lane (plan 41); burns 1 Quintessence a fold", once: true, stage: "S5", price: 5000, tab: "motion", hint: "The fifth essence, spent." },
 ];
 // Plan 50: every grid has one core, a ship's Cockpit and a base's Computer (Mk.1 here; the tiers are sim/cores.ts).
 export function coreOf(onShip) { return onShip ? "cockpit" : "computer"; }
@@ -226,7 +226,7 @@ export const DRILL_BONUS = 0.5;
 export const DRILLS_MAX = 2;
 // Plan 47, Thrust and mass: acceleration against the starter's, clamped (masses are plan 61's, sim/mass.ts); the
 // reserve of each fuel its thrusters burn a ship keeps when it unloads (and is given new and on
-// migration). The Kit's emergency fuel is the Flight engines' Carbon, the one fuel it can make.
+// migration). The Crucible's emergency fuel is the Antigravity fields' Carbon, the one fuel it can make.
 export const ACCEL_MIN = 0.5;
 export const ACCEL_MAX = 1.5;
 export const KIT_FUEL = "Carbon";
@@ -241,7 +241,7 @@ export const COCKPIT_SIZES = {
     cockpit5: [9, 12, 3],
 };
 export function shipSizeLimit(cockpitBlock) { return COCKPIT_SIZES[cockpitBlock] ?? [3, 4, 2]; }
-// The fuels a ship's welded pieces burn: each fuel thruster's item, and the Warp core's jump item.
+// The fuels a ship's welded pieces burn: each fuel thruster's item, and the Folding Core's jump item.
 export function fuelsOf(pieces) {
     const out = [];
     for (const q of pieces) {
@@ -254,7 +254,7 @@ export function fuelsOf(pieces) {
     return out;
 }
 // What a ship keeps of an item when it unloads or trades: FUEL_RESERVE of a thruster fuel, a jump's
-// worth of the Warp core's, 0 of anything its pieces do not burn.
+// worth of the Folding Core's, 0 of anything its pieces do not burn.
 export function reserveOf(pieces, item) {
     let keep = 0;
     for (const q of pieces) {

@@ -195,5 +195,31 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
     if (ITEMS.some((i) => i.name === name)) { checked++; if (!text.trim() || text === name) { failures++; console.log(`FAIL the phonemic name of ${name} is the plain name`); } }
   }
 }
+// Plan 71, workstream G. Every riddle, an item's and a block's, is one line and names no number in figures. The
+// Records (plan 11, step 5): lore/records.md is the source and sim/records.ts the game's copy, title for title and
+// text for text; each text is under 240 characters, uses no word lore/voice.md rules out, asks no question and dates
+// by the Wind. The introduction's three stages (client/lore.js) cover the ladder's steps, each once, in order.
+{
+  for (const x of [...ITEMS, ...BLOCKS]) { same(`71 ${x.name}: its riddle is one line`, /[\n\r]/.test(x.hint), false); same(`71 ${x.name}: no number in its riddle`, /\d/.test(x.hint), false); }
+  const { RECORDS } = await import("../client/sim/records.js");
+  const lore = (f) => readFileSync(new URL(`../../lore/${f}`, import.meta.url), "utf8");
+  const written = [...lore("records.md").matchAll(/^## \d+\. (.+)\n\n(.+)$/gm)].map((m) => ({ title: m[1], text: m[2] }));
+  same("71 Records: twenty", written.length, 20);
+  same("71 Records: sim/records.ts is lore/records.md", written, RECORDS);
+  same("71 Records: every title once", new Set(RECORDS.map((r) => r.title)).size, RECORDS.length);
+  // voice.md's list: the words after "Words of awe:", up to the full stop.
+  const awe = (lore("voice.md").match(/Words of awe: ([^.]+)\./)?.[1] ?? "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
+  same("71 voice.md lists its words of awe", awe.length >= 5, true);
+  for (const r of RECORDS) {
+    same(`71 Record ${r.title}: under 240 characters`, r.text.length < 240, true);
+    same(`71 Record ${r.title}: no word voice.md rules out`, awe.filter((w) => new RegExp(`\\b${w}\\b`, "i").test(`${r.title} ${r.text}`)), []);
+    same(`71 Record ${r.title}: no question, no "I", no Common Era date`, /\?|\bI\b|\b(BCE|CE)\b/.test(r.text), false);
+    same(`71 Record ${r.title}: one to three lines, ending on a full stop or an entry`, /[.:"]$/.test(r.text) && !/\n/.test(r.text), true);
+  }
+  const { CLIMB, introOpening } = await import("../client/lore.js");
+  const { GOALS } = await import("../client/sim/goals.js");
+  same("71 the introduction's three stages cover the ladder, each step once, in order", CLIMB.flatMap((s) => s.goals), GOALS.map((g) => g.id));
+  same("71 the introduction says where: stranded on the planet", /^You are stranded on TESS-3\. /.test(introOpening("TESS-3")), true);
+}
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);
 process.exitCode = failures ? 1 : 0;

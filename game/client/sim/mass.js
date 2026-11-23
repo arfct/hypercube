@@ -51,7 +51,7 @@ export function encumbrance(mass, wheels) { return wheels > 0 ? mass / (wheels *
 export function wheelSpeedFactor(e) { return e <= 1 ? 1 : Math.max(SPEED_FLOOR, 1 / Math.sqrt(e)); }
 export function wheelAccelFactor(e) { return e <= 1 ? 1 : Math.max(ACCEL_FLOOR, 1 / e); }
 // Flying or hovering on a surface (plan 61): acceleration is thrust over mass against the first rover
-// that flies (the starter rover and one Flight engine, unladen), clamped to ACCEL_FLOOR..1; the top
+// that flies (the starter rover and one Antigravity field, unladen), clamped to ACCEL_FLOOR..1; the top
 // speed is not touched. `thrust` is the welded thrusters' catalog thrust.
 export const FIRST_FLYER_KG = BLOCK_KG.cockpit + BLOCK_KG.cargo + 4 * BLOCK_KG.wheels + BLOCK_KG.thruster;
 export function hoverAccelFactor(thrust, mass) {

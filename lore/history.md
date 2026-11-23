@@ -6,7 +6,7 @@ Second pass, 2026-11-09: rewritten in the Chronicle's voice ([voice.md](voice.md
 
 ## To the Founding
 
-You are a Founding: a crew of three landed on a world no catalogue holds, with a rover, a hold and this book. The book is a copy, as everything the Library holds is a copy, and the seven recipes at the back of it have been proven on every world a Founding has landed on. The pages before them are the Chronicle: how a library came to be throwing crews to the stars, what it found there, and what it has not found. Read it once on the way out. It runs from the founding of the Library to W1800.
+You are a Founding: a crew of three landed on a world no catalogue holds, with a rover, a hold and this book. The book is a copy, as everything the Library holds is a copy, and the seven recipes at the back of it have been proven on every world a Founding has landed on. The pages before them are the Chronicle: how a library came to be folding crews to the stars, what it found there, and what it has not found. Read it once on the way out. It runs from the founding of the Library to W1800.
 
 ## Before the Wind
 
@@ -76,9 +76,9 @@ Fire arrows came first, then rockets, then the iron-cased rocket tubes of the De
 
 ![Fig. L2. The Earth: 1002 faces, round to two gnomons and faceted to a road of them](../plans/img/lore-earth.svg)
 
-The Earth is a solid of one thousand and two flat faces: nine hundred and ninety hexagons and twelve pentagons, each about five thousand stadia across, which is the road from Alexandria to Syene. Down is square to the face underfoot. A face is level from edge to edge, the noon Sun stands at one height everywhere on it, and a plumb line hangs the same way at both ends. At the fold between two faces the ground turns by about seven degrees, and the sky turns with it. Nothing on the ground marks a fold. Alexandria and Syene stand on neighbouring faces, and the step between them, a fiftieth of a circle, is one fold.
+The Earth is a solid of one thousand and two flat faces: nine hundred and ninety hexagons and twelve pentagons, each about five thousand stadia across, which is the road from Alexandria to Syene. Down is square to the face underfoot. A face is level from edge to edge, the noon Sun stands at one height everywhere on it, and a plumb line hangs the same way at both ends. At the seam between two faces the ground turns by about seven degrees, and the sky turns with it. Nothing on the ground marks a seam. Alexandria and Syene stand on neighbouring faces, and the step between them, a fiftieth of a circle, is one seam.
 
-The Road Survey found the fold. From about W900 the Library set a gnomon at every milestone of the Royal Road and of the road south to Syene, and wrote the noon heights into the Engines' tables year on year. The heights did not change for days of travel and then changed all at once, by the same step, along lines that ran straight across the country and followed no river and no ridge. The surveyors called the lines folds, and the Engines were set to carry the sky's step at each of them. The Readers took Eratosthenes's book down, wrote in the margin `right in the number, wrong in the shape`, and put it back.
+The Road Survey found the seam. From about W900 the Library set a gnomon at every milestone of the Royal Road and of the road south to Syene, and wrote the noon heights into the Engines' tables year on year. The heights did not change for days of travel and then changed all at once, by the same step, along lines that ran straight across the country and followed no river and no ridge. The surveyors called the lines seams, and the Engines were set to carry the sky's step at each of them. The Readers took Eratosthenes's book down, wrote in the margin `right in the number, wrong in the shape`, and put it back.
 
 The twelve pentagons are where the pattern breaks: a face with five neighbours. The Atlas of the Faces numbers every face from them, and each of the Twelve has a house, founded when its face was reached. The last of the Twelve is a glacier face far to the south. A crew of the Taxila House reached it in W1520, and the Atlas was closed at one thousand and two entries.
 
@@ -88,11 +88,11 @@ By W1400 the Book of Falls held nearly seven centuries of fire-drug shots, and t
 
 Spirit of nitre, the fuming acid made by distilling saltpetre with vitriol, was a reagent of the assayers, and oil of turpentine, distilled from pine resin, was older than the Library. Both were standard stock in every distillery of the Art, and the two burst into flame on touching. The Readers filed the pair under the Art's oldest image, the marriage of opposites, and the name held: the Wedding. An engine of the Wedding is two tanks, two valves and a chamber, with nothing to light.
 
-The Library had no account of why a thing falls, and worked from the Book of Falls instead. Over a century of shots the engine-makers found that a rocket fast enough came down several folds away. Later they found that some came down after a full circuit of the Earth. By W1530 the tables gave the angle and the charge for a shot that would not come down, and the rocket to make it took the Furnace six years.
+The Library had no account of why a thing falls, and worked from the Book of Falls instead. Over a century of shots the engine-makers found that a rocket fast enough came down several seams away. Later they found that some came down after a full circuit of the Earth. By W1530 the tables gave the angle and the charge for a shot that would not come down, and the rocket to make it took the Furnace six years.
 
 ## New shores, from W1536
 
-![Fig. L3. New shores: the voyages from the first orbit to the first throw, W1536 to W1580](../plans/img/lore-spheres.svg)
+![Fig. L3. New shores: the voyages from the first orbit to the first fold, W1536 to W1580](../plans/img/lore-spheres.svg)
 
 The charters that had paid for the voyages to the Twelve paid for the voyages into the sky: a crown or a company paid for the ship, the crew took a share, and the Library took a copy.
 
@@ -108,20 +108,20 @@ In W1567 five ships left to round the spheres, out past Saturn and home by the f
 
 In the same years a Reader at Pergamon proposed again what Aristarchus had, that the Sun was the centre and the Earth a planet, and showed that the tables would be simpler for it. The sightings of the five ships settled the question the other way. The spheres are nested about the Earth, seven of them from the Moon's to Saturn's and the fixed stars' eighth outside all, and the Engines' tables kept their shape. Her book is on the shelf beside Aristarchus's, and the annotation on both is the same: `the tables do not bear it out`.
 
-In W1580 the Furnace burned concentrated quintessence in a vessel of the Art with a ship inside it, and the ship was gone: the first throw. A throw carries a small ship, a rover and three people and what fits in the hold, and nothing larger has been thrown since. No ship has crossed between stars on anything but quintessence. Forty days later the ship's lamp, the light a thrown ship shows toward home, was seen through the Engines' sighting tubes beside a star of the eighth sphere.
+In W1580 the Furnace burned concentrated quintessence in a vessel of the Art with a ship inside it, and the ship was gone: the first fold. A fold carries a small ship, a rover and three people and what fits in the hold, and nothing larger has been folded since. No ship has crossed between stars on anything but quintessence. Forty days later the ship's lamp, the light a folded ship shows toward home, was seen through the Engines' sighting tubes beside a star of the eighth sphere.
 
 ## The Firmament, from W1580
 
 ![Fig. L4. The Firmament: three regions, the climb inward, and the Athanor](../plans/img/lore-firmament.svg)
 
-The throw from the Sun lands in one region of the stars, which the houses named the Firmament after the sphere of the fixed stars, and whose edge no one has found. The first House of the Library beyond the Sun was founded there in W1600, in what is now the core. Its first report, carried home by lamp, reads in full:
+The fold from the Sun lands in one region of the stars, which the houses named the Firmament after the sphere of the fixed stars, and whose edge no one has found. The first House of the Library beyond the Sun was founded there in W1600, in what is now the core. Its first report, carried home by lamp, reads in full:
 
 ```
 MATTER:  AS AT HOME
 NOTE:    THE ART WORKS. WORLDS ARE SOLIDS.
 ```
 
-The Ledger was chartered in W1610 out of the Table-keepers, to run the throw-yards above the Moon, to write the rates, and to decide who was thrown.
+The Ledger was chartered in W1610 out of the Table-keepers, to run the folding harbors above the Moon, to write the rates, and to decide who was folded.
 
 The first House's assay had been coarse. The matter of each world is close to the Earth's and not the same, and the houses learned the difference in W1624, when a glass recipe proven at home and at the first House was worked at the second, and the glass gave off a vapour that killed forty of the sixty people there. The Readers wrote the Rule of Proof that year:
 
@@ -140,15 +140,15 @@ PLACE:   THE ATHANOR
 STATUS:  NOT VISITED
 ```
 
-The Furnace has sent four expeditions toward it. Two of the four came back. The Furnace has not published what they found, and the Readers keep all four in the Book of Falls.
+The Furnace has sent four expeditions toward it. None came back. The Furnace has published nothing about them, and the Readers keep all four in the Book of Falls.
 
 ## The quiet, from W1700
 
-Quintessence above the Moon was always thin, and the throw-yards burned it faster than it could be gathered there. The Ledger's rate for a throw from the Sun was written once, in W1610, and has not changed. The yards filled it less often: the Tables record twelve throws in the ten years after W1700, four in the ten years after W1740, and one after W1750.
+Quintessence above the Moon was always thin, and the folding harbors burned it faster than it could be gathered there. The Ledger's rate for a fold from the Sun was written once, in W1610, and has not changed. The harbors filled it less often: the Tables record twelve folds in the ten years after W1700, four in the ten years after W1740, and one after W1750.
 
 That one landed in the core in W1760. Lamp signals kept coming through the sighting tubes for thirty years after, a Catalogue entry at a time. In W1790 the Earth's lamp did not answer, and it has not answered since.
 
-Nobody in the Firmament knows why. The Ledger says the home yards ran dry and the lamp-keepers stopped being paid for oil. The Furnace says the Earth is waiting for a ship. A throw home needs more quintessence than any House has gathered, and quintessence is thickest on the rim, where you are going. The Readers' entry reads:
+Nobody in the Firmament knows why. The Ledger says the home harbors ran dry and the lamp-keepers stopped being paid for oil. The Furnace says the Earth is waiting for a ship. A fold home needs more quintessence than any House has gathered, and quintessence is thickest on the rim, where you are going. The Readers' entry reads:
 
 ```
 EARTH:   NOT ANSWERING
@@ -159,7 +159,7 @@ STATUS:  NOT KNOWN
 
 The Ledger still lands Foundings on the rim: a crew, a rover, this book, and a Depot in the sector to trade with. Under the Rule of Proof you will prove the seven recipes again on your own world's matter before you build with them, and the Readers will copy what you prove. A Founding becomes a House when its Engine stands, and the Ledger enters it in the Tables.
 
-The Athanor is in your sky from the first night, toward the centre. The throw from the Sun lands in the core, so the Earth's star is in the same direction, past the core, and it has not answered since W1790.
+The Athanor is in your sky from the first night, toward the centre. The fold from the Sun lands in the core, so the Earth's star is in the same direction, past the core, and it has not answered since W1790.
 
 The last page of this book is ruled for a Catalogue entry, with the fields blank. The entry is the Founding's own, and when it is filled the Readers copy it to three houses.
 
@@ -182,7 +182,7 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | | c. 283 BCE | The Museum and Library founded under the first two Ptolemies, advised by Demetrius of Phalerum | ours | |
 | | 3rd c. BCE | Ptolemy III and the Athenian tragedians (Galen); the ships' books (Galen); Pergamon and parchment (Pliny, citing Varro); the Septuagint for the Library (Letter of Aristeas) | ours | |
 | | 3rd c. BCE | Callimachus's *Pinakes*, 120 scrolls | ours | |
-| | c. 240 BCE | Eratosthenes, third Keeper, measures the Earth: a fiftieth of a circle, 5,000 stadia, 250,000 stadia round | ours; here the step is one fold, and the number still stands | |
+| | c. 240 BCE | Eratosthenes, third Keeper, measures the Earth: a fiftieth of a circle, 5,000 stadia, 250,000 stadia round | ours; here the step is one seam, and the number still stands | |
 | | 3rd c. BCE | Ctesibius; Archimedes's thirteen solids (Pappus); Aristarchus's heliocentrism; Bolos of Mendes's books on gold | ours; here Bolos's gold assays as gold and Aristarchus is wrong | |
 | | 145 BCE | Ptolemy VIII expels the scholars; they teach across the Greek world (Athenaeus) | ours | |
 | | c. 129 BCE | Hipparchus's catalogue of about 850 stars; precession | ours | |
@@ -196,7 +196,7 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | 577 | 529 CE | The schools of Athens closed; seven philosophers go to Ctesiphon (Agathias) | ours | |
 | c. 690 | c. 640 CE | The fire-drug at the Daqin House | invented, two centuries before the first warning in a Daoist text and four before the printed formula of 1044 | Gunpowder |
 | 720 | 672 CE | The Book of Falls opened | invented | The artillery firing tables that the first electronic computer was built to compute, 1945 |
-| c. 900 | c. 850 CE | The Road Survey finds the folds | invented | The meridian arc surveys of the 1600s and 1700s; the Great Trigonometrical Survey of India |
+| c. 900 | c. 850 CE | The Road Survey finds the seams | invented | The meridian arc surveys of the 1600s and 1700s; the Great Trigonometrical Survey of India |
 | c. 950 | c. 900 CE | Breath engines pump the Library's mines | invented | The atmospheric engine of 1712 |
 | c. 1400 | c. 1350 CE | The Wedding | invented; nitric acid and turpentine do ignite on contact | Liquid-fuelled rockets |
 | 1520 | 1472 CE | The last face charted, a glacier face far south; the Atlas closed | invented | The South Pole, 1911; the closed frontier |
@@ -206,13 +206,13 @@ Not in-world. The Reader who tells the story above has one history, her own; the
 | 1550 to 1565 | 1502 to 1517 CE | Stations in orbit; Venus's clouds; Jupiter's moons | invented | The orbital stations and the Venus probes of the 1960s and 1970s |
 | 1567 to 1570 | 1519 to 1522 CE | Five ships round the spheres; one returns with eighteen | invented | The first circumnavigation, 1519 to 1522, to its numbers |
 | c. 1568 | c. 1520 CE | A Reader at Pergamon proposes the Sun at the centre; the voyages refute her | invented, with the result reversed | Copernicus, 1543 |
-| 1580 | 1532 CE | The throw: the first ship to the stars | invented | |
+| 1580 | 1532 CE | The fold: the first ship to the stars | invented | |
 | 1600 | 1552 CE | The first House in the Firmament | invented | Jamestown, 1607 |
 | 1610 | 1562 CE | The Ledger chartered | invented | The chartered companies of 1600 and 1602 |
 | 1624 | 1576 CE | The second House poisoned by a proven recipe; the Rule of Proof | invented | The starving time at Jamestown, 1609 to 1610 |
 | 1690 | 1642 CE | A Record in the Art's symbols, read because the symbols are shared | invented | The Rosetta Stone, found 1799, read 1822 |
-| after 1690 | after 1642 CE | Four Furnace expeditions toward the Athanor; two return and the Furnace publishes nothing | invented | The lost expedition of 1845 and the searches for it |
-| 1700 to 1760 | 1652 to 1712 CE | Throws from the Sun fall from twelve a decade to one | invented | The Moon programme's cancelled flights, 1970 to 1972 |
-| 1760 | 1712 CE | The last throw from the Sun | invented | The last Moon landing, 1972 |
+| after 1690 | after 1642 CE | Four Furnace expeditions toward the Athanor; none returns and the Furnace publishes nothing | invented | The lost expedition of 1845 and the searches for it |
+| 1700 to 1760 | 1652 to 1712 CE | Folds from the Sun fall from twelve a decade to one | invented | The Moon programme's cancelled flights, 1970 to 1972 |
+| 1760 | 1712 CE | The last fold from the Sun | invented | The last Moon landing, 1972 |
 | 1790 | 1742 CE | The Earth's lamp stops answering | invented, with the direction reversed | The last ship from Norse Greenland, 1410, after which the colony was never heard from |
 | 1800 | 1752 CE | Now | invented | |
