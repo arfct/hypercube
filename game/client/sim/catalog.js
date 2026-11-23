@@ -116,7 +116,7 @@ const ITEM_HINTS = {
     Carbide: "The hardest edge.",
     Plastic: "Resin made patient.",
     Propellant: "Resin made violent, for lifting.",
-    Quintessence: "Found only above the Moon.",
+    Quintessence: "Joined breaths, fuel for a jump.",
     Isotope: "Traded food for heavy fires.",
     Lattice: "A frame for crossing, traded.",
     Culture: "A living good from far stalls.",

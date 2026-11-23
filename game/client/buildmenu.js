@@ -54,7 +54,7 @@ const stageNo = (b) => Number(String(b.stage).replace(/\D/g, "")) || 0;
 const BY_STAGE = (a, b) => stageNo(a) - stageNo(b) || (a.price ?? 0) - (b.price ?? 0) || BLOCKS.indexOf(a) - BLOCKS.indexOf(b);
 
 // A row for one block. An unlearned block carries its name, its price and its riddle and nothing else: no `does`,
-// no `cost` (the details show once the crew has learned it).
+// no `cost` (the details show once the crew has learned it), and its riddle stays with them as `lore`.
 // guide: the build window's guide (sim/goals.ts, guideFor); its block's row is marked next and carries the step's how.
 // held: what the costs are counted against (heldOf); given, a learned row carries `held`, its cost in parts.
 export function blockRow(b, st, guide = null, held = null) {
@@ -62,7 +62,8 @@ export function blockRow(b, st, guide = null, held = null) {
   const base = { id: b.id, name: b.name, tab: b.tab, stage: b.stage, shape: b.shape, reason: st.reason ?? null, ...(next ? { next: true, help: guide.how } : {}) };
   if (st.notYet) return { ...base, status: "notyet", tag: NOT_IN_GAME, price: 0, hint: b.hint };
   if (st.locked) return { ...base, status: "learn", tag: priceText(b), price: b.price ?? 0, hint: b.hint };
-  return { ...base, status: st.tier ? "tier" : st.reason ? "short" : "known", tag: st.tier ? st.reason : "KNOWN", does: providesText(b), cost: { ...b.cost }, ...(held ? { held: costParts(b.cost, held) } : {}) };
+  // A learned block keeps its riddle (plan 71, Proposed 11): `lore`, the row's dim last line.
+  return { ...base, status: st.tier ? "tier" : st.reason ? "short" : "known", tag: st.tier ? st.reason : "KNOWN", does: providesText(b), cost: { ...b.cost }, lore: b.hint, ...(held ? { held: costParts(b.cost, held) } : {}) };
 }
 // Whether the window lists a block: never the ones the grid cannot hold; with All off, only the ones that can be built
 // here now (learned, within the Core's tier); with All on, the unlearned and the past-Core ones too.

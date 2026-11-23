@@ -20,6 +20,7 @@ import { compassAzimuth } from "./render/camera.js";
 import { BLOCKS } from "./sim/catalog.js";
 import { upItems as upKnown } from "./catalog.js";
 import { veil, itemName } from "./names.js";
+import { hoverLine } from "./lore.js";
 import { blockParts } from "./render/blockmodels.js";
 import { ALL_KEY, STRUCTURE_MATERIALS, structureView, tabRows, visibleTabs, costText, costParts, dataText, guideTab, guideTabs } from "./buildmenu.js";
 import { yawOrient, turnInView, fitOrient, canTip, tiltOf, yawOf, validOrient, dirOfOrient, TILT_NAMES } from "./sim/orient.js";
@@ -111,14 +112,14 @@ export function costEl(cost, parts = null, suffix = "") {
  * onPress() (the row), learnable (Research may run now), onResearch() }.
  */
 export function blockRowEl(r, { thumb = "", on = false, onPress = () => {}, learnable = false, onResearch = onPress } = {}) {
-  const b = pressRow(`bw-row ${r.status}${on ? " on" : ""}`, onPress); b.dataset.block = r.id; b.title = `${r.name}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
+  const b = pressRow(`bw-row ${r.status}${on ? " on" : ""}`, onPress); b.dataset.block = r.id; b.title = `${hoverLine(r.name, r.lore ?? r.hint)}${r.reason && r.status !== "learn" ? `: ${r.reason}` : ""}`;
   const img = document.createElement("img"); img.alt = ""; img.draggable = false; img.src = thumb; b.append(img);
   const text = el("span", "tx"), line1 = el("span", "l1");
   line1.append(el("span", "nm", r.name), el("span", `tag ${r.status}`, r.tag));
   text.append(line1);
   if (r.status === "learn") text.append(el("span", r.next ? "help" : "hint", upItems(r.next ? r.help : r.hint)));
   else if (r.status === "notyet") text.append(el("span", "hint", upItems(r.hint)));
-  else { text.append(el("span", "does", upItems(r.does)), costEl(r.cost, r.held ?? null)); if (r.next) text.append(el("span", "help", upItems(r.help))); }
+  else { text.append(el("span", "does", upItems(r.does)), costEl(r.cost, r.held ?? null)); if (r.next) text.append(el("span", "help", upItems(r.help))); if (r.lore) text.append(el("span", "lore", upItems(r.lore))); }
   b.append(text);
   if (r.status === "learn") b.append(actButton("Research", "science", learnable ? null : r.reason || "CANNOT BE LEARNED HERE", onResearch, { act: "research" }));
   if (r.next) b.classList.add("next");
@@ -147,6 +148,10 @@ export function itemRowEl(it, { onScan = () => {}, onBed = () => {} } = {}) {
   }
   l1.append(el("span", "tag", it.next && !it.found ? "NEXT" : veiled ? "HEARD" : it.stage)); text.append(l1);
   if (shown) for (const [i, l] of it.lines.entries()) text.append(el("span", it.next ? "help" : i ? "cost" : "does", upItems(l))); else text.append(el("span", "hint", upItems(it.hint)));
+  // The riddle stays on a found row as its dim last line (plan 71, Proposed 11); on a row never met, how the item is
+  // come by stands under the riddle (Proposed 9).
+  if (shown && it.lore && it.state === "known") { text.append(el("span", "lore", upItems(it.lore))); r.title = hoverLine(it.name, it.lore); }
+  if (!shown) for (const l of it.seek ?? []) text.append(el("span", "seek", upItems(l)));
   r.append(tile, text);
   if (it.scan || it.go) {
     const acts = el("span", "bw-acts");

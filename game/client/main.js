@@ -22,6 +22,9 @@ import { createPlace } from "./place.js";
 import { createUndo } from "./undo.js";
 import { createBuildSide, leavesBuild } from "./buildside.js";
 import { createFeed, feedOf, newLogLines, dataReadout, dataLine, UNREAD_HOW, FEED_MS } from "./feed.js";
+import { introDue, introSeen, isRecordLine, wrapTo } from "./lore.js";
+import { createIntro } from "./intro.js";
+import { goalsFor } from "./sim/goals.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
 import { createField, reachFrom, standFor, pathTo, track as pathTrack, pointAt, cellOf, shipRest } from "./figpath.js";
@@ -159,7 +162,16 @@ export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send:
 
 // The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
 // the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
-const howto = createHowTo($("howto"));
+const howto = createHowTo($("howto"), { planet: () => strandedOn() });
+// The introduction (client/intro.js): the first text of a universe this device has not opened. Dismissed, it is marked
+// seen for this universe, and a browser's first session goes on to How to play as before.
+const intro = createIntro($("intro"), { planet: () => strandedOn(), coarse,
+  onClose: () => { introPending = false; introSeen(worldId, localStorage); if (!localStorage.getItem("exo.howtoSeen")) openHowTo(); } });
+// The world's name for the body the crew stands on (or holds at), else the home planet's.
+function strandedOn() {
+  const me = myShip(), at = me && (me.surface ?? me.holding) ? planet(me.surface ?? me.holding) : null;
+  return (at ?? state?.sectors?.[state.galaxy.home]?.planets.find((p) => p.home))?.name ?? "";
+}
 // The Guide window (plan 71, client/guidewin.js), made once the picker is; null until then.
 let guideWin = null;
 const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: () => editing, catalog: ui.catalog, ship: ui.ship, coarse,
@@ -235,6 +247,9 @@ const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name
 const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 // Universes (plan 70): Settings' Universe section and the gate's line.
+// The universes this device had opened before this load: one of them has been seen (client/lore.js introDue).
+const openedBefore = (() => { try { const l = JSON.parse(localStorage.getItem("exo.universes") || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } })();
+let introPending = introDue(worldId, localStorage, openedBefore), firstScreenAt = 0;
 const universes = createUniverses({ worldId });
 const invites = coop.createInvites({ send: (m) => net.send(m), toast: (t) => toast(t), worldId });
 // The debug console (issue #195, client/console.js): the back-tick key drops it from the top.
@@ -293,9 +308,9 @@ const net = connect(worldId, {
       rebasePoses(before, at);
       if (grew || msg.type === "sync") showLog(state.log, msg.type === "sync");
       if (first) { viewedIndex = idx; buildSector(); view.rig.set(levelPose(), { animate: false });
-        // Show How to play on first load (first-time user).
-        if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
+        firstScreenAt = performance.now();
       }
+      if (firstScreenAt) firstScreen();
       const switched = !first && idx !== viewedIndex, from = viewedIndex;
       if (switched) switchSector(idx);
       if (switched && lastSituation && lastSituation.place === "warp") { lastSituation = VS.situationOf(state, myShip()); arriveFromWarp(from); }
@@ -417,6 +432,8 @@ $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.sh
 // New log lines and the feed of your own acts (client/feed.js, plan 71) show for six seconds at the bottom left and
 // go; the history stays behind the Log button (plan 15; nothing stays on screen uninvited).
 const feed = createFeed();
+// The riddles owed to log lines of this state message, by line; and what the feed has written of the lore this session.
+const pendingLore = new Map(), loreSeen = [];
 function showLog(lines, loaded) {
   awayLines = lines.slice(-18); awayAll = lines.slice(-100);
   const fresh = loaded ? lines.slice(-4) : newLogLines(prevLog, lines);
@@ -425,7 +442,11 @@ function showLog(lines, loaded) {
   // So is the crew's research ending (LEARNED FURNACE): the log's own line (<CREW> LEARNED FURNACE) stays in the history.
   const mine = myShip()?.name, crewName = state && myShipId ? crewOf(state, myShipId)?.name : null, learned = crewName ? `${crewName} learned `.toUpperCase() : null;
   const own = (l) => !loaded && ((!!mine && String(l).startsWith(`${mine} took a sample on `)) || (!!learned && String(l).toUpperCase().startsWith(learned)));
-  feed.log(fresh, performance.now(), own);
+  // A riddle under your own crew's first (plan 71, Proposed 11); a Record's text is the log's own line (plan 11, step 5).
+  const riddle = (l) => (loaded ? null : pendingLore.get(l) ?? null);
+  for (const l of fresh) { if (riddle(l)) loreSeen.push({ kind: "first", under: l, text: riddle(l) }); else if (!loaded && isRecordLine(l)) loreSeen.push({ kind: "record", text: l }); }
+  feed.log(fresh, performance.now(), own, riddle);
+  pendingLore.clear();
   // On load the consoles and the log flicker together; after that each new log line flickers in.
   renderLog(loaded ? "all" : "new");
   if (loaded) { ascii.catalog.flicker(); ascii.ship.flicker(); }
@@ -434,11 +455,17 @@ function showLog(lines, loaded) {
 // sent), so another player's weld on a shared base is theirs to read.
 function feedOnState(prev, next, type) {
   const events = feedOf(prev, next, myShipId, { type, welds: pendingWelds });
+  for (const e of events) { if (e.lore && e.logged) pendingLore.set(e.text, e.lore); else if (e.lore) loreSeen.push({ kind: e.kind, under: e.text, text: e.lore }); }
   if (!events.some((e) => !e.logged)) return;
   feed.push(events, performance.now()); renderLog("new");
 }
 function renderLog(flicker = null) {
-  const now = performance.now(), all = feed.lines(now), keep = logRoom(logOpen ? awayLines : all.map((l) => l.text));
+  const now = performance.now(), all = feed.lines(now);
+  // A riddle or a Record's text is there to be read: while one shows, a narrow screen's log takes the screen's width,
+  // and those lines wrap where the others are cut (plan 71, workstream G).
+  const reads = (l) => !!l && (l.lore || isRecordLine(l.text));
+  ui.awaylog.classList.toggle("reading", !logOpen && all.some(reads));
+  const keep = logRoom(logOpen ? awayLines : all.map((l) => l.text));
   const live = logOpen ? all : all.slice(all.length - keep), shown = logOpen ? awayLines.slice(awayLines.length - keep) : live.map((l) => l.text);
   // The newest chat lines sit over the log's new lines at the bottom left for 20 s (coop.js recentRows), not while
   // Chat is open; the Log tab redraws with each new line.
@@ -448,7 +475,11 @@ function renderLog(flicker = null) {
   if (crew.chatOpen) crew.redraw();
   // With the Log open its history is dim and the lines still new are bright; closed, only the new lines and the feed show.
   const from = logOpen ? shown.length - live.filter((l) => l.log).length : 0;
-  const lines = shown.map((l, i) => [[upper(veil(String(l))), i >= from ? "accent" : "dim"]]), fresh = logOpen ? [] : live.map((l, i) => (l.fresh ? i : -1)).filter((i) => i >= 0);
+  const cols = Math.max(1, colsFor(cssPx(ui.awaylog, "maxWidth") - 24)), lines = [], fresh = [];
+  shown.forEach((l, i) => {
+    const lore = !logOpen && live[i]?.lore, role = i >= from && !lore ? "accent" : "dim", text = logText(String(l));
+    for (const part of lore || isRecordLine(String(l)) ? wrapTo(text, cols) : [text]) { if (!logOpen && live[i]?.fresh) fresh.push(lines.length); lines.push([[part, role]]); }
+  });
   ascii.awaylog.set(lines, { flicker: flicker === "all" ? true : flicker === "new" && fresh.length ? fresh : false });
   // The next line to go redraws the region.
   clearTimeout(logTimer); const next = feed.nextExpiry(now); if (next != null) logTimer = setTimeout(() => renderLog(), Math.max(50, next - now + 20));
@@ -2169,6 +2200,22 @@ function closeOthers(keep) {
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
 function openHowTo() { closeOthers("howto"); howto.open(); }
+// A line of the log as written: item names the crew has not found are in the script (client/names.js), but a Record
+// is a copy in the Common Names, so its text and the line that says it was read are plain (a Record has no first, so
+// its own name would never resolve: plan 71, Proposed 9).
+function logText(l) { return isRecordLine(l) || /^RECORD READ: /.test(l) ? upper(l) : upper(veil(l)); }
+function openIntro() { closeOthers("intro"); intro.open(); }
+// The first thing on screen once the first state is in: the introduction in a universe this device has not opened,
+// else How to play on a browser's first session. The introduction names the planet the ship stands on, so it waits
+// up to three seconds for the ship; a ship that has already climbed a step has played here, on another device.
+function firstScreen() {
+  const me = myShip();
+  if (introPending && !me && performance.now() - firstScreenAt < 3000) return;
+  firstScreenAt = 0;
+  if (introPending && me && goalsFor(state, me).count > 0) { introPending = false; introSeen(worldId, localStorage); }
+  if (introPending) openIntro();
+  else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
+}
 const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
@@ -2396,6 +2443,7 @@ ui.dlgSignOut.addEventListener("click", async () => {
 
 // How to play from Settings.
 ui.dlgHowTo.addEventListener("click", () => openHowTo());
+$("dlgIntro").addEventListener("click", () => openIntro());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = sizeLabel(); };
@@ -2816,6 +2864,9 @@ window.__dbg = (what, arg) => {
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
+  if (what === "intro") { if (arg === true) openIntro(); else if (arg === false) intro.close(); return { open: intro.isOpen, text: intro.text(), planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
+  // The riddles and Record texts the feed has written this session (client/lore.js), oldest first.
+  if (what === "lore") return loreSeen.slice();
   if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, orient: q.orient, profile: q.profile, welded: q.welded })) : null; }

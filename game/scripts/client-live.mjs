@@ -19,6 +19,7 @@
 //   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
 //   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
 //   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
+//   --lore    runs only the lore session's (plan 71, workstream G): the introduction on a new universe, riddles kept on rows and written in the feed, a Record read.
 //   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
@@ -122,8 +123,8 @@ const PAGE = `window.__live = {
   },
 };`;
 
-async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -176,7 +177,11 @@ async function player(name, { w, h, mobile }) {
     if (await run(`!document.getElementById("gateHandle").hidden`)) await run(`(() => { document.getElementById("handleInput").value = ${JSON.stringify(handle)}; document.getElementById("gateHandle").requestSubmit(); })()`);
   }
   const me = await until(`window.__dbg && window.__dbg("coop")?.me?.id`, 30000);
-  return { name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, touch, dragTo, lift, two, me, signedIn: !!gate, handle };
+  // A new universe opens on the introduction (plan 71's addendum). Every session meets it; all but the ones that test
+  // it dismiss it here, and go on to How to play as a first-time player does.
+  let intro = null;
+  if (me && (await until(`window.__dbg("intro").open`, 8000))) { await sleep(700); intro = await dbg("intro"); if (!keepIntro) { await dbg("intro", false); await sleep(200); } }
+  return { intro, name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, touch, dragTo, lift, two, me, signedIn: !!gate, handle };
 }
 
 // The bar (plan 71): the Guide button sits between Inventory and Edit, every button on it is inside the view and
@@ -339,8 +344,9 @@ async function session(name, size) {
   check(T("the how-to has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
   // Plan 71, Proposed 10: the goal first, in sentence case.
   { const flat = (how?.text ?? "").replace(/\s+/g, " ").trim(), first = flat.split(". ")[0];
-    check(T("the how-to's first sentence names the goal"), /^Leave this world: over the ranges, up to orbit and the moon, then out of the system/.test(first), first);
-    check(T("the how-to is in sentence case"), /Your crew has landed a rover/.test(flat) && !/YOUR CREW|DRIVE THERE/.test(flat), flat.slice(0, 160)); }
+    check(T("the how-to's first sentence says where: stranded on the planet the introduction named"), !!p.intro?.planet && first === `You are stranded on ${p.intro.planet}`, { first, planet: p.intro?.planet });
+    check(T("the how-to's top is the introduction's three stages, in its words"), /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(flat) && flat.indexOf("3 To the stars") < flat.indexOf("Move"), flat.slice(0, 200));
+    check(T("the how-to is in sentence case"), /Your rover carries a Kit/.test(flat) && !/YOUR ROVER|DRIVE THERE/.test(flat), flat.slice(0, 160)); }
   if (p.mobile) {
     const sheet = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
     check(T("the how-to fits a phone without a scroll past two screens"), !!sheet && sheet[0] <= 2 * sheet[1], sheet);
@@ -1016,10 +1022,15 @@ const PAGE_FIT = `window.__fit = {
   },
 };`;
 async function fitSession(name, { w, h, mobile }) {
-  const p = await player(name, { w, h, mobile }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
+  const p = await player(name, { w, h, mobile }, { keepIntro: true }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
   await run(PAGE_FIT);
+  // The introduction, the first thing a new universe shows: inside the view, whole (no scroll), no line cut.
+  { const out = await run(`__fit.out("#intro .box")`), box = await run(`(() => { const b = document.querySelector("#intro .box"); return b ? [b.scrollHeight, b.clientHeight, b.scrollWidth, b.clientWidth] : null; })()`);
+    check(T("the introduction is open and inside the view"), !!p.intro?.open && out === "", { open: p.intro?.open, out });
+    check(T("the introduction shows whole, with no scroll"), !!box && box[0] <= box[1] + 1 && box[2] <= box[3] + 1, box);
+    await shot("fit-intro"); await dbg("intro", false); await sleep(300); }
   // The text size setting (Settings > Size): --scale=N steps it up N times, as a player who reads larger text has it.
   if (+args.scale > 0) { await dbg("settings", true); await sleep(300); for (let i = 0; i < +args.scale; i++) { await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(150); } check(T(`text size ${await run(`document.getElementById("dlgFontSizeValV").textContent`)}`), true); await dbg("settings", false); await sleep(800); }
   if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
@@ -1654,6 +1665,102 @@ async function namesSession(name, size) {
   await dbg("guideWin", false); await dbg("windowAll", false);
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+
+// Lore (plan 71, workstream G and its addendum). The introduction shows on a new universe, names the planet, is
+// dismissed by a key or a tap and does not show again on a reload; How to play opens with its words. A learned block's
+// row and a found item's keep their riddle as a dim last line; a riddle never met stands beside how the item is come
+// by; the crew's first Copper ingot writes its riddle in the feed; a Record read at a base prints its text.
+async function loreSession(name, size) {
+  const p = await player(name, size, { keepIntro: true }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  const inView = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
+  const world = await run(`location.pathname`), ship = await dbg("ship"), planet = p.intro?.planet;
+  const flat = (p.intro?.text ?? "").replace(/[│┌┐└┘─╭╮╰╯|+]/g, " ").replace(/\s+/g, " ").trim();
+  check(T("the introduction shows on a new universe"), !!p.intro?.open && p.intro.pending === true, p.intro);
+  check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && flat.includes(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), flat.slice(0, 140));
+  check(T("where and what for are its first two lines"), flat.indexOf("stranded on") < 40 && /The way off is up: a base, then the mountains, then the stars\./.test(flat), flat.slice(0, 160));
+  check(T("the climb is three stages, in order, each with its means"), /1 Create shelter Mine the ground.*2 Climb the edge range A Flight engine Mk2.*3 To the stars Launch to orbit/.test(flat), flat);
+  check(T(p.mobile ? "a finger is told to tap" : "a keyboard is told any key"), (p.mobile ? /Tap to begin\.$/ : /Press any key to begin\.$/).test(flat), flat.slice(-40));
+  const box = await live("rect", "#intro .box"), face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
+  check(T("its frame is inside the screen, in the jgs-extended cell face"), inView(box) && /jgs-extended/.test(face), { box, face });
+  const whole = await run(`(() => { const b = document.querySelector("#intro .box"), u = b.querySelector(".ui-box"), r = b.getBoundingClientRect(), q = u.getBoundingClientRect(); return { box: [r.top, r.bottom, r.left, r.right], drawn: [q.top, q.bottom, q.left, q.right], scroll: [b.scrollHeight, b.clientHeight] }; })()`);
+  check(T("the frame is drawn whole inside its box, with no scroll"), !!whole?.drawn && whole.drawn[1] <= whole.box[1] + 1 && whole.drawn[3] <= whole.box[3] + 1 && whole.scroll[0] <= whole.scroll[1] + 1, whole);
+  console.log("     intro box", JSON.stringify(whole));
+  await shot("intro");
+  // Dismissed as this player would: a key on the desktop, a tap on the phone. How to play follows on a first session.
+  if (p.mobile) await p.tap(p.w / 2, p.h / 2); else await p.press("Space");
+  await sleep(600);
+  const gone = await dbg("intro");
+  check(T(`${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
+  const how = await until(`window.__dbg("howto").open`, 5000) ? await dbg("howto") : null, howFlat = (how?.text ?? "").replace(/\s+/g, " ");
+  check(T("How to play follows, opening with the same words"), !!how?.open && howFlat.includes(`You are stranded on ${planet}.`) && /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(howFlat), howFlat.slice(0, 200));
+  await dbg("howto", false); await sleep(300);
+  check(T("the dismissing key did nothing else: the ship has not moved"), JSON.stringify([ship.x, ship.y]) === JSON.stringify(await dbg("ship").then((s) => [s.x, s.y])), ship);
+  // A reload in the same universe: no introduction, no How to play.
+  await p.page.send("Page.reload"); await until(`window.__dbg && window.__dbg("coop")?.me?.id`, 30000); await sleep(5000);
+  const again = await dbg("intro");
+  check(T("it does not show again on a reload"), (await run(`location.pathname`)) === world && !!again && !again.open && again.pending === false && !(await dbg("howto"))?.open, again);
+  // Reachable again: Settings > Introduction.
+  await dbg("settings", true); await sleep(400); await run(`document.getElementById("dlgIntro").click()`); await sleep(600);
+  check(T("Settings opens it again"), !!(await dbg("intro"))?.open);
+  await dbg("intro", false); await dbg("settings", false); await sleep(300);
+
+  // A learned row keeps its riddle: the build window's rows of blocks the crew knows.
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  await p.page.send("Page.bringToFront");
+  await dbg("window", true); await sleep(700);
+  const rowsOf = (host) => run(`[...document.querySelectorAll("${host} .bw-row")].filter((r) => r.querySelector(".nm")).map((r) => { const l = r.querySelector(".lore"), kids = [...(r.querySelector(".tx")?.children ?? [])], c = l && getComputedStyle(l), d = r.querySelector(".does"), b = r.getBoundingClientRect(), lb = l?.getBoundingClientRect(); return { nm: r.querySelector(".nm").textContent, status: r.className, state: r.dataset.state ?? null, item: r.dataset.item ?? null, lore: l?.textContent ?? null, last: !!l && kids.at(-1) === l, dim: !!l && (+c.opacity < 1 || (!!d && c.color !== getComputedStyle(d).color)), inside: !l || (lb.left >= b.left - 1 && lb.right <= b.right + 1 && lb.bottom <= b.bottom + 1), hint: r.querySelector(".hint")?.textContent ?? null, seek: [...r.querySelectorAll(".seek")].map((s) => s.textContent), title: r.title }; })`);
+  const blocks = await rowsOf("#buildWin"), learned = blocks.filter((r) => r.lore);
+  const sensor = learned.find((r) => /MATERIAL SENSOR/i.test(r.nm)) ?? learned[0];
+  check(T("a learned block's row keeps its riddle as its dim last line"), !!sensor && sensor.last && sensor.dim && sensor.inside && sensor.lore.length > 8 && !/\d/.test(sensor.lore), sensor ?? blocks.slice(0, 3));
+  check(T("the row's hover title is the name and the riddle"), !!sensor && sensor.title.includes(sensor.lore), sensor?.title);
+  check(T("every learned row has one, inside its row"), learned.length > 0 && learned.every((r) => r.last && r.inside), learned.filter((r) => !r.last || !r.inside).map((r) => r.nm));
+  await shot("learned-row");
+  await dbg("window", false); await sleep(300);
+
+  // The first Copper ingot: the log's FIRST line, then its riddle, once.
+  const RIDDLE = "The current's road, poured.";
+  await con("give Copper_ingot 1"); await dbg("console", false);
+  await until(`window.__dbg("feed").lines.some((l) => /FIRST COPPER INGOT/.test(l))`, 6000);
+  await sleep(500);
+  const feed = (await dbg("feed"))?.lines ?? [], at = feed.findIndex((l) => /FIRST COPPER INGOT: \+\d+ DATA/.test(l)), seen = await dbg("lore");
+  check(T("the first Copper ingot writes its riddle in the feed, under its FIRST line"), at >= 0 && (feed[at + 1] ?? "").toUpperCase() === RIDDLE.toUpperCase(), feed);
+  check(T("the riddle is written once"), Array.isArray(seen) && seen.filter((l) => l.text === RIDDLE).length === 1 && feed.filter((l) => l.toUpperCase() === RIDDLE.toUpperCase()).length === 1, seen);
+  const fr = await live("rect", "#awaylog");
+  check(T("the feed is inside the screen"), inView(fr), fr);
+  await shot("feed-copper");
+  await con("give Copper_ingot 1"); await dbg("console", false); await sleep(1200);
+  check(T("a second Copper ingot writes none"), (await dbg("lore")).filter((l) => l.text === RIDDLE).length === 1);
+  // Its Materials row keeps the riddle; a riddle never met stands beside how the item is come by (Proposed 9).
+  await dbg("guideWin", "materials"); await sleep(500); await dbg("windowAll", true); await dbg("guideWin", { tab: "materials", item: "Copper ingot" }); await sleep(700);
+  const mats = await rowsOf("#guideWin"), cu = mats.find((r) => r.item === "Copper ingot"), riddles = mats.filter((r) => r.state === "riddle");
+  check(T("the found Copper ingot's row keeps its riddle as its dim last line"), !!cu && cu.state === "known" && cu.lore === RIDDLE && cu.last && cu.dim && cu.inside, cu);
+  check(T("every riddle never met stands beside how the item is come by"), riddles.length > 0 && riddles.every((r) => r.hint && r.seek.length > 0 && r.nm === "Undiscovered"), riddles.filter((r) => !r.seek.length).slice(0, 3));
+  await shot("materials-riddle");
+  await dbg("guideWin", false); await dbg("windowAll", false); await sleep(300);
+
+  // A Record read: founded by cheats, a Record in the base's pool is read by its Computer and the log prints its text.
+  for (const line of ["unlock all", "give Stone 30", "give Glass 6", "give Quartz 9"]) await con(line);
+  await dbg("console", false);
+  const had = (await dbg("structures")).map((s) => s.id);
+  await dbg("send", { type: "found" });
+  const base = await until(`(() => { const had = ${JSON.stringify(had)}, s = window.__dbg("structures").find((s) => !had.includes(s.id)); return s ? s.id : null; })()`, 15000);
+  check(T("a base is founded"), !!base, base ?? (await live("text", "toast")));
+  if (base) {
+    await con("give Record 1 base"); const told = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false);
+    const rec = await until(`window.__dbg("lore").find((l) => l.kind === "record")?.text`, 25000);
+    await sleep(400);
+    const lines = (await dbg("feed"))?.lines ?? [], joined = lines.join(" ").replace(/\s+/g, " ");
+    check(T("a Record read at a base prints a Record's text in the log"), typeof rec === "string" && rec.length > 40 && rec.length < 300, { rec, told });
+    check(T("it follows RECORD READ in the feed, inside the screen"), typeof rec === "string" && /RECORD READ: \+\d+ DATA/.test(joined) && joined.toUpperCase().includes(rec.slice(0, 24).toUpperCase()) && inView(await live("rect", "#awaylog")), lines);
+    await sleep(1500); await shot("record-read");
+    await sleep(FEED_HOLD - 1500);
+    check(T("the Record's text stays past the feed's six seconds, to be read"), ((await dbg("feed"))?.lines ?? []).join(" ").replace(/\s+/g, " ").toUpperCase().includes(String(rec).slice(0, 24).toUpperCase()));
+  }
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
+const FEED_HOLD = 6500;
 try {
   const only = args.only ?? null;
   if (args.build) {
@@ -1668,6 +1775,9 @@ try {
   } else if (args.names) {
     if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
+  } else if (args.lore) {
+    if (only !== "phone") await loreSession("lore", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await loreSession("lorephone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
@@ -1683,6 +1793,8 @@ try {
     if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await loreSession("lore", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await loreSession("lorephone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);
