@@ -67,6 +67,8 @@ const JUMP = S.blockOf("warpDrive").jump, HOME_GAS = S.GAS_OF_KIND[S.surfaceType
 const RAW_FOR = {}; for (const it of S.ITEMS) if (it.stage === "raw" && it.refinesTo && !["Regolith", "Scrap"].includes(it.name) && !RAW_FOR[it.refinesTo]) RAW_FOR[it.refinesTo] = it.name;
 const COMP = Object.fromEntries(S.RECIPES.map((r) => [r.name, r.inputs]));
 const KIT = S.MACHINES.find((m) => m.id === "kit").takes;
+// Before the Furnace a raw stays aboard for the ship's Kit only while the Kit wants what it makes (plan 72, Decision 2a).
+const forKit = (ship, k) => !welded("furnace") && KIT.includes(k) && (S.kitWants(state, ship)[S.itemOf(k)?.refinesTo] || 0) > 0;
 // The reach a body and face asks of a ship (plan 36's stages).
 function reachFor(b, face) {
   if (b.id === homeP.id) return face === landing ? S.REACH.none : S.REACH.flight;
@@ -226,7 +228,7 @@ function unload(ship) {
   for (const [k, n] of Object.entries(ship.items)) {
     if (n <= 0 || (ship === lead && stashed.has(k))) continue;
     // Before the Furnace only the Kits refine, and a Kit takes only from its own cargo.
-    if (!welded("furnace") && KIT.includes(k)) continue;
+    if (forKit(ship, k)) continue;
     const keep = k === "Carbon" ? S.FUEL_RESERVE + 2 : S.fuelReserve(ship, k), give = Math.min(n - keep, room());
     if (give > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: give, to: "base" });
   }
@@ -235,7 +237,7 @@ function unload(ship) {
 // block does not need back aboard (its Kit refines it, or it goes into a later Storage).
 function relieve(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
-  if (!welded("furnace")) for (const [k, n] of Object.entries(items())) if (KIT.includes(k) && n > 0 && S.cargoRoom(ship) > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: Math.min(n, S.cargoRoom(ship)), to: "ship" });
+  if (!welded("furnace")) for (const [k, n] of Object.entries(items())) if (forKit(ship, k) && n > 0 && S.cargoRoom(ship) > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: Math.min(n, S.cargoRoom(ship)), to: "ship" });
   const entry = nextEntry(); if (!entry) return;
   const cost = entryCost(entry), over = S.totalOf(items()) - (S.structureCapacity(base) - 4);
   if (over <= 0 || !Object.keys(cost).some((k) => (ship.items[k] || 0) > 0 && (items()[k] || 0) < cost[k])) return;
@@ -462,16 +464,31 @@ function freeCell(pieces, side, layers, flat, s = null, fits = () => true) {
   }
   return null;
 }
-function weld(ship, onto, block) {
+// Plan 72, Decision 2a: a Kit refines only what something waits on, so before the Furnace (while only
+// the Kits refine) the crew lays the next block's frame on the base as a player would, and the Kits of
+// the ships at the base then refine toward its cost.
+function frameAhead() {
+  if (!base || welded("furnace")) return;
+  const entry = nextEntry(); if (!entry || entry[1]) return;
+  const [block] = entry;
+  if (S.isBaseCore(block) || !S.isKnown(state, lead, block) || base.pieces.some((q) => !q.welded && q.block === block)) return;
+  const by = ships.find((s) => S.nearStructure(state, s, base)); if (by) weld(by, base, block, true);
+}
+function weld(ship, onto, block, frameOnly = false) {
   const b = S.blockOf(block), onShip = onto !== base, id = onto.id;
   const flat = b.shape === "flat", kind = b.shape === "any" || b.shape === "cube" ? "cube" : b.shape;
   // Research (plan 56): learn the block from the crew's Data first; short of Data, wait for firsts.
-  if (!S.isKnown(state, ship, block)) { const why = S.learn(state, ship, block); if (why) { say(`${block}: ${why} (have ${S.dataOf(state, ship)})`); return false; } say(`${ship.name} learned ${b.name} (${S.dataOf(state, ship)} Data left)`); }
-  const at = onShip ? freeCell(onto.pieces, S.SHIP_CELLS, 3, flat, null, (x, y, z) => !S.sizeReason(onto.pieces, { x, y, z }, block)) : freeCell(onto.pieces, S.gridCells(onto), 3, flat, onto);
+  // Plan 72, Decision 1: research takes RESEARCH_SECONDS; the weld waits for it, and a second learn waits its turn.
+  if (S.researchOf(state, ship)) return false;
+  if (!S.isKnown(state, ship, block)) { const why = S.learn(state, ship, block); if (why) { say(`${block}: ${why} (have ${S.dataOf(state, ship)})`); return false; } say(`${ship.name} is researching ${b.name} (${S.dataOf(state, ship)} Data left)`); return false; }
+  // A frame laid ahead (frameAhead, plan 72) is the one welded.
+  const laid = onto.pieces.find((q) => !q.welded && q.block === block);
+  const at = laid ? [laid.x, laid.y, laid.z] : onShip ? freeCell(onto.pieces, S.SHIP_CELLS, 3, flat, null, (x, y, z) => !S.sizeReason(onto.pieces, { x, y, z }, block)) : freeCell(onto.pieces, S.gridCells(onto), 3, flat, onto);
   if (!at) { say(`${block}: no free cell`); return false; }
-  const piece = { id: `c${++cellSeq}`, x: at[0], y: at[1], z: at[2], kind, dir: kind === "slope" ? "E" : kind === "corner" ? "NE" : "", profile: "straight", color: S.PIECE_COLORS[0], block };
-  if (send(ship, { type: "place", structure: id, piece })) return false;
-  if (!S.isBaseCore(block) && send(ship, { type: "weld", structure: id, id: piece.id })) { send(ship, { type: "remove", structure: id, id: piece.id }); return false; }
+  const piece = laid ?? { id: `c${++cellSeq}`, x: at[0], y: at[1], z: at[2], kind, dir: kind === "slope" ? "E" : kind === "corner" ? "NE" : "", profile: "straight", color: S.PIECE_COLORS[0], block };
+  if (!laid && send(ship, { type: "place", structure: id, piece })) return false;
+  if (frameOnly) return true;
+  if (!S.isBaseCore(block) && send(ship, { type: "weld", structure: id, id: piece.id })) { if (!laid) send(ship, { type: "remove", structure: id, id: piece.id }); return false; }
   const units = Object.values(b.cost).reduce((a, n) => a + n, 0);
   busyUntil = state.t + WELD_SECONDS * Math.ceil(units / S.FIGURE_LOAD);
   say(`${ship.name} welded ${b.name} on ${onShip ? onto.name : "the base"} (${Object.entries(b.cost).map(([k, n]) => `${n} ${k}`).join(", ")})`);
@@ -573,7 +590,7 @@ while (state.t < LIMIT && !warped) {
       // A ship the next entry needs at the base waits there; the rest take a task.
       const entry = nextEntry(), learnable = (e) => !e || S.isKnown(state, lead, e[0]) || S.dataOf(state, lead) >= S.priceOf(e[0]);
       const wanted = entry?.[1] && (entry[1] === "lead" ? ship === lead : !done.has(ship.id)) && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry);
-      const laden = S.cargoToUnload(ship) > 0 && Object.entries(ship.items).some(([k, n]) => n > keepOf(ship, k) && k !== "Carbon" && (welded("furnace") || !KIT.includes(k)));
+      const laden = S.cargoToUnload(ship) > 0 && Object.entries(ship.items).some(([k, n]) => n > keepOf(ship, k) && k !== "Carbon" && !forKit(ship, k));
       if (ship === lead || wanted || laden) { if (!goHome(ship)) continue; }
       if (!(ship === lead && entry && !S.costShortfall([pool()], entryCost(entry)) && learnable(entry))) { t = assign(ship); if (t) { t.started = state.t; task.set(ship, t); say(`${ship.name} -> ${t.kind} ${t.ore ?? t.give}${t.body ? ` on ${t.body.name} face ${t.face}` : ""}`); } }
     }
@@ -584,6 +601,7 @@ while (state.t < LIMIT && !warped) {
     if (S.nearStructure(state, ship, base)) { unload(ship); relieve(ship); refuel(ship); tend(ship); }
     kits(ship);
   }
+  frameAhead();
   build();
   // The warp: the ship with the core takes the first lane, once it holds a jump's Quintessence.
   const ready = ships.find((s) => welded("warpDrive", s));

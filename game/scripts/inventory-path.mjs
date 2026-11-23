@@ -3,7 +3,8 @@
 // each sent through act() as the server would, with every refusal checked.
 // Usage: node scripts/inventory-path.mjs [seed]
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { newCrew, defaultCrew, createWorld, spawnShip, found, dock, act, step, planetAt, HOLD_RADII, DT, takeItem, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
+import { waitFor } from "./lib/waits.mjs";
+import { GOALS, newCrew, defaultCrew, createWorld, spawnShip, found, dock, act, step, planetAt, HOLD_RADII, DT, takeItem, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "inventory";
 let failures = 0;
@@ -137,7 +138,11 @@ function holdAt(state, ship, p) {
   base.items = {};
   const w = machineStatus(state, base, furnace);
   eq([w.state, w.text], ["waiting", "WAITING ON 2 OF ANY RAW IT TAKES"], "an empty furnace waits on a raw");
-  ok(w.needs.some(([n, k]) => n === "Clay" && k === 2) && w.needs.some(([n, k]) => n === "Regolith" && k === 4), "its needs list the raws with their batch, Regolith at 4");
+  // Plan 72, Proposed 8: only the raws the crew has found are named.
+  eq(w.needs, [], "with nothing found its needs name no raw");
+  defaultCrew(state).firsts.push("Clay", "Regolith");
+  const found2 = machineStatus(state, base, furnace).needs;
+  ok(found2.length === 2 && found2.some(([n, k]) => n === "Clay" && k === 2) && found2.some(([n, k]) => n === "Regolith" && k === 4), "its needs list the raws the crew has found with their batch, Regolith at 4");
   base.items = { "Iron ingot": 3 };
   // A lab makes nothing until a recipe is set on it (plan 64).
   const unset = machineStatus(state, base, lab);
@@ -157,7 +162,17 @@ function holdAt(state, ship, p) {
   eq(machineStatus(state, base, furnace).state, "paused", "a paused machine says so");
   const kit = ship.pieces.find((q) => q.block === "cockpit");
   ship.items = {};
-  eq(machineStatus(state, ship, kit).state, "waiting", "the ship's Kit waits on its raws");
+  // Plan 72, Decision 2a: the Kit refines only what something waits on, and says so.
+  state.goals.tracks[ship.id] = Object.fromEntries(GOALS.map((g) => [g.id, 0])); // every step done: the guide asks for nothing
+  { const st = machineStatus(state, ship, kit); eq([st.state, st.text, st.could], ["idle", "IDLE: NOTHING WAITS ON IT", []], "the ship's Kit is idle with nothing waiting on it"); }
+  ship.items = { Quartz: 3, Coal: 2 };
+  eq(machineStatus(state, ship, kit).could, ["Glass"], "idle, it names what it could make from the hold");
+  ship.items = {}; waitFor(ship, "battery");
+  { const st = machineStatus(state, ship, kit); eq([st.state, st.text, st.needs], ["waiting", "WAITING ON REGOLITH FOR ALUMINUM INGOT", [["Regolith", 4]]], "with a frame short of Aluminum ingot it waits on a raw of it, naming in needs only the one its crew has found"); }
+  ship.items = { "Aluminum ore": 1 };
+  eq(machineStatus(state, ship, kit).needs, [["Aluminum ore", 3], ["Regolith", 4]], "found, the ore is in its needs with the batch");
+  ship.items = { "Aluminum ore": 3 };
+  eq(machineStatus(state, ship, kit).state, "running", "with the raw aboard it starts");
 }
 
 // The Kit mining to a full hold: a batch takes its 3 raw, a scoop fills the hold to the brim while
@@ -167,6 +182,7 @@ function holdAt(state, ship, p) {
   holdAt(state, ship, p);
   const cap = shipCap(ship);
   ship.items = { Carbon: 6, "Aluminum ore": cap - 6 };
+  waitFor(ship, "battery", 6); // plan 72: six frames wait on Aluminum ingot
   step(state, DT);
   const kit = ship.pieces.find((q) => q.block === "cockpit");
   ok(!!kit.batch && totalOf(ship.items) === cap - 3, `the Kit starts a batch, taking 3 ore (${JSON.stringify(ship.items)})`);

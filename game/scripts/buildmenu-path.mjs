@@ -7,7 +7,7 @@
 // (scripts/guidewin-path.mjs); an unlearned row still carries its price for Research; a cost is counted against what is held.
 // Usage: node scripts/buildmenu-path.mjs [seed]
 import { spawnFlyer } from "./flyer.mjs";
-import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
+import { BLOCKS, TABS, ITEMS, createWorld, found, dock, act, lockReason, knowAll, researchNow, planetAt, HOLD_RADII, PIECE_COLORS, crewOf, RECIPES, galaxyOf, npcSectors, npcBaseOf, visitSector, surfaceType, gasAt, gasHere } from "../client/sim/index.js";
 import { makeStateOf, tabRows, visibleTabs, structureView, stripPlan, neverHere, itemRows, guideTab, guideTabs, BLOCK_TABS, costParts, heldText, heldOf, dataText } from "../client/buildmenu.js";
 import { guideFor } from "../client/sim/index.js";
 
@@ -178,6 +178,7 @@ for (const [name, grid] of [["a ship grid", SHIP], ["a base grid", BASE], ["a ba
   for (const id of ["battery", "ion", "extractor", "drill", "heavy", "refinery", "heatShield", "titanium", "largeBattery"]) {
     const b = BLOCKS.find((x) => x.id === id), before = crewOf(state, ship.id).data;
     const why = act(state, ship, { type: "learn", block: id });
+    researchNow(state, crewOf(state, ship.id)); // plan 72: research takes 30 s; ended here (scripts/research-path.mjs times it)
     ok(why === null && b.price > 0 && crewOf(state, ship.id).data === before - b.price && lockReason(state, ship, id) === null && Object.keys(b.cost).every((n) => ITEMS.some((i) => i.name === n && !i.notYet)), `${b.name} is learned for ${b.price} Data and costs only items in the game (${why})`);
   }
 }

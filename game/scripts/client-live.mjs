@@ -934,8 +934,10 @@ async function session(name, size) {
     const running = await until(`(() => { const b = window.__dbg("batches").find((b) => b.block === "furnace"); return b && b.share > 0.35 && b.share < 0.8 ? b : null; })()`, 25000);
     check(T("the Furnace runs a batch and its line stands at the share done"), !!running && !!running.out && Math.abs(running.share - (1 - running.left / 10)) < 1e-6 && running.step === Math.round(running.share * 24), running ?? { built, batches: await dbg("batches") });
     await shot("furnace-mid-batch");
-    // The symbol: caught as it lifts, a few frames after the pulse's half beat.
-    const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 20000);
+    // The symbol: caught as it lifts, a few frames after the pulse's half beat. The Kit no longer refines what nothing
+    // waits on (plan 72, Decision 2a), so the Quartz and Coal the ship brought are the Furnace's first batches: the
+    // Copper ingot's comes third, and the wait allows for it.
+    const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 50000);
     if (lifted && SHOTS) { const png = await p.page.send("Page.captureScreenshot", { format: "png" }); const f = join(SHOTS, `${TAG}-${name}-symbol-lifting.png`); writeFileSync(f, Buffer.from(png.result.data, "base64")); console.log(`     shot ${f}`); }
     check(T("on the pulse the product's symbol lifts off the Furnace and fades"), !!lifted && lifted.symbols[0].item === "Copper ingot" && lifted.symbols[0].rise > 0 && lifted.symbols[0].opacity < 1, lifted ?? (await run(`window.__symSeen ?? null`)));
     // The feed, seen outside the build view: the next ingot's line at the bottom left, for six seconds.

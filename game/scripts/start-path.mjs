@@ -64,7 +64,9 @@ run(state, 1);
 const goal = (ship, id) => !!state.goals.tracks[S.trackOf(state, ship)]?.[id];
 check("goal: mine ore", goal(a, "mine"));
 const waitFor = (fn, limit) => { const t1 = state.t; while (!fn() && state.t - t1 < limit) run(state, 1); return fn(); };
-check("the Kit smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 2, 120) && goal(a, "smelt"), JSON.stringify(a.items));
+check("the Kit smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 1, 120) && goal(a, "smelt"), JSON.stringify(a.items));
+// Plan 72, Decision 2a: with the step done and nothing waiting on Ceramic, the Kit leaves the rest of the Clay alone.
+{ const clay = a.items.Clay || 0; run(state, 30); check("and then stops: nothing waits on more", (a.items.Ceramic || 0) === 1 && (a.items.Clay || 0) >= clay && clay >= 3, JSON.stringify(a.items)); }
 check("the Kit leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
 a.items["Copper ingot"] = 1; delete a.items["Copper ore"]; // a Furnace's ingot, given here: the base comes later in this script
 check("Resin from its field, used as it is", mineFor(a, "Resin", 2) === null, JSON.stringify(a.items));
@@ -72,6 +74,8 @@ const slopeCell = () => { for (let x = 0; x < S.SHIP_CELLS; x++) for (let y = 0;
 const [tx, ty] = slopeCell();
 // Plan 56: the Flight engine is learned, not in the starter set; the crew is given its price here, as firsts would.
 S.defaultCrew(state).data += S.priceOf("thruster"); check("the Flight engine is learned for its price", S.act(state, a, { type: "learn", block: "thruster" }) === null);
+// Plan 72, Decision 1: the research takes RESEARCH_SECONDS.
+check("and is known 30 s later, not before", !S.isKnown(state, a, "thruster") && (run(state, S.RESEARCH_SECONDS - 1), !S.isKnown(state, a, "thruster")) && (run(state, 1.1), S.isKnown(state, a, "thruster")));
 const thruster = { id: "t1", x: tx, y: ty, z: 0, kind: "slope", dir: "W", profile: "straight", color: S.PIECE_COLORS[2], block: "thruster" };
 check("a Flight engine is welded onto the rover on the ground", S.act(state, a, { type: "place", structure: a.id, piece: thruster }) === null && S.act(state, a, { type: "weld", structure: a.id, id: "t1" }) === null, JSON.stringify(a.items));
 run(state, 1.1);
