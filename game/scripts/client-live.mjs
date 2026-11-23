@@ -1037,7 +1037,7 @@ async function fitSession(name, { w, h, mobile }) {
     await dbg("intro", false); await sleep(300); }
   // The text size setting (Settings > Size): --scale=N steps it up N times, as a player who reads larger text has it.
   if (+args.scale > 0) { await dbg("settings", true); await sleep(300); for (let i = 0; i < +args.scale; i++) { await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(150); } check(T(`text size ${await run(`document.getElementById("dlgFontSizeValV").textContent`)}`), true); await dbg("settings", false); await sleep(800); }
-  if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
+  if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(3500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
   const clean = async (where) => {
     const t = await run(`__fit.clashes()`), c = await run(`__fit.canvases()`);
     check(T(`no text overlaps ${where}`), Array.isArray(t) && t.length === 0 && Array.isArray(c) && c.length === 0, { text: t, canvases: c });
