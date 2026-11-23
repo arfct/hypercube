@@ -19,6 +19,7 @@ The age of exploration happened in the sky. The last face of the Earth was chart
 | [the-art.md](the-art.md) | How making works, why there is no chemistry, and every game noun's meaning in the world. |
 | [the-firmament.md](the-firmament.md) | The throw, the regions, the solids, life, the Athanor, ruins and signals, and the mysteries kept unanswered. |
 | [powers.md](powers.md) | The Readers, the Furnace and the Ledger (the three NPC base kinds), the players' Foundings, and the smoke-eaters. |
+| [records.md](records.md) | The first twenty Record texts, which the game prints when a Record is read (`game/sim/records.ts` is its copy). |
 | [style.md](style.md) | The Catalogue voice, names by culture, dates and units, and what is never written. |
 | [../plans/img/lore.mjs](../plans/img/lore.mjs) | The generator for the figures (`lore-*.svg` beside it). |
 
