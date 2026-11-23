@@ -3,6 +3,7 @@
 // what this reads of it as `env`; nothing here touches the DOM at import, so a Node test can import the pure parts.
 import { ITEMS, RECIPES, MACHINES, blockShape, isShipCore, isBaseCore, machineOf, blockOf, buildReach, costShortfall, spendCost, placedOnce } from "./sim/index.js";
 import { placedOrient, pickOrient, orientModel } from "./picker.js";
+import { placeReason } from "./placeok.js";
 
 // Where a material comes from, for the shortfall toast (plan 64): a raw's place, a gas's Condenser, what refines to
 // it, or its recipe and machine. name is the item's name in capitals, as the sim's shortfall writes it.
@@ -46,7 +47,8 @@ export const duesKey = (unpaid) => [...unpaid].map(([id, k]) => id + ":" + k).jo
 /**
  * env: { pick, figure, net, toast, picker(), myShipId(), flat(kind), editedStructure(), editQuarter(), outsideArea(structure, [x, y]),
  *   structure(id), selectAt(e), targetInfo(s, f, sx, sy, del), cellOnLayer(f, sx, sy, z), deleteAt(s, cell), remember(entry), myShip(), setTool(tool),
- *   openComputer(id), openRecipes(id, piece), setHover(info, flash), setLastPointer(p) }
+ *   openComputer(id), openRecipes(id, piece), setHover(info, flash), setLastPointer(p),
+ *   noGrid() -> why the grid takes no taps now (the Base side with no base placed, plan 72), or null }
  */
 export function createPlace(env) {
   const { pick, figure } = env;
@@ -64,12 +66,17 @@ export function createPlace(env) {
   const pending = new Map();
   let pieceSeq = 0;
   function at(s, x, y, z) { return s.pieces.find((q) => q.x === x && q.y === y && q.z === z) || pending.get(`${x},${y},${z}`) || null; }
+  // Why the sim would refuse the pick in a cell (client/placeok.js), the pieces not yet echoed counted; null where it
+  // would lay the frame. The ghost asks the same question before it draws (render/scene.js drawGhost).
+  const reasonAt = (s, cell) => placeReason(s, env.flat(pick.kind) ? [cell[0], cell[1], 0] : cell, pick, [...pending.values()]);
   // A pad or an extractor sits on the foundation: a pick of one lands on layer 1 whatever the layer button says.
-  function placeAt(s, [x, y, z]) {
+  // A cell the sim would refuse is asked first (plan 72, bug 2): the reason is toasted (a tap) and nothing is sent,
+  // so no frame is drawn that the server then takes away. `quiet` is a drag's, which passes over such cells.
+  function placeAt(s, [x, y, z], quiet = false) {
     if (env.flat(pick.kind)) z = 0;
     if (at(s, x, y, z)) return null;
-    // The server refuses a cell the base's area does not touch (plan 60); say so at once.
-    if (s.kind === "structure" && env.outsideArea(s.structure, [x, y])) { env.toast("OUTSIDE THE BASE'S AREA"); return null; }
+    const why = reasonAt(s, [x, y, z]);
+    if (why) { if (!quiet) env.toast(why); return null; }
     const kind = blockShape(pick.block, pick.kind);
     const orient = placedOrient(kind, pick.block, pickOrient(pick), env.editQuarter());
     const piece = { id: `${env.myShipId()}-${Date.now().toString(36)}-${pieceSeq++}`, x, y, z, kind, block: pick.block, dir: orientModel(kind, orient).dir, orient, profile: pick.profile, color: pick.color };
@@ -82,16 +89,25 @@ export function createPlace(env) {
   const reachOf = (s) => { const me = env.myShip(); return me ? buildReach(me, s.structure) : []; };
   // A tap (or a right-click, which deletes with any tool) acts on the cell under it and flashes the
   // outline there; with Shift held, a drag then lays or removes a run (a plain drag pans, issue 175).
+  // An entry joins the history when it first holds something, so a refused tap leaves nothing to undo.
+  const kept = new WeakSet();
+  const keep = (entry) => { if (!kept.has(entry) && (entry.placed.length || entry.removed.length)) { kept.add(entry); env.remember(entry); } };
   function pointerDown(e, del = pick.tool === "delete") {
     const s = env.editedStructure(); if (!s) return false;
-    if (pick.tool === "select" && !del) return env.selectAt(e);
+    // The Base side with no base placed (plan 72, bug 3): the ship's grid is on screen and takes no taps.
+    { const why = env.noGrid?.(); if (why) { env.setHover(null, false); env.toast(why); return true; } }
+    if (pick.tool === "select" && !del) {
+      env.selectAt(e);
+      // A panel opens from the Select tool only (plan 72, bug 4): with a block picked, a tap on a Core's or a lab's
+      // face lays a frame against it. The grid's Core opens its panel: a base's Computer, or your ship's Cockpit
+      // (plan 50); a lab opens its recipe picker (plan 64): it makes nothing until a recipe is set on it.
+      const hit = env.targetInfo(s, s.frame, e.clientX, e.clientY, true).hit, tapped = hit && at(s, ...hit);
+      if (tapped && tapped.welded && (s.kind === "ship" ? isShipCore(tapped.block) : isBaseCore(tapped.block) && env.structure(s.id))) env.openComputer(s.id);
+      else if (tapped && tapped.welded && machineOf(tapped.block)?.kind === "lab") env.openRecipes(s.id, tapped.id);
+      return true;
+    }
     const f = s.frame, info = env.targetInfo(s, f, e.clientX, e.clientY, del), c = info.cell;
     env.setHover({ ...info, live: false }, true);
-    const tapped = !del && info.hit && at(s, ...info.hit);
-    // The grid's Core opens its panel: a base's Computer, or your ship's Cockpit (plan 50).
-    if (tapped && tapped.welded && (s.kind === "ship" ? isShipCore(tapped.block) : isBaseCore(tapped.block) && env.structure(s.id))) { env.openComputer(s.id); return true; }
-    // A lab opens its recipe picker (plan 64): it makes nothing until a recipe is set on it.
-    if (tapped && tapped.welded && machineOf(tapped.block)?.kind === "lab") { env.openRecipes(s.id, tapped.id); return true; }
     if (!c) return true;
     const entry = { placed: [], removed: [] };
     const act = (cell) => { if (del) { const q = env.deleteAt(s, cell); if (q) entry.removed.push(q); } else { const id = placeAt(s, cell); if (id) entry.placed.push(id); } };
@@ -101,12 +117,13 @@ export function createPlace(env) {
     const once = !del && placedOnce(pick.block);
     if (!del && entry.placed.length) { env.picker().remember(); if (once && !e.shiftKey) env.setTool("select"); }
     drag = once ? null : { s, f, start: c, last: c.join(","), done: new Map([[c.join(","), true]]), entry, del, spent: false };
-    env.remember(entry);
+    keep(entry);
     return true;
   }
   function pointerMove(e) {
     const s = env.editedStructure(); if (!s) return;
     env.setLastPointer({ x: e.clientX, y: e.clientY });
+    if (env.noGrid?.()) { env.setHover(null, false); return; }
     const f = s.frame;
     env.setHover(env.targetInfo(s, f, e.clientX, e.clientY, drag ? drag.del : undefined), false);
     if (!drag) return;
@@ -114,20 +131,21 @@ export function createPlace(env) {
     const key = end.join(","); if (key === drag.last || drag.spent) return; drag.last = key;
     for (const c of lineCells(drag.start, end)) {
       const k = c.join(","); if (drag.done.has(k)) continue;
-      if (drag.del) { drag.done.set(k, true); const q = env.deleteAt(s, c); if (q) drag.entry.removed.push(q); continue; }
-      if (at(s, ...c)) { drag.done.set(k, true); continue; }
+      if (drag.del) { drag.done.set(k, true); const q = env.deleteAt(s, c); if (q) { drag.entry.removed.push(q); keep(drag.entry); } continue; }
+      // A cell taken, or one the sim would refuse (plan 72): the run passes over it.
+      if (at(s, ...c) || reasonAt(s, c)) { drag.done.set(k, true); continue; }
       // The run stops where the pool is spent (plan 71, Decision 6): what the frames laid so far are owed, the ones
       // not yet echoed among them, leaves too little for one more.
       const short = runShortfall([...s.pieces, ...[...pending.values()].filter((q) => !s.pieces.some((x) => x.id === q.id))], reachOf(s), pick.block);
       if (short) { drag.spent = true; env.toast(`THE RUN STOPS HERE\n${short}`); break; }
       drag.done.set(k, true);
-      const id = placeAt(s, c); if (id) drag.entry.placed.push(id);
+      const id = placeAt(s, c, true); if (id) { drag.entry.placed.push(id); keep(drag.entry); }
     }
   }
   function sweepPending() { const now = performance.now(); for (const [k, v] of pending) if (v.pendingUntil < now) pending.delete(k); }
   setInterval(sweepPending, 1000);
   return {
-    tellShortfall, at, placeAt, reachOf, pointerDown, pointerMove, pending,
+    tellShortfall, at, placeAt, reasonAt, reachOf, pointerDown, pointerMove, pending,
     /** The next number for a piece id made in this tab. */
     nextSeq: () => pieceSeq++,
     /** The run being dragged, or null. */

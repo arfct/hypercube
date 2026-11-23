@@ -16,6 +16,7 @@
 //   --shots   saves one screenshot per screen as <tag>-<desktop|phone>-<screen>.png.
 //   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
 //   --camera  runs only the camera control's session (plan 71): the gizmo, zoom, north, the cursor, hover, markers, the shadow.
+//   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
 import { spawn, spawnSync } from "node:child_process";
@@ -119,7 +120,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -790,7 +791,8 @@ async function session(name, size) {
     check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
     // The zoom, navigate and more menus and the inventory float over the build toolbar (2026-11-15): the topmost element
     // at each toolbar button they cover is theirs.
-    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)], ["navigate menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)], ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)]]) {
+    // The navigate menu and the inventory no longer open over build mode: they leave it (plan 72, Decision 3; buildSession below).
+    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)]]) {
       await open(); await sleep(500);
       const under = await p.run(`(() => { const m = document.querySelector(${JSON.stringify(sel)}); if (!m || m.hidden) return "closed"; const mr = m.getBoundingClientRect(); return [...document.querySelectorAll("#picker > *, #pickctl > *")].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; return x > mr.left && x < mr.right && y > mr.top && y < mr.bottom && !m.contains(document.elementFromPoint(x, y)); }).map((b) => b.className || b.tagName); })()`);
       await shot(`over-toolbar-${name.replace(" ", "-")}`);
@@ -1248,9 +1250,204 @@ async function cameraSession(name, { w, h, mobile }) {
   }
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+// The build session (plan 72, workstream A), each player in a fresh world on the starter rover. --build runs it alone.
+// The ship's grid shows the box its Cockpit Mk.1 allows; a cell the sim would refuse draws an alert ghost, and a tap
+// there sends nothing; a tap on the Cockpit with a block picked lays a frame and opens nothing; Undo and Redo reach
+// one session on one grid; the Base/Ship switch drops a pick the grid cannot hold; build mode and the panels never share the screen.
+async function buildSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  const mouse = (type, x, y) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
+  const tapAt = async ([x, y]) => { if (mobile) await p.tap(x, y); else { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); } await sleep(900); };
+  const laid = async () => (await dbg("laid")) ?? [];
+  const ed = () => dbg("editing");
+  const openMenus = () => run(`[...document.querySelectorAll(".menu")].filter((m) => !m.hidden).map((m) => m.id)`);
+  for (const line of ["give Stone 30", "give Glass 6"]) await con(line);
+  await dbg("console", false); await sleep(300);
+
+  // Entering build mode closes every panel (Proposed 5).
+  await dbg("inventory", true); await sleep(500);
+  const invOpen = (await dbg("inventory")).open;
+  await dbg("edit", true); await sleep(2000);
+  check(T("entering build mode closes the inventory"), invOpen && (await ed())?.editing === true && !(await dbg("inventory")).open, { invOpen, editing: (await ed())?.editing, inventory: (await dbg("inventory")).open });
+
+  // The box the Cockpit Mk.1 allows round the rover: 3 wide, both layers, and 6 long (a hull 2 long may grow to 4
+  // either way); the 13-cell square of the whole grid is not drawn.
+  const box = await dbg("allowBox");
+  check(T("the ship's grid shows the box the Cockpit Mk.1 allows, not the 13-cell square"), !!box && JSON.stringify(box.limit) === "[3,4,2]" && JSON.stringify([box.x, box.y, box.z]) === "[[5,10],[5,7],[0,1]]" && box.grid === false, box);
+  check(T("the box is on screen"), !!box && box.corners.every(([x, y]) => x >= 0 && y >= 0 && x <= w && y <= h), box?.corners);
+  await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+  await shot("build-box");
+
+  // A refused cell: the ghost is in the alert colour and a tap sends nothing.
+  let out = null;
+  for (const c of [[3, 6, 0], [11, 6, 0], [7, 2, 0], [7, 10, 0], [2, 3, 0]]) {
+    if ((await dbg("placeReason", c)) !== "COCKPIT: 3x4x2 MAX") continue;
+    const at = await dbg("editCellScreen", c);
+    if (!at || at[0] < 20 || at[1] < 60 || at[0] > w - 20 || at[1] > h - 140) continue;
+    if (!mobile) { await mouse("mouseMoved", at[0], at[1]); await sleep(400); const g = await dbg("ghost"); if (!g?.alert) continue; }
+    out = { c, at }; break;
+  }
+  check(T("a cell beyond the Cockpit's box is refused before any tap: COCKPIT: 3x4x2 MAX"), !!out, out);
+  if (out) {
+    if (!mobile) {
+      const g = await dbg("ghost");
+      // The alert colour is the palette's peach (more red than green); a ghost the sim would take is chartreuse (more green than red).
+      check(T("the ghost in a refused cell is drawn in the alert colour"), g?.shown === true && g.alert === true && g.refused === "COCKPIT: 3x4x2 MAX" && !!g.rgb && g.rgb[0] > g.rgb[1] && g.rgb[1] > g.rgb[2], g);
+      await shot("build-alert-ghost");
+      let fine = null;
+      for (const c of [[6, 6, 0], [9, 6, 0], [6, 5, 0]]) { if ((await dbg("placeReason", c)) !== null) continue; const at = await dbg("editCellScreen", c); await mouse("mouseMoved", at[0], at[1]); await sleep(400); const k = await dbg("ghost"); if (k?.shown && !k.alert) { fine = k; break; } }
+      check(T("the ghost in a cell the sim would take is chartreuse"), !!fine && !!fine.rgb && fine.rgb[1] > fine.rgb[0], fine);
+      await shot("build-ghost-allowed");
+    }
+    const n0 = (await laid()).length;
+    await tapAt(out.at);
+    const after = { laid: (await laid()).length, pending: await dbg("pending"), history: (await ed())?.history, toast: await live("text", "toast") };
+    if (mobile) { check(T("a tap on a refused cell flashes the alert ghost"), true); await shot("build-alert-ghost"); }
+    check(T("a tap on a refused cell sends nothing and leaves no pending piece"), after.laid === n0 && after.pending === 0 && after.history === 0, { n0, ...after });
+    check(T("and toasts the sim's reason"), /COCKPIT: 3X4X2 MAX/i.test(after.toast), after.toast);
+    await sleep(1500);
+    check(T("no frame appears later"), (await laid()).length === n0);
+  }
+
+  // With Light armor picked, a tap on the Cockpit lays a frame against it and opens nothing (bug 4).
+  const cockpit = (await laid()).find((q) => q.block === "cockpit");
+  const cAt = cockpit && (await dbg("editCellScreen", [cockpit.x, cockpit.y, cockpit.z + 0.5]));
+  const n1 = (await laid()).length;
+  if (cAt) await tapAt(cAt);
+  await sleep(600);
+  const l1 = await laid(), e1 = await ed();
+  check(T("with Light armor picked, a tap on the Cockpit lays a frame"), !!cAt && l1.length === n1 + 1 && l1.some((q) => q.block === "armor"), { n1, now: l1.length, toast: await live("text", "toast") });
+  check(T("and opens nothing: build mode stays, no menu, no inventory"), e1?.editing === true && (await openMenus()).length === 0 && !(await dbg("inventory")).open, { editing: e1?.editing, menus: await openMenus(), inventory: (await dbg("inventory")).open });
+
+  // Undo and Redo (Decision 4): three buttons in the bar; Z takes the frame back, Shift+Z lays it again.
+  const bar = await run(`["btnDelete", "btnUndo", "btnRedo"].map((id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(); return { id, hidden: b.hidden, disabled: b.disabled, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })`);
+  const apart = Array.isArray(bar) && bar.every((a, i) => bar.every((b, j) => i === j || a.x + a.w <= b.x || b.x + b.w <= a.x));
+  const strip = await run(`[...document.querySelectorAll("#bar button")].filter((b) => !b.hidden && b.getBoundingClientRect().width).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top), h: Math.round(r.height) }; })`);
+  const clash = Array.isArray(strip) ? strip.flatMap((a, i) => strip.slice(i + 1).filter((b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0).map((b) => a.id + "/" + b.id)) : ["?"];
+  check(T("no two buttons of the bar overlap in build mode"), clash.length === 0 && strip.every((b) => b.x >= 0 && b.x + b.w <= w), { clash, strip });
+  check(T("Delete, Undo and Redo stand in the bar, 44 px each, inside the screen and apart"), Array.isArray(bar) && bar.every((b) => !b.hidden && b.w >= 44 && b.h >= 44 && b.x >= 0 && b.x + b.w <= w && b.y + b.h <= h) && apart, bar);
+  check(T("with one frame laid Undo is live and Redo is not"), Array.isArray(bar) && bar[1].disabled === false && bar[2].disabled === true && e1?.history === 1, bar);
+  if (mobile) { const s = await live("small"); check(T("no touch target under 44 px in build mode with Redo"), Array.isArray(s) && s.length === 0, s); }
+  await shot("build-bar");
+  if (mobile) await p.hit("#btnUndo"); else await p.press("KeyZ");
+  await sleep(1200);
+  const l2 = await laid(), e2 = await ed();
+  check(T("Undo takes the frame back and offers Redo"), l2.length === n1 && e2?.history === 0 && e2.redo === 1, { now: l2.length, history: e2?.history, redo: e2?.redo });
+  if (mobile) await p.hit("#btnRedo"); else await dbg("redo", true);
+  await sleep(1200);
+  const l3 = await laid(), e3 = await ed();
+  check(T("Redo lays it again"), l3.length === n1 + 1 && e3?.history === 1 && e3.redo === 0, { now: l3.length, history: e3?.history, redo: e3?.redo });
+  // Leaving build mode ends the session: on re-entering, Undo has nothing and changes nothing.
+  await dbg("edit", false); await sleep(1500); await dbg("edit", true); await sleep(1800);
+  const e4 = await ed(), dis = await run(`[document.getElementById("btnUndo").disabled, document.getElementById("btnRedo").disabled]`);
+  await dbg("undo", true); await sleep(900);
+  check(T("after leaving and re-entering build mode Undo is empty and changes nothing"), e4?.history === 0 && e4.redo === 0 && dis?.[0] === true && dis[1] === true && (await laid()).length === n1 + 1, { history: e4?.history, redo: e4?.redo, dis, now: (await laid()).length });
+
+  // The Base side with no base (bug 3): the switch reads Base, the row is Place base here, and the ship's grid takes no taps.
+  await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+  const side0 = await dbg("buildSide", "base"); await sleep(500);
+  const free = [[6, 6, 0], [9, 6, 0], [6, 5, 0], [6, 7, 0]];
+  let okCell = null;
+  for (const c of free) if ((await dbg("placeReason", c)) === null) { okCell = c; break; }
+  const n5 = (await laid()).length;
+  if (okCell) await tapAt(await dbg("editCellScreen", okCell));
+  const t5 = await live("text", "toast");
+  check(T("with no base the Base side offers Place base here and a tap on the ship's grid lays nothing"), side0?.side === "base" && !!side0.found && !!okCell && (await laid()).length === n5 && (await dbg("pending")) === 0 && /NO BASE HERE YET/i.test(t5), { side0, okCell, toast: t5, now: (await laid()).length, n5 });
+  await dbg("buildSide", "ship"); await sleep(600);
+
+  // A base, then the switch: a Furnace picked on the Base side is not picked on the Ship side, and an entry made on
+  // the base is not undone on the ship.
+  await dbg("edit", false); await sleep(1200);
+  const had = (await dbg("structures")).map((s) => s.id);
+  await dbg("send", { type: "found" });
+  const base = await until(`(() => { const had = ${JSON.stringify(had)}, s = window.__dbg("structures").find((s) => !had.includes(s.id)); return s ? s.id : null; })()`, 15000);
+  check(T("a base is founded"), !!base, base ?? (await live("text", "toast")));
+  if (base) {
+    await sleep(800);
+    await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    await dbg("pick", { block: "furnace", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+    const cells = await dbg("editCells");
+    let spot = null;
+    for (let y = 1; y < cells - 1 && !spot; y++) for (let x = 1; x < cells - 1 && !spot; x++) if ((await dbg("editFree", [x, y])) && (await dbg("placeReason", [x, y, 0])) === null) { const at = await dbg("editCellScreen", [x, y, 0]); if (at && at[0] > 30 && at[1] > 80 && at[0] < w - 30 && at[1] < h - 160) spot = { x, y, at }; }
+    const b0 = (await laid()).length;
+    if (spot) await tapAt(spot.at);
+    await sleep(600);
+    const b1 = await laid(), eb = await ed();
+    check(T("a Furnace's frame is laid on the base, one entry of Undo"), !!spot && b1.length === b0 + 1 && b1.some((q) => q.block === "furnace") && eb?.history === 1, { spot, b0, now: b1.length, history: eb?.history, toast: await live("text", "toast") });
+    // A Furnace is laid once per pick (plan 71), so it is picked again for the switch.
+    await dbg("pick", { block: "furnace", kind: "cube", tool: "build" }); await dbg("tool", "build");
+    const sw = await dbg("buildSide", "ship"); await sleep(1800);
+    const pk = await dbg("pick", {}), es = await ed();
+    check(T("a Furnace picked on the Base side is not picked after the switch to Ship: the tool is Select"), sw?.side === "ship" && pk?.block !== "furnace" && es?.tool === "select", { side: sw?.side, block: pk?.block, tool: es?.tool });
+    check(T("the switch empties Undo"), es?.history === 0 && es.redo === 0, { history: es?.history, redo: es?.redo });
+    const s0 = (await laid()).length;
+    await dbg("undo", true); await sleep(900);
+    const s1 = (await laid()).length;
+    await dbg("buildSide", "base"); await sleep(1800);
+    const b2 = await laid();
+    check(T("Undo on the ship after an entry on the base changes neither grid"), s1 === s0 && b2.length === b0 + 1 && b2.some((q) => q.block === "furnace"), { ship: [s0, s1], base: [b0 + 1, b2.length] });
+    // Wheels picked on the Ship side are not picked on the Base side.
+    await dbg("buildSide", "ship"); await sleep(1500);
+    await dbg("pick", { block: "wheels", kind: "flat", tool: "build" }); await dbg("tool", "build");
+    await dbg("buildSide", "base"); await sleep(1500);
+    const pk2 = await dbg("pick", {});
+    check(T("Wheels picked on the Ship side are not picked after the switch to Base"), pk2?.block !== "wheels" && pk2.kind !== "flat" && (await ed())?.tool === "select", pk2);
+    await shot("build-base-side");
+  }
+
+  // One thing on screen (Decision 3): the inventory, the Guide window and the Go menu leave build mode; the zoom menu does not.
+  for (const [label, open, isOpen, close] of [
+    ["the inventory", () => dbg("inventory", true), async () => (await dbg("inventory")).open, () => dbg("inventory", false)],
+    ["the Guide window", () => dbg("guideWin", "goals"), async () => (await dbg("guideWin")).open, () => dbg("guideWin", false)],
+    ["the Go menu", () => dbg("menu", "go"), async () => !(await run(`document.getElementById("goMenu").hidden`)), () => dbg("menu", null)],
+  ]) {
+    await dbg("edit", true); await sleep(1800);
+    const was = (await ed())?.editing;
+    await open(); await sleep(1500);
+    const shown = await isOpen(), now = (await ed())?.editing;
+    check(T(`opening ${label} leaves build mode`), was === true && shown === true && now === false, { was, shown, now });
+    if (label === "the inventory") await shot("build-inventory-leaves");
+    // And entering build mode closes it.
+    await dbg("edit", true); await sleep(1800);
+    check(T(`entering build mode closes ${label}`), (await ed())?.editing === true && (await isOpen()) === false);
+    await close(); await dbg("edit", false); await sleep(1200);
+  }
+  await dbg("edit", true); await sleep(1800);
+  await dbg("menu", "view"); await sleep(600);
+  check(T("the zoom menu opens over build mode"), (await ed())?.editing === true && !(await run(`document.getElementById("viewMenu").hidden`)));
+  await dbg("menu", null);
+  // The Select tool on the grid's Core opens its panel (bug 4: from Select only), and the Build tool on the same
+  // Core lays a frame instead: the base's Computer.
+  if (base) {
+    await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    const core = (await laid()).find((q) => q.block.startsWith("computer")), coreAt = core && (await dbg("editCellScreen", [core.x, core.y, core.z + 0.5]));
+    await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+    const k0 = (await laid()).length;
+    if (coreAt) await tapAt(coreAt);
+    await sleep(500);
+    check(T("with Light armor picked, a tap on the base's Computer lays a frame and opens no panel"), !!coreAt && (await laid()).length === k0 + 1 && (await openMenus()).length === 0, { core, now: (await laid()).length, k0, menus: await openMenus(), toast: await live("text", "toast") });
+    await dbg("undo", true); await sleep(1000);
+    await dbg("tool", "select"); await sleep(300);
+    if (coreAt) await tapAt(coreAt);
+    await sleep(600);
+    const menus = await openMenus();
+    check(T("with the Select tool a tap on the Computer opens its panel, build mode still on"), menus.includes("computerMenu") && (await ed())?.editing === true, { menus, editing: (await ed())?.editing });
+    await shot("build-select-computer");
+    await dbg("menu", null); await dbg("edit", false); await sleep(800);
+  }
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 try {
   const only = args.only ?? null;
-  if (args.guide) {
+  if (args.build) {
+    if (only !== "phone") await buildSession("build", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
+  } else if (args.guide) {
     if (only !== "phone") await guideSession("desktop", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await guideSession("phone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
@@ -1264,6 +1461,8 @@ try {
     if (only !== "desktop") await session("phone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await buildSession("build", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);

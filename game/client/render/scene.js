@@ -31,13 +31,14 @@ import { damagedColor, damageKey } from "../hazard.js";
 import * as sound from "../sound.js";
 import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
+import { allowedBox } from "../placeok.js";
 import { scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
 // steps live in main.js; the scene reads them each frame.
 import {
   FLAT, LANE_CELLS, LAYERS, ROOF_LIFT, SHOT_LENGTH, SN, SURFACE_BASE_LIFT, TRAIL_LENGTH, ZONE_NEAR, applyView, approach, bench,
   buildBench, buildingMode, clock, drawTelemetry, editQuarter, editTarget, editing, figure, flashUntil, focus, galaxySelected, ghost,
-  ghostKey, hoverBox, hoverInfo, hoverLoop, inventory, landing, lastShipDraw, lastShipDrawn, levelHalfH, levelPose, menuOpen, modelPose,
+  ghostKey, placeRefusal, hoverBox, hoverInfo, hoverLoop, inventory, landing, lastShipDraw, lastShipDrawn, levelHalfH, levelPose, menuOpen, modelPose,
   myShipId, nearestPlanetTo, pan, pick, pickedBox, pickedPiece, pings, pollGamepad, predicted, receivedAt, roofOff, selectedPlanet,
   selectedStructure, selection, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
   systemHalfH, tierEndHalfH, trackDirect, trails, underground, viewRecord, viewedIndex, setViewedIndex, setPan, setLastShipDrawn, setLastShipDraw, setGhostKey, setShots,
@@ -154,6 +155,8 @@ export const shapeOf = (b) => b.shape || "cube";
 export let ground = null, star = null, shipPieces = null, stars = null, surface = null;
 export let selRing = null, selSquare = null;
 let hoverLabel = null;
+// The box a ship's Cockpit allows (plan 72, bug 2): the dashed edges of the cells a piece may go in, and the picked layer's loop inside it.
+export let allowBox = null;
 export let figureBody = null, figureLoad = null, layerOutline = null, gridSub = null, gridOutline = null, planetRing = null, zoneDim = null, zoneLit = null, perimeter = null, perimeterBase = null;
 
 export function buildSector() {
@@ -162,6 +165,8 @@ export function buildSector() {
   figureBody = view.solid(); figureLoad = view.solid();
   figureBody.set(figureModel()); figureLoad.set([{ kind: "box", x: -B * 1.5, y: B * 1.5, z: B, w: B * 3, d: B, h: B * 2, color: C.PEACH }]);
   layerOutline = view.stroke({ shape: "square", color: C.GRID, dash: true }); gridSub = view.stroke({ shape: "subcell" }); gridOutline = view.stroke({ shape: "square", color: C.DIM });
+  allowBox = { loops: [0, 1].map(() => view.stroke({ color: C.LAV, max: 5, dash: true })), posts: [0, 1, 2, 3].map(() => view.stroke({ color: C.LAV, max: 2, dash: true })), layer: view.stroke({ color: C.GRID, max: 5, dash: true }), shown: null };
+  for (const h of allowStrokes()) h.show(false);
   // A surface base's buildable cells in build mode (plan 60): the outline of the cells its area touches.
   planetRing = view.stroke({ shape: "circle", color: C.LAV, opacity: 0.4 });
   // A planet's space (plan 13): dim when your ship is near it, lit chartreuse while the ship holds there.
@@ -799,7 +804,7 @@ export function draw(now) {
   ground.show(buildingMode() && !under); if (surface && surface.shown) { surface.grid.show(buildingMode() && groundA >= 1 && !under); surface.fog.hide(under); }
   const target = editTarget();
   if (editing) syncPickView();
-  if (target) drawEditView(target, dt); else { layerOutline.show(false); gridSub.show(false); gridOutline.show(false); hoverLoop.show(false); hoverBox.show(false); pickedBox.show(false); for (const l of shotLines) l.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
+  if (target) drawEditView(target, dt); else { drawAllowBox(null); layerOutline.show(false); gridSub.show(false); gridOutline.show(false); hoverLoop.show(false); hoverBox.show(false); pickedBox.show(false); for (const l of shotLines) l.show(false); figureBody.group.visible = figureLoad.group.visible = false; }
   // Your ship is one object at every zoom (plan 65): its mark far off, its pieces on its grid at the
   // ship tier, and between the two the one pose blended by how far under the close edge the frame is.
   // On a surface the mark is already the vehicle on its grid.
@@ -1108,21 +1113,28 @@ function drawEditView(t, dt) {
   const f = t.frame, n = f.n;
   // In space the edit furniture and the figure join the orbiter pass, so a base's block does not hide them.
   const inSpace = t.inSpace;
-  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost]) view.overlay(h, inSpace); }
+  if (editOverlay !== inSpace) { editOverlay = inSpace; for (const h of [gridOutline, layerOutline, gridSub, figureBody, figureLoad, ghost, ...allowStrokes()]) view.overlay(h, inSpace); }
   // On a surface base the grid shown is the cells its area touches (plan 60): their outline, and the
   // layer's square round them; the cells beyond take no pieces until the Computer is upgraded.
   const area = t.kind === "structure" && t.structure && t.structure.plane === "surface" ? t.structure : null, span = area ? Math.min(n / 2, Math.ceil(baseRadius(area))) : n / 2;
   // Everything here is placed through the frame (client/frame.js): a ship's grid on a surface turns with its heading.
   const [mx, my] = cellToWorld(f, n / 2, n / 2);
-  gridOutline.show(editing && !area); gridOutline.place(mx, my, 0, (n / 2) * f.step, f.rot);
-  layerOutline.show(editing && pick.layer > 0); layerOutline.place(mx, my, pick.layer * f.step, span * f.step, f.rot);
+  // On a ship's grid the outline is the box its Cockpit allows (plan 72, bug 2), not the 13 cells the grid has room
+  // for: the square of the whole grid and of the picked layer give way to it, and a hull with no Cockpit keeps them.
+  const box = editing && t.kind === "ship" ? allowedBox(t.pieces, n) : null;
+  drawAllowBox(box, f);
+  gridOutline.show(editing && !area && !box); gridOutline.place(mx, my, 0, (n / 2) * f.step, f.rot);
+  layerOutline.show(editing && pick.layer > 0 && !box); layerOutline.place(mx, my, pick.layer * f.step, span * f.step, f.rot);
   const hover = hoverInfo && (hoverInfo.live || performance.now() < flashUntil) ? hoverInfo : null;
-  const sub = editing && !!hover && !hover.hit && !!hover.cell;
+  // What the sim would refuse here (client/placeok.js), asked before anything is drawn: a refused cell draws no
+  // lattice and no chartreuse square, and its ghost is in the alert colour.
+  const ghostCell = editing && hover && !hover.del && hover.cell ? hover.cell : null, refused = ghostCell ? placeRefusal(ghostCell) : null;
+  const sub = editing && !!hover && !hover.hit && !!hover.cell && !refused;
   gridSub.show(sub); if (sub) gridSub.place(...cellToWorld(f, ...hover.cell), f.step, f.rot);
-  drawHover(hover, f);
+  drawHover(refused && hover && !hover.hit ? null : hover, f);
   // The piece the Select tool holds: a chartreuse outline round its cell, kept while the tool is on.
   { const q = editing ? pickedPiece() : null; pickedBox.show(!!q); if (q) pickedBox.place(...cellToWorld(f, q.x, q.y, q.z), f.step, f.rot); }
-  drawGhost(editing && hover && !hover.del && hover.cell ? hover.cell : null, f, t.kind === "structure" ? t.structure : null);
+  drawGhost(ghostCell, f, refused);
   // Each unpaid frame carries the symbol of the material it lacks (plan 71, Decision 6), in the frame's dim colour's brighter kin.
   { const unpaid = unpaidFrames(t.pieces); if (unpaid) for (const q of t.pieces) { const lacks = !q.welded && unpaid.get(q.id); if (lacks) marks.put(...cellToWorld(f, q.x + 0.5, q.y + 0.5, q.z + 0.5), itemOf(lacks)?.symbol ?? "?", C.FLAG, 0.85); } }
   drawShots(f);
@@ -1167,18 +1179,42 @@ function drawHover(hover, f) {
     hoverLoop.set([at([x, y, z]), at([x + 1, y, z]), at([x + 1, y + 1, z]), at([x, y + 1, z])]); hoverLoop.show(true);
   } else hoverLoop.show(false);
 }
-// A cell of the edit target's grid outside its area (plan 60): the ghost dims and a tap is refused.
+// A cell of the edit target's grid outside its area (plan 60): a tap there is refused.
 export function outsideArea(s, cell) { return !!s && s.plane === "surface" && !!cell && !inBaseArea(s, cell[0], cell[1]); }
-function drawGhost(cell, f, s = null) {
-  const out = outsideArea(s, cell);
+// The alert token of the capacity bars (system-ascii's Landroid theme: `alert`, the palette's peach): the palette has no red.
+export const ALERT = C.PEACH;
+// The ghost in a cell the sim would refuse (`refused`, its reason: the Cockpit's size, the base's area, the wrong
+// grid) is drawn in the alert colour, and a tap there toasts the reason and sends nothing (client/place.js).
+export let ghostRefused = null;
+function drawGhost(cell, f, refused = null) {
+  const out = !!refused; ghostRefused = cell ? refused : null;
   const quarter = editQuarter(), orient = placedOrient(pick.kind, pick.block, pickOrient(pick), quarter), key = cell ? `${cell.join(",")}|${pick.kind}|${pick.block}|${pick.profile}|${orient}|${quarter}|${pick.color}|${out}` : "";
   if (key !== ghostKey) {
     setGhostKey(key);
     const z = cell && FLAT(pick.kind) ? 0 : cell && cell[2];
-    ghost.set(cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, x: cell[0], y: cell[1], z, color: out ? C.EIGENGRAU3 : pick.color, welded: false }) : []);
+    const parts = cell ? pieceParts({ kind: pick.kind, block: pick.block, dir: orientModel(pick.kind, orient).dir, orient, profile: pick.profile, x: cell[0], y: cell[1], z, color: pick.color, welded: false }) : [];
+    // A frame is drawn in chartreuse whatever its colour (pieceModel): the refused ghost's lines are recoloured here.
+    ghost.set(out ? parts.map((m) => ({ ...m, color: ALERT })) : parts);
   }
   ghost.group.visible = !!cell;
   if (cell) { ghost.group.position.set(f.ox, f.oy, 0); ghost.group.scale.setScalar(f.step); ghost.group.rotation.z = f.rot; }
+}
+function allowStrokes() { return allowBox ? [...allowBox.loops, ...allowBox.posts, allowBox.layer] : []; }
+// The box of allowedBox on the grid's frame: the floor's loop, the roof's, the four posts between them and, with a
+// layer above the foundation picked, that layer's loop. Null hides it. The points follow the frame each frame: a
+// ship's grid turns with its heading and, in space, moves with the ship.
+function drawAllowBox(box, f = null) {
+  if (!allowBox) return;
+  if (!box) { if (allowBox.shown) { for (const h of allowStrokes()) h.show(false); allowBox.shown = null; } return; }
+  const x0 = box.x[0], x1 = box.x[1] + 1, y0 = box.y[0], y1 = box.y[1] + 1, z0 = box.z[0], z1 = box.z[1] + 1;
+  const ring = (z) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([x, y]) => cellToWorld(f, x, y, z));
+  allowBox.loops[0].set(ring(z0)); allowBox.loops[1].set(ring(z1));
+  ring(z0).slice(0, 4).forEach((p, i) => allowBox.posts[i].set([p, ring(z1)[i]]));
+  const layer = pick.layer > z0 && pick.layer < z1;
+  if (layer) allowBox.layer.set(ring(pick.layer));
+  for (const h of [...allowBox.loops, ...allowBox.posts]) h.show(true);
+  allowBox.layer.show(layer);
+  allowBox.shown = { x: box.x, y: box.y, z: box.z, limit: box.limit, corners: ring(z0).slice(0, 4) };
 }
 // Shots in flight: a chartreuse segment SHOT_LENGTH cells long running from the figure to the block.
 function drawShots(f) {
