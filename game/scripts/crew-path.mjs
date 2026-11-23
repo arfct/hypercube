@@ -31,7 +31,7 @@ const key = S.surfaceKey(home.id, a.face), side = S.layoutOf(s, home, a.face).si
 run(s, 0.2);
 check("what Alpha has seen, Bravo sees", S.revealedFor(s, a, key, side) === S.revealedFor(s, b, key, side) && S.revealedFor(s, a, key, side).length > 0);
 crew.data = 500;
-check("Data is pooled: Bravo learns the Thruster with Alpha's crew's Data", S.learn(s, b, "thruster") === null && crew.data === 350 && S.isKnown(s, a, "thruster"));
+check("Data is pooled: Bravo learns the Thruster with Alpha's crew's Data", S.learn(s, b, "thruster") === null && crew.data === 350 && (S.researchNow(s, crew), S.isKnown(s, a, "thruster")));
 
 // A second crew with a home on another body; an invite moves Bravo to it and its landing site.
 const other = s.sectors[s.galaxy.home].planets.find((p) => p.id !== home.id);

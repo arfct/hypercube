@@ -1,4 +1,5 @@
 import { crewOf } from "./crew.js";
+import { RESEARCH_SECONDS } from "./constants.js";
 import { blockOf, itemOf, BLOCKS, NOT_IN_GAME } from "./catalog.js";
 import { crewById } from "./crew.js";
 import { isBaseCore } from "./cores.js";
@@ -43,9 +44,15 @@ export function learnReason(state, ship, block) {
         return `${blockOf(block).name.toUpperCase()}: ${NOT_IN_GAME}`;
     if (isKnown(state, ship, block))
         return null;
+    if (researchOf(state, ship)?.block === block)
+        return `RESEARCHING ${blockOf(block).name.toUpperCase()}`;
     return `LEARN ${blockOf(block).name.toUpperCase()}: ${priceOf(block)} DATA`;
 }
-// `learn {block}`: spends the crew's Data and writes the block into what it knows.
+export function researchOf(state, ship) { return crewOf(state, ship.id)?.research ?? null; }
+// The seconds a crew's research has left, 0 with none.
+export function researchLeft(state, ship) { const r = researchOf(state, ship); return r ? Math.max(0, r.t1 - state.t) : 0; }
+// `learn {block}`: spends the crew's Data and starts the research, which ends RESEARCH_SECONDS
+// later; a crew learns one block at a time, and a second learn is refused naming the one under way.
 export function learn(state, ship, block) {
     if (!BLOCKS.some((b) => b.id === block))
         return "UNKNOWN BLOCK";
@@ -56,18 +63,46 @@ export function learn(state, ship, block) {
         return "NO CREW";
     if (crew.known.includes(block))
         return "ALREADY KNOWN";
+    if (crew.research)
+        return `RESEARCHING ${blockOf(crew.research.block).name.toUpperCase()}`;
     const price = priceOf(block);
     if (crew.data < price)
         return `NEEDS ${price} DATA`;
     crew.data -= price;
-    crew.known.push(block);
-    state.log.push(`${ship.name} learned ${blockOf(block).name}`);
+    crew.research = { block, t0: state.t, t1: state.t + RESEARCH_SECONDS };
+    state.log.push(`${ship.name} is researching ${blockOf(block).name}: ${RESEARCH_SECONDS} s`.toUpperCase());
     return null;
+}
+// The research whose time is up at the state's clock becomes known; returns a line for each. The
+// step calls it every tick and the fast-forward once at the end of the absence, so a world that
+// slept across t1 wakes with the block known.
+export function finishResearch(state) {
+    const lines = [];
+    for (const crew of state.crews ?? []) {
+        const r = crew.research;
+        if (!r || state.t < r.t1 - 1e-6)
+            continue;
+        crew.research = null;
+        if (BLOCKS.some((b) => b.id === r.block) && !crew.known.includes(r.block)) {
+            crew.known.push(r.block);
+            lines.push(`${crew.name} learned ${blockOf(r.block).name}`);
+        }
+    }
+    return lines;
+}
+// Ends a crew's research now, whatever its time: the tests of other mechanics, which learn and build in one breath.
+export function researchNow(state, crew) {
+    if (!crew?.research)
+        return;
+    crew.research.t1 = state.t;
+    finishResearch(state);
 }
 // Every block known at once: scripts testing other mechanics, and plan 34's chains use grant.
 export function knowAll(state) {
-    for (const crew of state.crews)
+    for (const crew of state.crews) {
         crew.known = BLOCKS.map((b) => b.id);
+        crew.research = null;
+    }
 }
 // A block given, not bought (plan 34's chains).
 export function grant(state, ship, block) {

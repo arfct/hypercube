@@ -24,10 +24,10 @@ import { isCoreFor, isBaseCore, tierOfCore, builtTier } from "./cores.js";
 import { npcBaseOf, npcStructure, isNpcBase } from "./npc.js";
 import { trade, emptyTrade } from "./trade.js";
 // Research (plan 56): learn blocks, firsts, samples.
-import { learn as learnBlock, learnReason, readUnread, tickResearch } from "./research.js";
+import { learn as learnBlock, learnReason, readUnread, tickResearch, finishResearch } from "./research.js";
 // Drones and standing haul orders (plan 17) live in drones.ts; the hooks here are marked "drones".
 import { runDrones, droneAct, beginDronesAway, endDronesAway, dronesNeedSpill } from "./drones.js";
-import { emptyGoals, tickGoals, trackOf } from "./goals.js";
+import { emptyGoals, tickGoals, trackOf, guideFor } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
 import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
@@ -292,6 +292,12 @@ export function sensesFace(state, ship, p, face) {
 export function scannedOres(state, ship, p, face) {
     const who = crewOf(state, ship.id)?.id ?? ship.id;
     return state.surfaces[surfaceKey(p.id, face)]?.scans?.[who] ?? [];
+}
+// Whether the ship's crew has scanned the face the ship is on for an item (its raw's fields): the
+// client's Materials row offers Scan only while this is false (plan 72, Proposed 9).
+export function scanned(state, ship, name) {
+    const raw = bedOf(name), p = planetById(state, ship.surface);
+    return !!raw && !!p && !ship.warp && scannedOres(state, ship, p, faceOf(ship, p)).includes(raw);
 }
 // A field is known to a ship when its crew has seen its cell or scanned its face for its ore.
 export function fieldKnown(state, ship, p, face, field) {
@@ -584,11 +590,23 @@ export function landingFace(state, ship, target = null) {
     if (!p)
         return null;
     const wreck = wreckLanding(state, ship, p.id);
-    return wreck ? wreck.face ?? homeFace(p) : surfacePointFor(state, p, planetAt(p, state.t).pos, ship).face;
+    return wreck ? wreck.face ?? homeFace(p) : lastStood(state, ship, p)?.face ?? surfacePointFor(state, p, planetAt(p, state.t).pos, ship).face;
+}
+// Where the ship last stood on this body (plan 72, Decision 7), when its record still names a face
+// and a cell of the body; null on a body it never lifted off.
+export function lastStood(state, ship, p) {
+    const at = ship.lastAt?.[p.id];
+    if (!at || !Number.isInteger(at.face) || at.face < 0 || at.face >= facesOf(p.shape).length)
+        return null;
+    const side = layoutOf(state, p, at.face).side;
+    return Number.isInteger(at.x) && Number.isInteger(at.y) && at.x >= 0 && at.y >= 0 && at.x < side && at.y < side ? at : null;
 }
 // Descend to the planet held at, or (plan 18) to any body in its space: the planet or one of its moons.
 // face (plan 54): come down on that face instead of the approach's, at `near` (a cell) or its
 // centroid, on the nearest clear cell. A face out of the body's range is NO SUCH FACE.
+// With no face chosen (plan 72, Decision 7): beside the ship's own wreck there, else where the ship
+// last stood on the body (ship.lastAt, written by liftOff), else where the approach maps to. A landing
+// at a base passes that base's face and door, so it comes first.
 export function descend(state, ship, bodyId = null, face = null, near = null) {
     const why = bodyId ? canLand(state, ship, bodyId) : canDescend(state, ship);
     if (why)
@@ -596,6 +614,11 @@ export function descend(state, ship, bodyId = null, face = null, near = null) {
     const p = planetById(state, bodyId ?? ship.holding);
     if (face !== null && !(Number.isInteger(face) && face >= 0 && face < facesOf(p.shape).length))
         return "NO SUCH FACE";
+    const last = face === null ? lastStood(state, ship, p) : null;
+    if (last && !wreckLanding(state, ship, p.id)) {
+        face = last.face;
+        near = [last.x, last.y];
+    }
     const chosen = face === null ? null : (() => { const L = layoutOf(state, p, face), b = blockedAt(state, p, "drive", face), [x0, y0] = near ?? [Math.floor(L.origin[0]), Math.floor(L.origin[1])], [x, y] = b(x0, y0) ? nearestFree(L.side, b, x0, y0) : [x0, y0]; return { face, x: (x + 0.5) * K.CELL_UNITS, y: (y + 0.5) * K.CELL_UNITS }; })();
     const wreck = chosen ? null : wreckLanding(state, ship, p.id), at = chosen ?? (wreck ? { ...wreck, face: wreck.face ?? homeFace(p) } : surfacePointFor(state, p, planetAt(p, state.t).pos, ship));
     ship.x = at.x;
@@ -628,6 +651,7 @@ export function liftOff(state, ship) {
         return why;
     const p = planetById(state, ship.surface), space = spaceOf(state, p);
     const at = spacePointFor(p, layoutOf(state, p, faceOf(ship, p)), planetAt(p, state.t).pos, ship), { vel } = planetAt(space, state.t);
+    (ship.lastAt ??= {})[p.id] = { face: faceOf(ship, p), x: Math.floor(ship.x / K.CELL_UNITS), y: Math.floor(ship.y / K.CELL_UNITS) };
     ship.x = at.x;
     ship.y = at.y;
     ship.vx = vel.x;
@@ -820,6 +844,8 @@ function figureWalk(state, ship, p, face, to) {
         return path;
     return findPath(layout.side, blockedAt(state, p, "drive", face), from, to, Infinity, true) ? "OUT OF RANGE" : "NO PATH";
 }
+// The line for a load the hold could not take (plan 72, Proposed 7): ALPHA CARGO FULL: 2 COPPER ORE LEFT.
+function cargoFullLine(state, ship, n, item) { log(state, `${ship.name} cargo full: ${n} ${item} left`); }
 const legTicksOf = (path) => Math.max(1, Math.ceil((pathLength(path) * K.CELL_UNITS) / K.FIGURE_SPEED));
 // The length of a leg in ticks at the figure's straight pace, for the easing.
 function legTicks(x, y, dest) { return Math.max(1, Math.ceil(Math.hypot(dest.x - x, dest.y - y) / K.FIGURE_SPEED)); }
@@ -877,9 +903,16 @@ function tickFigure(state, ship, p, blocked) {
             ship.figure = null;
             return;
         }
-        const n = Math.min(fig.load, cargoRoom(ship));
+        // What the hold cannot take goes back to the field it came from (a cleared rock's Stone is left where he stands), with a line.
+        const n = Math.min(fig.load, cargoRoom(ship)), over = fig.load - n;
         if (n > 0)
             addToHold(ship, fig.ore, n);
+        if (over > 0) {
+            const left = fig.task === "mine" ? fieldsLeft(state, p, face) : null;
+            if (left && left[fig.field] !== undefined)
+                left[fig.field] += over;
+            cargoFullLine(state, ship, over, fig.ore);
+        }
         ship.figure = null;
         return;
     }
@@ -887,10 +920,13 @@ function tickFigure(state, ship, p, blocked) {
     if (at === path.length - 1 && Math.hypot(goal.x - fig.x, goal.y - fig.y) <= K.FIGURE_GOAL) {
         if (fig.phase === "going") {
             if (fig.task === "mine") {
-                const left = fieldsLeft(state, p, face);
-                fig.load = Math.min(fig.collect ? 1 : K.FIGURE_LOAD, left[fig.field] ?? 0, Math.max(0, cargoRoom(ship)));
+                const left = fieldsLeft(state, p, face), there = Math.min(fig.collect ? 1 : K.FIGURE_LOAD, left[fig.field] ?? 0);
+                fig.load = Math.min(there, Math.max(0, cargoRoom(ship)));
                 if (left[fig.field] !== undefined)
                     left[fig.field] -= fig.load;
+                // A load cut short by the hold stays in the field, and the log says so (plan 72, bug 9); a Collect order ends with its own line.
+                if (fig.load < there && !fig.collect)
+                    cargoFullLine(state, ship, there - fig.load, fig.ore);
             }
             fig.phase = "working";
             fig.ticks = 0;
@@ -2107,6 +2143,9 @@ export function step(state, dt) {
         for (const line of tickJobs(state))
             log(state, line);
     state.t = t + dt;
+    // Research (plan 72, Decision 1): a block is known when the clock reaches its t1.
+    for (const line of finishResearch(state))
+        log(state, line);
     runDrones(state, state.t); // drones
 }
 export const POSE_SLACK_S = 1.5, POSE_LEEWAY_S = 0.5;
@@ -2203,10 +2242,53 @@ export function shipLight(state, ship) {
     return lightAt(state, ship.sectorIndex, p ? planetAt(p, state.t).pos : ship);
 }
 // The grids (plan 48): every base with the ships docked at it, and every ship on its own.
-function shipMember(ship, s) {
+function shipMember(state, ship, s) {
     const cargo = { items: ship.items, cap: shipCap(ship) };
     const thrusting = ship.thrust > 0 && !ship.surface && !ship.landed && !ship.holding && !ship.warp;
-    return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting };
+    return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting, wants: () => kitWants(state, ship) };
+}
+// What a ship's Kit may refine (plan 72, Decision 2a): only what something waits on, as how many
+// more of each item are wanted than are held. Three things wait: a frame in reach (unwelded, on the
+// ship's own grid or a base it is at) short of its cost, and what a composite in that cost is made
+// from; the guide's next step (its block's cost, its items, and the thing its act says to refine; and
+// the Smelt at the Kit step while it is undone, whatever the order the ship takes the ladder in);
+// and plan 46's emergency fuel, which planBatch reads from the ship itself. Held is the cargo and
+// the pools of the bases the ship is at; the guide counts the crew's bases too.
+export function kitWants(state, ship) {
+    const wants = {}, docked = dockedStructure(state, ship);
+    const bases = state.structures.filter((s) => !isNpcBase(s) && (s === docked || nearStructure(state, ship, s)));
+    const held = (k) => (ship.items[k] || 0) + bases.reduce((a, s) => a + (s.items[k] || 0), 0);
+    const want = (k, n) => { if (n > 0)
+        wants[k] = Math.max(wants[k] || 0, n); };
+    const cost = {};
+    for (const pieces of [ship.pieces, ...bases.map((s) => s.pieces)])
+        for (const q of pieces)
+            if (!q.welded)
+                for (const [k, n] of Object.entries(blockOf(q.block).cost))
+                    cost[k] = (cost[k] || 0) + n;
+    for (const [k, n] of Object.entries(cost)) {
+        const short = n - held(k);
+        want(k, short);
+        const made = short > 0 ? RECIPES.find((c) => c.name === k) : undefined;
+        if (made)
+            for (const i of made.inputs)
+                want(i, short - held(i));
+    }
+    // Smelt at the Kit is the step that asks the Kit itself: until the ship's track has it, one of anything the Kit makes is waited on.
+    if (state.goals?.tracks[ship.id]?.smelt === undefined)
+        for (const raw of machineOf("cockpit")?.takes ?? []) {
+            const mat = itemOf(raw)?.refinesTo;
+            if (mat)
+                want(mat, 1 - (ship.items[mat] || 0));
+        }
+    const g = guideFor(state, ship, (sh, s) => nearStructure(state, sh, s));
+    if (g) {
+        for (const n of g.needs)
+            want(n.item, n.want - n.have);
+        if (g.act.kind === "refine" && g.act.item)
+            want(g.act.item, (g.act.want ?? 1) - (g.act.have ?? 0));
+    }
+    return wants;
 }
 export function gridsOf(state) {
     const docked = new Map(), out = [];
@@ -2216,13 +2298,13 @@ export function gridsOf(state) {
         if (s && !isNpcBase(s))
             docked.set(s.id, [...(docked.get(s.id) ?? []), ship]);
         else
-            out.push({ grid: { light: shipLight(state, ship), members: [shipMember(ship, null)], fuel: [ship.items] }, structure: null, ships: [ship] });
+            out.push({ grid: { light: shipLight(state, ship), members: [shipMember(state, ship, null)], fuel: [ship.items] }, structure: null, ships: [ship] });
     }
     for (const s of state.structures) {
         if (isNpcBase(s))
             continue;
         const ships = docked.get(s.id) ?? [];
-        const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s), away: !attended(state, s, ships) }, ...ships.map((sh) => shipMember(sh, s))];
+        const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s), away: !attended(state, s, ships) }, ...ships.map((sh) => shipMember(state, sh, s))];
         // The burners take the pool, then a docked ship's cargo over the reserve of each fuel it burns (plan 64).
         out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)], keep: [{}, ...ships.map(reservesOf)] }, structure: s, ships });
     }
@@ -2258,6 +2340,8 @@ export function gasAt(state, s) {
 }
 // While fastForward runs, the first time each machine goes dark, with the sim time.
 let darkWatch = null;
+// While the closed-form fastForward runs, the lines of the machines that stopped for room.
+let fullWatch = null;
 const FUNCTIONAL = new Set(BLOCKS.filter((b) => b.draws || b.makes || b.store || machineOf(b.id)).map((b) => b.id));
 function tickEconomy(state, dt) {
     for (const { grid, structure, ships } of gridsOf(state)) {
@@ -2269,7 +2353,12 @@ function tickEconomy(state, dt) {
             continue;
         }
         const report = tickGrid(grid, dt, darkWatch ? (q, mem) => { if (!darkWatch.has(q.id))
-            darkWatch.set(q.id, { line: `${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined);
+            darkWatch.set(q.id, { line: `${blockOf(q.block).name} on ${mem.name} went dark`, at: state.t }); } : undefined, 
+        // A machine that stops for room says so once (plan 72, bug 9): ALPHA: KIT OUTPUT FULL, 1 GLASS WAITS.
+        (q, mem, item, n) => { const line = `${mem.name}: ${machineOf(q.block)?.name ?? blockOf(q.block).name} output full, ${n} ${item} waits`; if (fullWatch)
+            fullWatch.push(line);
+        else
+            log(state, line); });
         if (structure)
             structure.power = report;
         for (const sh of ships)
@@ -2492,7 +2581,8 @@ function autopilot(state, ship, order, dt) {
             const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, planet, face), [cell(ship.x), cell(ship.y)], [f.x, f.y]);
             if (!way)
                 return finish(`${ship.name} found no way to the field on ${planet.name}`);
-            drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+            // The order ends at the first cell inside COLLECT_CELLS (or the field's own ring, when that is wider): brake for it.
+            drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: (f.x + 0.5) * K.CELL_UNITS, y: (f.y + 0.5) * K.CELL_UNITS }, Math.max(K.COLLECT_CELLS, f.r) * K.CELL_UNITS);
             return;
         }
         const chunk = nearestOre(state, ship, planet.id);
@@ -2544,14 +2634,13 @@ function homeward(state, ship, order, dt, finish) {
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) !== faceOf(base, body))
         return crossToward(state, ship, order, body, faceOf(base, body), finish);
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
-        if (nearStructure(state, ship, base))
+        // The haul ends at rest: at the base's door, or wherever in its area the ship has stopped.
+        const near = nearStructure(state, ship, base);
+        if (near && ship.speed <= 0)
             return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
-        const cell = (v) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
-        const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
-        if (!way)
-            return finish(`${ship.name} found no way to ${base.name}`);
-        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
-        return;
+        if (driveToDoor(state, ship, order, body, base, near))
+            return;
+        return finish(`${ship.name} found no way to ${base.name}`);
     }
     const space = spaceOf(state, body);
     if (ship.holding === space.id && !ship.surface)
@@ -2578,14 +2667,13 @@ function goToBase(state, ship, order, base, dt, finish) {
     if (base.plane === "surface" && ship.surface === body.id) {
         if (!sameFaceAs(state, ship, base))
             return crossToward(state, ship, order, body, faceOf(base, body), finish);
-        if (atPerimeter(state, ship, base))
+        // The order ends at rest (plan 72): at the door, or wherever in the base's area the ship has stopped.
+        const near = atPerimeter(state, ship, base);
+        if (near && ship.speed <= 0)
             return finish(padOnSurface(state, ship, base) ? `${ship.name} parked at ${base.name}` : `${ship.name} reached ${base.name}`);
-        const cell = (v) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face);
-        const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], baseDoor(state, body, base));
-        if (!way)
-            return finish(`${ship.name} found no way to ${base.name}`);
-        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
-        return;
+        if (driveToDoor(state, ship, order, body, base, near))
+            return;
+        return finish(`${ship.name} found no way to ${base.name}`);
     }
     if (ship.surface && ship.surface !== body.id) {
         liftOff(state, ship);
@@ -2616,6 +2704,20 @@ function goToBase(state, ship, order, base, dt, finish) {
         return;
     }
     steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
+}
+// The drive to a surface base's door on the ship's face, braking to stop in the door's cell (plan 72,
+// bug 5). False when there is no way and the ship is outside the base's area; inside it, the ship
+// brakes where it is, and the order ends there.
+function driveToDoor(state, ship, order, body, base, inArea) {
+    const cell = (v) => Math.floor(v / K.CELL_UNITS), face = faceOf(base, body), layout = layoutOf(state, body, face), door = baseDoor(state, body, base);
+    const stop = () => { ship.drive = { turn: 0, accel: ship.speed > 0 ? -1 : 0 }; ship.thrust = 0; order.exe = "STOPPING"; return true; };
+    if (cell(ship.x) === door[0] && cell(ship.y) === door[1])
+        return stop();
+    const way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, face), [cell(ship.x), cell(ship.y)], door);
+    if (!way)
+        return inArea ? stop() : false;
+    drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: (door[0] + 0.5) * K.CELL_UNITS, y: (door[1] + 0.5) * K.CELL_UNITS });
+    return true;
 }
 // Move (a double-click on the ground): drive to a cell of the face the ship is on, round what blocks it.
 // Refused off a surface, without Wheels or a thruster, off the face's grid, on a cell the ship cannot
@@ -2718,7 +2820,7 @@ function driveToCell(state, ship, order, finish) {
     const layout = layoutOf(state, body, order.face), way = surfaceWaypoint(layout.side, shipBlockedAt(state, ship, body, order.face), [cell(ship.x), cell(ship.y)], c);
     if (!way)
         return finish(`${ship.name} found no way there`);
-    drive(ship, order, way[0] === c[0] && way[1] === c[1] ? centre : { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+    drive(ship, order, way[0] === c[0] && way[1] === c[1] ? centre : { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, centre);
 }
 // Follow (plan 63): another ship on the same face of the same body, or in space in the same sector.
 // The order never ends on its own; it ends when the target leaves (another face or body, space,
@@ -2772,7 +2874,7 @@ function follow(state, ship, order, dt, finish) {
             order.exe = "NO WAY";
             return;
         }
-        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+        drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: t.x, y: t.y }, K.FOLLOW_CELLS * K.CELL_UNITS);
         order.exe = "FOLLOWING";
         return;
     }
@@ -2848,7 +2950,7 @@ function harvestRock(state, ship, order, finish) {
     const way = goal && surfaceWaypoint(layout.side, blocked, from, goal);
     if (!way)
         return finish(`${ship.name} found no way to the rock`);
-    drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS });
+    drive(ship, order, { x: (way[0] + 0.5) * K.CELL_UNITS, y: (way[1] + 0.5) * K.CELL_UNITS }, { x: (goal[0] + 0.5) * K.CELL_UNITS, y: (goal[1] + 0.5) * K.CELL_UNITS });
 }
 // A ship beside a surface base sets down on a free pad there when the base has a Computer and lets it dock.
 function padOnSurface(state, ship, base) {
@@ -2907,13 +3009,29 @@ function nearestOre(state, ship, planetId) {
 // cancels the local well; a surface has none.
 // The autopilot drives like a player: turn toward the point, the key held while the nose is near
 // it, the brake when the point is close.
-function drive(ship, order, target) {
+// end (plan 72, bug 5): where the order ends, when `target` is that point or a waypoint toward it.
+// The autopilot then holds the speed it can stop from in the distance left (the way to the
+// waypoint and on to the end, less `margin`, the distance from the end at which the order is
+// satisfied), as the space autopilot does (plan 13): v * v = 2 * brake * left. It never falls
+// under DRIVE_CREEP, so it still reaches the cell that ends the order. A waypoint with no end
+// (the edge of a face being crossed) is taken at speed.
+export const DRIVE_CREEP = 2;
+function drive(ship, order, target, end = null, margin = 0) {
     const want = bradOf(Math.atan2(target.y - ship.y, target.x - ship.x));
     let diff = ((want - ship.brad) % K.BRADS + K.BRADS * 1.5) % K.BRADS - K.BRADS / 2;
     const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
     const turn = Math.abs(diff) < 0.5 ? 0 : Math.sign(diff);
     const facing = Math.abs(diff) <= K.BRADS / 16, there = dist < K.OBSTACLE_AHEAD;
-    ship.drive = { turn, accel: there ? -1 : facing ? 1 : ship.speed > 3 ? -1 : 0 };
+    let accel = there ? -1 : facing ? 1 : ship.speed > 3 ? -1 : 0;
+    if (end) {
+        const left = dist + Math.hypot(end.x - target.x, end.y - target.y) - margin;
+        const vmax = Math.max(DRIVE_CREEP, Math.sqrt(2 * K.DRIVE_BRAKE * Math.max(0, left)));
+        if (ship.speed > vmax)
+            accel = -1;
+        else if (accel > 0 && ship.speed + K.DRIVE_ACCEL > vmax)
+            accel = 0;
+    }
+    ship.drive = { turn, accel };
     ship.thrust = ship.drive.accel > 0 ? 1 : 0;
     order.exe = "DRIVING";
 }
@@ -3170,6 +3288,7 @@ export function fastForward(state, elapsed) {
         }
     const t0 = state.t;
     darkWatch = new Map();
+    fullWatch = elapsed <= K.FAST_FORWARD_TICK_LIMIT ? null : [];
     if (elapsed <= K.FAST_FORWARD_TICK_LIMIT) {
         const before = state.log.length;
         for (let n = Math.round(elapsed / K.DT); n > 0; n--)
@@ -3211,6 +3330,9 @@ export function fastForward(state, elapsed) {
                 lines.push(...completeOrder(state, ship, ship.order, elapsed, t1));
         }
         state.t = t1;
+        // Research that ended while away is known on waking (plan 72, Decision 1): the end time is on the crew.
+        lines.push(...finishResearch(state));
+        lines.push(...(fullWatch ?? []));
         const lost = dropLostOre(state);
         if (lost)
             lines.push(`${lost} ore drifted off`);
@@ -3218,6 +3340,7 @@ export function fastForward(state, elapsed) {
     for (const { line, at } of darkWatch.values())
         lines.push(`${line} after ${formatDuration(at - t0)}`);
     darkWatch = null;
+    fullWatch = null;
     // A gap under ten seconds is a hibernation wake, not an absence: apply it, say nothing.
     if (elapsed < 10)
         return [];

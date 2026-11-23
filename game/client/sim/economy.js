@@ -59,7 +59,9 @@ export function shipCapacity(pieces) { return pieces.filter((q) => q.welded && i
 export function structureCapacity(s) { return s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
-export function planBatch(m, reach, outs, fuelShort = false, on) {
+// wants (plan 72, Decision 2a): given, a Kit starts a batch only for a product it names as wanted;
+// the emergency fuel above needs no one's asking.
+export function planBatch(m, reach, outs, fuelShort = false, on, wants) {
     let best = null, bestCount = Infinity;
     // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
     // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
@@ -71,6 +73,7 @@ export function planBatch(m, reach, outs, fuelShort = false, on) {
             best = { take: [[raw, m.batchIn]], out: KIT_FUEL, n: m.batchOut };
     }
     if (!best && m.kind === "refiner") {
+        let asked;
         for (const raw of RAW_ORDER) {
             const mat = itemOf(raw).refinesTo;
             if (!mat || ALCHEMY_ONLY.includes(raw) || (m.takes && !m.takes.includes(raw)))
@@ -78,6 +81,11 @@ export function planBatch(m, reach, outs, fuelShort = false, on) {
             const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
             if (countIn(reach, raw) < b.in)
                 continue;
+            if (m.id === "kit" && wants) {
+                asked ??= typeof wants === "function" ? wants() : wants;
+                if (!((asked[mat] || 0) > 0))
+                    continue;
+            }
             const have = countIn(reach, mat);
             if (have < bestCount) {
                 bestCount = have;
@@ -120,11 +128,12 @@ export function fuelShortOf(m, mem) {
 // Runs a machine for dt seconds: starts a batch when idle, finishes it, starts the next. A batch
 // whose output has nowhere to go waits finished; a finished batch an over-full inventory admitted
 // lands in the first inventory, so nothing is lost.
-function runMachine(m, q, mem, dt) {
+function runMachine(m, q, mem, dt, onFull) {
     let time = dt;
     for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
         if (!q.batch) {
-            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
+            delete q.stalled;
+            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
             if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n)))
                 return;
             if (plan.out === "Stone")
@@ -149,6 +158,11 @@ function runMachine(m, q, mem, dt) {
                 addItem(first.items, q.batch.out, q.batch.n);
                 q.batch = null;
                 continue;
+            }
+            // Stopped for room: told once, until it delivers (plan 72, bug 9).
+            if (!q.stalled) {
+                q.stalled = true;
+                onFull?.(q, mem, q.batch.out, q.batch.n);
             }
             q.batch.left = 0;
             return;
@@ -175,13 +189,10 @@ function wantsPower(q, mem) {
         return false;
     if (q.batch)
         return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch.n <= o.cap);
-    return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes);
+    return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants);
 }
 const byWeld = (a, b) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
-// One tick of a grid (plan 48, The tick): demand, solar, stores, burners, then darkness newest weld
-// first; then the machines that have Power run, and the Kits, which need none. onDark is told of a
-// consumer that goes dark this tick after being lit.
-export function tickGrid(g, dt, onDark) {
+export function tickGrid(g, dt, onDark, onFull) {
     const all = [];
     let i = 0;
     for (const mem of g.members)
@@ -258,15 +269,20 @@ export function tickGrid(g, dt, onDark) {
         while (q.acc >= CONDENSER_SECONDS - 1e-9) {
             if (!deliver(mem.outs, mem.gas, 1)) {
                 q.acc = CONDENSER_SECONDS;
+                if (!q.stalled) {
+                    q.stalled = true;
+                    onFull?.(q, mem, mem.gas, 1);
+                }
                 break;
             }
             q.acc -= CONDENSER_SECONDS;
+            delete q.stalled;
         }
     }
     for (const { q, mem } of all) {
         const m = machineOf(q.block);
         if (m && !q.paused && !mem.halted && (m.power === 0 || lit.has(q)))
-            runMachine(m, q, mem, dt);
+            runMachine(m, q, mem, dt, onFull);
     }
     const stored = stores.reduce((a, e) => a + (e.q.charge ?? 0), 0), cap = stores.reduce((a, e) => a + blockOf(e.q.block).store, 0);
     return { supply: served, demand, stored, cap };

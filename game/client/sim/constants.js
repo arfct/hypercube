@@ -116,6 +116,9 @@ export const ARRIVE_MARGIN = 150;
 export const AUTOPILOT_RESPONSE = 0.6;
 export const AUTOPILOT_BRAKE_FRACTION = 0.55;
 export const LOG_CAP = 60;
+// Research (plan 72, Decision 1): a learn spends the Data and the block is known this many seconds
+// of sim time later, the same for every block until stage times are set.
+export const RESEARCH_SECONDS = 30;
 export const FAST_FORWARD_TICK_LIMIT = 120;
 // Away time past the tick limit runs machines and Power in steps of FAST_FORWARD_ECONOMY_DT seconds,
 // at most FAST_FORWARD_ECONOMY_STEPS of them (longer steps for longer absences).
