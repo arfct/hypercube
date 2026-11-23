@@ -58,7 +58,10 @@ export type Dest = { items: Items; cap: number };
 // halted: a base with no welded Computer (plan 50), whose machines start nothing and draw nothing.
 // gas: what a Condenser on this member draws (its planet's atmosphere), null where there is none.
 // away: a base none of whose crew is online (plan 64), whose Core draws only while something else there does.
-export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean };
+// wants: what this member's Kit may refine (plan 72, Decision 2a), as how many more of each item
+// something waits on (world.ts, kitWants); asked only when the Kit has a raw to start on. Absent, a
+// Kit refines whatever it is given, as it did before (the tests of this module alone).
+export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean; wants?: () => Items };
 // fuel: what the burners take from, in order; keep, beside it, what each of those holds back (a
 // docked ship's reserve of the fuels it burns, plan 64).
 export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?: Items[] };
@@ -68,7 +71,9 @@ export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?:
 // set it makes nothing), the one lowest under its reserve (ties by the table); null when nothing is
 // in reach, nothing is set or the output would not fit.
 export type Plan = { take: [string, number][]; out: string; n: number };
-export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[]): Plan | null {
+// wants (plan 72, Decision 2a): given, a Kit starts a batch only for a product it names as wanted;
+// the emergency fuel above needs no one's asking.
+export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[], wants?: (() => Items) | Items | null): Plan | null {
   let best: Plan | null = null, bestCount = Infinity;
   // Emergency fuel (plan 46, The Kit): a Kit whose ship is nearly dry (under FUEL_LOW) makes Carbon
   // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
@@ -79,11 +84,13 @@ export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = 
     if (raw) best = { take: [[raw, m.batchIn]], out: KIT_FUEL, n: m.batchOut };
   }
   if (!best && m.kind === "refiner") {
+    let asked: Items | null | undefined;
     for (const raw of RAW_ORDER) {
       const mat = itemOf(raw)!.refinesTo;
       if (!mat || ALCHEMY_ONLY.includes(raw) || (m.takes && !m.takes.includes(raw))) continue;
       const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
       if (countIn(reach, raw) < b.in) continue;
+      if (m.id === "kit" && wants) { asked ??= typeof wants === "function" ? wants() : wants; if (!((asked[mat] || 0) > 0)) continue; }
       const have = countIn(reach, mat);
       if (have < bestCount) { bestCount = have; best = { take: [[raw, b.in]], out: mat, n: b.out }; }
     }
@@ -115,11 +122,12 @@ export function fuelShortOf(m: Machine, mem: { reach: Items[]; pieces: Piece[] }
 // Runs a machine for dt seconds: starts a batch when idle, finishes it, starts the next. A batch
 // whose output has nowhere to go waits finished; a finished batch an over-full inventory admitted
 // lands in the first inventory, so nothing is lost.
-function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
+function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number, onFull?: OnFull): void {
   let time = dt;
   for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
     if (!q.batch) {
-      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
+      delete q.stalled;
+      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
       if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
       if (plan.out === "Stone") q.rocks = (q.rocks ?? 0) + 1;
       q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
@@ -133,6 +141,8 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number): void {
       // filled it since does not strand the output (a Kit mining to a full hold stalled for good).
       const first = mem.outs[0];
       if (first && (q.batch.took ?? 0) >= q.batch.n && totalOf(first.items) + q.batch.n <= first.cap + (q.batch.took ?? 0)) { addItem(first.items, q.batch.out, q.batch.n); q.batch = null; continue; }
+      // Stopped for room: told once, until it delivers (plan 72, bug 9).
+      if (!q.stalled) { q.stalled = true; onFull?.(q, mem, q.batch.out, q.batch.n); }
       q.batch.left = 0; return;
     }
     q.batch = null;
@@ -150,14 +160,16 @@ function wantsPower(q: Piece, mem: GridMember): boolean {
   const m = machineOf(q.block);
   if (!m) return false;
   if (q.batch) return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch!.n <= o.cap);
-  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes);
+  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants);
 }
 
 const byWeld = (a: { q: Piece; i: number }, b: { q: Piece; i: number }) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
 // One tick of a grid (plan 48, The tick): demand, solar, stores, burners, then darkness newest weld
 // first; then the machines that have Power run, and the Kits, which need none. onDark is told of a
 // consumer that goes dark this tick after being lit.
-export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMember) => void): PowerReport {
+// onFull is told of a machine or a Condenser whose output has no room, once per stop.
+export type OnFull = (q: Piece, mem: GridMember, item: string, n: number) => void;
+export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMember) => void, onFull?: OnFull): PowerReport {
   const all: { q: Piece; mem: GridMember; i: number }[] = [];
   let i = 0;
   for (const mem of g.members) for (const q of mem.pieces) if (q.welded && q.block !== "armor") all.push({ q, mem, i: i++ });
@@ -207,11 +219,14 @@ export function tickGrid(g: Grid, dt: number, onDark?: (q: Piece, mem: GridMembe
   for (const { q, mem } of all) {
     if (q.block !== "condenser" || !lit.has(q) || !mem.gas) continue;
     q.acc = (q.acc ?? 0) + dt;
-    while (q.acc >= CONDENSER_SECONDS - 1e-9) { if (!deliver(mem.outs, mem.gas, 1)) { q.acc = CONDENSER_SECONDS; break; } q.acc -= CONDENSER_SECONDS; }
+    while (q.acc >= CONDENSER_SECONDS - 1e-9) {
+      if (!deliver(mem.outs, mem.gas, 1)) { q.acc = CONDENSER_SECONDS; if (!q.stalled) { q.stalled = true; onFull?.(q, mem, mem.gas, 1); } break; }
+      q.acc -= CONDENSER_SECONDS; delete q.stalled;
+    }
   }
   for (const { q, mem } of all) {
     const m = machineOf(q.block);
-    if (m && !q.paused && !mem.halted && (m.power === 0 || lit.has(q))) runMachine(m, q, mem, dt);
+    if (m && !q.paused && !mem.halted && (m.power === 0 || lit.has(q))) runMachine(m, q, mem, dt, onFull);
   }
   const stored = stores.reduce((a, e) => a + (e.q.charge ?? 0), 0), cap = stores.reduce((a, e) => a + blockOf(e.q.block).store!, 0);
   return { supply: served, demand, stored, cap };

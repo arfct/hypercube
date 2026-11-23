@@ -103,14 +103,15 @@ export function createRig(aspect) {
 
   // Sets the pose, tweened over ms (the zoom step's time by default; a turn or a tilt passes
   // TURN_MS, a step between tiers MORPH_MS); animate false cuts.
-  function set(next, { animate = true, ms = ZOOM_MS } = {}) {
+  // ease: the move's own curve, a function of the share of its time gone (a lift-off's, client/launch.js).
+  function set(next, { animate = true, ms = ZOOM_MS, ease = null } = {}) {
     const from = snapshot();
     generation++; tweenEase = 0;
     pose = normalize(next);
     // A change of elevation (into or out of the three-quarter view, a tilt) gets its own minimum time.
     const tilt = Math.abs(pose.el - from.el);
     if (tilt > 1) ms = Math.max(ms, tiltMs(tilt));
-    if (animate && !reduced) { tween = { from, start: performance.now(), ms }; return; }
+    if (animate && !reduced) { tween = { from, start: performance.now(), ms, ease }; return; }
     tween = null; apply(pose);
   }
   // A zoom within a tier (plan 59): moves the target of the move in flight (a zoom, a turn, a step
@@ -133,7 +134,7 @@ export function createRig(aspect) {
   // Steps the tween; returns the camera to render with.
   function update(now) {
     if (tween) {
-      const t = Math.min(1, (now - tween.start) / tween.ms), e = (tween.retarget ? easeOutCubic : easeInOutCubic)(t), f = tween.from;
+      const t = Math.min(1, (now - tween.start) / tween.ms), e = (tween.ease ?? (tween.retarget ? easeOutCubic : easeInOutCubic))(t), f = tween.from;
       tweenEase = e;
       // The centre advances by the share of the half-height change done (plan 39's rule, plan 51),
       // not by time: with the half-height geometric, a time-linear centre outruns the zoom and the

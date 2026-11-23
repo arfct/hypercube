@@ -108,6 +108,7 @@ function docked(seed = "trade") {
 
   // A ship docked at an NPC base keeps its own grid: its Kit refines, the base runs nothing.
   ship.items = { Carbon: 6, "Aluminum ore": 3 };
+  ship.pieces.push({ id: "wait", x: 12, y: 12, z: 2, kind: "cube", dir: "", orient: 0, profile: "straight", color: "", welded: false, by: ship.name, block: "battery" }); // plan 72: a frame waits on the ingot
   for (let i = 0; i < Math.ceil(11 / DT); i++) step(s, DT);
   check("a docked ship's Kit refines in its own cargo; the base gains nothing", ship.items["Aluminum ingot"] === 1 && Object.keys(npc.items).length === 0 && !npc.power);
   check("Undock lifts off the NPC pad", act(s, ship, { type: "undock" }) === null && !ship.pad);

@@ -4,7 +4,8 @@
 // are Material icons. Every button is greyed with the sim's own validator (sim/inventory.ts), the
 // string the server refuses with, and a tap on a greyed one says why.
 import { textRegion, colsFor, itemRun } from "./ascii.js";
-import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure } from "./sim/index.js";
+import { itemName, cols as colsOf } from "./names.js";
+import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure, researched } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 export const AMOUNTS = [1, 10, "all"];
@@ -28,9 +29,21 @@ export function itemLine(name, n, cols) {
 // itself, tapped while editing, or its row in the Computer's panel); then what it waits on, each need
 // with its count, its symbol and its name written out, a raw marked RAW (the symbol alone does not
 // tell Coal from Carbon), wrapped to the column. A docked ship's machines say whose stock they draw on.
-function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [up(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
-const runsWidth = (runs) => runs.reduce((a, r) => a + r[0].length, 0);
-function machineLines(state, owner, pieces, cols = 40) {
+function needRuns(n, k) { return [[`${k} `, "text"], itemRun(n), [itemName(n), "accent"], ...(itemOf(n)?.stage === "raw" ? [[" RAW", "dim"]] : [])]; }
+const runsWidth = (runs) => runs.reduce((a, r) => a + colsOf(r[0]), 0);
+// A machine's list under its status, without the word NEEDS (plan 72, workstreams B and C), from the sim's
+// machineStatus: a Kit with nothing waiting on it (state "idle") lists what it could make from the hold (st.could),
+// names only; a refiner that waits lists by name the raws it takes that the crew has found, with no counts; a lab's
+// missing inputs keep theirs. found(name): has the viewer's crew found the item (sim researched).
+export function needList(m, st, found) {
+  const named = (n) => [itemRun(n), [itemName(n), "accent"]];
+  if (st.state === "idle") return (st.could ?? []).map(named);
+  if (m.kind !== "refiner") return st.needs.map(([n, k]) => needRuns(n, k));
+  return st.needs.filter(([n]) => found(n)).map(([n]) => named(n));
+}
+// A status line's colour: an idle machine is not a fault, so it is dim, never the alert colour.
+export const statusTone = (state) => (state === "running" ? "cyan" : state === "waiting" || state === "stocked" ? "accent" : state === "unset" ? "flag" : state === "idle" ? "dim" : "alert");
+function machineLines(state, owner, pieces, cols = 40, viewer = owner) {
   const ms = pieces.filter((q) => q.welded && machineOf(q.block));
   if (!ms.length) return [];
   const lines = [[["MACHINES", "dim"]]], seen = {};
@@ -40,14 +53,12 @@ function machineLines(state, owner, pieces, cols = 40) {
     const m = machineOf(q.block), st = machineStatus(state, owner, q);
     if (!st) continue;
     const many = ms.filter((p) => p.block === q.block).length > 1 ? ` ${(seen[q.block] = (seen[q.block] || 0) + 1)}` : "";
-    const tone = st.state === "running" ? "cyan" : st.state === "waiting" || st.state === "stocked" ? "accent" : st.state === "unset" ? "flag" : "alert";
-    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, tone]]);
-    if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [up(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
-    let line = null, first = true;
-    for (const [n, k] of st.needs) {
-      const runs = needRuns(n, k);
+    lines.push([[`${up(m.name)}${many} `, "accent"], [st.text, statusTone(st.state)]]);
+    if (m.kind === "lab") lines.push(q.recipes?.length ? [["  MAKES ", "dim"], ...q.recipes.flatMap((r, j) => [itemRun(r, j ? " " : ""), [itemName(r), "accent"]])] : [["  TAP IT IN EDIT TO SET A RECIPE", "dim"]]);
+    let line = null;
+    for (const runs of needList(m, st, (n) => researched(state, viewer, n))) {
       if (line && runsWidth(line) + 2 + runsWidth(runs) > cols) { lines.push(line); line = null; }
-      line = line ? [...line, ["  ", "dim"], ...runs] : [[first ? "  NEEDS " : "        ", "dim"], ...runs]; first = false;
+      line = line ? [...line, ["  ", "dim"], ...runs] : [["  ", "dim"], ...runs];
     }
     if (line) lines.push(line);
   }
@@ -179,7 +190,7 @@ export function createInventory(host, deps) {
       const block = deps.block(), need = loadNeeds(st, me, b.id, block, 1), label = `Load for ${blockOf(block).name}`;
       loadB.hidden = isNpcBase(b); loadB.querySelector(".t").textContent = label;
       arm(loadB, label, typeof need === "string" ? need : null, () => deps.send({ type: "loadfor", structure: b.id, block, n: 1 }), deps);
-      base.machR.set(machineLines(st, b, b.pieces, colsFor(base.mach.clientWidth)));
+      base.machR.set(machineLines(st, b, b.pieces, colsFor(base.mach.clientWidth), me));
     }
   }
   function toggle(on = !open) {

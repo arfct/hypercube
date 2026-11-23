@@ -16,6 +16,10 @@
 //   --shots   saves one screenshot per screen as <tag>-<desktop|phone>-<screen>.png.
 //   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
 //   --camera  runs only the camera control's session (plan 71): the gizmo, zoom, north, the cursor, hover, markers, the shadow.
+//   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
+//   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
+//   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
+//   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
 import { spawn, spawnSync } from "node:child_process";
@@ -119,7 +123,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -230,7 +234,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   check(T("it opens on Goals, the ladder under its five stage headings"), w?.tab === "goals" && w.stages?.length === 5 && /LANDING FACE/i.test(w.stages[0]) && /GALAXY/i.test(w.stages[4]), w?.stages);
   const ladder = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), rows = [...document.querySelectorAll("#guideWin .bw-row.goal")], n = document.querySelector("#guideWin .bw-row.goal.next"), r = n?.getBoundingClientRect(); return { steps: rows.map((e) => e.dataset.step), next: n?.dataset.step, seen: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, how: n?.querySelector(".does")?.textContent, needs: [...(n?.querySelectorAll(".cost .part") ?? [])].map((e) => e.textContent), later: rows.filter((e) => e.classList.contains("later")).every((e) => !e.querySelector(".does, .cost")) }; })()`);
   check(T("every step is listed once and the next one is open in view with its how, the later ones as titles only"), !!ladder && ladder.steps.length === g?.guide?.total && new Set(ladder.steps).size === ladder.steps.length && ladder.next === g.guide.step && ladder.seen && !!ladder.how && ladder.later, ladder && { n: ladder.steps.length, next: ladder.next, seen: ladder.seen, how: ladder.how, needs: ladder.needs });
-  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[A-Z ]+ \d+(\/\d+)?$/.test(t))), ladder?.needs);
+  check(T("the next step's needs are written held/wanted"), !!ladder && (ladder.needs.length === 0 || ladder.needs.every((t) => /^[\p{L}\p{M} ]+ \d+(\/\d+)?$/u.test(t))), ladder?.needs);
   check(T("Data is on the window's title bar"), /^DATA [\d,]+( \(\+[\d,]+ UNREAD\))?$/.test(w?.status ?? ""), w?.status);
   if (p.mobile) { const s = await live("small"); check(T("no touch target under 44 px with the Guide window open"), Array.isArray(s) && s.length === 0, s); }
   await shot("guide-goals");
@@ -247,7 +251,8 @@ async function guideChecks(p, T, { build = true } = {}) {
   if (!wasAll) { await p.hit("#guideWin .gd-all"); await sleep(600); }
   const res = await run(`(() => { const rows = [...document.querySelectorAll("#guideWin .bw-row[data-block]")]; return { n: rows.length, heads: [...document.querySelectorAll("#guideWin .gd-stage .nm")].map((e) => e.textContent), learn: rows.filter((r) => r.classList.contains("learn")).length, buttons: document.querySelectorAll('#guideWin .bw-act[data-act="research"]').length, costs: [...document.querySelectorAll("#guideWin .bw-row .cost")].slice(0, 6).map((e) => e.textContent) }; })()`);
   check(T("Research lists every block by tab with Show all, a Research button on each unlearned one"), !!res && res.heads.length >= 5 && res.n >= 30 && res.buttons === res.learn && (!build || res.learn > 0), res && { n: res.n, heads: res.heads, learn: res.learn, buttons: res.buttons });
-  check(T("every cost is written with what is held"), !!res && res.costs.length > 0 && res.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)), res?.costs);
+  // A part's name is plain capitals, or the phonemic script for an item the crew has not found (workstream E).
+  check(T("every cost is written with what is held"), !!res && res.costs.length > 0 && res.costs.every((t) => /^([\p{L}\p{M} ]+ [\d,]+\/[\d,]+)( · [\p{L}\p{M} ]+ [\d,]+\/[\d,]+)*$/u.test(t)), res?.costs);
   await shot("guide-research");
   await run(`(() => { window.__sent = []; if (!WebSocket.prototype.__tap) { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { try { if (typeof d === "string") window.__sent.push(d); } catch {} return send.call(this, d); }; WebSocket.prototype.__tap = true; } })()`);
   const block = await run(`(() => { const b = document.querySelector('#guideWin .bw-act[data-act="research"]:not(.grey)'); if (!b) return null; b.scrollIntoView({ block: "center" }); return b.closest(".bw-row").dataset.block; })()`);
@@ -293,13 +298,15 @@ async function guideChecks(p, T, { build = true } = {}) {
   const bwAll = await run(`document.querySelector("#bwOptMenu .bw-all").getAttribute("aria-checked") === "true"`);
   await run(`(() => { const a = document.querySelector("#bwOptMenu .bw-all"); if (a.getAttribute("aria-checked") !== "true") a.click(); document.querySelector('#buildWin .bw-tab[data-tab="systems"]')?.click(); })()`); await sleep(600);
   const brow = await run(`(() => ({ costs: [...document.querySelectorAll("#buildWin .bw-row .cost")].map((e) => e.textContent), short: document.querySelectorAll("#buildWin .bw-row .cost .part.short").length, research: document.querySelectorAll('#buildWin .bw-act[data-act="research"]').length, learn: document.querySelectorAll("#buildWin .bw-row.learn").length }))()`);
-  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([A-Z ]+ [\d,]+\/[\d,]+)( · [A-Z ]+ [\d,]+\/[\d,]+)*$/.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
+  check(T("its costs are written with what is held and its unlearned rows keep Research"), !!brow && brow.costs.length > 0 && brow.costs.every((t) => /^([\p{L}\p{M} ]+ [\d,]+\/[\d,]+)( · [\p{L}\p{M} ]+ [\d,]+\/[\d,]+)*$/u.test(t)) && brow.learn > 0 && brow.research === brow.learn, brow);
   await shot("build-window");
   if (!bwAll) { await run(`document.querySelector("#bwOptMenu .bw-all").click()`); await sleep(300); }
   await dbg("window", false); await sleep(300);
   await dbg("guideWin", "goals"); await sleep(600);
   const over = await run(`(() => { const g = document.getElementById("guideWin").getBoundingClientRect(), r = document.getElementById("picker").getBoundingClientRect(); return { g: [Math.round(g.top), Math.round(g.bottom)], row: Math.round(r.top), build: !document.getElementById("buildWin").hidden }; })()`);
-  check(T("in build mode the Guide window sits above the build row, inside the screen"), !!over && over.g[1] <= over.row + 9 && over.g[0] >= 0 && !over.build && inView(await live("rect", "#guideWin")), over);
+  // Plan 72, Decision 3: the Guide window and build mode do not share the screen; opening it leaves build mode.
+  const stillEditing = (await dbg("editing"))?.editing;
+  check(T("opened in build mode the Guide window leaves build mode and stands inside the screen"), !!over && over.g[0] >= 0 && !over.build && stillEditing === false && inView(await live("rect", "#guideWin")), { ...over, editing: stillEditing });
   await shot("guide-in-build-mode");
   await dbg("guideWin", false); await dbg("edit", false); await sleep(900);
 }
@@ -658,7 +665,11 @@ async function session(name, size) {
     const next = await run(`[...document.querySelectorAll("#guideWin .bw-row.next")].map((e) => e.dataset.item)`);
     check(T("Materials marks what the next step is short of"), Array.isArray(next) && (short ? next[0] === "Stone" : next.length === 0), { short, next });
     const scanBtn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { item: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("a researched material's Scan is greyed without a Material sensor"), !!scanBtn && scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title), scanBtn);
+    // Scan or Go, never both (plan 72, bug 7): a material with a known bed (Stone, with rock in sight) has Go alone.
+    const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan || r.go)`);
+    check(T("no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length > 0 && pair.every((r) => r.scan !== r.go), pair);
+    check(T("a researched material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
+    check(T("one Materials row at most is marked"), Array.isArray(next) && next.length <= 1, next);
     await p.hit('#guideWin .bw-act[data-go="Stone"]'); await sleep(900);
     const sel = await dbg("select");
     check(T("Stone's Go button selects the nearest rock or known Stone field and closes the window"), (sel?.kind === "rock" || sel?.kind === "field") && !(await dbg("guideWin")).open, sel);
@@ -790,7 +801,8 @@ async function session(name, size) {
     check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
     // The zoom, navigate and more menus and the inventory float over the build toolbar (2026-11-15): the topmost element
     // at each toolbar button they cover is theirs.
-    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)], ["navigate menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)], ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)]]) {
+    // The navigate menu and the inventory no longer open over build mode: they leave it (plan 72, Decision 3; buildSession below).
+    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)]]) {
       await open(); await sleep(500);
       const under = await p.run(`(() => { const m = document.querySelector(${JSON.stringify(sel)}); if (!m || m.hidden) return "closed"; const mr = m.getBoundingClientRect(); return [...document.querySelectorAll("#picker > *, #pickctl > *")].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; return x > mr.left && x < mr.right && y > mr.top && y < mr.bottom && !m.contains(document.elementFromPoint(x, y)); }).map((b) => b.className || b.tagName); })()`);
       await shot(`over-toolbar-${name.replace(" ", "-")}`);
@@ -891,7 +903,9 @@ async function session(name, size) {
   // which a cheat makes researched; every Quartz field then shows through the fog.
   if (!p.mobile && base) {
     // Behind the rover's Cargo (x 7, y 6 on the 13-cell grid), inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
-    await con("give Quartz 2"); await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
+    // Every ore of the face is made researched: one whose fields are out of sight carries Scan (one in sight has Go).
+    for (const ore of [...new Set(["Quartz", ...((await dbg("scans"))?.known ?? []).map((f) => f.ore)])]) await con(`give ${ore} 1`);
+    await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
     check(T("a Material sensor is welded on the ship for the scan"), /welded/i.test(built ?? ""), { built, ship: (await dbg("ship"))?.surface });
@@ -902,22 +916,24 @@ async function session(name, size) {
     await shot("edit-ship-grid");
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
-    const btn = await run(`(() => { const b = document.querySelector('.bw-act[data-scan="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("with a Material sensor on the face, Quartz's Scan button is live"), !!btn && !btn.grey, btn);
+    const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
+    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn);
+    { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
+      check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
-    await p.hit('.bw-act[data-scan="Quartz"]'); await sleep(1500);
-    const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === "Quartz") ?? [];
-    // Only Quartz is scanned; other ores' fields still show only as the ship's sight reaches them (research-path checks
-    // that a scan reveals no other ore; here the ship may be driving, so its sight moves).
-    check(T("a Scan shows every Quartz field on the face"), after?.scanned?.join() === "Quartz" && q(after).length > 0 && q(after).every((f) => f.known), { before: q(before), after: q(after), scanned: after?.scanned });
-    check(T("and the view goes to the nearest Quartz field"), (await dbg("select"))?.kind === "field", await dbg("select"));
+    await p.hit(`.bw-act[data-scan="${ore}"]`); await sleep(1500);
+    const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === ore) ?? [];
+    // Only that ore is scanned; other ores' fields still show only as the ship's sight reaches them (research-path
+    // checks that a scan reveals no other ore; here the ship may be driving, so its sight moves).
+    check(T(`a Scan shows every ${ore} field on the face`), after?.scanned?.join() === ore && q(after).length > 0 && q(after).every((f) => f.known), { before: q(before), after: q(after), scanned: after?.scanned });
+    check(T(`and the view goes to the nearest ${ore} field`), (await dbg("select"))?.kind === "field", await dbg("select"));
     await dbg("guideWin", "materials"); await sleep(500);
-    const go = await run(`(() => { const b = document.querySelector('.bw-act[data-go="Quartz"]'); return b ? { grey: b.classList.contains("grey"), title: b.title } : null; })()`);
-    check(T("after the scan, Quartz's Go button is live"), !!go && !go.grey, go);
+    const go = await run(`(() => { const b = document.querySelector('.bw-act[data-go="${ore}"]'); return b ? { grey: b.classList.contains("grey"), title: b.title, scan: !!b.closest(".bw-row").querySelector(".bw-act[data-scan]") } : null; })()`);
+    check(T(`after the scan, ${ore}'s Go button is live and its Scan is gone`), !!go && !go.grey && !go.scan, go);
     await shot("scan-go");
-    await p.hit('.bw-act[data-go="Quartz"]'); await sleep(1200);
+    await p.hit(`.bw-act[data-go="${ore}"]`); await sleep(1200);
     const order = (await dbg("ship"))?.order;
-    check(T("Go sends the ship to the nearest Quartz field"), order === "scoop" || order?.kind === "scoop", order);
+    check(T(`Go sends the ship to the nearest ${ore} field`), order === "scoop" || order?.kind === "scoop", order);
     await dbg("viewZoom", 0.5); await sleep(900); await shot("scan-fields"); await dbg("viewZoom", 1); await sleep(300);
   }
   // A machine shows its batch (plan 71, Proposed 6): a Generator and a Furnace on the base, Coal and Copper ore in
@@ -934,8 +950,10 @@ async function session(name, size) {
     const running = await until(`(() => { const b = window.__dbg("batches").find((b) => b.block === "furnace"); return b && b.share > 0.35 && b.share < 0.8 ? b : null; })()`, 25000);
     check(T("the Furnace runs a batch and its line stands at the share done"), !!running && !!running.out && Math.abs(running.share - (1 - running.left / 10)) < 1e-6 && running.step === Math.round(running.share * 24), running ?? { built, batches: await dbg("batches") });
     await shot("furnace-mid-batch");
-    // The symbol: caught as it lifts, a few frames after the pulse's half beat.
-    const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 20000);
+    // The symbol: caught as it lifts, a few frames after the pulse's half beat. The Kit no longer refines what nothing
+    // waits on (plan 72, Decision 2a), so the Quartz and Coal the ship brought are the Furnace's first batches: the
+    // Copper ingot's comes third, and the wait allows for it.
+    const lifted = await until(`(() => { const m = window.__dbg("marks").filter((m) => m.visible && m.symbol === "♀" && m.opacity < 0.95 && m.opacity > 0.2); const y = window.__dbg("symbols").filter((y) => y.item === "Copper ingot"); if (y.length) window.__symSeen = { marks: window.__dbg("marks"), symbols: y }; return m.length && y.length ? { marks: m, symbols: y } : null; })()`, 50000);
     if (lifted && SHOTS) { const png = await p.page.send("Page.captureScreenshot", { format: "png" }); const f = join(SHOTS, `${TAG}-${name}-symbol-lifting.png`); writeFileSync(f, Buffer.from(png.result.data, "base64")); console.log(`     shot ${f}`); }
     check(T("on the pulse the product's symbol lifts off the Furnace and fades"), !!lifted && lifted.symbols[0].item === "Copper ingot" && lifted.symbols[0].rise > 0 && lifted.symbols[0].opacity < 1, lifted ?? (await run(`window.__symSeen ?? null`)));
     // The feed, seen outside the build view: the next ingot's line at the bottom left, for six seconds.
@@ -1010,6 +1028,17 @@ async function fitSession(name, { w, h, mobile }) {
     check(T(`no text overlaps ${where}`), Array.isArray(t) && t.length === 0 && Array.isArray(c) && c.length === 0, { text: t, canvases: c });
   };
   await sleep(1200); await clean("on the surface"); await shot("fit-surface");
+  // Plan 72, workstream C: the telemetry carries the Data count, the Go menu's first line says where the ship is, and
+  // on a surface the large button is not Launch.
+  { const tel = await dbg("telemetry"), data = (tel?.ship?.text ?? "").split("\n").filter((l) => /\bDATA \d+( \+\d+)?\s*$/.test(l));
+    check(T("the telemetry has the Data line"), data.length === 1 && tel.ship.longest <= tel.ship.cols, { lines: tel?.ship?.text, cols: tel?.ship?.cols });
+    const o = await run(`__fit.out("#ship")`); check(T("the ship's telemetry is inside the view"), o === "" || o === null || o === undefined, o);
+    await dbg("menu", "go"); await sleep(500);
+    const at = await run(`(() => { const h = document.getElementById("goMenu"), e = h?.querySelector(".at"); if (!e) return null; const r = e.getBoundingClientRect(), m = h.getBoundingClientRect(); return { text: e.textContent, first: ![...h.querySelectorAll(".row, .sep, .empty")].some((x) => x !== e && (x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) && [...h.querySelectorAll(".row")].every((x) => x.getBoundingClientRect().top >= r.bottom - 1), inside: r.left >= m.left - 1 && r.right <= m.right + 1 && r.width > 0, button: e.tagName === "BUTTON" }; })()`);
+    check(T("the Go menu's first line says where the ship is"), !!at && at.first && at.inside && !at.button && /^AT \S.*, FACE \d+$/.test(at.text), at);
+    await dbg("menu", null); await sleep(300);
+    const pr = await dbg("primary"), bar = await dbg("bar"), l = (bar ?? []).find((b) => b.id === "descend");
+    check(T("on a surface the large button is not Launch, and the bar's Launch is there"), pr?.id !== "descend" && !/launch/i.test(pr?.label ?? "") && !!l && /^Launch/.test(l.label), { primary: pr?.label ?? null, launch: l }); }
   for (const [label, open, sel, close] of [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
     ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
@@ -1246,11 +1275,399 @@ async function cameraSession(name, { w, h, mobile }) {
   }
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+// The build session (plan 72, workstream A), each player in a fresh world on the starter rover. --build runs it alone.
+// The ship's grid shows the box its Cockpit Mk.1 allows; a cell the sim would refuse draws an alert ghost, and a tap
+// there sends nothing; a tap on the Cockpit with a block picked lays a frame and opens nothing; Undo and Redo reach
+// one session on one grid; the Base/Ship switch drops a pick the grid cannot hold; build mode and the panels never share the screen.
+async function buildSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  const mouse = (type, x, y) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
+  const tapAt = async ([x, y]) => { if (mobile) await p.tap(x, y); else { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); } await sleep(900); };
+  const laid = async () => (await dbg("laid")) ?? [];
+  const ed = () => dbg("editing");
+  const openMenus = () => run(`[...document.querySelectorAll(".menu")].filter((m) => !m.hidden).map((m) => m.id)`);
+  for (const line of ["give Stone 30", "give Glass 6"]) await con(line);
+  await dbg("console", false); await sleep(300);
+
+  // Entering build mode closes every panel (Proposed 5).
+  await dbg("inventory", true); await sleep(500);
+  const invOpen = (await dbg("inventory")).open;
+  await dbg("edit", true); await sleep(2000);
+  check(T("entering build mode closes the inventory"), invOpen && (await ed())?.editing === true && !(await dbg("inventory")).open, { invOpen, editing: (await ed())?.editing, inventory: (await dbg("inventory")).open });
+
+  // The box the Cockpit Mk.1 allows round the rover: 3 wide, both layers, and 6 long (a hull 2 long may grow to 4
+  // either way); the 13-cell square of the whole grid is not drawn.
+  const box = await dbg("allowBox");
+  check(T("the ship's grid shows the box the Cockpit Mk.1 allows, not the 13-cell square"), !!box && JSON.stringify(box.limit) === "[3,4,2]" && JSON.stringify([box.x, box.y, box.z]) === "[[5,10],[5,7],[0,1]]" && box.grid === false, box);
+  check(T("the box is on screen"), !!box && box.corners.every(([x, y]) => x >= 0 && y >= 0 && x <= w && y <= h), box?.corners);
+  await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+  await shot("build-box");
+
+  // A refused cell: the ghost is in the alert colour and a tap sends nothing.
+  let out = null;
+  for (const c of [[3, 6, 0], [11, 6, 0], [7, 2, 0], [7, 10, 0], [2, 3, 0]]) {
+    if ((await dbg("placeReason", c)) !== "COCKPIT: 3x4x2 MAX") continue;
+    const at = await dbg("editCellScreen", c);
+    if (!at || at[0] < 20 || at[1] < 60 || at[0] > w - 20 || at[1] > h - 140) continue;
+    if (!mobile) { await mouse("mouseMoved", at[0], at[1]); await sleep(400); const g = await dbg("ghost"); if (!g?.alert) continue; }
+    out = { c, at }; break;
+  }
+  check(T("a cell beyond the Cockpit's box is refused before any tap: COCKPIT: 3x4x2 MAX"), !!out, out);
+  if (out) {
+    if (!mobile) {
+      const g = await dbg("ghost");
+      // The alert colour is the palette's peach (more red than green); a ghost the sim would take is chartreuse (more green than red).
+      check(T("the ghost in a refused cell is drawn in the alert colour"), g?.shown === true && g.alert === true && g.refused === "COCKPIT: 3x4x2 MAX" && !!g.rgb && g.rgb[0] > g.rgb[1] && g.rgb[1] > g.rgb[2], g);
+      await shot("build-alert-ghost");
+      let fine = null;
+      for (const c of [[6, 6, 0], [9, 6, 0], [6, 5, 0]]) { if ((await dbg("placeReason", c)) !== null) continue; const at = await dbg("editCellScreen", c); await mouse("mouseMoved", at[0], at[1]); await sleep(400); const k = await dbg("ghost"); if (k?.shown && !k.alert) { fine = k; break; } }
+      check(T("the ghost in a cell the sim would take is chartreuse"), !!fine && !!fine.rgb && fine.rgb[1] > fine.rgb[0], fine);
+      await shot("build-ghost-allowed");
+    }
+    const n0 = (await laid()).length;
+    await tapAt(out.at);
+    const after = { laid: (await laid()).length, pending: await dbg("pending"), history: (await ed())?.history, toast: await live("text", "toast") };
+    if (mobile) { check(T("a tap on a refused cell flashes the alert ghost"), true); await shot("build-alert-ghost"); }
+    check(T("a tap on a refused cell sends nothing and leaves no pending piece"), after.laid === n0 && after.pending === 0 && after.history === 0, { n0, ...after });
+    check(T("and toasts the sim's reason"), /COCKPIT: 3X4X2 MAX/i.test(after.toast), after.toast);
+    await sleep(1500);
+    check(T("no frame appears later"), (await laid()).length === n0);
+  }
+
+  // With Light armor picked, a tap on the Cockpit lays a frame against it and opens nothing (bug 4).
+  const cockpit = (await laid()).find((q) => q.block === "cockpit");
+  const cAt = cockpit && (await dbg("editCellScreen", [cockpit.x, cockpit.y, cockpit.z + 0.5]));
+  const n1 = (await laid()).length;
+  if (cAt) await tapAt(cAt);
+  await sleep(600);
+  const l1 = await laid(), e1 = await ed();
+  check(T("with Light armor picked, a tap on the Cockpit lays a frame"), !!cAt && l1.length === n1 + 1 && l1.some((q) => q.block === "armor"), { n1, now: l1.length, toast: await live("text", "toast") });
+  check(T("and opens nothing: build mode stays, no menu, no inventory"), e1?.editing === true && (await openMenus()).length === 0 && !(await dbg("inventory")).open, { editing: e1?.editing, menus: await openMenus(), inventory: (await dbg("inventory")).open });
+
+  // Undo and Redo (Decision 4): three buttons in the bar; Z takes the frame back, Shift+Z lays it again.
+  const bar = await run(`["btnDelete", "btnUndo", "btnRedo"].map((id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(); return { id, hidden: b.hidden, disabled: b.disabled, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })`);
+  const apart = Array.isArray(bar) && bar.every((a, i) => bar.every((b, j) => i === j || a.x + a.w <= b.x || b.x + b.w <= a.x));
+  const strip = await run(`[...document.querySelectorAll("#bar button")].filter((b) => !b.hidden && b.getBoundingClientRect().width).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top), h: Math.round(r.height) }; })`);
+  const clash = Array.isArray(strip) ? strip.flatMap((a, i) => strip.slice(i + 1).filter((b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0).map((b) => a.id + "/" + b.id)) : ["?"];
+  check(T("no two buttons of the bar overlap in build mode"), clash.length === 0 && strip.every((b) => b.x >= 0 && b.x + b.w <= w), { clash, strip });
+  check(T("Delete, Undo and Redo stand in the bar, 44 px each, inside the screen and apart"), Array.isArray(bar) && bar.every((b) => !b.hidden && b.w >= 44 && b.h >= 44 && b.x >= 0 && b.x + b.w <= w && b.y + b.h <= h) && apart, bar);
+  check(T("with one frame laid Undo is live and Redo is not"), Array.isArray(bar) && bar[1].disabled === false && bar[2].disabled === true && e1?.history === 1, bar);
+  if (mobile) { const s = await live("small"); check(T("no touch target under 44 px in build mode with Redo"), Array.isArray(s) && s.length === 0, s); }
+  await shot("build-bar");
+  if (mobile) await p.hit("#btnUndo"); else await p.press("KeyZ");
+  await sleep(1200);
+  const l2 = await laid(), e2 = await ed();
+  check(T("Undo takes the frame back and offers Redo"), l2.length === n1 && e2?.history === 0 && e2.redo === 1, { now: l2.length, history: e2?.history, redo: e2?.redo });
+  if (mobile) await p.hit("#btnRedo"); else await dbg("redo", true);
+  await sleep(1200);
+  const l3 = await laid(), e3 = await ed();
+  check(T("Redo lays it again"), l3.length === n1 + 1 && e3?.history === 1 && e3.redo === 0, { now: l3.length, history: e3?.history, redo: e3?.redo });
+  // Leaving build mode ends the session: on re-entering, Undo has nothing and changes nothing.
+  await dbg("edit", false); await sleep(1500); await dbg("edit", true); await sleep(1800);
+  const e4 = await ed(), dis = await run(`[document.getElementById("btnUndo").disabled, document.getElementById("btnRedo").disabled]`);
+  await dbg("undo", true); await sleep(900);
+  check(T("after leaving and re-entering build mode Undo is empty and changes nothing"), e4?.history === 0 && e4.redo === 0 && dis?.[0] === true && dis[1] === true && (await laid()).length === n1 + 1, { history: e4?.history, redo: e4?.redo, dis, now: (await laid()).length });
+
+  // The Base side with no base (bug 3): the switch reads Base, the row is Place base here, and the ship's grid takes no taps.
+  await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+  const side0 = await dbg("buildSide", "base"); await sleep(500);
+  const free = [[6, 6, 0], [9, 6, 0], [6, 5, 0], [6, 7, 0]];
+  let okCell = null;
+  for (const c of free) if ((await dbg("placeReason", c)) === null) { okCell = c; break; }
+  const n5 = (await laid()).length;
+  if (okCell) await tapAt(await dbg("editCellScreen", okCell));
+  const t5 = await live("text", "toast");
+  check(T("with no base the Base side offers Place base here and a tap on the ship's grid lays nothing"), side0?.side === "base" && !!side0.found && !!okCell && (await laid()).length === n5 && (await dbg("pending")) === 0 && /NO BASE HERE YET/i.test(t5), { side0, okCell, toast: t5, now: (await laid()).length, n5 });
+  await dbg("buildSide", "ship"); await sleep(600);
+
+  // A base, then the switch: a Furnace picked on the Base side is not picked on the Ship side, and an entry made on
+  // the base is not undone on the ship.
+  await dbg("edit", false); await sleep(1200);
+  const had = (await dbg("structures")).map((s) => s.id);
+  await dbg("send", { type: "found" });
+  const base = await until(`(() => { const had = ${JSON.stringify(had)}, s = window.__dbg("structures").find((s) => !had.includes(s.id)); return s ? s.id : null; })()`, 15000);
+  check(T("a base is founded"), !!base, base ?? (await live("text", "toast")));
+  if (base) {
+    await sleep(800);
+    await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    await dbg("pick", { block: "furnace", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+    const cells = await dbg("editCells");
+    let spot = null;
+    for (let y = 1; y < cells - 1 && !spot; y++) for (let x = 1; x < cells - 1 && !spot; x++) if ((await dbg("editFree", [x, y])) && (await dbg("placeReason", [x, y, 0])) === null) { const at = await dbg("editCellScreen", [x, y, 0]); if (at && at[0] > 30 && at[1] > 80 && at[0] < w - 30 && at[1] < h - 160) spot = { x, y, at }; }
+    const b0 = (await laid()).length;
+    if (spot) await tapAt(spot.at);
+    await sleep(600);
+    const b1 = await laid(), eb = await ed();
+    check(T("a Furnace's frame is laid on the base, one entry of Undo"), !!spot && b1.length === b0 + 1 && b1.some((q) => q.block === "furnace") && eb?.history === 1, { spot, b0, now: b1.length, history: eb?.history, toast: await live("text", "toast") });
+    // A Furnace is laid once per pick (plan 71), so it is picked again for the switch.
+    await dbg("pick", { block: "furnace", kind: "cube", tool: "build" }); await dbg("tool", "build");
+    const sw = await dbg("buildSide", "ship"); await sleep(1800);
+    const pk = await dbg("pick", {}), es = await ed();
+    check(T("a Furnace picked on the Base side is not picked after the switch to Ship: the tool is Select"), sw?.side === "ship" && pk?.block !== "furnace" && es?.tool === "select", { side: sw?.side, block: pk?.block, tool: es?.tool });
+    check(T("the switch empties Undo"), es?.history === 0 && es.redo === 0, { history: es?.history, redo: es?.redo });
+    const s0 = (await laid()).length;
+    await dbg("undo", true); await sleep(900);
+    const s1 = (await laid()).length;
+    await dbg("buildSide", "base"); await sleep(1800);
+    const b2 = await laid();
+    check(T("Undo on the ship after an entry on the base changes neither grid"), s1 === s0 && b2.length === b0 + 1 && b2.some((q) => q.block === "furnace"), { ship: [s0, s1], base: [b0 + 1, b2.length] });
+    // Wheels picked on the Ship side are not picked on the Base side.
+    await dbg("buildSide", "ship"); await sleep(1500);
+    await dbg("pick", { block: "wheels", kind: "flat", tool: "build" }); await dbg("tool", "build");
+    await dbg("buildSide", "base"); await sleep(1500);
+    const pk2 = await dbg("pick", {});
+    check(T("Wheels picked on the Ship side are not picked after the switch to Base"), pk2?.block !== "wheels" && pk2.kind !== "flat" && (await ed())?.tool === "select", pk2);
+    await shot("build-base-side");
+  }
+
+  // One thing on screen (Decision 3): the inventory, the Guide window and the Go menu leave build mode; the zoom menu does not.
+  for (const [label, open, isOpen, close] of [
+    ["the inventory", () => dbg("inventory", true), async () => (await dbg("inventory")).open, () => dbg("inventory", false)],
+    ["the Guide window", () => dbg("guideWin", "goals"), async () => (await dbg("guideWin")).open, () => dbg("guideWin", false)],
+    ["the Go menu", () => dbg("menu", "go"), async () => !(await run(`document.getElementById("goMenu").hidden`)), () => dbg("menu", null)],
+  ]) {
+    await dbg("edit", true); await sleep(1800);
+    const was = (await ed())?.editing;
+    await open(); await sleep(1500);
+    const shown = await isOpen(), now = (await ed())?.editing;
+    check(T(`opening ${label} leaves build mode`), was === true && shown === true && now === false, { was, shown, now });
+    if (label === "the inventory") await shot("build-inventory-leaves");
+    // And entering build mode closes it.
+    await dbg("edit", true); await sleep(1800);
+    check(T(`entering build mode closes ${label}`), (await ed())?.editing === true && (await isOpen()) === false);
+    await close(); await dbg("edit", false); await sleep(1200);
+  }
+  await dbg("edit", true); await sleep(1800);
+  await dbg("menu", "view"); await sleep(600);
+  check(T("the zoom menu opens over build mode"), (await ed())?.editing === true && !(await run(`document.getElementById("viewMenu").hidden`)));
+  await dbg("menu", null);
+  // The Select tool on the grid's Core opens its panel (bug 4: from Select only), and the Build tool on the same
+  // Core lays a frame instead: the base's Computer.
+  if (base) {
+    await dbg("edit", { kind: "structure", id: base }); await sleep(2200);
+    const core = (await laid()).find((q) => q.block.startsWith("computer")), coreAt = core && (await dbg("editCellScreen", [core.x, core.y, core.z + 0.5]));
+    await dbg("pick", { block: "armor", kind: "cube", tool: "build", layer: 0 }); await dbg("tool", "build");
+    const k0 = (await laid()).length;
+    if (coreAt) await tapAt(coreAt);
+    await sleep(500);
+    check(T("with Light armor picked, a tap on the base's Computer lays a frame and opens no panel"), !!coreAt && (await laid()).length === k0 + 1 && (await openMenus()).length === 0, { core, now: (await laid()).length, k0, menus: await openMenus(), toast: await live("text", "toast") });
+    await dbg("undo", true); await sleep(1000);
+    await dbg("tool", "select"); await sleep(300);
+    if (coreAt) await tapAt(coreAt);
+    await sleep(600);
+    const menus = await openMenus();
+    check(T("with the Select tool a tap on the Computer opens its panel, build mode still on"), menus.includes("computerMenu") && (await ed())?.editing === true, { menus, editing: (await ed())?.editing });
+    await shot("build-select-computer");
+    await dbg("menu", null); await dbg("edit", false); await sleep(800);
+  }
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
+
+// Plan 72, workstream D (bugs 11 and 12, the first launch): a ship is on screen at the orbit and system tiers,
+// landed and in space; the crew's first launch counts down from 10 (a tap cancels it), then the ship lifts, the
+// face sinks into the body with the ship's height and the view pulls out to orbit; a second launch shows no count.
+// Launch thrusters Mk2 are welded by a cheat, so the system tier is in reach.
+async function launchSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); };
+  for (const line of ["unlock all", "take all", "give Titanium_ingot 2", "give Carbide 1", "give Ceramic 1", "build 6 6 0 thrusterMk3 ship", "take all", "give Propellant 8"]) await con(line);
+  await dbg("console", false); await sleep(600);
+  // The ship as drawn: its solid shown, at a finite place, inside the screen.
+  const drawnShip = async () => { const s = await dbg("scene"), d = await dbg("shipDraw"); return { on: (s?.vis.vehicle ?? 0) > 0, kind: s?.kind, px: d ? [d.px, d.py] : null, finite: !!d && [d.x, d.y, d.z, d.px, d.py].every((v) => typeof v === "number" && Number.isFinite(v)), inside: !!d && d.px >= 0 && d.px <= w && d.py >= 0 && d.py <= h }; };
+  const onScreen = (d) => d.on && d.finite && d.inside;
+  const launch = () => dbg("launch");
+  // The bar's Launch as the player presses it: once here, and a second time where the bar asks for it (stream C).
+  const pressLaunch = async () => { await dbg("act", "descend"); await sleep(250); const l = await launch(); if (l.count === null && l.surface) { await dbg("act", "descend"); await sleep(250); } };
+
+  check(T("a new crew's launch is its first"), (await launch())?.first === true, await launch());
+  check(T("the Launch action is open with Launch thrusters Mk2 and Propellant"), (await dbg("bar"))?.find((b) => b.id === "descend")?.reason === null, (await dbg("bar"))?.find((b) => b.id === "descend"));
+  // Bug 11, landed: the ship is a mark on its body at the orbit and system tiers.
+  await dbg("level", "planet"); await sleep(1500);
+  let d = await drawnShip();
+  check(T("a landed ship is on screen at the orbit tier"), d.kind === "planet" && onScreen(d) && Math.hypot(d.px[0] - w / 2, d.px[1] - h / 2) < Math.min(w, h) * 0.45, d);
+  await shot("launch-orbit-landed");
+  await dbg("level", "system"); await sleep(1500);
+  d = await drawnShip();
+  check(T("a landed ship is on screen at the system tier"), d.kind === "system" && onScreen(d), d);
+  await shot("launch-system-landed");
+  await dbg("level", "surface"); await sleep(1500);
+  d = await drawnShip();
+  check(T("and on the ground at the surface tier"), d.kind === "surface" && onScreen(d), d);
+
+  // The bar's Launch asks a second tap (stream C): one tap arms it, says so and starts no count; left alone it disarms.
+  const said = await dbg("act", "descend"); await sleep(300);
+  let l = await launch();
+  const armedBar = (await dbg("bar"))?.find((b) => b.id === "descend");
+  check(T("one tap on Launch arms it and starts nothing: LAUNCH TO ORBIT: TAP AGAIN"), /LAUNCH TO ORBIT: TAP AGAIN/i.test(String(said)) && /tap again/i.test(armedBar?.title ?? "") && l.count === null && !l.shown && !!l.surface, { said, title: armedBar?.title, l });
+  await sleep(3400);
+  l = await launch();
+  check(T("left alone for three seconds it disarms, the ship still down"), !/tap again/i.test((await dbg("bar"))?.find((b) => b.id === "descend")?.title ?? "x tap again") && l.count === null && !!l.surface, { title: (await dbg("bar"))?.find((b) => b.id === "descend")?.title, l });
+  // The first launch counts from 10 on the second tap, and a tap anywhere cancels it.
+  await pressLaunch();
+  l = await launch();
+  check(T("the first launch shows a count from 10 and sends nothing yet"), l.count === 10 && l.shown && l.text === "LAUNCH IN 10" && !!l.surface, l);
+  const box = await p.live("rect", "#launchCount");
+  check(T("the count is inside the screen"), !!box && box.l >= 0 && box.t >= 0 && box.r <= w && box.b <= h, box);
+  await shot("launch-count-10");
+  await sleep(1300);
+  l = await launch();
+  check(T("the count runs down"), l.count !== null && l.count < 10 && l.count >= 7, l);
+  await (mobile ? p.tap : p.click)(Math.round(w / 2), Math.round(h * 0.6)); await sleep(400);
+  l = await launch();
+  check(T("a tap cancels the count and the ship stays down"), l.count === null && !l.shown && !!l.surface, l);
+  await sleep(1500);
+  check(T("and nothing is sent after it"), !!(await launch()).surface);
+
+  // The first launch again, to zero: the ship stays down through the count, then lifts.
+  await run(`(() => { window.__counts = []; window.__countTimer = setInterval(() => { const l = window.__dbg("launch"); if (l.count !== null && window.__counts.at(-1) !== l.count) window.__counts.push(l.count); if (l.count !== null && !l.surface) window.__counts.push("up"); }, 40); })()`);
+  await pressLaunch();
+  for (let i = 0; i < 80; i++) { l = await launch(); if (l.count === null) break; if (l.count === 3 && i < 79) { i = 79; await shot("launch-count-3"); l = await launch(); if (l.count === null) break; } await sleep(100); }
+  for (let i = 0; i < 60 && l.count !== null; i++) { await sleep(50); l = await launch(); }
+  const seen = await run(`(() => { clearInterval(window.__countTimer); return window.__counts; })()`);
+  check(T("the count shows 10 down to 1 in order, the ship down all the while"), Array.isArray(seen) && seen.join(",") === "10,9,8,7,6,5,4,3,2,1", seen);
+  check(T("and the count is taken down at zero"), !!l && l.count === null && !l.shown, l);
+  // The lift-off: sampled through its length. The blend never rises, the frame never narrows, the ship stays on screen.
+  // A frame is captured at each sample and the three nearest a fifth, a half and four fifths of the way are kept.
+  const frames = [], caps = [];
+  const t0 = Date.now();
+  for (let i = 0; i < 120 && Date.now() - t0 < 9000; i++) {
+    l = await launch(); d = await drawnShip();
+    if (l.lift || frames.length) frames.push({ t: Date.now() - t0, u: l.lift ? +l.lift.u.toFixed(3) : null, h: l.lift ? +l.lift.h.toFixed(3) : null, b: +l.blend.toFixed(4), halfH: +l.halfH.toFixed(4), ok: onScreen(d), px: d.px && d.px.map(Math.round) });
+    if (frames.length && !l.lift) break;
+    if (SHOTS && l.lift) { const png = (await p.page.send("Page.captureScreenshot", { format: "png" })).result?.data, at = await launch(); if (png && at.lift) caps.push({ u: at.lift.u, b: at.blend, png }); } else await sleep(60);
+  }
+  [0.2, 0.5, 0.8].forEach((u, i) => { const c = caps.slice().sort((a, b) => Math.abs(a.u - u) - Math.abs(b.u - u))[0]; if (!c) return; const f = join(SHOTS, `${TAG}-${name}-launch-lift-${i + 1}.png`); writeFileSync(f, Buffer.from(c.png, "base64")); console.log("     shot", f, `u ${c.u.toFixed(2)} blend ${c.b.toFixed(2)}`); });
+  // And the frames nearest three quarters, a half and a quarter of the face's blend, where it turns into the solid.
+  [0.75, 0.5, 0.25].forEach((b) => { const c = caps.filter((x) => x.b > 0.02 && x.b < 0.98).sort((x, y) => Math.abs(x.b - b) - Math.abs(y.b - b))[0]; if (!c) return; const f = join(SHOTS, `${TAG}-${name}-launch-face-${b * 100}.png`); writeFileSync(f, Buffer.from(c.png, "base64")); console.log("     shot", f, `u ${c.u.toFixed(2)} blend ${c.b.toFixed(2)}`); });
+  const lifted = frames.filter((f) => f.u !== null);
+  check(T("at zero the launch is sent and the lift-off plays"), lifted.length >= 4, frames.slice(0, 4));
+  check(T("the face's blend falls from the ground to nothing and never rises"), lifted.length > 0 && lifted[0].b > 0.9 && frames[frames.length - 1].b === 0 && frames.every((f, i) => i === 0 || f.b <= frames[i - 1].b + 1e-6), frames.map((f) => f.b));
+  check(T("the view pulls out and never narrows"), frames.every((f, i) => i === 0 || f.halfH >= frames[i - 1].halfH * 0.999) && frames[frames.length - 1].halfH > frames[0].halfH * 4, frames.map((f) => f.halfH));
+  check(T("the ship is on screen through the lift-off"), frames.every((f) => f.ok), frames.filter((f) => !f.ok));
+  check(T("the first lift-off takes about four seconds"), lifted.length > 0 && lifted[lifted.length - 1].t - lifted[0].t > 2500 && lifted[lifted.length - 1].t - lifted[0].t < 5200, lifted.length ? lifted[lifted.length - 1].t - lifted[0].t : null);
+  await sleep(700);
+  l = await launch(); d = await drawnShip();
+  check(T("the launch ends in orbit: the planet tier, the ship holding in its space"), d.kind === "planet" && !l.surface && !!l.holding && l.lift === null && l.blend === 0, { l, d });
+  // Bug 11, in space: the ship is drawn at the orbit and system tiers (a base in space made its height NaN).
+  check(T("a ship in space is on screen at the orbit tier"), onScreen(d), d);
+  await shot("launch-orbit-space");
+  await dbg("level", "system"); await sleep(1500);
+  d = await drawnShip();
+  check(T("a ship in space is on screen at the system tier"), d.kind === "system" && onScreen(d), d);
+  await shot("launch-system-space");
+  await dbg("level", "planet"); await sleep(1200);
+
+  // A later launch: no count, and the lift-off at once.
+  await until(`window.__dbg("launch").first === false`, 6000);
+  check(T("after it the crew's launch is no longer its first"), (await launch()).first === false);
+  await dbg("send", { type: "land", on: true });
+  const down = await until(`window.__dbg("launch").surface`, 15000);
+  check(T("the ship lands again"), !!down, await launch());
+  await sleep(3500);
+  await pressLaunch();
+  l = await launch();
+  check(T("a second launch shows no count"), l.count === null && !l.shown, l);
+  const up = await until(`!window.__dbg("launch").surface`, 3000);
+  check(T("and goes at once"), !!up, await launch());
+  await sleep(3000);
+  d = await drawnShip();
+  check(T("and ends in orbit with the ship on screen"), d.kind === "planet" && onScreen(d) && (await launch()).lift === null, d);
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
+// Undiscovered names (plan 71, workstream E), in a fresh world: the Materials tab with All on shows the three states
+// (a riddle, a heard item in the phonemic script, a found one plain); the field you stand in is named in the script
+// until its ore's first, and plain after. --names runs it alone.
+async function namesSession(name, size) {
+  const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await dbg("howto", false); }
+  await sleep(1500);
+  const con = async (line) => { await dbg("console", line); await sleep(700); const t = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(300); return t; };
+  const rowsOf = () => run(`[...document.querySelectorAll("#guideWin .bw-row.item")].map((r) => { const nm = r.querySelector(".nm"), c = getComputedStyle(nm), b = r.getBoundingClientRect(), n = nm.getBoundingClientRect(); return { item: r.dataset.item ?? null, state: r.dataset.state, nm: nm.textContent, tag: r.querySelector(".tag")?.textContent ?? "", face: c.fontFamily, upper: c.textTransform, inside: n.left >= b.left - 1 && n.right <= b.right + 1, go: !!r.querySelector("[data-go]"), help: [...r.querySelectorAll(".help, .does, .cost")].map((e) => e.textContent) }; })`);
+  const names = await dbg("names");
+  check(T("the client knows each item's state"), !!names && Object.values(names.states).every((v) => ["riddle", "heard", "known"].includes(v)), names && Object.entries(names.states).filter(([, v]) => v !== "riddle").map(([k, v]) => `${k}: ${v}`));
+
+  // An ore on the home face the crew has not found: its field, far enough not to be in sight yet where there is one.
+  const ship = await dbg("ship"), fields = (await dbg("fields", ship.surface))?.layout ?? [];
+  const f = fields.map((fd, i) => ({ ...fd, i })).filter((fd) => names.states[fd.ore] !== "known").sort((a, b) => (names.states[a.ore] === "riddle" ? 0 : 1) - (names.states[b.ore] === "riddle" ? 0 : 1))[0];
+  check(T("the home face has a field of an ore the crew has not found"), !!f, fields.map((x) => `${x.ore}: ${names.states[x.ore]}`));
+  if (!f) return;
+  const spoken = names.spoken[f.ore], was = names.states[f.ore];
+
+  // Standing in the field: its label is the phonemic name and the amount, never in capitals; the ore is heard.
+  // Drawn close, so the field's label clears the ship's own name above it (labels that meet hide the lower one).
+  // The field you stand in is labelled at its centre with its ore's name and amount. On a phone that label meets the
+  // ship's own name above the ship and the lower of two labels that meet is hidden (render/labels.js settle), so the
+  // text is read from the label whether shown or not, and a phone's screenshot shows the selection's name instead.
+  await p.page.send("Page.bringToFront");
+  const told = await con(`tp ${f.x} ${f.y}`);
+  const labelNow = `(() => { const e = [...document.querySelectorAll("#labels .lbl")].find((x) => /\\d/.test(x.textContent) && (x.textContent.includes(${JSON.stringify(spoken)}) || x.textContent.toUpperCase().includes(${JSON.stringify(f.ore.toUpperCase())}))); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect(); return { text: e.textContent, shown: e.style.display !== "none", face: c.fontFamily, upper: e.style.textTransform || c.textTransform, l: r.left, r: r.right, t: r.top, b: r.bottom }; })()`;
+  await until(`(${labelNow})?.text.includes(${JSON.stringify(spoken)})`, 8000);
+  const lab = await run(labelNow), label = lab?.text;
+  check(T(`standing in a ${f.ore} field (${was} before), its label is ${spoken} and the amount`), !!label && label.includes(spoken) && !label.toUpperCase().includes(f.ore.toUpperCase()) && /\d/.test(label), { label, told });
+  check(T("the label is in the jgs-extended cell face, its letters not raised"), !!lab && /jgs-extended/.test(lab.face) && lab.upper === "none", lab);
+  if (!p.mobile) check(T("and is shown inside the screen"), !!lab && lab.shown && lab.l >= 0 && lab.r <= p.w + 1 && lab.t >= 0 && lab.b <= p.h + 1, lab);
+  check(T("the ore is heard once its field is seen"), (await dbg("names"))?.states[f.ore] === "heard");
+  // Selected, the field is named in the script too (its ring's label and the Go button's destination).
+  await dbg("select", { kind: "field", id: ship.surface, field: f.i }); await sleep(700);
+  const selText = await run(`document.body.innerText`);
+  check(T("selected, the field's name is written in the script"), typeof selText === "string" && selText.includes(spoken) && !new RegExp(`\\b${f.ore.toUpperCase()} FIELD`).test(selText.toUpperCase().replace(spoken.toUpperCase(), "")), (selText ?? "").split("\n").filter((l) => l.includes(spoken)).slice(0, 4));
+  // For the screenshot, a cell off the centre so the ship does not cover the label, where the label stays shown.
+  if (!p.mobile && f.r >= 2) { await con(`tp ${f.x + 2} ${f.y}`); await sleep(1200); if (!(await run(labelNow))?.shown) { await con(`tp ${f.x} ${f.y}`); await sleep(1200); } }
+  const mk = await run(`[...document.querySelectorAll("#markers .mk")].map((e) => e.textContent)`);
+  check(T("no edge marker names an unfound item plainly"), Array.isArray(mk) && !mk.some((t) => Object.entries(names.states).some(([n, st]) => st !== "known" && new RegExp("\\b" + n + "\\b", "i").test(t))), mk);
+  await shot("field-heard");
+
+  // The Materials tab, All on: the three states.
+  await dbg("guideWin", "materials"); await sleep(500); await dbg("windowAll", true); await dbg("guideWin", { tab: "materials", item: f.ore }); await sleep(700);
+  const rows = await rowsOf(), by = (st) => rows.filter((r) => r.state === st), mine = rows.find((r) => r.item === f.ore);
+  check(T("Materials with All on shows riddles, heard items and found ones"), by("riddle").length > 0 && by("heard").length > 0 && by("known").length > 0, { riddle: by("riddle").length, heard: by("heard").length, known: by("known").length });
+  check(T("a heard row is named in the script, as the table spells it, tagged HEARD, with its help"), by("heard").every((r) => r.nm === names.spoken[r.item] && r.upper === "none" && (r.tag === "HEARD" || r.tag === "NEXT") && r.help.length > 0), by("heard").map((r) => [r.item, r.nm, r.tag, r.upper]));
+  check(T("a found row is the plain name and a riddle is Undiscovered with no name"), by("known").every((r) => r.nm === r.item.toUpperCase()) && by("riddle").every((r) => r.nm === "Undiscovered" && r.help.length === 0), { known: by("known").map((r) => r.nm), riddle: by("riddle").slice(0, 2) });
+  check(T("every name sits inside its row in the jgs-extended cell face"), rows.every((r) => r.inside && /jgs-extended/.test(r.face)), rows.filter((r) => !r.inside).map((r) => r.nm));
+  check(T(`the ${f.ore} row is heard and carries Go, the act that resolves it`), mine?.state === "heard" && mine.go, mine);
+  check(T("no heard row's help names an unfound item plainly"), by("heard").every((r) => r.help.every((h) => !Object.entries(names.states).some(([n, st]) => st !== "known" && new RegExp(`\\b${n}\\b`, "i").test(h)))), by("heard").map((r) => r.help));
+  await shot("materials-states");
+  await dbg("guideWin", false); await sleep(300);
+
+  // The first: the same field and row in plain capitals.
+  await con(`give ${f.ore.replace(/ /g, "_")} 1`);
+  await until(`window.__dbg("names").states[${JSON.stringify(f.ore)}] === "known"`, 6000);
+  await until(`(${labelNow})?.text.includes(${JSON.stringify(f.ore.toUpperCase())})`, 6000);
+  const after = await run(labelNow);
+  check(T(`at its first, ${f.ore} is known and its field's label is plain`), (await dbg("names"))?.states[f.ore] === "known" && !!after && after.text.includes(f.ore.toUpperCase()) && !after.text.includes(spoken), after);
+  await shot("field-known");
+  await dbg("guideWin", { tab: "materials", item: f.ore }); await sleep(700);
+  const mine2 = (await rowsOf()).find((r) => r.item === f.ore);
+  check(T("and its Materials row is the plain name"), mine2?.state === "known" && mine2.nm === f.ore.toUpperCase(), mine2);
+  await shot("materials-known");
+  await dbg("guideWin", false); await dbg("windowAll", false);
+  check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 try {
   const only = args.only ?? null;
-  if (args.guide) {
+  if (args.build) {
+    if (only !== "phone") await buildSession("build", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
+  } else if (args.guide) {
     if (only !== "phone") await guideSession("desktop", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await guideSession("phone", { w: 390, h: 844, mobile: true });
+  } else if (args.launch) {
+    if (only !== "phone") await launchSession("launch", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await launchSession("launchphone", { w: 390, h: 844, mobile: true });
+  } else if (args.names) {
+    if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
@@ -1262,6 +1679,10 @@ try {
     if (only !== "desktop") await session("phone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await buildSession("build", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);

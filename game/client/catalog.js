@@ -11,6 +11,8 @@ import { crewOf } from "./sim/crew.js";
 import { basesInReach } from "./sim/inventory.js";
 import { mayTake } from "./sim/access.js";
 import { isNpcId } from "./sim/npc.js";
+import { knowledgeOf, named } from "./sim/names.js";
+import { veilText, shown as shownName } from "./names.js";
 
 const up = (s) => String(s).toUpperCase();
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
@@ -102,7 +104,17 @@ export function helpLines(name) {
 // goReason(name): why the row's Go button may not run now (no known bed), or null; omitted, no Go button.
 // Plan 71: every row also carries `have`, what is held (heldOf), and a row the next step needs `want`, the amount the
 // step asks for (guideNeeds; null where it names no amount).
+// Plan 71, workstream E: every row carries `state` (sim/names.ts: riddle, heard or known) and `label`, the name as
+// written: plain when found, in the phonemic script when heard. A heard item is listed with All off too, with its
+// help (written in the script where it names what the crew has not found) and Go where a bed of it is known: the
+// veiled name stands beside the act that resolves it. A riddle row is the riddle alone, as before.
 export function itemRows(state, ship, all, guide = null, goReason = null) {
+  const know = knowledgeOf(state, ship, guide), nm = (r) => {
+    if (r.notYet) return { ...r, state: "known", label: up(r.name) };
+    const n = shownName(know, r.name);
+    return { ...r, state: n.state, label: n.state === "riddle" ? null : n.text, ...(r.lines ? { lines: r.lines.map((l) => veilText(know, l)) } : {}) };
+  };
+  const heard = (name) => named(know, name).state === "heard";
   const held = heldOf(state, ship), needs = guideNeeds(guide, held), wants = new Map(needs.map((n) => [n.item, n]));
   const found = new Set(discovered(state, ship)), need = new Set(guide?.items ?? []), rows = [];
   const counts = (r) => { const n = wants.get(r.name); return { ...r, have: n && r.next ? n.have : held[r.name] ?? 0, ...(r.next ? { want: n?.want ?? null } : {}) }; };
@@ -112,12 +124,13 @@ export function itemRows(state, ship, all, guide = null, goReason = null) {
     // scan: a researched item with an ore field carries the Scan button, with why it may not run now (plan 47, 2026-11-15).
     // go: an item with a bed (an ore field, or rock for Stone) shown on its row carries the Go button.
     const scan = found.has(it.name) && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
-    const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name)) ? { reason: goReason(it.name) } : null;
+    const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name) || heard(it.name)) ? { reason: goReason(it.name) } : null;
     if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan, go });
     else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: helpLines(it.name), scan, go });
+    else if (heard(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: false, heard: true, lines: helpLines(it.name), scan: null, go });
     else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint });
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).
   const order = [...need];
-  return [...rows.filter((r) => r.next).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)), ...rows.filter((r) => !r.next)].map(counts);
+  return [...rows.filter((r) => r.next).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)), ...rows.filter((r) => !r.next)].map(counts).map(nm);
 }

@@ -6,13 +6,14 @@
 // build window's (plan 59), not the bar's.
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
+import { itemName } from "./names.js";
 import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
 const up = (s) => String(s).toUpperCase();
 // A selection ({kind, id, field}) as a Go target for the sim's canGo.
-function goTarget(sel) { return sel ? { kind: sel.kind, id: sel.id, field: sel.field ?? null } : null; }
+function goTarget(sel) { return sel ? { kind: sel.kind, id: sel.id, field: sel.field ?? null, ...(sel.kind === "field" && Number.isInteger(sel.face) ? { face: sel.face } : {}) } : null; }
 // The message Go sends for a selection: a warp, home, a base on the ship's surface (driven to), a planet (a base's planet), loose ore, or a
 // field: the figure when it is in range on foot, else the drive there.
 export function goMessage(state, ship, sel) {
@@ -27,10 +28,11 @@ export function goMessage(state, ship, sel) {
   if (sel.kind === "rock") return { type: "clear", x: sel.x, y: sel.y };
   if (sel.kind === "sample") return { type: "sample", x: sel.x, y: sel.y };
   if (sel.kind === "field") {
-    const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
+    const p = state.sector.planets.find((q) => q.id === sel.id) ?? state.sector.moons?.find((q) => q.id === sel.id), f = p && ship.surface === p.id && (sel.face ?? ship.face ?? homeFace(p)) === (ship.face ?? homeFace(p)) ? layoutOf(state, p, ship.face ?? undefined).fields[sel.field] : null;
     // The figure walks only to a field in range that the ship has seen (sendFigure); else the ship drives there.
     if (f && !ship.figure && seenBy(state, ship, p, ship.face ?? homeFace(p), f.x, f.y)) { const c = fieldCentre(f); if (Math.hypot(c.x - ship.x, c.y - ship.y) <= FIGURE_RANGE_CELLS * CELL_UNITS) return { type: "figure", field: sel.field }; }
-    return { type: "order", kind: "scoop", target: sel.id, field: sel.field };
+    // A field on another face of the body (plan 72): the order carries the face, and the ship crosses in flight.
+    return { type: "order", kind: "scoop", target: sel.id, field: sel.field, ...(Number.isInteger(sel.face) && p && ship.surface === p.id && sel.face !== (ship.face ?? homeFace(p)) ? { face: sel.face } : {}) };
   }
   return null;
 }
@@ -106,7 +108,8 @@ export function barActions(state, ship, view) {
     sel && sel.kind === "sample"
       ? { id: "go", label: `${selName(state, sel)}, ${SAMPLE_RULE}`, icon: "near_me", reason: sampleReason(state, ship, sel, view.seen), msg: goMessage(state, ship, sel) }
       : { id: "go", label: sel ? `Go to ${selName(state, sel)}` : "Go", icon: "near_me", reason: canGo(state, ship, goTarget(sel)), msg: goMessage(state, ship, sel) },
-    surface ? { id: "descend", label: "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false } }
+    // Launch asks a second tap (plan 72, Decision 5a): armed by the first, it says so for LAUNCH_ARM_MS.
+    surface ? { id: "descend", label: view.launchArmed ? "Launch to orbit: tap again" : "Launch", icon: "north", reason: canLaunch(state, ship), msg: { type: "land", on: false }, on: !!view.launchArmed }
       : landAction(state, ship, sel, view.landIntent),
     // On a surface Dock is Park, and leaving the pad is Drive off (plan 60).
     pad ? { id: "dock", label: surface ? "Drive off" : "Undock", icon: surface ? "directions_car" : "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
@@ -135,7 +138,8 @@ export function selName(state, sel) {
 export function fieldName(state, bodyId, field, face) {
   const p = state.sector.planets.find((q) => q.id === bodyId) ?? state.sector.moons?.find((q) => q.id === bodyId);
   const f = p && Number.isInteger(field) ? layoutOf(state, p, face ?? undefined).fields[field] : null;
-  return `${f ? `${up(f.ore)} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
+  // The ore by the name the crew has for it (plan 71, workstream E): plain once found, else in the phonemic script.
+  return `${f ? `${itemName(f.ore, { met: true })} ` : ""}FIELD ${field + 1} ON ${bodyName(state, bodyId)}`;
 }
 
 // The large button (plan 43): the one action most likely wanted now, its label and icon, or a
@@ -166,11 +170,49 @@ export function primaryAction(state, ship, view) {
   // On a surface, inside a base's area: Park when a pad is free (plan 60); the base's tier is the parked vehicle's.
   if (near && ship.surface && !canDock(state, ship)) return { id: "dock", label: "PARK", icon: "local_parking", reason: null, msg: { type: "dock" } };
   if (near && !ship.surface) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
-  if (ship.surface) {
-    const reason = canLaunch(state, ship);
-    // A ship with no thruster has no launch to offer: no large act (welding one is an edit, not an action).
-    if (reason === "NO FLIGHT ENGINE") return null;
-    return { id: "descend", label: reason ?? "LAUNCH", icon: "north", reason, msg: { type: "land", on: false } };
-  }
+  // On a surface with nothing near there is no large act (plan 72, Decision 5a): Launch is the bar's alone, where it
+  // asks a second tap (createLaunch), so neither the large button nor Enter lifts the ship off.
   return null;
+}
+
+// ---- Launch (plan 72, Decision 5a) ----
+// How long the bar's Launch stays armed after its first tap, and what the first tap says.
+export const LAUNCH_ARM_MS = 3000;
+export const LAUNCH_ARMED = "LAUNCH TO ORBIT: TAP AGAIN";
+let launchHook = null;
+/**
+ * The hook on a confirmed launch (the second tap), for the first launch's countdown and animation (plan 72, workstream
+ * D). fn({ state, ship, msg, send }) is called in place of sending: msg is the launch message ({ type: "land",
+ * on: false }) and send() sends it, once, whenever fn calls it (at the count's zero; never, when the count is
+ * cancelled). fn returns true when it has taken the launch over; any other return and the message is sent at once, as
+ * with no hook. Returns the hook it replaces (null for none), so a caller can wrap or restore it.
+ */
+export function onLaunchConfirmed(fn) { const was = launchHook; launchHook = typeof fn === "function" ? fn : null; return was; }
+/**
+ * The bar's Launch: the first tap arms it and sends nothing, a second within `ms` launches; after `ms`, or for another
+ * ship, or off the surface, a tap arms again. now(): milliseconds on any one clock.
+ *   armed(ship)                        is a second tap a launch now?
+ *   press(state, ship, action, send)   action: the bar's Launch (barActions' "descend" on a surface); send(msg): the
+ *                                      page's. Returns { toast } (refused, with the reason), { armed: true, toast }
+ *                                      (the first tap) or { confirmed: true, taken } (the second: sent, or taken over
+ *                                      by onLaunchConfirmed's hook).
+ *   disarm()
+ */
+export function createLaunch({ now = () => performance.now(), ms = LAUNCH_ARM_MS } = {}) {
+  let until = -Infinity, who = null;
+  const armed = (ship) => !!ship && !!ship.surface && who === ship.id && now() < until;
+  return {
+    armed, disarm() { until = -Infinity; who = null; },
+    press(state, ship, action, send) {
+      if (!ship || !action || action.id !== "descend" || !action.msg || action.msg.on !== false) return { toast: "ONLY FROM A SURFACE" };
+      if (action.reason) { until = -Infinity; return { toast: action.reason }; }
+      if (!armed(ship)) { who = ship.id; until = now() + ms; return { armed: true, toast: LAUNCH_ARMED }; }
+      until = -Infinity; who = null;
+      let sent = false;
+      const ctx = { state, ship, msg: action.msg, send: () => { if (!sent) { sent = true; send(action.msg); } } };
+      const taken = !!launchHook && launchHook(ctx) === true;
+      if (!taken) ctx.send();
+      return { confirmed: true, taken };
+    },
+  };
 }

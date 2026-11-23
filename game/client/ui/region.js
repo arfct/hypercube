@@ -7,6 +7,7 @@ import { THEME, fillBar } from "./theme.js";
 // Plan 37: an item's symbol is a square tile in its family's colour with the symbol's outline
 // (glyphs.js) in the world colour. The tile is two cells wide and a third cell keeps it off the next letter, so a run
 // carries the symbol and two spaces under the role TILE + colour; the region clears those cells and lays the tile over them.
+import { upper as raise, cols } from "../names.js";
 export const TILE = "tile:";
 /** An item's symbol as a run, `lead` before it: [lead + symbol + "  ", TILE + colour], three columns. */
 export function itemRun(name, lead = "") {
@@ -19,7 +20,7 @@ const MARK = /\u0001(.*?)\u0002/gu;
 /** A string line with item marks as runs: text in `fg` (upper-cased with `upper`), each mark as its tile run. */
 export function markedRuns(line, fg = "accent", upper = false) {
   const runs = [];
-  const text = (s) => runs.push([upper ? s.toUpperCase() : s, fg]);
+  const text = (s) => runs.push([upper ? raise(s) : s, fg]);
   let at = 0;
   for (const m of line.matchAll(MARK)) {
     if (m.index > at) text(line.slice(at, m.index));
@@ -36,7 +37,7 @@ export const plain = (line) =>
   runsOf(line, "")
     .map(([t]) => t)
     .join("");
-export const width = (line) => [...plain(line)].length;
+export const width = (line) => cols(plain(line));
 
 /** Clears a grid's tile cells (they become spaces) and returns the tiles to lay over them: one per symbol. */
 export function tilesOf(g) {

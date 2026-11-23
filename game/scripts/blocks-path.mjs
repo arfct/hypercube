@@ -2,7 +2,8 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
-import { learn, defaultHull, knowAll, sizeReason, SHIP_CELLS } from "../client/sim/index.js";
+import { waitFor } from "./lib/waits.mjs";
+import { researchNow, learn, defaultHull, knowAll, sizeReason, SHIP_CELLS } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
 
@@ -112,6 +113,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const { state } = world([]);
   const ship = spawnFlyer(state, "KIT");
   ship.x += 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
+  waitFor(ship, "battery"); // plan 72: the Kit refines only what something waits on, here a frame's Aluminum ingot
   run(state, 9.9);
   const early = ship.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
@@ -121,6 +123,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const { state } = world([]);
   const ship = spawnFlyer(state, "REGO");
   ship.x += 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
+  waitFor(ship, "battery", 3);
   run(state, 30.1);
   check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Kit", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
 }
@@ -233,7 +236,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   ship.items = { Stone: 3, Ceramic: 2 };
   check("the weld spends the Furnace's cost from the cargo", weldPiece(state, ship, id, "f1") === null && cargoOf(ship) === 0);
   state.crews[0].data = 300;
-  check("learning the Battery spends 300 Data and opens it", learn(state, ship, "battery") === null && state.crews[0].data === 0 && placePiece(state, ship, id, cube("b1", 1, "battery")) === null);
+  check("learning the Battery spends 300 Data and opens it", learn(state, ship, "battery") === null && state.crews[0].data === 0 && (researchNow(state, state.crews[0]), placePiece(state, ship, id, cube("b1", 1, "battery")) === null));
   check("learning it again is refused", learn(state, ship, "battery") === "ALREADY KNOWN" && learn(state, ship, "alembic") === "NEEDS 300 DATA" && learn(state, ship, "nope") === "UNKNOWN BLOCK");
   check("grinding the Furnace returns 3 Stone and 2 Ceramic", removePiece(state, ship, id, "f1") === null && ship.items.Stone === 3 && ship.items.Ceramic === 2);
   check("a Cockpit is refused on a base", placePiece(state, ship, id, cube("c1", 2, "cockpit")) === "ONLY ON A SHIP");

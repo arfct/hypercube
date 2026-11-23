@@ -3,7 +3,7 @@
 // the order not mattering, base tracks from before merged in, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
 import { knowAll } from "../client/sim/index.js";
-import { nearStructure, learn, crewOf, dataOf, priceOf, defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
+import { nearStructure, learn, researchNow, crewOf, dataOf, priceOf, defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); if (!ok) failures++; };
@@ -209,6 +209,8 @@ check("being in another sector completes Warp, and every step but the two this s
   check("an unlearned Alembic the crew cannot pay for: the Data step, the block still marked", g.step === "lab" && g.block === "alembic" && g.title === "Gather samples" && g.why === "Data to learn Alembic" && g.data.need === priceOf("alembic"), JSON.stringify(g));
   crew.data = priceOf("alembic"); check("the Data held, the step is the Alembic's again and the act is learn", G().title === "Weld an Alembic" && G().act.kind === "learn");
   check("learning it is accepted", learn(w, h, "alembic") === null && dataOf(w, h) === 0);
+  g = G(); check("while it is researched the step is the Alembic's and the act is the wait, not a Data step", g.title === "Weld an Alembic" && g.data === null && g.act.kind === "learn" && g.act.text === "Researching Alembic", JSON.stringify(g.act));
+  researchNow(w, crew);
   g = G(); check("learned, the act moves to its cost", g.data === null && (g.act.kind === "collect" || g.act.kind === "refine"), JSON.stringify(g.act));
   // The journeys.
   at("orbit"); knowAll(w); h.pieces.push({ ...piece("launchThruster", 1, 0), kind: "slope", dir: "W" }); h.items = {}; g = G();

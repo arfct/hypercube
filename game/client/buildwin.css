@@ -1,5 +1,5 @@
 /* The build row and the build window (plan 58, client/picker.js), shared by the game page and the standalone builder.
-   Every text size is the jgs-vector face at the cell size, --cell-font (client/ui/paint.js, plan 68), with a floor of 11 px (plan 64).
+   Every text size is the jgs-extended face at the cell size, --cell-font (client/ui/paint.js, plan 68), with a floor of 11 px (plan 64).
    The row sits right above the base toolbar; the modifiers (Colour, Orientation) stack above it; the window opens above
    the row. Material Symbols Sharp at weight 100 for every icon (.ms). */
 /* The build row, the modifiers and the window's tabs share the base toolbar's button size, --b (index.html). */
@@ -196,3 +196,7 @@
 .gd-all .ms { font-size:20px; flex:none; width:20px; }
 .gd-all .t { flex:1; }
 .gd-all.on, .gd-all.on:hover { color:var(--flag); background:none; }
+/* A heard item (plan 71, workstream E): its name in the phonemic script, in the script's own ink, never raised to
+   capitals; the row the next step needs keeps the guide's chartreuse. */
+.bw-row .nm.veil { text-transform:none; }
+.bw-row.heard:not(.next) .nm { color:var(--peach); }

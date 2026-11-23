@@ -5,7 +5,7 @@
 // base the ship is at (in its area, on its pad, or in its planet's space for an orbital base) or
 // belongs to (founded, or crew), so visiting a crewmate's base completes what that base has.
 // Types only from world.ts, so this module has no runtime cycle with it.
-import { priceOf, isKnown, dataOf } from "./research.js";
+import { priceOf, isKnown, dataOf, researchOf } from "./research.js";
 import { itemOf, blockOf, bedOf, RECIPES, MACHINES } from "./catalog.js";
 import { builtTier, isBaseCore } from "./cores.js";
 import { reachOfBlock as reach } from "./reach.js";
@@ -155,8 +155,10 @@ export function guideFor(state, ship, near = (sh, s) => sh.pad?.structure === s.
     const needs = [...Object.entries(block?.cost ?? {}).map(([item, n]) => ({ item, have: count(item), want: n })), ...(g.items ?? []).filter((k) => !block?.cost[k]).map((item) => ({ item, have: count(item), want: 1 }))];
     const base = { step: g.id, how: g.how, block: g.block ?? null, items: want, needs, found: !!g.found, index: i, total: GOALS.length };
     // Data in the way of the block (Decision 5): a step of its own.
+    // A block under research is paid for (plan 72, Decision 1): Data is not in its way, and the act is the wait.
+    const researching = !!g.block && researchOf(state, ship)?.block === g.block;
     const price = g.block && !isKnown(state, ship, g.block) ? priceOf(g.block) : 0, data = dataOf(state, ship);
-    if (g.block && block && price > data) {
+    if (g.block && block && price > data && !researching) {
         const short = price - data, unread = ship.unread ?? 0, reader = mine.find((s) => s.pieces.some((q) => q.welded && isBaseCore(q.block)));
         const act = unread <= 0 ? { kind: "collect", item: "Sample", text: `Need ${short} Data: collect samples` }
             : !reader ? { kind: "place", found: true, text: `Need ${short} Data: place a base to read ${unread}` }
@@ -202,6 +204,8 @@ export function guideFor(state, ship, near = (sh, s) => sh.pad?.structure === s.
                 const fuel = block.burns?.item ?? block.jump?.item;
                 return (g.go && fuel ? short(fuel, 1) : null) ?? then(g);
             }
+            if (researching)
+                return { kind: "learn", block: id, price, data, text: `Researching ${name}` };
             if (!isKnown(state, ship, id))
                 return { kind: "learn", block: id, price, data, text: `Learn ${name}: ${price} Data, ${data} held` };
             for (const [k, n] of Object.entries(block.cost)) {

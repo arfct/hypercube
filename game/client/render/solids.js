@@ -83,7 +83,7 @@ export function makeSolids({ scene, faceMaterials, lineMaterial, vertexLines, ve
       }
       if ((group.userData.fade ?? FADE_LEVELS) < FADE_LEVELS) { group.userData.refade = true; fade({ group }, group.userData.fade / FADE_LEVELS); }
     }
-    return { group, set, remove() { for (const child of [...group.children]) child.dispose?.(); faceGeo.dispose(); lineGeo.dispose(); scene.remove(group); } };
+    return { group, set, remove() { for (const child of [...group.children]) child.dispose?.(); faceGeo.dispose(); lineGeo.dispose(); group.removeFromParent(); } };
   }
 
   // A body: a polyhedron by name (polyhedra.js), faces, edges in its colour, the ring in dim lavender
