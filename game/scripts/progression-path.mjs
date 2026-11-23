@@ -3,7 +3,7 @@
 // passes only through step(), and nothing is placed in a pool by hand. A crew of three starts as
 // rovers on the home planet's landing face (plan 22), founds a base there, and welds the plan's blocks
 // in order: a Generator and a Furnace, T1 Thrusters and a Computer Mk.2 from the landing face (stage
-// 1); a Sensor, Flight engines Mk2 across the face edges for Aluminum, Zinc and Lead, the Alembic for
+// 1); a Sensor, Flight engines across the face edges for Aluminum, Zinc and Lead, the Alembic for
 // Propellant, Launch thrusters, and a Mk.3 (stage 2); on Launch thrusters to the moon for Tungsten,
 // Titanium and Silver, the Fabricator and a Mk.4 (stage 3); Launch thrusters Mk2 out of the well for
 // Lithium and the depot's Isotope, and a Mk.5 (stage 4); a Reactor, the Foundry, a Condenser on the
@@ -49,13 +49,13 @@ const PLAN = [
   ["thrusterMk3", "all"], ["computer5"],
   ["reactor"], ["foundry"], ["condenser"], ["warpDrive", "lead"],
 ];
-const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 FLIGHT ENGINES", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT ENGINES MK2", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 LAUNCH THRUSTERS MK2", condenser: "S4 CONDENSER", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP CORE" };
+const MILESTONE = { generator: "S1 GENERATOR", furnace: "S1 FURNACE", thruster: "S1 ANTIGRAVITY FIELDS", computer2: "S2 COMPUTER MK.2", sensor: "S2 SENSOR", alembic: "S2 ALEMBIC", flightThruster: "S2 FLIGHT ENGINES", launchThruster: "S2 LAUNCH THRUSTERS", computer3: "S3 COMPUTER MK.3", fabricator: "S3 FABRICATOR", computer4: "S4 COMPUTER MK.4", thrusterMk3: "S4 LAUNCH THRUSTERS MK2", condenser: "S4 CONDENSER", computer5: "S5 COMPUTER MK.5", reactor: "S5 REACTOR", foundry: "S5 FOUNDRY", warpDrive: "S5 WARP CORE" };
 let step = 0, done = new Set(); // done: ship ids that have the current "all" entry
 
 const welded = (block, on = base) => !!on && on.pieces.some((q) => q.welded && q.block === block);
 const count = (block, on = base) => (on ? on.pieces.filter((q) => q.welded && q.block === block).length : 0);
 const items = () => base?.items ?? {};
-// What a ship keeps of an item: the Carbon reserve always (the Kit's fuel), and the reserve of each fuel it burns.
+// What a ship keeps of an item: the Carbon reserve always (the Crucible's fuel), and the reserve of each fuel it burns.
 const keepOf = (s, k) => Math.max(k === "Carbon" ? S.FUEL_RESERVE : 0, S.fuelReserve(s, k));
 const pool = () => { const p = { ...items() }; for (const s of ships) for (const [k, n] of Object.entries(s.items)) if (n > keepOf(s, k)) p[k] = (p[k] || 0) + n - keepOf(s, k); return p; };
 // The Launch thrusters' fuel, once any ship has them welded.
@@ -66,9 +66,9 @@ const JUMP = S.blockOf("warpDrive").jump, HOME_GAS = S.GAS_OF_KIND[S.surfaceType
 // ---- where things come from ----
 const RAW_FOR = {}; for (const it of S.ITEMS) if (it.stage === "raw" && it.refinesTo && !["Regolith", "Scrap"].includes(it.name) && !RAW_FOR[it.refinesTo]) RAW_FOR[it.refinesTo] = it.name;
 const COMP = Object.fromEntries(S.RECIPES.map((r) => [r.name, r.inputs]));
-const KIT = S.MACHINES.find((m) => m.id === "kit").takes;
-// Before the Furnace a raw stays aboard for the ship's Kit only while the Kit wants what it makes (plan 72, Decision 2a).
-const forKit = (ship, k) => !welded("furnace") && KIT.includes(k) && (S.kitWants(state, ship)[S.itemOf(k)?.refinesTo] || 0) > 0;
+const CRUCIBLE = S.MACHINES.find((m) => m.id === "kit").takes;
+// Before the Furnace a raw stays aboard for the ship's Crucible only while the Crucible wants what it makes (plan 72, Decision 2a).
+const forKit = (ship, k) => !welded("furnace") && CRUCIBLE.includes(k) && (S.kitWants(state, ship)[S.itemOf(k)?.refinesTo] || 0) > 0;
 // The reach a body and face asks of a ship (plan 36's stages).
 function reachFor(b, face) {
   if (b.id === homeP.id) return face === landing ? S.REACH.none : S.REACH.flight;
@@ -109,7 +109,7 @@ function needs(lookahead = 2) {
   const have = pool(), out = {}, trade = {};
   const next = nextEntry(), ahead = [next, ...PLAN.slice(step, step + lookahead)].filter((e, i, a) => e && (i === 0 || e !== a[0]));
   for (const e of ahead) for (const [k, n] of Object.entries(entryCost(e))) rawNeeds(k, n, out, have);
-  // Fuel: Carbon for the Flight engines, Propellant for the Launch thrusters, Coal for the Generators,
+  // Fuel: Carbon for the Antigravity fields, Propellant for the Launch thrusters, Coal for the Generators,
   // Lithium for a Reactor, and the Warp core's Quintessence once it is next.
   rawNeeds("Carbon", 10, out, have);
   if (burnsFuel2()) rawNeeds(FUEL2, 10, out, have);
@@ -227,14 +227,14 @@ function unload(ship) {
   const room = () => S.structureCapacity(base) - 6 - S.totalOf(items());
   for (const [k, n] of Object.entries(ship.items)) {
     if (n <= 0 || (ship === lead && stashed.has(k))) continue;
-    // Before the Furnace only the Kits refine, and a Kit takes only from its own cargo.
+    // Before the Furnace only the Kits refine, and a Crucible takes only from its own cargo.
     if (forKit(ship, k)) continue;
     const keep = k === "Carbon" ? S.FUEL_RESERVE + 2 : S.fuelReserve(ship, k), give = Math.min(n - keep, room());
     if (give > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: give, to: "base" });
   }
 }
 // A full pool keeps out what the next block needs: a ship beside the base takes the biggest stack the
-// block does not need back aboard (its Kit refines it, or it goes into a later Storage).
+// block does not need back aboard (its Crucible refines it, or it goes into a later Storage).
 function relieve(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
   if (!welded("furnace")) for (const [k, n] of Object.entries(items())) if (forKit(ship, k) && n > 0 && S.cargoRoom(ship) > 0) send(ship, { type: "transfer", structure: base.id, item: k, n: Math.min(n, S.cargoRoom(ship)), to: "ship" });
@@ -381,7 +381,7 @@ function runMine(ship, t) {
     // A field the last scoop found no way to is left for this mode and reach (rock cuts some off from wheels).
     if (t.field != null && state.log.slice(state.log.lastIndexOf(t.logTail) + 1).some((l) => l.startsWith(`${ship.name} FOUND NO WAY`))) (t.bad ??= new Set()).add(t.field);
     t.field = null;
-    // Flight over rock (and the ranges, from a Flight engine Mk2), once a thruster allows it.
+    // Flight over rock (and the ranges, from a Flight engine), once a thruster allows it.
     if (ship.mode !== "fly" && S.shipReach(state, ship) >= S.REACH.face && (ship.items.Carbon || 0) > 2) send(ship, { type: "mode", mode: "fly" });
     const i = fieldOn(ship, t);
     if (i < 0) { t.phase = "home"; return; }
@@ -464,7 +464,7 @@ function freeCell(pieces, side, layers, flat, s = null, fits = () => true) {
   }
   return null;
 }
-// Plan 72, Decision 2a: a Kit refines only what something waits on, so before the Furnace (while only
+// Plan 72, Decision 2a: a Crucible refines only what something waits on, so before the Furnace (while only
 // the Kits refine) the crew lays the next block's frame on the base as a player would, and the Kits of
 // the ships at the base then refine toward its cost.
 function frameAhead() {

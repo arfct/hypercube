@@ -66,8 +66,8 @@ check("a hover names fields, samples, bases and ships", ["field", "sample", "str
   check("a ship pushing into a range is held by it", stoppedByRange(at(9.8), ground, blocked, CELL_UNITS) === true);
   check("a ship sliding along a range it pushes into is held by it", stoppedByRange(at(9.8, { heading: 1.2, speed: 9 }), ground, blocked, CELL_UNITS) === true);
   check("a ship coasting, parked, or pushing away or along is not", !stoppedByRange(at(9.8, { drive: { accel: 0, turn: 0 } }), ground, blocked, CELL_UNITS) && !stoppedByRange(at(9.8, { drive: null }), ground, blocked, CELL_UNITS) && !stoppedByRange(at(9.8, { heading: Math.PI }), ground, blocked, CELL_UNITS) && !stoppedByRange(at(9.8, { heading: Math.PI / 2 }), ground, blocked, CELL_UNITS) && !stoppedByRange(at(9.8, { pad: "x" }), ground, blocked, CELL_UNITS) );
-  check("a ship a Flight engine Mk2 flies over the range is not; a lesser one in flight is", !stoppedByRange(at(9.8, { mode: "fly" }), ground, () => false, CELL_UNITS) && stoppedByRange(at(9.8, { mode: "fly" }), ground, blocked, CELL_UNITS));
+  check("a ship a Flight engine flies over the range is not; a lesser one in flight is", !stoppedByRange(at(9.8, { mode: "fly" }), ground, () => false, CELL_UNITS) && stoppedByRange(at(9.8, { mode: "fly" }), ground, blocked, CELL_UNITS));
   check("a ship half a cell short of a range, or in open ground, is not", !stoppedByRange(at(9.5), ground, blocked, CELL_UNITS) && !stoppedByRange(at(4.5), ground, blocked, CELL_UNITS));
-  check("the line names the Flight engine Mk2", RANGE_LINE === "THE RANGE: A FLIGHT ENGINE MK2 FLIES OVER IT"); }
+  check("the line names the Flight engine", RANGE_LINE === "THE RANGE: A FLIGHT ENGINE FLIES OVER IT"); }
 console.log(failed ? `\n${failed} FAILED` : "\nmarkers-path: all passed");
 process.exit(failed ? 1 : 0);

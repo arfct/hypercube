@@ -89,7 +89,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   run(state, 20.1);
   check("a resumed Furnace refines again", base.items["Aluminum ingot"] === 2 && base.power.demand === 1, JSON.stringify(base.items));
   const kit = ship.pieces.find((q) => q.block === "cockpit");
-  check("the Kit on the ship's own grid can be paused", act(state, ship, { type: "pause", structure: ship.id, id: kit.id, on: true }) === null && kit.paused === true);
+  check("the Crucible on the ship's own grid can be paused", act(state, ship, { type: "pause", structure: ship.id, id: kit.id, on: true }) === null && kit.paused === true);
 }
 
 // Plan 46: yields and times.
@@ -111,13 +111,13 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 }
 {
   const { state } = world([]);
-  const ship = spawnFlyer(state, "KIT");
+  const ship = spawnFlyer(state, "CRUCIBLE");
   ship.x += 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
-  waitFor(ship, "battery"); // plan 72: the Kit refines only what something waits on, here a frame's Aluminum ingot
+  waitFor(ship, "battery"); // plan 72: the Crucible refines only what something waits on, here a frame's Aluminum ingot
   run(state, 9.9);
   const early = ship.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
-  check("the Kit makes 1 Aluminum ingot from 3 Aluminum ore in 10 s with no Power", ship.items["Aluminum ingot"] === 1 && !ship.items["Aluminum ore"] && early === 0 && !ship.pieces.some((q) => q.block === "solar"));
+  check("the Crucible makes 1 Aluminum ingot from 3 Aluminum ore in 10 s with no Power", ship.items["Aluminum ingot"] === 1 && !ship.items["Aluminum ore"] && early === 0 && !ship.pieces.some((q) => q.block === "solar"));
 }
 {
   const { state } = world([]);
@@ -125,21 +125,21 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   ship.x += 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
   waitFor(ship, "battery", 3);
   run(state, 30.1);
-  check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Kit", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
+  check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Crucible", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
 }
-// Emergency fuel (plan 46, The Kit): a ship nearly dry makes Carbon from the raw it holds most of.
+// Emergency fuel (plan 46, The Crucible): a ship nearly dry makes Carbon from the raw it holds most of.
 {
   const { state } = world([]);
   const ship = spawnFlyer(state, "DRY");
-  // Flight engines, which burn Carbon: the Kit makes no Propellant, so a Launch-thruster ship would wait.
+  // Antigravity fields, which burn Carbon: the Crucible makes no Propellant, so a Launch-thruster ship would wait.
   ship.pieces = defaultHull(ship.id, "flightThruster");
   ship.x += 20000; ship.items = { "Zinc ore": 9, Clay: 1 };
   run(state, 20.1);
-  check("a Kit whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));
+  check("a Crucible whose ship is out of fuel makes Carbon from 3 of its commonest raw at a time, up to 2", ship.items.Carbon === 2 && ship.items["Zinc ore"] === 3 && ship.items.Clay === 1, JSON.stringify(ship.items));
   const fed = spawnFlyer(state, "FED");
   fed.x = ship.x; fed.items = { "Zinc ore": 6, Carbon: 6 };
   run(state, 10.1);
-  check("with its fuel reserve aboard the Kit leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
+  check("with its fuel reserve aboard the Crucible leaves ore it does not refine alone", fed.items["Zinc ore"] === 6 && fed.items.Carbon === 6, JSON.stringify(fed.items));
 }
 {
   // The Alembic is stage 2, so its base runs a Computer Mk.2 (plan 50), which draws 2 U/s beside the Alembic's 2.
@@ -247,8 +247,8 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   check("the ship's last Cockpit cannot be ground", removePiece(state, ship, ship.id, cockpit.id) === "THE COCKPIT STAYS" && ship.pieces.includes(cockpit));
   for (const q of ship.pieces.filter((q) => q.block === "thruster")) removePiece(state, ship, ship.id, q.id);
   const p = state.sectors[state.galaxy.home].planets[0];
-  check("a ship whose Thrusters are all ground is refused Go with NO FLIGHT ENGINE", act(state, ship, { type: "order", kind: "go", target: p.id }) === "NO FLIGHT ENGINE");
-  check("and the stick", act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }) === "NO FLIGHT ENGINE");
+  check("a ship whose Thrusters are all ground is refused Go with NO ANTIGRAVITY FIELD", act(state, ship, { type: "order", kind: "go", target: p.id }) === "NO ANTIGRAVITY FIELD");
+  check("and the stick", act(state, ship, { type: "pilot", on: true, turn: 0, thrust: 1 }) === "NO ANTIGRAVITY FIELD");
   ship.items = {};
   const base = { id: "tb2", name: "STORE", planet: null, plane: "space", x: 0, y: 0, by: "", pieces: [piece("storage", 0)], items: {}, foundedAt: 0, lastPad: {} };
   check("a Storage raises a base's capacity by 50", structureCapacity(base) === 70);

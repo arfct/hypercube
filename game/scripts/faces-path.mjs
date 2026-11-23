@@ -1,5 +1,5 @@
 // Face surfaces (plan 54): the shapes, the polygon, the ranges, base spacing, clearing rock for
-// Rock and the Kit's roll, the builder's pathing round rock, and fog.
+// Rock and the Crucible's roll, the builder's pathing round rock, and fog.
 import * as S from "../client/sim/index.js";
 
 let failed = 0;

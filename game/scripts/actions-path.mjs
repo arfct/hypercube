@@ -126,7 +126,7 @@ for (const [name, build] of situations) {
   const { state, ship } = roverWorld(), view = { selection: null, editing: false, pilotOn: false };
   const launchOf = (v = view) => barActions(state, ship, v).find((a) => a.id === "descend");
   const isLaunch = (a) => !!a && (a.id === "descend" || a.msg?.type === "land" || /LAUNCH/i.test(a.label ?? ""));
-  note("a new rover has no flight engine: the bar's Launch is greyed with the sim's reason", launchOf().label === "Launch" && launchOf().reason === canLaunch(state, ship) && launchOf().reason !== null, launchOf().reason);
+  note("a new rover has no antigravity field: the bar's Launch is greyed with the sim's reason", launchOf().label === "Launch" && launchOf().reason === canLaunch(state, ship) && launchOf().reason !== null, launchOf().reason);
   note("and the large button is not Launch", !isLaunch(primaryAction(state, ship, view)), primaryAction(state, ship, view)?.label ?? "none");
   { let t = 0; const sent = [], l = createLaunch({ now: () => t }), r = l.press(state, ship, launchOf(), (m) => sent.push(m));
     note("a tap on a greyed Launch says why and arms nothing", r.toast === launchOf().reason && !r.armed && !l.armed(ship) && sent.length === 0, r); }

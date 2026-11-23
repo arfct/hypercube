@@ -1,4 +1,4 @@
-// The Kit under plan 72, Decision 2a: a ship's Kit refines only what something waits on (a frame
+// The Crucible under plan 72, Decision 2a: a ship's Crucible refines only what something waits on (a frame
 // in reach short of its cost, the guide's next step, plan 46's emergency fuel), and is otherwise
 // idle and says so. And a full hold said aloud (plan 72, bug 9): a machine's output, a figure's load.
 // Usage: node scripts/kit-path.mjs
@@ -9,7 +9,7 @@ let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
 const U = S.CELL_UNITS, cell = (v) => Math.floor(v / U);
 const run = (state, seconds) => { for (let n = Math.round(seconds / S.DT); n > 0; n--) S.step(state, S.DT); };
-// A rover on the home face with every step of the guide done, so the guide asks the Kit for nothing.
+// A rover on the home face with every step of the guide done, so the guide asks the Crucible for nothing.
 function world(seed = "kit") {
   const state = S.createWorld(seed, 0), ship = S.spawnShip(state, "ALPHA");
   run(state, 1);
@@ -29,7 +29,7 @@ function world(seed = "kit") {
   check("its status is IDLE: NOTHING WAITS ON IT, with what it could make from the hold, names only", st.state === "idle" && st.text === "IDLE: NOTHING WAITS ON IT" && st.text === S.KIT_IDLE && st.needs.length === 0 && [...st.could].sort().join() === "Carbon,Ceramic,Glass", JSON.stringify(st));
   // The pause switch stays.
   kit.paused = true;
-  check("the pause switch stays: a paused Kit says so", S.machineStatus(state, ship, kit).state === "paused");
+  check("the pause switch stays: a paused Crucible says so", S.machineStatus(state, ship, kit).state === "paused");
 }
 
 // A frame short of Glass starts Quartz, makes what the frame is short of, and stops.
@@ -38,7 +38,7 @@ function world(seed = "kit") {
   ship.items = { Coal: 9, Carbon: 6, Quartz: 12, Clay: 6 };
   waitFor(ship, "solar"); // Solar panel: Glass among its cost
   const glass = S.blockOf("solar").cost.Glass ?? 0;
-  check("a frame short of Glass is what the Kit's wants name", glass > 0 && S.kitWants(state, ship).Glass === glass && !S.kitWants(state, ship).Carbon, JSON.stringify(S.kitWants(state, ship)));
+  check("a frame short of Glass is what the Crucible's wants name", glass > 0 && S.kitWants(state, ship).Glass === glass && !S.kitWants(state, ship).Carbon, JSON.stringify(S.kitWants(state, ship)));
   S.step(state, S.DT);
   check("a frame short of Glass starts Quartz", kit.batch?.out === "Glass" && ship.items.Quartz === 9 && ship.items.Coal === 9, JSON.stringify([kit.batch, ship.items]));
   run(state, 200);
@@ -47,7 +47,7 @@ function world(seed = "kit") {
   // Welded, the frame waits on nothing.
   ship.pieces.find((q) => !q.welded).welded = true; ship.items.Quartz = 6;
   run(state, 30);
-  check("the frame welded, the Kit is idle again", !kit.batch && ship.items.Quartz === 6 && S.machineStatus(state, ship, kit).state === "idle");
+  check("the frame welded, the Crucible is idle again", !kit.batch && ship.items.Quartz === 6 && S.machineStatus(state, ship, kit).state === "idle");
 }
 
 // A composite in a frame's cost asks for what it is made from.
@@ -58,17 +58,17 @@ function world(seed = "kit") {
   if (block) {
     ship.items = {}; waitFor(ship, block.id);
     const w = S.kitWants(state, ship);
-    check(`a frame short of ${comp.name} asks the Kit for its inputs (${comp.inputs.join(", ")})`, comp.inputs.every((i) => w[i] >= block.cost[comp.name]), JSON.stringify(w));
-  } else console.log("ok   (no ship block costs a composite of the Kit's products: nothing to check)");
+    check(`a frame short of ${comp.name} asks the Crucible for its inputs (${comp.inputs.join(", ")})`, comp.inputs.every((i) => w[i] >= block.cost[comp.name]), JSON.stringify(w));
+  } else console.log("ok   (no ship block costs a composite of the Crucible's products: nothing to check)");
 }
 
-// The guide's next step asks too: a new rover's Smelt at the Kit step refines its first batch, then stops.
+// The guide's next step asks too: a new rover's Smelt at the Crucible step refines its first batch, then stops.
 {
   const state = S.createWorld("kit", 0), ship = S.spawnShip(state, "ALPHA"), kit = ship.pieces.find((q) => q.block === "cockpit");
   run(state, 1);
   ship.items = { Clay: 9, Carbon: 6 };
   run(state, 12);
-  check("a new rover's Kit smelts once for the Smelt at the Kit step", ship.items.Ceramic >= 1 && state.goals.tracks[ship.id]?.smelt !== undefined, JSON.stringify(ship.items));
+  check("a new rover's Crucible smelts once for the Smelt at the Crucible step", ship.items.Ceramic >= 1 && state.goals.tracks[ship.id]?.smelt !== undefined, JSON.stringify(ship.items));
 }
 
 // A dry ship still makes Carbon: plan 46's emergency fuel needs no one's asking.
@@ -77,7 +77,7 @@ function world(seed = "kit") {
   ship.pieces.push({ id: "th", x: 12, y: 12, z: 2, kind: "slope", dir: "W", orient: 0, profile: "straight", color: "", welded: true, by: "TEST", block: "thruster", weldedAt: 0 });
   ship.items = { Coal: 9, Carbon: S.FUEL_LOW };
   run(state, 30);
-  check(`with ${S.FUEL_LOW} Carbon aboard a ship with a Flight engine is not dry: the Coal is left`, !kit.batch && ship.items.Coal === 9, JSON.stringify(ship.items));
+  check(`with ${S.FUEL_LOW} Carbon aboard a ship with an Antigravity field is not dry: the Coal is left`, !kit.batch && ship.items.Coal === 9, JSON.stringify(ship.items));
   ship.items = { Coal: 9, Carbon: 1 };
   check("dry, with nothing waiting, kitWants is still empty", !S.kitWants(state, ship).Carbon);
   S.step(state, S.DT);
@@ -94,7 +94,7 @@ function world(seed = "kit") {
   check("then the frame's Glass", (s2.items.Glass || 0) >= 1, JSON.stringify(s2.items));
 }
 
-// A full hold logs one line: a ship docked at its base, its Kit fed from the base's pool, with no room in either.
+// A full hold logs one line: a ship docked at its base, its Crucible fed from the base's pool, with no room in either.
 {
   const { state, ship, kit } = world("kit-full");
   const why = S.act(state, ship, { type: "found" }), base = state.structures.at(-1);
@@ -102,7 +102,7 @@ function world(seed = "kit") {
   waitFor(ship, "solar");
   ship.items = { Stone: S.shipCap(ship) }; base.items = { Stone: S.structureCapacity(base) };
   kit.batch = { out: "Glass", n: 1, left: 0.2, took: 0 };
-  const line = "ALPHA: KIT OUTPUT FULL, 1 GLASS WAITS", count = () => state.log.filter((l) => l === line).length;
+  const line = "ALPHA: CRUCIBLE OUTPUT FULL, 1 GLASS WAITS", count = () => state.log.filter((l) => l === line).length;
   run(state, 30);
   check(`a full hold logs one line: ${line}`, why === null && count() === 1 && kit.stalled === true, state.log.slice(-3).join(" | "));
   check("the status says the same", S.machineStatus(state, ship, kit).text === "OUTPUT FULL: 1 GLASS WAITS", S.machineStatus(state, ship, kit).text);

@@ -3,7 +3,7 @@
 // can light one). Each class opens one more step of the climb; the validators in world.ts ask this module.
 import { blockOf } from "./catalog.js";
 export const REACH = { none: 0, face: 1, flight: 2, launch: 3, system: 4 };
-// The class each thruster block gives (plan 36, Reach): the Flight engine its face, the Flight
+// The class each thruster block gives (plan 36, Reach): the Antigravity field its face, the Flight
 // engine Mk2 the planet, Launch thrusters (and the Ion thruster) the planet's space with its moons,
 // Launch thrusters Mk2 the system.
 const CLASS = {
@@ -16,8 +16,8 @@ const CLASS = {
 export function reachOfBlock(block) { return CLASS[block] ?? REACH.none; }
 // The refusal when a ship's reach is short of what a move needs.
 export const REACH_REFUSAL = {
-    [REACH.face]: "NO FLIGHT ENGINE",
-    [REACH.flight]: "NEEDS A FLIGHT ENGINE MK2",
+    [REACH.face]: "NO ANTIGRAVITY FIELD",
+    [REACH.flight]: "NEEDS A FLIGHT ENGINE",
     [REACH.launch]: "NEEDS LAUNCH THRUSTERS",
     [REACH.system]: "HELD BY THE WELL: WELD LAUNCH THRUSTERS MK2 TO LEAVE",
 };

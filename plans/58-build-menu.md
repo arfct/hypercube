@@ -62,14 +62,14 @@ One line each, in the Reader's voice of plan 11; `hint` on each block in `sim/ca
 | Cargo | A belly that travels. |
 | Wheels | To go round, not up. |
 | Storage | A belly that stays home. |
-| Flight engine | Fire fed on black earth. |
+| Antigravity field | Weight let go, for black earth. |
 | Furnace | The first fire: two become one. |
 | Generator | Black stone into current. |
 | Material sensor | It hears the ore under the dust. |
 | Alembic | The Art's second door. |
 | Solar panel | A leaf that drinks the star. |
 | Battery | A jar that keeps lightning. |
-| Flight engine Mk2 | Fire that climbs the folds. |
+| Flight engine | Fire that climbs the folds. |
 | Launch thrusters | From the face to the sphere. |
 | Ion thruster | A whisper that pushes. |
 | Fabricator | Where the Art makes rare metals. |
@@ -121,3 +121,5 @@ From two screenshots Nicholas posted on 2026-11-15: an iPad in portrait with the
 - `scripts/client-live.mjs --fit[=WxH,...] [--scale=N]` checks this at each size and text size. It covers every sheet, menu and build-window tab inside the view; no two pieces of HUD text overlapping; no row running past itself; and every window control inside the window.
 - Type (2026-11-15): text in the jgs face has no added letter-spacing, because its advance is already the cell (0.5 em, `--cell-w`); the 0.02 to 0.1 em the stylesheets added took it off the grid. Lines are the cell's height (`--cell-h`), so jgs diagonals meet from line to line. Nothing is italic. Material names are in capitals wherever running text shows them (`client/catalog.js` `upItems`).
 - Length (2026-11-15): a riddle, a guide step's how and an item row's line are each one line on a phone, 32 characters or fewer (`scripts/goals-path.mjs` checks the riddles and hows). A how leaves the block's cost to its row.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): The riddle table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.

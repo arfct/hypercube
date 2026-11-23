@@ -29,16 +29,16 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 |---|---|---|---|---|---|---|
 | Light armor | both | any | Stone 1 | hull | 0 | S1 |
 | Pad | B | flat | Stone 2 | a ship sets down on it (plan 44) | 0 | S1 |
-| Cockpit | S | cube | Stone 4, Glass 2 | the Kit (plan 46); holds 10; a 10 U battery; ship up to 3x4x2 | 0 | S1 |
-| Cockpit Mk.2 | S | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the Kit; holds 10; a 10 U battery; ship up to 5x5x2 | 400 | S1 |
-| Cockpit Mk.3 | S | cube | Lead ingot 10, Aluminum ingot 6, Zinc ingot 40, Iron ingot 40 | the Kit; holds 10; a 10 U battery; ship up to 5x6x3 | 1000 | S2 |
-| Cockpit Mk.4 | S | cube | Titanium ingot 16, Silver ingot 12, Carbide 12, Zinc ingot 40 | the Kit; holds 10; a 10 U battery; ship up to 7x9x3 | 2000 | S3 |
-| Cockpit Mk.5 | S | cube | Steel 20, Lithium ingot 40, Isotope 1 | the Kit; holds 10; a 10 U battery; ship up to 9x12x3 | 4000 | S4 |
+| Cockpit | S | cube | Stone 4, Glass 2 | the Crucible (plan 46); holds 10; a 10 U battery; ship up to 3x4x2 | 0 | S1 |
+| Cockpit Mk.2 | S | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the Crucible; holds 10; a 10 U battery; ship up to 5x5x2 | 400 | S1 |
+| Cockpit Mk.3 | S | cube | Lead ingot 10, Aluminum ingot 6, Zinc ingot 40, Iron ingot 40 | the Crucible; holds 10; a 10 U battery; ship up to 5x6x3 | 1000 | S2 |
+| Cockpit Mk.4 | S | cube | Titanium ingot 16, Silver ingot 12, Carbide 12, Zinc ingot 40 | the Crucible; holds 10; a 10 U battery; ship up to 7x9x3 | 2000 | S3 |
+| Cockpit Mk.5 | S | cube | Steel 20, Lithium ingot 40, Isotope 1 | the Crucible; holds 10; a 10 U battery; ship up to 9x12x3 | 4000 | S4 |
 | Computer | B | cube | Stone 2, Glass 1 | the base core (plan 50) | 0 | S1 |
 | Cargo | S | cube | Resin 2 | holds 10 | 0 | S1 |
 | Wheels | S | flat | Resin 1 | drives on a surface; no flight | 0 | S1 |
 | Storage | B | cube | Stone 2, Resin 2 | holds 50 | 0 | S1 |
-| Flight engine | S | slope | Resin 2, Copper ingot 1, Ceramic 1 | thrust 1; burns Carbon; flies its face, not over a range | 150 | S1 |
+| Antigravity field | S | slope | Resin 2, Copper ingot 1, Ceramic 1 | thrust 1; burns Carbon; flies its face, not over a range | 150 | S1 |
 | Furnace | B | cube | Stone 3, Ceramic 2 | refines every raw, 2 to 1; draws 1 U/s | 0 | S1 |
 | Generator | B | cube | Stone 2, Glass 2, Ceramic 1 | burns 1 Coal per 60 s, or 1 Carbon per 120 s, at full draw; makes 4 U/s | 0 | S1 |
 | Computer Mk.2 | B | cube | Stone 6, Copper ingot 20, Iron ingot 20, Glass 4 | the base core at Mk.2: runs stage 2 machines; draws 2 U/s | 400 | S1 |
@@ -46,7 +46,7 @@ Blocks carry no symbol (the alchemical set is for items only). A block's name is
 | Alembic | B | cube | Stone 4, Glass 6, Copper ingot 4 | Vitriol, Gold, Propellant and the composites (Alchemy); draws 2 U/s | 300 | S2 |
 | Solar panel | both | flat | Aluminum ingot 1, Glass 2 | Power from the star; makes 1 U/s | 300 | S2 |
 | Battery | both | cube | Aluminum ingot 1, Zinc ingot 1, Copper ingot 1 | stores 50 U; rate 5 U/s | 300 | S2 |
-| Flight engine Mk2 | S | slope | Iron ingot 2, Copper ingot 1, Ceramic 1 | thrust 1; burns Carbon; flies over ranges and across a face's edge | 300 | S2 |
+| Flight engine | S | slope | Iron ingot 2, Copper ingot 1, Ceramic 1 | thrust 1; burns Carbon; flies over ranges and across a face's edge | 300 | S2 |
 | Launch thrusters | S | slope | Aluminum ingot 2, Iron ingot 1, Ceramic 1 | thrust 1.5; burns Propellant; lifts off to the planet's space and flies it to its moons | 600 | S2 |
 | Computer Mk.3 | B | cube | Lead ingot 10, Aluminum ingot 6, Zinc ingot 40, Iron ingot 40 | the base core at Mk.3: runs stage 3 machines; draws 5 U/s | 1000 | S2 |
 | Ion thruster | S | slope | Aluminum ingot 2, Copper ingot 1, Glass 1 | thrust 0.5 on Power, inside the planet's space; draws 2 U/s | 600 | S3 |
@@ -114,3 +114,5 @@ Proposed numbers, in `sim/world.ts` (`driveFactor`, `thrusterBoost`):
 - A ship's size is set by its Cockpit's tier: width × length × height in cells, length along the nose (+x). Mk.1 3×4×2, Mk.2 5×5×2, Mk.3 5×6×3, Mk.4 7×9×3, Mk.5 9×12×3 (`COCKPIT_SIZES`). A placement that would grow the ship's bounds past it on any axis is refused (`COCKPIT MK.2: 5x5x2 MAX`); a ship already larger on an axis keeps that size. Each Cockpit Mk.N costs what the Computer Mk.N does and keeps Mk.1's hold and battery; a Cockpit of another tier swaps in like a Computer (plan 50).
 - The ship grid is 13 cells a side and 3 layers (`SHIP_CELLS`, 2026-11-15), room for a Cockpit Mk.5's 9×12×3: the Cockpit's tier, not the grid, sets how big a ship grows. The size rule refuses only a placement; deleting is never refused, and a ship already larger than its Cockpit allows keeps its size. A stored world (state v25) moves every ship's and wreck's pieces 4 cells in x and y on load so each stays centred and looks as it did (`migrateShipGrids`, v26). The close view in space still frames 5 cells.
 - The starter rover is four Wheels with the Cockpit between the front two and a Cargo between the back two, nose along +x, the Cockpit in the centre cell of the 5×5 ship grid (`SHIP_CELLS` 5, was 6).
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): The block table's rows carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.

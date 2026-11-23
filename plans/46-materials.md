@@ -110,7 +110,7 @@ Astroneer's Steel also takes Argon, and its other composites take gases; those i
 
 | Machine | Grid | Takes | Batch | Time | Power | Stage |
 |---|---|---|---|---|---|---|
-| Kit (in every Cockpit) | ship | Aluminum ore, Clay, Quartz, Coal, Regolith, Scrap | 3 raw to 1 | 10 s | none | S1 |
+| Crucible (in every Cockpit) | ship | Aluminum ore, Clay, Quartz, Coal, Regolith, Scrap | 3 raw to 1 | 10 s | none | S1 |
 | Furnace | base | every raw that refines (not Titanium ore) | 2 raw to 1 | 10 s | 1 U/s | S1 |
 | Refinery | base | every raw that refines (not Titanium ore) | 3 raw to 2 | 6 s | 4 U/s | S4 |
 | Foundry | base | every raw that refines (not Titanium ore) | 1 raw to 1 | 2 s | 8 U/s | S5 |
@@ -130,3 +130,5 @@ Each tick a machine with Power and no batch in progress starts one:
 3. Inputs are taken when the batch starts and the output is added when it ends. A machine that loses Power mid-batch pauses and resumes; nothing is lost.
 
 In reach means the grid's inventory: a base's pool, or a ship's cargo plus the pool of the base it is docked at, cargo first (plan 32). Output goes to the cargo when there is room, else the docked pool.
+
+Renamed 2026-11-22 (plan 71, the Introduction addendum): The machine table's first row carry the names the game now shows, Antigravity field (was Flight engine), Flight engine (was Flight engine Mk2) and Crucible (was Kit), because `npm run check` reads them. The text above keeps the names as written.

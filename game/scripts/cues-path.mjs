@@ -168,7 +168,7 @@ console.log(`  - fifty welds yield one Weld`);
   assert.deepEqual(g(ship({}, { figure: { task: "sample", phase: "return", load: 2, ore: "Sample" } }), ship({ Sample: 2 })), []);
   assert.deepEqual(g(ship({ Stone: 5 }, { figure: home }), ship({ Stone: 5 })), [], "a full hold takes nothing");
   assert.deepEqual(g(ship({}, { exe: "SCOOPING" }), ship({ Ice: 3 }, { exe: "SCOOPING", loaner: true })), []);
-  // A Kit's product arriving while scooping is the machine's tone (productsOf), not a gather.
+  // A Crucible's product arriving while scooping is the machine's tone (productsOf), not a gather.
   { const kit = (batch, items) => ({ ...ship(items, { exe: "SCOOPING" }), pieces: [{ id: "k", block: "cockpit", welded: true, batch }] });
     const a = at(kit({ out: "Glass", left: 0.05 }, { Quartz: 3 })), b = at(kit(null, { Quartz: 4, Glass: 1 }));
     assert.deepEqual(gatheredOf(a, b, "me"), [{ item: "Quartz", n: 1, how: "scoop" }]); assert.equal(productsOf(a, b, "me")[0].item, "Glass"); }

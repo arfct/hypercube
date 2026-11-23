@@ -50,7 +50,7 @@ check("armour by shape: a Light armor slope is 150 kg, a Heavy armor cube 600 kg
 const full = (item) => ({ [item]: 20 });
 check("full of Stone 1,550 kg, of Iron ore 1,950 kg, of Copper ingot 3,770 kg",
   S.shipMass({ pieces: base, items: full("Stone") }) === 1550 && S.shipMass({ pieces: base, items: full("Iron ore") }) === 1950 && S.shipMass({ pieces: base, items: full("Copper ingot") }) === 3770);
-check("the first rover that flies (one Flight engine) is 1,070 kg", S.FIRST_FLYER_KG === 1070 && S.shipMass({ pieces: [...base, piece("thruster", "slope")] }) === 1070);
+check("the first rover that flies (one Antigravity field) is 1,070 kg", S.FIRST_FLYER_KG === 1070 && S.shipMass({ pieces: [...base, piece("thruster", "slope")] }) === 1070);
 
 // ---- speed x1.5 ----
 const empty = drive(base, {});
@@ -83,7 +83,7 @@ check("the same vehicle on its Wheels loses top speed (its thruster is dead weig
 const hover = drive([...base.filter((q) => q.block !== "wheels"), piece("thruster", "slope")], { ...fuel, "Iron ore": 14 });
 check("with no Wheels it hovers at the drive cap, unpenalised, slower to start", near(hover.top, 18) && hover.early < 2.5, `top ${hover.top}, early ${hover.early.toFixed(3)}`);
 const twoEngines = drive([...base, piece("thruster", "slope"), piece("thruster", "slope")], { ...fuel, "Iron ore": 14 }, { mode: "fly" });
-check("a second Flight engine accelerates the laden flyer harder", twoEngines.early > flyIron.early, `${twoEngines.early.toFixed(3)} > ${flyIron.early.toFixed(3)}`);
+check("a second Antigravity field accelerates the laden flyer harder", twoEngines.early > flyIron.early, `${twoEngines.early.toFixed(3)} > ${flyIron.early.toFixed(3)}`);
 
 // ---- space: the one mass ----
 {

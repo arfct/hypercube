@@ -76,7 +76,7 @@ const placed = (o) => { const pc = place({ ...free(), ...o }), why = act(state, 
   check("orient 24, -1 and 1.5 are refused", ["24", "-1", "1.5"].every((v) => placed({ orient: Number(v) }).why === "BAD PIECE"));
   check("an orient that names another dir is refused", placed({ dir: "E", orient: 2 }).why === "BAD PIECE");
   const thr = placed({ block: "thruster", dir: "W", orient: 4 * 1 + 3 });
-  check("a thruster tipped off upright is refused", thr.why === "A FLIGHT ENGINE STAYS UPRIGHT", thr.why);
+  check("a thruster tipped off upright is refused", thr.why === "AN ANTIGRAVITY FIELD STAYS UPRIGHT", thr.why);
   sim.crewOf(state, ship.id).known.push("thruster");
   const up2 = placed({ block: "thruster", dir: "S", orient: 2 });
   check("a thruster upright with an orient is placed", up2.q?.orient === 2, up2.why);
@@ -113,7 +113,7 @@ const placed = (o) => { const pc = place({ ...free(), ...o }), why = act(state, 
   check("a turn without orient still yaws by quarters", act(state, ship, { type: "turn", structure: ship.id, id: s.id, quarters: 1 }) === null && s.dir === "E" && s.orient === 1);
   check("a turn to a bad orientation is refused and changes nothing", act(state, ship, { type: "turn", structure: ship.id, id: s.id, orient: 30 }) === "BAD ORIENTATION" && s.orient === 1);
   const t = ship.pieces.find((q) => q.block === "thruster");
-  check("a placed thruster may not tip", !t || act(state, ship, { type: "turn", structure: ship.id, id: t.id, orient: 20 }) === "A FLIGHT ENGINE STAYS UPRIGHT");
+  check("a placed thruster may not tip", !t || act(state, ship, { type: "turn", structure: ship.id, id: t.id, orient: 20 }) === "AN ANTIGRAVITY FIELD STAYS UPRIGHT");
   const c = placed({ kind: "cube", dir: "" }).q;
   check("a cube does not turn", act(state, ship, { type: "turn", structure: ship.id, id: c.id, orient: 5 }) === "THAT PIECE DOES NOT TURN" && c.orient === 0);
 }

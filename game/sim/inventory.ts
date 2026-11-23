@@ -163,9 +163,9 @@ export function loadFor(state: WorldState, ship: Ship, structure: string, block:
 // What a machine is doing, or what it waits on (plan 46: machines take from their reach on their own).
 // state: running, paused, halted (no Computer), dark (no Power), full (output has no room),
 // waiting (inputs short), stocked (a lab at its reserve of every recipe set on it), unset (a lab with no recipe set),
-// idle (a Kit with nothing waiting on what it makes, plan 72 Decision 2a).
+// idle (a Crucible with nothing waiting on what it makes, plan 72 Decision 2a).
 // needs: what it waits on, as items and batch sizes; a refiner's are the raws its crew has found (plan 72, Proposed 8).
-// could: an idle Kit's, the names of what it could make from its reach now.
+// could: an idle Crucible's, the names of what it could make from its reach now.
 export type MachineStatus = { state: "running" | "paused" | "halted" | "dark" | "full" | "waiting" | "stocked" | "unset" | "idle"; text: string; needs: [string, number][]; could?: string[] };
 export const KIT_IDLE = "IDLE: NOTHING WAITS ON IT";
 // Whether a grid's crew has found an item: a ship's crew by researched (its firsts and what it holds); a base's by
@@ -197,7 +197,7 @@ export function machineStatus(state: WorldState, owner: Structure | Ship, q: Pie
   if (g.halted) return { state: "halted", text: "NO COMPUTER", needs: [] };
   if (q.batch && q.batch.left > 1e-9) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: `MAKING ${q.batch.n} ${up(q.batch.out)} ${Math.ceil(q.batch.left)}S`, needs: [] };
   if (q.batch) return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
-  // A ship's Kit refines only what something waits on (plan 72, Decision 2a).
+  // A ship's Crucible refines only what something waits on (plan 72, Decision 2a).
   const wants = m.id === "kit" && !("foundedAt" in owner) ? kitWants(state, owner as Ship) : null;
   if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants)) return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
   if (m.kind === "refiner") {

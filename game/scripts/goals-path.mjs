@@ -49,7 +49,7 @@ check("a new world starts every ship on a track of its own with nothing done", t
 a.items["Aluminum ore"] = 3; run(state, 1);
 check("ore in the hold completes Mine ore", done(state, a).includes("mine") && state.log.some((l) => l === `GOAL 1/${GOALS.length}: MINE ORE (ALPHA)`), state.log.at(-1));
 run(state, 10.5);
-check("the Kit's ingot completes Smelt at the Kit", done(state, a).includes("smelt"), JSON.stringify(a.items));
+check("the Crucible's ingot completes Smelt at the Crucible", done(state, a).includes("smelt"), JSON.stringify(a.items));
 check("another new ship's track is its own: nothing done", done(state, b).length === 0);
 check("the rover on the ground has not reached orbit", !done(state, a).includes("orbit"));
 
@@ -95,7 +95,7 @@ check("completes Computer Mk.2", done(state, a).includes("mk2"));
 a.pieces.push({ ...piece("flightThruster", 1, 0), kind: "slope", dir: "W" }); a.crossed = true; a.items.Propellant = 1;
 base.pieces.push(piece("fabricator", 7)); base.pieces.find((q) => q.block === "computer2").block = "computer5";
 run(state, 1);
-check("a Flight engine Mk2, a crossing, Propellant, a Fabricator and a Core Mk.5 complete their steps", ["flight", "cross", "propellant", "mk3", "fabricator", "mk4", "mk5"].every((id) => done(state, a).includes(id)), done(state, a).join());
+check("a Flight engine, a crossing, Propellant, a Fabricator and a Core Mk.5 complete their steps", ["flight", "cross", "propellant", "mk3", "fabricator", "mk4", "mk5"].every((id) => done(state, a).includes(id)), done(state, a).join());
 const moon = state.sectors[state.galaxy.home].moons.find((m) => m.parent === home.id);
 if (moon) {
   b.pieces = defaultHull(b.id, "launchThruster"); b.items = { Carbon: 6, Propellant: 6 }; b.pad = null; b.holding = home.id;
@@ -104,7 +104,7 @@ if (moon) {
   run(state, 1);
 }
 check("landing on the home planet's moon completes Land on the moon for that ship", !moon || (done(state, b).includes("moon") && !done(state, a).includes("moon")), moon?.name ?? "no moon");
-check("a Flight engine welded on the ship completes Weld a Flight engine", done(state, a).includes("thruster"));
+check("an Antigravity field welded on the ship completes Weld an Antigravity field", done(state, a).includes("thruster"));
 a.sectorIndex = (state.galaxy.home + 1) % state.galaxy.count; run(state, 1);
 const v = goalsFor(state, a);
 check("being in another sector completes Warp, and every step but the two this ship did not fly", done(state, a).includes("warp") && v.steps.filter((s) => !s.done).map((s) => s.id).sort().join() === (moon ? "leave,moon,sensor" : "leave,sensor"), JSON.stringify(v.steps.filter((s) => !s.done).map((s) => s.id)));
@@ -171,7 +171,7 @@ check("being in another sector completes Warp, and every step but the two this s
   at("cross"); h.items = { "Aluminum ore": 1 }; g = G();
   check("a step's own item leaves the list once held, and its need reads what is held", g.step === "cross" && !g.items.includes("Aluminum ore") && g.needs.some((n) => n.item === "Aluminum ore" && n.have === 1 && n.want === 1) && g.act.kind === "go", JSON.stringify(g));
 
-  // A refined material: collect the raw the Kit takes at 3 to 1, then refine.
+  // A refined material: collect the raw the Crucible takes at 3 to 1, then refine.
   at("power"); h.items = { Stone: 2, Glass: 2 }; g = G();
   check("Ceramic short with no Clay: collect Clay 0/3", g.step === "power" && g.act.kind === "collect" && g.act.item === "Clay" && g.act.want === 3, JSON.stringify(g.act));
   h.items.Clay = 3; g = G();
@@ -194,9 +194,9 @@ check("being in another sector completes Warp, and every step but the two this s
   // Learning: the price and the Data held; Data short is a step of its own (Decision 5).
   at("learn"); const crew = crewOf(w, h.id), price = priceOf("thruster");
   crew.data = price + 30; h.unread = 0; g = G();
-  check("a learn step's act carries the price and the Data held", g.step === "learn" && g.data === null && g.act.kind === "learn" && g.act.block === "thruster" && g.act.price === price && g.act.data === price + 30 && g.act.text === `Learn Flight engine: ${price} Data, ${price + 30} held`, JSON.stringify(g.act));
+  check("a learn step's act carries the price and the Data held", g.step === "learn" && g.data === null && g.act.kind === "learn" && g.act.block === "thruster" && g.act.price === price && g.act.data === price + 30 && g.act.text === `Learn Antigravity field: ${price} Data, ${price + 30} held`, JSON.stringify(g.act));
   crew.data = price - 40; g = G();
-  check("Data short with nothing unread: the step is Gather samples, the act collect", g.step === "learn" && g.title === "Gather samples" && g.why === "Data to learn Flight engine" && g.data.need === 40 && g.data.have === price - 40 && g.data.unread === 0 && g.act.kind === "collect" && g.act.item === "Sample" && g.act.text === "Need 40 Data: collect samples" && g.block === "thruster", JSON.stringify(g));
+  check("Data short with nothing unread: the step is Gather samples, the act collect", g.step === "learn" && g.title === "Gather samples" && g.why === "Data to learn Antigravity field" && g.data.need === 40 && g.data.have === price - 40 && g.data.unread === 0 && g.act.kind === "collect" && g.act.item === "Sample" && g.act.text === "Need 40 Data: collect samples" && g.block === "thruster", JSON.stringify(g));
   h.unread = 25; g = G();
   check("with 25 unread and a base with a Computer: Read samples, go to the base, 15 more from samples", g.title === "Read samples" && g.data.unread === 25 && g.act.kind === "go" && g.act.to === b.id && g.act.text === "Need 40 Data: read 25 at a base with a Computer, 15 more from samples", JSON.stringify(g));
   h.unread = 60; g = G();

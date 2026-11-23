@@ -55,7 +55,7 @@ export function discovered(state, ship) {
   if (crew) for (const s of state.structures) if (s.access?.crew === crew.id) add(s.items);
   return [...out].sort((a, b) => (ORDER.get(a) ?? 99) - (ORDER.get(b) ?? 99));
 }
-// The machines that refine a raw and at what ratio: the Kit only for the raws it takes, the fixed
+// The machines that refine a raw and at what ratio: the Crucible only for the raws it takes, the fixed
 // batches (Regolith, Scrap) the same in every machine.
 function refinersOf(raw) {
   return REFINERS.filter((m) => !m.takes || m.takes.includes(raw)).map((m) => { const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut }; return `${SHORT(m)} ${b.in}:${b.out}`; });
