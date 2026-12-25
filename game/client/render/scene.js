@@ -1181,15 +1181,15 @@ function stepFaceBlend(faceId, now, lift = null) {
   return faceEase;
 }
 // The face view (plan 71, render/faceview.js): at the surface tier's wide end, outside build mode, the neighbouring
-// faces' names and the next stage's face outlined in chartreuse.
+// faces' numerals and the next stage's face outlined in chartreuse.
 export const faceView = createFaceView(view, { name: C.LAV, next: C.FLAG });
 function drawFaceView(p, groundA) {
   const wide = tierEndHalfH("surface", p.id, 0), close = tierEndHalfH("surface", p.id, 2);
   const z = focus.kind === "surface" && focus.id === p.id && !editing && close < wide ? Math.log(view.rig.shown.halfH / wide) / Math.log(close / wide) : 1;
   const a = cut(faceViewAlpha(z) * groundA), me = myShip();
   if (!(a > 0) || !me || me.surface !== p.id || !onShownFace(p, me)) { faceView.hide(); return; }
-  const f = surfaceFrame(p), faces = facesOf(shapeOf(p)), face = f.layout.face, w = shipWorld(me);
-  faceView.draw({ faces, face, pose: facePoseOf(faces[face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), a, from: [w.x, w.y, 0],
+  const f = surfaceFrame(p), faces = facesOf(shapeOf(p)), face = f.layout.face;
+  faceView.draw({ faces, face, pose: facePoseOf(faces[face], f.cx, f.cy, f.R, f.k * FACE_DEPTH_CELLS), a,
     next: nextStageFace({ done: state.goals?.tracks[me.id], home: !!p.home, ship: me, face, layout: f.layout, faces }) });
 }
 // Poses a body's solid into its face by b (faceground.js); orbits, moons and the other bodies keep their scale.

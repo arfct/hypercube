@@ -24,8 +24,8 @@ const who = S.crewOf(state, ship.id)?.id ?? ship.id;
 const at = (fd) => Object.assign(ship, { x: (fd.x + 0.5) * S.CELL_UNITS, y: (fd.y + 0.5) * S.CELL_UNITS });
 
 // The first line: where the ship is.
-check("the first line names the body and the face", whereLine(state, ship) === `AT ${p.name.toUpperCase()}, FACE ${face}`, whereLine(state, ship));
-check("on another face it names that face", whereLine(state, { ...ship, face: face + 1 }) === `AT ${p.name.toUpperCase()}, FACE ${face + 1}`);
+check("the first line names the body and the face", whereLine(state, ship) === `AT ${p.name.toUpperCase()}, FACE ${S.faceNumeral(face)}`, whereLine(state, ship));
+check("on another face it names that face", whereLine(state, { ...ship, face: face + 1 }) === `AT ${p.name.toUpperCase()}, FACE ${S.faceNumeral(face + 1)}`);
 check("holding over a body it says so, and in a lane", whereLine(state, { ...ship, surface: null, holding: p.id }) === `AT ${p.name.toUpperCase()}, IN ORBIT` && whereLine(state, { ...ship, warp: { to: 1 } }) === "IN THE LANE" && /^IN \S/.test(whereLine(state, { ...ship, surface: null, holding: null })), whereLine(state, { ...ship, surface: null, holding: null }));
 check("with no ship there is no line", whereLine(state, null) === "");
 

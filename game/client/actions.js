@@ -7,7 +7,7 @@
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
 import { itemName } from "./names.js";
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf, canUnstuck, isStuck, canUnloadAll } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, faceNumeral, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf, canUnstuck, isStuck, canUnloadAll } from "./sim/index.js";
 
 export const ACTION_IDS = ["go", "descend", "dock", "unload", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
@@ -73,7 +73,7 @@ function bodyName(state, id) { return state.sector.planets.find((p) => p.id === 
 function landAction(state, ship, sel, intent = null) {
   const target = landTarget(state, ship, sel, intent), reason = canLand(state, ship, target), face = reason ? null : landingFace(state, ship, target);
   const name = target ? `Land on ${bodyName(state, target)}` : "Land";
-  return { id: "descend", label: face === null ? name : `${name}, face ${face}`, icon: "south", reason, msg: { type: "land", on: true, ...(target ? { target } : {}) } };
+  return { id: "descend", label: face === null ? name : `${name}, face ${faceNumeral(face)}`, icon: "south", reason, msg: { type: "land", on: true, ...(target ? { target } : {}) } };
 }
 // The body and face a Land would come down on, for the scene to light (#178), or null: the chosen body when it is a planet or moon.
 export function landMark(state, ship, sel, intent = null) {

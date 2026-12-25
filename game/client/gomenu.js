@@ -2,7 +2,7 @@
 // menu drawn from them. goRows, whereLine and the lists read the sim only, so scripts/gomenu-path.mjs runs them in
 // Node; renderGoMenu takes what it reads and calls from main.js and touches the DOM only when called.
 import { upper, setLabel } from "./names.js";
-import { canGo, haulBase, homeFace, layoutOf, surfaceKey, fieldKnown, planetById, neighboursOf, nearbyStructures, sectorIndexOfStructure, galaxyOf, CELL_UNITS } from "./sim/index.js";
+import { canGo, haulBase, homeFace, faceNumeral, layoutOf, surfaceKey, fieldKnown, planetById, neighboursOf, nearbyStructures, sectorIndexOfStructure, galaxyOf, CELL_UNITS } from "./sim/index.js";
 import { knownFields } from "./beds.js";
 import { onField } from "./tap.js";
 
@@ -12,13 +12,13 @@ const bodyOf = (state, id) => state.sector.planets.find((p) => p.id === id) ?? s
 // What the page knows of the ground when it hands in nothing: the sim's own answer for the ship's face.
 const simKnows = (state, me) => ({ field: (face, i) => { const p = planetById(state, me.surface); return !!p && face === (me.face ?? homeFace(p)) && fieldKnown(state, me, p, face, i); }, cell: () => false });
 
-// Where the ship is, the menu's first line (plan 72, Proposed 12): AT SO-5, FACE 3 on a surface (the face by its
-// number, as the face view names it), the base on a pad in space, the body held at, else the sector.
+// Where the ship is, the menu's first line (plan 72, Proposed 12): AT SO-5, FACE IV on a surface (the face by its
+// numeral, as the face view draws it), the base on a pad in space, the body held at, else the sector.
 export function whereLine(state, me) {
   if (!state || !me) return "";
   if (me.warp) return "IN THE LANE";
   const p = me.surface ? planetById(state, me.surface) : null;
-  if (p) return `AT ${up(p.name)}, FACE ${me.face ?? homeFace(p)}`;
+  if (p) return `AT ${up(p.name)}, FACE ${faceNumeral(me.face ?? homeFace(p))}`;
   const pad = me.pad ? state.structures.find((s) => s.id === me.pad.structure) : null;
   if (pad) return `AT ${up(pad.name)}`;
   const held = me.holding ? planetById(state, me.holding) : null;
@@ -164,7 +164,7 @@ export function renderGoMenu(host, d) {
     if (r.kind === "field") {
       // A field: one on another face names the face and is flown to; a ship that cannot go is told why.
       const b = row("row" + (r.reason ? " grey" : ""), "front_loader"); b.dataset.field = `${r.field}|${r.face}`;
-      shut(b, `${d.name(r)}${r.away ? `, FACE ${r.face}` : ""}`, r.reason);
+      shut(b, `${d.name(r)}${r.away ? `, FACE ${faceNumeral(r.face)}` : ""}`, r.reason);
       b.addEventListener("click", (e) => { if (r.reason) { d.toast(r.reason); return; } d.navigate({ kind: "field", id: r.id, field: r.field, ...(r.away ? { face: r.face } : {}) }, e.shiftKey || d.fast()); });
       host.append(b); continue;
     }
