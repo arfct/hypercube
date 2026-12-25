@@ -238,6 +238,14 @@ export function tierOut(ctx) {
   if (i <= 0) return { reason: path[0]?.kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
   return { focus: { kind: path[i - 1].kind, id: path[i - 1].id }, zoom: settleZoom(ctx, path[i - 1]) };
 }
+// The nearby map (M): the nearest map tier (planet, system or galaxy) up the path from the view, at its mid zoom;
+// from a surface, its planet's orbit. Build mode's tier counts from the point it was opened at.
+const MAP_TIERS = new Set(["galaxy", "system", "planet"]);
+export function mapOut(ctx) {
+  const v = ctx.view.editing && ctx.view.back ? ctx.view.back : ctx.view, path = pathOf(ctx), i = indexOn(path, v);
+  for (let j = (i < 0 ? path.length : i) - 1; j >= 0; j--) if (MAP_TIERS.has(path[j].kind)) return { focus: { kind: path[j].kind, id: path[j].id }, zoom: Math.max(path[j].lo, midOf(ctx, path[j].kind)) };
+  return { reason: path[0]?.kind === "galaxy" ? "ALREADY AT THE GALAXY" : OUT_OF_REACH };
+}
 // What Edit builds by default (plan 59, Proposed 5): the base in reach when this ship may edit it, else the ship.
 export function editTargetOf(ctx) {
   const { me, state } = ctx;

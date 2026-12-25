@@ -17,6 +17,7 @@ import { REACH, REACH_REFUSAL, reachOfPieces, dryFuelFor } from "./reach.js";
 import { newAccess, mayDock, mayTake, dockRefusal, editRefusal, takeRefusal, noteContribution, setMember, setOpen, renameBase } from "./access.js";
 import { tickHazards, repairPiece } from "./hazard.js";
 import { wreckLanding, recoverWreck, salvageWreck, abandonShip } from "./wreck.js";
+import { disassemble } from "./disassemble.js";
 import { totalOf, addItem, takeItem, fuelIn, costShortfall, spendCost, shipCapacity, structureCapacity, roomIn, tickGrid } from "./economy.js";
 import { actInventory } from "./inventory.js";
 import { isCoreFor, isBaseCore, tierOfCore, builtTier } from "./cores.js";
@@ -30,7 +31,7 @@ import { runDrones, droneAct, beginDronesAway, endDronesAway, dronesNeedSpill } 
 import { emptyGoals, tickGoals, trackOf, guideFor } from "./goals.js";
 import { emptyJobs, tickJobs, deliverJob } from "./jobs.js";
 // The ground start (plan 22): the home planet, the landing site, the rover, driving without thrust.
-import { markHome, homePlanet, setDownHome, roverHull, driveReason } from "./home.js";
+import { markHome, homePlanet, setDownHome, roverHull, driveReason, atHomeSite } from "./home.js";
 import { shipMass, hullMass, encumbrance, wheelSpeedFactor, wheelAccelFactor, hoverAccelFactor } from "./mass.js";
 // Crews (plan 57): the crew record and functions.
 import { createDefaultCrew, arriveInCrew, renameCrew, crewOf } from "./crew.js";
@@ -59,7 +60,7 @@ export function createWorld(seed, now) {
         if (first)
             first.homeMoon = true;
     }
-    const state = { v: 26, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
+    const state = { v: 27, trade: emptyTrade(), drones: [], wrecks: [], goals: emptyGoals(), jobs: emptyJobs(), crews: [], defaultCrew: undefined, seed, galaxy: { count: g.count, home: g.home, visited: [g.home] }, sectors: { [g.home]: sector }, t: 0, ships: [], ore: [], structures: [], surfaces: {}, log: [`SECTOR ${sector.name.toUpperCase()} GENERATED`], nextId: 1, savedAt: now };
     addNpcBase(state, g.home);
     createDefaultCrew(state);
     return state;
@@ -218,8 +219,8 @@ export function choosePad(state, ship, s) {
     const others = new Set(Object.entries(s.lastPad).filter(([n]) => n !== ship.name).map(([, id]) => id));
     return free.find((q) => !others.has(q.id)) ?? free[0];
 }
-// Setting down: the ship sits on the pad's cell and its cargo unloads into the base by kind, up to
-// the base's capacity; what does not fit stays aboard.
+// Setting down: the ship sits on the pad's cell and keeps its cargo; Unload all (or a Haul's end)
+// moves it into the base's pool.
 function setDown(state, ship, s, pad) {
     if (s.plane === "surface") {
         // A surface base's pieces are surface cells: the ship stops on the pad's cell, on the base's face.
@@ -242,11 +243,6 @@ function setDown(state, ship, s, pad) {
     // Samples carried home are read where the ship sets down at a base with a Computer (plan 56).
     if (!isNpcBase(s) && hasComputer(s))
         readUnread(state, ship);
-    // A visitor keeps its cargo: only crew unload into (and so take from) the pool (plan 23). An NPC
-    // base's pool never joins the ship's (plan 49): the cargo stays aboard for trade.
-    const n = !isNpcBase(s) && mayTake(s, ship) ? unload(ship, s) : 0;
-    if (n > 0)
-        log(state, `${ship.name} unloaded ${n} at ${s.name}`);
     log(state, `${ship.name} set down on a pad at ${s.name}`);
 }
 // A ship holding in a planet's space takes a free pad at a base there if one has it.
@@ -505,17 +501,22 @@ function startOrder(state, ship, o) {
         return why;
     if (o.kind === "follow") {
         ship.pilot = null;
+        leaveSurfacePad(state, ship);
         ship.order = { kind: "follow", target: String(o.target), field: null, issuedAt: state.t, exe: "FOLLOWING" };
         return null;
     }
     if (o.kind === "clear") {
         ship.pilot = null;
+        leaveSurfacePad(state, ship);
         ship.order = { kind: "clear", target: ship.surface, field: null, face: faceOf(ship, planetById(state, ship.surface)), cell: [o.x, o.y], issuedAt: state.t, exe: "SELECTING" };
         return null;
     }
     if (o.kind === "move") {
         ship.pilot = null;
-        ship.order = { kind: "move", target: ship.surface, field: null, face: faceOf(ship, planetById(state, ship.surface)), cell: [o.x, o.y], issuedAt: state.t, exe: "SELECTING" };
+        leaveSurfacePad(state, ship);
+        // A cell on another face of the body (issue 192) is flown to across the edges (plan 55), then driven to.
+        const here = faceOf(ship, planetById(state, ship.surface));
+        ship.order = { kind: "move", target: ship.surface, field: null, face: Number.isInteger(o.face) ? o.face : here, cell: [o.x, o.y], issuedAt: state.t, exe: "SELECTING" };
         return null;
     }
     const body = o.kind === "go" || o.kind === "scoop" ? planetById(state, o.target ?? null) : undefined;
@@ -533,6 +534,9 @@ function startOrder(state, ship, o) {
         ship.order.land = o.land;
     return null;
 }
+// An order that drives away from a surface pad leaves it first (issue 192): the undock a player made by hand.
+function leaveSurfacePad(state, ship) { if (ship.surface && ship.pad)
+    undock(state, ship); }
 // An order is refused with the reason the bar greys its action with (plan 44).
 function orderRefusal(state, ship, o) {
     if (o.kind === "warp")
@@ -544,7 +548,7 @@ function orderRefusal(state, ship, o) {
     if (o.kind === "haul")
         return canHaul(state, ship);
     if (o.kind === "move")
-        return canMove(state, ship, o.x, o.y);
+        return canMove(state, ship, o.x, o.y, Number.isInteger(o.face) ? o.face : null);
     if (o.kind === "follow")
         return canFollow(state, ship, o.target);
     if (o.kind === "clear")
@@ -1589,8 +1593,10 @@ export function thrusterCount(ship) { return ship.pieces.reduce((n, q) => n + (q
 export function weldedThrust(ship) { return ship.pieces.reduce((t, q) => t + (q.welded ? blockOf(q.block).thrust ?? 0 : 0), 0); }
 export function surfaceMotion(ship) {
     const mass = shipMass(ship), wheels = wheelCount(ship);
-    if (ship.mode === "fly" || !wheels)
+    if (ship.mode === "fly")
         return { speed: 1, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship), mass, e: 0 };
+    if (!wheels)
+        return { speed: K.NO_WHEELS_SPEED, accel: hoverAccelFactor(weldedThrust(ship), mass) * thrusterBoost(ship) * K.NO_WHEELS_ACCEL, mass, e: 0, noWheels: true };
     const e = encumbrance(mass, wheels);
     return { speed: wheelSpeedFactor(e), accel: wheelAccelFactor(e), mass, e };
 }
@@ -1707,7 +1713,11 @@ export function canGo(state, ship, target) {
     if (target.kind === "home") {
         if (ship.sectorIndex !== state.galaxy.home)
             return `HOME IS IN ${up(homeSector(state).name)}`;
-        return ship.surface === homePlanet(state).id ? `ALREADY ON ${up(homePlanet(state).name)}` : null;
+        // On the home planet away from the landing site, Home is a launch, a flight and a landing
+        // (issue 192), with Launch's gates; by the site it is refused with where the ship is.
+        if (ship.surface !== homePlanet(state).id)
+            return null;
+        return atHomeSite(state, ship) ? `ALREADY ON ${up(homePlanet(state).name)}` : canLaunch(state, ship);
     }
     if (target.kind === "structure") {
         const s = structureById(state, String(target.id));
@@ -1988,6 +1998,20 @@ export function canMode(ship, mode, state) {
 }
 // The stick: on a surface it drives (Wheels or a thruster); in space it takes usable thrust.
 export function canPilot(state, ship) { return ship.warp ? "IN THE LANE" : ship.surface && ship.mode !== "fly" ? driveReason(ship) : thrustReason(state, ship); }
+// Unstuck (#207): the player's way out of a ship that cannot move. Sets the ship down at the home landing site, at rest and
+// driving, as a Return ends. Not the console's cheat: nothing is told to the other players. Refused in a warp lane.
+export function canUnstuck(state, ship) { return ship.warp ? "IN THE LANE" : null; }
+// Whether the ship is stuck: it cannot thrust or drive where it is (no fuel, no thrust, no wheels or thrusters).
+export function isStuck(state, ship) { return !ship.warp && !!canPilot(state, ship); }
+export function unstuck(state, ship) {
+    const why = canUnstuck(state, ship);
+    if (why)
+        return why;
+    const p = setDownHome(state, ship);
+    ship.queue = [];
+    log(state, `${ship.name} unstuck: set down at the landing site on ${p.name}`);
+    return null;
+}
 // Editing a structure by id (or the ship's own grid by the ship's id): null, or why the server refuses.
 export function canEdit(state, ship, id) { const t = editable(state, ship, id); return typeof t === "string" ? t : null; }
 // Dock: set down on a free pad of a base where the ship is (plan 44, the pad bias of plan 23).
@@ -2050,6 +2074,8 @@ export function act(state, ship, msg) {
             acceptPose(state, ship, msg);
             return null;
         case "land": return setLanded(state, ship, !!msg.on, typeof msg.target === "string" ? msg.target : null, typeof msg.face === "number" ? msg.face : null);
+        case "unstuck": return unstuck(state, ship);
+        case "boost": return setBoost(state, ship, msg.on === true);
         case "dock": return dock(state, ship);
         case "undock": return undock(state, ship);
         case "found": return found(state, ship);
@@ -2066,6 +2092,7 @@ export function act(state, ship, msg) {
         case "recover": return recoverWreck(state, ship, idOf(msg.id));
         case "salvage": return salvageWreck(state, ship, idOf(msg.id));
         case "abandon": return abandonShip(state, ship);
+        case "disassemble": return disassemble(state, ship, idOf(msg.structure));
         case "pause": return pauseMachine(state, ship, idOf(msg.structure), idOf(msg.id), msg.on === true);
         case "recipe": return setRecipe(state, ship, idOf(msg.structure), idOf(msg.id), typeof msg.recipe === "string" ? msg.recipe : "", msg.on === true);
         case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);
@@ -2112,12 +2139,20 @@ export function flightEta(dist, closingSpeed, accel = K.MAIN_ENGINE_ACCEL) {
     }
     return (vmax - v) / a + (dist - accelDist - brakeDist) / vmax + vmax / b;
 }
+// Where an Extractor's chunks stop drifting (issue 205): the hold ring (HOLD_RADII planet radii), where a ship
+// holding over the base's planet sweeps them with Scoop, or where they are born on a body too small for that ring.
+export function oreRestRadius(p, r0) { return Math.max(r0, p.radius * K.HOLD_RADII); }
+// A chunk's distance from its body's centre at t: drifting out at ORE_DRIFT, an Extractor's held at its rest radius.
+export function oreRadius(p, ore, t) {
+    const r = ore.r0 + K.ORE_DRIFT * (t - ore.born);
+    return ore.jettisoned ? r : Math.min(r, oreRestRadius(p, ore.r0));
+}
 export function orePos(state, ore, t = state.t) {
     const p = planetById(state, ore.planet);
     if (!p)
         return null;
     const { pos, vel } = planetAt(p, t);
-    const r = ore.r0 + K.ORE_DRIFT * (t - ore.born);
+    const r = oreRadius(p, ore, t);
     return { pos: { x: pos.x + Math.cos(ore.angle) * r, y: pos.y + Math.sin(ore.angle) * r }, vel, r };
 }
 // ---- one tick ----
@@ -2416,7 +2451,16 @@ function controlShip(state, ship, dt) {
             leavePad(ship);
     }
     autopilot(state, ship, ship.order, dt);
+    // Shift under the autopilot (issue 192): the same raised cap the stick's fast gives, while the client holds it.
+    if (ship.surface && ship.order && boosting(state, ship))
+        ship.drive.fast = true;
 }
+export function boosting(state, ship) { return typeof ship.boostAt === "number" && state.t - ship.boostAt <= K.PILOT_DEADMAN; }
+// Shift held or let go while the autopilot drives (issue 192); the client repeats it while held.
+export function setBoost(state, ship, on) { if (on)
+    ship.boostAt = state.t;
+else
+    delete ship.boostAt; return null; }
 function launch(state, ship, towards) {
     if (towards)
         ship.heading = Math.atan2(towards.y - ship.y, towards.x - ship.x);
@@ -2630,24 +2674,50 @@ function homeward(state, ship, order, dt, finish) {
     const { base, body } = haulEnd(state, order);
     if (!body || (order.kind === "return" && ship.sectorIndex !== state.galaxy.home))
         return finish();
-    if (!base && ship.surface === body.id)
-        return finish(`${ship.name} is home on ${body.name}`);
+    // On the home planet away from the site (issue 192): lift off as Launch does, and fly back in below.
+    if (!base && ship.surface === body.id) {
+        if (atHomeSite(state, ship))
+            return finish(`${ship.name} is home on ${body.name}`);
+        const why = liftOff(state, ship);
+        if (why)
+            return finish(`${ship.name} could not launch: ${why.toLowerCase()}`);
+        order.lift = true;
+        order.exe = "LAUNCHING";
+        return;
+    }
     // A surface base on another face of the body the ship is on: cross to it in flight (plan 55).
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) !== faceOf(base, body))
         return crossToward(state, ship, order, body, faceOf(base, body), finish);
     if (base && base.plane === "surface" && ship.surface === body.id && faceOf(ship, body) === faceOf(base, body)) {
         // The haul ends at rest: at the base's door, or wherever in its area the ship has stopped.
         const near = nearStructure(state, ship, base);
-        if (near && ship.speed <= 0)
-            return finish(padOnSurface(state, ship, base) ? "" : unloadAtBase(state, ship, base));
+        if (near && ship.speed <= 0) {
+            padOnSurface(state, ship, base);
+            return finish(unloadAtBase(state, ship, base));
+        }
         if (driveToDoor(state, ship, order, body, base, near))
             return;
         return finish(`${ship.name} found no way to ${base.name}`);
     }
     const space = spaceOf(state, body);
+    const { pos, vel } = planetAt(space, state.t);
+    if (order.lift) {
+        // The launch burn out of the hold, away from the planet, then the flight back into its space;
+        // the landing follows as for any Return.
+        if (ship.holding === space.id && !ship.surface) {
+            launch(state, ship, { x: 2 * ship.x - pos.x, y: 2 * ship.y - pos.y });
+            ship.thrust = 1;
+            order.exe = "LAUNCHING";
+            return;
+        }
+        if (state.t < ship.launchedAt + MECO + LAUNCH_THRUST_TIME) {
+            steer(state, ship, order, pos, vel, space.radius * K.HOLD_RADII, dt);
+            return;
+        }
+        order.lift = false;
+    }
     if (ship.holding === space.id && !ship.surface)
         return finish(arriveHome(state, ship, base, body));
-    const { pos, vel } = planetAt(space, state.t);
     if (!ship.surface && Math.hypot(ship.x - pos.x, ship.y - pos.y) <= spaceRadius(space) && Math.hypot(ship.vx - vel.x, ship.vy - vel.y) <= K.ARRIVE_SPEED) {
         hold(state, ship, space);
         return;
@@ -2724,7 +2794,7 @@ function driveToDoor(state, ship, order, body, base, inArea) {
 // Move (a double-click on the ground): drive to a cell of the face the ship is on, round what blocks it.
 // Refused off a surface, without Wheels or a thruster, off the face's grid, on a cell the ship cannot
 // enter, or with no way there; the order ends when the ship is in the cell, or leaves the face.
-export function canMove(state, ship, x, y) {
+export function canMove(state, ship, x, y, toFace = null) {
     if (ship.warp)
         return "IN THE LANE";
     if (!ship.surface)
@@ -2734,9 +2804,22 @@ export function canMove(state, ship, x, y) {
         if (why)
             return why;
     }
-    if (ship.pad)
-        return "DRIVE OFF FIRST";
-    const body = planetById(state, ship.surface), face = faceOf(ship, body), layout = layoutOf(state, body, face);
+    const body = planetById(state, ship.surface), here = faceOf(ship, body);
+    // Another face (issue 192): flown to across the edges, so it takes a crossing ship (plan 55).
+    if (toFace !== null && toFace !== here) {
+        if (!Number.isInteger(toFace) || toFace < 0 || toFace >= facesOf(body.shape).length)
+            return "NO SUCH FACE";
+        {
+            const why = thrustReason(state, ship) ?? reachWhy(state, ship, REACH.flight);
+            if (why)
+                return why;
+        }
+        const L = layoutOf(state, body, toFace);
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= L.side || y >= L.side)
+            return "OFF THE SURFACE";
+        return blockedAt(state, body, "fly", toFace, shipReach(state, ship))(x, y) ? "CANNOT FLY THERE" : null;
+    }
+    const face = here, layout = layoutOf(state, body, face);
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= layout.side || y >= layout.side)
         return "OFF THE SURFACE";
     const blocked = shipBlockedAt(state, ship, body, face), to = [x, y];
@@ -2807,8 +2890,10 @@ export function flightSeconds(state, ship, to) {
 }
 function driveToCell(state, ship, order, finish) {
     const body = planetById(state, order.target), c = order.cell;
-    if (!body || !c || ship.surface !== body.id || faceOf(ship, body) !== order.face)
+    if (!body || !c || ship.surface !== body.id || order.face == null)
         return finish();
+    if (faceOf(ship, body) !== order.face)
+        return crossToward(state, ship, order, body, order.face, finish);
     const cell = (v) => Math.floor(v / K.CELL_UNITS), centre = { x: (c[0] + 0.5) * K.CELL_UNITS, y: (c[1] + 0.5) * K.CELL_UNITS };
     // In the cell: brake, and end the order once stopped (a ship that coasts out drives back).
     if (cell(ship.x) === c[0] && cell(ship.y) === c[1]) {
@@ -2853,8 +2938,6 @@ export function canFollow(state, ship, id) {
         return "NOT IN SPACE WITH YOU";
     if (!together(state, ship, t))
         return "NOT ON YOUR FACE";
-    if (ship.pad)
-        return "DRIVE OFF FIRST";
     return ship.surface ? driveReason(ship) : thrustReason(state, ship);
 }
 function follow(state, ship, order, dt, finish) {
@@ -2974,7 +3057,7 @@ function arriveHome(state, ship, base, body) {
             return `${ship.name} found no free pad at ${base.name}`;
         ship.thrust = 0;
         setDown(state, ship, base, pad);
-        return "";
+        return unloadAtBase(state, ship, base);
     }
     if (canLand(state, ship, body.id))
         return `${ship.name} cannot land on ${body.name}`;
@@ -2985,7 +3068,7 @@ function arriveHome(state, ship, base, body) {
     ship.face = face;
     return unloadAtBase(state, ship, base);
 }
-// Unloading beside a surface base: into its pool, for its crew (plan 23).
+// A Haul's end: the cargo unloads into the base's pool, for its crew (plan 23); a visitor keeps it.
 function unloadAtBase(state, ship, base) {
     const n = mayTake(base, ship) ? unload(ship, base) : 0;
     return n > 0 ? `${ship.name} unloaded ${n} at ${base.name}` : `${ship.name} reached ${base.name}`;
@@ -3216,7 +3299,9 @@ function surfaceTicks(state, ship, dt) {
     ship.vy = Math.sin(a) * perSecond;
 }
 // Extractors spill ore at Richness per minute. Chunks are born on the planet's surface and drift
-// outward at a constant rate, so their position is a function of time (plan 31, drift).
+// outward at a constant rate to their rest radius (oreRestRadius), so their position is a function of
+// time (plan 31, drift). They are never lost to drift; an Extractor stops spilling while ORE_CHUNK_CAP
+// loose chunks sit at its planet, and what it would have spilled meanwhile is not kept.
 // What an Extractor spills (plan 36): its planet's primary ore, except on the home planet, whose
 // primary (Zinc ore) is a stage 2 ore; there it spills Copper ore, the landing face's metal.
 export const HOME_EXTRACTOR_ORE = "Copper ore";
@@ -3234,9 +3319,9 @@ function spillOre(state, elapsed, bulk) {
             continue;
         ex.acc -= n;
         let spawned = 0, here = state.ore.filter((o) => o.planet === p.id).length;
-        const lifetime = K.ORE_LOSE_RANGE / K.ORE_DRIFT, window = Math.min(elapsed, lifetime);
+        // In closed form the chunks are born at the spill's even pace from the start of the absence until the cap is met.
         for (let k = 0; k < n && here < K.ORE_CHUNK_CAP; k++, here++) {
-            const born = bulk ? state.t + elapsed - window + ((k + 0.5) / Math.min(n, K.ORE_CHUNK_CAP)) * window : state.t;
+            const born = bulk ? state.t + ((k + 0.5) / n) * elapsed : state.t;
             const angle = ((state.nextId * 2.399) % (2 * Math.PI));
             state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle, r0: p.radius * 1.5 + K.ORE_SPAWN_GAP, born, kind });
             spawned++;
@@ -3246,14 +3331,15 @@ function spillOre(state, elapsed, bulk) {
     }
     return lines;
 }
+// Jettisoned cargo that has drifted past ORE_LOSE_RANGE is lost, and ore of a body that is gone; an Extractor's
+// chunks rest at their rest radius and stay (issue 205).
 function dropLostOre(state) {
     const before = state.ore.length;
     state.ore = state.ore.filter((o) => {
         const p = planetById(state, o.planet);
         if (!p)
             return false;
-        const r = o.r0 + K.ORE_DRIFT * (state.t - o.born);
-        return r < p.radius + K.ORE_LOSE_RANGE;
+        return oreRadius(p, o, state.t) < p.radius + K.ORE_LOSE_RANGE;
     });
     return before - state.ore.length;
 }
@@ -3422,7 +3508,7 @@ function completeOrder(state, ship, order, elapsed, t1) {
             ship.order = null;
             return [];
         }
-        if (!base && ship.surface === body.id) {
+        if (!base && ship.surface === body.id && atHomeSite(state, ship)) {
             ship.order = null;
             return [`${ship.name} is home on ${body.name}`];
         }

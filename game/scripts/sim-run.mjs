@@ -199,6 +199,15 @@ const d = Math.hypot(ship.x - at.x, ship.y - at.y);
 const rides = ship.holding === far.id && d < spaceRadius(far) && d > far.radius;
 console.log(`${rides ? "ok " : "FAIL"} ship holds in its planet's space after fast-forward (d=${d | 0}) ore=${state.ore.length}`);
 if (!rides) process.exitCode = 1;
+// Issue 205: after three hours the Extractor's chunks are all still there, resting at the hold ring, ORE_CHUNK_CAP of them
+// (it stops spilling at the cap); none drifted off. Ticked on, the count holds and nothing moves.
+{
+  const S = await import("../client/sim/index.js"), here = state.ore.filter((o) => o.planet === planet.id), rest = S.oreRestRadius(planet, planet.radius * 1.5 + S.ORE_SPAWN_GAP);
+  check(`the Extractor's chunks rest at the hold ring after 3 h (${here.length} at ${rest | 0}), none drifted off`, here.length === S.ORE_CHUNK_CAP && here.every((o) => Math.abs(S.orePos(state, o).r - rest) < 1e-6) && !lines.some((l) => /drifted off/i.test(l)));
+  const before = here.map((o) => o.id).join();
+  for (let i = 0; i < 200; i++) step(state, DT);
+  check("ticked on, the Extractor spills no more and loses none", state.ore.filter((o) => o.planet === planet.id).map((o) => o.id).join() === before);
+}
 
 // A surface scoop order left running through an absence mines in closed form.
 setLanded(state, ship, true); ship.items = { Carbon: 6, Propellant: 6 }; // the fuel reserves (plan 47) stay aboard

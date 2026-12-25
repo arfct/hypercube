@@ -129,5 +129,17 @@ const METALS = ["Lead ingot", "Aluminum ingot", "Copper ingot", "Iron ingot", "G
   check("a machine that is not a lab reads RUNNING with no recipe", pauseRowText(kit) === "RUNNING", pauseRowText(kit));
 }
 
+// The inspect panel and the progress bar (issue #184): progress is the batch against its machine's
+// seconds, a Condenser's accumulator against 60 s; the recipe is the batch's, else a lab's first set one.
+{
+  const { machineProgress, machineRecipe } = await import("../client/sim/index.js");
+  check("a Furnace 4 s into its 10 s batch is 0.4 through", Math.abs(machineProgress({ block: "furnace", welded: true, batch: { out: "Iron ingot", n: 1, left: 6 } }) - 0.4) < 1e-9);
+  check("no batch, no progress; a Condenser at 30 s is half way", machineProgress({ block: "furnace", welded: true }) === null && machineProgress({ block: "condenser", welded: true, acc: 30 }) === 0.5);
+  const lab = machineRecipe({ block: "alembic", welded: true, recipes: ["Vitriol"] }), ref = machineRecipe({ block: "furnace", welded: true, batch: { out: "Iron ingot", n: 1, left: 3 } });
+  check("an Alembic set to Vitriol shows Glass + Carbon -> Vitriol", JSON.stringify(lab) === JSON.stringify({ inputs: ["Glass", "Carbon"], out: "Vitriol" }), JSON.stringify(lab));
+  check("a Furnace making Iron ingot shows its raw -> Iron ingot", ref?.out === "Iron ingot" && ref.inputs.length === 1, JSON.stringify(ref));
+  check("an unset lab makes nothing", machineRecipe({ block: "alembic", welded: true }) === null);
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nok   a lab makes only the recipes set on it");
 process.exit(failures ? 1 : 0);

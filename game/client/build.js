@@ -353,9 +353,9 @@ addEventListener("keydown", (e) => {
   const c = e.code;
   if (c === "Escape") { if (menuOpen) setMenu(false); else { picker.setWindow(false); placePanels(); } }
   if (c === "KeyO") document.getElementById("btnRoof").click();
-  // Plan 42's keys turn the pick here: A and D yaw (R as D), W and S pitch, Backquote resets.
-  if (c === "KeyR" || c === "KeyD") picker.turn("yaw", -1);
-  if (c === "KeyA") picker.turn("yaw", 1);
+  // Plan 42's keys turn the pick here: W and S pitch, A and D roll, Q and E yaw (R as E), Backquote resets.
+  if (c === "KeyR") picker.turn("yaw", 1);
+  if (c === "KeyA" || c === "KeyD") picker.turn("roll", c === "KeyD" ? 1 : -1);
   if (c === "KeyW" || c === "KeyS") picker.turn("pitch", c === "KeyW" ? 1 : -1);
   if (c === "Backquote") picker.resetOrient();
   if (c === "KeyF") picker.flip();

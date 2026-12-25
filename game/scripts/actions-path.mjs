@@ -172,6 +172,22 @@ for (const [name, build] of situations) {
   note("Go to a field on another face sends the order with its face", away.type === "order" && away.kind === "scoop" && away.field === 0 && away.face === other && !("face" in here), [away, here]);
   note("and the bar's Go for it is open to a ship that flies, and the sim takes the order", barActions(back.state, back.ship, { ...view, selection: { kind: "field", id: p.id, field: 0, face: other } })[0].reason === null && act(back.state, back.ship, structuredClone(away)) === null && back.ship.order?.face === other, back.ship.order?.face);
 }
+// Setting down keeps the cargo (#202): Unload all is offered docked, and is the large act until the cargo is in.
+{
+  const { state, ship, p } = world(); holdAt(state, ship, p); found(state, ship); const b = state.structures.at(-1); b.pieces.push(pad("p1"));
+  ship.items = { ...ship.items, Regolith: 3 }; const pool = JSON.stringify(b.items);
+  dock(state, ship);
+  const kept = ship.items.Regolith === 3 && JSON.stringify(b.items) === pool;
+  const u = barActions(state, ship, {}).find((a) => a.id === "unload"), large = primaryAction(state, ship, {});
+  const sent = act(state, ship, clone(u.msg)) === null && !ship.items.Regolith && b.items.Regolith === 3;
+  const after = barActions(state, ship, {}).find((a) => a.id === "unload");
+  const checks = [
+    ["docking keeps the cargo aboard and the pool unchanged", kept],
+    ["docked with cargo, Unload all is offered and is the large act", !u.reason && u.icon === "move_to_inbox" && large?.id === "unload" && large.label === "UNLOAD ALL"],
+    ["Unload all moves the cargo into the pool, then greys with CARGO EMPTY", sent && after.reason === "CARGO EMPTY" && primaryAction(state, ship, {})?.id !== "unload"],
+  ];
+  for (const [what, ok] of checks) { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); }
+}
 // Founding is the build window's (plan 59): no bar action sends found.
 if (ACTION_IDS.includes("found")) { failures++; console.log("FAIL found is still on the bar"); } else console.log("ok   Place base is not on the bar");
 console.log(failures ? `${failures} disagreement(s)` : "the bar and the server agree in every situation");

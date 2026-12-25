@@ -7,7 +7,7 @@ import { blockOf, BLOCKS, isBlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt } from "./universe.js";
 import { fieldCentre, homeFace } from "./surface.js";
-import { basesInReach } from "./inventory.js";
+import { basesInReach, canUnloadAll } from "./inventory.js";
 import { tradeBase, canTrade, rowTakes, standingOf, npcBaseById } from "./trade.js";
 import { isNpcBase } from "./npc.js";
 import { dronesOf, orderPlaces, placeName, orderLine, droneStatus } from "./drones.js";
@@ -20,7 +20,7 @@ import { needsRepair, hazardReport, hazardOfPlanet, hazardNote, exposedPieces } 
 import { wrecksOf, wreckInReach, ownWrecks, canRecover, canSalvage, canAbandon } from "./wreck.js";
 // Every message a tool sends crosses the same boundary as a socket's (sim/inbound.ts) on its way to act().
 import { actChecked as act } from "./inbound.js";
-import { galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, drivePlan, flightSeconds, baseDoor, atPerimeter, reachWhy, spaceOf, laneEdgePoint, sectorIndexOfPlanet, } from "./world.js";
+import { galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures, structureOrigin, layoutOf, fieldsLeft, faceOf, cargoOf, cargoToUnload, shipCap, cargoRoom, sectorIndexOfStructure, log, canGo, canLand, canUnstuck, canLaunch, canDock, canUndock, canScoop, canHaul, canFound, canBuildExtractor, hasComputer, thrustReason, PIECE_COLORS, drivePlan, flightSeconds, baseDoor, atPerimeter, reachWhy, spaceOf, laneEdgePoint, sectorIndexOfPlanet, } from "./world.js";
 import { addItem } from "./economy.js";
 import { REACH } from "./reach.js";
 import { homePlanet, landingSite, driveReason, roverHull } from "./home.js";
@@ -33,8 +33,9 @@ export const AGENT_TOOLS = [
     { name: "goto", title: "Go to", readOnly: false, description: "Go to a place in one order: a base (id or name), a ship (name), a wreck (id), an ore field on this face (field: index from look), a cell on this face (x and y, cells from look's where), a planet or moon (id or name: flies there and lands), 'home' (the home planet's landing site) or a neighbouring sector (name or index: folds along the lane). Checked before it is given: it refuses with the game's reason when the place cannot be reached (NO PATH and what cuts it off on a surface; NO ANTIGRAVITY FIELD or NO CARBON for another body; NO FOLDING CORE or NO LANE for a sector; a surface hazard the ship does not answer, naming the block that would, unless risk is true). On success it returns the route as legs (undock, drive, launch, cross, fly, land, dock, warp) with seconds each and the ETA, null where unknown; the ship then runs it and look follows the order. Like a click in the game, it replaces the ship's current order and queue, including one your player gave; a click or the stick in the game replaces it in turn.", inputSchema: { type: "object", properties: props({ target: { type: "string" }, x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, field: { type: "integer", minimum: 0 }, risk: { type: "boolean", description: "Land on a hazardous surface the ship does not answer anyway." } }) } },
     { name: "fly_to", title: "Fly to", readOnly: false, description: "Order the autopilot to a planet or moon (id or name), 'home' (back to the home planet's landing site), a base (id or name; on your surface it drives there) or a neighbouring sector (name or index, folds along the lane). Every flight needs an Antigravity field and Carbon; a new ship is a rover that only drives. The flight takes time; call look to follow it. Arrival holds in the planet's space; then land. goto does the same with the route checked first and the landing included. Replaces the ship's current order, as a click in the game does.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }), required: ["target"] } },
     { name: "land", title: "Land", readOnly: false, description: "Descend to the surface of the planet you hold at, or land on a moon or an orbital base's pad in this space (target: id or name).", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
+    { name: "set_down_home", title: "Unstuck", readOnly: false, description: "Stuck (no fuel, no thrust, no wheels): set the ship down at the home landing site at rest, driving. Not a cheat and costs nothing; refused in a warp lane. The away log notes it.", inputSchema: { type: "object", properties: props() } },
     { name: "launch", title: "Launch", readOnly: false, description: "Lift off a surface back to the planet's space.", inputSchema: { type: "object", properties: props() } },
-    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. Setting down unloads the cargo into the base's pool.", inputSchema: { type: "object", properties: props() } },
+    { name: "dock", title: "Dock", readOnly: false, description: "Set down on a free pad of an orbit base here. The cargo stays aboard: transfer item 'all' to 'base' unloads it into the pool.", inputSchema: { type: "object", properties: props() } },
     { name: "undock", title: "Undock", readOnly: false, description: "Lift off the pad you are on.", inputSchema: { type: "object", properties: props() } },
     { name: "mine", title: "Mine", readOnly: false, description: "On a surface: drive near an ore field (field index from look, default the nearest with ore) and send the builder back and forth to collect it until the cargo is full. Holding at a planet: scoop its loose ore. Land first to reach the fields.", inputSchema: { type: "object", properties: props({ field: { type: "integer", minimum: 0 } }) } },
     { name: "haul", title: "Haul", readOnly: false, description: "Take the cargo to your newest base (one you own or are crew at, with a Computer) and unload it into its pool, where the crew builds from it: a flight and a pad for an orbit base, a drive or a flight and a set-down beside a surface base.", inputSchema: { type: "object", properties: props() } },
@@ -57,6 +58,7 @@ export const AGENT_TOOLS = [
     { name: "recover", title: "Recover a wreck", readOnly: false, description: "Beside your own wreck on a surface (look's wrecks): weld its Cockpit frame from your cargo (a Cockpit's cost) and fly it again, with its cargo; the loaner you were given goes home.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
     { name: "salvage", title: "Salvage a wreck", readOnly: false, description: "Beside a wreck on a surface: take its cargo, then grind its welded pieces for their cost, as far as your cargo has room. Another player's wreck is theirs for a day first.", inputSchema: { type: "object", properties: props({ wreck: { type: "string" } }) } },
     { name: "abandon", title: "Abandon ship", readOnly: false, description: "Stranded on a surface: your Cockpit is ground to nothing, the ship is left as a wreck where it stands and you fly a loaner from the home landing site. Costs a Cockpit to recover. Needs confirm: true.", inputSchema: { type: "object", properties: props({ confirm: { type: "boolean" } }), required: ["confirm"] } },
+    { name: "disassemble", title: "Disassemble a base", readOnly: false, description: "Take a base in reach apart (base: id or name, default the nearest; its owner or crew only, never an NPC base): every piece is ground for its cost, the Computer last, then its pool follows, all into your cargo; what does not fit is left loose at the site (a cache to salvage on a surface, loose ore to scoop in space) and the base is gone. Needs confirm: true.", inputSchema: { type: "object", properties: props({ base: { type: "string" }, confirm: { type: "boolean" } }), required: ["confirm"] } },
     { name: "ping", title: "Ping", readOnly: false, description: "Mark a thing on every player's screen for 30 s in your colour: a planet or moon, 'home', a base, or a ship (id or name); default your own ship. One a second.", inputSchema: { type: "object", properties: props({ target: { type: "string" } }) } },
     { name: "away_log", title: "Away log", readOnly: true, description: "The world's log, newest last: who did what, discoveries, welds, arrivals.", inputSchema: { type: "object", properties: props({ lines: { type: "integer", minimum: 1, maximum: K.LOG_CAP } }) } },
 ];
@@ -98,6 +100,7 @@ function actionsOf(state, ship) {
         launch: canLaunch(state, ship),
         dock: canDock(state, ship),
         undock: canUndock(state, ship),
+        unload: ship.pad ? canUnloadAll(state, ship, ship.pad.structure) : "NOT DOCKED",
         mine: surface ? canScoop(state, ship, surface.id) : canScoop(state, ship),
         haul: canHaul(state, ship),
         found_base: canFound(state, ship),
@@ -107,6 +110,7 @@ function actionsOf(state, ship) {
         recover: canRecover(state, ship, wreckInReach(state, ship)),
         salvage: canSalvage(state, ship, wreckInReach(state, ship)),
         abandon: canAbandon(state, ship),
+        set_down_home: canUnstuck(state, ship),
     };
 }
 // One line on what to do next, from the situation: the first-hour loop of mine, haul, build.
@@ -117,6 +121,9 @@ function goalOf(state, ship, a) {
         return `Your ${ship.order.kind} order is under way (${ship.order.exe}). Look again in a few seconds.`;
     const room = cargoRoom(ship), carried = cargoToUnload(ship);
     const flies = !thrustReason(state, ship);
+    // Setting down keeps the cargo aboard (#202): docked at a base that takes it, unload is the step.
+    if (ship.pad && carried > 0 && !a.unload)
+        return "Docked with cargo: unload it into the pool (transfer, item all, to base).";
     if (room <= 0)
         return a.haul ? `Cargo full: ${a.haul === "FOUND A BASE TO HAUL TO" ? "found a base (found_base) and unload there" : a.haul.toLowerCase()}.` : "Cargo full: haul it to your base, where the crew builds from the pool.";
     if (ship.surface && !flies)
@@ -290,7 +297,7 @@ function resolve(state, ship, raw) {
     const sector = m ? g.sectors[Number(m[1])] : g.sectors.find((x) => same(x.name, t));
     return sector ? { kind: "sector", index: sector.index } : null;
 }
-const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon"]);
+const NOW = new Set(["land", "dock", "undock", "found", "extractor", "place", "weld", "remove", "unloadall", "trade", "drone", "standing", "job", "repair", "recover", "salvage", "abandon", "unstuck", "disassemble"]);
 // learn {block}: the crew's research (plan 56): the same validator the picker's Learn uses.
 function learnTool(state, ship, args) {
     const crew = crewOf(state, ship.id), raw = typeof args.block === "string" ? args.block.trim() : "";
@@ -809,6 +816,12 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
         case "recover": return send(state, ship, { type: "recover", id: wreckArg(state, ship, args.wreck) }, "Recovered: your ship again");
         case "salvage": return send(state, ship, { type: "salvage", id: wreckArg(state, ship, args.wreck) }, "Salvaged");
         case "abandon": return args.confirm === true ? send(state, ship, { type: "abandon" }, "Abandoned: a loaner waits at the home landing site") : { ok: false, text: "ABANDON NEEDS confirm: true" };
+        case "disassemble": {
+            if (args.confirm !== true)
+                return { ok: false, text: "DISASSEMBLE NEEDS confirm: true" };
+            const b = baseArg(state, ship, args.base);
+            return typeof b === "string" ? { ok: false, text: b } : send(state, ship, { type: "disassemble", structure: b.id }, `${b.name} taken apart`);
+        }
         case "ping": return pingTool(state, ship, args, env);
         case "build_drone": {
             const b = baseArg(state, ship, args.base);
@@ -826,6 +839,7 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
         case "goto": return gotoTool(state, ship, args, env);
         case "fly_to": return flyTo(state, ship, args);
         case "land": return land(state, ship, args);
+        case "set_down_home": return send(state, ship, { type: "unstuck" }, "Set down at the home landing site");
         case "launch": return send(state, ship, { type: "land", on: false }, "Lifted off");
         case "dock": return send(state, ship, { type: "dock" }, "Docked");
         case "undock": return send(state, ship, { type: "undock" }, "Undocked");

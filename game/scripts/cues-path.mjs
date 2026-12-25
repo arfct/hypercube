@@ -226,10 +226,10 @@ console.log(`  - fifty welds yield one Weld`);
 import { CUES, CUE_IDS, CUE_VOICES, TICKS_PER_S, makeCues } from "../client/cueset.js";
 import { piece } from "../client/music.js";
 
-// The 25 ids of version 1 and the two added since (scrap, rock), every one with a complete row.
+// The 25 ids of version 1 and the three added since (scrap, rock, grind), every one with a complete row.
 {
   const V1 = "select accept refuse toast zoomin zoomout found goal log chat linklost thrust drive arrive land launch dock warpout warpin mine pickup drop weld break hit".split(" ");
-  assert.deepEqual([...CUE_IDS].sort(), [...V1, "scrap", "rock"].sort(), "version 1's 25 ids, scrap and rock");
+  assert.deepEqual([...CUE_IDS].sort(), [...V1, "scrap", "rock", "grind"].sort(), "version 1's 25 ids, scrap, rock and grind");
   for (const id of CUE_IDS) {
     const c = CUES[id];
     assert(["ui", "world"].includes(c.bus) && ["tick", "gesture", "loop"].includes(c.cls) && Number.isFinite(c.gain) && c.label, `${id}: bus, class, gain, label`);
@@ -237,7 +237,7 @@ import { piece } from "../client/music.js";
     assert([1, 2, 3].includes(c.pri) && c.cooldown > 0 && c.variants >= 1 && c.cents >= 0 && c.db >= 0 && c.again.length === 3 && ["now", "eighth"].includes(c.quant) && typeof c.play === "function", `${id}: priority, cooldown, variants, spread, step-down, quantization, play`);
     if (c.cls === "tick") assert(c.variants >= 2, `${id}: a tick has two variants or more`);
   }
-  assert.deepEqual(CUE_IDS.filter((id) => CUES[id].cls === "loop").sort(), ["drive", "thrust"]);
+  assert.deepEqual(CUE_IDS.filter((id) => CUES[id].cls === "loop").sort(), ["drive", "grind", "thrust"]);
   // Scrap is not refuse: another bus, another sample, one knock with a falling sweep; it answers at once and settles in a run.
   assert(CUES.scrap.bus === "world" && CUES.scrap.quant === "now" && CUES.scrap.variants === 3 && CUES.scrap.cooldown > 0 && CUES.scrap.cooldown < CUES.refuse.cooldown && CUES.rock.quant === "eighth" && CUES.rock.variants === 3);
   console.log(`ok   the cue table: ${CUE_IDS.length} ids, each with bus, class, priority, cooldown, variants and step-down`);

@@ -20,6 +20,7 @@
 //   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
 //   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
 //   --lore    runs only the lore session's (plan 71, workstream G): the introduction on a new universe, riddles kept on rows and written in the feed, a Record read.
+//   --feedback runs only the feedback sheet's: More's row, the screenshot (map and interface), a report as sent, keys kept from the game.
 //   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
@@ -88,8 +89,9 @@ function cdp(url) {
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push("CON " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
     if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !/\/api\/me\b/.test(m.params.entry.url ?? "")) errors.push("LOG " + m.params.entry.text.slice(0, 200) + " " + (m.params.entry.url ?? ""));
   });
+  const on = (method, fn) => ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === method) fn(m.params); });
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  return { open: new Promise((r) => ws.addEventListener("open", r)), send, errors };
+  return { open: new Promise((r) => ws.addEventListener("open", r)), send, on, errors };
 }
 
 if (!origin) await startWorker();
@@ -124,7 +126,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -523,6 +525,16 @@ async function session(name, size) {
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
     await sleep(800); await violations("parked"); await shot("parked");
+    // Setting down keeps the cargo (#202): parked with cargo, Unload all is the first action and a More row.
+    await dbg("menu", "more"); await sleep(600);
+    const rows = await run(`[...document.querySelectorAll("#menuActs .row .t")].map((t) => t.textContent)`);
+    const prim = await run(`(() => { const b = document.querySelector('#bar [data-act="unload"]'); return !!b && !b.hidden && b.classList.contains("prim"); })()`);
+    check(T("parked with cargo, Unload all is the first action and a More row"), prim && rows.some((r) => r.startsWith("Unload all to ")), { prim, rows });
+    await shot("parked-more"); await dbg("menu", null);
+    // Unload all moves the cargo into the base, so the ground orders below are not refused CARGO FULL.
+    const held = () => run(`Object.values(window.__dbg("ship").items || {}).reduce((a, b) => a + b, 0)`);
+    const before = await held(); await dbg("act", "unload"); await sleep(1200); const after = await held();
+    check(T("Unload all moves the cargo into the base"), after < before, { before, after });
     // Plan 71, workstream A. The surface tier opens at the middle of its range (view-state.js midZoom); a frame
     // closer than that after leaving a base or build mode is bug 1.
     const goRow = async () => { await dbg("menu", "go"); await sleep(400); return run(`(() => { const b = document.querySelector('#goMenu .row[data-base=${JSON.stringify(base)}]'), rows = [...document.querySelectorAll("#goMenu .row")]; return b ? { t: b.textContent, grey: b.classList.contains("grey"), at: rows.indexOf(b), before: rows.slice(0, rows.indexOf(b)).map((r) => r.textContent) } : null; })()`); };
@@ -1140,6 +1152,11 @@ async function cameraSession(name, { w, h, mobile }) {
   const z2 = await dbg("viewZoom");
   check(T("plus zooms in a third of a tier"), !!z0 && !!z1 && z1.kind === z0.kind && Math.abs(z1.zoom - z0.zoom - 1 / 3) < 0.01, [z0?.zoom, z1?.zoom]);
   check(T("minus zooms out a third of a tier"), !!z2 && z2.kind === z0.kind && Math.abs(z2.zoom - z0.zoom) < 0.01, [z1?.zoom, z2?.zoom]);
+
+  // The surface rose (client/compass.js) and the gizmo name the same north: at the north view it is up and to the right.
+  const rose = await run(`document.getElementById("compass").innerText`);
+  const roseRows = String(rose).split("\n").map((r) => r.trimEnd()).filter(Boolean);
+  check(T("the surface rose puts N at the top right and E at the bottom right, as the gizmo does"), /N$/.test(roseRows[0] ?? "") && /E$/.test(roseRows[2] ?? ""), rose);
 
   // The compass: its needle is upright at north, turns with the view, follows a drag, and a tap brings north back.
   const needle = async () => Number(/rotate\(([-\d.]+)\)/.exec((await dbg("camctl")).needle ?? "")?.[1]);
@@ -1772,6 +1789,63 @@ async function loreSession(name, size) {
   }
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
+// The feedback sheet (client/feedback.js). The relay is answered here, so nothing is filed: what is checked is the
+// report the page sends, and that the Worker's content security policy lets it go.
+async function feedbackSession(name, size) {
+  const p = await player(name, size), { run, dbg, shot, page } = p, T = (t) => `${name}: ${t}`;
+  const reports = [];
+  page.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url), cors = [{ name: "access-control-allow-origin", value: "*" }, { name: "access-control-allow-headers", value: "*" }, { name: "content-type", value: "application/json" }];
+    let body = {};
+    if (url.pathname === "/v1/settings") body = { reviewMode: "pins" };
+    if (url.pathname === "/v1/reports" && request.method === "POST") { reports.push(request); body = { as: "relay", issue: "https://github.com/arfct/exo-space/issues/1", number: 1, title: "A test report", screenshot: "attachment" }; }
+    await page.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: cors, body: Buffer.from(JSON.stringify(body)).toString("base64") });
+  });
+  await page.send("Fetch.enable", { patterns: [{ urlPattern: "https://feedback.artifact.com/*" }] });
+  // The report's fields, read where the page builds them: a multipart body is not in the paused request.
+  await run(`(() => { const f = window.fetch; window.__sent = []; window.fetch = (u, o) => { if (o?.body instanceof FormData) window.__sent.push(Object.fromEntries([...o.body].map(([k, v]) => [k, v instanceof Blob ? { type: v.type, size: v.size } : v]))); return f(u, o); }; })()`);
+  const S = `document.querySelector("artifact-feedback").shadowRoot`;
+  const open = `${S}.querySelector("dialog").open`;
+  await dbg("menu", "more"); await sleep(500);
+  await shot("feedback-menu");
+  check(T("More has a Send feedback row"), await p.hit("#btnFeedback"));
+  check(T("it opens the sheet"), !!(await until2(run, open)));
+  await sleep(500);
+  await shot("feedback-sheet");
+  // The shot: the map's pixels are not one flat colour, and the interface is over them.
+  const px = await run(`(async () => { const s = document.querySelector("artifact-feedback"), b = await s.capture(), i = await createImageBitmap(b), c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0);
+    const count = (x, y, w, h) => { const k = i.width / innerWidth, d = g.getImageData(x * k, y * k, w * k, h * k).data, set = new Set(); for (let n = 0; n < d.length; n += 4) set.add((d[n] << 16) | (d[n + 1] << 8) | d[n + 2]); return set.size; };
+    const bar = document.getElementById("btnMore").getBoundingClientRect(), tel = document.querySelector("#ship .ui-box").getBoundingClientRect();
+    const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+    return { w: i.width, h: i.height, iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, map: count(innerWidth * .25, innerHeight * .3, innerWidth * .5, innerHeight * .3), bar: count(bar.left, bar.top, bar.width, bar.height), tel: count(tel.right - 60, tel.top, 60, tel.height), url }; })()`);
+  if (SHOTS && px?.url) writeFileSync(join(SHOTS, `${TAG}-${name}-feedback-capture.png`), Buffer.from(px.url.split(",")[1], "base64"));
+  if (px) delete px.url;
+  check(T("the screenshot is the screen's shape, with the map and the interface in it"), px?.map > 3 && px?.bar > 3 && Math.abs(px.w / px.h - px.iw / px.ih) < 0.01, px);
+  check(T("the ship's telemetry is where the screen has it, at the right"), px?.tel > 3, px?.tel);
+  // Typing is the sheet's alone: C, W and I are Collect, thrust and the inventory outside it.
+  const before = await dbg("ship");
+  await run(`${S}.querySelector("#fb-message").focus()`);
+  for (const k of "wicked") { await p.keyDown("Key" + k.toUpperCase()); await page.send("Input.insertText", { text: k }); await p.keyUp("Key" + k.toUpperCase()); }
+  await sleep(400);
+  const typed = await run(`${S}.querySelector("#fb-message").value`), after = await dbg("ship");
+  check(T("letters typed in the sheet reach its field"), /wicked/.test(String(typed).replace(/(.)\1/g, "$1")), typed);
+  check(T("and do nothing in the game"), before.x === after.x && before.y === after.y && (await run(`document.getElementById("inventory").hidden`)) !== false, { before: [before.x, before.y], after: [after.x, after.y] });
+  await run(`${S}.querySelector(".compose .primary").click()`);
+  await until2(run, `!${S}.querySelector(".done").hidden`);
+  const sent = (await run(`window.__sent`))?.[0], meta = sent?.meta ? JSON.parse(sent.meta) : {};
+  check(T("one report goes to the relay, past the content security policy"), reports.length === 1, reports.length);
+  check(T("it carries the product, the message, the screenshot, the build and the universe"), sent?.product === "exo-space" && /w/.test(sent.message) && sent.image?.size > 5000 && /^[0-9a-f]{12}$/.test(meta.build ?? "") && /^\/w\//.test(meta.route ?? ""), { ...sent, message: sent?.message });
+  await shot("feedback-sent");
+  await run(`document.querySelector("artifact-feedback").close()`); await sleep(300);
+  if (!p.mobile) {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "F", modifiers: 9 }); await page.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "F", modifiers: 9 });
+    check(T("Alt+Shift+F opens it"), !!(await until2(run, open)));
+    await run(`document.querySelector("artifact-feedback").close()`);
+  }
+  check(T("the console is clean through the session"), page.errors.length === 0, page.errors.slice(0, 6));
+}
+async function until2(run, expr, ms = 15000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await run(expr)) === true) return true; await sleep(200); } return false; }
+
 const FEED_HOLD = 6500;
 try {
   const only = args.only ?? null;
@@ -1790,6 +1864,9 @@ try {
   } else if (args.lore) {
     if (only !== "phone") await loreSession("lore", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await loreSession("lorephone", { w: 390, h: 844, mobile: true });
+  } else if (args.feedback) {
+    if (only !== "phone") await feedbackSession("feedback", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await feedbackSession("feedbackphone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
@@ -1807,6 +1884,8 @@ try {
     if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await loreSession("lore", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await loreSession("lorephone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await feedbackSession("feedback", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await feedbackSession("feedbackphone", { w: 390, h: 844, mobile: true });
   }
 } catch (e) { failures.push("the driver threw"); console.log("FAIL the driver threw:", e?.stack ?? e); }
 console.log(failures.length ? `\n${failures.length} of ${checks} checks FAILED:\n  ${failures.join("\n  ")}` : `\nclient-live: all ${checks} checks passed`);

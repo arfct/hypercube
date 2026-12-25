@@ -23,6 +23,11 @@ const HOW = [
     ["Double-click", "The ground to drive there, another ship to follow it. With Shift held, the order waits its turn."],
     ["Go", "The menu on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
     ["Zoom", "The wheel, or - and =. Esc steps out."],
+    ["M", "The nearby map: the planet from its surface. M again comes back."],
+    ["Fly", "Fly or drive, in the action menu. Driving with no Wheels is slow."],
+  ]],
+  ["Build", [
+    ["W S A D Q E", "In build mode: pitch, roll and turn the piece, or the one under the pointer."],
   ]],
   ["Collect", [
     ["C", "Collect: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
@@ -37,6 +42,10 @@ const HOW_TOUCH = [
     ["Double-tap", "The ground to drive there, another ship to follow it. Hold the second tap and the order waits its turn."],
     ["Autopilot", "The first button on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
     ["Pan", "Two fingers pan the ground view. A pinch zooms."],
+    ["Fly", "Fly or drive, in the action menu. Driving with no Wheels is slow."],
+  ]],
+  ["Build", [
+    ["Turn", "The buttons over the piece row turn, pitch and roll the piece."],
   ]],
   ["Collect", [
     ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],

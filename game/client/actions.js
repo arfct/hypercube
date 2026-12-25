@@ -7,9 +7,9 @@
 // The reasons are the sim's validators, the strings the server refuses with, so the bar never offers
 // what the server refuses (scripts/actions-path.mjs checks this).
 import { itemName } from "./names.js";
-import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf } from "./sim/index.js";
+import { seenBy, planetById, sampleAt, sampleWorth, homeFace, tradeBase, canGo, canLand, landingFace, canLaunch, canDock, canUndock, canEnter, canBuildExtractor, canScoop, canHaul, canMode, canPilot, canEdit, haulBase, homePlanet, extractorBase, nearStructure, nearbyStructures, scoopTarget, layoutOf, fieldCentre, FIGURE_RANGE_CELLS, CELL_UNITS, galaxyOf, canUnstuck, isStuck, canUnloadAll } from "./sim/index.js";
 
-export const ACTION_IDS = ["go", "descend", "dock", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
+export const ACTION_IDS = ["go", "descend", "dock", "unload", "enter", "extractor", "scoop", "haul", "edit", "mode", "pilot"];
 
 const up = (s) => String(s).toUpperCase();
 // A selection ({kind, id, field}) as a Go target for the sim's canGo.
@@ -75,6 +75,16 @@ function landAction(state, ship, sel, intent = null) {
   const name = target ? `Land on ${bodyName(state, target)}` : "Land";
   return { id: "descend", label: face === null ? name : `${name}, face ${face}`, icon: "south", reason, msg: { type: "land", on: true, ...(target ? { target } : {}) } };
 }
+// The body and face a Land would come down on, for the scene to light (#178), or null: the chosen body when it is a planet or moon.
+export function landMark(state, ship, sel, intent = null) {
+  if (!ship || ship.surface || ship.warp) return null;
+  const target = landTarget(state, ship, sel, intent);
+  if (!target || !bodyOf(state, target) || canLand(state, ship, target)) return null;
+  const face = landingFace(state, ship, target);
+  return face === null ? null : { body: target, face };
+}
+// Unstuck (#207): sets the ship down at the home landing site. Offered only where the sim would run it.
+export function unstuckAction(state, ship) { return { id: "unstuck", label: "Unstuck", icon: "home", reason: canUnstuck(state, ship), msg: { type: "unstuck" } }; }
 // The base Enter means: the selected one, else one in reach.
 export function enterBase(state, ship, sel) {
   if (sel && sel.kind === "structure") return state.structures.find((s) => s.id === sel.id) ?? null;
@@ -99,6 +109,13 @@ export function editTarget(state, ship) {
   return b && !canEdit(state, ship, b.id) ? { kind: "structure", id: b.id, name: b.name } : { kind: "ship", id: ship.id, name: ship.name };
 }
 
+// Unload all (#202): setting down keeps the cargo aboard; docked or parked at a base, this moves
+// everything but the fuel reserve into its pool, the sim's unloadall.
+function unloadAction(state, ship) {
+  const s = ship.pad ? state.structures.find((q) => q.id === ship.pad.structure) : null;
+  if (!s) return { id: "unload", label: "Unload all", icon: "move_to_inbox", reason: ship.surface ? "NOT PARKED" : "NOT DOCKED", msg: null };
+  return { id: "unload", label: `Unload all to ${s.name}`, icon: "move_to_inbox", reason: canUnloadAll(state, ship, s.id), msg: { type: "unloadall", structure: s.id } };
+}
 // The bar: [{ id, label, icon, reason, msg, on }] in ACTION_IDS order. view: { selection, editing, pilotOn, seen, landIntent }.
 export function barActions(state, ship, view) {
   const sel = view.selection;
@@ -114,6 +131,7 @@ export function barActions(state, ship, view) {
     // On a surface Dock is Park, and leaving the pad is Drive off (plan 60).
     pad ? { id: "dock", label: surface ? "Drive off" : "Undock", icon: surface ? "directions_car" : "flight_takeoff", reason: canUndock(state, ship), msg: { type: "undock" } }
       : { id: "dock", label: surface ? "Park" : "Dock", icon: surface ? "local_parking" : "flight_land", reason: canDock(state, ship), msg: { type: "dock" } },
+    unloadAction(state, ship),
     { id: "enter", label: (() => { const s = enterBase(state, ship, sel); return s ? `Enter ${s.name}` : "Enter"; })(), icon: "login", reason: enterReason(state, ship, sel), msg: null },
     { id: "extractor", label: base ? `Build extractor on ${base.name}` : "Build extractor", icon: "precision_manufacturing", reason: canBuildExtractor(state, ship), msg: { type: "extractor" } },
     { id: "scoop", label: "Collect", icon: "front_loader", reason: canScoop(state, ship, scoopAt ? scoopAt.id : null), msg: scoopAt ? { type: "order", kind: "scoop", target: scoopAt.id } : null },
@@ -160,6 +178,8 @@ export function primaryAction(state, ship, view) {
   if (view.editing) return null;
   // Docked at an NPC base (plan 33), the large act is the trade sheet.
   { const npc = tradeBase(state, ship); if (npc) return { id: "trade", label: `TRADE AT ${up(npc.name)}`, icon: "swap_horiz", reason: null }; }
+  // Docked or parked at a base that takes the cargo, with cargo to unload: UNLOAD ALL (#202).
+  { const u = unloadAction(state, ship); if (!u.reason) return { ...u, label: "UNLOAD ALL" }; }
   const near = enterBase(state, ship, null);
   // A selected destination in this space (a moon, the planet, a base's pad) is landed on first (plan 18).
   const land = ship.holding ? landAction(state, ship, sel, view.landIntent) : null;
@@ -171,8 +191,9 @@ export function primaryAction(state, ship, view) {
   if (near && ship.surface && !canDock(state, ship)) return { id: "dock", label: "PARK", icon: "local_parking", reason: null, msg: { type: "dock" } };
   if (near && !ship.surface) return { id: "enter", label: `ENTER ${up(near.name)}`, icon: "login", reason: null };
   // On a surface with nothing near there is no large act (plan 72, Decision 5a): Launch is the bar's alone, where it
-  // asks a second tap (createLaunch), so neither the large button nor Enter lifts the ship off.
-  return null;
+  // asks a second tap (createLaunch), so neither the large button nor Enter lifts the ship off. A ship that can
+  // neither move nor launch, or is adrift in space with nothing to thrust, is offered the way home (#207).
+  return isStuck(state, ship) && (!ship.surface || canLaunch(state, ship)) ? { ...unstuckAction(state, ship), label: "UNSTUCK" } : null;
 }
 
 // ---- Launch (plan 72, Decision 5a) ----

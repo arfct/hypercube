@@ -7,6 +7,8 @@
 //           chat (Alice types a line with /, Bob answers and then floods; a reload reads the kept lines)
 //           invite (Alice founds and closes a base and copies its invite; Bob opens the link and joins)
 //           crew (Bob flies to a planet; Alice pings it with G; both views shot with the crew panel)
+//           navaids (issue 192: Alice on the surface with the compass; Bob drives off; Alice at the planet,
+//           system and galaxy levels with Bob's mark and label)
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,12 +48,16 @@ async function player(email, handle) {
     for (let i = 0; i < 40 && $("gate").classList.contains("hidden"); i++) await sl(250);
     if ($("gate").classList.contains("hidden")) return "no gate";
     $("emailInput").value = ${JSON.stringify(email)}; $("gateEmail").requestSubmit(); await sl(2500);
-    const code = await (await fetch(${JSON.stringify(codeUrl)})).text();
-    $("codeInput").value = code; $("gateCode").requestSubmit(); await sl(2500);
-    if (!$("gateHandle").hidden) { $("handleInput").value = ${JSON.stringify(handle)}; $("gateHandle").requestSubmit(); await sl(2500); }
-    return "code " + code;
+    return "sent";
   })()`);
-  console.log(handle, "signed in:", signed);
+  // The code is read here, not in the page: Chrome's local network access refuses a page's fetch to another loopback origin.
+  const code = signed === "sent" ? await (await fetch(codeUrl)).text() : "";
+  if (code) await run(`(async () => {
+    const sl = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
+    $("codeInput").value = ${JSON.stringify(code)}; $("gateCode").requestSubmit(); await sl(2500);
+    if (!$("gateHandle").hidden) { $("handleInput").value = ${JSON.stringify(handle)}; $("gateHandle").requestSubmit(); await sl(2500); }
+  })()`);
+  console.log(handle, "signed in:", signed, code ? "code " + code : "no code");
   for (let i = 0; i < 40 && !(await run(`window.__dbg && window.__dbg("coop")?.me?.id`)); i++) await sleep(250);
   const dbg = (what, arg) => run(`window.__dbg(${JSON.stringify(what)}, ${JSON.stringify(arg ?? null)})`);
   const key = async (code, text = "") => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, code, key: text, text: type === "keyDown" ? text : undefined }); };
@@ -98,6 +104,13 @@ if (scenario === "crew") {
   console.log("bob crew:", b.crew.join(" / "), "| pings:", JSON.stringify(b.pings));
   await alice.shot("crew-1-alice.png");
   await bob.shot("crew-2-bob.png");
+}
+if (scenario === "navaids") {
+  await bob.dbg("send", { type: "stick", x: 1, y: 0.3, fast: true }); await sleep(3000); await bob.dbg("send", { type: "stick", x: 0, y: 0 });
+  await alice.dbg("howto", false); await alice.dbg("level", "surface"); await sleep(2500);
+  console.log("alice compass:", JSON.stringify(await alice.run(`document.getElementById("compass").textContent`)));
+  await alice.shot("navaids-1-compass.png");
+  for (const [i, level] of [[2, "planet"], [3, "system"], [4, "galaxy"]]) { await alice.dbg("focus", level === "planet" ? { kind: "planet", id: (await alice.dbg("coop")).me.surface } : { kind: level }); await sleep(7000); console.log(level, await alice.dbg("level"), "labels:", JSON.stringify(await alice.run(`[...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.offsetParent).map((l) => l.textContent).filter((s) => /BOB|ALICE/.test(s))`))); await alice.shot(`navaids-${i}-${level}.png`); }
 }
 if (scenario === "chat") {
   await alice.key("Slash", "/"); await sleep(300);
