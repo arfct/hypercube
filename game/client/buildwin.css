@@ -184,7 +184,10 @@
 .gd-stage { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 10px 4px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:uppercase; color:var(--cyan); border-bottom:1px solid var(--fill2); position:sticky; top:0; background:var(--bg); z-index:2; }
 .gd-stage .tag { color:var(--dim); }
 .bw-row.goal { align-items:center; min-height:44px; }
-.bw-row.goal.next { align-items:flex-start; }
+.bw-row.goal.next { align-items:flex-start; flex-wrap:wrap; }
+/* The open step's buttons sit under its text, so the title and the how keep the row's width at 390 px. */
+.bw-row.goal.next .tx { flex:1 1 calc(100% - 60px); }
+.bw-row.goal.next .bw-acts { margin-left:48px; }
 .bw-row.goal .itile { background:none; border:1px solid var(--fill2); color:var(--dim); font-family:inherit; font-weight:normal; }
 .bw-row.goal .itile .ms { font-size:20px; }
 .bw-row.goal.done .itile { color:var(--cyan); border-color:transparent; }
