@@ -532,6 +532,7 @@ function build() {
 let recipesAt = -1;
 function tend(ship) {
   if (!base || !S.nearStructure(state, ship, base)) return;
+  switchOn(ship, base);
   const gasDone = (pool()[HOME_GAS] || 0) + (pool()[JUMP.item] || 0) >= 2 * JUMP.n;
   for (const q of base.pieces.filter((p) => p.welded && p.block === "condenser")) if (!!q.paused !== gasDone) send(ship, { type: "pause", structure: base.id, id: q.id, on: gasDone });
   if (state.t - recipesAt < 1) return;
@@ -554,7 +555,12 @@ function tend(ship) {
     if (!!q.recipes?.includes(c.name) !== on) { if (!send(ship, { type: "recipe", structure: base.id, id: q.id, recipe: c.name, on })) say(`${ship.name} ${on ? "set" : "unset"} ${c.name} on the ${S.machineOf(q.block).name}`); }
   }
 }
+// Refining is off until switched on, raw by raw and inventory by inventory (issue #274): this crew switches on every raw it holds.
+function switchOn(ship, owner) {
+  for (const k of Object.keys(owner.items)) if (S.canProcess(k) && owner.items[k] > 0 && !S.processOn(owner, k)) send(ship, { type: "process", structure: owner.id, item: k, on: true });
+}
 function kits(ship) {
+  switchOn(ship, ship);
   const kit = ship.pieces.find((q) => q.block === "cockpit");
   const off = welded("furnace") && supply() >= 1 && (ship.items.Carbon || 0) >= S.FUEL_RESERVE;
   if (kit && !!kit.paused !== off) send(ship, { type: "pause", structure: ship.id, id: kit.id, on: off });

@@ -4,6 +4,7 @@
 // before; a Generator never takes a docked ship's fuel below the reserve trade and unload keep. And
 // an away scoop takes its trip at the ship's own top speed (its mass on its Wheels) and collects at
 // the live rate, Drills counted. Usage: node scripts/away-path.mjs (after npm run build:sim)
+import { allow } from "./lib/waits.mjs";
 import { spawnFlyer } from "./flyer.mjs";
 import { createWorld, spawnShip, step, act, fastForward, knowAll, planetAt, homePlanet, layoutOf, fieldsLeft, faceOf, surfaceMotion, cargoRoom, fuelReserve, blockOf, DT, PIECE_COLORS, FUEL_RESERVE, CELL_UNITS, CAP_FLATS, SURFACE_TICK, HAND_SCOOP_PERIOD } from "../client/sim/index.js";
 
@@ -53,6 +54,7 @@ for (const [core, gens, label] of [["computer2", 1, "Mk.2 with 1 Generator"], ["
 {
   // Carbon is the only fuel here: a Furnace refines Coal in its pool into Carbon like any raw (plan 46), which is not a burn.
   const { state, base, ship } = world("computer2", 1, ["furnace"], { Carbon: 20, "Aluminum ore": 40 });
+  allow(base, "Aluminum ore");
   run(state, 3);
   const furnace = base.pieces.find((q) => q.block === "furnace");
   check("a Furnace is mid-batch as the crew leaves", !!furnace.batch && furnace.batch.left > 0);

@@ -4,6 +4,7 @@
 // daily cap; a full cargo; the base refusing edits; the Isotope paying for the Mk.5; a stored
 // world gaining its bases without anything moving; a warp's new sector gaining its own.
 // Usage: node scripts/trade-path.mjs (after npm run build:sim)
+import { allow } from "./lib/waits.mjs";
 import { spawnFlyer, flyer } from "./flyer.mjs";
 import { createWorld, spawnShip, act, step, upgradeState, visitSector, planetAt, galaxyOf, npcSectors, npcBaseOf, npcBaseById, neighboursOf, standingOf, rowTakes, canTrade, shortfall, structureById, isNpcBase, itemOf, blockOf, HOME_SUPPLY, HOME_IMPORTS, BLOCKS, DRONE_COST, transferCount, canUnloadAll, poolNote, HOLD_RADII, DT, EXOTIC_DAILY, DAY_SECONDS } from "../client/sim/index.js";
 
@@ -107,7 +108,7 @@ function docked(seed = "trade") {
   check("and is paid for once one is traded for", shortfall(ship, owned, "computer5") === null);
 
   // A ship docked at an NPC base keeps its own grid: its Crucible refines, the base runs nothing.
-  ship.items = { Carbon: 6, "Aluminum ore": 3 };
+  ship.items = { Carbon: 6, "Aluminum ore": 3 }; allow(ship, "Aluminum ore");
   ship.pieces.push({ id: "wait", x: 12, y: 12, z: 2, kind: "cube", dir: "", orient: 0, profile: "straight", color: "", welded: false, by: ship.name, block: "battery" }); // plan 72: a frame waits on the ingot
   for (let i = 0; i < Math.ceil(11 / DT); i++) step(s, DT);
   check("a docked ship's Crucible refines in its own cargo; the base gains nothing", ship.items["Aluminum ingot"] === 1 && Object.keys(npc.items).length === 0 && !npc.power);

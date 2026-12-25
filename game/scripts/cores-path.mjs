@@ -3,6 +3,7 @@
 // returned, one Core left), the higher Cores' Power draw and the base working at Mk.1 while its Core
 // is dark, machines above the tier pausing, the downgrade, a ship's blocks welding at any tier, and
 // the Core staying. Usage: node scripts/cores-path.mjs
+import { allow } from "./lib/waits.mjs";
 import { spawnFlyer } from "./flyer.mjs";
 import { knowAll } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, placePiece, weldPiece, removePiece, planetAt, lightAt, coreTier, builtTier, tierNeeded, weldTierReason, lockReason, DT, PIECE_COLORS } from "../client/sim/index.js";
@@ -57,6 +58,7 @@ check("stages set the tiers (plan 36): S1 Mk.1 to S5 Mk.5", tierNeeded("alembic"
 // Power: a Computer Mk.4 (8 U/s) and a Refinery (4 U/s) on Solar panels at about 1 U/s each.
 {
   const { state, base, ship } = world(["solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "refinery"], { "Iron ore": 30 });
+  allow(base, "Iron ore");
   const core = base.pieces.find((q) => q.block === "computer"); core.block = "computer4";
   const refinery = base.pieces.find((q) => q.block === "refinery");
   run(state, 1);

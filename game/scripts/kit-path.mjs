@@ -3,7 +3,7 @@
 // idle and says so. And a full hold said aloud (plan 72, bug 9): a machine's output, a figure's load.
 // Usage: node scripts/kit-path.mjs
 import * as S from "../client/sim/index.js";
-import { waitFor } from "./lib/waits.mjs";
+import { waitFor, allow } from "./lib/waits.mjs";
 
 let failures = 0;
 const check = (label, ok, extra = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${label}${extra ? ` (${extra})` : ""}`); };
@@ -35,7 +35,7 @@ function world(seed = "kit") {
 // A frame short of Glass starts Quartz, makes what the frame is short of, and stops.
 {
   const { state, ship, kit } = world();
-  ship.items = { Coal: 9, Carbon: 6, Quartz: 12, Clay: 6 };
+  ship.items = { Coal: 9, Carbon: 6, Quartz: 12, Clay: 6 }; allow(ship, "Coal", "Quartz", "Clay");
   waitFor(ship, "solar"); // Solar panel: Glass among its cost
   const glass = S.blockOf("solar").cost.Glass ?? 0;
   check("a frame short of Glass is what the Crucible's wants name", glass > 0 && S.kitWants(state, ship).Glass === glass && !S.kitWants(state, ship).Carbon, JSON.stringify(S.kitWants(state, ship)));
@@ -66,7 +66,7 @@ function world(seed = "kit") {
 {
   const state = S.createWorld("kit", 0), ship = S.spawnShip(state, "ALPHA"), kit = ship.pieces.find((q) => q.block === "cockpit");
   run(state, 1);
-  ship.items = { Clay: 9, Carbon: 6 };
+  ship.items = { Clay: 9, Carbon: 6 }; allow(ship, "Clay");
   run(state, 12);
   check("a new rover's Crucible smelts once for the Smelt at the Crucible step", ship.items.Ceramic >= 1 && state.goals.tracks[ship.id]?.smelt !== undefined, JSON.stringify(ship.items));
 }
@@ -87,7 +87,7 @@ function world(seed = "kit") {
   // A frame also waiting: the fuel comes first (planBatch's order), then the frame's product.
   const w2 = world(), s2 = w2.ship;
   s2.pieces.push({ id: "th", x: 12, y: 11, z: 2, kind: "slope", dir: "W", orient: 0, profile: "straight", color: "", welded: true, by: "TEST", block: "thruster", weldedAt: 0 });
-  waitFor(s2, "solar"); s2.items = { Coal: 9, Quartz: 9, Carbon: 0 };
+  waitFor(s2, "solar"); s2.items = { Coal: 9, Quartz: 9, Carbon: 0 }; allow(s2, "Quartz");
   S.step(w2.state, S.DT);
   check("dry with a frame also waiting, the fuel is made first", w2.kit.batch?.out === "Carbon", JSON.stringify(w2.kit.batch));
   run(w2.state, 200);
@@ -116,7 +116,7 @@ function world(seed = "kit") {
   S.act(state, ship, { type: "found" }); const base = state.structures.at(-1);
   const piece = (id, block, x, kind = "cube") => ({ id, x, y: 0, z: 0, kind, dir: "", profile: "straight", color: S.PIECE_COLORS[0], welded: true, by: "TEST", block, weldedAt: 0 });
   base.pieces.push(piece("f1", "furnace", 3), ...[4, 5, 6, 7, 8, 9].map((x) => piece(`s${x}`, "solar", x, "flat")));
-  base.items = { Clay: 4 }; ship.items = {};
+  base.items = { Clay: 4 }; allow(base, "Clay"); ship.items = {};
   ship.x += 40 * S.CELL_UNITS; // away from the base: only the Furnace is in reach of the Clay
   run(state, 60);
   check("a base's Furnace still refines what its pool holds, asked or not", (base.items.Ceramic || 0) >= 1, JSON.stringify(base.items));

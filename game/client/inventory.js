@@ -5,7 +5,7 @@
 // string the server refuses with, and a tap on a greyed one says why.
 import { textRegion, colsFor, itemRun } from "./ascii.js";
 import { itemName, cols as colsOf } from "./names.js";
-import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure, researched } from "./sim/index.js";
+import { ITEMS, machineOf, blockOf, totalOf, shipCap, structureCapacity, basesInReach, poolNote, isNpcBase, transferCount, jettisonCount, canUnloadAll, loadNeeds, machineStatus, itemOf, dockedStructure, researched, canProcess, processOn, processReason } from "./sim/index.js";
 
 const ORDER = new Map(ITEMS.map((i, k) => [i.name, k]));
 export const AMOUNTS = [1, 10, "all"];
@@ -42,7 +42,7 @@ export function needList(m, st, found) {
   return st.needs.filter(([n]) => found(n)).map(([n]) => named(n));
 }
 // A status line's colour: an idle machine is not a fault, so it is dim, never the alert colour.
-export const statusTone = (state) => (state === "running" ? "cyan" : state === "waiting" || state === "stocked" ? "accent" : state === "unset" ? "flag" : state === "idle" ? "dim" : "alert");
+export const statusTone = (state) => (state === "running" ? "cyan" : state === "waiting" || state === "stocked" ? "accent" : state === "unset" || state === "off" ? "flag" : state === "idle" ? "dim" : "alert");
 function machineLines(state, owner, pieces, cols = 40, viewer = owner) {
   const ms = pieces.filter((q) => q.welded && machineOf(q.block));
   if (!ms.length) return [];
@@ -103,8 +103,8 @@ export function createInventory(host, deps) {
     const s = el("section", "icol"); s.dataset.side = name;
     const hdr = el("div", "ihdr"), hdrText = el("span", "itxt"), rows = el("div", "irows"), acts = el("div", "iacts"), mach = el("div", "imach");
     hdr.append(hdrText); s.append(hdr, rows, acts, mach); cols.append(s);
-    // The row's text gets what its buttons leave: two on the ship's side, one on the base's.
-    const width = () => colsFor(rows.clientWidth - (name === "ship" ? 2 : 1) * 44 - 8);
+    // The row's text gets what its buttons leave: three on the ship's side, two on the base's.
+    const width = () => colsFor(rows.clientWidth - (name === "ship" ? 3 : 2) * 44 - 8);
     return { s, hdr, rows, acts, mach, width, hdrR: textRegion(hdrText, { cols: () => colsFor(hdr.clientWidth - (name === "base" ? 48 : 0)) }), machR: textRegion(mach, { cols: () => colsFor(mach.clientWidth), wrap: false }) };
   };
   const ship = side("ship"), base = side("base");
@@ -143,13 +143,19 @@ export function createInventory(host, deps) {
       r.region.set([itemLine(n, items[n], cols)]);
       const specs = buttonsFor(n);
       while (r.buttons.length < specs.length) { const b = iconButton(specs[r.buttons.length].icon, ""); r.row.append(b); r.buttons.push(b); }
-      specs.forEach((sp, k) => { const b = r.buttons[k]; b.querySelector(".ms").textContent = sp.icon; b.setAttribute("aria-label", sp.label); arm(b, sp.label, sp.reason, sp.act, deps); });
+      specs.forEach((sp, k) => { const b = r.buttons[k]; b.querySelector(".ms").textContent = sp.icon; b.setAttribute("aria-label", sp.label); arm(b, sp.label, sp.reason, sp.act, deps); if (sp.on !== undefined) { b.classList.add("iproc"); b.classList.toggle("on", sp.on); b.setAttribute("aria-pressed", String(sp.on)); } });
       want.push(r.row);
     }
     if (!names.length) { const r = rowOf(`${prefix}|`); r.region.set([[["EMPTY", "dim"]]]); r.buttons.forEach((b) => b.remove()); r.buttons = []; want.push(r.row); }
     const now = [...sideEl.rows.children];
     if (now.length !== want.length || now.some((c, k) => c !== want[k])) sideEl.rows.replaceChildren(...want);
   }
+  // A raw's process switch (issue #274): whether refiners may take it from this inventory. Nothing for an item none refines.
+  const processSpec = (st, me, owner, item) => {
+    if (!canProcess(item)) return [];
+    const on = processOn(owner, item);
+    return [{ icon: on ? "toggle_on" : "toggle_off", on, label: `${on ? "Stop processing" : "Process"} ${item}`, reason: processReason(st, me, owner.id, item), act: () => deps.send({ type: "process", structure: owner.id, item, on: !on }) }];
+  };
   function update(force = false) {
     if (!open) return;
     const now = performance.now();
@@ -169,6 +175,7 @@ export function createInventory(host, deps) {
     fillRows(ship, me.items, sCols, (item) => {
       const t = b ? transferCount(st, me, b.id, item, n, "base") : "NO BASE IN REACH", j = jettisonCount(st, me, item, n);
       return [
+        ...processSpec(st, me, me, item),
         { icon: "arrow_forward", label: `Move ${amt} ${item} to ${b ? b.name : "a base"}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "base" }) },
         { icon: "eject", label: `Jettison ${amt} ${item}`, reason: typeof j === "string" ? j : null, act: () => deps.send({ type: "jettison", item, n }) },
       ];
@@ -185,7 +192,7 @@ export function createInventory(host, deps) {
       base.hdrR.set([[["BASE ", "dim"], [up(b.name), "accent"], ...(bases.length > 1 ? [[` ${(baseIdx % bases.length) + 1}/${bases.length}`, "dim"]] : [])], [["POOL ", "dim"], ...capacityBar(totalOf(b.items), structureCapacity(b))], ...(note ? [[[note, "flag"]]] : [])]);
       fillRows(base, b.items, bCols, (item) => {
         const t = transferCount(st, me, b.id, item, n, "ship");
-        return [{ icon: "arrow_back", label: `Move ${amt} ${item} to ${me.name}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "ship" }) }];
+        return [...processSpec(st, me, b, item), { icon: "arrow_back", label: `Move ${amt} ${item} to ${me.name}`, reason: typeof t === "string" ? t : null, act: () => deps.send({ type: "transfer", structure: b.id, item, n, to: "ship" }) }];
       }, `b${b.id}`);
       const block = deps.block(), need = loadNeeds(st, me, b.id, block, 1), label = `Load for ${blockOf(block).name}`;
       loadB.hidden = isNpcBase(b); loadB.querySelector(".t").textContent = label;

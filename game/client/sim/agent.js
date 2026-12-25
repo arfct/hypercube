@@ -3,7 +3,7 @@
 // the same validator string a human's bar greys its action with. The Worker's /mcp endpoint and
 // the world's Durable Object (server/mcp.ts, server/agent-world.ts) only route calls here.
 import * as K from "./constants.js";
-import { blockOf, BLOCKS, isBlockId } from "./catalog.js";
+import { blockOf, BLOCKS, RAW_ORDER, isBlockId } from "./catalog.js";
 import { neighboursOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { planetAt } from "./universe.js";
 import { fieldCentre, homeFace } from "./surface.js";
@@ -46,6 +46,7 @@ export const AGENT_TOOLS = [
         description: "Place one block on a base in reach (structure: its id, default the nearest) or on your own ship (structure: 'ship') and weld it, paid from the base's pool, then your cargo. x and y are cells 0 to 11 on an orbital base, 0 to 27 on a surface base where its Computer's area reaches (0 to 5 on the ship), z the layer 0 to 2. Blocks: " + BLOCKS.map((b) => `${b.id} (${b.name})`).join(", ") + ". A weld that cannot be paid takes the frame back.",
         inputSchema: { type: "object", properties: props({ structure: { type: "string" }, x: { type: "integer" }, y: { type: "integer" }, z: { type: "integer" }, block: { type: "string" }, dir: { type: "string", description: "Low side of a slope: N, E, S or W; default E." } }), required: ["x", "y", "z", "block"] },
     },
+    { name: "process", title: "Process a raw", readOnly: false, description: "Turn refining of one raw on or off in one inventory. Off until turned on: a Crucible, Furnace, Refinery or Foundry takes only raws that are on where they are held (look's processing lists them). base: 'ship' for your cargo (default), else a base in reach by id or name.", inputSchema: { type: "object", properties: props({ base: { type: "string" }, item: { type: "string" }, on: { type: "boolean" } }), required: ["item", "on"] } },
     { name: "transfer", title: "Transfer", readOnly: false, description: "Move items between your cargo and the pool of a base in reach (base: id or name, default the nearest). to: 'base' or 'ship'. item: a name from look's cargo or the base's pool, or 'all' with to 'base' to unload everything but the fuel reserve. n: a count or 'all' (default all).", inputSchema: { type: "object", properties: props({ base: { type: "string" }, item: { type: "string" }, n: { type: ["integer", "string"] }, to: { type: "string", enum: ["base", "ship"] } }), required: ["item", "to"] } },
     { name: "trade", title: "Trade", readOnly: false, description: "At a Depot, Works or Archive you are docked at: with no row, list its rows (what it takes, what it gives, the standing each needs, and why a row cannot be taken now); with row, take that row once. Goods for goods; each trade raises your standing there.", inputSchema: { type: "object", properties: props({ row: { type: "integer", minimum: 0 } }) } },
     { name: "drones", title: "Drones", readOnly: true, description: "The drones of the bases in reach: each one's order and status, and the places an order can name from its base (sources and destinations).", inputSchema: { type: "object", properties: props() } },
@@ -160,7 +161,7 @@ function fieldsNear(state, ship) {
         .filter((f) => f.left > 0).sort((a, b) => a.cells - b.cells).slice(0, 8);
 }
 function baseInfo(s, ship) {
-    return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, role: roleOf(s, ship), computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items) };
+    return { id: s.id, name: s.name, planet: s.planet, plane: s.plane, by: s.by, role: roleOf(s, ship), computer: hasComputer(s), welded: s.pieces.filter((q) => q.welded).length, frames: s.pieces.filter((q) => !q.welded).length, pool: itemsList(s.items), processing: s.process ?? [] };
 }
 // ---- hazards, repair and wrecks (plan 40) ----
 function hazardInfo(state, ship) {
@@ -245,6 +246,18 @@ function pingTool(state, ship, args, env) {
     const why = env.ping(kind, id);
     return why ? { ok: false, text: why } : { ok: true, text: `Pinged ${label}` };
 }
+// The process switch on an inventory's row (issue #274): the agent's way to start and stop refining a raw.
+function processTool(state, ship, args) {
+    const own = args.base === undefined || (typeof args.base === "string" && same(args.base, "ship")), b = own ? ship : baseArg(state, ship, args.base);
+    if (typeof b === "string")
+        return { ok: false, text: b };
+    if (typeof args.on !== "boolean")
+        return { ok: false, text: "ON: TRUE OR FALSE" };
+    const item = itemName(args.item, [b.items, Object.fromEntries(RAW_ORDER.map((r) => [r, 1]))]);
+    const r = send(state, ship, { type: "process", structure: b.id, item, on: args.on }, `${item} processing ${args.on ? "on" : "off"} in ${own ? "your cargo" : b.name}`);
+    r.broadcast = true;
+    return r;
+}
 function look(state, ship, sees = (o) => o.online) {
     const actions = actionsOf(state, ship), g = galaxy(state);
     const data = {
@@ -253,7 +266,7 @@ function look(state, ship, sees = (o) => o.online) {
             id: ship.id, name: ship.name, crew: crewOf(state, ship.id)?.name ?? null, data: crewOf(state, ship.id)?.data ?? 0, where: whereOf(state, ship), sector: { index: ship.sectorIndex, name: g.sectors[ship.sectorIndex]?.name },
             order: ship.order ? { kind: ship.order.kind, target: ship.order.target, field: ship.order.field, exe: ship.order.exe } : null,
             // carried counts the fuel too; unloadable leaves out the fuel reserve a haul keeps.
-            cargo: itemsList(ship.items), carried: cargoOf(ship), unloadable: cargoToUnload(ship), capacity: shipCap(ship),
+            cargo: itemsList(ship.items), processing: ship.process ?? [], carried: cargoOf(ship), unloadable: cargoToUnload(ship), capacity: shipCap(ship),
         },
         bases: basesInReach(state, ship).map((s) => baseInfo(s, ship)),
         bodies: bodiesNear(state, ship).slice(0, 8),
@@ -804,6 +817,7 @@ export function runTool(state, ship, tool, args = {}, env = {}) {
     switch (tool) {
         case "look": return look(state, ship, env.sees);
         case "transfer": return transfer(state, ship, args);
+        case "process": return processTool(state, ship, args);
         case "trade": return tradeTool(state, ship, args);
         case "drones": return dronesTool(state, ship);
         case "jobs": {

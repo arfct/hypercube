@@ -22,8 +22,8 @@ export function inspectState(state, owner, q) {
   }
   const st = machineStatus(state, owner, q);
   if (!st) return { word: "IDLE", text: "NOT WELDED YET", tone: "accent" };
-  const word = st.state === "running" ? "RUNNING" : st.state === "dark" ? "NO POWER" : st.state === "unset" ? "NO RECIPE" : st.state === "halted" ? "NO COMPUTER" : "IDLE";
-  return { word, text: st.text, tone: st.state === "running" ? "cyan" : st.state === "unset" ? "flag" : st.state === "dark" || st.state === "halted" ? "alert" : "accent" };
+  const word = st.state === "running" ? "RUNNING" : st.state === "dark" ? "NO POWER" : st.state === "unset" ? "NO RECIPE" : st.state === "halted" ? "NO COMPUTER" : st.state === "off" ? "SWITCHED OFF" : "IDLE";
+  return { word, text: st.text, tone: st.state === "running" ? "cyan" : st.state === "unset" || st.state === "off" ? "flag" : st.state === "dark" || st.state === "halted" ? "alert" : "accent" };
 }
 // What it makes: [inputs, out], the Condenser's gas from nothing.
 function recipeOf(state, owner, q) {

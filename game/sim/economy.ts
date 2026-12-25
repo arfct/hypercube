@@ -61,7 +61,9 @@ export type Dest = { items: Items; cap: number };
 // wants: what this member's Crucible may refine (plan 72, Decision 2a), as how many more of each item
 // something waits on (world.ts, kitWants); asked only when the Crucible has a raw to start on. Absent, a
 // Crucible refines whatever it is given, as it did before (the tests of this module alone).
-export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean; wants?: () => Items };
+// allow: beside reach, the raws each of those inventories lets a refiner take (issue #274, its rows' process
+// switches). Absent, every raw may be taken (the tests of this module alone).
+export type GridMember = { pieces: Piece[]; reach: Items[]; outs: Dest[]; mining: boolean; name: string; thrusting?: boolean; halted?: boolean; gas?: string | null; away?: boolean; wants?: () => Items; allow?: string[][] };
 // fuel: what the burners take from, in order; keep, beside it, what each of those holds back (a
 // docked ship's reserve of the fuels it burns, plan 64).
 export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?: Items[] };
@@ -70,14 +72,17 @@ export type Grid = { light: number; members: GridMember[]; fuel: Items[]; keep?:
 // reach (ties by the Raw table); a lab, of the recipes set on it (plan 64: piece.recipes; with none
 // set it makes nothing), the one lowest under its reserve (ties by the table); null when nothing is
 // in reach, nothing is set or the output would not fit.
-export type Plan = { take: [string, number][]; out: string; n: number };
+// from: the inventories the inputs come out of, when a process switch leaves some of reach out.
+export type Plan = { take: [string, number][]; out: string; n: number; from?: Items[] };
+// The inventories of reach whose process switch for a raw is on (issue #274).
+export function openReach(reach: Items[], allow: string[][] | undefined, raw: string): Items[] { return allow ? reach.filter((_, i) => allow[i]?.includes(raw)) : reach; }
 // wants (plan 72, Decision 2a): given, a Crucible starts a batch only for a product it names as wanted;
 // the emergency fuel above needs no one's asking.
-export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[], wants?: (() => Items) | Items | null): Plan | null {
+export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = false, on?: string[], wants?: (() => Items) | Items | null, allow?: string[][]): Plan | null {
   let best: Plan | null = null, bestCount = Infinity;
   // Emergency fuel (plan 46, The Kit): a Crucible whose ship is nearly dry (under FUEL_LOW) makes Carbon
   // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
-  // that ran out with ore aboard can still get home.
+  // that ran out with ore aboard can still get home. The process switches do not hold it back.
   if (fuelShort && m.id === "kit") {
     const raw = countIn(reach, "Coal") >= m.batchIn ? "Coal"
       : RAW_ORDER.filter((r) => itemOf(r)!.stage === "raw" && countIn(reach, r) >= m.batchIn).sort((a, b) => countIn(reach, b) - countIn(reach, a))[0];
@@ -89,10 +94,11 @@ export function planBatch(m: Machine, reach: Items[], outs: Dest[], fuelShort = 
       const mat = itemOf(raw)!.refinesTo;
       if (!mat || ALCHEMY_ONLY.includes(raw) || (m.takes && !m.takes.includes(raw))) continue;
       const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
-      if (countIn(reach, raw) < b.in) continue;
+      const from = openReach(reach, allow, raw);
+      if (countIn(from, raw) < b.in) continue;
       if (m.id === "kit" && wants) { asked ??= typeof wants === "function" ? wants() : wants; if (!((asked[mat] || 0) > 0)) continue; }
       const have = countIn(reach, mat);
-      if (have < bestCount) { bestCount = have; best = { take: [[raw, b.in]], out: mat, n: b.out }; }
+      if (have < bestCount) { bestCount = have; best = { take: [[raw, b.in]], out: mat, n: b.out, from }; }
     }
   } else {
     for (const c of RECIPES) {
@@ -127,8 +133,8 @@ function runMachine(m: Machine, q: Piece, mem: GridMember, dt: number, onFull?: 
   for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
     if (!q.batch) {
       delete q.stalled;
-      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
-      if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n))) return;
+      const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants, mem.allow), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
+      if (!plan || !plan.take.every(([name, n]) => takeFrom(plan.from ?? mem.reach, name, n))) return;
       if (plan.out === "Stone") q.rocks = (q.rocks ?? 0) + 1;
       q.batch = { out: plan.out, n: plan.n, left: m.seconds, took: mem.outs[0] ? before - totalOf(mem.outs[0].items) : 0 };
     }
@@ -160,7 +166,7 @@ function wantsPower(q: Piece, mem: GridMember): boolean {
   const m = machineOf(q.block);
   if (!m) return false;
   if (q.batch) return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch!.n <= o.cap);
-  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants);
+  return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants, mem.allow);
 }
 
 const byWeld = (a: { q: Piece; i: number }, b: { q: Piece; i: number }) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;

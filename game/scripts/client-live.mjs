@@ -20,6 +20,7 @@
 //   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
 //   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
 //   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
+//   --process runs only the process switch's session (issue #274): a raw's row off, pressed on, and the Crucible refining it.
 //   --lore    runs only the lore session's (plan 71, workstream G): the introduction on a new universe, riddles kept on rows and written in the feed, a Record read.
 //   --feedback runs only the feedback sheet's: More's row, the screenshot (map and interface), a report as sent, keys kept from the game.
 //   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
@@ -1878,6 +1879,32 @@ async function feedbackSession(name, size) {
   }
   check(T("the console is clean through the session"), page.errors.length === 0, page.errors.slice(0, 6));
 }
+// The process switch (issue #274): a raw's row has one, off; tapped, it turns on and the Crucible refines; Stone's row has none.
+async function processSession(name, size) {
+  const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await dbg("howto", false); }
+  await sleep(1500);
+  for (const line of ["give Clay 6", "give Stone 4"]) { await dbg("console", line); await sleep(700); }
+  await dbg("console", false); await dbg("inventory", true); await sleep(900);
+  const read = (item) => run(`(() => { const b = [...document.querySelectorAll('#inventory .icol[data-side="ship"] .iproc')].find((x) => x.getAttribute("aria-label").endsWith(" ${item}")); if (!b) return null; const r = b.getBoundingClientRect(), row = b.closest(".irow").getBoundingClientRect(), t = b.closest(".irow").querySelector(".itxt"); return { label: b.getAttribute("aria-label"), on: b.getAttribute("aria-pressed"), icon: b.querySelector(".ms").textContent, iconW: b.querySelector(".ms").getBoundingClientRect().width, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, inside: r.left >= row.left && r.right <= innerWidth, text: t.textContent }; })()`);
+  const press = async (b) => { if (size.mobile) return p.tap(b.x, b.y); for (const type of ["mousePressed", "mouseReleased"]) await p.page.send("Input.dispatchMouseEvent", { type, x: b.x, y: b.y, button: "left", clickCount: 1 }); };
+  const off = await read("Clay");
+  check(T("Clay's row has a process switch, off"), off?.on === "false" && off.label === "Process Clay" && off.icon === "toggle_off", off);
+  check(T("it is 44 px, on the screen, and its icon is drawn as one glyph"), !!off && off.w >= 44 && off.h >= 44 && off.inside && off.iconW <= 30, off);
+  check(T("Stone's row has none"), (await read("Stone")) === null);
+  await shot("process-off");
+  if (!off) return;
+  await press(off);
+  await until(`document.querySelector('#inventory .iproc[aria-pressed="true"]') !== null`, 4000);
+  const on = await read("Clay");
+  check(T("pressed, it is on"), on?.on === "true" && on.label === "Stop processing Clay" && on.icon === "toggle_on", on);
+  await shot("process-on");
+  check(T("and the Crucible makes Ceramic"), await until(`(window.__dbg("ship").items?.Ceramic ?? 0) >= 1 || /Ceramic/i.test(document.querySelector('#inventory .icol[data-side="ship"] .irows').textContent)`, 30000), await run(`document.querySelector('#inventory .icol[data-side="ship"]').textContent`));
+  await shot("process-made");
+  check(T("no console errors"), !p.page.errors?.length, p.page.errors?.slice(0, 5));
+}
 async function until2(run, expr, ms = 15000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await run(expr)) === true) return true; await sleep(200); } return false; }
 
 const FEED_HOLD = 6500;
@@ -1892,6 +1919,9 @@ try {
   } else if (args.launch) {
     if (only !== "phone") await launchSession("launch", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await launchSession("launchphone", { w: 390, h: 844, mobile: true });
+  } else if (args.process) {
+    if (only !== "phone") await processSession("process", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await processSession("processphone", { w: 390, h: 844, mobile: true });
   } else if (args.names) {
     if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
@@ -1919,6 +1949,8 @@ try {
     if (only !== "desktop") await buildSession("buildphone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await namesSession("names", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await namesSession("namesphone", { w: 390, h: 844, mobile: true });
+    if (only !== "phone") await processSession("process", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await processSession("processphone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await loreSession("lore", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await loreSession("lorephone", { w: 390, h: 844, mobile: true });
     if (only !== "phone") await feedbackSession("feedback", { w: 1280, h: 800, mobile: false });

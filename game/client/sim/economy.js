@@ -59,13 +59,15 @@ export function shipCapacity(pieces) { return pieces.filter((q) => q.welded && i
 export function structureCapacity(s) { return s.id.startsWith("npc-") ? 0 : BASE_HOLDS + weldedCount(s.pieces, "storage") * BASE_HOLDS_PER_STORAGE; }
 // Room for n more: an inventory over capacity takes nothing, and keeps what it holds.
 export function roomIn(items, cap) { return Math.max(0, cap - totalOf(items)); }
+// The inventories of reach whose process switch for a raw is on (issue #274).
+export function openReach(reach, allow, raw) { return allow ? reach.filter((_, i) => allow[i]?.includes(raw)) : reach; }
 // wants (plan 72, Decision 2a): given, a Crucible starts a batch only for a product it names as wanted;
 // the emergency fuel above needs no one's asking.
-export function planBatch(m, reach, outs, fuelShort = false, on, wants) {
+export function planBatch(m, reach, outs, fuelShort = false, on, wants, allow) {
     let best = null, bestCount = Infinity;
     // Emergency fuel (plan 46, The Kit): a Crucible whose ship is nearly dry (under FUEL_LOW) makes Carbon
     // first, from Coal when it holds 3, else from 3 of whatever raw it holds most of, so a ship
-    // that ran out with ore aboard can still get home.
+    // that ran out with ore aboard can still get home. The process switches do not hold it back.
     if (fuelShort && m.id === "kit") {
         const raw = countIn(reach, "Coal") >= m.batchIn ? "Coal"
             : RAW_ORDER.filter((r) => itemOf(r).stage === "raw" && countIn(reach, r) >= m.batchIn).sort((a, b) => countIn(reach, b) - countIn(reach, a))[0];
@@ -79,7 +81,8 @@ export function planBatch(m, reach, outs, fuelShort = false, on, wants) {
             if (!mat || ALCHEMY_ONLY.includes(raw) || (m.takes && !m.takes.includes(raw)))
                 continue;
             const b = FIXED_BATCHES[raw] ?? { in: m.batchIn, out: m.batchOut };
-            if (countIn(reach, raw) < b.in)
+            const from = openReach(reach, allow, raw);
+            if (countIn(from, raw) < b.in)
                 continue;
             if (m.id === "kit" && wants) {
                 asked ??= typeof wants === "function" ? wants() : wants;
@@ -89,7 +92,7 @@ export function planBatch(m, reach, outs, fuelShort = false, on, wants) {
             const have = countIn(reach, mat);
             if (have < bestCount) {
                 bestCount = have;
-                best = { take: [[raw, b.in]], out: mat, n: b.out };
+                best = { take: [[raw, b.in]], out: mat, n: b.out, from };
             }
         }
     }
@@ -133,8 +136,8 @@ function runMachine(m, q, mem, dt, onFull) {
     for (let guard = 0; guard < 1000 && time > 1e-9; guard++) {
         if (!q.batch) {
             delete q.stalled;
-            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
-            if (!plan || !plan.take.every(([name, n]) => takeFrom(mem.reach, name, n)))
+            const plan = planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants, mem.allow), before = mem.outs[0] ? totalOf(mem.outs[0].items) : 0;
+            if (!plan || !plan.take.every(([name, n]) => takeFrom(plan.from ?? mem.reach, name, n)))
                 return;
             if (plan.out === "Stone")
                 q.rocks = (q.rocks ?? 0) + 1;
@@ -189,7 +192,7 @@ function wantsPower(q, mem) {
         return false;
     if (q.batch)
         return q.batch.left > 1e-9 || mem.outs.some((o) => totalOf(o.items) + q.batch.n <= o.cap);
-    return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants);
+    return !!planBatch(m, mem.reach, mem.outs, fuelShortOf(m, mem), q.recipes, mem.wants, mem.allow);
 }
 const byWeld = (a, b) => (a.q.weldedAt ?? 0) - (b.q.weldedAt ?? 0) || a.i - b.i;
 export function tickGrid(g, dt, onDark, onFull) {

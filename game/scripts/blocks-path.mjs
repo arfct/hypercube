@@ -2,7 +2,7 @@
 // the Lab's reserve, Power's dispatch, batteries and fuel, costs, unlocks, grinding, the Cockpit
 // and Thruster rules, capacity, and an old world's migration. Usage: node scripts/blocks-path.mjs
 import { spawnFlyer } from "./flyer.mjs";
-import { waitFor } from "./lib/waits.mjs";
+import { waitFor, allow } from "./lib/waits.mjs";
 import { researchNow, learn, defaultHull, knowAll, sizeReason, SHIP_CELLS } from "../client/sim/index.js";
 import { createWorld, spawnShip, step, act, placePiece, weldPiece, removePiece, upgradeState, fastForward, tickGrid, dock, canDock, found, shipCap, structureCapacity, cargoOf, totalOf, planetAt, DT, PIECE_COLORS } from "../client/sim/index.js";
 const CURRENT_V = createWorld("v", 0).v;
@@ -78,6 +78,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 // validated (a machine, welded, on a grid the ship may edit) and Resume runs it again.
 {
   const { state, base, p } = world(["solar", "furnace"], { "Aluminum ore": 20 }, true);
+  allow(base, "Aluminum ore");
   const ship = holdAt(state, spawnFlyer(state, "PAUSER"), p), furnace = machine(base, "furnace"), solar = machine(base, "solar");
   check("pausing armor is refused", act(state, ship, { type: "pause", structure: "tb", id: solar.id, on: true }) === "NOT A MACHINE");
   const far = spawnFlyer(state, "FAR"); far.x += 50000;
@@ -95,6 +96,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 // Plan 46: yields and times.
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 20 });
+  allow(base, "Aluminum ore");
   run(state, 99.9);
   const early = base.items["Aluminum ingot"] ?? 0;
   run(state, 0.15);
@@ -103,6 +105,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   // A Refinery is stage 4, so its base needs a Computer Mk.4 (plan 36), which draws 8 U/s beside the Refinery's 4.
   const { state, base } = world(["solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "solar", "storage", "refinery"], { "Aluminum ore": 21 });
+  allow(base, "Aluminum ore");
   machine(base, "computer").block = "computer4";
   run(state, 41.9);
   const early = base.items["Aluminum ingot"] ?? 0;
@@ -112,7 +115,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state } = world([]);
   const ship = spawnFlyer(state, "CRUCIBLE");
-  ship.x += 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 };
+  ship.x += 20000; ship.items = { "Aluminum ore": 3, Carbon: 6 }; allow(ship, "Aluminum ore");
   waitFor(ship, "battery"); // plan 72: the Crucible refines only what something waits on, here a frame's Aluminum ingot
   run(state, 9.9);
   const early = ship.items["Aluminum ingot"] ?? 0;
@@ -122,7 +125,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   const { state } = world([]);
   const ship = spawnFlyer(state, "REGO");
-  ship.x += 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 };
+  ship.x += 20000; ship.items = { Regolith: 8, Scrap: 1, Carbon: 6 }; allow(ship, "Regolith", "Scrap");
   waitFor(ship, "battery", 3);
   run(state, 30.1);
   check("Regolith refines 4 to 1 and Scrap 1 to 1 in the Crucible", ship.items["Aluminum ingot"] === 3 && !ship.items.Regolith && !ship.items.Scrap, JSON.stringify(ship.items));
@@ -152,6 +155,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 }
 {
   const { state, base } = world(["solar", "furnace"], { "Aluminum ore": 4 });
+  allow(base, "Aluminum ore");
   const solar = machine(base, "solar"), furnace = machine(base, "furnace");
   run(state, 2);
   const left = furnace.batch.left;
@@ -165,6 +169,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 {
   // A Computer Mk.2 (2 U/s) for the stage 2 Alembic, on two more panels, so the Furnace and Alembic still share one.
   const { state, base } = world(["solar", "solar", "solar", "storage", "furnace", "alembic"], { "Aluminum ore": 40, "Iron ingot": 5, Carbon: 5 });
+  allow(base, "Aluminum ore");
   machine(base, "computer").block = "computer2";
   machine(base, "alembic").recipes = ["Steel"];
   run(state, 22);
@@ -197,7 +202,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
   const ship = spawnFlyer(state, "DOCKED");
   ship.pad = { structure: base.id, piece: base.pieces.at(-1).id };
   ship.pieces.push({ ...piece("furnace", 5), y: 5, z: 2 });
-  ship.items = { "Aluminum ore": 2, Carbon: 6 };
+  ship.items = { "Aluminum ore": 2, Carbon: 6 }; allow(ship, "Aluminum ore");
   run(state, 10.1);
   check("a ship docked at a base with a Solar panel runs its own Furnace on the base's Power", ship.items["Aluminum ingot"] === 1 && !ship.items["Aluminum ore"], JSON.stringify(ship.items));
 }
@@ -284,6 +289,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 // Away time: machines and fuel over an hour, and the log names the machine that went dark.
 {
   const { state, base } = world(["generator", "storage", "storage", "furnace"], { Coal: 1, "Aluminum ore": 100 });
+  allow(base, "Aluminum ore");
   const lines = fastForward(state, 3600);
   const dark = lines.find((l) => l.includes("WENT DARK"));
   check("an hour away burns the Coal and names the Furnace that went dark", !base.items.Coal && base.items["Aluminum ingot"] === 24 && !!dark, dark);
@@ -333,6 +339,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
 }
 {
   const { state, base, p } = world(["solar", "furnace", "pad"], { "Aluminum ore": 20 }, true);
+  allow(base, "Aluminum ore");
   const pad = machine(base, "pad"); pad.kind = "flat"; pad.x = 8;
   base.pieces = base.pieces.filter((q) => q.block !== "computer");
   run(state, 10.1);

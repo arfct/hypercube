@@ -60,6 +60,8 @@ export type SurfaceMode = "drive" | "fly";
 export type Ship = {
   id: string; name: string; x: number; y: number; vx: number; vy: number; heading: number; thrust: number;
   // items: the cargo by kind (plan 46); power: its grid's Power this tick (plan 48); drilling: it mined this tick.
+  // process: the raws in this inventory a refiner may take (issue #274), switched on row by row; absent, none.
+  process?: string[];
   items: Items; power?: PowerReport; drilling?: boolean; landed: string | null; holding: string | null; surface: string | null; face?: number | null; crossed?: boolean; mode: SurfaceMode; mining: number; figure: Figure | null;
   pad: { structure: string; piece: string } | null;
   // The last pose taken from the ship's client (docs/netcode.md), against which the next is paced.
@@ -121,7 +123,7 @@ export type Piece = { id: string; x: number; y: number; z: number; kind: PieceKi
 // origin as an offset from its planet; on a surface it is the origin cell. Every structure is a
 // player's base or an NPC base (plan 49): the world founds none for its players (plan 22). items is the pool by kind, where hauled cargo unloads and what welding draws on.
 // lastPad: per player name, the pad they last set down on here; pads are not owned, the choice only leans on it (plan 23).
-export type Structure = { id: string; name: string; planet: string | null; face?: number; plane: "space" | "surface"; x: number; y: number; by: string; pieces: Piece[]; items: Items; power?: PowerReport; foundedAt: number; lastPad: Record<string, string>;
+export type Structure = { id: string; name: string; planet: string | null; face?: number; plane: "space" | "surface"; x: number; y: number; by: string; pieces: Piece[]; items: Items; process?: string[]; power?: PowerReport; foundedAt: number; lastPad: Record<string, string>;
   // Who may dock, build and take from the pool (plan 23; sim/access.ts).
   access?: Access;
   // The Computer's Record reading (plan 56): when the current Record began.
@@ -992,6 +994,8 @@ export function editable(state: WorldState, ship: Ship, id: string): EditTarget 
 }
 // What a weld draws on, in order: the ship's cargo, then the structure's pool (plan 32).
 export function reachOf(ship: Ship, s: Structure | null): Items[] { return s ? [ship.items, s.items] : [ship.items]; }
+// Beside reachOf, the raws each inventory's process switches let a refiner take (issue #274): none until one is turned on.
+export function allowOf(ship: Ship, s: Structure | null): string[][] { return s ? [ship.process ?? [], s.process ?? []] : [ship.process ?? []]; }
 // What building draws on, in order: the base's pool, then the ship's cargo (the base is preferred, so
 // a ship keeps its cargo for the trip). Machines keep reachOf's order (plan 46).
 export function buildReach(ship: Ship, s: Structure | null): Items[] { return s ? [s.items, ship.items] : [ship.items]; }
@@ -1731,7 +1735,7 @@ export function act(state: WorldState, ship: Ship, msg: ShipMessage): string | n
     case "turn": return turnPiece(state, ship, idOf(msg.structure), idOf(msg.id), Number(msg.quarters) || 1, msg.orient);
     case "recolor": return recolorPiece(state, ship, idOf(msg.structure), idOf(msg.id), String(msg.color));
     // Inventory management (plan 32): sim/inventory.ts.
-    case "transfer": case "jettison": case "unloadall": case "loadfor": {
+    case "transfer": case "jettison": case "unloadall": case "loadfor": case "process": {
       // Taking from a base's pool is crew's (plan 23); giving to it is anyone's who may dock.
       const s = (msg.type === "loadfor" || (msg.type === "transfer" && msg.to === "ship")) ? structureById(state, idOf(msg.structure)) : undefined;
       { const why = s && takeRefusal(s, ship); if (why) return why; }
@@ -1893,7 +1897,7 @@ export function shipLight(state: WorldState, ship: Ship): number {
 function shipMember(state: WorldState, ship: Ship, s: Structure | null): GridMember {
   const cargo = { items: ship.items, cap: shipCap(ship) };
   const thrusting = ship.thrust > 0 && !ship.surface && !ship.landed && !ship.holding && !ship.warp;
-  return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting, wants: () => kitWants(state, ship) };
+  return { pieces: ship.pieces, reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], mining: !!ship.drilling, name: ship.name, thrusting, wants: () => kitWants(state, ship), allow: allowOf(ship, s) };
 }
 // What a ship's Crucible may refine (plan 72, Decision 2a): only what something waits on, as how many
 // more of each item are wanted than are held. Three things wait: a frame in reach (unwelded, on the
@@ -1935,7 +1939,7 @@ export function gridsOf(state: WorldState): { grid: Grid; structure: Structure |
   for (const s of state.structures) {
     if (isNpcBase(s)) continue;
     const ships = docked.get(s.id) ?? [];
-    const members = [{ pieces: s.pieces, reach: [s.items], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s), away: !attended(state, s, ships) }, ...ships.map((sh) => shipMember(state, sh, s))];
+    const members = [{ pieces: s.pieces, reach: [s.items], allow: [s.process ?? []], outs: [{ items: s.items, cap: structureCapacity(s) }], mining: false, name: s.name, halted: !hasComputer(s), gas: gasAt(state, s), away: !attended(state, s, ships) }, ...ships.map((sh) => shipMember(state, sh, s))];
     // The burners take the pool, then a docked ship's cargo over the reserve of each fuel it burns (plan 64).
     out.push({ grid: { light: structureLight(state, s), members, fuel: [s.items, ...ships.map((sh) => sh.items)], keep: [{}, ...ships.map(reservesOf)] }, structure: s, ships });
   }
