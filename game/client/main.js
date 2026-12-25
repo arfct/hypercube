@@ -1475,7 +1475,7 @@ function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_P
 function drawCompass(me) {
   const sid = shownSurface(), p = sid && planet(sid);
   if (!me || !p || me.surface !== sid || editing || atGalaxy() || !onShownFace(p, me)) { ascii.compass.set([]); return; }
-  const w = shipWorld(me), d = 4 * (w.k || 1), o = view.project(w.x, w.y, 0), n = view.project(w.x, w.y + d, 0), e = view.project(w.x + d, w.y, 0);
+  const w = shipWorld(me), d = 4 * (w.k || 1), o = view.project(w.x, w.y, 0), n = view.project(w.x, w.y - d, 0), e = view.project(w.x + d, w.y, 0);
   if (!o || !n || !e) { ascii.compass.set([]); return; }
   ascii.compass.set(compassLines([n[0] - o[0], n[1] - o[1]], [e[0] - o[0], e[1] - o[1]], predicted(me).heading));
 }

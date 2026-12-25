@@ -1,13 +1,13 @@
-// The surface compass (issue 192). A body stands on a vertex (sim/faces.ts): the bottom vertex is the
-// south pole, +z north, and each face's north is the pole's direction laid on the face, its cells'
-// +y; east is +x. The rose puts N, E, S and W where those directions fall on screen (projected by the
+// The surface compass (issue 192). North is -y and east +x, as on the camera gizmo beside it
+// (client/camctl.js), in the view names and in build mode; the sim's own face axes (sim/faces.ts)
+// call +y north, and no player sees those. The rose puts N, E, S and W where those directions fall on screen (projected by the
 // caller, so a quarter turn, a tilt or a drag of the camera turns it), and the heading reads the
 // ship's course in degrees clockwise from the face's north. Pure: main.js draws the lines in the
 // system-ascii region #compass, scripts/navigation-path.mjs tests them.
 
-/** A surface heading (radians, 0 along +x east, counterclockwise toward +y north) as a bearing: whole degrees clockwise from north, 0 to 359. */
+/** A surface heading (radians, 0 along +x east, turning toward +y south) as a bearing: whole degrees clockwise from north, 0 to 359. */
 export function bearingOf(heading) {
-  const d = Math.round((Math.atan2(Math.cos(heading), Math.sin(heading)) * 180) / Math.PI);
+  const d = Math.round((Math.atan2(Math.cos(heading), -Math.sin(heading)) * 180) / Math.PI);
   return ((d % 360) + 360) % 360;
 }
 /** The eight points of a bearing, for the line under the rose. */

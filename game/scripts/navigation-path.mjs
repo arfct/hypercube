@@ -106,9 +106,9 @@ function freeNear(state, ship, x0, y0, rmin) {
 // ---- the compass ----
 {
   check("heading 0 (east) reads 90", bearingOf(0) === 90);
-  check("heading pi/2 (north) reads 0", bearingOf(Math.PI / 2) === 0);
+  check("heading pi/2 (+y, south) reads 180", bearingOf(Math.PI / 2) === 180);
   check("heading pi (west) reads 270", bearingOf(Math.PI) === 270);
-  check("heading -pi/2 (south) reads 180", bearingOf(-Math.PI / 2) === 180);
+  check("heading -pi/2 (-y, north) reads 0", bearingOf(-Math.PI / 2) === 0);
   // North up and east right on screen: N at the top, E at the right.
   const g = roseCells([0, -1], [1, 0]);
   check("north up puts N on top and E on the right", g[0].includes("N") && g[2].trimEnd().endsWith("E") && g[4].includes("S") && g[2].trimStart().startsWith("W"), JSON.stringify(g));

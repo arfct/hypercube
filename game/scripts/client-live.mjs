@@ -1153,6 +1153,11 @@ async function cameraSession(name, { w, h, mobile }) {
   check(T("plus zooms in a third of a tier"), !!z0 && !!z1 && z1.kind === z0.kind && Math.abs(z1.zoom - z0.zoom - 1 / 3) < 0.01, [z0?.zoom, z1?.zoom]);
   check(T("minus zooms out a third of a tier"), !!z2 && z2.kind === z0.kind && Math.abs(z2.zoom - z0.zoom) < 0.01, [z1?.zoom, z2?.zoom]);
 
+  // The surface rose (client/compass.js) and the gizmo name the same north: at the north view it is up and to the right.
+  const rose = await run(`document.getElementById("compass").innerText`);
+  const roseRows = String(rose).split("\n").map((r) => r.trimEnd()).filter(Boolean);
+  check(T("the surface rose puts N at the top right and E at the bottom right, as the gizmo does"), /N$/.test(roseRows[0] ?? "") && /E$/.test(roseRows[2] ?? ""), rose);
+
   // The compass: its needle is upright at north, turns with the view, follows a drag, and a tap brings north back.
   const needle = async () => Number(/rotate\(([-\d.]+)\)/.exec((await dbg("camctl")).needle ?? "")?.[1]);
   check(T("the needle is upright at the north view"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("camctl"));
