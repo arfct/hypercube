@@ -44,9 +44,20 @@ export function actText(act) {
 }
 
 /**
+ * What the open step's Build button acts on, or null where the step builds nothing or its block is welded already:
+ * { found: true } a base to place, { block } a block to pick in build mode, { drone: true } a drone at the Computer.
+ */
+export function buildOf(guide, ship) {
+  if (!guide) return null;
+  const a = guide.act && typeof guide.act === "object" ? guide.act : null;
+  if (guide.found || (a?.kind === "place" && a.found)) return { found: true };
+  if (guide.block) return (a?.kind === "go" && !a.to) || (ship?.pieces ?? []).some((q) => q.welded && q.block === guide.block) ? null : { block: guide.block };
+  return a?.kind === "place" ? { drone: true } : null;
+}
+/**
  * The Goals tab: { stages: [{ id, name, done, total, steps }], next, count, total }. A step is { id, n (from 1), title,
  * state: "done" | "next" | "later" }; the next one also carries how, why (the guide's, workstream C; null until it
- * lands), needs ([{ item, have, want, short }], guideNeeds), act (the next act's line, or null) and block.
+ * lands), needs ([{ item, have, want, short }], guideNeeds), act (the next act's line, or null), block and build (buildOf).
  * guide: sim/goals.ts guideFor's answer for the ship; held: heldOf's.
  */
 export function goalsView(state, ship, guide = null, held = {}) {
@@ -59,7 +70,7 @@ export function goalsView(state, ship, guide = null, held = {}) {
     const next = i === g.next, step = { id: s.id, n: i + 1, title: s.title, state: s.done ? "done" : next ? "next" : "later" };
     if (next) {
       const mine = guide && guide.step === s.id ? guide : null;
-      Object.assign(step, { how: s.how, why: mine?.why ?? null, block: mine?.block ?? null, act: actText(mine?.act), needs: guideNeeds(mine, held).map((n) => ({ ...n, short: n.want != null ? n.have < n.want : n.have <= 0 })) });
+      Object.assign(step, { how: s.how, why: mine?.why ?? null, block: mine?.block ?? null, act: actText(mine?.act), build: buildOf(mine, ship), needs: guideNeeds(mine, held).map((n) => ({ ...n, short: n.want != null ? n.have < n.want : n.have <= 0 })) });
     }
     cur.total++; if (s.done) cur.done++;
     cur.steps.push(step);
@@ -116,7 +127,7 @@ export function toggleGuide() { if (win) { if (win.isOpen) win.toggle(false); el
  * createWindow: client/windows.js's. d: { state(), ship(), guide() (guideFor's answer), stateOf() -> (id) => a block's
  * state with no grid (buildmenu.js makeStateOf), data(), unread(), all() / setAll(on) (Show all, the build window's),
  * bed(item) (beds.js nearestBed's answer), thumb(blockId), rows: { blockRowEl, itemRowEl, actButton } (client/picker.js), onLearn(block),
- * onScan(item), onBed(item), onToggle(open), inventory() (opens it; the head's fourth tab where the bar has no room) }.
+ * onScan(item), onBed(item), onBuild(build) and buildReason(build) (buildOf's answer: does it, and why it cannot, or null), onToggle(open), inventory() (opens it; the head's fourth tab where the bar has no room) }.
  */
 export function createGuideWindow(createWindow, d) {
   let all = false, mark = null, lastCheck = 0;
@@ -147,6 +158,8 @@ export function createGuideWindow(createWindow, d) {
     const acts = el("span", "bw-acts"), st = s.block ? d.stateOf()(s.block) : null;
     if (s.needs.length) acts.append(d.rows.actButton("Materials", "category", null, () => api.open({ tab: "materials", item: s.needs.find((n) => n.short)?.item ?? s.needs[0].item }), { act: "materials" }));
     if (st && st.locked && st.learn) acts.append(d.rows.actButton("Research", "science", null, () => api.open({ tab: "research", block: s.block }), { act: "research" }));
+    // Build: the step's block picked in build mode (a base's place, a drone's Computer), once the block is learned.
+    if (s.build && !st?.locked) acts.append(d.rows.actButton("Build", "build", d.buildReason(s.build), () => d.onBuild(s.build), { act: "build" }));
     if (acts.children.length) r.append(acts);
     return r;
   }
@@ -165,7 +178,7 @@ export function createGuideWindow(createWindow, d) {
     const guide = d.guide(), held = heldOf(state, ship);
     if (tab === "goals") {
       const v = goalsView(state, ship, guide, held), stOf = d.stateOf();
-      return { key: JSON.stringify(["goals", v, v.stages.flatMap((s) => s.steps).filter((s) => s.block).map((s) => stOf(s.block).locked)]), build: () => v.stages.flatMap((s, i) => [stageEl(`${i + 1} ${s.name}`, `${s.done}/${s.total}`), ...s.steps.map(goalRow)]) };
+      return { key: JSON.stringify(["goals", v, v.stages.flatMap((s) => s.steps).filter((s) => s.block).map((s) => stOf(s.block).locked), v.stages.flatMap((s) => s.steps).filter((s) => s.build).map((s) => d.buildReason(s.build))]), build: () => v.stages.flatMap((s, i) => [stageEl(`${i + 1} ${s.name}`, `${s.done}/${s.total}`), ...s.steps.map(goalRow)]) };
     }
     if (tab === "materials") {
       const rows = materialsView(state, ship, all, guide, d.bed);

@@ -253,9 +253,6 @@
   #labels .lbl.smp::first-letter { font-size:calc(var(--cell-font) * 1.5); }
   #labels .lbl .sym { font-size:var(--cell-font); font-family:"Noto Sans Symbols", sans-serif; text-transform:none; letter-spacing:0; vertical-align:-3px; }
   @media (max-width: 599px) { .ib { min-width:44px; width:44px; height:44px; } }
-  /* Under 480 px the two telemetry blocks stack (plan 64): each takes the full width, so a body's or an ore's name
-     is not cut at half a phone; main.js sets the ship block's top to the end of the first. */
-  @media (max-width: 480px) { #catalog, #ship { width:calc(100vw - var(--sal) - var(--sar)); } #ship { padding-top:0; } }
   /* Touch targets (plan 64): 44 px where the pointer is a finger. */
   @media (pointer: coarse) {
     .menu .row, #settings .row { min-height:44px; box-sizing:border-box; }
