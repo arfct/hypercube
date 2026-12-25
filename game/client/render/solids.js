@@ -97,8 +97,28 @@ export function makeSolids({ scene, faceMaterials, lineMaterial, vertexLines, ve
     let ringLine = null;
     if (ring) { const rr = 1.5; ringLine = new THREE.LineLoop(lineGeometry(new Float32Array(d.ring.flatMap(([x, y]) => [x * rr, y * rr, 0]))), lineMaterial(C.DIM, 0.7)); group.add(ringLine); }
     scene.add(group);
+    // The face a landing comes down on (#178): chartreuse, a faint fill and its outline, a hair outside the body so
+    // it lies over the shade. n is the sim face's normal in polyData's frame, matched to the face nearest it; null clears.
+    let mark = null, markKey = null;
+    function markFace(n) {
+      const key = n ? n.join() : null;
+      if (key === markKey) return;
+      markKey = key;
+      if (mark) { dispose(mark); mark = null; }
+      if (!n) return;
+      let best = d.faces[0], bd = -2;
+      for (const f of d.faces) { const t = f.n[0] * n[0] + f.n[1] * n[1] + f.n[2] * n[2]; if (t > bd) { bd = t; best = f; } }
+      const L = best.loop, fan = [];
+      for (let i = 1; i + 1 < L.length; i++) fan.push(...L[0], ...L[i], ...L[i + 1]);
+      const edge = L.flatMap((a, i) => [...a, ...L[(i + 1) % L.length]]);
+      mark = new THREE.Group();
+      const fill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(fan, 3)), new THREE.MeshBasicMaterial({ color: C.FLAG, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const line = new THREE.LineSegments(lineGeometry(new Float32Array(edge)), lineMaterial(C.FLAG));
+      fill.frustumCulled = line.frustumCulled = false;
+      mark.add(fill, line); mark.scale.setScalar(1.006); group.add(mark);
+    }
     return {
-      group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.set(0, 0, a); },
+      markFace, group, data: d, place(x, y, z, r) { group.position.set(x, y, z + r); group.scale.setScalar(r); }, spin(a) { group.rotation.set(0, 0, a); },
       // A full pose (faceground.js): the centre, the turn as a quaternion and the circumradius; the ring hides while the body is posed into its face.
       pose(p) { group.position.set(p.x, p.y, p.z); group.quaternion.copy(p.q); group.scale.setScalar(p.r); },
       // The ring fades out as the body turns into its face.

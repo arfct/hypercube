@@ -58,7 +58,7 @@ const machine = (base, block) => base.pieces.find((q) => q.block === block);
     old.wrecks = [{ id: "w1", owner: "GRID", pieces: [{ ...old.ships[0].pieces[0] }], items: {} }];
     const at = [old.wrecks[0].pieces[0].x, old.wrecks[0].pieces[0].y];
     upgradeState(old);
-    check("a v25 ship moves 4 cells onto the 13-cell grid and looks as it did", old.v === 26 && JSON.stringify(old.ships[0].pieces.map((q) => [q.x, q.y, q.z])) === now);
+    check("a v25 ship moves 4 cells onto the 13-cell grid and looks as it did", old.v === createWorld("v", 0).v && JSON.stringify(old.ships[0].pieces.map((q) => [q.x, q.y, q.z])) === now);
     check("a v25 wreck moves with it", old.wrecks[0].pieces[0].x === at[0] + 4 && old.wrecks[0].pieces[0].y === at[1] + 4);
     upgradeState(old);
     check("a second load moves nothing", JSON.stringify(old.ships[0].pieces.map((q) => [q.x, q.y, q.z])) === now);

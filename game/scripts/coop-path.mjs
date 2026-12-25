@@ -53,7 +53,7 @@ act(s, bob, { type: "undock" });
 
 check("Alice makes Bob crew", act(s, alice, { type: "access", structure: base.id, member: bob.id, role: "crew" }) === null && base.access.members[bob.id].role === "crew");
 holdAt(s, bob, p);
-check("crew docks and unloads into the pool", act(s, bob, { type: "dock" }) === null && !bob.items.Regolith && base.items.Regolith >= 3);
+check("crew docks, keeps the cargo, and Unload all moves it into the pool", act(s, bob, { type: "dock" }) === null && bob.items.Regolith === 3 && act(s, bob, { type: "unloadall", structure: base.id }) === null && !bob.items.Regolith && base.items.Regolith >= 3);
 const a8 = cube(8);
 check("crew places and welds on the closed base", act(s, bob, { type: "place", structure: base.id, piece: a8 }) === null && act(s, bob, { type: "weld", structure: base.id, id: a8.id }) === null);
 check("Bob, a guest at the base, is not Alice's crewmate", !crewmatesOf(s, bob.id).has(alice.id) && !crewmatesOf(s, alice.id).has(bob.id));

@@ -124,7 +124,8 @@ An item not in the table weighs 30 kg a unit. The starter rover full of Stone ca
 
 A thruster lifts; it does not roll. Mass therefore costs a flying vehicle acceleration only, never top speed, and how much depends on thrust, not on Wheels.
 
-- **Flying on a surface** (mode Fly, and driving with thrusters and no Wheels, which hovers): acceleration is `DRIVE_ACCEL` times the thrust over mass against the first rover that flies (thrust 1 over 1,070 kg), clamped to 50% to 100%, times plan 47's thruster boost (5% a thruster past the first). The top speed is the flight cap (or the drive cap while hovering), unpenalised. Thrust here is the welded thrusters' (`thrust` in the catalog), so a fuel tank running low mid-flight changes nothing.
+- **Flying on a surface** (mode Fly): acceleration is `DRIVE_ACCEL` times the thrust over mass against the first rover that flies (thrust 1 over 1,070 kg), clamped to 50% to 100%, times plan 47's thruster boost (5% a thruster past the first). The top speed is the flight cap, unpenalised.
+- **Driving with no Wheels** (thrusters only) is allowed at a heavy penalty: the drive cap times `NO_WHEELS_SPEED` (0.25) and the flying acceleration times `NO_WHEELS_ACCEL` (0.25), with the `grind` loop while it moves and `NO WHEELS` in the speed readout. With neither Wheels nor a thruster the vehicle does not move. Thrust here is the welded thrusters' (`thrust` in the catalog), so a fuel tank running low mid-flight changes nothing.
 - **In space** plan 47's rule stands with the one mass: `MAIN_ENGINE_ACCEL` times usable thrust over mass against the FIG. 03 hull's (2 over 7,450 kg), clamped to 0.5 to 1.5, times the boost. The rover-sized ships of the first stages stay at the top of the clamp (the first flying rover is at 3.5 times the reference; 1.8 even with 20 Iron ore), so the climb's space legs do not change; cargo now counts against big hulls.
 
 | First flying rover (1,070 kg, thrust 1) | Mass | Surface flight acceleration |
