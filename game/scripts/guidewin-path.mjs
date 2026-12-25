@@ -8,7 +8,7 @@
 import { spawnFlyer } from "./flyer.mjs";
 import { BLOCKS, ITEMS, createWorld, found, dock, planetAt, HOLD_RADII, crewOf, guideFor, GOALS, goalsFor, tickGoals, basesInReach, nearStructure } from "../client/sim/index.js";
 import { makeStateOf, tabRows, itemRows, costParts, BLOCK_TABS } from "../client/buildmenu.js";
-import { STAGES, GUIDE_TABS, goalsView, materialsView, researchView, heldOf, dataText, actText, headText } from "../client/guidewin.js";
+import { STAGES, GUIDE_TABS, goalsView, materialsView, researchView, heldOf, dataText, actText, headText, buildOf } from "../client/guidewin.js";
 import { nearestBed } from "../client/beds.js";
 import { feedOf, dataLine, researchLine } from "../client/feed.js";
 import * as S from "../client/sim/index.js";
@@ -65,6 +65,19 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
   for (const x of GOALS) state.goals.tracks[ship.id][x.id] = 1;
   const v3 = goalsView(state, ship, guideFor(state, ship), {});
   eq([v3.next, v3.stages.flatMap((s) => s.steps).every((x) => x.state === "done"), v3.count, v3.total], [null, true, GOALS.length, GOALS.length], "with the ladder done every step is ticked and none is open");
+}
+
+// Build on the open step: the block it builds, a base's place or a drone, and nothing once the block is welded.
+{
+  const place = (block, act) => ({ block, found: false, act }), bare = { pieces: [] }, has = (block) => ({ pieces: [{ block, welded: true }] });
+  eq(buildOf(place("sensor", { kind: "collect", item: "Stone" }), bare), { block: "sensor" }, "a step that welds a block offers it, its materials short or not");
+  eq(buildOf(place("furnace", { kind: "go", to: "s1", text: "Go to the base" }), bare), { block: "furnace" }, "and while the base is out of reach");
+  eq(buildOf({ block: null, found: true, act: { kind: "place", found: true } }, bare), { found: true }, "the base step offers the base");
+  eq(buildOf(place(null, { kind: "place", text: "Build a drone" }), bare), { drone: true }, "the drone step offers the drone");
+  eq([buildOf(place("launchThruster", { kind: "collect", item: "Resin" }), has("launchThruster")), buildOf(place("launchThruster", { kind: "go", text: "Launch" }), bare)], [null, null], "a block already welded is not offered again");
+  eq([buildOf(place(null, { kind: "collect", item: "Quartz" }), bare), buildOf(null, bare)], [null, null], "a step that builds nothing has no Build");
+  const { state, ship } = world(), g = guideFor(state, ship), next = goalsView(state, ship, g, {}).stages.flatMap((s) => s.steps).find((s) => s.state === "next");
+  eq(next.build, buildOf(g, ship), `the open step (${next.id}) carries it`);
 }
 
 // What is held: the ship's cargo plus the crew's bases in reach, and nothing else.

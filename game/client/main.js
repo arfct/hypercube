@@ -218,6 +218,12 @@ const guideActs = {
   },
 };
 const guide = guideCtl.guide;
+/** Why the Goals tab's Build button cannot act now, or null. b: client/guidewin.js buildOf's answer. */
+function goalBuildReason(b) {
+  const me = myShip(); if (!me || !state) return "NO SHIP YET";
+  const why = b.drone || editing ? null : barState.get("edit")?.reason; if (why) return why;
+  return (b.drone || (b.block && blockOf(b.block).grid === "B")) && !nearbyStructures(state, me).length ? "NO BASE IN REACH" : null;
+}
 // Names (plan 71, workstream E): what the crew knows and has heard of, from the newest state and the guide.
 bindNames({ state: () => state, me: () => myShip(), guide: () => guide() });
 function updateGuide() { crew.redraw(); guideCtl.update(); }
@@ -1107,6 +1113,12 @@ guideWin = createGuideWindow(createWindow, {
   data: () => { const me = myShip(); return state && me ? dataOf(state, me) : 0; }, unread: () => myShip()?.unread ?? 0,
   all: () => picker.all, setAll: (on) => picker.setAll(on), bed: (n) => nearestBed(n), thumb: (id) => picker.thumb(id),
   rows: { blockRowEl, itemRowEl, actButton }, onLearn: (block) => net.send({ type: "learn", block }), onScan: (name) => scan(name), onBed: (name) => showBed(name),
+  buildReason: (b) => goalBuildReason(b),
+  onBuild: (b) => {
+    const why = goalBuildReason(b); if (why) { toast(why); sound.cue("refuse"); return; }
+    closeGuide();
+    if (b.found) guideActs.found(); else if (b.block) guideActs.build(b.block, false); else guideActs.computer();
+  },
   inventory: () => inventory.toggle(true),
   onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
