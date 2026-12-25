@@ -525,6 +525,16 @@ async function session(name, size) {
     const parked = await until(`window.__dbg("ship").pad`, 20000);
     check(T("the ship parks on the pad"), !!parked, parked);
     await sleep(800); await violations("parked"); await shot("parked");
+    // Setting down keeps the cargo (#202): parked with cargo, Unload all is the first action and a More row.
+    await dbg("menu", "more"); await sleep(600);
+    const rows = await run(`[...document.querySelectorAll("#menuActs .row .t")].map((t) => t.textContent)`);
+    const prim = await run(`(() => { const b = document.querySelector('#bar [data-act="unload"]'); return !!b && !b.hidden && b.classList.contains("prim"); })()`);
+    check(T("parked with cargo, Unload all is the first action and a More row"), prim && rows.some((r) => r.startsWith("Unload all to ")), { prim, rows });
+    await shot("parked-more"); await dbg("menu", null);
+    // Unload all moves the cargo into the base, so the ground orders below are not refused CARGO FULL.
+    const held = () => run(`Object.values(window.__dbg("ship").items || {}).reduce((a, b) => a + b, 0)`);
+    const before = await held(); await dbg("act", "unload"); await sleep(1200); const after = await held();
+    check(T("Unload all moves the cargo into the base"), after < before, { before, after });
     // Plan 71, workstream A. The surface tier opens at the middle of its range (view-state.js midZoom); a frame
     // closer than that after leaving a base or build mode is bug 1.
     const goRow = async () => { await dbg("menu", "go"); await sleep(400); return run(`(() => { const b = document.querySelector('#goMenu .row[data-base=${JSON.stringify(base)}]'), rows = [...document.querySelectorAll("#goMenu .row")]; return b ? { t: b.textContent, grey: b.classList.contains("grey"), at: rows.indexOf(b), before: rows.slice(0, rows.indexOf(b)).map((r) => r.textContent) } : null; })()`); };

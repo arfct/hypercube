@@ -40,6 +40,7 @@ import { connect } from "./net.js";
 import { textRegion, colsFor, rowsFor, getFontScale, setFontScale, FONT_SCALES, fontLabel as sizeLabel, itemMark, markedRuns } from "./ascii.js";
 import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
+import { buildInspectPanel, inspectKey, inspectable } from "./inspect.js";
 import { makeStateOf, heldOf } from "./buildmenu.js";
 import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
@@ -54,14 +55,16 @@ import { createWindow } from "./windows.js";
 import { toggleBuildWindow, wireBar, createGuideWindow, openGuide, closeGuide, toggleGuide } from "./guidewin.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
-import { tradeBase, canAbandon, canFound } from "./sim/index.js";
+import { tradeBase, canAbandon, canFound, canDisassemble, disassemblyYield } from "./sim/index.js";
 import { buildJobs, jobsKey } from "./jobs.js";
 import { createClock, createOwnShip, createSmoother, motion } from "./predict.js";
-import { barActions, primaryAction, createLaunch, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS } from "./actions.js";
+import { barActions, primaryAction, createLaunch, enterBase, editTarget as buildTarget, selName, fieldName, sampleReason, sampleValue, SAMPLE_RULE, ACTION_IDS, unstuckAction, landMark as landMarkOf } from "./actions.js";
 import { liftEase, initLaunch, startLaunch, cancelLaunch, launchCount, beginLift, endLift, liftNow, isFirstLaunch, liftMs, createCountView } from "./launch.js";
 import * as VS from "./view-state.js";
 import { onField } from "./tap.js";
 import { orderForHit, isRockSecondTap, appends, orderLegs, legPath } from "./orders.js";
+import { compassLines } from "./compass.js";
+import { edgeNear as faceEdgeNear, acrossEdge, OFF as OFF_FACE } from "./sim/index.js";
 import { wreckRows, wreckLine, createWreckLayer } from "./wreck.js";
 import { planetHazardLine, shipHazardLine, damageLine, damagedColor, damageKey, isWork, workCost, openWork, workMessage } from "./hazard.js";
 import * as coop from "./coop.js";
@@ -74,7 +77,7 @@ import { named, spokenName } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
 import { createFeedback } from "./feedback.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
-import { accessOf, poseOf, haulBase, canLaunch, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
+import { accessOf, poseOf, haulBase, canLaunch, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt, RECIPES, MACHINES, blockShape, wheelCount } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
 import {
   PAD_DROP_MS, PAD_MOVE_MS, arriveFromWarp, atGalaxy, bodyRadius, buildSector, canvas, cell, draw, drawTime, drawn, editPivot,
@@ -113,7 +116,7 @@ const ELEVATIONS = [BELOW_ELEVATION, -LOW_ELEVATION, LOW_ELEVATION, COMPASS_ELEV
 const RECENT_GO = 5;
 // Abandon ship confirmation (plan 40): the same timeout as in wreck.js.
 const ABANDON_MS = 4000;
-let abandonAsked = 0;
+let abandonAsked = 0, disassembleAsked = 0;
 
 const $ = (id) => document.getElementById(id);
 disablePageZoom();
@@ -139,6 +142,7 @@ const ascii = {
   awaylog: textRegion(ui.awaylog, { align: "left", wrap: true, fg: "dim", cols: () => colsFor(cssPx(ui.awaylog, "maxWidth") - 24) }),
   toast: textRegion(ui.toast, { align: "right", fg: "flag", wrap: true, cols: () => colsFor(innerWidth / 2 - 24) }),
   tip: textRegion($("tip"), { frame: true, wrap: true, cols: () => colsFor(Math.min(320, innerWidth - 20)) }),
+  compass: textRegion($("compass"), { align: "right", cols: () => 9 }),
 };
 // Collaboration (client/coop.js): the crew panel under the top-left console, and the pings.
 // The top-left column (client/topleft.js): telemetry, then crew under it.
@@ -394,13 +398,13 @@ setInterval(() => {
 
 // Sound state hooks (plans 25, 66): what the music reads, five times a second. sectionOf (music.js) has the table of
 // which game state asks for which section; arrivals are events (render/scene.js, soundOnState).
-const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0 };
+const soundHook = { activity: 0.5, travelSince: null, leg: null, eta0: 0, grinding: false };
 setInterval(() => {
   if (net.isAway() || !state) return;
   const me = myShip();
   // The view's tier is the ceiling on the layers: 0 galaxy, 1 system, 2 planet, 3 base and closer.
   const tier = Math.min(3, { galaxy: 0, system: 1, planet: 2, surface: 2, structure: 3, ship: 4 }[viewRecord().kind] ?? 1);
-  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); return; }
+  if (!me) { sound.place(state, null); window.exoSound = { ...window.exoSound, tier, section: sectionOf({ tier, place: "none" }), machines: 0, crew: 0, progress: 0 }; sound.loop("thrust", false); sound.loop("drive", false); sound.loop("grind", false); return; }
   sound.place(state, me);
   const sit = VS.situationOf(state, me), now = performance.now(), idle = (now - lastInput) / 1000, order = me.order ?? null, exe = order?.exe ?? "";
   // Machines running at the base the ship is docked at or near: a welded machine block with a batch and Power.
@@ -423,9 +427,15 @@ setInterval(() => {
   const hz = hazardReport(state, me), danger = !hz || hz.shielded ? 0 : hz.hazard.kind === "cold" && hz.stored > 1e-9 ? 0.3 : 0.6 + 0.4 * hz.level;
   const section = sectionOf({ tier, place: sit.place, travelFor: soundHook.travelSince == null ? 0 : (now - soundHook.travelSince) / 1000, activity: soundHook.activity, machines, atBase: !!base, danger, idle });
   window.exoSound = { ...window.exoSound, tier, section, activity: soundHook.activity, machines, crew, progress, danger };
-  // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface.
+  // The held cues (plan 67): thrust while a thruster burns off the ground, drive while the vehicle rolls on a surface,
+  // grind in its place while it drives with no Wheels (issue 187).
+  const scraping = sit.place === "surface" && me.mode !== "fly" && wheelCount(me) === 0;
   sound.loop("thrust", sit.place !== "surface" && sit.place !== "pad" && sit.place !== "warp" && (me.thrust ?? 0) > 0);
-  sound.loop("drive", sit.place === "surface" && speed > 1e-3);
+  sound.loop("drive", sit.place === "surface" && speed > 1e-3 && !scraping);
+  sound.loop("grind", scraping && speed > 1e-3);
+  // NO WHEELS once a drive, the first time the vehicle moves without them.
+  if (scraping && speed > 1e-3) { if (!soundHook.grinding) { soundHook.grinding = true; toast("NO WHEELS: DRIVING SLOW"); } }
+  else if (!scraping) soundHook.grinding = false;
 }, 200);
 ui.away.addEventListener("click", rejoin);
 $("haltRetry").addEventListener("click", () => { ui.halt.hidden = true; ascii.ship.set(["SHIP: DOCKING..."]); net.retry(); });
@@ -856,7 +866,7 @@ function enter() {
   if (a.id === "trade") { openTrade(); return; }
   if (a.id === "enter") { const s = enterBase(state, me, null); if (s) goToStructure(s); return; }
   // Land carries its own target (plan 18), which may differ from the bar's when the selection is elsewhere.
-  if (a.id === "descend" && a.msg) { net.send(a.msg); return; }
+  if ((a.id === "descend" || a.id === "unstuck") && a.msg) { net.send(a.msg); return; }
   runAction(a.id);
 }
 function goToStructure(s) { setFocus({ kind: "structure", id: s.id }); }
@@ -1373,12 +1383,13 @@ function deleteAtPoint(px, py) {
 // The rotation keys in the editor (plan 42) turn the placed piece under the pointer in place (a slope or a
 // corner), or, over an empty cell, the pick; the camera turns by the camera control there. Yaw is about the
 // vertical (positive: clockwise on screen); pitch about the camera's right snapped to the grid's axes, the
-// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera). The turn
+// edit view's quarter turn of the N view's +x (positive: W, the top tips away from the camera); roll about the
+// camera's forward snapped the same way (positive: D, the top tips to the screen's right). The turn
 // message carries the new orientation, and undo sends the old one back.
 let lastEditPointer = null;
 function turnPlaced(s, q, axis, n) {
   if (!hasSides(q.kind)) { toast("THAT PIECE DOES NOT TURN"); return false; }
-  if (axis === "pitch" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
+  if (axis !== "yaw" && !canTip(q.block, q.kind)) { toast(`A ${blockOf(q.block).name.toUpperCase()} STAYS UPRIGHT`); return false; }
   const from = orientOf(q), to = turnInView(from, axis, n, editQuarter());
   net.send({ type: "turn", structure: s.id, id: q.id, quarters: 0, orient: to });
   remember({ placed: [], removed: [], turned: [{ id: q.id, from, to }] });
@@ -1457,8 +1468,19 @@ function itemsInline(items, max = 4) {
     .slice(0, max).map(([n, c]) => `${itemMark(n)}${c}`).join(" ");
 }
 const KMH_PER_UNIT_TICK = (METRES_PER_CELL / CELL_UNITS / SURFACE_TICK) * 3.6;
-function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T`; }
+// Driving with no Wheels (issue 187) says why it is slow in the readout.
+function speedLine(me) { return `${Math.round(Math.max(0, me.speed || 0) * KMH_PER_UNIT_TICK)} KM/H ${(shipMass(me) / 1000).toFixed(1)} T${me.mode !== "fly" && wheelCount(me) === 0 ? " NO WHEELS" : ""}`; }
+// The compass (issue 192, client/compass.js): on a surface your ship is on, outside build mode, the
+// face's north and east as they fall on screen at the ship, and the ship's heading from north.
+function drawCompass(me) {
+  const sid = shownSurface(), p = sid && planet(sid);
+  if (!me || !p || me.surface !== sid || editing || atGalaxy() || !onShownFace(p, me)) { ascii.compass.set([]); return; }
+  const w = shipWorld(me), d = 4 * (w.k || 1), o = view.project(w.x, w.y, 0), n = view.project(w.x, w.y + d, 0), e = view.project(w.x + d, w.y, 0);
+  if (!o || !n || !e) { ascii.compass.set([]); return; }
+  ascii.compass.set(compassLines([n[0] - o[0], n[1] - o[1]], [e[0] - o[0], e[1] - o[1]], predicted(me).heading));
+}
 export function drawTelemetry(me) {
+  drawCompass(me);
   const { sector } = state, pad = (k) => k.padStart(6);
   let lines;
   const fs = editTarget();
@@ -1554,6 +1576,8 @@ function barView() { if (myShip()?.surface) landIntent = null; return { selectio
 // worked out when something they read changes (a state message, the selection, the view, build
 // mode, the stick, the roof, the land intent), not every frame.
 let barStamp = "", barPrimary = null;
+// The body and face the Land action would come down on, lit on the body by the scene (#178).
+export let landMark = null;
 function barChanged(me) {
   const v = barView(), sel = selection ? `${selection.kind}:${selection.id}:${selection.field ?? ""}:${selection.x ?? ""}:${selection.y ?? ""}` : "";
   const stamp = `${receivedAt}|${me ? me.id : ""}|${sel}|${focus.kind}:${focus.id}|${editing}|${pilotOn}|${roofOff}|${v.landIntent ?? ""}|${!!surface && surface.shown}|${menuOpen}|${renaming}|${viewZoom}|${v.launchArmed}`;
@@ -1565,6 +1589,7 @@ function setStrip(me) {
   setZoomButtons();
   const acts = state ? barActions(state, me, barView()) : [];
   barPrimary = me && state ? primaryAction(state, me, barView()) : null;
+  landMark = me && state ? landMarkOf(state, me, selection, landIntent) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
   const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
   if (key === barKey) return;
@@ -1619,12 +1644,12 @@ function setEnterButton(me) {
 // The bottom right: two actions beside the overflow (…). The first is the large act of plan 43
 // when it can run; the second the most relevant other action that can run here. Disabled actions
 // are not shown; every available one is also in the overflow. While editing they are Delete, Undo and Redo.
-const SHORT = { go: "Go", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Fold", editShip: "Ship", trade: "Trade" };
+const SHORT = { go: "Go", unload: "Unload", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Fold", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
 // Pilot lives at the bottom of the Autopilot menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
 const NAV_ACTIONS = ["go", "haul"];
-const RELEVANCE = ["scoop", "descend", "dock", "enter", "extractor", "mode"];
+const RELEVANCE = ["unload", "scoop", "descend", "dock", "enter", "extractor", "mode"];
 let actionsKey = "";
 function actionPair() {
   const me = myShip();
@@ -1656,6 +1681,7 @@ function setActions() {
   if (menuOpen === "more" && mk !== moreKey) buildMoreMenu();
   if (menuOpen === "computer" && !renaming && computerSheetKey() !== computerKey) buildComputerMenu();
   if (menuOpen === "recipes") { const g = recipeGrid(); if (!g) setMenu(null); else if (recipeKey(state, g.owner, g.q) !== recipesKey) buildRecipeMenu(); }
+  if (menuOpen === "inspect") { const g = inspectGrid(); if (!g) setMenu(null); else if (inspectKey(state, g.owner, g.q) !== inspectsKey) buildInspectMenu(); }
   moreKey = mk;
 }
 let moreKey = "";
@@ -1668,6 +1694,8 @@ function buildMoreMenu() {
     const prim = primaryAction(state, me, barView());
     if (prim && !prim.reason && !barButtons.has(prim.id)) row(prim.icon, prim.label, enter);
     for (const a of barActions(state, me, barView())) if (!a.reason && a.id !== "edit" && a.id !== "pilot" && !NAV_ACTIONS.includes(a.id)) row(a.icon, a.label, () => runAction(a.id));
+    // Unstuck (#207): home to the landing site, at rest; shown only when the sim would run it (not in a lane).
+    { const u = unstuckAction(state, me); if (!u.reason) row(u.icon, u.label, () => net.send(u.msg)); }
     wreckRows(row, state, me, net.send, toast); // plan 40: Recover, Salvage, Abandon (client/wreck.js)
   }
   // The base's Computer and Ship status at every zoom (plan 59): the base in reach this ship may edit, and your ship.
@@ -1704,6 +1732,24 @@ let recipesFor = null, recipesKey = "";
 function openRecipes(gridId, pieceId) { setTimeout(() => { recipesFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("recipes"); }); }
 function recipeGrid() { if (!state || !recipesFor) return null; const owner = recipesFor.grid === myShipId ? myShip() : structure(recipesFor.grid), q = owner?.pieces.find((p) => p.id === recipesFor.piece && p.welded); return owner && q ? { owner, q } : null; }
 function buildRecipeMenu() { const g = recipeGrid(); buildRecipePanel($("recipeMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast }); recipesKey = g ? recipeKey(state, g.owner, g.q) : ""; }
+// The inspect panel (issue #184, client/inspect.js): opened by tapping a welded machine outside build mode.
+let inspectFor = null, inspectsKey = "";
+function openInspect(gridId, pieceId) { setTimeout(() => { inspectFor = { grid: gridId, piece: pieceId }; menuOpen = null; setMenu("inspect"); }); }
+function inspectGrid() { if (!state || !inspectFor) return null; const owner = inspectFor.grid === myShipId ? myShip() : structure(inspectFor.grid), q = owner?.pieces.find((p) => p.id === inspectFor.piece && p.welded); return owner && q ? { owner, q } : null; }
+function buildInspectMenu() { const g = inspectGrid(); buildInspectPanel($("inspectMenu"), g?.owner, g?.q, { state, me: myShip(), send: (m) => net.send(m), toast, openRecipes }); inspectsKey = g ? inspectKey(state, g.owner, g.q) : ""; }
+// The machine under a tap outside build mode: on the base or ship the view frames, else on your ship
+// or a base in reach (the ship tier on a surface frames the surface).
+function machineAtTap(px, py) {
+  if (editing || !state) return null;
+  const me = myShip(), grids = [editTarget()];
+  if (me && ["ship", "structure", "surface"].includes(focus.kind)) grids.push({ id: me.id, pieces: me.pieces, frame: shipFrame(me) }, ...nearbyStructures(state, me).filter((s) => nearStructure(state, me, s)).map((s) => ({ id: s.id, pieces: s.pieces, frame: structureFrame(s) })));
+  for (const t of grids) {
+    if (!t?.frame) continue;
+    const { hit } = cellsAlong(t, t.frame, px, py), q = hit && t.pieces.find((p) => p.x === hit[0] && p.y === hit[1] && p.z === hit[2]);
+    if (q) return inspectable(q) ? { grid: t.id, q } : null;
+  }
+  return null;
+}
 function openComputer(id) { if (id === myShipId) { openShipStatus(); return; } setTimeout(() => { computerFor = id; setMenu(menuOpen === "computer" ? null : "computer"); }); }
 // The grid the panel shows: a base, or your own ship when computerFor is its id.
 function computerGrid() { if (!state || !computerFor) return null; if (computerFor === myShipId) { const me = myShip(); return me ? { ship: true, s: me } : null; } const s = structure(computerFor); return s ? { ship: false, s } : null; }
@@ -1760,6 +1806,18 @@ function buildComputerMenu(pane = null) {
   coop.accessRows(panel, s, myShip(), state, net.send);
   // drones (plan 17): build a drone and set its standing haul order, client/drones.js.
   appendDroneSection(panel, { state, base: s, me: myShip(), send: (m) => net.send(m), t: drawTime(), rebuild: buildComputerMenu });
+  // Disassemble (#184): the crew takes the whole base apart into the cargo; a second tap within ABANDON_MS confirms.
+  if (me && !canDisassemble(state, me, s)) {
+    const sep = document.createElement("div"); sep.className = "sep"; panel.append(sep);
+    const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "menuitem");
+    b.innerHTML = `<span class="ms">construction</span><span class="t"></span><span class="v"></span>`;
+    b.querySelector(".t").textContent = "Disassemble base"; b.querySelector(".v").textContent = `${totalOf(disassemblyYield(s))} ITEMS BACK`;
+    b.addEventListener("click", () => {
+      if (performance.now() - disassembleAsked < ABANDON_MS) { disassembleAsked = 0; net.send({ type: "disassemble", structure: s.id }); setMenu(null); return; }
+      disassembleAsked = performance.now(); toast(`DISASSEMBLE: ${s.name.toUpperCase()} IS TAKEN APART. CHOOSE IT AGAIN TO CONFIRM`);
+    });
+    panel.append(b);
+  }
 }
 // The name row of your ship or a base you own: a button that turns into a text field; Enter renames, Escape or leaving it cancels.
 function nameRow(panel, label, name, rename) {
@@ -1964,8 +2022,8 @@ function rockCellAt(px, py) {
 function groundCellAt(px, py) {
   const sid = shownSurface(), p = sid && planet(sid), g = p && view.pickPlane(px, py, 0);
   if (!g) return null;
-  const f = surfaceFrame(p);
-  return { id: p.id, x: Math.floor((g.x - f.ox) / f.k), y: Math.floor((g.y - f.oy) / f.k) };
+  const f = surfaceFrame(p), fx = (g.x - f.ox) / f.k, fy = (g.y - f.oy) / f.k;
+  return { id: p.id, x: Math.floor(fx), y: Math.floor(fy), fx, fy };
 }
 // A double-click (two taps within DOUBLE_TAP_MS and TAP_SLOP_PX) on open ground of the surface your
 // ship is on drives it to that cell (the move order); on anything else the second tap does what it did.
@@ -1975,6 +2033,17 @@ function moveCellAt(px, py) {
   const me = myShip(), c = groundCellAt(px, py);
   if (!me || !c || me.surface !== c.id || shownFace(planet(c.id)) !== (me.face ?? homeFace(planet(c.id)))) return null;
   return c;
+}
+// A point past the edge of your face, where the faces across it fall away (issue 192): the cell of the
+// face across the nearest edge it maps to (the crossing's own map, sim/surface.ts acrossEdge), or null.
+function acrossCellAt(px, py) {
+  const me = myShip(), c = groundCellAt(px, py), p = c && planet(c.id);
+  if (!me || !c || me.surface !== c.id || shownFace(p) !== (me.face ?? homeFace(p))) return null;
+  const L = layoutOf(p), sx = Math.floor(c.fx), sy = Math.floor(c.fy);
+  if (sx >= 0 && sy >= 0 && sx < L.side && sy < L.side && L.ground(sx, sy) !== OFF_FACE) return null;
+  const r = acrossEdge(state.sector.seed, p, L, faceEdgeNear(L, c.fx, c.fy).k, c.fx, c.fy, 0);
+  const x = Math.max(0, Math.min(r.layout.side - 1, Math.floor(r.x))), y = Math.max(0, Math.min(r.layout.side - 1, Math.floor(r.y)));
+  return { id: c.id, x, y, face: r.face };
 }
 // mods (plan 63): shift, the pointer's Shift; downAt, when the press began. A double-tap is two
 // presses under DOUBLE_TAP_MS apart, so holding the second (HOLD_MS, the touch Shift) keeps it one.
@@ -1989,11 +2058,11 @@ function tap(px, py, mods = {}) {
     const o = hit ? orderForHit(hit.kind === "field" ? { ...hit, face: shownFace(planet(hit.id)) } : hit, myShipId) : null;
     if (o && me && (queue || o.kind === "clear" || o.kind === "follow")) { setSelection(selectionOf(hit)); sendOrder(o, queue); return; }
     if (!hit) {
-      const c = moveCellAt(px, py);
+      const c = moveCellAt(px, py) ?? acrossCellAt(px, py);
       if (c && me) {
-        const why = queue ? null : canMove(state, me, c.x, c.y);
+        const why = queue ? null : canMove(state, me, c.x, c.y, c.face ?? null);
         if (why) { toast(why); return; }
-        sendOrder({ kind: "move", x: c.x, y: c.y }, queue);
+        sendOrder({ kind: "move", x: c.x, y: c.y, ...(c.face != null ? { face: c.face } : {}) }, queue);
         return;
       }
     }
@@ -2010,6 +2079,7 @@ function tap(px, py, mods = {}) {
     const c = groundCellAt(px, py), me = myShip();
     if (c && c.id === selection.id && Math.abs(c.x - selection.x) <= 1 && Math.abs(c.y - selection.y) <= 1) { if (me) { net.send({ type: "sample", x: selection.x, y: selection.y }); sound.cue("accept"); } return; }
   }
+  { const m = machineAtTap(px, py); if (m) { openInspect(m.grid, m.q.id); sound.cue("select"); return; } }
   const hit = pick3(px, py);
   if (!hit) { setSelection(null); return; }
   const sel = selectionOf(hit);
@@ -2173,7 +2243,19 @@ ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chat
 ui.enter.addEventListener("click", enter);
 ui.zoomIn.addEventListener("click", () => zoomIn());
 ui.zoomOut.addEventListener("click", () => zoomOut());
-function toggleMode() { runAction("mode"); }
+// M (issue 183): the nearby map, the nearest map tier up from the view (the planet's orbit from its surface); M
+// again, while the view is still on that map, returns to where it was. Fly and drive are the action menu's.
+let mapReturn = null;
+function toggleMap() {
+  if (mapReturn && focus.kind === mapReturn.at.kind && (focus.id ?? null) === mapReturn.at.id) {
+    const r = mapReturn; mapReturn = null;
+    if (go({ type: "focus", focus: { kind: r.kind, id: r.id }, zoom: r.zoom }, { quiet: true })) return;
+  }
+  const t = VS.mapOut(viewCtx());
+  if (t.reason) { toast(t.reason); return; }
+  const from = editing && viewBack ? viewBack : { kind: focus.kind, id: focus.id ?? null, zoom: viewZoom };
+  if (go({ type: "focus", focus: t.focus, zoom: t.zoom })) mapReturn = { kind: from.kind, id: from.id ?? null, zoom: from.zoom, at: { kind: t.focus.kind, id: t.focus.id ?? null } };
+}
 ui.roof.addEventListener("click", () => { roofOff = !roofOff; ui.roof.classList.toggle("on", roofOff); });
 ui.del.addEventListener("click", () => setTool(pick.tool === "delete" ? "build" : "delete"));
 ui.undo.addEventListener("click", undo);
@@ -2217,7 +2299,7 @@ function firstScreen() {
   if (introPending) openIntro();
   else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
 }
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
@@ -2232,7 +2314,7 @@ function setMenu(which) {
   }
 }
 for (const [key, [btn, panel]] of Object.entries(MENUS)) {
-  if (key !== "computer" && key !== "jobs" && key !== "recipes") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" || menuOpen === "recipes" ? null : key));
+  if (key !== "computer" && key !== "jobs" && key !== "recipes" && key !== "inspect") btn.addEventListener("click", () => setMenu(menuOpen === "computer" || menuOpen === "jobs" || menuOpen === "recipes" || menuOpen === "inspect" ? null : key));
   panel.addEventListener("click", (e) => { if (e.target.closest(".row") && !e.target.closest(".keep")) setMenu(null); });
 }
 addEventListener("pointerdown", (e) => {
@@ -2271,7 +2353,7 @@ addEventListener("keydown", (e) => {
   if (c === "F10") { e.preventDefault(); toggleFullscreen(); return; }
   if (settingsOpen) { if (c === "Escape") setSettings(false); return; }
   // Shift alone only changes the stick's speed; it never takes the stick.
-  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); } }
+  if (k === "fast") { if (!keys.fast) { keys.fast = true; sendStick(); sendShiftBoost(); } }
   else if (k && !editing) { e.preventDefault(); if (!pilotOn) setPilot(true); if (!keys[k]) { keys[k] = true; sendStick(); } }
   // C sends Collect (plan 16): the figure mines the nearest field it can reach.
   if (c === "KeyC" && !editing && !menuOpen) { e.preventDefault(); runAction("scoop"); }
@@ -2284,20 +2366,20 @@ addEventListener("keydown", (e) => {
   if (c === "KeyK") toggleGuide();
   if (c === "KeyH") howto.toggle();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
+  if (c === "KeyR" && editing) turnUnderPointer("yaw", 1);
   if (c === "KeyT") toggleTilt();
   if (c === "KeyB" && buildingMode()) setBelow(elev !== BELOW_ELEVATION);
   if (c === "KeyV") runAction("edit");
-  if (c === "KeyM") toggleMode();
+  if (c === "KeyM") toggleMap();
   if (c === "KeyP") toggleCrew();
   if (c === "Slash") { e.preventDefault(); crew.openChat(); }
   // The miter (the profile) steps on Comma and Period while editing; [ and ] are zoom at every
   // level, the editor included, beside - and = (plan 38: one meaning per key, read by position).
   if (editing) {
     if (c === "KeyO") ui.roof.click();
-    // Plan 42's keys: A and D yaw (D turns the front to the screen's right), R as D; W and S pitch (W tips the
-    // top away from the camera). The stick keys are off while editing, so the cluster is free.
-    if (c === "KeyD" || c === "KeyR") turnUnderPointer("yaw", -1);
-    if (c === "KeyA") turnUnderPointer("yaw", 1);
+    // Plan 42's keys: W and S pitch (W tips the top away from the camera), A and D roll (D tips the top to the
+    // screen's right), Q and E yaw (R as E). The stick keys are off while editing, so the cluster is free.
+    if (c === "KeyA" || c === "KeyD") turnUnderPointer("roll", c === "KeyD" ? 1 : -1);
     if (c === "KeyW" || c === "KeyS") { e.preventDefault(); turnUnderPointer("pitch", c === "KeyW" ? 1 : -1); }
     if (c === "Comma" || c === "Period") picker.stepProfile(c === "Period" ? 1 : -1);
     if (c === "KeyX") setTool(pick.tool === "delete" ? "build" : "delete");
@@ -2306,7 +2388,15 @@ addEventListener("keydown", (e) => {
   if (c === "Equal" || c === "NumpadAdd" || c === "BracketRight") zoomIn({ cross: !e.repeat });
   if (c === "Minus" || c === "NumpadSubtract" || c === "BracketLeft") zoomOut({ cross: !e.repeat });
 });
-addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); } });
+addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); if (k === "fast") sendShiftBoost(); } });
+// Shift under the autopilot (issue 192): the sim raises the surface cap while the order runs, for
+// PILOT_DEADMAN after each boost message, so it is repeated while held and cleared on release.
+let boostSent = false;
+function sendShiftBoost() {
+  const me = myShip(), on = !!keys.fast && !pilotOn && !!me && !!me.order && !!me.surface;
+  if (on || boostSent) net.send({ type: "boost", on });
+  boostSent = on;
+}
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
 function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
@@ -2322,7 +2412,7 @@ function sendStick() {
   // Driving puts the follow camera back after a tilt or a pan (plan 59 as amended).
   if (stick.turn || stick.thrust) snapFollow();
 }
-setInterval(() => { if (pilotOn) sendStick(); }, 500);
+setInterval(() => { if (pilotOn) sendStick(); else if (keys.fast || boostSent) sendShiftBoost(); }, 500);
 
 // ---- Direct steering (steer.js): the input vector as a thrust direction in screen space ----
 // The keys and the stick give a screen vector (up is the top of the screen whatever the compass
@@ -2878,6 +2968,7 @@ window.__dbg = (what, arg) => {
   // The debug console: a string runs as a line; true or false opens or closes it; the output text comes back.
   if (what === "console") { if (typeof arg === "string") { devConsole.show(true); devConsole.run(arg); } else if (typeof arg === "boolean") devConsole.show(arg); return { open: devConsole.open, text: devConsole.text() }; }
   if (what === "computer") { openComputer(arg); return true; }
+  if (what === "inspect") { if (arg) openInspect(arg[0], arg[1]); return { open: menuOpen === "inspect", text: $("inspectMenu").textContent, on: $("inspectMenu").querySelector("[data-toggle]")?.getAttribute("aria-checked") ?? null }; }
   if (what === "recipes") { if (arg) openRecipes(arg[0], arg[1]); return { open: menuOpen === "recipes", rows: [...$("recipeMenu").querySelectorAll(".row.recipe")].map((b) => ({ recipe: b.dataset.recipe, on: b.getAttribute("aria-checked") === "true", text: b.textContent, reason: b.classList.contains("grey") ? b.title : null })) }; }
   // Crew and Chat (2026-11-15): { crew, chat, tab } opens or closes them; returns what is open.
   if (what === "windows") { if (arg?.crew !== undefined) crew.toggle(!!arg.crew); if (arg?.chat !== undefined) crew.toggleChat(!!arg.chat, arg.tab ?? "chat"); return { crew: crew.open, chat: crew.chatOpen, tab: crew.chatTab }; }
@@ -2919,7 +3010,7 @@ window.__dbg = (what, arg) => {
 
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
-for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "menu"]) hostWindow($(id), menuGrid);
+for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
 // Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
 hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
 // Halt and away (EX-3): a framed box on the CSS scrim.

@@ -82,6 +82,10 @@ export const CAP_FLATS = 18;
 export const CAP_ROCK = 0;
 export const CAP_ROAD = 24;
 export const CAP_FLIGHT = 24;
+// Driving on a surface with no welded Wheels (issue 187) is allowed but scrapes along on the thrusters: the speed cap
+// and the acceleration are each this share of what they would be. Flying is unaffected.
+export const NO_WHEELS_SPEED = 0.25;
+export const NO_WHEELS_ACCEL = 0.25;
 // Shift held on the stick raises the speed cap by this factor on a surface.
 export const FAST_CAP = 1.5;
 export const TURN_BRADS = 1;

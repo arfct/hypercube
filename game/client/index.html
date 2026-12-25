@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/dist/system-ascii/fonts.css">
 <!-- Noto Sans Symbols at weight 600, only the item and block symbols of plan 37 (sim/catalog.ts); add a glyph here when the catalog gains one. -->
 <link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols:wght@600&text=%F0%9F%9D%85%F0%9F%9D%99%F0%9F%9D%82%F0%9F%9D%97%F0%9F%9C%98%F0%9F%9D%89%F0%9F%9D%8D%E2%99%80%F0%9F%9D%91%E2%99%82%F0%9F%9D%8F%F0%9F%9C%B6%F0%9F%9C%83%F0%9F%9D%8E%F0%9F%9D%8C%F0%9F%9C%9F%F0%9F%9D%9B%F0%9F%9D%92%F0%9F%9D%8A%F0%9F%9C%80%F0%9F%9C%8E%F0%9F%9D%87%F0%9F%9D%A6%F0%9F%9D%A5%F0%9F%9D%A3%F0%9F%9D%A7%F0%9F%9D%AD%F0%9F%9D%9D%F0%9F%9D%9C%F0%9F%9D%9E%F0%9F%9C%9A%F0%9F%9D%93%F0%9F%9C%82%F0%9F%9D%A4%F0%9F%9D%8B%F0%9F%9C%81%F0%9F%9C%8F%F0%9F%9C%84%E2%99%84%F0%9F%9C%9B%F0%9F%9C%96%F0%9F%9C%B2%F0%9F%9D%98%F0%9F%9D%AE%F0%9F%9D%88%F0%9F%9C%89%F0%9F%9D%AC&display=swap" rel="stylesheet">
-<link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=360,3d_rotation,add,apps,architecture,arrow_back,arrow_forward,arrow_selector_tool,assignment,badge,bolt,build,category,check,checklist,close,construction,content_copy,delete,deployed_code,directions_car,dns,download,edit,eject,explore,feedback,flight,flight_land,flight_takeoff,flip,format_size,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,help,history,home,home_work,key,landscape,layers,link,local_parking,local_shipping,location_on,lock,lock_open,login,logout,memory,more_horiz,more_vert,move_to_inbox,music_note,navigation,near_me,north,package_2,pallet,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radar,radio_button_checked,radio_button_unchecked,redo,remove,repeat,replay,rocket,rocket_launch,roofing,scatter_plot,science,send,settings,smart_toy,south,speed,swap_horiz,undo,upload,visibility,volume_up,waves,zoom_in,zoom_out&display=block" rel="stylesheet">
+<link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=360,3d_rotation,add,apps,architecture,arrow_back,arrow_forward,arrow_selector_tool,assignment,badge,bolt,build,category,check,checklist,close,construction,content_copy,delete,deployed_code,directions_car,dns,download,edit,eject,explore,feedback,flight,flight_land,flight_takeoff,flip,format_size,forum,foundation,front_loader,fullscreen,fullscreen_exit,groups,help,history,home,home_work,key,landscape,layers,link,local_parking,local_shipping,location_on,lock,lock_open,login,logout,memory,more_horiz,more_vert,move_to_inbox,music_note,navigation,near_me,north,package_2,pallet,pause,person,person_add,person_remove,play_arrow,precision_manufacturing,public,radar,radio_button_checked,radio_button_unchecked,redo,remove,repeat,replay,rocket,rocket_launch,roofing,rotate_90_degrees_cw,scatter_plot,science,send,settings,smart_toy,south,speed,swap_horiz,undo,upload,visibility,volume_up,waves,zoom_in,zoom_out&display=block" rel="stylesheet">
 <link rel="stylesheet" href="/buildwin.css">
 <style>
   :root { --sat:env(safe-area-inset-top, 0px); --sar:env(safe-area-inset-right, 0px); --sab:env(safe-area-inset-bottom, 0px); --sal:env(safe-area-inset-left, 0px); --bg:#16161D; --fill:#1C1C26; --fill2:#232330; --lav:#B7B7FF; --cyan:#6FE3E0; --peach:#FFC79A; --pink:#FFB7D5; --flag:#C6FF00; --dim:#8A8AA8; --ink:#EDEDF6; }
@@ -63,6 +63,9 @@
   #console .in .prompt { color:var(--flag); }
   #console input { flex:1; font:inherit; letter-spacing:inherit; color:var(--ink); background:none; border:0; padding:0; outline:none; }
   #toast { right:var(--sar); bottom:104px; }
+  /* The surface compass (issue 192, client/compass.js): the face's N, E, S, W at the right edge, mid height. */
+  #compass { right:var(--sar); top:50%; transform:translateY(-50%); }
+  #compass .ui-box { margin-left:auto; }
   .ms { font-family:"Material Symbols Sharp"; font-weight:normal; font-style:normal; font-size:22px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-block; white-space:nowrap; direction:ltr; font-variation-settings:"FILL" 0, "wght" 100, "GRAD" 0, "opsz" 24; -webkit-font-smoothing:antialiased; }
   .ms.fill { font-variation-settings:"FILL" 1, "wght" 100, "GRAD" 0, "opsz" 24; }
   button { font:inherit; font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; color:var(--lav); background:var(--fill); border:1px solid var(--lav); border-radius:2px; padding:6px 10px; cursor:pointer; }
@@ -144,6 +147,9 @@
   #recipeMenu .row.recipe { min-height:44px; height:auto; padding-top:4px; padding-bottom:4px; }
   #recipeMenu .row.recipe .t { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; white-space:normal; }
   #recipeMenu .empty { white-space:normal; }
+  /* The machine inspect panel (issue #184, client/inspect.js). */
+  #inspectMenu { z-index:7; width:min(300px, calc(100vw - 20px - var(--sal) - var(--sar))); }
+  #inspectMenu .kv.hd .t { color:var(--lav); text-transform:uppercase; letter-spacing:0; }
   #recipeMenu .row.recipe .in { color:var(--dim); font-size:var(--cell-font); letter-spacing:0; text-transform:uppercase; white-space:normal; }
   #recipeMenu .row.recipe .v { color:var(--dim); }
   #recipeMenu .row.recipe.set .ms, #recipeMenu .row.recipe.set .v { color:var(--flag); }
@@ -340,6 +346,7 @@
 <input id="chatInput" type="text" maxlength="120" autocomplete="off" spellcheck="false" aria-label="Say to the world" placeholder="SAY TO THE WORLD, ENTER SENDS" hidden>
 <div id="console" hidden role="region" aria-label="Console"><div class="out"></div><div class="in"><span class="prompt" aria-hidden="true">&gt;</span><input type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Console command"></div></div>
 <pre id="toast" class="console" role="status" aria-live="polite"></pre>
+<pre id="compass" class="console" aria-label="Compass"></pre>
 <div id="howto" role="dialog" aria-label="How to play" hidden></div>
 <div id="intro" role="dialog" aria-label="Introduction" hidden></div>
 <div id="buildWin" role="dialog" aria-label="Build window" hidden></div>
@@ -360,6 +367,7 @@
     <button id="btnGoTo" data-act="go" class="ib act" hidden aria-label="Go" title="Go: fly to the selection"><span class="ms">near_me</span><span class="t">Go</span></button>
     <button id="btnDescend" data-act="descend" class="ib act" hidden aria-label="Descend" title="Descend to the surface, or launch from it"><span class="ms">south</span><span class="t">Descend</span></button>
     <button id="btnDock" data-act="dock" class="ib act" hidden aria-label="Dock" title="Dock on a free pad here, or undock"><span class="ms">flight_land</span><span class="t">Dock</span></button>
+    <button id="btnUnload" data-act="unload" class="ib act" hidden aria-label="Unload all" title="Unload all: the cargo into the pool of the base you are docked or parked at"><span class="ms">move_to_inbox</span><span class="t">Unload</span></button>
     <button id="btnEnterBase" data-act="enter" class="ib act" hidden aria-label="Enter" title="Enter the base in reach"><span class="ms">login</span><span class="t">Enter</span></button>
     <button id="btnBuild" data-act="extractor" class="ib act" hidden aria-label="Build extractor" title="Build an extractor on your base here"><span class="ms">precision_manufacturing</span><span class="t">Build extractor</span></button>
     <button id="btnScoop" data-act="scoop" class="ib act" hidden aria-label="Collect" title="Collect: the builder carries ore from the nearest field; in space, scoop loose ore (C)"><span class="ms">front_loader</span><span class="t">Collect</span></button>
@@ -381,6 +389,7 @@
 <div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="jobsMenu" class="menu right" role="menu" hidden></div>
 <div id="recipeMenu" class="menu right" role="menu" aria-label="Recipes" hidden></div>
+<div id="inspectMenu" class="menu right" role="menu" aria-label="Machine" hidden></div>
 <div id="menu" class="menu right" role="menu" hidden>
   <div id="menuActs"></div>
   <button id="btnInvRow" class="row" role="menuitem"><span class="ms">pallet</span><span class="t">Inventory</span><kbd data-code="KeyI">I</kbd></button>

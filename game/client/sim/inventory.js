@@ -2,7 +2,7 @@
 // reach, jettisoning cargo into a planet's space as loose ore, the two shortcuts (unload all, load
 // for a build), and what each machine is waiting on. Validators return the refusal the server
 // sends, or null; the client's sheet greys its buttons with the same strings.
-import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE } from "./catalog.js";
+import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE, CONDENSER_SECONDS } from "./catalog.js";
 import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf } from "./economy.js";
 import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, kitWants, researched } from "./world.js";
 import { crewById } from "./crew.js";
@@ -138,10 +138,10 @@ export function jettison(state, ship, item, n) {
     // scoop it straight back, and spread along the orbit a little so the chunks read as several.
     const r0 = r + K.SCOOP_RADIUS * JETTISON_OUT;
     for (let i = 0; i < k; i++)
-        state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item });
+        state.ore.push({ id: `o${state.nextId++}`, planet: p.id, angle: a + ((i - (k - 1) / 2) * K.SCOOP_RADIUS * 0.3) / r0, r0, born: state.t, kind: item, jettisoned: true });
     return null;
 }
-// Unload all: the dock's unload (everything but the fuel reserve, up to the base's room) into a base in reach.
+// Unload all: everything but the fuel reserve, up to the base's room, into a base in reach.
 export function canUnloadAll(state, ship, structure) {
     if (ship.warp)
         return "IN THE LANE";
@@ -275,6 +275,33 @@ export function machineStatus(state, owner, q) {
     missing.sort((a, b) => a.miss.length - b.miss.length);
     const best = missing[0];
     return { state: "waiting", text: `WAITING ON ${best.miss.map(up).join(" AND ")} FOR ${up(best.c.name)}`, needs: best.miss.map((i) => [i, 1]) };
+}
+// How far a producing block is through its current cycle (issue #184's progress bar), 0 to 1: a
+// machine's batch against its machine's seconds, a Condenser's accumulator against its 60 s; null
+// with no batch under way. Read from state the sim already keeps.
+export function machineProgress(q) {
+    if (q.block === "condenser")
+        return q.acc == null ? null : Math.max(0, Math.min(1, q.acc / CONDENSER_SECONDS));
+    const m = machineOf(q.block);
+    if (!m || !q.batch || m.seconds <= 0)
+        return null;
+    return Math.max(0, Math.min(1, 1 - q.batch.left / m.seconds));
+}
+// What a machine makes as inputs and output (the inspect panel's icon + icon -> icon): the batch
+// under way, else a lab's first set recipe; a refiner's input is the raw that refines to its output
+// among those it takes. null when it is making nothing and has no recipe set.
+export function machineRecipe(q) {
+    const m = machineOf(q.block);
+    if (!m)
+        return null;
+    const out = q.batch?.out ?? (m.kind === "lab" ? q.recipes?.[0] : undefined);
+    if (!out)
+        return null;
+    const lab = RECIPES.find((c) => c.name === out && c.machines.includes(m.id));
+    if (lab)
+        return { inputs: [...lab.inputs], out };
+    const raw = RAW_ORDER.find((r) => itemOf(r)?.refinesTo === out && (!m.takes || m.takes.includes(r)));
+    return { inputs: raw ? [raw] : [], out };
 }
 export function actInventory(state, ship, msg) {
     const str = (s) => (typeof s === "string" ? s : "");

@@ -2,7 +2,7 @@ import { TRAY_ORDER } from "../pulse.js";
 
 // Simple models for the functional blocks (plan 47): each block is drawn as a few boxes inside its
 // one cell, in the piece's colour and the page's line style, so a Furnace reads as a furnace without
-// a symbol. Armor keeps its shape (cube, slope, corner, inner) and the Thruster its slope; a flat
+// a symbol. Armor keeps its shape (cube, slope, corner, inner); a flat
 // block (Pad, Solar panel, Extractor) stands on the cell's floor. Boxes are in cell units: x, y, z
 // the corner, w, d, h the size. Shared by the world, the ghost and the picker's thumbnails.
 
@@ -28,13 +28,67 @@ function cylinder(axis, t0, len, b, cz, r) {
 }
 // A Wheel (plan 47): an open tyre on its side, its axle across the ship (nose along +x), standing on the floor.
 const WHEEL = [{ kind: "tube", dir: "y", profile: "0.6", x: 0.08, y: 0.3, z: 0, w: 0.84, d: 0.4, h: 0.84 }];
-// A thruster as a turbine: a nacelle along its thrust axis, a screen-coloured intake hub through it
-// and a ring round its middle. The axis follows the piece's facing (E/W along x, N/S along y).
-function turbine(dir) {
-  const axis = /[NS]/.test(dir) && !/[EW]/.test(dir) ? "y" : "x";
-  return [...cylinder(axis, 0.1, 0.8, 0.5, 0.45, 0.36), ...cylinder(axis, 0.42, 0.16, 0.5, 0.45, 0.42), ...cylinder(axis, 0.02, 0.96, 0.5, 0.45, 0.14).map((p) => ({ ...p, color: SCREEN }))];
+// Thrusters (issue #187): each kind its own silhouette and marking, laid along its thrust axis. The
+// axis follows the piece's facing (E/W along x, N/S along y) and the nozzle opens opposite its low
+// side, so one placed as picked (low side E, the nose's way) fires aft.
+// Local coordinates: u along the axis (0 the intake, 1 the nozzle's exit), v across it, z up.
+const PEACH = "#FFC79A", PINK = "#FFB7D5";
+const axisOf = (dir) => (/[NS]/.test(dir) && !/[EW]/.test(dir) ? "y" : "x");
+const signOf = (dir) => (/[ES]/.test(dir) ? -1 : 1);
+function frameOf(dir) {
+  const axis = axisOf(dir), sign = signOf(dir);
+  const u = (u0, lu) => (sign > 0 ? u0 : 1 - u0 - lu);
+  return {
+    box: (u0, v0, z0, lu, lv, lz, color) => ({ ...(axis === "x" ? box(u(u0, lu), v0, z0, lu, lv, lz) : box(v0, u(u0, lu), z0, lv, lu, lz)), ...(color ? { color } : {}) }),
+    cyl: (u0, lu, v, cz, r, color) => cylinder(axis, u(u0, lu), lu, v, cz, r).map((p) => (color ? { ...p, color } : p)),
+    // An open nozzle: a round tube along the axis, inner size over outer `inner`.
+    bell: (u0, lu, v, cz, r, inner, color) => { const p = { kind: "tube", dir: axis, profile: String(inner), z: cz - r, h: 2 * r, ...(color ? { color } : {}) }; return axis === "x" ? { ...p, x: u(u0, lu), y: v - r, w: lu, d: 2 * r } : { ...p, x: v - r, y: u(u0, lu), w: 2 * r, d: lu }; },
+    grid: (u0, lu, v0, lv, z0, lz, inner, color) => { const p = { kind: "tube", dir: axis + "4", profile: String(inner), z: z0, h: lz, ...(color ? { color } : {}) }; return axis === "x" ? { ...p, x: u(u0, lu), y: v0, w: lu, d: lv } : { ...p, x: v0, y: u(u0, lu), w: lv, d: lu }; },
+    // The exit's centre in the cell, for the exhaust's scaling.
+    exit: (v, cz) => (axis === "x" ? { x: sign > 0 ? 1 : 0, y: v, z: cz } : { x: v, y: sign > 0 ? 1 : 0, z: cz }),
+  };
 }
-const THRUSTERS = new Set(["thruster", "flightThruster", "launchThruster", "ion", "thrusterMk3"]);
+const ORBITAL_NOZZLES = [[0.28, 0.27], [0.72, 0.27], [0.28, 0.69], [0.72, 0.69]];
+// Hover (the Flight engines): a lift fan, an open round duct on a plinth with a screen-coloured hub,
+// blowing down whatever its facing; the Mk2 has a peach rim. Launch: one big stepped bell behind a
+// body with a peach fuel band. Orbital (Launch thrusters Mk2): a mount plate and four small nozzles
+// with pink bands. Ion: a housing with a screen-coloured collar and a square emitter crossed by a
+// screen-coloured grid.
+function hover(mk2) {
+  return [box(0.04, 0.04, 0, 0.92, 0.92, 0.16), { kind: "tube", dir: "z", profile: "0.78", x: 0.08, y: 0.08, z: 0.16, w: 0.84, d: 0.84, h: 0.5 },
+    { ...box(0.46, 0.14, 0.16, 0.08, 0.72, 0.36), color: SCREEN }, { ...box(0.14, 0.46, 0.16, 0.72, 0.08, 0.36), color: SCREEN }, { ...box(0.38, 0.38, 0.16, 0.24, 0.24, 0.44), color: SCREEN },
+    ...(mk2 ? [{ kind: "tube", dir: "z", profile: "0.86", x: 0.02, y: 0.02, z: 0.66, w: 0.96, d: 0.96, h: 0.08, color: PEACH }] : [])];
+}
+function launch(dir) {
+  const f = frameOf(dir), cz = 0.47;
+  return [...f.cyl(0.02, 0.4, 0.5, cz, 0.26), ...f.cyl(0.28, 0.1, 0.5, cz, 0.3, PEACH), ...f.cyl(0.42, 0.18, 0.5, cz, 0.3), ...f.cyl(0.6, 0.18, 0.5, cz, 0.38), f.bell(0.78, 0.2, 0.5, cz, 0.46, 0.8), ...f.cyl(0.74, 0.04, 0.5, cz, 0.2, SCREEN)];
+}
+function orbital(dir) {
+  const f = frameOf(dir);
+  return [f.box(0.02, 0.04, 0.04, 0.28, 0.92, 0.88), ...ORBITAL_NOZZLES.flatMap(([v, cz]) => [...f.cyl(0.3, 0.46, v, cz, 0.15), ...f.cyl(0.48, 0.06, v, cz, 0.18, PINK), f.bell(0.76, 0.22, v, cz, 0.2, 0.7)])];
+}
+function ion(dir) {
+  const f = frameOf(dir), bars = [0.27, 0.5, 0.73];
+  return [f.box(0.02, 0.06, 0.04, 0.5, 0.88, 0.84), f.box(0.22, 0.03, 0.02, 0.08, 0.94, 0.9, SCREEN), f.grid(0.52, 0.44, 0.04, 0.92, 0.0, 0.92, 0.84),
+    ...bars.map((v) => f.box(0.9, v - 0.02, 0.08, 0.04, 0.04, 0.76, SCREEN)), ...bars.map((t) => f.box(0.9, 0.08, 0.92 * t - 0.02, 0.04, 0.84, 0.04, SCREEN))];
+}
+const THRUSTER_MODELS = { thruster: () => hover(false), flightThruster: () => hover(true), launchThruster: launch, thrusterMk3: orbital, ion };
+const THRUSTERS = new Set(Object.keys(THRUSTER_MODELS));
+export const isThruster = (block) => THRUSTERS.has(block);
+// A thruster's exhaust while its ship thrusts: line-only parts in its colour past the nozzle (a hover
+// fan's a ring lit in its duct and a wash under it), and the point it scales about to flicker. In the piece's cell like blockParts.
+const EXHAUST_COLOUR = { thruster: SCREEN, flightThruster: SCREEN, launchThruster: PEACH, thrusterMk3: PINK, ion: "#B7B7FF" };
+export function exhaustOf(block, base) {
+  if (!THRUSTERS.has(block)) return null;
+  const dir = base.dir || "", f = frameOf(dir);
+  let parts, at;
+  if (block === "thruster" || block === "flightThruster") { parts = [{ kind: "tube", dir: "z", profile: "0.7", x: 0.16, y: 0.16, z: 0.56, w: 0.68, d: 0.68, h: 0.08 }, box(0.2, 0.2, -0.3, 0.6, 0.6, 0.3), box(0.32, 0.32, -0.55, 0.36, 0.36, 0.25)]; at = { x: 0.5, y: 0.5, z: 0.16 }; }
+  else if (block === "launchThruster") { parts = [...f.cyl(1, 0.22, 0.5, 0.47, 0.36), ...f.cyl(1.22, 0.22, 0.5, 0.47, 0.25), ...f.cyl(1.44, 0.2, 0.5, 0.47, 0.12)]; at = f.exit(0.5, 0.47); }
+  else if (block === "thrusterMk3") { parts = ORBITAL_NOZZLES.flatMap(([v, cz]) => [...f.cyl(1, 0.3, v, cz, 0.13), ...f.cyl(1.3, 0.22, v, cz, 0.06)]); at = f.exit(0.5, 0.48); }
+  else { parts = [f.box(1, 0.14, 0.14, 0.5, 0.72, 0.64), f.box(1.5, 0.3, 0.3, 0.4, 0.4, 0.32)]; at = f.exit(0.5, 0.46); }
+  const place = (p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: EXHAUST_COLOUR[block], frame: false });
+  return { parts: parts.map(place), colour: EXHAUST_COLOUR[block], px: base.x + at.x * base.w, py: base.y + at.y * base.d, pz: base.z + at.z * base.h };
+}
 
 // An open bin: a hollow square tube, its walls 8 % of its width (the Cargo bin's).
 const bin = (x, y, z, w, d, h) => ({ kind: "tube", dir: "z4", profile: "0.84", x, y, z, w, d, h });
@@ -128,10 +182,10 @@ const PARTS = {
 };
 
 // The models for one piece: `base` is the piece's model as the station renderer takes it (kind,
-// dir, profile, x, y, z, w, d, h, color, frame). Armor, Heavy armor, the Thruster and the Pad are
-// the base itself; every other block is its parts placed in the base's cell.
+// dir, profile, x, y, z, w, d, h, color, frame). Armor, Heavy armor and the Pad are the base itself;
+// every other block is its parts placed in the base's cell.
 export function blockParts(block, base) {
-  const parts = block === "wheels" ? WHEEL : THRUSTERS.has(block) ? turbine(base.dir || "") : PARTS[block];
+  const parts = block === "wheels" ? WHEEL : THRUSTERS.has(block) ? THRUSTER_MODELS[block](base.dir || "") : PARTS[block];
   if (!parts) return [base];
   return parts.map((p) => ({ ...p, x: base.x + p.x * base.w, y: base.y + p.y * base.d, z: base.z + p.z * base.h, w: p.w * base.w, d: p.d * base.d, h: p.h * base.h, color: p.color ?? base.color, frame: base.frame }));
 }

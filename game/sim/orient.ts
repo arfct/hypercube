@@ -63,11 +63,15 @@ export function yawOrient(o: number, q: number): number { return orientOfMatrix(
 // about the camera's right snapped to the grid, which at compass view q (azimuth 45 + 90 q, client/render/
 // camera.js) is the q-th of +x, +y, -x, -y: at the N view (azimuth 45) the screen's right runs between +x
 // and -y, a tie broken to +x, the side the picker has always called E, and each quarter turn of the view
-// turns it with the view. Positive pitch is W: the top tips away from the camera.
+// turns it with the view. Positive pitch is W: the top tips away from the camera. Roll is about the camera's
+// forward snapped to the grid, the horizontal axis square to the pitch axis: a quarter turn about it sends the top
+// (+z) to the pitch axis, the screen's right, so positive roll is D: the top tips to the screen's right.
 export const PITCH_AXES: readonly (readonly number[])[] = [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]];
-export function turnInView(o: number, axis: "yaw" | "pitch", n: number, quarter = 0): number {
+export const ROLL_AXES: readonly (readonly number[])[] = [[0, 1, 0], [-1, 0, 0], [0, -1, 0], [1, 0, 0]];
+export type TurnAxis = "yaw" | "pitch" | "roll";
+export function turnInView(o: number, axis: TurnAxis, n: number, quarter = 0): number {
   if (axis === "yaw") return yawOrient(o, n);
-  const a = PITCH_AXES[((quarter % 4) + 4) % 4], s = Math.sign(n);
+  const q = ((quarter % 4) + 4) % 4, a = (axis === "pitch" ? PITCH_AXES : ROLL_AXES)[q], s = Math.sign(n);
   for (let i = 0; i < Math.abs(n); i++) o = turnOrient(o, a.map((v) => v * s));
   return o;
 }

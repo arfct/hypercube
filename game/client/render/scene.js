@@ -10,7 +10,7 @@ import { orientOf } from "../sim/orient.js";
 import { gridFrame, axisFrame, cellToWorld } from "../frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "../figure.js";
 import { createView, C, MORPH_MS, SKY_DOLLY } from "./index.js";
-import { blockParts, contentParts, batchLine, unpaidParts } from "./blockmodels.js";
+import { blockParts, contentParts, batchLine, unpaidParts, exhaustOf, isThruster } from "./blockmodels.js";
 import { createScheduler, dealContents, contentsKey, breathe, EPOCH, batchShare, batchStep, BATCH_STEPS } from "../pulse.js";
 import { createMarks } from "./marks.js";
 import { frameDues, duesKey } from "../place.js";
@@ -34,7 +34,7 @@ import * as sound from "../sound.js";
 import { cuesOf, productsOf, gatheredOf } from "../cues.js";
 import { createDroneMarks, tickDroneSheet } from "../drones.js";
 import { allowedBox } from "../placeok.js";
-import { STRUCTURE_LAYERS, scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach } from "../sim/index.js";
+import { STRUCTURE_LAYERS, scannedOres, planetAt, spinAt, orePos, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, dockedStructure, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, itemOf, machineOf, samplesFor, FIGURE_RANGE_CELLS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, structureOrigin, galaxyOf, lanesFrom, sectorIndexOfStructure, STAR_COLORS, oreColour, gasAt, CONDENSER_SECONDS, buildReach, machineProgress } from "../sim/index.js";
 // The app: the state last received, the focus, the selection, the edit tool and the frame's other
 // steps live in main.js; the scene reads them each frame.
 import {
@@ -42,7 +42,7 @@ import {
   buildBench, buildingMode, clock, drawTelemetry, editQuarter, editTarget, editing, figure, flashUntil, focus, galaxySelected, ghost,
   ghostKey, placeRefusal, hoverBox, hoverInfo, hoverLoop, inventory, landing, lastShipDraw, lastShipDrawn, levelHalfH, levelPose, menuOpen, modelPose,
   myShipId, nearestPlanetTo, pan, pick, pickedBox, pickedPiece, pings, pollGamepad, predicted, receivedAt, roofOff, selectedPlanet,
-  selectedStructure, selection, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
+  selectedStructure, selection, landMark, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
   systemHalfH, tierEndHalfH, trackDirect, trails, underground, viewRecord, viewedIndex, setViewedIndex, setPan, setLastShipDrawn, setLastShipDraw, setGhostKey, setShots,
 } from "../main.js";
 
@@ -529,19 +529,52 @@ function runningItem(q, grid) {
   if (q.block === "condenser") return q.acc != null && q.acc < CONDENSER_SECONDS - 1e-6 && state.structures.includes(grid) ? gasAt(state, grid) : null;
   return q.batch && q.batch.left > 1e-9 ? q.batch.out : null;
 }
+// A ship's thrusters fire (issue #187) while it accelerates under its own power: thrust on in
+// flight, or the drive pushing forward; not on a pad, landed or in a warp. An Ion thruster left
+// dark by its grid does not fire.
+export function thrustingOf(ship) {
+  if (!ship || ship.pad || ship.landed || ship.warp || !Array.isArray(ship.pieces)) return false;
+  return (ship.thrust ?? 0) > 0 || (ship.drive?.accel ?? 0) > 0;
+}
+// The exhaust's flicker: a scale about the nozzle and an opacity, from wall time and the piece, so
+// thrusters on one ship do not flicker in step. Reduced motion holds it at rest, full size.
+function flicker(now, seed, reduced) {
+  if (reduced) return { scale: 1, opacity: 0.8 };
+  const a = Math.sin(now * 23 + seed * 1.7), b = Math.sin(now * 37 + seed * 2.9);
+  return { scale: 0.85 + 0.12 * a + 0.06 * b, opacity: 0.6 + 0.25 * b + 0.15 * a };
+}
+// A producer's progress bar (issue #184): a track over the block's cell and a fill along it to the
+// fraction of the batch done (machineProgress) in cyan, the running tone, in steps, so the overlay is rebuilt ten times a
+// cycle and not each frame. Drawn while the block is running.
+const BAR_STEPS = 10, BAR = { x: 0.04, y: 0.4, z: 1.04, w: 0.92, d: 0.2, h: 0.12 };
+const barBox = (q, ox, oy, f) => [{ kind: "box", dir: "", profile: "straight", x: q.x + BAR.x - ox, y: q.y + BAR.y - oy, z: q.z + BAR.z, w: BAR.w * f, d: BAR.d, h: BAR.h, color: C.LAV, frame: false }];
 // The overlays on a grid's producers this frame: a pulse (scaled copy, lines flashing the product's colour), else a
-// running machine's breathing lines in the colour of what it makes. (ox, oy) is the station's offset of the pieces.
-function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false } = {}) {
+// running machine's breathing lines in the colour of what it makes, with its progress bar; on a thrusting ship each
+// thruster's exhaust. (ox, oy) is the station's offset of the pieces.
+function blockStatus(station, grid, { ox = 0, oy = 0, lifted = false, firing = false } = {}) {
   const now = Date.now() / 1000, reduced = REDUCED_MOTION.matches, list = [];
   for (const q of grid.pieces ?? []) {
-    if (!q.welded || !isProducer(q) || (lifted && q.z === LAYERS - 1)) continue;
-    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${q.orient}|${ox},${oy}`, models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
+    if (!q.welded || (lifted && q.z === LAYERS - 1)) continue;
+    const key = `${q.id}|${q.block}|${q.x},${q.y},${q.z}|${q.dir}|${q.orient}|${ox},${oy}`;
+    if (isThruster(q.block)) {
+      if (!firing || q.dark) continue;
+      const e = exhaustOf(q.block, pieceModel(q)), k = flicker(now, q.x * 7 + q.y * 3 + q.z, reduced);
+      list.push({ key: "t|" + key, models: () => e.parts.map((m) => ({ ...m, x: m.x - ox, y: m.y - oy })), faces: false, color: e.colour, opacity: k.opacity, scale: k.scale, px: e.px - ox, py: e.py - oy, pz: e.pz });
+      continue;
+    }
+    if (!isProducer(q)) continue;
+    const models = () => pieceParts(q).map((m) => ({ ...m, x: m.x - ox, y: m.y - oy }));
     const at = { px: q.x + 0.5 - ox, py: q.y + 0.5 - oy, pz: q.z };
+    const item = runningItem(q, grid), f = item ? machineProgress(q) : null;
+    if (f != null) {
+      const step = Math.min(BAR_STEPS, Math.floor(f * BAR_STEPS + 1e-6)), bar = { faces: false, scale: 1, px: 0, py: 0, pz: 0 };
+      list.push({ ...bar, key: "bt|" + key, models: () => barBox(q, ox, oy, 1), color: C.DIM, opacity: 0.7 });
+      if (step > 0) list.push({ ...bar, key: `bf${step}|` + key, models: () => barBox(q, ox, oy, step / BAR_STEPS), faces: true, color: C.CYAN, opacity: 1 });
+    }
     const p = pulses.pulseOf(grid.id, q.id, now, reduced);
     // The scaled copy hides the block under it, so its lines run at full opacity from the product's colour back to
     // the block's own; under reduced motion the flash is lines over the block, fading.
     if (p && p.k > 0.004) { list.push({ key: "p|" + key, models, faces: !reduced, color: reduced ? itemColour(p.item) : "#" + flashColour.set(pieceModel(q).color).lerp(flashTo.set(itemColour(p.item)), p.k).getHexString(), opacity: reduced ? p.k : 1, scale: p.scale, ...at }); continue; }
-    const item = runningItem(q, grid);
     if (item) list.push({ key: "r|" + key, models, faces: false, color: itemColour(item), opacity: breathe(now, musicTempo(), EPOCH, reduced), scale: 1, ...at });
     // The batch line (plan 71): a band round the block at the height of the batch's share done, in the product's colour.
     if (item && q.batch) { const step = batchStep(batchShare(q.batch.left, machineOf(q.block)?.seconds)); list.push({ key: `b|${key}|${step}`, models: () => batchLine({ ...pieceModel(q), x: q.x - ox, y: q.y - oy }, step / BATCH_STEPS), faces: false, color: itemColour(item), opacity: 0.9, scale: 1, ...at }); }
@@ -754,6 +787,7 @@ export function draw(now) {
     view.under(o.body, face.id === p.id && face.b > 0 && face.b < 1);
     // Bodies sit centred on the orbital plane (z 0), so moons and their orbits circle the middle.
     o.body.place(cx, cy, -R, R); o.body.spin(spinAt(p, sim));
+    o.body.markFace(landMark && landMark.body === p.id && facesOf(shapeOf(p))[landMark.face] ? facesOf(shapeOf(p))[landMark.face].n : null);
     const fb = face.id === p.id ? face.b : 0;
     drawn.pose.set(p.id, poseIntoFace(o, p, cx, cy, R, spinAt(p, sim), fb));
     // Through a lift-off the ground rides the face: the carrier takes the move from the face's pose as the ground to the pose drawn.
@@ -857,7 +891,8 @@ export function draw(now) {
     const shipA = markA * (1 - underK);
     const seen = showAt(o.station, visible, shipA); showAt(o.trail, visible && !lifting, shipA * (1 - (ship.id === myShipId ? gridK : 0)));
     o.heading.show(false); o.thrust.show(false);
-    o.label.show(seen && shipA >= 0.5 && ship.id === myShipId && !galaxyOn && gridK < 0.5); if (!visible) { o.marker.show(false); continue; }
+    // Your ship's label, and every other ship's at every level (issue 192: crew on the map); yours not at its own tier.
+    o.label.show(seen && shipA >= 0.5 && (ship.id === myShipId ? !galaxyOn && gridK < 0.5 : true)); if (!visible) { o.marker.show(false); continue; }
     const sGround = ship.surface && !galaxyOn ? w.k * VS.SURFACE_SHIP_STEP : 0;
     let s = sGround || shipScale(wppAt(cx, cy), galaxyOn, bands.orbits);
     const mineK = ship.id === myShipId ? gridK : 0;
@@ -903,12 +938,12 @@ export function draw(now) {
       const turn = Math.atan2(Math.sin(f.rot - facing), Math.cos(f.rot - facing));
       g.position.set(cx + (gx - cx) * k, cy + (gy - cy) * k, z * (1 - k)); g.scale.setScalar(s * (f.step / s) ** k); g.rotation.z = facing + turn * k;
     }
-    if (ship.pieces?.length && !galaxyOn) blockStatus(o.station, ship, { ...o.markOffset, lifted: roofOff && focus.kind === "ship" && ship.id === myShipId });
+    if (ship.pieces?.length && !galaxyOn) blockStatus(o.station, ship, { ...o.markOffset, lifted: roofOff && focus.kind === "ship" && ship.id === myShipId, firing: thrustingOf(ship) || (thrust > 0 && !ship.pad && !ship.landed && !ship.warp) });
     const len = s * 6, hx = Math.cos(facing) * len * 0.9, hy = Math.sin(facing) * len * 0.9;
     o.marker.show(false);
     if (!galaxyOn && mineK < 0.5) anchors.set(`ship:${ship.id}`, { x: cx, y: cy, z, r: len * 0.8 });
     if (ship.id === myShipId) setLastShipDraw({ x: cx, y: cy, z });
-    if (!galaxyOn && mineK < 0.5) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+    if (mineK < 0.5 && (!galaxyOn || ship.id !== myShipId)) o.label.place(cx, cy, z + s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
     drawShipFigure(ship, seen && shipA >= 0.5 && gk >= 0.5 && !galaxyOn && !!ship.figure && !!ship.surface, dt);
   }
   // Wrecks (plan 40, client/wreck.js): on their surface, as dim dashed pieces at a ship's scale.
@@ -1353,6 +1388,17 @@ function hideLabelsOverBodies(sector, wppAt) {
 // The body's drawn radius: its world radius, raised to a pixel floor, held under its world cap (screenCaps), never under BODY_MIN_PX.
 export function bodyRadius(radius, wpp, capWorld = Infinity) { return Math.min(Math.max(cell(radius), BODY_FLOOR_PX * wpp), Math.max(capWorld, BODY_MIN_PX * wpp)); }
 // The ship mark in space by level: a pixel floor as a mark.
+// A ship on a surface seen from the system or planet level (issue 192): its mark at the map's size,
+// on the body's drawn rim at a bearing of its own (so two on one body sit apart), labelled.
+function drawOnBody(ship, o, body, markA, wppAt, bands) {
+  if (o.orbiter !== true) { o.orbiter = true; for (const h of [o.station, o.trail, o.marker]) view.overlay(h, true); }
+  const a = (hashSeed(ship.id) % 360) * (Math.PI / 180), r = body.r / 1.4, x = body.x + Math.cos(a) * r, y = body.y + Math.sin(a) * r;
+  const seen = showAt(o.station, true, markA); showAt(o.trail, false); o.heading.show(false); o.thrust.show(false); o.marker.show(false);
+  const s = shipScale(wppAt(x, y), false, bands.orbits);
+  o.station.group.position.set(x, y, 0); o.station.group.scale.setScalar(s); o.station.group.rotation.z = a;
+  o.label.show(seen && markA >= 0.5);
+  if (o.label.on) o.label.place(x, y, s * 3.5, ship.name.toUpperCase() + (ship.online ? "" : " (AWAY)"));
+}
 function shipScale(wpp, asGalaxy = atGalaxy(), wide = focus.kind === "system" ? 1 : 0) {
   // At the galaxy, where a sector is a dot, the mark is sized in pixels (the hull is six cells long, so about 13 px).
   // Below it the floor runs from 6 px a cell near a planet to 4 at the system's framings, with the zoom (plan 65).
