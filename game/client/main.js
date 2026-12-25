@@ -1518,8 +1518,6 @@ export function drawTelemetry(me) {
     if (selection && selection.kind === "sample" && me) lines.splice(1, 0, `${pad("FETCH")}: ${sampleReason(state, me, selection, seenShown) ?? SAMPLE_RULE}`);
   }
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
-  // Under 480 px the ship's block sits under this one instead of beside it (plan 64; the widths are in index.html).
-  // (placeShipBlock, on the block's resize: nothing is read here, a read forces a layout every frame.)
   updateGuide();
   picker.refreshBlocks(); guideWin?.refresh(); refreshPickedControls();
   if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
@@ -1550,19 +1548,10 @@ export function drawTelemetry(me) {
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
-// Under 480 px the ship's block sits under the catalog block: placed when either changes size, not every frame (plan 65).
-// On a narrow screen the ship block stacks under the catalog and takes the full width, so its lines do not have to
-// share a half (the crew goes under both, client/topleft.js).
-function placeShipBlock() {
-  const stack = innerWidth <= 480;
-  ui.ship.style.top = stack ? `${Math.round(ui.catalog.getBoundingClientRect().bottom)}px` : "";
-  ui.ship.style.width = stack ? "calc(100vw - var(--sal) - var(--sar))" : "";
-  crewTopAt = null;
-  // The strip sits under whichever block is lowest on the left (client/guide.js); a block that moves is not a resize.
-  guideCtl.place();
-}
-// The ship block too: its lines come and go (an order, the cargo, the Data), and the strip sits under it on a phone.
-{ const ro = new ResizeObserver(placeShipBlock); ro.observe(ui.catalog); ro.observe(ui.ship); } addEventListener("resize", placeShipBlock);
+// The two top blocks share the top edge at every width, half the screen each, a line too long for its half cut with an
+// ellipsis. What sits under them (the strip, the crew) is placed when either changes size, not every frame (plan 65).
+function placeUnderTelemetry() { crewTopAt = null; guideCtl.place(); }
+{ const ro = new ResizeObserver(placeUnderTelemetry); ro.observe(ui.catalog); ro.observe(ui.ship); } addEventListener("resize", placeUnderTelemetry);
 // seen: the crew's seen cells on the face shown (fog bits from the server), for the sample's reason.
 const seenShown = (x, y) => !!surface && surface.shown && surface.fog.seen(x, y);
 // landIntent: the moon the last Go named, which Land acts on once the ship holds in its planet's space (#178).
@@ -2540,7 +2529,7 @@ $("dlgIntro").addEventListener("click", () => openIntro());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = sizeLabel(); };
-const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); placeShipBlock(); };
+const stepFont = (d) => { const i = FONT_SCALES.indexOf(getFontScale()); setFontScale(FONT_SCALES[Math.max(0, Math.min(FONT_SCALES.length - 1, i + d))]); fontLabel(); view.labelsChanged(); placeUnderTelemetry(); };
 ui.dlgFontSizeDec.addEventListener("click", () => stepFont(-1));
 ui.dlgFontSizeInc.addEventListener("click", () => stepFont(1));
 fontLabel();

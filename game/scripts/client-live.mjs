@@ -373,8 +373,9 @@ async function session(name, size) {
   // The surface: the telemetry reads whole, the live regions and the canvas are named.
   await sleep(1500);
   const tel = await dbg("telemetry"), cat = await live("rect", "#catalog"), ship = await live("rect", "#ship");
-  check(T("no telemetry line is cut"), !!tel && typeof tel === "object" && tel.catalog.longest <= tel.catalog.cols && tel.ship.longest <= tel.ship.cols, tel && tel.catalog ? { catalog: [tel.catalog.longest, tel.catalog.cols], ship: [tel.ship.longest, tel.ship.cols] } : tel);
-  if (p.mobile) check(T("the two telemetry blocks stack"), !!cat && !!ship && ship.t >= cat.b - 1, { catalog: cat, ship });
+  // A phone's half cuts a long line with an ellipsis; the desktop's holds every line whole.
+  if (!p.mobile) check(T("no telemetry line is cut"), !!tel && typeof tel === "object" && tel.catalog.longest <= tel.catalog.cols && tel.ship.longest <= tel.ship.cols, tel && tel.catalog ? { catalog: [tel.catalog.longest, tel.catalog.cols], ship: [tel.ship.longest, tel.ship.cols] } : tel);
+  check(T("the two telemetry blocks share the top edge, side by side"), !!cat && !!ship && Math.abs(ship.t - cat.t) <= 1 && cat.r <= ship.l && ship.r <= p.w, { catalog: cat, ship });
   check(T("the toast and the log are live regions; the canvas is named"), await run(`document.getElementById("toast").getAttribute("aria-live") === "polite" && document.getElementById("awaylog").getAttribute("aria-live") === "polite" && document.getElementById("map").getAttribute("role") === "img" && /view/.test(document.getElementById("map").getAttribute("aria-label") ?? "")`));
   await violations("on the surface"); await targets("on the surface");
   await shot("surface");
