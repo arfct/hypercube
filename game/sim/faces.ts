@@ -17,6 +17,9 @@ export function facesOf(shape: string): FaceData[] {
   if (!f) throw new Error(`no faces for ${shape}`);
   return f;
 }
+// A face's name to a player: its place in the table as a Roman numeral, the first face I.
+const NUMERALS: [number, string][] = [[100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+export function faceNumeral(face: number): string { let n = face + 1, s = ""; for (const [v, t] of NUMERALS) while (n >= v) { s += t; n -= v; } return s; }
 // The mean face area of a solid at unit circumradius: the cell scale is set from it (plan 54).
 export function meanFaceArea(shape: string): number { const f = facesOf(shape); return f.reduce((a, x) => a + x.area, 0) / f.length; }
 // A face's corners in its own frame: east and north from the area centroid, unit circumradius.

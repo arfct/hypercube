@@ -20,7 +20,10 @@ export function makeLabels({ layer, project, size }) {
       place(x, y, z, text, dy = 0, sym = "", mid = false) {
         const [px, py, depth] = project(x, y, z), [width, height] = size();
         h.on = !(depth > 1 || px < -200 || px > width + 200 || py < -50 || py > height + 50);
-        if (!h.on) return;
+        if (h.on) h.placeAt(px, py, text, dy, sym, mid);
+      },
+      // The same at a point of the screen, in CSS pixels.
+      placeAt(px, py, text, dy = 0, sym = "", mid = false) {
         h.px = px; h.py = py + dy; h.mid = mid;
         if (h.text !== text || h.sym !== sym) {
           h.text = text; h.sym = sym; h.stale = true; el.textContent = "";

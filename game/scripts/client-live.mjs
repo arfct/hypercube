@@ -15,6 +15,7 @@
 //   --codes   or a server that answers GET ?email= with the newest code (env EXO_CODES_URL).
 //   --shots   saves one screenshot per screen as <tag>-<desktop|phone>-<screen>.png.
 //   --guide   runs the Guide window's checks alone (plan 71, workstream D), at both sizes.
+//   --faces   runs only the face labels' session: every compass view, low and high.
 //   --camera  runs only the camera control's session (plan 71): the gizmo, zoom, north, the cursor, hover, markers, the shadow.
 //   --build   runs only the build session's (plan 72, workstream A): the Cockpit's box, the alert ghost, Undo and Redo, the switch, the panels.
 //   --launch  runs only the launch session's (plan 72, workstream D): ships at the orbit and system tiers, the second tap, the first launch's count and lift-off.
@@ -126,7 +127,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("faces") ? (name === "faces" ? "VD" : "VP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -663,19 +664,19 @@ async function session(name, size) {
       }
       await targets("on the strip");
     }
-    // The face view (plan 71, Decision 4): at the surface tier's wide end every neighbouring face is on screen with its name,
-    // and the face the next stage asks for is the chartreuse one; closer in, none is drawn.
+    // The face view (plan 71, Decision 4): at the surface tier's wide end the neighbouring faces in view carry their numerals,
+    // and the face the next stage asks for is outlined; closer in, none is drawn.
     {
       const before = await dbg("viewZoom");
       await dbg("level", "surface"); await sleep(600); await dbg("viewZoom", 0); await sleep(2200);
       const fv = await dbg("faceView"), labels = await dbg("labels");
       const onScreen = (q) => q.x >= 0 && q.x <= fv.w && q.y >= 0 && q.y <= fv.h;
-      check(T("at the surface tier's wide end every neighbouring face is on screen with its name"), fv?.want >= 3 && fv.list.length === fv.want && fv.list.every((q) => onScreen(q) && labels.includes(q.name)), { faceView: fv, labels });
-      check(T("one neighbouring face is marked as the next stage's"), fv?.list.filter((q) => q.next).length === 1, fv?.list);
+      check(T("at the surface tier's wide end the neighbouring faces in view carry their numerals"), fv?.list.length >= 1 && fv.list.every((q) => onScreen(q) && /^[IVXLC]+$/.test(q.name) && labels.includes(q.name)), { faceView: fv, labels });
+      check(T("one neighbouring face is outlined as the next stage's"), !!fv?.outline, fv);
       await shot("face-view");
       await dbg("viewZoom", 0.5); await sleep(1800);
       const closer = await dbg("faceView");
-      check(T("closer in no face is named"), closer?.list.length === 0 && !(await dbg("labels")).some((t) => /^FACE \d+$/.test(t)), closer?.list);
+      check(T("closer in no face is named"), closer?.list.length === 0 && !(await dbg("labels")).some((t) => /^[IVXLC]+$/.test(t)), closer?.list);
       if (before?.kind === "surface") { await dbg("viewZoom", before.zoom); await sleep(900); }
     }
     await guideChecks(p, T, { build: false });
@@ -1062,7 +1063,7 @@ async function fitSession(name, { w, h, mobile }) {
     const o = await run(`__fit.out("#ship")`); check(T("the ship's telemetry is inside the view"), o === "" || o === null || o === undefined, o);
     await dbg("menu", "go"); await sleep(500);
     const at = await run(`(() => { const h = document.getElementById("goMenu"), e = h?.querySelector(".at"); if (!e) return null; const r = e.getBoundingClientRect(), m = h.getBoundingClientRect(); return { text: e.textContent, first: ![...h.querySelectorAll(".row, .sep, .empty")].some((x) => x !== e && (x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) && [...h.querySelectorAll(".row")].every((x) => x.getBoundingClientRect().top >= r.bottom - 1), inside: r.left >= m.left - 1 && r.right <= m.right + 1 && r.width > 0, button: e.tagName === "BUTTON" }; })()`);
-    check(T("the Go menu's first line says where the ship is"), !!at && at.first && at.inside && !at.button && /^AT \S.*, FACE \d+$/.test(at.text), at);
+    check(T("the Go menu's first line says where the ship is"), !!at && at.first && at.inside && !at.button && /^AT \S.*, FACE [IVXLC]+$/.test(at.text), at);
     await dbg("menu", null); await sleep(300);
     const pr = await dbg("primary"), bar = await dbg("bar"), l = (bar ?? []).find((b) => b.id === "descend");
     check(T("on a surface the large button is not Launch, and the bar's Launch is there"), pr?.id !== "descend" && !/launch/i.test(pr?.label ?? "") && !!l && /^Launch/.test(l.label), { primary: pr?.label ?? null, launch: l }); }
@@ -1311,6 +1312,24 @@ async function cameraSession(name, { w, h, mobile }) {
 // The ship's grid shows the box its Cockpit Mk.1 allows; a cell the sim would refuse draws an alert ghost, and a tap
 // there sends nothing; a tap on the Cockpit with a block picked lays a frame and opens nothing; Undo and Redo reach
 // one session on one grid; the Base/Ship switch drops a pick the grid cannot hold; build mode and the panels never share the screen.
+// The face labels (render/faceview.js) from every compass view and tilt at the surface tier's wide end.
+async function facesSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { dbg, shot, until } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
+  await dbg("level", "surface"); await sleep(900); await dbg("viewZoom", 0); await sleep(2000);
+  for (const tilt of [false, true]) {
+    await dbg("tilt", tilt); await sleep(900);
+    for (let k = 0; k < 4; k++) {
+      const fv = await dbg("faceView"), labels = await dbg("labels"), at = `${tilt ? "high" : "low"} view ${k}`;
+      const inside = (q) => { const sides = q.loop.map((c, i) => { const d = q.loop[(i + 1) % q.loop.length]; return Math.sign((d[0] - c[0]) * (q.y - c[1]) - (d[1] - c[1]) * (q.x - c[0])); }); return sides.every((v) => v === sides[0]); };
+      check(T(`${at}: each numeral is drawn, on its own face`), fv?.list.length >= 1 && fv.list.every((q) => /^[IVXLC]+$/.test(q.name) && labels.includes(q.name) && inside(q)), { list: fv?.list, labels });
+      await shot(`faces-${tilt ? "high" : "low"}-${k}`);
+      await dbg("rotate", 1); await sleep(1000);
+    }
+  }
+}
 async function buildSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
@@ -1867,6 +1886,9 @@ try {
   } else if (args.feedback) {
     if (only !== "phone") await feedbackSession("feedback", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await feedbackSession("feedbackphone", { w: 390, h: 844, mobile: true });
+  } else if (args.faces) {
+    if (only !== "phone") await facesSession("faces", { w: 1280, h: 800, mobile: false });
+    if (only !== "desktop") await facesSession("facesphone", { w: 390, h: 844, mobile: true });
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
