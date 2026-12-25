@@ -294,11 +294,25 @@ async function guideChecks(p, T, { build = true } = {}) {
   if ((await dbg("guideWin")).all !== wasAll) { await dbg("guideWin", "research"); await sleep(300); await run(`document.querySelector("#guideWin .gd-all")?.click()`); await sleep(400); }
   await dbg("guideWin", false); await sleep(300);
   if (!build) return;
+  // Build on the open step: build mode, the step's block picked, the Guide window out of the way.
+  await dbg("guideWin", "goals"); await sleep(500);
+  const gb = await run(`(() => { const b = document.querySelector('#guideWin .bw-row.goal.next .bw-act[data-act="build"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { grey: b.classList.contains("grey"), title: b.title, w: r.width, h: r.height }; })()`), gs = (await dbg("guide"))?.guide;
+  check(T("the open step has a live Build button where it builds a block"), !!gb && !gb.grey && gb.h >= 44, { gb, step: gs?.step, block: gs?.block });
+  const cut = await run(`(() => { const n = document.querySelector("#guideWin .bw-row.goal.next .nm"); return n ? n.scrollWidth - n.clientWidth : null; })()`);
+  check(T("the open step's title is not cut off"), cut !== null && cut <= 1, { cut });
+  await shot("guide-build-button");
+  if (gb && !gb.grey) {
+    await p.hit('#guideWin .bw-row.goal.next .bw-act[data-act="build"]'); await sleep(1500);
+    const ed = await dbg("editing"), pk = await dbg("pick", {});
+    check(T("Build enters build mode with the step's block picked and closes the Guide window"), ed.editing && ed.tool === "build" && pk.block === gs.block && !(await dbg("guideWin")).open, { editing: ed.editing, tool: ed.tool, picked: pk.block, want: gs.block });
+    await shot("guide-build-picked");
+    await dbg("edit", false); await sleep(600);
+  }
   // Build mode: the line that says so, the Turn button, the build window with blocks only, the Guide above the row.
   await dbg("edit", true); await sleep(1500);
   const bm = await run(`(() => { const h = document.getElementById("buildHint"), r = h && !h.hidden ? h.getBoundingClientRect() : null, row = document.getElementById("picker").getBoundingClientRect(), t = document.getElementById("btnRotate"); return { text: r ? [...h.children].map((e) => e.textContent.toUpperCase()).join(" · ") : null, above: !!r && r.bottom <= row.top + 9 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth, turn: t.dataset.tip || t.title, icon: t.querySelector(".ms").textContent, win: document.getElementById("btnWindow").dataset.tip || document.getElementById("btnWindow").title }; })()`);
   check(T("build mode says so above the build row, and how to leave"), bm?.text === (p.mobile ? "BUILD MODE · EDIT LEAVES" : "BUILD MODE · ESC LEAVES") && bm.above, bm);
-  check(T("Orientation is the 360 icon, titled Turn (A, D)"), bm?.icon === "360" && /^Turn \(A, D\)/.test(bm.turn) && !/Yaw/.test(bm.turn), { icon: bm?.icon, turn: bm?.turn });
+  check(T("Orientation is the 360 icon, titled Turn (Q, E)"), bm?.icon === "360" && /^Turn \(Q, E\)/.test(bm.turn) && !/Yaw/.test(bm.turn), { icon: bm?.icon, turn: bm?.turn });
   await shot("build-mode");
   await p.hit("#btnWindow"); await sleep(700);
   const bw = await run(`(() => ({ open: !document.getElementById("buildWin").hidden, tabs: [...document.querySelectorAll("#buildWin .bw-tab")].map((b) => b.dataset.tab), hint: !document.getElementById("buildHint").hidden }))()`);
@@ -374,8 +388,9 @@ async function session(name, size) {
   // The surface: the telemetry reads whole, the live regions and the canvas are named.
   await sleep(1500);
   const tel = await dbg("telemetry"), cat = await live("rect", "#catalog"), ship = await live("rect", "#ship");
-  check(T("no telemetry line is cut"), !!tel && typeof tel === "object" && tel.catalog.longest <= tel.catalog.cols && tel.ship.longest <= tel.ship.cols, tel && tel.catalog ? { catalog: [tel.catalog.longest, tel.catalog.cols], ship: [tel.ship.longest, tel.ship.cols] } : tel);
-  if (p.mobile) check(T("the two telemetry blocks stack"), !!cat && !!ship && ship.t >= cat.b - 1, { catalog: cat, ship });
+  // A phone's half cuts a long line with an ellipsis; the desktop's holds every line whole.
+  if (!p.mobile) check(T("no telemetry line is cut"), !!tel && typeof tel === "object" && tel.catalog.longest <= tel.catalog.cols && tel.ship.longest <= tel.ship.cols, tel && tel.catalog ? { catalog: [tel.catalog.longest, tel.catalog.cols], ship: [tel.ship.longest, tel.ship.cols] } : tel);
+  check(T("the two telemetry blocks share the top edge, side by side"), !!cat && !!ship && Math.abs(ship.t - cat.t) <= 1 && cat.r <= ship.l && ship.r <= p.w, { catalog: cat, ship });
   check(T("the toast and the log are live regions; the canvas is named"), await run(`document.getElementById("toast").getAttribute("aria-live") === "polite" && document.getElementById("awaylog").getAttribute("aria-live") === "polite" && document.getElementById("map").getAttribute("role") === "img" && /view/.test(document.getElementById("map").getAttribute("aria-label") ?? "")`));
   await violations("on the surface"); await targets("on the surface");
   await shot("surface");
