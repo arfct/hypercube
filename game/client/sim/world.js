@@ -9,7 +9,7 @@ import { validOrient, tiltOf, hasSides, canTip, dirOfOrient, orientOfDir, orient
 import { generateSector, generateMoons, planetAt, gravityAt } from "./universe.js";
 import { edgeNear, edgePoint, acrossEdge, nextFaceEdge, surfaceLayout, surfaceSpan, fieldAt, surfaceWaypoint, homeFace, faceCellAlong, cellDirection, findPath, pathLength, CLEAR, ROCK, RANGE, OFF } from "./surface.js";
 import { revealAround, revealBase, isRevealed } from "./fog.js";
-import { facesOf } from "./faces.js";
+import { facesOf, faceNumeral } from "./faces.js";
 import { galaxyOf, laneBetween, warpSeconds } from "./galaxy.js";
 import { TYPE_ORES, surfaceType } from "./surface.js";
 import { BLOCKS, RECIPES, blockOf, isBlockId, machineOf, DRILL_BONUS, DRILLS_MAX, LIGHT_MIN, LIGHT_MAX, ACCEL_MIN, ACCEL_MAX, GAS_OF_KIND, NOT_IN_GAME, itemOf, bedOf, fuelsOf, reserveOf, shipSizeLimit } from "./catalog.js";
@@ -756,7 +756,7 @@ export function crossEdge(state, ship, k) {
     state.reached ??= {};
     if (!state.reached[key]) {
         state.reached[key] = true;
-        log(state, `${ship.name} crossed to face ${r.face} of ${p.name}`);
+        log(state, `${ship.name} crossed to face ${faceNumeral(r.face)} of ${p.name}`);
     }
     return null;
 }

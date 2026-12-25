@@ -93,7 +93,7 @@ function holding(seed) {
   check(`Land follows the moon the Go named (${landTarget(s, ship, null, m.id)})`, landTarget(s, ship, null, m.id) === m.id);
   const view = { level: "planet", focusId: p.id, selection: null, editing: false, pilotOn: false, landIntent: m.id };
   const land = barActions({ ...s, sector: home(s) }, ship, view).find((a) => a.id === "descend");
-  check(`the bar's Land reads "${land.label}" and sends the moon`, land.msg.target === m.id && /^Land on .*, face \d+$/.test(land.label));
+  check(`the bar's Land reads "${land.label}" and sends the moon`, land.msg.target === m.id && /^Land on .*, face [IVXLC]+$/.test(land.label));
   const face = landingFace(s, ship, m.id);
   check(`the face it names (${face}) is the face the landing comes down on`, Number.isInteger(face) && (() => { const t = structuredClone(s), sh = t.ships.find((q) => q.id === ship.id); return act(t, sh, { type: "land", on: true, target: m.id }) === null && sh.surface === m.id && sh.face === face; })());
   check("it comes down on the moon, never its planet", (() => { const t = structuredClone(s), sh = t.ships.find((q) => q.id === ship.id); act(t, sh, { type: "land", on: true, target: m.id }); return sh.surface === m.id; })());

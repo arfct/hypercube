@@ -5,8 +5,8 @@
 import * as THREE from "three";
 import { polyData } from "../client/render/polyhedra.js";
 import { faceFit, groundPolygon, facePose, facePoseOf, neighbourFaces, blendPose, faceBlend } from "../client/render/faceground.js";
-import { faceViewAlpha, nextStageFace, faceName, FACE_VIEW_FULL, FACE_VIEW_NONE } from "../client/render/faceview.js";
-import { SHAPES, facesOf, createWorld, surfaceLayout, homeFace, CELL_UNITS } from "../client/sim/index.js";
+import { faceViewAlpha, nextStageFace, visibleCentre, FACE_VIEW_FULL, FACE_VIEW_NONE } from "../client/render/faceview.js";
+import { SHAPES, facesOf, createWorld, surfaceLayout, homeFace, faceNumeral, CELL_UNITS } from "../client/sim/index.js";
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log("BAD", msg); };
@@ -49,7 +49,14 @@ for (const { name } of SHAPES) {
   });
 }
 if (faceViewAlpha(0) !== 1 || faceViewAlpha(FACE_VIEW_FULL) !== 1 || faceViewAlpha(FACE_VIEW_NONE) !== 0 || faceViewAlpha(0.5) !== 0 || !(faceViewAlpha(0.1) > 0 && faceViewAlpha(0.1) < 1)) fail("faceViewAlpha ends");
-if (faceName(4) !== "FACE 4") fail("a face's name is the log's: FACE n");
+if ([0, 3, 8, 13, 39, 48, 89, 119].map(faceNumeral).join() !== "I,IV,IX,XIV,XL,XLIX,XC,CXX") fail("a face's name is its Roman numeral, the first face I");
+{
+  // A numeral's place: the centre of the part of the face inside the box, either way round, or none.
+  const box = { l: 0, r: 100, t: 0, b: 100 }, sq = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]], is = (c, x, y) => !!c && Math.hypot(c[0] - x, c[1] - y) < 1e-6;
+  if (!is(visibleCentre(sq(20, 30, 40), box, 10), 40, 50) || !is(visibleCentre(sq(20, 30, 40).reverse(), box, 10), 40, 50)) fail("a whole face's numeral is at its centre");
+  if (!is(visibleCentre(sq(60, 20, 80), box, 10), 80, 60)) fail("a cut face's numeral is at the centre of what shows");
+  if (visibleCentre(sq(200, 200, 40), box, 10) !== null || visibleCentre(sq(90, 0, 40), box, 10) !== null) fail("a face off the screen, or with no room, has no numeral");
+}
 {
   // The next stage's face: on the home planet, until the track has crossed, the face across the edge nearest the ship.
   const w = createWorld("face view", 0), home = w.sectors[w.galaxy.home].planets.find((p) => p.home), face = homeFace(home);

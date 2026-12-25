@@ -2952,8 +2952,8 @@ window.__dbg = (what, arg) => {
   // The strip drawn from a guide given, until null is given: the live test reads how a long line wraps.
   if (what === "guidePreview") { guideCtl.preview(arg ?? null); return { strip: guideCtl.shown(), text: guideCtl.text() }; }
   if (what === "guideAct") { const g = arg ? { act: arg } : guide(); if (g) openAct(g, guideActs); return g?.act ?? null; }
-  // The face view (plan 71): the neighbouring faces' names as drawn, and how many the face the ship is on has.
-  if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }
+  // The face view (plan 71): the neighbouring faces' numerals as drawn, how the next stage's face is outlined, and how many the face the ship is on has.
+  if (what === "faceView") { const me = myShip(), p = me?.surface ? planet(me.surface) : null, F = p ? facesOf(p.shape || "cube")[me.face ?? homeFace(p)] : null; return { list: faceView.list(), outline: faceView.list().outline ?? null, want: F ? new Set(F.across.filter((n) => n != null)).size : 0, face: p ? me.face ?? homeFace(p) : null, w: view.width, h: view.height }; }
   if (what === "guide") { const g = guide(); return { guide: g, strip: guideCtl.shown(), text: guideCtl.text(), dots: [...document.querySelectorAll(".guide, .bw-row.next")].map((e) => e.id || e.dataset.tab || e.dataset.block || e.dataset.item || e.dataset.act || e.className) }; }
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }

@@ -49,7 +49,7 @@ function angleToNormal(L, k, heading) {
   // Going in: angle to the old edge's inward normal is pi; coming out it is 0 to the new edge's.
   const after = angleToNormal(L2, back.k, S.headingOf(ship.brad));
   check("the heading is continuous across the fold (square to the edge on both sides)", Math.abs(before - Math.PI) < 0.1 && after < 0.25, `in ${before.toFixed(2)}, out ${after.toFixed(2)} rad`);
-  check("the log names the first crossing", state.log.some((l) => l.startsWith(`CROSSER CROSSED TO FACE ${want} OF`)), state.log.at(-1));
+  check("the log names the first crossing", state.log.some((l) => l.startsWith(`CROSSER CROSSED TO FACE ${S.faceNumeral(want)} OF`)), state.log.at(-1));
   check("and the crossing completes the goal", ship.crossed === true);
 }
 
