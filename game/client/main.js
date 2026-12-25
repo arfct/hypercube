@@ -72,6 +72,7 @@ import { sectionOf } from "./music.js";
 import { hazardReport } from "./sim/index.js";
 import { named, spokenName } from "./sim/index.js";
 import { cuesOf, productsOf } from "./cues.js";
+import { createFeedback } from "./feedback.js";
 import { createDroneMarks, appendDroneSection, droneSheetKey, tickDroneSheet } from "./drones.js";
 import { accessOf, poseOf, haulBase, canLaunch, canMove, planetAt, spinAt, orePos, flightEta, shipAccel, hashSeed, CELL_UNITS, SPACE_CELL_UNITS, STRUCTURE_LAYERS, SURFACE_BASE_CELLS, SHIP_CELLS, dockedStructure, shipPool, nearbyStructures, inBaseArea, baseRadius, baseCentre, gridCells, cellReach, ITEMS, blockOf, itemOf, machineOf, cargoOf, shipCap, structureCapacity, totalOf, costShortfall, reachOf, lockReason, crewOf, dataOf, sampleAt, samplesFor, gridsOf, tickGrid, FIGURE_RANGE_CELLS, FIGURE_SPEED as FIGURE_UNITS_PER_TICK, SHOT_SPEED as SHOT_UNITS_PER_TICK, SHOT_MAX_DELAY, SURFACE_TICK, TURN_RATE, TURN_BRADS, BRADS, spaceRadius, surfaceLayout, homeFace, surfaceKey, facesOf, decodeBits, ROCK, RANGE, OFF, fieldAt, fieldCentre, nearStructure, structureOrigin, canGo, canLand, seenBy, sensesFace, fieldKnown, scannedOres, scanReason, bedOf, extractorAt, galaxyOf, laneBetween, lanesFrom, neighboursOf, sectorIndexOfPlanet, sectorIndexOfStructure, warpEdge, STAR_COLORS, homePlanet, landingSite, buildReach, spendCost, isBaseCore, isShipCore, tierOfCore, builtTier, tierNeeded, weldTierReason, oreColour, CRAFT_SPEED_LIMIT, gasAt, CONDENSER_SECONDS, shipMass, METRES_PER_CELL, canZoomOut, shipBlockedAt } from "./sim/index.js";
 import { turnInView, canTip, orientOf, validOrient } from "./sim/orient.js";
@@ -2394,6 +2395,8 @@ function refreshSettings() {
   if (hasAudioSession) { const silent = localStorage.getItem("exo.silent") === "true"; ui.dlgSilent.classList.toggle("on", silent); ui.dlgSilent.querySelector(".ms").textContent = silent ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgSilent.setAttribute("aria-checked", String(silent)); }
 }
 ui.settings.addEventListener("click", () => setSettings(true));
+const feedback = createFeedback({ view });
+$("btnFeedback").addEventListener("click", () => feedback.open());
 
 // Sound and Music sliders.
 ui.dlgSoundVol.addEventListener("input", () => { ui.dlgSoundVolV.textContent = ui.dlgSoundVol.value; localStorage.setItem("exo.sound", ui.dlgSoundVol.value); sound.setVolumes(); });

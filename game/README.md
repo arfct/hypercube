@@ -130,11 +130,16 @@ The large button (`primaryAction` in `client/actions.js`, which the Enter key ru
 | Show away log | `history` | More | L |
 | Inventory sheet | `pallet` | bottom left, after Autopilot; More | I |
 | Settings (Steering, Damping, Controller) | `settings` | More; a modal, Close or Escape | |
+| Send feedback | `feedback` | More | Alt+Shift+F |
 | Add 10 metal | `add` | builder menu | |
 | Clear the site | `delete` | builder menu | |
 | Back to the map | `map` | builder menu | |
 
 Every name is checked against the Material Symbols metadata (`fonts.google.com/metadata/icons`); a new one is checked there, not taken from memory.
+
+### Feedback
+
+Send feedback, in More, opens Revision's sheet (`client/feedback.js`): a screenshot of the map and the interface, a message for the whole screen, comments pinned to a spot and drawing. A report goes to Artifact's relay at `https://feedback.artifact.com`, which files an issue in `arfct/exo-space`; it carries the commit the client was built from and the page's path, which names the universe. Signing in with GitHub is optional. `client/revision/` is copied unchanged from `arfct/revision`. The relay accepts the game once `exo-space` is a product in that repo's `wrangler.jsonc` and the relay is deployed. `node scripts/client-live.mjs --feedback` runs its session alone, with the relay answered in the test, so nothing is filed.
 
 ### Controller
 

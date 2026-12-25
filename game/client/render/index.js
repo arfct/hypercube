@@ -122,10 +122,11 @@ export function createView(canvas, labelLayer) {
     return level > 0;
   }
 
-  const _subject = new THREE.Vector3();
+  const _subject = new THREE.Vector3(), last = { now: 0, subject: { x: 0, y: 0, z: 0 } };
   // Steps the camera, feeds the grids, renders. subject is where the flashlight centres.
   // Returns the CPU time of the render call in ms.
   function render(now, subject) {
+    last.now = now; last.subject = subject;
     if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
     const camera = rig.update(now);
     worldPerPixel = (2 * rig.shown.halfH) / height;
@@ -146,9 +147,18 @@ export function createView(canvas, labelLayer) {
     return performance.now() - t0;
   }
 
+  // The last frame again, copied to a 2D canvas in the same task: the WebGL buffer is cleared once it is shown.
+  function snapshot() {
+    render(last.now, last.subject);
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width; copy.height = canvas.height;
+    copy.getContext("2d").drawImage(canvas, 0, 0);
+    return copy;
+  }
+
   resize();
   return {
-    renderer, scene, rig, solid, stroke, label: labels.label, labelsChanged: labels.changed, starfield, overlay, under, carry, carryPose, fade, render, resize,
+    renderer, scene, rig, solid, stroke, label: labels.label, labelsChanged: labels.changed, starfield, overlay, under, carry, carryPose, fade, render, snapshot, resize,
     // Compiles every material in the scene now and uploads every geometry, hidden objects too, so the
     // first frame that shows one (build mode's lattices, the ground) waits on neither its shader nor its
     // buffers. renderer.compile alone walks only visible objects and uploads no buffers, and a program's
