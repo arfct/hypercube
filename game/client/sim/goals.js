@@ -26,7 +26,7 @@ function bodyOf(state, id) {
 // The ladder, in order. A step done out of order (a crewmate's Furnace) still counts.
 export const GOALS = [
     // The first step: a Material sensor of Stone on your ship, which shows the ore fields of its face (amended 2026-11-15).
-    { id: "sensor", title: "Weld a Material sensor", how: "Weld it on your ship, then Scan", why: "to find ore fields", block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
+    { id: "sensor", title: "Add a sensor to your vehicle", how: "Weld it on your ship, then Scan", why: "to find ore fields", block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
     // Stage 1, the landing face (plan 36).
     { id: "mine", title: "Mine ore", how: "Mine a Quartz or Clay field", why: "ore for Glass and Ceramic", items: ["Quartz", "Clay"], done: ({ ship }) => holdsStage(ship.items, "raw", "Stone") || ship.pieces.some((q) => !!q.batch) },
     { id: "smelt", title: "Smelt at the Crucible", how: "Turn on an ore's processing", why: "materials to build with", use: "Wait for the Crucible", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
