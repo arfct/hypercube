@@ -7,7 +7,7 @@
 // Types only from world.ts, so this module has no runtime cycle with it.
 import { priceOf, isKnown, dataOf, researchOf } from "./research.js";
 import type { WorldState, Ship, Structure, Piece } from "./world.js";
-import { itemOf, blockOf, bedOf, RECIPES, MACHINES, type BlockId } from "./catalog.js";
+import { itemOf, blockOf, bedOf, ALCHEMY_ONLY, RECIPES, MACHINES, type BlockId } from "./catalog.js";
 import { builtTier, isBaseCore } from "./cores.js";
 import { reachOfBlock as reach } from "./reach.js";
 import { isNpcId } from "./npc.js";
@@ -41,11 +41,11 @@ export const GOALS: Goal[] = [
   { id: "sensor", title: "Weld a Material sensor", how: "Weld it on your ship, then Scan", why: "to find ore fields", block: "sensor", done: ({ ship, base }) => ship.pieces.some((q) => q.welded && q.block === "sensor") || welded(base, "sensor") },
   // Stage 1, the landing face (plan 36).
   { id: "mine", title: "Mine ore", how: "Mine a Quartz or Clay field", why: "ore for Glass and Ceramic", items: ["Quartz", "Clay"], done: ({ ship }) => holdsStage(ship.items, "raw", "Stone") || ship.pieces.some((q) => !!q.batch) },
-  { id: "smelt", title: "Smelt at the Crucible", how: "The Crucible refines 3 raw to 1", why: "materials to build with", use: "Wait for the Crucible", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
+  { id: "smelt", title: "Smelt at the Crucible", how: "Turn on an ore's processing", why: "materials to build with", use: "Wait for the Crucible", after: "mine", items: ["Glass", "Ceramic"], done: ({ ship }) => holdsStage(ship.items, "material") },
   { id: "found", title: "Place a base", how: "Place base, away from rock", why: "a house for the Furnace", found: true, done: ({ base }) => own(base) },
   { id: "power", title: "Power it", how: "Weld it on the base; burns Coal", why: "to run the base's machines", block: "generator", done: ({ base }) => own(base) && ["solar", "generator", "reactor"].some((b) => welded(base, b)) },
   { id: "furnace", title: "Weld a Furnace", how: "Weld it in the base", why: "to smelt Copper and Iron", block: "furnace", done: ({ base }) => own(base) && welded(base, "furnace") },
-  { id: "refine", title: "Refine at the base", how: "Haul ore in; it runs itself", why: "ingots for the Antigravity field", use: "Haul ore into the base", items: ["Coal"], done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
+  { id: "refine", title: "Refine at the base", how: "Haul ore in; turn on processing", why: "ingots for the Antigravity field", use: "Haul ore into the base", items: ["Coal"], done: ({ base }) => own(base) && base!.pieces.some((q) => q.welded && (q.block === "furnace" || q.block === "refinery" || q.block === "foundry") && !!q.batch && !q.dark) },
   { id: "learn", title: "Learn the Antigravity field", how: `Learn it: ${priceOf("thruster")} Data`, why: "to fly over rock", block: "thruster", done: ({ state, ship }) => isKnown(state, ship, "thruster") },
   { id: "thruster", title: "Weld an Antigravity field", how: "Weld it; carry Carbon for fuel", why: "to fly over rock", block: "thruster", done: ({ ship }) => ship.pieces.some((q) => q.welded && !!blockOf(q.block).thrust) },
   { id: "lab", title: "Weld an Alembic", how: "Weld it on the base", why: "to make Propellant", block: "alembic", done: ({ base }) => own(base) && welded(base, "alembic") },
@@ -142,8 +142,8 @@ export type Need = { item: string; have: number; want: number };
 // kind: collect (an ore from a field, a sample from the ground), refine (a machine makes it from what is held),
 // learn (Research), place (lay the block's frame, or a base when found), weld, go (a journey). text: the act as a
 // sentence-case line. item, have, want: what a collect or a refine is short of. block: the block learned, placed or
-// welded. price, data: a learn's price and the Data held. to: the base a go ends at, when it is one.
-export type Act = { kind: "collect" | "refine" | "learn" | "place" | "weld" | "go"; text: string; item?: string; have?: number; want?: number; block?: BlockId; price?: number; data?: number; to?: string; found?: boolean };
+// welded. allow: the raw whose process switch is off and holds the refine up (issue #274). price, data: a learn's price and the Data held. to: the base a go ends at, when it is one.
+export type Act = { kind: "collect" | "refine" | "learn" | "place" | "weld" | "go"; text: string; item?: string; have?: number; want?: number; block?: BlockId; price?: number; data?: number; to?: string; found?: boolean; allow?: string };
 // need: the Data short; have: the Data held; unread: the samples' Data aboard, read at a base with a Computer; block: what it is for.
 export type DataStep = { need: number; have: number; unread: number; block: BlockId };
 export type Guide = { step: string; title: string; how: string; why: string; block: BlockId | null; items: string[]; needs: Need[]; act: Act; data: DataStep | null; found: boolean; index: number; total: number };
@@ -158,6 +158,9 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
   const mine = basesOf(state, ship, () => false), here = mine.filter((s) => near(ship, s));
   for (const s of mine) for (const [k, n] of Object.entries(s.items ?? {})) held[k] = (held[k] ?? 0) + n;
   const count = (k: string) => held[k] ?? 0, has = (k: string, n = 1) => count(k) >= n;
+  // Whether a raw's process switch is on in an inventory of the crew's that holds some (issue #274), and the act that turns it on.
+  const isOn = (raw: string, from: { items: Record<string, number>; process?: string[] }[] = [ship, ...mine]) => from.some((o) => (o.items?.[raw] ?? 0) > 0 && !!o.process?.includes(raw));
+  const allow = (raw: string, rest: Partial<Act> = {}): Act => ({ ...rest, kind: "refine", allow: raw, text: `Turn on ${raw} processing` });
   const want: string[] = [];
   const add = (k: string, depth: number) => {
     if (want.includes(k) || !itemOf(k)) return;
@@ -198,6 +201,7 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
       const built = MACHINES.filter((m) => REFINERS.includes(m.block) && mine.some((s) => welded(s, m.block))).sort((a, b) => a.batchIn / a.batchOut - b.batchIn / b.batchOut)[0];
       const kit = MACHINES.find((m) => m.id === "kit"), m = built ?? (kit?.takes?.includes(raw) ? kit : MACHINES.find((x) => x.id === "furnace"));
       const rawWant = m ? Math.ceil(miss / m.batchOut) * m.batchIn : miss;
+      if (has(raw, rawWant) && !isOn(raw)) return allow(raw, { item: k, have: count(k), want: n });
       return has(raw, rawWant) ? { kind: "refine", item: k, have: count(k), want: n, text: `Refine ${k} ${count(k)}/${n}` } : { kind: "collect", item: raw, have: count(raw), want: rawWant, text: `Collect ${raw} ${count(raw)}/${rawWant}` };
     }
     const rec = depth < 3 ? RECIPES.find((r) => r.name === k) : undefined;
@@ -224,7 +228,7 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
     for (const k of g.items ?? []) if (has(k)) return then(g);
     // Mine ore: either field does. The Crucible's step: the ore it takes, then the wait.
     if (g.id === "mine") return { kind: "collect", item: "Quartz", have: 0, want: 1, text: "Collect Quartz or Clay" };
-    if (g.id === "smelt") { const kit = MACHINES.find((m) => m.id === "kit"), raw = kit?.takes?.find((k) => has(k, kit.batchIn)); return raw ? then(g) : { kind: "collect", item: "Quartz", have: count("Quartz"), want: kit?.batchIn ?? 3, text: `Collect Quartz or Clay ${Math.max(count("Quartz"), count("Clay"))}/${kit?.batchIn ?? 3}` }; }
+    if (g.id === "smelt") { const kit = MACHINES.find((m) => m.id === "kit"), ready = (kit?.takes ?? []).filter((k) => has(k, kit!.batchIn)); if (ready.length) return ready.some((k) => isOn(k)) ? then(g) : allow(ready[0]); return { kind: "collect", item: "Quartz", have: count("Quartz"), want: kit?.batchIn ?? 3, text: `Collect Quartz or Clay ${Math.max(count("Quartz"), count("Clay"))}/${kit?.batchIn ?? 3}` }; }
     if (g.id === "propellant") return short("Propellant", 1) ?? then(g);
     return then(g);
   }
@@ -233,6 +237,10 @@ export function guideFor(state: WorldState, ship: Ship, near: (ship: Ship, s: St
     if (g.go) return { kind: "go", text: g.go };
     const home = mine[0];
     if (g.use && g.id !== "smelt" && !here.length) return home ? { kind: "go", to: home.id, text: `Go to ${home.name ?? "the base"}` } : { kind: "place", found: true, text: "Place a base" };
+    if (g.id === "refine") {
+      const held = Object.keys(here[0]?.items ?? {}).filter((k) => itemOf(k)?.stage === "raw" && itemOf(k)?.refinesTo && !ALCHEMY_ONLY.includes(k) && here[0].items[k] >= 2);
+      if (held.length && !held.some((k) => isOn(k, here))) return allow(held.includes("Coal") ? "Coal" : held[0]);
+    }
     if (g.use) return { kind: g.id === "drone" ? "place" : "refine", text: g.use };
     return { kind: "go", text: g.how };
   }

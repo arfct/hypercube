@@ -3,8 +3,8 @@
 // for a build), and what each machine is waiting on. Validators return the refusal the server
 // sends, or null; the client's sheet greys its buttons with the same strings.
 import { ALCHEMY_ONLY, itemOf, blockOf, isBlockId, machineOf, RAW_ORDER, FIXED_BATCHES, RECIPES, LAB_RESERVE, CONDENSER_SECONDS } from "./catalog.js";
-import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, fuelShortOf } from "./economy.js";
-import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, kitWants, researched } from "./world.js";
+import { addItem, takeItem, totalOf, roomIn, countIn, structureCapacity, planBatch, openReach, fuelShortOf } from "./economy.js";
+import { dockedStructure, nearStructure, structureById, shipCap, fuelReserve, unload, cargoToUnload, planetById, hasComputer, reachOf, allowOf, kitWants, researched } from "./world.js";
 import { crewById } from "./crew.js";
 import { planetAt } from "./universe.js";
 import { takeRefusal, dockRefusal, mayTake } from "./access.js";
@@ -205,6 +205,42 @@ export function loadFor(state, ship, structure, block, n = 1) {
         addItem(ship.items, item, takeItem(s.items, item, k));
     return null;
 }
+// The process switch on an inventory's row (issue #274): whether a refiner may take that raw from that
+// inventory. Off until someone turns it on. Only a raw some refiner takes has one; a lab makes nothing
+// until a recipe is set on it, so its inputs need no second switch.
+const PROCESSED = new Set(RAW_ORDER.filter((r) => itemOf(r)?.refinesTo && !ALCHEMY_ONLY.includes(r)));
+export function canProcess(item) { return PROCESSED.has(item); }
+export function processOn(owner, item) { return !!owner.process?.includes(item); }
+// The inventory a switch is on, or why this ship may not set it: its own cargo, or the pool of a base it may take from.
+function processOwner(state, ship, structure) {
+    if (structure === ship.id)
+        return ship;
+    if (ship.warp)
+        return "IN THE LANE";
+    const s = baseInReach(state, ship, structure);
+    return typeof s === "string" ? s : takeRefusal(s, ship) ?? s;
+}
+export function processReason(state, ship, structure, item) {
+    if (!itemOf(item))
+        return "NO SUCH ITEM";
+    if (!canProcess(item))
+        return `NO MACHINE REFINES ${up(item)}`;
+    const o = processOwner(state, ship, structure);
+    return typeof o === "string" ? o : null;
+}
+export function setProcess(state, ship, structure, item, on) {
+    const why = processReason(state, ship, structure, item);
+    if (why)
+        return why;
+    const o = processOwner(state, ship, structure), set = (o.process ?? []).filter((k) => k !== item);
+    if (on)
+        set.push(item);
+    if (set.length)
+        o.process = set;
+    else
+        delete o.process;
+    return null;
+}
 export const KIT_IDLE = "IDLE: NOTHING WAITS ON IT";
 // Whether a grid's crew has found an item: a ship's crew by researched (its firsts and what it holds); a base's by
 // its crew's firsts and its pool.
@@ -216,9 +252,9 @@ function foundBy(state, owner, name) {
 // A machine's reach and outputs: a base's pool; a ship's cargo, then the pool it is docked at.
 export function machineGrid(state, owner) {
     if ("pieces" in owner && "foundedAt" in owner)
-        return { reach: [owner.items], outs: [{ items: owner.items, cap: structureCapacity(owner) }], halted: !hasComputer(owner) };
+        return { reach: [owner.items], allow: [owner.process ?? []], outs: [{ items: owner.items, cap: structureCapacity(owner) }], halted: !hasComputer(owner) };
     const ship = owner, s = dockedStructure(state, ship), cargo = { items: ship.items, cap: shipCap(ship) };
-    return { reach: reachOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], halted: false };
+    return { reach: reachOf(ship, s), allow: allowOf(ship, s), outs: s ? [cargo, { items: s.items, cap: structureCapacity(s) }] : [cargo], halted: false };
 }
 export function recipeRows(state, owner, q) {
     const m = machineOf(q.block);
@@ -242,23 +278,29 @@ export function machineStatus(state, owner, q) {
         return { state: "full", text: `OUTPUT FULL: ${q.batch.n} ${up(q.batch.out)} WAITS`, needs: [] };
     // A ship's Crucible refines only what something waits on (plan 72, Decision 2a).
     const wants = m.id === "kit" && !("foundedAt" in owner) ? kitWants(state, owner) : null;
-    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants))
+    if (planBatch(m, g.reach, g.outs, fuelShortOf(m, { reach: g.reach, pieces: owner.pieces }), q.recipes, wants, g.allow))
         return q.dark ? { state: "dark", text: "NO POWER", needs: [] } : { state: "running", text: "STARTING", needs: [] };
     if (m.kind === "refiner") {
         const takes = RAW_ORDER.filter((raw) => itemOf(raw).refinesTo && (!m.takes || m.takes.includes(raw)) && !ALCHEMY_ONLY.includes(raw));
-        const batch = (raw) => (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in, ready = takes.filter((raw) => countIn(g.reach, raw) >= batch(raw));
+        const batch = (raw) => (FIXED_BATCHES[raw] ?? { in: m.batchIn }).in, held = takes.filter((raw) => countIn(g.reach, raw) >= batch(raw)), ready = held.filter((raw) => countIn(openReach(g.reach, g.allow, raw), raw) >= batch(raw));
+        const offText = (raws) => ({ state: "off", text: `${up(raws[0])}${raws.length > 1 ? ` AND ${raws.length - 1} MORE` : ""}: PROCESSING IS OFF`, needs: [] });
         if (wants) {
             const asked = takes.filter((raw) => (wants[itemOf(raw).refinesTo] || 0) > 0);
             // Nothing it makes is waited on: idle, with what it could make from its reach, names only.
             if (!asked.length)
-                return { state: "idle", text: KIT_IDLE, needs: [], could: [...new Set(ready.map((raw) => itemOf(raw).refinesTo))] };
+                return { state: "idle", text: KIT_IDLE, needs: [], could: [...new Set(held.map((raw) => itemOf(raw).refinesTo))] };
             if (asked.some((raw) => ready.includes(raw)))
                 return { state: "full", text: "OUTPUT FULL", needs: [] };
+            const off = asked.filter((raw) => held.includes(raw));
+            if (off.length)
+                return offText(off);
             const known = asked.filter((raw) => foundBy(state, owner, raw)), first = known[0] ?? asked[0];
             return { state: "waiting", text: `WAITING ON ${up(first)} FOR ${up(itemOf(first).refinesTo)}`, needs: known.map((raw) => [raw, batch(raw)]) };
         }
         if (ready.length)
             return { state: "full", text: "OUTPUT FULL", needs: [] };
+        if (held.length)
+            return offText(held);
         return { state: "waiting", text: `WAITING ON ${m.batchIn} OF ANY RAW IT TAKES`, needs: takes.filter((raw) => foundBy(state, owner, raw)).map((raw) => [raw, batch(raw)]) };
     }
     // A lab makes only the recipes set on it (plan 64): with none set it says so.
@@ -310,6 +352,7 @@ export function actInventory(state, ship, msg) {
         case "jettison": return jettison(state, ship, str(msg.item), msg.n);
         case "unloadall": return unloadAll(state, ship, str(msg.structure));
         case "loadfor": return loadFor(state, ship, str(msg.structure), str(msg.block), msg.n ?? 1);
+        case "process": return setProcess(state, ship, str(msg.structure), str(msg.item), msg.on === true);
     }
     return null;
 }

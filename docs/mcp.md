@@ -38,6 +38,7 @@ The agent plays in world `home` unless a tool call names another (`world`, the i
 | `found_base`, `build_extractor` | Found a base here; lay an Extractor on it |
 | `build {structure?, x, y, z, block, dir?}` | Place a block on a base in reach (or `ship`) and weld it from the pool, then the cargo |
 | `transfer {base?, item, n?, to}` | Move items between the cargo and a base's pool in reach (`to`: `base` or `ship`); `item: "all"` unloads everything but the fuel reserve |
+| `process {base?, item, on}` | Turn refining of one raw on or off in the cargo (`ship`, the default) or in the pool of a base in reach; off until turned on, and `look` lists what is on as `processing` |
 | `trade {row?}` | Docked at an NPC trading base: list its rows with each one's reason, or take a row once |
 | `drones` | The drones at the bases in reach, their orders and status, and the places an order can name |
 | `build_drone {base?}` | Build a drone at a base with a Computer |

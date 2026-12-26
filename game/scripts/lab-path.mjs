@@ -3,6 +3,7 @@
 // with a frame placed or a ship that burns Propellant or not; a recipe set on it is made up to the
 // reserve and nothing else is; the setting is one machine's, a ship message validated like pause;
 // a world saved before the rule loads with every lab unset. Usage: node scripts/lab-path.mjs (after npm run build:sim)
+import { allow } from "./lib/waits.mjs";
 import { spawnFlyer } from "./flyer.mjs";
 import { createWorld, step, act, blockOf, knowAll, planetAt, machineStatus, recipeRows, DT, PIECE_COLORS, LAB_RESERVE, RECIPES } from "../client/sim/index.js";
 
@@ -110,6 +111,7 @@ const METALS = ["Lead ingot", "Aluminum ingot", "Copper ingot", "Iron ingot", "G
 // refines the base's raw into the ship's cargo; beside the base and not docked, it does not.
 {
   const { state, base, ship } = world({ flies: false, items: { Clay: 9 } });
+  allow(base, "Clay");
   ship.items = {};
   run(state, 120);
   check("a ship holding beside the base, not docked, leaves the base's Clay alone", base.items.Clay === 9 && !ship.items.Ceramic, JSON.stringify([base.items, ship.items]));

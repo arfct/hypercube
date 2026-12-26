@@ -204,7 +204,7 @@ const guideActs = {
   found: () => { const why = editing ? null : barState.get("edit")?.reason; if (why) { toast(why); sound.cue("refuse"); return; } if (!editing) go({ type: "edit", on: true }); chooseBuildSide("base"); toggleBuildWindow(true); },
   computer: () => { const me = myShip(), b = me && state ? nearbyStructures(state, me)[0] : null; if (b) openComputer(b.id); else toast("NO BASE IN REACH"); },
   goMenu: (to) => { if (to && structure(to)) setSelection({ kind: "structure", id: to, field: null }); setMenu("go"); },
-  machines: () => { closeOthers("inventory"); if (!inventory.open) inventory.toggle(true); const me = myShip(); inventory.setTab(me && state && nearbyStructures(state, me).length ? "cargo" : "ship"); },
+  machines: (item, allow) => { closeOthers("inventory"); if (!inventory.open) inventory.toggle(true); const me = myShip(); inventory.setTab(allow || me && state && nearbyStructures(state, me).length ? "cargo" : "ship"); },
   materials: (item) => openGuide(item ? { tab: "materials", item } : "materials"),
   // The nearest sample the crew has seen on this face: selected, so its mark and its Go show.
   sample: () => {

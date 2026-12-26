@@ -63,6 +63,7 @@ const SHAPES: Record<string, Shape> = {
   transfer: { structure: ID, item: S(), n: or(N, "string"), to: S() },
   jettison: { item: S(), n: or(N, "string") },
   unloadall: { structure: ID },
+  process: { structure: ID, item: S(), on: B },
   loadfor: { structure: ID, block: S(), n: N },
   access: { structure: ID, member: ID, role: or(S(), "null") },
   open: { structure: ID, on: B },

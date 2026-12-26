@@ -3,7 +3,7 @@
 // each sent through act() as the server would, with every refusal checked.
 // Usage: node scripts/inventory-path.mjs [seed]
 import { spawnFlyer, flyer } from "./flyer.mjs";
-import { waitFor } from "./lib/waits.mjs";
+import { waitFor, allow } from "./lib/waits.mjs";
 import { GOALS, newCrew, defaultCrew, createWorld, spawnShip, found, dock, act, step, planetAt, HOLD_RADII, DT, takeItem, basesInReach, machineStatus, structureCapacity, shipCap, totalOf, ORE_CHUNK_CAP, orePos, SCOOP_RADIUS } from "../client/sim/index.js";
 
 const seed = process.argv[2] ?? "inventory";
@@ -155,6 +155,8 @@ function holdAt(state, ship, p) {
   const l = machineStatus(state, base, lab);
   eq([l.state, l.text], ["waiting", "WAITING ON CARBON FOR STEEL"], "a lab with Steel set and iron in the pool waits on carbon for steel");
   base.items = { Clay: 4 };
+  eq([machineStatus(state, base, furnace).state, machineStatus(state, base, furnace).text], ["off", "CLAY: PROCESSING IS OFF"], "with clay in reach and its processing off the furnace says so");
+  allow(base, "Clay");
   eq(machineStatus(state, base, furnace).state, "running", "with clay in reach the furnace can start");
   for (let i = 0; i < 20; i++) step(state, DT);
   const r = machineStatus(state, base, furnace);
@@ -176,6 +178,8 @@ function holdAt(state, ship, p) {
   ship.items = { "Aluminum ore": 1 };
   eq(machineStatus(state, ship, kit).needs, [["Aluminum ore", 3], ["Regolith", 4]], "found, the ore is in its needs with the batch");
   ship.items = { "Aluminum ore": 3 };
+  eq(machineStatus(state, ship, kit).text, "ALUMINUM ORE: PROCESSING IS OFF", "aboard with its processing off, the Crucible says so");
+  allow(ship, "Aluminum ore");
   eq(machineStatus(state, ship, kit).state, "running", "with the raw aboard it starts");
 }
 
@@ -185,7 +189,7 @@ function holdAt(state, ship, p) {
   const { state, ship, p } = world();
   holdAt(state, ship, p);
   const cap = shipCap(ship);
-  ship.items = { Carbon: 6, "Aluminum ore": cap - 6 };
+  ship.items = { Carbon: 6, "Aluminum ore": cap - 6 }; allow(ship, "Aluminum ore");
   waitFor(ship, "battery", 6); // plan 72: six frames wait on Aluminum ingot
   step(state, DT);
   const kit = ship.pieces.find((q) => q.block === "cockpit");
