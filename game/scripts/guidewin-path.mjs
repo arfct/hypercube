@@ -119,7 +119,7 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
   }
   eq(materialsView(state, ship, true, null).length, ITEMS.length, "with Show all every item has a row");
   ship.items = { Stone: 1 };
-  const g = { step: "sensor", title: "Weld a Material sensor", how: "Weld it", block: "sensor", items: ["Stone"], act: { kind: "collect", item: "Stone", text: "Collect Stone" }, found: false, index: 0, total: 24 }, cost = BLOCKS.find((b) => b.id === "sensor").cost.Stone;
+  const g = { step: "sensor", title: "Add a sensor to your vehicle", how: "Weld it", block: "sensor", items: ["Stone"], act: { kind: "collect", item: "Stone", text: "Collect Stone" }, found: false, index: 0, total: 24 }, cost = BLOCKS.find((b) => b.id === "sensor").cost.Stone;
   const stone = materialsView(state, ship, false, g).find((r) => r.name === "Stone");
   eq([stone?.next, stone?.have, stone?.want], [true, 1, cost], `Stone on the Sensor step reads 1/${cost}`);
   eq(guideNeeds(g, heldOf(state, ship)), [{ item: "Stone", have: 1, want: cost }], "what the step needs, from the block's cost until the guide carries its own");
