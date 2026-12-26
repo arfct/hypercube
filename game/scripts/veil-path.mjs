@@ -110,7 +110,7 @@ if (fi) {
     "a toast": upper(veilText(know(), `No ${ore} known on this face`)),
   };
   for (const [where, text] of Object.entries(heardIn)) ok(text.includes(spoken.split(" ")[0]) && !new RegExp(`\\b${ore.split(" ")[0]}\\b`, "i").test(text), `heard in ${where}`, text);
-  ok(row(false)?.state === "heard" && row(false).go && !row(false).scan, "its Materials row is listed with All off, with Go (the act that resolves it) and no Scan");
+  ok(row(false)?.state === "heard" && row(false).go && row(false).scan, "its Materials row is listed with All off, with Go and Scan (the acts that resolve it; the Guide window shows one)");
   eq(itemState(ore), "heard", "the client's bound call agrees");
 
   // A viewer's state: the fog stays on the server, which sends the ores seen; the answer is the same.

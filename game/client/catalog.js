@@ -5,7 +5,7 @@
 // recipes); nothing here is typed twice. Pure text, no DOM: client/buildmenu.js turns it into rows.
 // (The catalog sheet that drew these as jgs cells went with plan 58; the blocks are the window's.)
 import { ITEMS, MACHINES, RECIPES, ALCHEMY_ONLY, FIXED_BATCHES, NOT_IN_GAME, itemOf, bedOf, blockOf } from "./sim/catalog.js";
-import { scanReason } from "./sim/world.js";
+import { scanReason, planetById, layoutOf, faceOf } from "./sim/world.js";
 import { RECORD_WORTH } from "./sim/research.js";
 import { crewOf } from "./sim/crew.js";
 import { basesInReach } from "./sim/inventory.js";
@@ -108,6 +108,8 @@ export function helpLines(name) {
 // written: plain when found, in the phonemic script when heard. A heard item is listed with All off too, with its
 // help (written in the script where it names what the crew has not found) and Go where a bed of it is known: the
 // veiled name stands beside the act that resolves it. A riddle row is the riddle and `seek`, how the item is come by.
+// Plan 47 as amended 2026-12-26: a raw the crew has not found carries Scan too. A raw never heard of is listed as its
+// riddle, with Scan, while a Material sensor is on a face that has a field of it.
 // Plan 71, workstream G: a found row carries `lore`, its riddle, kept as the row's last line.
 export function itemRows(state, ship, all, guide = null, goReason = null) {
   const know = knowledgeOf(state, ship, guide), nm = (r) => {
@@ -119,19 +121,20 @@ export function itemRows(state, ship, all, guide = null, goReason = null) {
   const held = heldOf(state, ship), needs = guideNeeds(guide, held), wants = new Map(needs.map((n) => [n.item, n]));
   const found = new Set(discovered(state, ship)), need = new Set(guide?.items ?? []), rows = [];
   const counts = (r) => { const n = wants.get(r.name); return { ...r, have: n && r.next ? n.have : held[r.name] ?? 0, ...(r.next ? { want: n?.want ?? null } : {}) }; };
+  const p = ship.surface && !ship.warp ? planetById(state, ship.surface) : null, here = new Set(p ? layoutOf(state, p, faceOf(ship, p)).fields.map((f) => f.ore) : []);
   for (const it of ITEMS) {
     // Not in the game yet (plan 64): listed only with All, by name, labelled so, found or not.
     if (it.notYet) { if (all) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: NOT_IN_GAME, found: true, notYet: true, lines: [it.hint] }); continue; }
-    // scan: a researched item with an ore field carries the Scan button, with why it may not run now (plan 47, 2026-11-15).
+    // scan: a raw with an ore field, and a found item made from one, carries the Scan button, with why it may not run now.
     // go: an item with a bed (an ore field, or rock for Stone) shown on its row carries the Go button.
-    const scan = found.has(it.name) && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
+    const scan = (found.has(it.name) || it.stage === "raw") && bedOf(it.name) ? { reason: scanReason(state, ship, it.name) } : null;
     const go = goReason && bedOf(it.name) && (found.has(it.name) || need.has(it.name) || heard(it.name)) ? { reason: goReason(it.name) } : null;
     if (need.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: found.has(it.name), next: true, lines: helpLines(it.name), scan, go });
     // A found item keeps its riddle (plan 71, Proposed 11): `lore`, the row's dim last line.
     else if (found.has(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: true, lines: helpLines(it.name), lore: it.hint, scan, go });
-    else if (heard(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: false, heard: true, lines: helpLines(it.name), scan: null, go });
+    else if (heard(it.name)) rows.push({ name: it.name, symbol: it.symbol, colour: it.colour, stage: it.stage, found: false, heard: true, lines: helpLines(it.name), scan, go });
     // A riddle is never shown alone (plan 71, Proposed 9): `seek` is how the item is come by, the act that resolves it.
-    else if (all) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint, seek: helpLines(it.name) });
+    else { const sensed = scan && !scan.reason && here.has(it.name); if (all || sensed) rows.push({ name: it.name, symbol: null, colour: null, stage: it.stage, found: false, hint: it.hint, seek: helpLines(it.name), ...(sensed ? { scan } : {}) }); }
   }
   // The needed items first, in the guide's order (the step's own, then what each is made from).
   const order = [...need];

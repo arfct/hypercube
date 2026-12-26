@@ -340,7 +340,7 @@ export function seenBy(state: WorldState, ship: Ship, p: Planet, face: number, x
 }
 export function faceOf(thing: { face?: number | null }, p: Planet): number { return thing.face ?? homeFace(p); }
 // The Sensor (plan 47 as amended 2026-11-15) is a Material sensor: it shows nothing by itself. Welded on a ship or a
-// base of the crew, it lets the crew scan the face it is on for one material it has researched (found): a scan shows
+// base of the crew, it lets the crew scan the face it is on for one material, found before or not: a scan shows
 // that material's ore fields on that face, through the fog, from then on (scanMaterial). Nothing else, no other face,
 // no view. A region scanner built in a base that uncovers a whole face is later work.
 export function sensesFace(state: WorldState, ship: Ship, p: Planet, face: number): boolean {
@@ -371,11 +371,11 @@ export function researched(state: WorldState, ship: Ship, name: string): boolean
   if (crew?.firsts?.includes(name) || (ship.items[name] ?? 0) > 0) return true;
   return !!crew && state.structures.some((s) => s.access?.crew === crew.id && (s.items[name] ?? 0) > 0);
 }
-// Why this ship may not scan its face for an item now, or null (plan 47 as amended 2026-11-15).
+// Why this ship may not scan its face for an item now, or null (plan 47 as amended 2026-12-26: the crew need not have
+// found the item, since a scan is how a first field of it is found).
 export function scanReason(state: WorldState, ship: Ship, name: string): string | null {
   const raw = bedOf(name);
   if (!raw) return "NOTHING TO SCAN FOR";
-  if (!researched(state, ship, name)) return "NOT RESEARCHED";
   const p = planetById(state, ship.surface);
   if (!p || ship.warp) return "NOT ON A SURFACE";
   const face = faceOf(ship, p);

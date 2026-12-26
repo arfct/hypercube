@@ -84,7 +84,7 @@ export function goalsView(state, ship, guide = null, held = {}) {
  *   go, a sample) marks none.
  *   Scan or Go, never both. Go when a bed is known (greyed with the reason when the ship cannot be sent: a rover and
  *   a field over the range); Scan when none is known and the ship's face is not scanned for it; where the face is
- *   scanned, or the item cannot be scanned for yet, Go greyed with what is known.
+ *   scanned, or the row has no Scan (a refined item not found yet), Go greyed with what is known.
  * bed(name): beds.js nearestBed's answer for the ship, { best } or { why }; without it a row has no Go.
  */
 export function materialsView(state, ship, all, guide = null, bed = null) {

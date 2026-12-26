@@ -107,7 +107,7 @@
      buttons and the camera control (1.4 buttons) share one row. */
   :root { --b:min(56px, calc((100vw - 44px - var(--sal) - var(--sar)) / 7.6)); }
   #menus, #strip { gap:4px; max-width:none; }
-  /* Build mode has a third button, Redo (plan 72): where the row cannot hold them all, Autopilot gives way while editing; opening it would leave build mode. */
+  /* Build mode has a third button, Redo (plan 72): where the row cannot hold them all, Navigate gives way while editing; opening it would leave build mode. */
   @media (max-width:560px) { #bar:has(#btnEdit.on) #btnGo { display:none; } }
   .ib.act { width:var(--b); min-width:var(--b); height:var(--b); border:0; background:none; }
   .ib.act .t { display:none; }
@@ -353,9 +353,9 @@
 <div id="cam"></div>
 <div id="bar">
   <div id="menus">
-    <button id="btnGo" class="ib act" aria-label="Autopilot" title="Autopilot: send the ship to a recent destination, home or a lane" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Autopilot</span></button>
+    <button id="btnGo" class="ib act" aria-label="Navigate" title="Navigate" aria-haspopup="menu" aria-expanded="false"><span class="ms">navigation</span><span class="t">Navigate</span></button>
     <button id="btnInv" class="ib act" aria-label="Inventory" title="Inventory: cargo, the base in reach and its machines (I)"><span class="ms">pallet</span><span class="t">Inventory</span></button>
-    <button id="btnGuide" class="ib act" aria-label="Guide" title="Guide: goals, materials and research (K)" aria-expanded="false"><span class="ms">checklist</span><span class="t">Guide</span></button>
+    <button id="btnGuide" class="ib act" aria-label="Guide" title="Guide (K)" aria-expanded="false"><span class="ms">checklist</span><span class="t">Guide</span></button>
     <button id="btnEdit" data-act="edit" class="ib act" aria-label="Edit" title="Edit: build mode, lay and weld pieces (V)"><span class="ms">architecture</span><span class="t">Edit</span><kbd data-code="KeyV">V</kbd></button>
   </div>
   <!-- The actions start hidden: setActions() shows the ones the context allows, so nothing unfiltered flashes at load. -->
@@ -378,7 +378,7 @@
     <button id="btnMore" class="ib act" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
   </div>
 </div>
-<div id="goMenu" class="menu" role="menu" hidden></div>
+<div id="goMenu" class="menu" role="menu" aria-label="Navigate" hidden></div>
 <div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="jobsMenu" class="menu right" role="menu" hidden></div>
 <div id="recipeMenu" class="menu right" role="menu" aria-label="Recipes" hidden></div>

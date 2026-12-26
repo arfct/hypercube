@@ -106,7 +106,7 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
 }
 
 // The Material sensor (plan 47 as amended 2026-11-15): it opens no view and shows nothing by itself; a Scan for a
-// researched material shows that material's fields on the face it is on, to its crew, and only that face.
+// material shows that material's fields on the face it is on, to its crew, and only that face.
 {
   const w = S.createWorld("sight", 0), sh = S.spawnShip(w, "EYE");
   run(w, 1);
@@ -114,14 +114,14 @@ check("the Record is an exotic with its glyph", S.itemOf("Record")?.symbol === "
   const p = S.planetById(w, sh.surface), face = S.faceOf(sh, p), fields = S.layoutOf(w, p, face).fields;
   const hidden = fields.findIndex((f, i) => !S.fieldKnown(w, sh, p, face, i)), ore = hidden >= 0 ? fields[hidden].ore : null;
   check("on a new face some field is in fog", !!p && hidden >= 0, { surface: sh.surface, fields: fields.length });
-  check("without a Sensor a scan is refused", S.scanReason(w, sh, ore) === "NOT RESEARCHED" || S.scanReason(w, sh, ore) === "NEEDS A MATERIAL SENSOR ON THIS FACE", S.scanReason(w, sh, ore));
+  check("without a Sensor a scan is refused", S.scanReason(w, sh, ore) === "NEEDS A MATERIAL SENSOR ON THIS FACE", S.scanReason(w, sh, ore));
   sh.pieces.push({ ...piece("sensor", 9, 9), welded: false });
   check("a Sensor frame not yet welded senses nothing", !S.sensesFace(w, sh, p, face));
   sh.pieces.pop(); sh.pieces.push(piece("sensor", 9, 9));
   check("a welded Material sensor shows nothing by itself", S.sensesFace(w, sh, p, face) && !S.fieldKnown(w, sh, p, face, hidden));
-  check("an unresearched material cannot be scanned for", S.scanMaterial(w, sh, ore) === "NOT RESEARCHED");
-  sh.items[ore] = 1;
-  check("a researched one can", S.scanMaterial(w, sh, ore) === null, S.scanReason(w, sh, ore));
+  check("a material the crew has not found can be scanned for", !S.researched(w, sh, ore) && S.scanMaterial(w, sh, ore) === null, S.scanReason(w, sh, ore));
+  check("the scan does not count as finding it", !S.researched(w, sh, ore));
+  check("what has no field cannot be scanned for", S.scanMaterial(w, sh, "Scrap") === "NOTHING TO SCAN FOR");
   check("the scan shows every field of that ore on the face, and no other ore's", fields.every((f, i) => f.ore !== ore || S.fieldKnown(w, sh, p, face, i)) && fields.some((f, i) => f.ore !== ore && !S.fieldKnown(w, sh, p, face, i)));
   const other = face === 0 ? 1 : face - 1;
   check("and nothing on another face", S.scannedOres(w, sh, p, other).length === 0);
