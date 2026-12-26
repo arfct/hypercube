@@ -10,7 +10,6 @@
   "workers_dev": true,
   "routes": [
     { "pattern": "hypercube.fyi", "custom_domain": true },
-    { "pattern": "www.hypercube.fyi", "custom_domain": true },
     // The old domain: server/index.ts redirects it here.
     { "pattern": "exospace.fyi", "custom_domain": true },
     { "pattern": "www.exospace.fyi", "custom_domain": true }

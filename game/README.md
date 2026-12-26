@@ -303,7 +303,7 @@ npx wrangler d1 migrations apply hypercube --remote
 npm run deploy     # builds the sim and the client bundle, then wrangler deploy
 ```
 
-`wrangler.jsonc` names the Worker `hypercube` on the Artifact account, serves `client/` as static assets with the Worker in front (`run_worker_first`, so `/w/<id>` serves `index.html` and `/parties/world/<id>` reaches the Durable Object), and declares the `World` class as a SQLite-backed Durable Object (`new_sqlite_classes`). Custom domains `hypercube.fyi` and `www.hypercube.fyi`, which also sends the sign-in codes (`play@hypercube.fyi`); workers.dev stays up. A cron trigger runs the cleanup once a day.
+`wrangler.jsonc` names the Worker `hypercube` on the Artifact account, serves `client/` as static assets with the Worker in front (`run_worker_first`, so `/w/<id>` serves `index.html` and `/parties/world/<id>` reaches the Durable Object), and declares the `World` class as a SQLite-backed Durable Object (`new_sqlite_classes`). Its custom domain is `hypercube.fyi`, which also sends the sign-in codes (`play@hypercube.fyi`); `exospace.fyi` and `www.exospace.fyi` redirect there. workers.dev stays up. A cron trigger runs the cleanup once a day.
 
 `CONSOLE_CHEATS` is `"on"` in `wrangler.jsonc`, so the console's cheats work on the deployed game for every signed-in player and for an agent with the `console` scope. That is the owner's decision while the game is in development (plan 64, Settled), with every use told to the other players in the world (Console, below). `"off"` refuses every cheat on both paths, which `scripts/server-live.mjs` proves against a second Worker.
 
