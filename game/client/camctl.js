@@ -134,12 +134,12 @@ export function createCameraControl(container, handlers) {
   // The control sits under `anchor` (the top-right readout) and follows that box's height as its lines come and go.
   function below(anchor, gap = 8) {
     const place = () => {
-      const r = anchor.hidden ? null : (anchor.querySelector("canvas") ?? anchor).getBoundingClientRect(), c = container.getBoundingClientRect(), under = r && r.height && r.right > c.left && r.left < c.right;
-      container.style.setProperty("--cam-top", `${Math.round(under ? r.bottom + gap : gap)}px`);
+      const r = anchor.hidden || "faded" in anchor.dataset ? null : (anchor.querySelector("canvas") ?? anchor).getBoundingClientRect(), c = container.getBoundingClientRect(), under = r && r.height && r.right > c.left && r.left < c.right;
+      container.style.setProperty("--cam-top", under ? `${Math.round(r.bottom + gap)}px` : `calc(${gap}px + var(--sat, 0px))`);
     };
     if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(anchor);
     // The readout's canvas is made and sized after its box is, which the box's own size does not show.
-    if (typeof MutationObserver === "function") new MutationObserver(place).observe(anchor, { childList: true, subtree: true, attributes: true, attributeFilter: ["width", "height", "style", "hidden"] });
+    if (typeof MutationObserver === "function") new MutationObserver(place).observe(anchor, { childList: true, subtree: true, attributes: true, attributeFilter: ["width", "height", "style", "hidden", "data-faded"] });
     addEventListener("resize", place); place();
     return place;
   }

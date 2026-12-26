@@ -86,7 +86,7 @@ import {
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
-  faceView,
+  faceView, crumbsShown,
 } from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -158,7 +158,7 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden && !("faded" in e.dataset)).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
@@ -1522,7 +1522,7 @@ export function drawTelemetry(me) {
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   updateGuide();
   picker.refreshBlocks(); guideWin?.refresh(); refreshPickedControls();
-  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
+  if (!me) { setQuiet(null); ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
@@ -1541,6 +1541,7 @@ export function drawTelemetry(me) {
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
+  setQuiet(me);
   tradeSheet.update(state, me);
   inventory.update(); // throttled to 5 a second inside; nothing while closed
   setDampingRow(damping(me));
@@ -1550,6 +1551,26 @@ export function drawTelemetry(me) {
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
+// The status text at the top corners fades TELEMETRY_MS after your ship is first on screen. It is back while the More
+// menu is open, while there is no ship, and while the ship is in a hazard or wrecked, which must be read.
+const TELEMETRY_MS = 8000;
+let telemetrySince = 0, telemetryQuiet = false;
+function setQuiet(me) {
+  const now = performance.now();
+  if (!me) telemetrySince = 0; else telemetrySince ||= now;
+  const quiet = !!me && now - telemetrySince > TELEMETRY_MS && menuOpen !== "more" && !shipHazardLine(state, me) && !wreckLine(state, me);
+  if (quiet === telemetryQuiet) return;
+  telemetryQuiet = quiet;
+  for (const e of [ui.catalog, ui.ship]) e.toggleAttribute("data-faded", quiet);
+  placeUnderTelemetry();
+}
+// The bar shows what the crew can use: Build from the Stone the first block costs, Inventory from the first item held
+// by the ship or the crew's bases, Autopilot once a step is done or the ship is off the ground. A crew with a step done or a base keeps Build, so spending its Stone hides nothing.
+function barGate(me) {
+  if (!me || !state) return { go: false, build: false, inventory: false };
+  const items = held() ?? {}, any = Object.values(items).some((n) => n > 0), begun = goalsFor(state, me).count > 0 || nearbyStructures(state, me).length > 0;
+  return { go: begun || !me.surface || !!me.order || !!me.queue?.length, build: begun || editing || (items.Stone ?? 0) >= blockOf("sensor").cost.Stone, inventory: any || inventory.open };
+}
 // The two top blocks share the top edge at every width, half the screen each, a line too long for its half cut with an
 // ellipsis. What sits under them (the strip, the crew) is placed when either changes size, not every frame (plan 65).
 function placeUnderTelemetry() { crewTopAt = null; guideCtl.place(); }
@@ -1582,14 +1603,17 @@ function setStrip(me) {
   barPrimary = me && state ? primaryAction(state, me, barView()) : null;
   landMark = me && state ? landMarkOf(state, me, selection, landIntent) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
-  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
+  const gate = barGate(me);
+  $("btnInv").hidden = $("btnInvRow").hidden = !gate.inventory; ui.go.hidden = !gate.go;
+  document.body.toggleAttribute("data-noinv", !gate.inventory); // the Guide window's Inventory tab (buildwin.css)
+  const key = JSON.stringify([gate.build, ...acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden])]);
   if (key === barKey) return;
   barKey = key;
   for (const a of acts) {
     const b = barButtons.get(a.id);
     b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
     // Only the menu row's buttons (Edit) are shown by the bar; the strip's are shown by setActions.
-    if (b.closest("#menus")) b.hidden = !!a.hidden;
+    if (b.closest("#menus")) b.hidden = !!a.hidden || (a.id === "edit" && !gate.build);
     b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
     b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = shortLabel(a.id, a.label);
   }
@@ -1954,12 +1978,26 @@ function pick3(px, py) {
 // The edge markers (plan 71, client/markers.js): the crew's bases, crewmates and the guide's target, when off screen.
 // The guide's target is the nearest known bed of the first thing the next step needs that has one on this face.
 let guideAimState = null, guideAim = null;
-function guideTarget() {
+export function guideTarget() {
   if (state === guideAimState) return guideAim;
   guideAimState = state; guideAim = null;
   const g = guide(), me = myShip();
   if (!g || !me || !me.surface) return null;
-  for (const k of g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  const face = me.face ?? homeFace(planet(me.surface)), a = g.act ?? {};
+  // A journey to a base: the base, when it stands on this face.
+  if (a.to) {
+    const s = structure(a.to);
+    if (s && s.plane === "surface" && s.planet === me.surface && (s.face ?? homeFace(planet(me.surface))) === face) { const c = baseCentre(s); guideAim = { sel: { kind: "structure", id: s.id, field: null }, name: s.name, id: me.surface, face, x: c[0] - 0.5, y: c[1] - 0.5 }; }
+    return guideAim;
+  }
+  if (a.item === "Sample") {
+    const sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS, far = (q) => Math.hypot(q.x - sx, q.y - sy);
+    const q = samplesFor(state, planet(me.surface), face).filter((e) => e.up && seenShown(e.x, e.y)).sort((m, n) => far(m) - far(n))[0];
+    if (q) guideAim = { sel: { kind: "sample", id: me.surface, face, field: null, x: q.x, y: q.y }, name: "Sample", id: me.surface, face, x: q.x, y: q.y };
+    return guideAim;
+  }
+  // The thing the act asks for first, then the rest of what the step is short of.
+  for (const k of a.kind === "collect" && a.item ? [a.item, ...g.items] : g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
   return guideAim;
 }
 initMarkers({
@@ -2717,7 +2755,7 @@ function keepInView(el) {
   if (r.top < room - 0.5) el.style.maxHeight = `${Math.max(120, Math.floor(r.height - (room - r.top)))}px`;
   if (r.right > vw - 4) el.style.left = `${Math.max(4, r.left - (r.right - (vw - 4)))}px`;
 }
-function fitPanels() { for (const el of [ui.win, $("inventory"), ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
+function fitPanels() { for (const el of [ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host, ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
 { let queued = false; const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placePanels(); }); };
   const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host]) if (e) ro.observe(e);
   for (const [, p] of Object.values(MENUS)) ro.observe(p); }
@@ -2898,6 +2936,9 @@ window.__dbg = (what, arg) => {
   if (what === "screenOf") { const s = arg?.kind === "structure" ? structure(arg.id) : null; if (!s) return null; const f = structureFrame(s), q = view.project(f.ox + (f.n / 2) * f.step, f.oy + (f.n / 2) * f.step, 0); return [q[0], q[1]]; }
   if (what === "shadow") { const o = sceneObjects.ships.get(myShipId), m = o?.shadow?.mesh; return m ? { visible: m.visible, z: m.position.z, shipZ: o.station.group.position.z, w: m.scale.x, d: m.scale.y } : null; }
   if (what === "markers") return markersShown();
+  // The breadcrumbs drawn, and how far the guide's target is from the ship in cells (null without one).
+  if (what === "crumbs") { const me = myShip(), t = guideTarget(); return { shown: crumbsShown, target: t && t.name, far: t && me ? Math.hypot(t.x + 0.5 - me.x / CELL_UNITS, t.y + 0.5 - me.y / CELL_UNITS) : null, order: !!me?.order }; }
+  if (what === "quiet") return { faded: telemetryQuiet, gate: barGate(myShip()), shown: ["btnGo", "btnInv", "btnGuide", "btnEdit", "btnMore"].filter((id) => $(id).getClientRects().length > 0), strip: [...document.querySelectorAll("#strip > *")].filter((e) => e.getClientRects().length > 0).map((e) => e.id || e.dataset.act) };
   // The open cell nearest the ship whose next cell along the ship's heading is range (for the range line's check).
   if (what === "rangeAhead") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const L = layoutOf(p, me.face ?? homeFace(p)), hx = Math.cos(me.heading), hy = Math.sin(me.heading), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
     for (let y = 1; y < L.side - 1; y++) for (let x = 1; x < L.side - 1; x++) { if (L.ground(x, y) !== 0 || L.ground(Math.floor(x + 0.5 + hx), Math.floor(y + 0.5 + hy)) !== RANGE) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }

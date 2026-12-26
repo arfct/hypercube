@@ -22,6 +22,7 @@
 //   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
 //   --lore    runs only the lore session's (plan 71, workstream G): the introduction on a new universe, riddles kept on rows and written in the feed, a Record read.
 //   --feedback runs only the feedback sheet's: More's row, the screenshot (map and interface), a report as sent, keys kept from the game.
+//   --quiet   runs only a new player's first screen: the fading status text, the bar's gates, the breadcrumbs, every menu in view; =WxH,... sets the sizes.
 //   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
@@ -30,6 +31,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CELL_UNITS } from "../client/sim/index.js";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? "1"] : [a, "1"]; }));
 const GAME = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -127,7 +129,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("faces") ? (name === "faces" ? "VD" : "VP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("faces") ? (name === "faces" ? "VD" : "VP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : name.startsWith("quiet") ? `Q${name.slice(5, 8)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -193,6 +195,10 @@ async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
 // place there and Inventory is the fourth tab of the Guide window's head.
 async function barChecks(p, T, where = "") {
   const { run } = p;
+  // Inventory and Build wait for something held: Stone is lent to a crew that has none and taken back at the end.
+  const gate = (await p.dbg("quiet"))?.gate, lent = !gate?.inventory || !gate?.build;
+  const con = async (line) => { await p.dbg("console", line); await sleep(700); await p.dbg("console", false); await sleep(500); };
+  if (lent) await con("give Stone 3");
   const bar = await run(`(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && getComputedStyle(e).display !== "none"; }; const box = (e) => { const r = e.getBoundingClientRect(); return { id: e.id, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; }; const m = document.getElementById("menus"), s = document.getElementById("strip"), c = document.getElementById("cam"); return { w: innerWidth, h: innerHeight, order: [...m.children].map((e) => e.id), menus: [...m.children].filter(vis).map(box), strip: [...s.children].filter(vis).map(box), cam: c && vis(c) ? box(c) : null, scrolls: m.scrollWidth > m.clientWidth + 1, inv: vis(document.getElementById("btnInv")), invTab: vis(document.querySelector("#guideWin .gd-inv") ?? document.body) && !!document.querySelector("#guideWin .gd-inv")?.getClientRects().length }; })()`);
   const all = [...(bar?.menus ?? []), ...(bar?.strip ?? [])], i = bar?.order ?? [];
   check(T(`the Guide button sits between Inventory and Edit${where}`), i.indexOf("btnGuide") === i.indexOf("btnInv") + 1 && i.indexOf("btnEdit") === i.indexOf("btnGuide") + 1, i);
@@ -219,6 +225,7 @@ async function barChecks(p, T, where = "") {
     check(T(`which opens the inventory${where}`), (await p.dbg("inventory")).open && !(await p.dbg("guideWin")).open);
     await p.dbg("inventory", false); await sleep(300);
   }
+  if (lent) await con("take Stone 3");
   return bar;
 }
 // The Guide window (plan 71, workstream D): opened by the bar's button and K, its three tabs, costs with what is
@@ -1120,6 +1127,65 @@ async function fitSession(name, { w, h, mobile }) {
   await run(`(() => { delete window.innerHeight; dispatchEvent(new Event("resize")); })()`);
   await dbg("window", false); await dbg("edit", false); await sleep(500);
 }
+// The quiet screen: a new player's first view. The status text fades and is back with the More menu, the bar holds only
+// what can be used, the guide's line leads to a place on the ground, and every menu and window is inside the screen.
+async function quietSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  await run(PAGE_FIT); await dbg("howto", false);
+  const con = async (line) => { await dbg("console", line); await sleep(700); await dbg("console", false); await sleep(700); };
+  const opacity = () => run(`["catalog", "ship"].map((id) => +getComputedStyle(document.getElementById(id)).opacity)`);
+  const q0 = await dbg("quiet"); await shot("1-load");
+  check(T("a new player's bar has no Autopilot, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
+  check(T("the status text fades after load"), !!(await until(`window.__dbg("quiet").faded`, 15000)));
+  await sleep(900); check(T("and is not drawn"), (await opacity()).every((o) => o === 0), await opacity());
+  const g = await dbg("guide"), strip = await run(`__fit.out("#guide")`);
+  check(T("the progression stays, inside the view"), !!g?.guide && strip === "", { strip, text: g?.text });
+  // Worlds differ: the ship may start on what it is asked for. There are breadcrumbs exactly where the target is 1.5
+  // cells away or more; the ship is moved until one is.
+  const right = (c) => !!c && (c.far !== null && c.far >= 1.5 ? !!c.shown && c.shown.points >= 2 && !!c.shown.name : c.shown === null);
+  const seen = [await dbg("crumbs")];
+  for (const [dx, dy] of [[8, 0], [-8, 0], [0, 8], [0, -8], [16, 0], [0, 16]]) {
+    if (seen.at(-1)?.shown) break;
+    const at = await dbg("ship");
+    await con(`tp ${Math.floor(at.x / CELL_UNITS) + dx} ${Math.floor(at.y / CELL_UNITS) + dy}`); await sleep(1500);
+    seen.push(await dbg("crumbs"));
+  }
+  check(T("breadcrumbs are drawn exactly when the next act's place is away from the ship"), seen.every(right), seen);
+  // A world where the crew has seen no bed of what is asked for has nowhere to point.
+  if (seen.every((c) => c?.target === null)) console.log(`note ${T("no place for the next act is known in this world, so no breadcrumbs")}`);
+  else check(T("and lead there"), !!seen.at(-1)?.shown, seen);
+  await shot("2-quiet");
+  await dbg("menu", "more"); await sleep(1000);
+  check(T("the status text is back with the More menu"), (await opacity()).every((o) => o === 1), await opacity());
+  await shot("3-more"); await dbg("menu", null); await sleep(1000);
+  check(T("and gone when it closes"), (await opacity()).every((o) => o === 0), await opacity());
+  await con("give Stone 1"); const q1 = await dbg("quiet");
+  check(T("one Stone brings Inventory and not Build"), q1?.gate?.inventory === true && q1.gate.build === false && !q1.shown.includes("btnEdit"), q1);
+  await con("give Stone 2"); const q3 = await dbg("quiet");
+  check(T("the first block's Stone brings Build"), q3?.shown?.includes("btnEdit"), q3);
+  await shot("4-stone");
+  for (const [label, sel, open, close] of [
+    ["Autopilot menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
+    ["More menu", "#menu", () => dbg("menu", "more"), () => dbg("menu", null)],
+    ["inventory", "#inventory", () => dbg("inventory", true), () => dbg("inventory", false)],
+    ["Guide window", "#guideWin", () => dbg("guideWin", "goals"), () => dbg("guideWin", false)],
+    ["settings", "#settings .box", () => dbg("settings", true), () => dbg("settings", false)],
+    ["Crew window", "#crewWin", () => dbg("windows", { crew: true }), () => dbg("windows", { crew: false })],
+    ["Chat window", "#chatWin", () => dbg("windows", { chat: true }), () => dbg("windows", { chat: false })],
+    ["how-to", "#howto .box", () => dbg("howto", true), () => dbg("howto", false)],
+    ["build window", "#buildWin", async () => { await dbg("edit", true); await sleep(700); await dbg("window", true); }, async () => { await dbg("window", false); await dbg("edit", false); }],
+  ]) {
+    await open(); await sleep(700);
+    const out = await run(`__fit.out(${JSON.stringify(sel)})`); check(T(`the ${label} is inside the view`), out === "", out ?? "not shown");
+    // Nor is any of its buttons cut at the side, where nothing scrolls to it.
+    const cut = await run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return ["no window"]; const w = e.getBoundingClientRect(); return [...e.querySelectorAll("button, input")].filter((b) => b.getClientRects().length && !b.closest(".bw-tabs")).map((b) => [b.getAttribute("aria-label") || b.textContent.trim().slice(0, 20) || b.className, b.getBoundingClientRect()]).filter(([, r]) => r.width > 1 && (r.left < w.left - 1 || r.right > w.right + 1)).map(([n, r]) => n + " " + Math.round(r.left) + ".." + Math.round(r.right) + " in " + Math.round(w.left) + ".." + Math.round(w.right)); })()`);
+    check(T(`no button of the ${label} is cut at the side`), Array.isArray(cut) && cut.length === 0, cut);
+    await shot(`5-${label.replace(/ /g, "-").toLowerCase()}`); await close(); await sleep(400);
+  }
+  check(T("the console is clean"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 // The camera control, the cursor, hover names, the flight shadow and the edge markers (plan 71, workstream F), each
 // player in a fresh world. --camera runs it alone. The cursor and the hover are a mouse's, so the desktop's only.
 async function cameraSession(name, { w, h, mobile }) {
@@ -1887,6 +1953,8 @@ try {
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
+  } else if (args.quiet) {
+    for (const [w, h] of (args.quiet === "1" ? "1280x800,810x1050,390x664,320x568,844x390" : args.quiet).split(",").map((x) => x.split("x").map(Number))) await quietSession(`quiet${w}`, { w, h, mobile: w < 1100 });
   } else if (args.fit) {
     const sizes = (args.fit === "1" ? "810x1050,573x1017,390x664,844x390,1024x700" : args.fit).split(",").map((x) => x.split("x").map(Number));
     for (const [w, h] of sizes) await fitSession(`fit${w}`, { w, h, mobile: w < 1100 });

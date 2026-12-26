@@ -34,7 +34,10 @@
   .sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:pre; }
   #catalog { left:var(--sal); top:var(--sat); width:calc(50vw - var(--sal) - 4px); overflow:hidden; }
   #ship { right:var(--sar); top:var(--sat); text-align:right; width:calc(50vw - var(--sar) - 4px); overflow:hidden; }
-  #catalog, #ship { box-sizing:border-box; }
+  #catalog, #ship { box-sizing:border-box; transition:opacity .6s; }
+  /* The status text goes a few seconds after load and is back while the More menu is open (client/main.js setQuiet). */
+  #catalog[data-faded], #ship[data-faded] { opacity:0; }
+  @media (prefers-reduced-motion: reduce) { #catalog, #ship { transition:none; } }
   #awaylog { left:var(--sal); bottom:104px; max-width:60vw; }
   #recentchat { left:var(--sal); bottom:104px; max-width:min(420px, 75vw); padding-top:0; padding-bottom:0; }
   #recentchat[hidden] { display:none; }
@@ -91,7 +94,7 @@
   .menu .row { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:0; background:none; text-align:left; white-space:nowrap; }
   .menu .row:hover { background:var(--fill2); }
   .menu .row .ms { font-size:20px; flex:none; width:20px; }
-  .menu .row .t { flex:1; }
+  .menu .row .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .menu .row kbd { font:inherit; font-size:var(--cell-font); color:var(--dim); border:0; padding:0; margin-left:var(--cell-w); }
   .menu .row.on { color:var(--flag); background:none; border:0; }
   .menu .row.sub { padding-left:32px; }
