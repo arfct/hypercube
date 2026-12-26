@@ -166,6 +166,10 @@
   #settings .row .t { flex:1; }
   #settings .row .v { color:var(--flag); letter-spacing:0; }
   #settings .row[hidden] { display:none; }
+  #settings [data-browser-only][hidden] { display:none; }
+  /* Inside Discord (client/discord.js): the line shown while joining, and the small layouts, which keep the view and drop the controls. */
+  #discordStatus { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:24px; text-align:center; background:var(--bg); color:var(--lav); font:14px/1.5 ui-monospace, monospace; }
+  html.discord-small body > :not(#map):not(#labels):not(#discordStatus) { visibility:hidden !important; }
   #settings .row kbd { font:inherit; font-size:var(--cell-font); color:var(--dim); border:0; padding:0; margin-left:var(--cell-w); }
   #settings .row.on { color:var(--flag); background:none; border:0; }
   #settings .row.on kbd { color:var(--flag); border-color:var(--flag); }
@@ -400,13 +404,13 @@
   <div class="box">
     <h2 id="settingsTitle">Settings</h2>
     <!-- Universes (plan 70): this universe's link and join code, join one by code, start a fresh one, the recent ones. -->
-    <div class="h">Universe</div>
-    <div class="row agentrow"><span class="ms">public</span><span class="t">Link</span><span class="u" id="dlgWorldUrl"></span><button id="dlgWorldCopy" class="ib" aria-label="Copy universe link" title="Copy universe link"><span class="ms">content_copy</span></button></div>
+    <div data-browser-only class="h">Universe</div>
+    <div data-browser-only class="row agentrow"><span class="ms">public</span><span class="t">Link</span><span class="u" id="dlgWorldUrl"></span><button id="dlgWorldCopy" class="ib" aria-label="Copy universe link" title="Copy universe link"><span class="ms">content_copy</span></button></div>
     <div class="line" id="dlgWorldCodeLine"><span class="t">Join code</span><span id="dlgWorldCode"></span></div>
-    <input id="dlgWorldName" placeholder="join code" aria-label="Join code" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-    <button id="dlgWorldJoin" class="row"><span class="ms">login</span><span class="t">Join<span class="in" id="dlgWorldJoinV"></span></span></button>
-    <button id="dlgWorldNew" class="row"><span class="ms">add</span><span class="t">New universe<span class="in" id="dlgWorldNewV"></span></span></button>
-    <div id="dlgWorldRecent"></div>
+    <input data-browser-only id="dlgWorldName" placeholder="join code" aria-label="Join code" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+    <button data-browser-only id="dlgWorldJoin" class="row"><span class="ms">login</span><span class="t">Join<span class="in" id="dlgWorldJoinV"></span></span></button>
+    <button data-browser-only id="dlgWorldNew" class="row"><span class="ms">add</span><span class="t">New universe<span class="in" id="dlgWorldNewV"></span></span></button>
+    <div data-browser-only id="dlgWorldRecent"></div>
     <div class="h" id="steeringHead">Steering</div>
     <div role="radiogroup" aria-labelledby="steeringHead">
       <button class="row" role="radio" data-steering="turn"><span class="ms">radio_button_checked</span><span class="t">Turn: rotate, up thrusts</span></button>
