@@ -10,6 +10,7 @@ import { createPicker, hasSides, blockRowEl, itemRowEl, actButton } from "./pick
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
+import { discord } from "./discord.js";
 import { loadAccount, createGate, putSettings, putHandle, signOut } from "./account.js";
 import { createUniverses } from "./universes.js";
 import { worldFromPath } from "./sim/worldname.js";
@@ -255,7 +256,7 @@ const beds = createBeds({
 });
 const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name), showBed = (name) => beds.show(name);
 // Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
-const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
+const worldId = discord ? discord.world : worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 // Universes (plan 70): Settings' Universe section and the gate's line.
 // The universes this device had opened before this load: one of them has been seen (client/lore.js introDue).
@@ -340,11 +341,11 @@ const net = connect(worldId, {
   onClose() { toast("LINK LOST, RECONNECTING"); sound.cue("linklost"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
   onStop(why) { linkStopped(why); },
-});
+}, discord ? discord.ticket : null);
 // The socket's three final ends (net.js, plan 64). Signed out: the gate, as the Sign out row leaves it.
 // The account's fifth socket closed this one, or the world is full: a notice over the game with one
 // button, which opens one new socket; nothing retries behind it.
-const HALTS = { tabs: ["TOO MANY TABS OPEN", "THIS ONE WAS DISCONNECTED", "PLAY HERE"], full: ["WORLD FULL", "TRY AGAIN IN A MOMENT", "RETRY"] };
+const HALTS = { tabs: ["TOO MANY TABS OPEN", "THIS ONE WAS DISCONNECTED", "PLAY HERE"], full: ["WORLD FULL", "TRY AGAIN IN A MOMENT", "RETRY"], discord: ["DISCORD SESSION ENDED", "CLOSE THE ACTIVITY AND OPEN IT AGAIN", "RETRY"] };
 function linkStopped(why) {
   if (pilotOn) dropStick();
   if (why === "signedOut") {
@@ -2466,7 +2467,7 @@ function setSettings(on) {
   if (on && unmodal) return;
   const opener = document.activeElement;
   settingsOpen = on; ui.dialog.hidden = !on;
-  agentAccess.show(on, !!(account && account.user));
+  agentAccess.show(on, !!(account && account.user) && !discord);
   if (on) { closeOthers("settings"); universes.refresh(); refreshSettings(); ui.dlgClose.focus(); unmodal = modal(ui.dialog, { opener, initial: ui.dlgClose, onClose: () => { unmodal = null; if (settingsOpen) setSettings(false); } }); }
   else if (unmodal) { const u = unmodal; unmodal = null; u(); }
 }
@@ -2476,7 +2477,7 @@ function refreshSettings() {
   ui.dlgDamping.classList.toggle("on", on); ui.dlgDamping.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgDamping.setAttribute("aria-checked", String(on));
   ui.dlgPad.textContent = gamepad.pad.connected ? gamepad.pad.id : "none";
   const signedIn = !!(account && account.user);
-  ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
+  ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn || !!discord;
   ui.dlgHandleV.textContent = (account && account.handle) || "";
   // Sound, Music, Ambience and Distance sliders.
   const dist = localStorage.getItem("exo.distance") ?? "0"; ui.dlgDistance.value = dist; ui.dlgDistanceV.textContent = dist;
@@ -2493,6 +2494,9 @@ function refreshSettings() {
 ui.settings.addEventListener("click", () => setSettings(true));
 const feedback = createFeedback({ view });
 $("btnFeedback").addEventListener("click", () => feedback.open());
+// Inside Discord the channel is the universe, and Discord's proxy reaches only this Worker: no links to
+// other universes and no feedback relay. Signing out and Agent access go too (setSettings, refreshSettings).
+if (discord) for (const e of [$("btnFeedback"), ...document.querySelectorAll("[data-browser-only]")]) e.hidden = true;
 
 // Sound and Music sliders.
 ui.dlgSoundVol.addEventListener("input", () => { ui.dlgSoundVolV.textContent = ui.dlgSoundVol.value; localStorage.setItem("exo.sound", ui.dlgSoundVol.value); sound.setVolumes(); });

@@ -17,7 +17,7 @@ const sha = process.env.GITHUB_SHA || execFileSync("git", ["rev-parse", "HEAD"],
 
 const watch = process.argv.includes("--watch");
 const options = {
-  entryPoints: ["client/main.js", "client/build.js"],
+  entryPoints: ["client/main.js", "client/build.js", "client/discord-sdk.js"],
   bundle: true, format: "esm", target: "es2022", outdir: "client/dist",
   define: { __BUILD_SHA__: JSON.stringify(sha.slice(0, 12)) },
   minify: !watch, sourcemap: watch, logLevel: "info",

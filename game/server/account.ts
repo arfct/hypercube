@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { emailOTP } from "better-auth/plugins";
 import { normalizeName, readSettings, settingsPatch, type Settings } from "../sim/account.js";
+import { isDiscordWorld, readTicket, TICKET_HEADER } from "./discord.js";
 
 export type Env = {
   World: DurableObjectNamespace;
@@ -23,6 +24,13 @@ export type Env = {
   /** Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): this game's Google web client and the shared Apple Services ID. */
   GOOGLE_CLIENT_ID?: string;
   APPLE_CLIENT_ID?: string;
+  /** The Discord Activity (server/discord.ts): the application's client id and secret. Unset turns it off. */
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  /** The application's bot token, for the activity instance API: with it a world belongs to the channel, not the launch. */
+  DISCORD_BOT_TOKEN?: string;
+  /** Local development only: a stand-in for Discord's API (scripts/lib/discord-stand-in.mjs). Never set in production. */
+  DISCORD_API?: string;
 };
 
 // Headers the Worker sets on a socket's upgrade request after verifying the session cookie. They
@@ -196,13 +204,15 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
 
   // Which ways in the page offers, and the public client IDs its buttons need.
   if (path === "/api/config" && request.method === "GET") {
-    return json({ google: env.GOOGLE_CLIENT_ID ?? null, apple: env.APPLE_CLIENT_ID ?? null });
+    return json({ google: env.GOOGLE_CLIENT_ID ?? null, apple: env.APPLE_CLIENT_ID ?? null, discord: env.DISCORD_CLIENT_ID ?? null });
   }
 
   if (path !== "/api/me" && !path.startsWith("/api/me/")) return json({ error: "not found" }, 404);
-  const refused = refuseForeignOrigin(request, env);
+  // A Discord player's page runs at Discord's proxy origin with no cookie: its ticket is the proof instead.
+  const ticket = await readTicket(env.BETTER_AUTH_SECRET, request.headers.get(TICKET_HEADER));
+  const refused = ticket ? null : refuseForeignOrigin(request, env);
   if (refused) return refused;
-  const user = await sessionUser(env, request);
+  const user = ticket ? { id: ticket.userId, email: null } : await sessionUser(env, request);
   if (!user) return json({ error: "sign in first" }, 401);
 
   if (path === "/api/me" && request.method === "GET") {
@@ -248,6 +258,16 @@ export function refuseForeignOrigin(request: Request, env: Env): Response | null
 // then set again from the session cookie when it verifies. Without a session the socket joins no ship.
 export async function identifySocket(request: Request, env: Env): Promise<Request> {
   const req = stripIdentity(request);
+  // A Discord world's socket is identified by its ticket alone (handleSocket has checked it is for this world).
+  const url = new URL(request.url);
+  if (isDiscordWorld(decodeURIComponent(url.pathname.split("/").pop() ?? ""))) {
+    const ticket = await readTicket(env.BETTER_AUTH_SECRET, url.searchParams.get("ticket"));
+    if (!ticket) return req;
+    req.headers.set(USER_HEADER, ticket.userId);
+    const handle = await handleOf(env, ticket.userId).catch(() => null);
+    if (handle) req.headers.set(HANDLE_HEADER, handle);
+    return req;
+  }
   if (!(req.headers.get("cookie") ?? "").includes("better-auth")) return req;
   const user = await sessionUser(env, req);
   if (!user) return req;

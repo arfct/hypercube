@@ -16,6 +16,7 @@ import { seenOres } from "../sim/names.js";
 import { parseInbound, actChecked, validWorldName, BAD_MESSAGE, type Checked } from "../sim/inbound.js";
 import { worldFromPath, worldPath } from "../sim/worldname.js";
 import { CoopRelay } from "./coop.js";
+import { DISCORD_FRAME_HOSTS, discordPage, handleDiscord, handleDiscordFonts, isDiscordLaunch, isDiscordWorld, readTicket } from "./discord.js";
 import { handleApi, identifySocket, fromOwnOrigin, handleOf, settingsOf, sessionLive, cleanupAccounts, USER_HEADER, HANDLE_HEADER, SESSION_HEADER, type Env } from "./account.js";
 // Agents over MCP (plan 53): the /mcp endpoint, and the world's side of a tool call.
 import { handleMcp } from "./mcp.js";
@@ -542,6 +543,14 @@ function withPageHeaders(res: Response): Response {
   return out;
 }
 
+// A Discord launch's page: the same headers, except that Discord may frame it.
+function withDiscordHeaders(res: Response, env: Env): Response {
+  const out = withPageHeaders(res);
+  out.headers.delete("x-frame-options");
+  out.headers.set("content-security-policy", CSP.replace("frame-ancestors 'none'", `frame-ancestors ${[...DISCORD_FRAME_HOSTS, ...(env.DISCORD_API ? [new URL(env.DISCORD_API).origin] : [])].join(" ")}`));
+  return out;
+}
+
 // Rule 6: what has run out is deleted: sign-in codes, sessions, OAuth codes and tokens, client
 // registrations nobody used, closed limit windows. Run by the cron trigger and by the admin route.
 async function cleanup(env: Env) {
@@ -562,8 +571,12 @@ async function handleSocket(request: Request, env: Env, url: URL): Promise<Respo
   // Anything but an upgrade or a plain read is refused here. A read is the client's question after
   // a socket that never opened: the world answers it 503 when it is full and 426 otherwise.
   if (!upgrade && request.method !== "GET") return text("WEBSOCKET ONLY", 426);
+  // A Discord world takes only the players Discord vouched for, by ticket (server/discord.ts). The page's
+  // origin is Discord's proxy, and the ticket is no cookie another site could borrow, so Origin isn't asked.
+  const discord = isDiscordWorld(name);
+  if (discord && (await readTicket(env.BETTER_AUTH_SECRET, url.searchParams.get("ticket")))?.world !== name) return text("OPENS ONLY INSIDE DISCORD", 403);
   // A browser sends no Origin with a same-origin GET, so the read is refused only when it names another.
-  if (upgrade ? !fromOwnOrigin(request, env) : !!request.headers.get("origin") && !fromOwnOrigin(request, env)) return text("FORBIDDEN ORIGIN", 403);
+  if (!discord && (upgrade ? !fromOwnOrigin(request, env) : !!request.headers.get("origin") && !fromOwnOrigin(request, env))) return text("FORBIDDEN ORIGIN", 403);
   // The socket carries the account the session cookie verifies, as headers only the Worker sets.
   const identify = (req: Request) => identifySocket(req, env);
   const routed = await routePartykitRequest(request, env, { onBeforeConnect: identify, onBeforeRequest: identify });
@@ -573,6 +586,7 @@ async function handleSocket(request: Request, env: Env, url: URL): Promise<Respo
 export default {
   async fetch(incoming: Request, env: Env): Promise<Response> {
     const url = new URL(incoming.url);
+    if (env.DISCORD_CLIENT_ID && isDiscordLaunch(url)) return withDiscordHeaders(await discordPage(await env.ASSETS.fetch(new Request(`${url.origin}/index.html`))), env);
     if (url.pathname === "/") return Response.redirect(`${url.origin}/w/home`, 302);
     if (url.pathname.startsWith("/parties/")) return handleSocket(incoming, env, url);
     const request = await capBody(incoming);
@@ -593,6 +607,8 @@ export default {
       if (!env.ADMIN_SECRET || request.headers.get("authorization") !== `Bearer ${env.ADMIN_SECRET}`) return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify(await cleanup(env)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
+    const discord = (await handleDiscord(request, env)) ?? (await handleDiscordFonts(request, env));
+    if (discord) return discord;
     const api = await handleApi(request, env);
     if (api) return api;
     return withPageHeaders(await env.ASSETS.fetch(request));

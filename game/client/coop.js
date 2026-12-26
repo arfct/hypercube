@@ -3,6 +3,7 @@
 // hooks; the rules are the sim's (sim/access.ts), so a row only offers what the server would take.
 // The world chat shows in the crew panel; invite links open a join sheet. The pure parts (crewLines, chatRows, playerColor, markOf)
 // take no DOM, so scripts/coop-path.mjs runs them.
+import { discord } from "./discord.js";
 import { accessOf, roleOf, playerColor } from "./sim/index.js";
 import { worldPath } from "./sim/worldname.js";
 
@@ -40,9 +41,11 @@ export function accessRows(panel, s, me, state, send) {
     else kv(name, m.role.toUpperCase());
   }
   if (!owner) return;
-  // The invite link (plan 23): copied for the owner to send; a new link ends the old one.
+  // The invite link (plan 23): copied for the owner to send; a new link ends the old one. A Discord world has no page to link to.
+  if (!discord) {
   row("link", "Invite link", "COPY", () => send({ type: "invite", structure: s.id }));
   row("link", "New invite link", "RENEW", () => send({ type: "invite", structure: s.id, renew: true }));
+  }
   if (lastInvite && lastInvite.structure === s.id) {
     const f = document.createElement("input"); f.type = "text"; f.readOnly = true; f.value = lastInvite.link; f.className = "invitelink"; f.setAttribute("aria-label", "Invite link");
     f.style.cssText = "margin:4px 12px 8px; width:calc(100% - 24px); box-sizing:border-box; color:var(--lav); background:var(--bg); border:1px solid var(--lav); border-radius:2px; padding:6px 8px; user-select:text; -webkit-user-select:text;";

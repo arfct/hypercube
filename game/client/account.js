@@ -1,11 +1,12 @@
 // Accounts on the client: the /api calls, and the gate's steps (email, code, handle). The page
 // keeps one `account` ({ user, handle, settings }, or null when signed out).
 import { normalizeName } from "./sim/account.js";
+import { discord } from "./discord.js";
 
 async function api(method, path, body) {
   const res = await fetch(path, {
     method, credentials: "same-origin",
-    headers: body === undefined ? {} : { "content-type": "application/json" },
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(discord ? { "x-exo-ticket": discord.ticket } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let data = null;
@@ -35,6 +36,7 @@ const script = (src) => new Promise((resolve, reject) => {
 const randomNonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function mountProviders(onToken, fail) {
+  if (discord) return false; // Discord vouched for the player, and its proxy blocks both providers' scripts.
   let config;
   try { const r = await api("GET", "/api/config"); config = r.ok ? r.data : null; } catch { config = null; }
   if (!config || (!config.google && !config.apple)) return false;

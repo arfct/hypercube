@@ -103,6 +103,8 @@ jobs:
       # client-live.mjs (the browser) is left to local runs: the runner has no GPU and drew it at under 1 fps.
       - name: Start the Worker locally and run the live tier
         run: npm run test:live -- server-live mcp-path
+      - name: The Discord Activity against a stand-in for Discord, without the browser half
+        run: node scripts/discord-live.mjs --no-browser
 
   deploy:
     if: github.event_name != 'pull_request'

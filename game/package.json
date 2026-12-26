@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@arfct/system-ascii": "github:arfct/system-ascii#2d8ebd3866c6da2568991929e79c01e19e6057a4",
+    "@discord/embedded-app-sdk": "^2.5.0",
     "better-auth": "^1.7.14",
     "modern-screenshot": "^4.7.0",
     "partyserver": "^0.5.8",
