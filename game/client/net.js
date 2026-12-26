@@ -25,14 +25,17 @@ function linkDelay() {
   };
 }
 
-export function connect(worldId, handlers) {
+export function connect(worldId, handlers, ticket = null) {
+  // Inside Discord the socket carries the ticket the Worker signed (client/discord.js): there is no cookie.
+  const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
   const secure = location.protocol === "https:";
-  const url = `${secure ? "wss" : "ws"}://${location.host}/parties/world/${encodeURIComponent(worldId)}`;
+  const url = `${secure ? "wss" : "ws"}://${location.host}/parties/world/${encodeURIComponent(worldId)}${query}`;
   const delayed = linkDelay();
-  const path = `/parties/world/${encodeURIComponent(worldId)}`;
+  const path = `/parties/world/${encodeURIComponent(worldId)}${query}`;
   let socket = null, delay = RECONNECT_BASE_MS, pingTimer = null, queued = [], away = false, retry = null, stopped = null, gen = 0;
   const stop = (why) => { stopped = why; clearTimeout(retry); queued = []; handlers.onStop?.(why); };
-  const full = async () => { try { return (await fetch(path, { credentials: "same-origin", cache: "no-store" })).status === FULL_STATUS; } catch { return false; } };
+  // Why a socket never opened: the world is full, or a Discord ticket ran out or was refused; null is a lost link.
+  const refusal = async () => { try { const { status } = await fetch(path, { credentials: "same-origin", cache: "no-store" }); return status === FULL_STATUS ? "full" : ticket && status === 403 ? "discord" : null; } catch { return null; } };
   const ping = () => send({ type: "ping", c: performance.now() });
   const receive = (msg) => { if (msg.type === "pong") handlers.onPong?.(performance.now() - msg.c); else handlers.onMessage(msg); };
   const open = () => {
@@ -54,7 +57,7 @@ export function connect(worldId, handlers) {
       const again = () => { handlers.onClose?.(); retry = setTimeout(open, delay); delay = Math.min(delay * 2, RECONNECT_MAX_MS); };
       if (opened) return again();
       // Never opened: a full world or a lost link. A reconnect, a leave or a stop meanwhile wins.
-      full().then((is) => { if (mine !== gen || away || stopped) return; if (is) stop("full"); else again(); });
+      refusal().then((why) => { if (mine !== gen || away || stopped) return; if (why) stop(why); else again(); });
     };
   };
   const send = (msg) => { if (socket && socket.readyState === 1) socket.send(JSON.stringify(msg)); else if (msg.type !== "ping" && !stopped) queued.push(msg); };

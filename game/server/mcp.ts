@@ -9,6 +9,7 @@ import { AGENT_TOOLS, TOOL_NAMES, type ToolDef, type ToolResult } from "../sim/a
 import { CONSOLE_TOOL } from "../sim/console.js";
 import { handleOf, limit, type Env } from "./account.js";
 import { validWorldName, checkToolArgs } from "../sim/inbound.js";
+import { isDiscordWorld } from "./discord.js";
 import type { AgentCall } from "./agent-world.js";
 import { bearerChallenge, handleConnectedAgents, originOf, tokenGrant, type Scope } from "./oauth.js";
 
@@ -96,6 +97,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response | 
       if (!handle) return refuse("CHOOSE A HANDLE IN SETTINGS");
       const world = typeof args.world === "string" && args.world ? args.world : "home";
       if (!validWorldName(world)) return refuse("NO SUCH WORLD");
+      if (isDiscordWorld(world)) return refuse("THAT WORLD OPENS ONLY INSIDE DISCORD");
       const over = await agentBudget(env, userId, world);
       if (over) return refuse(over.text);
       const { world: _w, ...rest } = args;
