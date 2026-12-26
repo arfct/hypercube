@@ -319,7 +319,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   // Build mode: the line that says so, the Turn button, the build window with blocks only, the Guide above the row.
   await dbg("edit", true); await sleep(1500);
   const bm = await run(`(() => { const h = document.getElementById("buildHint"), r = h && !h.hidden ? h.getBoundingClientRect() : null, row = document.getElementById("picker").getBoundingClientRect(), t = document.getElementById("btnRotate"); return { text: r ? [...h.children].map((e) => e.textContent.toUpperCase()).join(" · ") : null, above: !!r && r.bottom <= row.top + 9 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth, turn: t.dataset.tip || t.title, icon: t.querySelector(".ms").textContent, win: document.getElementById("btnWindow").dataset.tip || document.getElementById("btnWindow").title }; })()`);
-  check(T("build mode says so above the build row, and how to leave"), bm?.text === (p.mobile ? "BUILD MODE · EDIT LEAVES" : "BUILD MODE · ESC LEAVES") && bm.above, bm);
+  check(T("build mode says so above the build row"), bm?.text === "BUILD MODE" && bm.above, bm);
   check(T("Orientation is the 360 icon, titled Turn (Q, E)"), bm?.icon === "360" && /^Turn \(Q, E\)/.test(bm.turn) && !/Yaw/.test(bm.turn), { icon: bm?.icon, turn: bm?.turn });
   await shot("build-mode");
   await p.hit("#btnWindow"); await sleep(700);
@@ -705,7 +705,7 @@ async function session(name, size) {
     // Scan or Go, never both (plan 72, bug 7): a material with a known bed (Stone, with rock in sight) has Go alone.
     const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan || r.go)`);
     check(T("no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length > 0 && pair.every((r) => r.scan !== r.go), pair);
-    check(T("a researched material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
+    check(T("a material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
     check(T("one Materials row at most is marked"), Array.isArray(next) && next.length <= 1, next);
     await p.hit('#guideWin .bw-act[data-go="Stone"]'); await sleep(900);
     const sel = await dbg("select");
@@ -720,11 +720,11 @@ async function session(name, size) {
   {
     const inScreen = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
     const ap = await run(`document.getElementById("btnGo").getAttribute("aria-label")`);
-    check(T("the bar's Autopilot button names its state"), /^Autopilot: (On|Off)$/.test(ap ?? ""), ap);
+    check(T("the bar's Navigate button says when the autopilot is on"), /^Navigate(: autopilot on)?$/.test(ap ?? ""), ap);
     check(T("the bar's buttons draw no frame: the gradient behind the bar sets them off"), await run(`(() => { const b = getComputedStyle(document.getElementById("bar"), "::before"); return b.content !== "none" && /gradient/.test(b.backgroundImage); })()`));
     await p.hit("#btnGo"); await sleep(500);
     const row = await run(`(() => { const r = document.querySelector("#goMenu .row.autopilot"); return r ? { first: r === document.querySelector("#goMenu .row"), t: r.querySelector(".t").textContent, v: r.querySelector(".v").textContent } : null; })()`);
-    check(T("the Autopilot menu opens on its On / Off status"), !!row && row.first && row.t === "Autopilot" && /^(ON|OFF)$/.test(row.v), row);
+    check(T("the Navigate menu opens on the autopilot's On / Off status"), !!row && row.first && row.t === "Autopilot" && /^(ON|OFF)$/.test(row.v), row);
     await shot("hud-autopilot");
     await p.press("Escape"); await sleep(300);
     await dbg("windows", { crew: true }); await sleep(700);
@@ -940,12 +940,11 @@ async function session(name, size) {
     await p.hit("#haltRetry"); await sleep(400);
     check(T(`the ${button} button closes the ${why} notice`), (await dbg("halt"))?.open === false);
   }
-  // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for Quartz,
-  // which a cheat makes researched; every Quartz field then shows through the fog.
+  // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for an
+  // ore, found before or not (2026-12-26); every field of it then shows through the fog.
   if (!p.mobile && base) {
     // Behind the rover's Cargo (x 7, y 6 on the 13-cell grid), inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
-    // Every ore of the face is made researched: one whose fields are out of sight carries Scan (one in sight has Go).
-    for (const ore of [...new Set(["Quartz", ...((await dbg("scans"))?.known ?? []).map((f) => f.ore)])]) await con(`give ${ore} 1`);
+    // An ore of the face whose fields are out of sight carries Scan (one in sight has Go). No cheat gives it first.
     await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
@@ -957,10 +956,10 @@ async function session(name, size) {
     await shot("edit-ship-grid");
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
-    const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
+    const btn = await run(`(() => { const here = ${JSON.stringify((before?.known ?? []).map((f) => f.ore))}, b = [...document.querySelectorAll("#guideWin .bw-act[data-scan]")].find((e) => here.includes(e.dataset.scan)); b?.scrollIntoView({ block: "center" }); return b ? { ore: b.dataset.scan, state: b.closest(".bw-row").dataset.state, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
     check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn ?? { fields: before?.known, scanned: before?.scanned });
     { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
-      check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
+      check(T("with a Material sensor on the face, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
     await p.hit(`.bw-act[data-scan="${ore}"]`); await sleep(1500);
     const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === ore) ?? [];
@@ -1153,7 +1152,7 @@ async function quietSession(name, { w, h, mobile }) {
   const con = async (line) => { await dbg("console", line); await sleep(700); await dbg("console", false); await sleep(700); };
   const opacity = () => run(`["catalog", "ship"].map((id) => +getComputedStyle(document.getElementById(id)).opacity)`);
   const q0 = await dbg("quiet"); await shot("1-load");
-  check(T("a new player's bar has no Autopilot, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
+  check(T("a new player's bar has no Navigate, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
   check(T("the status text fades after load"), !!(await until(`window.__dbg("quiet").faded`, 15000)));
   await sleep(900); check(T("and is not drawn"), (await opacity()).every((o) => o === 0), await opacity());
   const g = await dbg("guide"), strip = await run(`__fit.out("#guide")`);
@@ -1183,7 +1182,7 @@ async function quietSession(name, { w, h, mobile }) {
   check(T("the first block's Stone brings Build"), q3?.shown?.includes("btnEdit"), q3);
   await shot("4-stone");
   for (const [label, sel, open, close] of [
-    ["Autopilot menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
+    ["Navigate menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
     ["More menu", "#menu", () => dbg("menu", "more"), () => dbg("menu", null)],
     ["inventory", "#inventory", () => dbg("inventory", true), () => dbg("inventory", false)],
     ["Guide window", "#guideWin", () => dbg("guideWin", "goals"), () => dbg("guideWin", false)],

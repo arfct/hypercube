@@ -168,7 +168,6 @@
 .pk-mode { position:fixed; z-index:6; display:flex; flex-direction:column; padding:0 0 2px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:uppercase; white-space:nowrap; pointer-events:none; text-shadow:0 0 4px var(--bg), 0 0 2px var(--bg); }
 .pk-mode[hidden] { display:none; }
 .pk-mode .a { color:var(--flag); }
-.pk-mode .b { color:var(--lav); }
 
 /* The Guide window (plan 71, client/guidewin.js): a window as Crew and Chat are (.gwin, index.html) whose body is rows,
    the build window's (.bw-row) and its own: a stage's heading, a step of the ladder, the Show all switch. */

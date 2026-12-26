@@ -40,7 +40,7 @@ const HOW_TOUCH = [
   ["Move", [
     ["Drag", "One finger, from anywhere on the ground view: drive. The way you drag is the way you go, further is faster, lift to stop."],
     ["Double-tap", "The ground to drive there, another ship to follow it. Hold the second tap and the order waits its turn."],
-    ["Autopilot", "The first button on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
+    ["Navigate", "The first button on the left sends the ship to what is selected, a recent place, a field you have seen or Home."],
     ["Pan", "Two fingers pan the ground view. A pinch zooms."],
     ["Fly", "Fly or drive, in the action menu. Driving with no Wheels is slow."],
   ]],
