@@ -1566,7 +1566,7 @@ function setQuiet(me) {
   placeUnderTelemetry();
 }
 // The bar shows what the crew can use: Build from the Stone the first block costs, Inventory from the first item held
-// by the ship or the crew's bases, Autopilot once a step is done or the ship is off the ground. A crew with a step done or a base keeps Build, so spending its Stone hides nothing.
+// by the ship or the crew's bases, Navigate once a step is done or the ship is off the ground. A crew with a step done or a base keeps Build, so spending its Stone hides nothing.
 function barGate(me) {
   if (!me || !state) return { go: false, build: false, inventory: false };
   const items = held() ?? {}, any = Object.values(items).some((n) => n > 0), begun = goalsFor(state, me).count > 0 || nearbyStructures(state, me).length > 0;
@@ -1662,7 +1662,7 @@ function setEnterButton(me) {
 // are not shown; every available one is also in the overflow. While editing they are Delete, Undo and Redo.
 const SHORT = { go: "Go", unload: "Unload", enter: "Enter", found: "Found", extractor: "Extract", scoop: "Collect", haul: "Haul", edit: "Edit", pilot: "Pilot", warp: "Fold", editShip: "Ship", trade: "Trade" };
 function shortLabel(id, label) { return SHORT[id] ?? String(label).split(" ")[0]; }
-// Pilot lives at the bottom of the Autopilot menu, not among the actions.
+// Pilot lives at the bottom of the Navigate menu, not among the actions.
 // Go and Haul live in the Navigate menu (buildGoMenu), not here.
 const NAV_ACTIONS = ["go", "haul"];
 const RELEVANCE = ["unload", "scoop", "descend", "dock", "enter", "extractor", "mode"];
@@ -1688,8 +1688,8 @@ function setActions() {
     const i = pair.indexOf(b); b.hidden = i < 0; b.style.order = String(i); b.classList.toggle("prim", i === 0 && !editing);
   }
   ui.more.style.order = "9";
-  // The bar's Autopilot button shows its state: on (filled, flag colour) while an order runs; its label says On or Off.
-  { const me = myShip(), on = !!me && (!!me.order || !!me.queue?.length), label = `Autopilot: ${on ? "On" : "Off"}`;
+  // The bar's Navigate button is lit (filled, flag colour) while an order runs, and its label says the autopilot is on.
+  { const me = myShip(), on = !!me && (!!me.order || !!me.queue?.length), label = on ? "Navigate: autopilot on" : "Navigate";
     if (ui.go.getAttribute("aria-label") !== label) { ui.go.classList.toggle("on", on); ui.go.setAttribute("aria-label", label); ui.go.title = label; ui.go.querySelector(".t").textContent = label;
       if (menuOpen === "go") buildGoMenu(); } }
   if (key !== actionsKey) { actionsKey = key; placePanels(); }
@@ -3024,7 +3024,8 @@ window.__dbg = (what, arg) => {
 
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
-for (const id of ["goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
+hostWindow($("goMenu"), menuGrid, { title: "Navigate" });
+for (const id of ["computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
 // Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
 hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
 // Halt and away (EX-3): a framed box on the CSS scrim.

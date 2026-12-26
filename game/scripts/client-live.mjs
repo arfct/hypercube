@@ -319,7 +319,7 @@ async function guideChecks(p, T, { build = true } = {}) {
   // Build mode: the line that says so, the Turn button, the build window with blocks only, the Guide above the row.
   await dbg("edit", true); await sleep(1500);
   const bm = await run(`(() => { const h = document.getElementById("buildHint"), r = h && !h.hidden ? h.getBoundingClientRect() : null, row = document.getElementById("picker").getBoundingClientRect(), t = document.getElementById("btnRotate"); return { text: r ? [...h.children].map((e) => e.textContent.toUpperCase()).join(" · ") : null, above: !!r && r.bottom <= row.top + 9 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth, turn: t.dataset.tip || t.title, icon: t.querySelector(".ms").textContent, win: document.getElementById("btnWindow").dataset.tip || document.getElementById("btnWindow").title }; })()`);
-  check(T("build mode says so above the build row, and how to leave"), bm?.text === (p.mobile ? "BUILD MODE · EDIT LEAVES" : "BUILD MODE · ESC LEAVES") && bm.above, bm);
+  check(T("build mode says so above the build row"), bm?.text === "BUILD MODE" && bm.above, bm);
   check(T("Orientation is the 360 icon, titled Turn (Q, E)"), bm?.icon === "360" && /^Turn \(Q, E\)/.test(bm.turn) && !/Yaw/.test(bm.turn), { icon: bm?.icon, turn: bm?.turn });
   await shot("build-mode");
   await p.hit("#btnWindow"); await sleep(700);
@@ -720,11 +720,11 @@ async function session(name, size) {
   {
     const inScreen = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
     const ap = await run(`document.getElementById("btnGo").getAttribute("aria-label")`);
-    check(T("the bar's Autopilot button names its state"), /^Autopilot: (On|Off)$/.test(ap ?? ""), ap);
+    check(T("the bar's Navigate button says when the autopilot is on"), /^Navigate(: autopilot on)?$/.test(ap ?? ""), ap);
     check(T("the bar's buttons draw no frame: the gradient behind the bar sets them off"), await run(`(() => { const b = getComputedStyle(document.getElementById("bar"), "::before"); return b.content !== "none" && /gradient/.test(b.backgroundImage); })()`));
     await p.hit("#btnGo"); await sleep(500);
     const row = await run(`(() => { const r = document.querySelector("#goMenu .row.autopilot"); return r ? { first: r === document.querySelector("#goMenu .row"), t: r.querySelector(".t").textContent, v: r.querySelector(".v").textContent } : null; })()`);
-    check(T("the Autopilot menu opens on its On / Off status"), !!row && row.first && row.t === "Autopilot" && /^(ON|OFF)$/.test(row.v), row);
+    check(T("the Navigate menu opens on the autopilot's On / Off status"), !!row && row.first && row.t === "Autopilot" && /^(ON|OFF)$/.test(row.v), row);
     await shot("hud-autopilot");
     await p.press("Escape"); await sleep(300);
     await dbg("windows", { crew: true }); await sleep(700);
@@ -1153,7 +1153,7 @@ async function quietSession(name, { w, h, mobile }) {
   const con = async (line) => { await dbg("console", line); await sleep(700); await dbg("console", false); await sleep(700); };
   const opacity = () => run(`["catalog", "ship"].map((id) => +getComputedStyle(document.getElementById(id)).opacity)`);
   const q0 = await dbg("quiet"); await shot("1-load");
-  check(T("a new player's bar has no Autopilot, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
+  check(T("a new player's bar has no Navigate, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
   check(T("the status text fades after load"), !!(await until(`window.__dbg("quiet").faded`, 15000)));
   await sleep(900); check(T("and is not drawn"), (await opacity()).every((o) => o === 0), await opacity());
   const g = await dbg("guide"), strip = await run(`__fit.out("#guide")`);
@@ -1183,7 +1183,7 @@ async function quietSession(name, { w, h, mobile }) {
   check(T("the first block's Stone brings Build"), q3?.shown?.includes("btnEdit"), q3);
   await shot("4-stone");
   for (const [label, sel, open, close] of [
-    ["Autopilot menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
+    ["Navigate menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
     ["More menu", "#menu", () => dbg("menu", "more"), () => dbg("menu", null)],
     ["inventory", "#inventory", () => dbg("inventory", true), () => dbg("inventory", false)],
     ["Guide window", "#guideWin", () => dbg("guideWin", "goals"), () => dbg("guideWin", false)],

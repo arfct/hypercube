@@ -199,16 +199,13 @@ export function createPicker(container, win, pick, { onChange, storageKey = "exo
   selectButton.addEventListener("click", () => onTool?.(selecting() ? "build" : "select"));
   winButton.addEventListener("click", () => setWindow(!winOpen));
   bindTip(selectButton); bindTip(winButton);
-  // Build mode says so, and how to leave (plan 71): two short lines over the row's first buttons, hidden while the
-  // window is open. A finger has no Escape; it leaves by the Edit button.
+  // Build mode says so (plan 71): a short line over the row's first buttons, hidden while the window is open.
   const modeHint = el("div", "pk-mode"); modeHint.id = "buildHint"; modeHint.hidden = true;
-  const fine = () => !matchMedia("(pointer: coarse)").matches;
-  modeHint.append(el("span", "a", "Build mode"), el("span", "b", ""));
+  modeHint.append(el("span", "a", "Build mode"));
   document.body.append(modeHint);
   function placeHint() {
     const show = !container.hidden && !winOpen && !!model().editing;
     modeHint.hidden = !show; if (!show) return;
-    modeHint.querySelector(".b").textContent = fine() ? "Esc leaves" : "Edit leaves";
     const r = container.getBoundingClientRect(); if (!r.height) return;
     modeHint.style.left = `${Math.round(selectButton.hidden ? winButton.getBoundingClientRect().left : selectButton.getBoundingClientRect().left)}px`; modeHint.style.top = `${Math.round(r.top - modeHint.offsetHeight)}px`;
   }
