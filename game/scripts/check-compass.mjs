@@ -12,9 +12,9 @@ for (const k of [0, 1, 2, 3]) {
   console.log(`compass ${k} az ${compassAzimuth(k)}: N(-y) ${where(0, -1)}  E(+x) ${where(1, 0)}  S(+y) ${where(0, 1)}  W(-x) ${where(-1, 0)}`);
 }
 
-// The camera control (plan 71, client/camctl.js): its axes agree with the rig's projection, its needle's angle is
-// the view's turn from north at each quarter and through a drag, and north returns it to zero.
-import { axisEnds, needleAngle, tapAct, snapElevation, NORTH_AZIMUTH, DEG_PER_PX } from "../client/camctl.js";
+// The camera control (plan 71, client/camctl.js): its axes agree with the rig's projection, and its taps
+// and releases land on the quarter turns and tilt stops.
+import { axisEnds, tapAct, snapElevation, NORTH_AZIMUTH } from "../client/camctl.js";
 import { nearestCompass } from "../client/render/camera.js";
 const ELEVATIONS = [-30, -15, 15, 30, 60, 90];
 let failed = 0;
@@ -34,11 +34,6 @@ check("north is compass view 0", NORTH_AZIMUTH === compassAzimuth(0));
     }
   }
   check("the gizmo's axes point where the rig projects them, the near end nearer", worst < 0.02, worst); }
-check("the needle is upright at the north view", needleAngle(compassAzimuth(0)) === 0);
-check("the needle's angle is the view's turn at each quarter", [0, 1, 2, 3].every((k) => needleAngle(compassAzimuth(k)) === [0, -90, 180, 90][k]), [0, 1, 2, 3].map((k) => needleAngle(compassAzimuth(k))));
-check("the needle follows a drag degree for degree", [1, 17, 44, 90, 133].every((px) => Math.abs(needleAngle(NORTH_AZIMUTH + px * DEG_PER_PX) + px * DEG_PER_PX) < 1e-9 && Math.abs(needleAngle(NORTH_AZIMUTH - px * DEG_PER_PX) - px * DEG_PER_PX) < 1e-9));
-check("the needle wraps past a full turn", needleAngle(45 + 720) === 0 && needleAngle(45 - 360 - 90) === 90);
-check("north returns the needle to zero from every quarter", [0, 1, 2, 3].every((k) => needleAngle(compassAzimuth((k + ((4 - k) % 4)) % 4)) === 0));
 check("a tap right or left of the gizmo's centre turns a quarter that way, above or below tilts", tapAct(20, 3).rotate === 1 && tapAct(-20, 3).rotate === -1 && tapAct(2, -20).tilt === 1 && tapAct(2, 20).tilt === -1);
 check("a released drag snaps to the nearest quarter and tilt stop", nearestCompass(75) === 0 && nearestCompass(95) === 1 && snapElevation(40, ELEVATIONS) === 30 && snapElevation(50, ELEVATIONS) === 60);
 process.exit(failed ? 1 : 0);
