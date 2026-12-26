@@ -2326,7 +2326,8 @@ for (const [key, [btn, panel]] of Object.entries(MENUS)) {
 }
 addEventListener("pointerdown", (e) => {
   if (menuOpen && !MENUS[menuOpen][1].contains(e.target) && !MENUS[menuOpen][0].contains(e.target)) setMenu(null);
-  if (picker.windowOpen && !ui.win.contains(e.target) && !ui.picker.contains(e.target) && !$("btnCatalogRow").contains(e.target) && !$("btnInv").contains(e.target)) { picker.setWindow(false); placePanels(); }
+  // The window's options menu hangs off the body, outside the window: a tap in it keeps the window (and the menu) open.
+  if (picker.windowOpen && !ui.win.contains(e.target) && !$("bwOptMenu")?.contains(e.target) && !ui.picker.contains(e.target) && !$("btnCatalogRow").contains(e.target) && !$("btnInv").contains(e.target)) { picker.setWindow(false); placePanels(); }
 });
 
 // Taking the stick changes no view (plan 59): the ship flies from the tier and zoom on screen.
