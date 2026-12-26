@@ -207,11 +207,23 @@ eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window
     const r = view().find((q) => q.name === "Stone");
     ok(r && !r.scan && r.go && r.go.reason === null, `Stone, with rock in sight: Go alone (${JSON.stringify([r?.scan, r?.go, bed("Stone").best?.rock, bed("Stone").why])})`); }
   eq(both(view(true)), [], "with Show all, no row has both Scan and Go");
-  // An item the step needs that is not found and has no known bed cannot be scanned for: Go, greyed, says so.
+  // An ore the step needs that is not found and has no known bed carries Scan, live once a Material sensor is welded.
   { ship.items = {}; S.surfaceStateOf(state, p, face).scans = {};
     const g = { step: "x", title: "", how: "", why: "", block: null, items: ["Zinc ore"], needs: [], act: { kind: "collect", item: "Zinc ore", text: "Collect Zinc ore" }, found: false, index: 0, total: 24 };
     const r = view(false, g).find((q) => q.name === "Zinc ore");
-    ok(r.next && !r.scan && r.go && /^NO ZINC ORE KNOWN ON /.test(r.go.reason), `an ore not found yet: marked, Go greyed (${r.go?.reason})`); }
+    ok(r.next && r.scan && !r.go && /MATERIAL SENSOR/.test(r.scan.reason), `an ore not found yet, no sensor: marked, Scan greyed (${r.scan?.reason})`);
+    // The Mine ore step with a sensor on the rover and nothing held: Quartz and Clay can both be scanned for.
+    const riddles = () => view().filter((q) => q.state === "riddle"), none = riddles().length;
+    ship.pieces.push({ ...ship.pieces[0], id: "sensor-t", block: "sensor", welded: true }); S.tickGoals(state);
+    const mine = guideFor(state, ship); eq(mine.step, "mine", "a sensor and nothing held: the step is Mine ore");
+    for (const n of ["Quartz", "Clay"]) { const q = view(false, mine).find((x) => x.name === n); ok(!S.researched(state, ship, n) && q?.scan?.reason === null && !q.go, `${n}, not found yet: Scan alone, live (${JSON.stringify([q?.scan, q?.go])})`); }
+    // An ore of this face the crew has never heard of: its riddle with Scan, only while the sensor is on the face.
+    const here = new Set(L.fields.map((fd) => fd.ore)), sensed = riddles();
+    eq(none, 0, "with no sensor and All off no riddle is listed");
+    ok(sensed.length > 0 && sensed.every((q) => here.has(q.name) && q.scan?.reason === null && !q.go), `with one, each unheard ore of the face is a riddle with Scan (${sensed.map((q) => q.name)})`);
+    const o = sensed[0]?.name; eq(S.scanMaterial(state, ship, o), null, `${o} is scanned for`);
+    const after = view().find((q) => q.name === o); ok(after?.state === "heard" && !after.scan, "and is then heard of, its Scan gone");
+    ship.pieces.pop(); }
 
   // The head: the Data, and while the crew's research runs (plan 72, Decision 1) what is being learned and the time left.
   eq([dataLine(120, 25), dataLine(120, 0), dataLine(0)], ["DATA 120 +25", "DATA 120", "DATA 0"], "the telemetry's Data line: the count, then the unread");

@@ -705,7 +705,7 @@ async function session(name, size) {
     // Scan or Go, never both (plan 72, bug 7): a material with a known bed (Stone, with rock in sight) has Go alone.
     const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan || r.go)`);
     check(T("no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length > 0 && pair.every((r) => r.scan !== r.go), pair);
-    check(T("a researched material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
+    check(T("a material's Scan, where one shows, is greyed without a Material sensor"), !scanBtn || (scanBtn.grey && /MATERIAL SENSOR/.test(scanBtn.title)), scanBtn);
     check(T("one Materials row at most is marked"), Array.isArray(next) && next.length <= 1, next);
     await p.hit('#guideWin .bw-act[data-go="Stone"]'); await sleep(900);
     const sel = await dbg("select");
@@ -940,12 +940,11 @@ async function session(name, size) {
     await p.hit("#haltRetry"); await sleep(400);
     check(T(`the ${button} button closes the ${why} notice`), (await dbg("halt"))?.open === false);
   }
-  // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for Quartz,
-  // which a cheat makes researched; every Quartz field then shows through the fog.
+  // The Material sensor (plan 47 as amended 2026-11-15): one on the ship lets the crew Scan this face for an
+  // ore, found before or not (2026-12-26); every field of it then shows through the fog.
   if (!p.mobile && base) {
     // Behind the rover's Cargo (x 7, y 6 on the 13-cell grid), inside the Cockpit Mk.1's 3x4x2 (2026-11-15).
-    // Every ore of the face is made researched: one whose fields are out of sight carries Scan (one in sight has Go).
-    for (const ore of [...new Set(["Quartz", ...((await dbg("scans"))?.known ?? []).map((f) => f.ore)])]) await con(`give ${ore} 1`);
+    // An ore of the face whose fields are out of sight carries Scan (one in sight has Go). No cheat gives it first.
     await con("give Stone 6"); for (const xy of ["6 6", "6 5", "6 7", "5 6"]) { await con(`build ${xy} 0 sensor ship`); if (/welded/i.test((await dbg("console"))?.text?.split("> ").pop() ?? "")) break; }
     const built = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(800);
     const before = await dbg("scans");
@@ -957,10 +956,10 @@ async function session(name, size) {
     await shot("edit-ship-grid");
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
-    const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
+    const btn = await run(`(() => { const here = ${JSON.stringify((before?.known ?? []).map((f) => f.ore))}, b = [...document.querySelectorAll("#guideWin .bw-act[data-scan]")].find((e) => here.includes(e.dataset.scan)); b?.scrollIntoView({ block: "center" }); return b ? { ore: b.dataset.scan, state: b.closest(".bw-row").dataset.state, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
     check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn ?? { fields: before?.known, scanned: before?.scanned });
     { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
-      check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
+      check(T("with a Material sensor on the face, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
     await p.hit(`.bw-act[data-scan="${ore}"]`); await sleep(1500);
     const after = await dbg("scans"), q = (s) => s?.known?.filter((f) => f.ore === ore) ?? [];

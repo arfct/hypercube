@@ -127,7 +127,7 @@ export function blockRowEl(r, { thumb = "", on = false, onPress = () => {}, lear
 }
 /**
  * An item's row (catalog.js itemRows; amended 2026-11-15): its buttons on the right, Scan then Go, in place of tap
- * instructions. Scan (a researched material with an ore field) has the Material sensor on this face show every field of
+ * instructions. Scan (a material with an ore field) has the Material sensor on this face show every field of
  * it here; Go drives to the nearest known bed. A row the guide needs shows its name and its help in chartreuse, found
  * or not; an undiscovered one otherwise shows only its riddle. Plan 71: what is held beside the name, `HELD 12`, and on
  * a row the next step needs with an amount, `1/3`, chartreuse while short. o: { onScan(name), onBed(name) }.

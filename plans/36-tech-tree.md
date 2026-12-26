@@ -47,7 +47,7 @@ Proposed costs. Everything in a stage is welded on a grid whose Computer is that
 | 1 | Light armor | 1 Stone | hull |
 | 1 | Pad | 2 Stone | a ship sets down on it |
 | 1 | Cockpit | 4 Stone, 2 Glass | the Kit; holds 10; a 10 U battery |
-| 1 | Material sensor | 3 Stone | a Scan of its face for a researched material's fields (amended 2026-11-15: the first goal, was stage 2 and the orbit, system and galaxy views) |
+| 1 | Material sensor | 3 Stone | a Scan of its face for a material's fields, found before or not (amended 2026-12-26; 2026-11-15: the first goal, was stage 2 and the orbit, system and galaxy views) |
 | 1 | Computer | 2 Stone, 1 Glass | the base core |
 | 1 | Cargo | 2 Resin | holds 10 |
 | 1 | Wheels | 1 Resin | drives on a surface |
