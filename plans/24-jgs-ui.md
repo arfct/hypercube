@@ -144,7 +144,7 @@ The game ships on iOS and Android through Capacitor (plan 02), so A covers them 
 1. **Punctuation in data.** Keep jgs's `+ = :` as drawn, or substitute reading forms in text components (a per-face table such as `+` to a small plus from the vector face, `=` to `═`)? The mock's numbers use all three. The substitution table built for `─` would carry this too.
 2. **Face and scale.** jgs7 at scale 2 is 14 × 28 CSS px per cell, 30 columns on a 430 px phone; jgs5 at scale 3 is 15 × 30, 28 columns. The mock is drawn at about 30 to 36 columns.
 3. **Meter segment.** `█▌` in jgs7 leaves a half-cell gap; the mock's gap is about a pixel. A two-cell segment of `██` with a one-pixel inset drawn by the renderer would match, at the cost of one more sub-cell feature.
-4. **Home.** This plan sits in exo-space because the mock is its HUD. A second product using it moves the grid, components and atlas to their own repo.
+4. **Home.** This plan sits in hypercube because the mock is its HUD. A second product using it moves the grid, components and atlas to their own repo.
 5. **Licence for derived files.** Whether a woff2 converted from the TTF and a PNG atlas rasterized from it count as a Modified Version under the OFL's Reserved Font Name clause is unverified; the safe course is to ship them under a different name with the OFL and credit. Reporting the `─` offset and the missing woff2 glyphs upstream would remove two workarounds.
 6. **Hover.** A fine-pointer hover state (say the label in the accent on a lighter `accentOff`) costs a fourth colour per accent; the mock has none.
 

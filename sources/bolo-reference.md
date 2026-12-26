@@ -1,6 +1,6 @@
 # Bolo: the numbers to mirror
 
-Driving and click-to-harvest in exo*space follow Bolo. The reference implementations are WinBolo (John Morrison's C port, GPL v2, the one Stuart Cheshire endorsed; `kippandrew/winbolo` on GitHub) and Orona (a browser rewrite in CoffeeScript written against WinBolo, GPL v2, `stephank/orona`). Both are cloned at `/Volumes/code/_ref/` for reading. Both are GPL, so the game copies numbers and behaviour, never code. WinBolo 2.0 (2026, GPL v3) and PyBolo (closed source) also exist and were not read.
+Driving and click-to-harvest in Hypercube follow Bolo. The reference implementations are WinBolo (John Morrison's C port, GPL v2, the one Stuart Cheshire endorsed; `kippandrew/winbolo` on GitHub) and Orona (a browser rewrite in CoffeeScript written against WinBolo, GPL v2, `stephank/orona`). Both are cloned at `/Volumes/code/_ref/` for reading. Both are GPL, so the game copies numbers and behaviour, never code. WinBolo 2.0 (2026, GPL v3) and PyBolo (closed source) also exist and were not read.
 
 Files: `winbolo/src/bolo/tank.c`, `tank.h`, `bolo_map.h`, `lgm.c`, `lgm.h`, `backend.h`; `orona/src/objects/tank.coffee`, `builder.coffee`.
 
@@ -48,7 +48,7 @@ The owner's damping toggle is Bolo's auto-slowdown option: on, the vehicle slows
 
 The blessed square: the man may enter the target tile even when it is solid, so he can build on a wall he could not walk through.
 
-## Mapping to exo*space
+## Mapping to Hypercube
 
 - Cell = Bolo tile. The surface's rock is Bolo's building (speed 0) for driving and passable for flight; flats are grass; fields are forest, the thing you click to harvest.
 - Driving: accelerate 0.25 and brake 0.25 of a cell a second scaled to our tick, coast by default, damping as the auto-slowdown option; turn 1/256 of a circle a tick with the 10-tick half-rate start.

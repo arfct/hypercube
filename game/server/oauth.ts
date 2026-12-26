@@ -295,7 +295,7 @@ const metadataOf = (iss: string) => ({
   code_challenge_methods_supported: ["S256"],
   client_id_metadata_document_supported: true,
   resource_indicators_supported: true,
-  service_documentation: "https://github.com/arfct/exo-space/blob/main/docs/mcp.md",
+  service_documentation: "https://github.com/arfct/hypercube/blob/main/docs/mcp.md",
 });
 
 /** /.well-known/oauth-* and /oauth/*. Null for any other path. */
@@ -309,7 +309,7 @@ export async function handleOAuth(request: Request, env: Env): Promise<Response 
   if (request.method === "GET" && (path === "/.well-known/oauth-authorization-server" || path === "/.well-known/oauth-authorization-server/mcp")) return json(metadataOf(iss), 200, { "cache-control": "public, max-age=3600" });
   // RFC 9728, at the root and at the root plus the resource's path.
   if (request.method === "GET" && (path === "/.well-known/oauth-protected-resource" || path === "/.well-known/oauth-protected-resource/mcp")) {
-    return json({ resource: resourceOf(iss), authorization_servers: [iss], scopes_supported: SCOPE_NAMES, bearer_methods_supported: ["header"], resource_name: env.SITE_NAME || "exo*space", resource_documentation: "https://github.com/arfct/exo-space/blob/main/docs/mcp.md" }, 200, { "cache-control": "public, max-age=3600" });
+    return json({ resource: resourceOf(iss), authorization_servers: [iss], scopes_supported: SCOPE_NAMES, bearer_methods_supported: ["header"], resource_name: env.SITE_NAME || "Hypercube", resource_documentation: "https://github.com/arfct/hypercube/blob/main/docs/mcp.md" }, 200, { "cache-control": "public, max-age=3600" });
   }
   if (wellKnown) return json({ error: "not found" }, 404);
 

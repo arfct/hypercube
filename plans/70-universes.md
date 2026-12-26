@@ -1,6 +1,6 @@
 # Universes
 
-Written 2026-11-21, from Nicholas's request in the exo-space thread: support several universes, let people join one or start a fresh one, give each a name drawn from its home universe, and put it in the URL so a link is an invitation. No protection for now. Amended the same day: a universe is joined by a six-letter code, with a title before it in the URL. Builds on plan 03 (one Durable Object per world) and plan 45 (a handle is the ship's name in every world).
+Written 2026-11-21, from Nicholas's request in the hypercube thread: support several universes, let people join one or start a fresh one, give each a name drawn from its home universe, and put it in the URL so a link is an invitation. No protection for now. Amended the same day: a universe is joined by a six-letter code, with a title before it in the URL. Builds on plan 03 (one Durable Object per world) and plan 45 (a handle is the ship's name in every world).
 
 ## Settled
 

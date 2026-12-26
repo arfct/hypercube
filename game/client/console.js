@@ -6,7 +6,7 @@
 import { runConsole, completeConsole, commandOf, CONSOLE_LINE_MAX } from "./sim/console.js";
 
 const HISTORY_KEY = "exo.console.history", HISTORY_CAP = 50, LINE_CAP = 300;
-const WELCOME = "EXO*SPACE CONSOLE. HELP LISTS THE COMMANDS; TAB COMPLETES; ESCAPE CLOSES.";
+const WELCOME = "HYPERCUBE CONSOLE. HELP LISTS THE COMMANDS; TAB COMPLETES; ESCAPE CLOSES.";
 
 export function createConsole({ host, send, state, me }) {
   const out = host.querySelector(".out"), input = host.querySelector("input");

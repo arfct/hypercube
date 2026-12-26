@@ -1,4 +1,4 @@
-// exo*space inside Discord (server/discord.ts). Discord opens the page at / with frame_id,
+// Hypercube inside Discord (server/discord.ts). Discord opens the page at / with frame_id,
 // instance_id and platform in the query. The SDK's authorize command gives a code, and the Worker
 // trades it for the channel's world, the player's account and a ticket. main.js imports `discord`
 // from here: null in a browser; inside Discord, the session, and nothing else runs until it is known.

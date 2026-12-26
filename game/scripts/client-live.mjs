@@ -1895,7 +1895,7 @@ async function feedbackSession(name, size) {
     const url = new URL(request.url), cors = [{ name: "access-control-allow-origin", value: "*" }, { name: "access-control-allow-headers", value: "*" }, { name: "content-type", value: "application/json" }];
     let body = {};
     if (url.pathname === "/v1/settings") body = { reviewMode: "pins" };
-    if (url.pathname === "/v1/reports" && request.method === "POST") { reports.push(request); body = { as: "relay", issue: "https://github.com/arfct/exo-space/issues/1", number: 1, title: "A test report", screenshot: "attachment" }; }
+    if (url.pathname === "/v1/reports" && request.method === "POST") { reports.push(request); body = { as: "relay", issue: "https://github.com/arfct/hypercube/issues/1", number: 1, title: "A test report", screenshot: "attachment" }; }
     await page.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: cors, body: Buffer.from(JSON.stringify(body)).toString("base64") });
   });
   await page.send("Fetch.enable", { patterns: [{ urlPattern: "https://feedback.artifact.com/*" }] });

@@ -33,7 +33,7 @@ export function createUniverses({ worldId, go = (name) => { location.href = worl
   const hasCode = isJoinCode(worldId);
   let next = randomCode(random);
 
-  document.title = worldId === HOME_WORLD ? "exo*space" : `${hasCode ? worldTitle(worldId) : worldId} · exo*space`;
+  document.title = worldId === HOME_WORLD ? "Hypercube" : `${hasCode ? worldTitle(worldId) : worldId} · Hypercube`;
   if (gateWorld) {
     gateWorld.innerHTML = hasCode ? "Universe <b></b> · code <b></b>" : "Universe <b></b>";
     const [t, c] = gateWorld.querySelectorAll("b");

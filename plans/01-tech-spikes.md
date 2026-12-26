@@ -15,7 +15,7 @@ This plan does not choose the rendering technology; [02-rendering-layer.md](02-r
 | A server the group runs, persistent, drop-in | Page, section 01 | Settled (decision 1). |
 | Cloudflare, PartyKit-style rooms | This plan's brief | PartyKit's managed platform shut down on 2026-10-23; deploys stopped 2026-10-16. Its successor is **PartyServer** (`npm install partyserver`), the same room model (`onConnect`, `onMessage`, broadcast, hibernation) running as a Worker with Durable Objects in the group's own Cloudflare account, deployed with `wrangler`. The `partysocket` client talks to it. Source: [PartyKit migration guide](https://docs.partykit.io/guides/migrate-to-partyserver/). |
 | iOS, Android, desktop | This plan's brief | Open; plan 02. |
-| Landroid's physics, generation, names, autopilot | Page, section 06 | Settled as the engine. The Kotlin is 14 files, 2,695 lines (`Physics.kt` 173, `Universe.kt` 520, `Autopilot.kt` 165, `Namer.kt` 126), per [sources/exo-space-research.md](../sources/exo-space-research.md) §5.3. |
+| Landroid's physics, generation, names, autopilot | Page, section 06 | Settled as the engine. The Kotlin is 14 files, 2,695 lines (`Physics.kt` 173, `Universe.kt` 520, `Autopilot.kt` 165, `Namer.kt` 126), per [sources/hypercube-research.md](../sources/hypercube-research.md) §5.3. |
 | One JSON state format shared with exo*planets | Page, section 02 | Open; plan 03. |
 | Sector = seed + list of changes, never terrain | Page, section 04 | Settled; the format is plan 03. |
 
