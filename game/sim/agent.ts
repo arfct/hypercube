@@ -37,7 +37,7 @@ export type ToolEnv = { sees?: (other: Ship) => boolean; say?: (text: string) =>
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
 export type ToolDef = { name: string; title: string; description: string; inputSchema: Schema; readOnly: boolean };
 
-const WORLD = { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." };
+const WORLD = { type: "string", description: "World id, as in https://hypercube.fyi/w/<id>. Default home." };
 const props = (p: Record<string, unknown> = {}): Record<string, unknown> => ({ world: WORLD, ...p });
 
 // The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.

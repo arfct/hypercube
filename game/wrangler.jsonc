@@ -1,5 +1,5 @@
 {
-  "name": "exo-space",
+  "name": "hypercube",
   "account_id": "c0912e10eadeaa117b0067ab29b55da6",
   "main": "server/index.ts",
   "compatibility_date": "2026-07-01",
@@ -9,6 +9,9 @@
   // The game's own domain; workers.dev stays up beside it.
   "workers_dev": true,
   "routes": [
+    { "pattern": "hypercube.fyi", "custom_domain": true },
+    { "pattern": "www.hypercube.fyi", "custom_domain": true },
+    // The old domain: server/index.ts redirects it here.
     { "pattern": "exospace.fyi", "custom_domain": true },
     { "pattern": "www.exospace.fyi", "custom_domain": true }
   ],
@@ -24,7 +27,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
   // Accounts: Better Auth's tables (from POST /api/admin/migrate) and migrations/ (profile, settings).
-  "d1_databases": [{ "binding": "DB", "database_name": "exo-space", "database_id": "9666bb12-e534-4e40-9921-7ebca53bcedd" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "hypercube", "database_id": "9666bb12-e534-4e40-9921-7ebca53bcedd" }],
   // Sign-in codes go out through Cloudflare Email Sending.
   "send_email": [{ "name": "EMAIL" }],
   // Secrets (wrangler secret put): BETTER_AUTH_SECRET, ADMIN_SECRET.
@@ -32,8 +35,8 @@
     "SITE_NAME": "Hypercube",
     // The debug console's cheats (tp, give, unlock, time, ...; game/README.md, Console). "off" refuses them; every cheat used is logged for the whole world.
     "CONSOLE_CHEATS": "on",
-    // exospace.fyi is onboarded for Cloudflare Email Sending (dash, Email Service, Email Sending).
-    "SEND_FROM_EMAIL": "play@exospace.fyi",
+    // hypercube.fyi is onboarded for Cloudflare Email Sending (dash, Email Service, Email Sending).
+    "SEND_FROM_EMAIL": "play@hypercube.fyi",
     // Artifact's shared sign-in registration (arfct/ops primer/sign-in.md): the game's web client
     // in Google project artifact-sign-in, and the shared Sign in with Apple Services ID.
     "GOOGLE_CLIENT_ID": "818010202703-6ndd5hvrakra45kgsqjdhk937lsgkfsd.apps.googleusercontent.com",

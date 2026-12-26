@@ -30,7 +30,7 @@ async function capture(view, sheet) {
 /** Mounts the sheet. Returns { open, element }; Alt+Shift+F opens it too, with whatever is on screen in the shot. */
 export function createFeedback({ view }) {
   const sheet = document.createElement("artifact-feedback");
-  sheet.setAttribute("product", "exo-space");
+  sheet.setAttribute("product", "hypercube");
   sheet.setAttribute("relay", RELAY);
   sheet.capture = () => capture(view, sheet);
   sheet.meta = () => ({ build: __BUILD_SHA__, route: location.pathname });

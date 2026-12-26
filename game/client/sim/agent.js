@@ -24,7 +24,7 @@ import { galaxy, sectorOf, bodiesOf, planetById, structureById, nearbyStructures
 import { addItem } from "./economy.js";
 import { REACH } from "./reach.js";
 import { homePlanet, landingSite, driveReason, roverHull } from "./home.js";
-const WORLD = { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." };
+const WORLD = { type: "string", description: "World id, as in https://hypercube.fyi/w/<id>. Default home." };
 const props = (p = {}) => ({ world: WORLD, ...p });
 // The tool list tools/list returns. The text is what an agent reads to decide; keep it plain.
 export const AGENT_TOOLS = [
