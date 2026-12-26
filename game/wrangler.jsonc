@@ -29,7 +29,7 @@
   "send_email": [{ "name": "EMAIL" }],
   // Secrets (wrangler secret put): BETTER_AUTH_SECRET, ADMIN_SECRET.
   "vars": {
-    "SITE_NAME": "exo*space",
+    "SITE_NAME": "Hypercube",
     // The debug console's cheats (tp, give, unlock, time, ...; game/README.md, Console). "off" refuses them; every cheat used is logged for the whole world.
     "CONSOLE_CHEATS": "on",
     // exospace.fyi is onboarded for Cloudflare Email Sending (dash, Email Service, Email Sending).

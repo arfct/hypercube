@@ -1,5 +1,5 @@
 // Revision, the feedback sheet: a screenshot of the game, comments pinned on it or a message, filed as an
-// issue in arfct/exo-space through Artifact's feedback relay. client/revision/ holds arfct/revision's
+// issue in arfct/hypercube through Artifact's feedback relay. client/revision/ holds arfct/revision's
 // client files, copied unchanged. The sheet is imported with the page, not on first use, because the
 // GitHub sign-in popup lands back on the game's own URL and the module reads the token from it on load.
 import { domToCanvas } from "modern-screenshot";

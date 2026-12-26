@@ -1,8 +1,8 @@
-# exo*space — Research Companion
+# Hypercube — Research Companion
 
 ### All the research behind the design: Dan Sandler's four game-idea documents and the Landroid source code, source by source
 
-**Companion to:** the exo\*space synthesis document (`Spacecube-Basecamp-synthesis.md`) and the exo\*space web page (web artifact slug: `spacecube-basecamp`).
+**Companion to:** the Hypercube synthesis document (`Spacecube-Basecamp-synthesis.md`) and the Hypercube web page (web artifact slug: `spacecube-basecamp`).
 
 **Scope note:** This file is built only from the sources listed in §11. Where a source is silent on a point — a date, an author, a number — this file says so rather than filling the gap. Short direct quotations are reproduced verbatim from the exported document text and are attributed to the document they came from. Code claims are verified against the vendored files in `~/workspace/spacecube-basecamp/landroid/`.
 
@@ -15,7 +15,7 @@
 3. Source-by-source research notes: Dan's four documents
 4. The lineage: Spacecube Ho! → Stardle → dans' galaxy → exo\*planets
 5. Landroid deep-dive
-6. Synthesis mapping: every exo\*space element traced to its source
+6. Synthesis mapping: every Hypercube element traced to its source
 7. Decision log
 8. What was cut and why
 9. Open questions / feature agenda
@@ -27,14 +27,14 @@
 
 ## 1. Purpose and how this file relates to the synthesis and the web page
 
-This file is the **research layer**. It exists so that anyone can check every design claim in exo\*space back to the document or the code it came from.
+This file is the **research layer**. It exists so that anyone can check every design claim in Hypercube back to the document or the code it came from.
 
 There are three artefacts, and they do different jobs:
 
 | Artefact | Job | Relationship to this file |
 |---|---|---|
-| **This research companion** (`exo-space-research.md`) | Record what the sources actually say: inventories, quotations, constants, open problems, and the trace from source to design. Comprehensive; completeness over brevity. | The evidence base. |
-| **The synthesis document** (`~/workspace/your_files/spacecube-basecamp/Spacecube-Basecamp-synthesis.md`) | State the resulting game design — exo\*space as a playable proposal: the daily loop, the systems, the seasons, the build plan, and the open questions for the group. | The design that this research supports. §6 of this file maps each synthesis element back to its source. |
+| **This research companion** (`hypercube-research.md`) | Record what the sources actually say: inventories, quotations, constants, open problems, and the trace from source to design. Comprehensive; completeness over brevity. | The evidence base. |
+| **The synthesis document** (`~/workspace/your_files/spacecube-basecamp/Spacecube-Basecamp-synthesis.md`) | State the resulting game design — Hypercube as a playable proposal: the daily loop, the systems, the seasons, the build plan, and the open questions for the group. | The design that this research supports. §6 of this file maps each synthesis element back to its source. |
 | **The web page** (artifact slug `spacecube-basecamp`) | Present the same design in shareable HTML, in Landroid's visual language, with imagery. | A presentation of the synthesis, not a separate source. Where the page and this file differ in detail, the synthesis document and the primary sources govern. |
 
 Reading order, if you are new to the project: start with §2 for the question, §3–§4 for what Dan wrote and how it evolved, §5 for the code that already exists, then §6 for how the synthesis was assembled.
@@ -60,7 +60,7 @@ Three research questions follow from that brief, and they organise everything af
 
 Two follow-up decisions were also posed as research inputs during the work, and both are recorded in the decision log (§7):
 
-- the name should lean into Dan's **exo** naming (settled as **exo\*space**, 2026-10-25); and
+- the name should lean into Dan's **exo** naming (settled as **Hypercube**, 2026-10-25); and
 - the design should plan for **many bases**, with collaboration on a base as the common case (revised 2026-10-25).
 
 ---
@@ -243,7 +243,7 @@ This is the only place in the four documents where the lineage is stated as a li
 >
 > "It is heavily inspired by Dave's Galaxy at the macro level and Spaceward Ho! at the systems level."
 
-(The title glyph in the export is ✳; Dan's naming elsewhere — and the exo\*space name — uses the asterisk form, exo\*planets. This file uses exo\*planets except in direct quotation.)
+(The title glyph in the export is ✳; Dan's naming elsewhere — and the Hypercube name — uses the asterisk form, exo\*planets. This file uses exo\*planets except in direct quotation.)
 
 **The human play loop, verbatim:**
 
@@ -436,7 +436,7 @@ Related tuning in other files: camera zoom in `MainActivity.kt` runs from `MIN_C
 
 ### 5.5 The style spec
 
-Landroid's look is specified entirely in `Colors.kt` and `VisibleUniverse.kt`. It is the style the exo\*space web page adopts (§6).
+Landroid's look is specified entirely in `Colors.kt` and `VisibleUniverse.kt`. It is the style the Hypercube web page adopts (§6).
 
 **Palette (`Colors.kt`, verbatim hex):**
 
@@ -579,16 +579,16 @@ fun dailySeed(): Long {
 
 That is: the date itself, packed as a number, is the universe seed. Everyone who opens the egg on the same calendar day gets the **same star system** — same star, same planets, same Namer flavours — and a different one tomorrow. `Fixed` substitutes the constant 5038; `Evergreen` falls through to a random long.
 
-This closes the loop with Stardle (§3.2): Dan's document says the easter egg "resets daily: creating anticipation for each day's discovery", and the mechanism is not a content rotation or a server — it is one line of seed selection. For exo\*space, the implication recorded in the synthesis is the mirror image: if a *day* can be a seed, a *sector* can be a seed too, and a server can store and transmit seeds + orders instead of world state (§6, §10).
+This closes the loop with Stardle (§3.2): Dan's document says the easter egg "resets daily: creating anticipation for each day's discovery", and the mechanism is not a content rotation or a server — it is one line of seed selection. For Hypercube, the implication recorded in the synthesis is the mirror image: if a *day* can be a seed, a *sector* can be a seed too, and a server can store and transmit seeds + orders instead of world state (§6, §10).
 
 
 ---
 
-## 6. Synthesis mapping: every exo*space element traced to its source
+## 6. Synthesis mapping: every Hypercube element traced to its source
 
 Each row traces one element of the synthesis design (as stated in the synthesis document) to the source it came from, and states what the synthesis changed. "Source silent" rows mark elements with no antecedent in Dan's documents — they come from the brief (§2) or were created by the synthesis itself, and are labelled as such so they are not mistaken for Dan's ideas.
 
-| exo\*space element | Source | What changed in synthesis |
+| Hypercube element | Source | What changed in synthesis |
 |---|---|---|
 | Daily turn, resolved overnight, checked over coffee | Stardle ("one turn per day"; noon GMT turn); exo\*planets play loop ("put on coffee, check the results of last night's turn… goto 1"); post-its ("wake up, have some coffee, plan your fleets") | Kept. Turn time moved from Stardle's "noon GMT (???)" to overnight Pacific, so the reveal lands at the group's morning coffee. |
 | Anticipation as the core pleasure | Stardle's Wordle opening; the daily easter-egg reset | Kept as the stated product thesis of the morning report. |
@@ -604,7 +604,7 @@ Each row traces one element of the synthesis design (as stated in the synthesis 
 | Sectors generated on first entry | Stardle: "A sector's contents are randomly generated by the first ship to enter the sector." | Kept — and given a mechanism by Landroid: a sector is a seed (§5.8–§5.9). |
 | No global map; intel goes stale | Stardle's Map section | Kept: each base's discovered-sector map is its own; unvisited intel goes stale. |
 | Salvage from battles | exo\*planets Tab 2: "trash should be a thing. battles leave space trash and you can harvest mats from it" | Kept, and placed in the Encounter phase: even a bad night yields some Metal. |
-| Turn-and-roll encounters; environmental threat | Spacecube Ho!: "Probably turn-and-roll-based, not action"; post-its: spiky/uneven tuning thrives in co-op | Kept as turn-and-roll; threat made environmental (things in the dark attracted to a rich base) rather than PvP — the synthesis' choice, made to avoid the arms-race homework the post-its warn against. No source specifies exo\*space's threat model. |
+| Turn-and-roll encounters; environmental threat | Spacecube Ho!: "Probably turn-and-roll-based, not action"; post-its: spiky/uneven tuning thrives in co-op | Kept as turn-and-roll; threat made environmental (things in the dark attracted to a rich base) rather than PvP — the synthesis' choice, made to avoid the arms-race homework the post-its warn against. No source specifies Hypercube's threat model. |
 | Simulator + JSON wire format first; frontends fungible | exo\*planets comment [b]: "the most important thing that we need to build centrally is the game simulator and wire-format data structures (json schemas probably). then everyone can write their own frontends" | Kept as the build plan's architecture (§10), almost verbatim. |
 | Report channel as a bot posting public updates | exo\*planets comment [e] (ActivityPub exchange, [d]–[f]) | Kept as an option for v1: ActivityPub as a *report* channel for the public parts of the night log, not as the transport — matching comment [e]'s own framing. |
 | Standing orders / a scout that flies itself | Spacecube Ho! (programmable exploration rules for fleets); Stardle (enqueue "some small amount of logic" in orders); Landroid's `Autopilot.kt` | Realised from code: a scout whose player did not check in flies Landroid's autopilot strategy (nearest unexplored → lead → brake → sightsee → launch). The enqueued-logic wish in the docs; the implementation already shipped in the egg. |
@@ -620,7 +620,7 @@ Each row traces one element of the synthesis design (as stated in the synthesis 
 | **The build vote** (one vote per collaborator per day; top-voted affordable proposal builds) | *Source silent* — no voting mechanism appears in any of the four documents or in Landroid | Created by the synthesis to make basebuilding the *social* game: deliberation in the crew chat replaces five separate optimisations. Flagged here as an invention to be tested (open question 1, §9). |
 | **Six base modules, exactly** (Solar Wing, Habitat, Workshop, Extractor Dock, Lab, Turret) | Structure antecedents: exo\*planets' MINES/SETTLEMENTS/SHIPYARDS; Stardle's Factory/Shipyard/Capital | A synthesis composition under the simplify rule (§8): Solar Wing and Turret have no direct antecedent; Habitat absorbs Settlement/population questions by making crew a capacity, not a resource — which dissolves exo\*planets' population TBD rather than answering it. |
 | **Two resources** (Metal stockpile; Power as generated-vs-used) | exo\*planets' global METAL (kept); power as a balance has *no antecedent* in the docs | Power replaces CASH as the second constraint for v1; if demand exceeds supply the newest module goes dark. Synthesis invention, listed in §9 as an open question (hard cap vs. brownouts). |
-| **The name exo\*space** | Dan's exo\*planets naming (lowercase, asterisk as star/wildcard); chosen to lean into "exo" | Decided 2026-10-25 (§7). Names the medium — planets, bases, scouts — rather than one object in it. |
+| **The name Hypercube** | Dan's exo\*planets naming (lowercase, asterisk as star/wildcard); chosen to lean into "exo" | Decided 2026-10-25 (§7). Names the medium — planets, bases, scouts — rather than one object in it. |
 
 
 ---
@@ -631,10 +631,10 @@ Dated decisions made during the synthesis work. Only decisions are logged here �
 
 | Date | Decision | Consequences recorded at the time |
 |---|---|---|
-| 2026-10-25 | **Name decided: exo\*space.** The name leans into Dan's exo naming; exo\*space was chosen and the earlier working title (Spacecube: Basecamp) was retired to a single historical mention. | The asterisk is a star and a wildcard, as in exo\*planets; lowercase throughout. |
+| 2026-10-25 | **Name decided: Hypercube.** The name leans into Dan's exo naming; Hypercube was chosen and the earlier working title (Spacecube: Basecamp) was retired to a single historical mention. | The asterisk is a star and a wildcard, as in exo\*planets; lowercase throughout. |
 | 2026-10-25 | **Naming alternates dropped.** The candidate-name list was removed from the synthesis document and the web page, and the page's tap-to-pick name interaction was removed with it. Focus moves to features. | The alternates are deliberately **not** listed in this file. The name is presented as settled, not as a shortlist outcome. |
 | 2026-10-25 | **Many bases, collaboration as the common case.** Plan for there to be many bases, but often people collaborate on one. The design was revised from one shared base to a universe of bases, each typically built by a collaborating crew of 3–6. | Model consequences, worked through in the synthesis: (1) **everything scopes per-base** — stockpile, build queue, build votes, discovered-sector map, season progress are keyed by base, never global; (2) **membership is many-to-many** — a player can collaborate on more than one base, with one home base as the intended rhythm; (3) the **build vote adapts** — collaborators vote, a solo founder's proposal *is* the queue; (4) **bases share one universe** — scouts cross paths in the same seeded sectors and can dock at another crew's base; for v1 that is presence, not diplomacy; (5) **threat stays environmental, not PvP**, so more bases does not recreate an arms race; (6) **seasons become universe-wide** — same ~30-turn clock and same goal for every crew, so bases can compare notes, help, or quietly race; (7) many-bases is a **data shape from v0**, not a later rewrite — state is keyed by base from the first version even if a playtest fields only one base. |
-| 2026-10-25 | **Incorporate Landroid directly — style and code.** Dan's Android 14/15 easter egg is adopted as exo\*space's visual language and as the starting codebase for generation, simulation, naming, and autopilot behaviour. | Attribution: the code is AOSP, distributed under the **Apache License 2.0** via the collection repository (https://github.com/hushenghao/AndroidEasterEggs); reference copies, including the licence text, are vendored at `~/workspace/spacecube-basecamp/landroid/`. What is *not* taken: real-time thrust-and-gravity piloting as the main input — input stays daily orders; the physics runs under the hood (simulation and turn replay), the autopilot flies, the players direct. |
+| 2026-10-25 | **Incorporate Landroid directly — style and code.** Dan's Android 14/15 easter egg is adopted as Hypercube's visual language and as the starting codebase for generation, simulation, naming, and autopilot behaviour. | Attribution: the code is AOSP, distributed under the **Apache License 2.0** via the collection repository (https://github.com/hushenghao/AndroidEasterEggs); reference copies, including the licence text, are vendored at `~/workspace/spacecube-basecamp/landroid/`. What is *not* taken: real-time thrust-and-gravity piloting as the main input — input stays daily orders; the physics runs under the hood (simulation and turn replay), the autopilot flies, the players direct. |
 | 2026-10-25 | **Focus on features.** With the name settled and alternates dropped, the open design questions (§9) become the working agenda. | — |
 
 ---
@@ -655,7 +655,7 @@ Every cut below is charged against the same authority: the post-its' 2025 note �
 | Colonization and per-planet population | exo\*planets (colonization phase; colonist ships; population generation) | The empire model itself is what the synthesis removes (§6). Population — exo\*planets' own unresolved TBD — is dissolved by making crew a Habitat capacity rather than a produced quantity. |
 | CASH / trade / NPC factions (for v1) | Spacecube Ho! (trade with players and NPCs); exo\*planets (CASH stockpile, settlements) | A second currency plus a market is a whole economy before the core loop is proven. Merchants may return if a season wants them; Tab 2's exploration-for-more-than-tax-base motive is meanwhile served by artifacts and the Lab. |
 | Programmable fleet rules / enqueued order logic as a player-facing system | Spacecube Ho!; Stardle | Replaced by a single built-in behaviour — the Landroid autopilot as standing orders (§5.8, §6) — so no player ever has to write or debug rules to avoid homework. |
-| Real-time piloting as the main input | Landroid (the game itself) | Landroid is a lonely, skill-based flyer; exo\*space's contract is daily orders for a group. Physics is retained for simulation and replay; piloting is not the input. Whether a live-fly bonus can exist is open question 6 (§9). |
+| Real-time piloting as the main input | Landroid (the game itself) | Landroid is a lonely, skill-based flyer; Hypercube's contract is daily orders for a group. Physics is retained for simulation and replay; piloting is not the input. Whether a live-fly bonus can exist is open question 6 (§9). |
 
 ---
 
@@ -721,8 +721,8 @@ Inspirations named elsewhere in the sources: Spacecube Ho! names Minecraft and F
 ### 11.4 This project's own artefacts
 
 - Synthesis document: `~/workspace/your_files/spacecube-basecamp/Spacecube-Basecamp-synthesis.md`
-- Web page: artifact slug `spacecube-basecamp` (titled exo\*space)
-- This research companion: `~/workspace/your_files/exo-space-research/exo-space-research.md`
+- Web page: artifact slug `spacecube-basecamp` (titled Hypercube)
+- This research companion: `~/workspace/your_files/hypercube-research/hypercube-research.md`
 
 ---
 
@@ -737,7 +737,7 @@ Terms as used across the documents and the code. Where a definition is the code'
 | **Ringfence** | `Universe.ringfence`: the `Container` constraint of radius `UNIVERSE_RANGE` (200,000) that keeps the ship inside the system; drawn as a dashed red circle (§5.5). |
 | **JOB** | HUD label (`MainActivity.kt` Telemetry): the landed activity text generated by `Namer.describeActivity` for the current `Landing` — displayed as `JOB: <text>` next to `LND: <planet>`. |
 | **BODIES** | HUD label: the count of explored planets over the system's total planets (`BODIES: <explored> / <total>`). Also the catalogue's per-planet entry label, `BODY:`. |
-| **Catalogue** | The top-left HUD block (§5.6): STAR/CLASS/RADIUS/MASS/BODIES, then one BODY/TYPE/ATMO/FAUNA/FLORA block per explored planet. In exo\*space, the morning report's format model. |
+| **Catalogue** | The top-left HUD block (§5.6): STAR/CLASS/RADIUS/MASS/BODIES, then one BODY/TYPE/ATMO/FAUNA/FLORA block per explored planet. In Hypercube, the morning report's format model. |
 | **Telemetry** | The bottom HUD block (THR/POS/VEL/ALT/LND/JOB), and the `Telemetry` composable that renders both HUD blocks. The autopilot has its own three-line telemetry (§5.8). |
 | **Daily seed** | `dailySeed()` in `MainActivity.kt`: the calendar date packed as YEAR×10,000 + MONTH×100 + DAY, used as the universe seed when `RANDOM_SEED_TYPE = Daily` (§5.9). |
 | **Bag / RandomTable** | The Namer's randomness primitives (`Randomness.kt`): a Bag draws without replacement and reshuffles when empty; a RandomTable selects by weight (§5.7). |
@@ -751,7 +751,7 @@ Terms as used across the documents and the code. Where a definition is the code'
 | **Sector** | Stardle: a division of void space whose contents are generated by the first ship to enter it. In the synthesis, a sector is identified with a seed (§5.9, §6). |
 | **Turn phase** | One step of exo\*planets' fixed simultaneous-resolution pipeline (production, construction, flight, combat, colonization) — adapted by the synthesis as production, construction, flight, encounter, report. |
 | **Homework** | The post-its' term of art (§3.3): any persistence/grind/skill-gap dynamic that prevents friends from continuing to play together. A design constraint, not a difficulty setting. |
-| **Backpacks** | From the same passage: co-op carry capacity — "allow large backpacks to carry inexperienced players". In exo\*space, the shared base is the backpack (§6). |
+| **Backpacks** | From the same passage: co-op carry capacity — "allow large backpacks to carry inexperienced players". In Hypercube, the shared base is the backpack (§6). |
 
 ---
 

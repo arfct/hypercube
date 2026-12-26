@@ -1,10 +1,10 @@
-# exo*space design decisions, 2026-10-25
+# Hypercube design decisions, 2026-10-25
 
-The record of one working session that turned a daily-turn proposal into the current exo*space page. Each entry gives the decision, the reason given, and what would reopen it.
+The record of one working session that turned a daily-turn proposal into the current Hypercube page. Each entry gives the decision, the reason given, and what would reopen it.
 
 ## Summary
 
-exo*space is a drop-in co-op basebuilder, not a daily-turn game. Every player owns a ship; bases are shared. Ships are ordered at the map and piloted when zoomed in. Everything is built from mitered cubes in three layers, Space Engineers outside and FTL inside, and the world is drawn isometric in Landroid's line style. Dan Sandler's daily-turn 4X, exo*planets, is a separate game on the same engine. Decisions 1 through 12 below were made by people in the group on 2026-10-25; 13 to 15 on 2026-10-26, after the first build of the game. The list under "Proposed by the page, not decided" was filled in by the page author and has not been reviewed.
+Hypercube is a drop-in co-op basebuilder, not a daily-turn game. Every player owns a ship; bases are shared. Ships are ordered at the map and piloted when zoomed in. Everything is built from mitered cubes in three layers, Space Engineers outside and FTL inside, and the world is drawn isometric in Landroid's line style. Dan Sandler's daily-turn 4X, exo*planets, is a separate game on the same engine. Decisions 1 through 12 below were made by people in the group on 2026-10-25; 13 to 15 on 2026-10-26, after the first build of the game. The list under "Proposed by the page, not decided" was filled in by the page author and has not been reviewed.
 
 ## The starting point was a daily-turn co-op design
 

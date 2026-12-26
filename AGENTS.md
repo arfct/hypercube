@@ -1,4 +1,4 @@
-# Editing the exo*space page
+# Editing the Hypercube page
 
 Rules for an agent changing `index.html`, which is the live page. Each rule comes from a correction the group made on 2026-10-25; [docs/decisions.md](docs/decisions.md) has the record.
 
@@ -16,7 +16,7 @@ The last full rewrite cut the page from 4,981 words to 2,785, at the group's req
 
 ## Merging to main publishes
 
-GitHub Pages serves `index.html` at https://arfct.github.io/exo-space/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html`, `demos/*.html` and `plans/*.md` rendered to HTML by `scripts/build-plans.mjs`; keep anything quoting private documents out of all three. Links in plans to `../docs/` and `../sources/` are rewritten to the GitHub URLs, which need repo access. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
+GitHub Pages serves `index.html` at https://arfct.github.io/hypercube/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html`, `demos/*.html` and `plans/*.md` rendered to HTML by `scripts/build-plans.mjs`; keep anything quoting private documents out of all three. Links in plans to `../docs/` and `../sources/` are rewritten to the GitHub URLs, which need repo access. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
 
 The earlier Claude artifact (https://claude.ai/artifact/WGNSyraMCFXpMJ87DuNCBX) is frozen at version 12. Don't publish to it.
 
@@ -46,4 +46,4 @@ The design rules the renderer must keep: every piece occupies a whole cube cell;
 
 ## Checking a change
 
-There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01, FIG. 03, FIG. 04 and FIG. 05. After the merge, poll https://arfct.github.io/exo-space/ until the change appears, then look again.
+There is no build. After editing, extract the `<script>` block and run `node --check` on it and open the local file to look at FIG. 01, FIG. 03, FIG. 04 and FIG. 05. After the merge, poll https://arfct.github.io/hypercube/ until the change appears, then look again.

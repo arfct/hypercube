@@ -1,4 +1,4 @@
-// exo*space as a Discord Activity (plans/73-discord-activity.md), after Wildcard's server/discord.ts.
+// Hypercube as a Discord Activity (plans/73-discord-activity.md), after Wildcard's server/discord.ts.
 //
 // Discord loads the page in an iframe through its proxy, <client id>.discordsays.com, with the URL
 // mapping `/` to this Worker. The client asks Discord for an OAuth code, and POST /api/discord/session
@@ -60,7 +60,7 @@ export const handleTry = (base: string, n: number) => (n < 2 ? base : `${base.sl
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-const hmacKey = (secret: string) => crypto.subtle.importKey("raw", new TextEncoder().encode(`exo-space discord ticket\u0000${secret}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+const hmacKey = (secret: string) => crypto.subtle.importKey("raw", new TextEncoder().encode(`hypercube discord ticket\u0000${secret}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
 export async function signTicket(secret: string, world: string, userId: string, now = Date.now()): Promise<string> {
   const payload = b64url(new TextEncoder().encode(JSON.stringify({ world, userId, exp: now + TICKET_TTL_MS } satisfies Ticket)));
