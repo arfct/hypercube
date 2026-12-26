@@ -22,6 +22,7 @@
 //   --names   runs only the names session's (plan 71, workstream E): the three states in Materials, a field named in the script until its ore's first.
 //   --lore    runs only the lore session's (plan 71, workstream G): the introduction on a new universe, riddles kept on rows and written in the feed, a Record read.
 //   --feedback runs only the feedback sheet's: More's row, the screenshot (map and interface), a report as sent, keys kept from the game.
+//   --quiet   runs only a new player's first screen: the fading status text, the bar's gates, the breadcrumbs, every menu in view; =WxH,... sets the sizes.
 //   --fit     runs the fit session at each size given (810x1050,...), or at the default five.
 // Chrome is CHROME_PATH, else the macOS app, else google-chrome / chromium on the PATH.
 // Not covered here: sound as heard, frame rate on a real device, iOS Safari's safe areas.
@@ -30,6 +31,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CELL_UNITS } from "../client/sim/index.js";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? "1"] : [a, "1"]; }));
 const GAME = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -127,7 +129,7 @@ const PAGE = `window.__live = {
 };`;
 
 async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
-  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("faces") ? (name === "faces" ? "VD" : "VP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
+  const email = `live-${name}-${STAMP}@example.com`, handle = `${name === "phone" ? "PH" : name.startsWith("cam") ? (name === "cam" ? "CD" : "CP") : name.startsWith("build") ? (name === "build" ? "BD" : "BP") : name.startsWith("launch") ? (name === "launch" ? "LD" : "LP") : name.startsWith("names") ? (name === "names" ? "ND" : "NP") : name.startsWith("lore") ? (name === "lore" ? "RD" : "RP") : name.startsWith("feedback") ? (name === "feedback" ? "SD" : "SP") : name.startsWith("faces") ? (name === "faces" ? "VD" : "VP") : name.startsWith("fit") ? `F${name.slice(3, 6)}` : name.startsWith("quiet") ? `Q${name.slice(5, 8)}` : "DT"}${STAMP}`.toUpperCase().slice(0, 12), world = `live-${name}-${STAMP}`;
   const ctx = (await top.send("Target.createBrowserContext", { disposeOnDetach: false })).result.browserContextId;
   const target = (await top.send("Target.createTarget", { url: "about:blank", browserContextId: ctx })).result.targetId;
   const page = cdp(`ws://127.0.0.1:${CHROME_PORT}/devtools/page/${target}`); await page.open;
@@ -193,6 +195,10 @@ async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
 // place there and Inventory is the fourth tab of the Guide window's head.
 async function barChecks(p, T, where = "") {
   const { run } = p;
+  // Inventory and Build wait for something held: Stone is lent to a crew that has none and taken back at the end.
+  const gate = (await p.dbg("quiet"))?.gate, lent = !gate?.inventory || !gate?.build;
+  const con = async (line) => { await p.dbg("console", line); await sleep(700); await p.dbg("console", false); await sleep(500); };
+  if (lent) await con("give Stone 3");
   const bar = await run(`(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && getComputedStyle(e).display !== "none"; }; const box = (e) => { const r = e.getBoundingClientRect(); return { id: e.id, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; }; const m = document.getElementById("menus"), s = document.getElementById("strip"), c = document.getElementById("cam"); return { w: innerWidth, h: innerHeight, order: [...m.children].map((e) => e.id), menus: [...m.children].filter(vis).map(box), strip: [...s.children].filter(vis).map(box), cam: c && vis(c) ? box(c) : null, scrolls: m.scrollWidth > m.clientWidth + 1, inv: vis(document.getElementById("btnInv")), invTab: vis(document.querySelector("#guideWin .gd-inv") ?? document.body) && !!document.querySelector("#guideWin .gd-inv")?.getClientRects().length }; })()`);
   const all = [...(bar?.menus ?? []), ...(bar?.strip ?? [])], i = bar?.order ?? [];
   check(T(`the Guide button sits between Inventory and Edit${where}`), i.indexOf("btnGuide") === i.indexOf("btnInv") + 1 && i.indexOf("btnEdit") === i.indexOf("btnGuide") + 1, i);
@@ -219,6 +225,7 @@ async function barChecks(p, T, where = "") {
     check(T(`which opens the inventory${where}`), (await p.dbg("inventory")).open && !(await p.dbg("guideWin")).open);
     await p.dbg("inventory", false); await sleep(300);
   }
+  if (lent) await con("take Stone 3");
   return bar;
 }
 // The Guide window (plan 71, workstream D): opened by the bar's button and K, its three tabs, costs with what is
@@ -398,7 +405,6 @@ async function session(name, size) {
   // Every menu and sheet: inside the screen, no violation, no small target.
   const panels = [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
-    ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
     ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["build window", () => dbg("window", true), "#buildWin", () => dbg("window", false)],
@@ -418,11 +424,6 @@ async function session(name, size) {
       check(T("an unlearned block carries a Research button"), !!res && /Research/.test(res.text), res);
       await shot("research");
       if (allOn !== "true") await run(`document.querySelector("#bwOptMenu .bw-all")?.click()`);
-    }
-    if (label === "zoom menu") {
-      const rows = await run(`[...document.querySelectorAll("#viewLevels .row")].map((r) => ({ level: r.dataset.level, grey: r.classList.contains("grey"), text: r.textContent }))`);
-      const orbit = Array.isArray(rows) ? rows.find((r) => r.level === "planet") : null;
-      check(T("the orbit row is open (the Sensor no longer gates sight)"), !!orbit && !orbit.grey, orbit);
     }
     if (label === "settings" || label === "more menu") {
       const hints = await run(`[...document.querySelectorAll("kbd")].filter((k) => k.getClientRects().length > 0).map((k) => k.textContent)`);
@@ -632,7 +633,8 @@ async function session(name, size) {
       const strip = async () => { const d = await dbg("guide"); return { ...d.strip, rect: await live("rect", "#guide"), cat: await live("rect", "#catalog .ui-box") }; };
       const s0 = await strip();
       check(T("the strip shows at the surface tier and its text equals guideFor's"), !!want && up(s0.step) === `1/${g.guide.total} ${g.guide.title}: ${g.guide.why}`.toUpperCase() && up(s0.step) === want.step && up(s0.act) === `NEXT: ${g.guide.act.text}`.toUpperCase() && up(s0.help) === (p.mobile ? "HOW TO PLAY" : "H: HOW TO PLAY"), { strip: s0, want });
-      check(T("the strip sits under the telemetry, inside the screen"), !!s0.rect && !!s0.cat && s0.rect.t >= s0.cat.b - 1 && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
+      const faded0 = (await dbg("quiet"))?.faded === true;
+      check(T("the strip sits under the telemetry, or in its place once it has faded, inside the screen"), !!s0.rect && !!s0.cat && (faded0 ? s0.rect.t >= 0 : s0.rect.t >= s0.cat.b - 1) && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
       await shot("strip");
       await p.hit("#guideStep"); await sleep(600);
       const w1 = await dbg("guideWin"), at1 = await run(`(() => { const r = document.querySelector("#guideWin .bw-row.goal.at"); return r ? { step: r.dataset.step, why: r.querySelector(".help.why")?.textContent ?? null, act: r.querySelector(".help.act")?.textContent ?? null, needs: [...r.querySelectorAll(".cost .part")].map((e) => e.textContent) } : null; })()`);
@@ -671,7 +673,7 @@ async function session(name, size) {
           act: { kind: "go", text: "Need 40 Data: read 25 at a base with a Computer, 15 more from samples" } };
         const pv = await dbg("guidePreview", data); await sleep(500);
         const r = await live("rect", "#guide"), ship = await live("rect", "#ship .ui-box");
-        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN ANTIGRAVITY FIELD" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
+        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN ANTIGRAVITY FIELD" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || (await dbg("quiet"))?.faded === true || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
         await shot("strip-data");
         const back = await dbg("guidePreview", null); await sleep(300);
         const helpRect = await live("rect", "#guideHelp");
@@ -833,16 +835,6 @@ async function session(name, size) {
     const eg = await dbg("gesture"); await p.lift(); await sleep(400);
     const e1 = await dbg("cam"), q4 = await pose();
     check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
-    // The zoom, navigate and more menus and the inventory float over the build toolbar (2026-11-15): the topmost element
-    // at each toolbar button they cover is theirs.
-    // The navigate menu and the inventory no longer open over build mode: they leave it (plan 72, Decision 3; buildSession below).
-    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)]]) {
-      await open(); await sleep(500);
-      const under = await p.run(`(() => { const m = document.querySelector(${JSON.stringify(sel)}); if (!m || m.hidden) return "closed"; const mr = m.getBoundingClientRect(); return [...document.querySelectorAll("#picker > *, #pickctl > *")].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; return x > mr.left && x < mr.right && y > mr.top && y < mr.bottom && !m.contains(document.elementFromPoint(x, y)); }).map((b) => b.className || b.tagName); })()`);
-      await shot(`over-toolbar-${name.replace(" ", "-")}`);
-      check(T(`in build mode the ${name} floats over the build toolbar`), Array.isArray(under) && under.length === 0, under);
-      await close(); await sleep(300);
-    }
     await dbg("edit", false); await sleep(1500);
     // A tap is still a selection, not a drive: on the ship, it selects the ship.
     await dbg("viewZoom", 0.3); await sleep(900);
@@ -951,7 +943,7 @@ async function session(name, size) {
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
     const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
-    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn);
+    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn ?? { fields: before?.known, scanned: before?.scanned });
     { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
       check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
@@ -1084,7 +1076,6 @@ async function fitSession(name, { w, h, mobile }) {
     check(T("on a surface the large button is not Launch, and the bar's Launch is there"), pr?.id !== "descend" && !/launch/i.test(pr?.label ?? "") && !!l && /^Launch/.test(l.label), { primary: pr?.label ?? null, launch: l }); }
   for (const [label, open, sel, close] of [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
-    ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
     ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["settings", () => dbg("settings", true), "#settings .box", () => dbg("settings", false)],
@@ -1137,6 +1128,65 @@ async function fitSession(name, { w, h, mobile }) {
   await run(`(() => { delete window.innerHeight; dispatchEvent(new Event("resize")); })()`);
   await dbg("window", false); await dbg("edit", false); await sleep(500);
 }
+// The quiet screen: a new player's first view. The status text fades and is back with the More menu, the bar holds only
+// what can be used, the guide's line leads to a place on the ground, and every menu and window is inside the screen.
+async function quietSession(name, { w, h, mobile }) {
+  const p = await player(name, { w, h, mobile }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
+  check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
+  if (!p.me) return;
+  await run(PAGE_FIT); await dbg("howto", false);
+  const con = async (line) => { await dbg("console", line); await sleep(700); await dbg("console", false); await sleep(700); };
+  const opacity = () => run(`["catalog", "ship"].map((id) => +getComputedStyle(document.getElementById(id)).opacity)`);
+  const q0 = await dbg("quiet"); await shot("1-load");
+  check(T("a new player's bar has no Autopilot, Inventory or Build"), Array.isArray(q0?.shown) && q0.shown.join() === "btnGuide,btnMore", q0);
+  check(T("the status text fades after load"), !!(await until(`window.__dbg("quiet").faded`, 15000)));
+  await sleep(900); check(T("and is not drawn"), (await opacity()).every((o) => o === 0), await opacity());
+  const g = await dbg("guide"), strip = await run(`__fit.out("#guide")`);
+  check(T("the progression stays, inside the view"), !!g?.guide && strip === "", { strip, text: g?.text });
+  // Worlds differ: the ship may start on what it is asked for. There are breadcrumbs exactly where the target is 1.5
+  // cells away or more; the ship is moved until one is.
+  const right = (c) => !!c && (c.far !== null && c.far >= 1.5 ? !!c.shown && c.shown.points >= 2 && !!c.shown.name : c.shown === null);
+  const seen = [await dbg("crumbs")];
+  for (const [dx, dy] of [[8, 0], [-8, 0], [0, 8], [0, -8], [16, 0], [0, 16]]) {
+    if (seen.at(-1)?.shown) break;
+    const at = await dbg("ship");
+    await con(`tp ${Math.floor(at.x / CELL_UNITS) + dx} ${Math.floor(at.y / CELL_UNITS) + dy}`); await sleep(1500);
+    seen.push(await dbg("crumbs"));
+  }
+  check(T("breadcrumbs are drawn exactly when the next act's place is away from the ship"), seen.every(right), seen);
+  // A world where the crew has seen no bed of what is asked for has nowhere to point.
+  if (seen.every((c) => c?.target === null)) console.log(`note ${T("no place for the next act is known in this world, so no breadcrumbs")}`);
+  else check(T("and lead there"), !!seen.at(-1)?.shown, seen);
+  await shot("2-quiet");
+  await dbg("menu", "more"); await sleep(1000);
+  check(T("the status text is back with the More menu"), (await opacity()).every((o) => o === 1), await opacity());
+  await shot("3-more"); await dbg("menu", null); await sleep(1000);
+  check(T("and gone when it closes"), (await opacity()).every((o) => o === 0), await opacity());
+  await con("give Stone 1"); const q1 = await dbg("quiet");
+  check(T("one Stone brings Inventory and not Build"), q1?.gate?.inventory === true && q1.gate.build === false && !q1.shown.includes("btnEdit"), q1);
+  await con("give Stone 2"); const q3 = await dbg("quiet");
+  check(T("the first block's Stone brings Build"), q3?.shown?.includes("btnEdit"), q3);
+  await shot("4-stone");
+  for (const [label, sel, open, close] of [
+    ["Autopilot menu", "#goMenu", () => dbg("menu", "go"), () => dbg("menu", null)],
+    ["More menu", "#menu", () => dbg("menu", "more"), () => dbg("menu", null)],
+    ["inventory", "#inventory", () => dbg("inventory", true), () => dbg("inventory", false)],
+    ["Guide window", "#guideWin", () => dbg("guideWin", "goals"), () => dbg("guideWin", false)],
+    ["settings", "#settings .box", () => dbg("settings", true), () => dbg("settings", false)],
+    ["Crew window", "#crewWin", () => dbg("windows", { crew: true }), () => dbg("windows", { crew: false })],
+    ["Chat window", "#chatWin", () => dbg("windows", { chat: true }), () => dbg("windows", { chat: false })],
+    ["how-to", "#howto .box", () => dbg("howto", true), () => dbg("howto", false)],
+    ["build window", "#buildWin", async () => { await dbg("edit", true); await sleep(700); await dbg("window", true); }, async () => { await dbg("window", false); await dbg("edit", false); }],
+  ]) {
+    await open(); await sleep(700);
+    const out = await run(`__fit.out(${JSON.stringify(sel)})`); check(T(`the ${label} is inside the view`), out === "", out ?? "not shown");
+    // Nor is any of its buttons cut at the side, where nothing scrolls to it.
+    const cut = await run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return ["no window"]; const w = e.getBoundingClientRect(); return [...e.querySelectorAll("button, input")].filter((b) => b.getClientRects().length && !b.closest(".bw-tabs")).map((b) => [b.getAttribute("aria-label") || b.textContent.trim().slice(0, 20) || b.className, b.getBoundingClientRect()]).filter(([, r]) => r.width > 1 && (r.left < w.left - 1 || r.right > w.right + 1)).map(([n, r]) => n + " " + Math.round(r.left) + ".." + Math.round(r.right) + " in " + Math.round(w.left) + ".." + Math.round(w.right)); })()`);
+    check(T(`no button of the ${label} is cut at the side`), Array.isArray(cut) && cut.length === 0, cut);
+    await shot(`5-${label.replace(/ /g, "-").toLowerCase()}`); await close(); await sleep(400);
+  }
+  check(T("the console is clean"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
+}
 // The camera control, the cursor, hover names, the flight shadow and the edge markers (plan 71, workstream F), each
 // player in a fresh world. --camera runs it alone. The cursor and the hover are a mouse's, so the desktop's only.
 async function cameraSession(name, { w, h, mobile }) {
@@ -1149,11 +1199,12 @@ async function cameraSession(name, { w, h, mobile }) {
   const mouse = (type, x, y, down = false) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? (down ? "left" : "none") : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
   const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
 
-  // The control: the gizmo with the compass above it, zoom out on its left and zoom in on its right; 44 px targets
+  // The control: the gizmo with zoom in over zoom out at its left, and no other zoom button or north reset; 44 px targets
   // inside the screen that overlap no readout, no bar button and each other not at all.
   const c = await dbg("camctl");
-  check(T("the camera control is a gizmo with the compass above, zoom out left and zoom in right"), !!c && c.north.y + c.north.h <= c.gizmo.y + 1 && Math.abs(mid(c.north)[0] - mid(c.gizmo)[0]) <= 1 && c.zoomOut.x + c.zoomOut.w <= c.gizmo.x + 1 && c.zoomIn.x >= c.gizmo.x + c.gizmo.w - 1 && Math.abs(mid(c.zoomIn)[1] - mid(c.gizmo)[1]) <= 1 && Math.abs(mid(c.zoomOut)[1] - mid(c.gizmo)[1]) <= 1, c);
-  check(T("the gizmo and its three buttons are 44 px targets"), !!c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].every((r) => r.w >= 44 && r.h >= 44), c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].map((r) => `${r.w}x${r.h}`));
+  check(T("the camera control is a gizmo with zoom in over zoom out at its left"), !!c && [c.zoomIn, c.zoomOut].every((r) => r.x + r.w <= c.gizmo.x + 1) && Math.abs(c.zoomIn.x - c.zoomOut.x) <= 1 && c.zoomIn.y + c.zoomIn.h <= c.zoomOut.y + 1, c);
+  check(T("no other zoom button and no north reset is on the page"), await run(`!document.querySelector("#btnView, #viewMenu, #btnZoomIn, #btnZoomOut, #cam .north") && document.querySelectorAll("#cam button").length === 2`));
+  check(T("the gizmo and its two buttons are 44 px targets"), !!c && [c.gizmo, c.zoomIn, c.zoomOut].every((r) => r.w >= 44 && r.h >= 44), c && [c.gizmo, c.zoomIn, c.zoomOut].map((r) => `${r.w}x${r.h}`));
   const over = await run(`(() => { const cam = document.getElementById("cam").getBoundingClientRect(), hit = (r) => r.width && r.height && Math.min(r.right, cam.right) - Math.max(r.left, cam.left) > 0 && Math.min(r.bottom, cam.bottom) - Math.max(r.top, cam.top) > 0; const out = []; for (const e of [...document.querySelectorAll("#catalog canvas, #ship canvas, #bar button, #toast canvas, #awaylog canvas, #recentchat canvas, #guide, #picker, #pickctl")]) if (!e.closest("[hidden]") && hit(e.getBoundingClientRect())) out.push(e.id || e.parentElement.id || e.className); return { inside: cam.left >= 0 && cam.top >= 0 && cam.right <= innerWidth && cam.bottom <= innerHeight, out }; })()`);
   check(T("the camera control is inside the screen and overlaps nothing"), !!over && over.inside && over.out.length === 0, over);
   if (mobile) { const s = await live("small"); check(T("no touch target under 44 px with the camera control"), Array.isArray(s) && s.length === 0, s); }
@@ -1174,33 +1225,34 @@ async function cameraSession(name, { w, h, mobile }) {
   const roseRows = String(rose).split("\n").map((r) => r.trimEnd()).filter(Boolean);
   check(T("the surface rose puts N at the top right and E at the bottom right, as the gizmo does"), /N$/.test(roseRows[0] ?? "") && /E$/.test(roseRows[2] ?? ""), rose);
 
-  // The compass: its needle is upright at north, turns with the view, follows a drag, and a tap brings north back.
-  const needle = async () => Number(/rotate\(([-\d.]+)\)/.exec((await dbg("camctl")).needle ?? "")?.[1]);
-  check(T("the needle is upright at the north view"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("camctl"));
+  // The gizmo turns the view by quarters and follows a drag; a tap on its other side brings north back.
+  check(T("the view starts at north"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
+  // The control moves up when the status text fades: its place is read after that.
+  check(T("the status text has faded before the gizmo is used"), !!(await p.until(`window.__dbg("quiet").faded`, 15000))); await sleep(900);
   const g = (await dbg("camctl")).gizmo;
   await (mobile ? p.tap : p.click)(g.x + g.w * 0.88, g.y + g.h / 2); await sleep(900);
-  check(T("a tap on the gizmo's right turns the view a quarter, and the needle with it"), (await dbg("azimuth")) === 135 && (await needle()) === -90, [await dbg("azimuth"), await needle()]);
+  check(T("a tap on the gizmo's right turns the view a quarter"), (await dbg("azimuth")) === 135, await dbg("azimuth"));
   await (mobile ? p.tap : p.click)(g.x + g.w / 2, g.y + g.h * 0.1); await sleep(900);
   const tilted = await dbg("cam");
   check(T("a tap on the gizmo's top tilts the view one stop"), tilted?.el === 60, tilted?.el);
   await shot("camera-turned");
-  await p.hit("#cam .north"); await sleep(900);
-  check(T("a tap on the compass turns the view back to north"), (await dbg("azimuth")) === 45 && (await needle()) === 0, [await dbg("azimuth"), await needle()]);
+  await (mobile ? p.tap : p.click)(g.x + g.w * 0.12, g.y + g.h / 2); await sleep(900);
+  check(T("a tap on the gizmo's left turns the view back to north"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
   if (!mobile) {
     const [gx, gy] = mid(g);
     await mouse("mouseMoved", gx, gy); await mouse("mousePressed", gx, gy);
     for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", gx + i * 5, gy, true); await sleep(20); }
     await sleep(200);
-    const mid2 = [await dbg("azimuth"), await needle(), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor`)];
+    const mid2 = [await dbg("azimuth"), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor`)];
     await mouse("mouseReleased", gx + 30, gy); await sleep(900);
-    check(T("a drag on the gizmo turns the view and the needle with the pointer, the cursor grabbing"), mid2[0] === 75 && mid2[1] === -30 && mid2[2] === "grabbing", mid2);
-    check(T("the release snaps to the nearest quarter"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("azimuth"));
+    check(T("a drag on the gizmo turns the view with the pointer, the cursor grabbing"), mid2[0] === 75 && mid2[1] === "grabbing", mid2);
+    check(T("the release snaps to the nearest quarter"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
     check(T("the gizmo's cursor is grab, a button's is pointer"), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor === "grab" && getComputedStyle(document.querySelector("#cam .zin")).cursor === "pointer"`));
   } else {
     await p.dragTo(g.x + g.w / 2, g.y + g.h / 2, g.x + g.w / 2 + 30, g.y + g.h / 2, 6); await sleep(200);
-    const mid2 = [await dbg("azimuth"), await needle()];
+    const mid2 = await dbg("azimuth");
     await p.lift(); await sleep(900);
-    check(T("a finger's drag on the gizmo turns the view and the needle, and the release snaps"), mid2[0] === 75 && mid2[1] === -30 && (await dbg("azimuth")) === 45, mid2);
+    check(T("a finger's drag on the gizmo turns the view, and the release snaps"), mid2 === 75 && (await dbg("azimuth")) === 45, mid2);
   }
   await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); if ((await dbg("cam"))?.el !== 30) { await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); }
 
@@ -1509,9 +1561,6 @@ async function buildSession(name, { w, h, mobile }) {
     await close(); await dbg("edit", false); await sleep(1200);
   }
   await dbg("edit", true); await sleep(1800);
-  await dbg("menu", "view"); await sleep(600);
-  check(T("the zoom menu opens over build mode"), (await ed())?.editing === true && !(await run(`document.getElementById("viewMenu").hidden`)));
-  await dbg("menu", null);
   // The Select tool on the grid's Core opens its panel (bug 4: from Select only), and the Build tool on the same
   // Core lays a frame instead: the base's Computer.
   if (base) {
@@ -1907,6 +1956,8 @@ try {
   } else if (args.camera) {
     if (only !== "phone") await cameraSession("cam", { w: 1280, h: 800, mobile: false });
     if (only !== "desktop") await cameraSession("camphone", { w: 390, h: 844, mobile: true });
+  } else if (args.quiet) {
+    for (const [w, h] of (args.quiet === "1" ? "1280x800,810x1050,390x664,320x568,844x390" : args.quiet).split(",").map((x) => x.split("x").map(Number))) await quietSession(`quiet${w}`, { w, h, mobile: w < 1100 });
   } else if (args.fit) {
     const sizes = (args.fit === "1" ? "810x1050,573x1017,390x664,844x390,1024x700" : args.fit).split(",").map((x) => x.split("x").map(Number));
     for (const [w, h] of sizes) await fitSession(`fit${w}`, { w, h, mobile: w < 1100 });
