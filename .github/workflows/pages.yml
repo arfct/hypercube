@@ -15,14 +15,21 @@ on:
 permissions:
   contents: read
 
-# Superseded PR runs are cancelled; runs on main are not, so a deploy is never cut off mid-upload.
+# A new push to a PR cancels its older run whole. On main each run is a group of its own, and the jobs
+# decide: a newer push cancels the older one's three game jobs, waiting or running, so its deploy-worker
+# is skipped and the newer push ships both. A deploy that has started is never cancelled. The event is in
+# the jobs' groups so a run started by hand, which ships no Worker, can't cancel a push that does.
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    # One at a time on a branch, so the page is deployed in the order the pushes landed.
+    concurrency:
+      group: pages-check-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Syntax-check the page script
@@ -42,6 +49,9 @@ jobs:
   game-check:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
+    concurrency:
+      group: pages-game-check-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: game
@@ -69,6 +79,9 @@ jobs:
   climb:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
+    concurrency:
+      group: pages-climb-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: game
@@ -89,6 +102,9 @@ jobs:
   live:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
+    concurrency:
+      group: pages-live-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: game
@@ -110,6 +126,10 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: check
     runs-on: ubuntu-latest
+    # One at a time, never cancelled.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
