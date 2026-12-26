@@ -137,6 +137,6 @@ export function openAct(g, d) {
   else if (a.kind === "place") { if (a.found) d.found(); else if (a.block) d.build(a.block, true); else d.computer(); }
   else if (a.kind === "weld") d.build(a.block, false);
   else if (a.kind === "go") d.goMenu(a.to ?? null);
-  else if (a.kind === "refine") d.machines(a.item ?? null);
+  else if (a.kind === "refine") d.machines(a.item ?? null, a.allow ?? null);
   else if (a.kind === "collect") { if (a.item === "Sample") d.sample(); else d.materials(a.item); }
 }

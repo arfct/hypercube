@@ -2,6 +2,7 @@
 // checklist per ship whatever base it is at, a base's steps counting for a ship at it or crew at it,
 // the order not mattering, base tracks from before merged in, and the v15 to v16 migration.
 // Usage: node scripts/goals-path.mjs
+import { allow } from "./lib/waits.mjs";
 import { knowAll } from "../client/sim/index.js";
 import { nearStructure, learn, researchNow, crewOf, dataOf, priceOf, defaultHull, descend, createWorld, spawnShip, step, found, placePiece, upgradeState, goalsFor, guideFor, trackOf, planetAt, blockOf, GOALS, DT, PIECE_COLORS } from "../client/sim/index.js";
 
@@ -46,7 +47,7 @@ const a = spawnShip(state, "ALPHA"), b = spawnShip(state, "BRAVO");
 run(state, 1.1);
 check("a new world starts every ship on a track of its own with nothing done", trackOf(state, a) === a.id && trackOf(state, b) === b.id && done(state, a).length === 0 && goalsFor(state, a).next === 0 && goalsFor(state, a).total === GOALS.length);
 
-a.items["Aluminum ore"] = 3; run(state, 1);
+a.items["Aluminum ore"] = 3; allow(a, "Aluminum ore"); run(state, 1);
 check("ore in the hold completes Mine ore", done(state, a).includes("mine") && state.log.some((l) => l === `GOAL 1/${GOALS.length}: MINE ORE (ALPHA)`), state.log.at(-1));
 run(state, 10.5);
 check("the Crucible's ingot completes Smelt at the Crucible", done(state, a).includes("smelt"), JSON.stringify(a.items));
@@ -66,7 +67,7 @@ base.pieces.push(piece("furnace", 1)); run(state, 1);
 check("a welded Furnace completes its step", done(state, a).includes("furnace"));
 base.pieces.push(piece("solar", 2), piece("solar", 3), piece("pad", 5, 5)); run(state, 1);
 check("a Solar panel completes Power it", done(state, a).includes("power"));
-base.items["Clay"] = 4; run(state, 1.5);
+base.items["Clay"] = 4; allow(base, "Clay"); run(state, 1.5);
 check("the base's Furnace at work completes Refine", done(state, a).includes("refine"));
 
 const pad = base.pieces.find((q) => q.block === "pad");
@@ -175,6 +176,8 @@ check("being in another sector completes Warp, and every step but the two this s
   at("power"); h.items = { Stone: 2, Glass: 2 }; g = G();
   check("Ceramic short with no Clay: collect Clay 0/3", g.step === "power" && g.act.kind === "collect" && g.act.item === "Clay" && g.act.want === 3, JSON.stringify(g.act));
   h.items.Clay = 3; g = G();
+  check("with the Clay aboard and its processing off the act is to turn it on", g.act.kind === "refine" && g.act.allow === "Clay" && g.act.text === "Turn on Clay processing", JSON.stringify(g.act));
+  allow(h, "Clay"); g = G();
   check("with the Clay aboard the act is refine Ceramic 0/1", g.act.kind === "refine" && g.act.item === "Ceramic" && g.act.text === "Refine Ceramic 0/1", JSON.stringify(g.act));
   h.items = { Stone: 2, Glass: 2, Ceramic: 1 }; g = G();
   check("a base block with no base at all: the act is place a base", g.act.kind === "place" && g.act.found === true, JSON.stringify(g.act));

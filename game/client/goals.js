@@ -30,7 +30,7 @@ const HOW = [
     ["W S A D Q E", "In build mode: pitch, roll and turn the piece, or the one under the pointer."],
   ]],
   ["Collect", [
-    ["C", "Collect: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
+    ["C", "Collect: the builder walks ore back from the nearest field. The Crucible in your cockpit refines it once its switch is on in the inventory."],
     ["Double-click", "A rock, to harvest it for Stone."],
     ["I", "Inventory."],
   ]],
@@ -48,7 +48,7 @@ const HOW_TOUCH = [
     ["Turn", "The buttons over the piece row turn, pitch and roll the piece."],
   ]],
   ["Collect", [
-    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field, and the Crucible in your cockpit refines it."],
+    ["Collect", "The loader button on the right: the builder walks ore back from the nearest field. The Crucible in your cockpit refines it once its switch is on in the inventory."],
     ["Double-tap", "A rock, to harvest it for Stone."],
     ["Inventory", "The box button on the left."],
   ]],

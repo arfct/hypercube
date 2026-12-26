@@ -4,6 +4,7 @@
 // Return comes home, jobs are delivered at the depot, the loaner sets down at the site, and a world
 // stored with a hub (state v18) loses it on load, twice over without change.
 // Usage: node scripts/start-path.mjs (after npm run build:sim)
+import { allow } from "./lib/waits.mjs";
 import * as S from "../client/sim/index.js";
 
 let failures = 0;
@@ -64,7 +65,9 @@ run(state, 1);
 const goal = (ship, id) => !!state.goals.tracks[S.trackOf(state, ship)]?.[id];
 check("goal: mine ore", goal(a, "mine"));
 const waitFor = (fn, limit) => { const t1 = state.t; while (!fn() && state.t - t1 < limit) run(state, 1); return fn(); };
-check("the Crucible smelts it on its own", waitFor(() => (a.items.Ceramic || 0) >= 1, 120) && goal(a, "smelt"), JSON.stringify(a.items));
+{ const clay = a.items.Clay; run(state, 30); check("with its processing off the Clay stays Clay", a.items.Clay >= clay && !a.items.Ceramic, JSON.stringify(a.items)); }
+check("turning on Clay in the inventory is accepted", S.act(state, a, { type: "process", structure: a.id, item: "Clay", on: true }) === null);
+check("the Crucible then smelts it", waitFor(() => (a.items.Ceramic || 0) >= 1 && goal(a, "smelt"), 120), JSON.stringify(a.items));
 // Plan 72, Decision 2a: with the step done and nothing waiting on Ceramic, the Crucible leaves the rest of the Clay alone.
 { const clay = a.items.Clay || 0; run(state, 30); check("and then stops: nothing waits on more", (a.items.Ceramic || 0) === 1 && (a.items.Clay || 0) >= clay && clay >= 3, JSON.stringify(a.items)); }
 check("the Crucible leaves Copper ore to a Furnace (plan 36)", mineFor(a, "Copper ore", 2) === null && (run(state, 30), (a.items["Copper ore"] || 0) >= 2 && !a.items["Copper ingot"]), JSON.stringify(a.items));
