@@ -633,7 +633,8 @@ async function session(name, size) {
       const strip = async () => { const d = await dbg("guide"); return { ...d.strip, rect: await live("rect", "#guide"), cat: await live("rect", "#catalog .ui-box") }; };
       const s0 = await strip();
       check(T("the strip shows at the surface tier and its text equals guideFor's"), !!want && up(s0.step) === `1/${g.guide.total} ${g.guide.title}: ${g.guide.why}`.toUpperCase() && up(s0.step) === want.step && up(s0.act) === `NEXT: ${g.guide.act.text}`.toUpperCase() && up(s0.help) === (p.mobile ? "HOW TO PLAY" : "H: HOW TO PLAY"), { strip: s0, want });
-      check(T("the strip sits under the telemetry, inside the screen"), !!s0.rect && !!s0.cat && s0.rect.t >= s0.cat.b - 1 && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
+      const faded0 = (await dbg("quiet"))?.faded === true;
+      check(T("the strip sits under the telemetry, or in its place once it has faded, inside the screen"), !!s0.rect && !!s0.cat && (faded0 ? s0.rect.t >= 0 : s0.rect.t >= s0.cat.b - 1) && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
       await shot("strip");
       await p.hit("#guideStep"); await sleep(600);
       const w1 = await dbg("guideWin"), at1 = await run(`(() => { const r = document.querySelector("#guideWin .bw-row.goal.at"); return r ? { step: r.dataset.step, why: r.querySelector(".help.why")?.textContent ?? null, act: r.querySelector(".help.act")?.textContent ?? null, needs: [...r.querySelectorAll(".cost .part")].map((e) => e.textContent) } : null; })()`);
@@ -672,7 +673,7 @@ async function session(name, size) {
           act: { kind: "go", text: "Need 40 Data: read 25 at a base with a Computer, 15 more from samples" } };
         const pv = await dbg("guidePreview", data); await sleep(500);
         const r = await live("rect", "#guide"), ship = await live("rect", "#ship .ui-box");
-        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN ANTIGRAVITY FIELD" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
+        check(T("the Data step reads on the strip, its act wrapped inside the screen"), up(pv?.strip?.step) === "8/" + g.guide.total + " READ SAMPLES: DATA TO LEARN ANTIGRAVITY FIELD" && up(pv.strip.act) === "NEXT: NEED 40 DATA: READ 25 AT A BASE WITH A COMPUTER, 15 MORE FROM SAMPLES" && pv.strip.help === null && !!r && r.r <= p.w && r.l >= 0 && (!ship || (await dbg("quiet"))?.faded === true || r.t >= ship.b - 1 || r.r <= ship.l + 1), { pv, r, ship });
         await shot("strip-data");
         const back = await dbg("guidePreview", null); await sleep(300);
         const helpRect = await live("rect", "#guideHelp");
@@ -942,7 +943,7 @@ async function session(name, size) {
     await dbg("edit", false); await sleep(1500);
     await dbg("guideWin", "materials"); await sleep(600);
     const btn = await run(`(() => { const b = document.querySelector("#guideWin .bw-act[data-scan]"); return b ? { ore: b.dataset.scan, grey: b.classList.contains("grey"), title: b.title, go: !!b.closest(".bw-row").querySelector(".bw-act[data-go]") } : null; })()`), ore = btn?.ore ?? "";
-    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn);
+    check(T("with a Material sensor on the face, an ore with no field in sight has a live Scan button and no Go"), !!btn && !btn.grey && !btn.go, btn ?? { fields: before?.known, scanned: before?.scanned });
     { const pair = await run(`[...document.querySelectorAll("#guideWin .bw-row")].map((r) => ({ item: r.dataset.item, scan: !!r.querySelector(".bw-act[data-scan]"), go: !!r.querySelector(".bw-act[data-go]") })).filter((r) => r.scan && r.go)`);
       check(T("with every ore researched, no Materials row has both Scan and Go"), Array.isArray(pair) && pair.length === 0, pair); }
     await shot("scan-button");
@@ -1226,6 +1227,8 @@ async function cameraSession(name, { w, h, mobile }) {
 
   // The gizmo turns the view by quarters and follows a drag; a tap on its other side brings north back.
   check(T("the view starts at north"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
+  // The control moves up when the status text fades: its place is read after that.
+  check(T("the status text has faded before the gizmo is used"), !!(await p.until(`window.__dbg("quiet").faded`, 15000))); await sleep(900);
   const g = (await dbg("camctl")).gizmo;
   await (mobile ? p.tap : p.click)(g.x + g.w * 0.88, g.y + g.h / 2); await sleep(900);
   check(T("a tap on the gizmo's right turns the view a quarter"), (await dbg("azimuth")) === 135, await dbg("azimuth"));
