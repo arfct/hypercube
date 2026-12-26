@@ -13,7 +13,7 @@ import { tradeBase, canTrade, standingOf, rowTakes, exoticLeft, totalOf, shipCap
 const CSS = `
 #trade { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.7); z-index:8; }
 #trade[hidden] { display:none; }
-#trade .box { width:440px; max-width:calc(100vw - 20px); max-height:calc(100vh - 40px); overflow-y:auto; padding:10px 0 8px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
+#trade .box { width:440px; max-width:calc(100vw - 20px); max-height:calc(100dvh - 40px); overflow-y:auto; padding:10px 0 8px; background:var(--fill); border:1px solid var(--lav); border-radius:2px; }
 #trade .head { padding:0 12px 6px; }
 #trade .row { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:0; background:none; color:inherit; text-align:left; cursor:pointer; }
 #trade .row:hover { background:var(--fill2); }

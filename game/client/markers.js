@@ -120,7 +120,7 @@ function targets() {
   const out = [], sid = shownSurface(), crew = crewOf(state, me.id);
   const g = host.guideTarget();
   if (g && sid === g.id && shownFace(planet(sid)) === g.face) { const f = surfaceFrame(planet(sid)); out.push({ key: "guide", cls: "guide", sel: g.sel, name: g.name, x: f.ox + (g.x + 0.5) * f.k, y: f.oy + (g.y + 0.5) * f.k, z: 0 }); }
-  const bases = state.structures.filter((s) => !isNpcId(s.id) && sectorIndexOfStructure(state, s) === host.viewedIndex() && (sid ? s.plane === "surface" && s.planet === sid && onShownFace(planet(sid), s) : s.plane !== "surface"))
+  const bases = state.structures.filter((s) => !isNpcId(s.id) && !(g?.sel.kind === "structure" && g.sel.id === s.id) && sectorIndexOfStructure(state, s) === host.viewedIndex() && (sid ? s.plane === "surface" && s.planet === sid && onShownFace(planet(sid), s) : s.plane !== "surface"))
     .filter((s) => { const a = accessOf(s); return (!!a.crew && a.crew === (crew?.id ?? me.crew?.crewId)) || !!a.members?.[me.id]; })
     .sort((a, b) => (b.foundedAt ?? 0) - (a.foundedAt ?? 0));
   for (const s of bases) { const f = structureFrame(s); out.push({ key: `structure:${s.id}`, cls: "base", sel: { kind: "structure", id: s.id, field: null }, name: s.name, x: f.ox + (f.n / 2) * f.step, y: f.oy + (f.n / 2) * f.step, z: 0 }); }
@@ -134,7 +134,7 @@ function targets() {
 // The free view, the camera control's box and the guide strip's, read a few times a second (a read forces a layout).
 function freeRects() {
   const box = (id, inner) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = ((inner && e.querySelector(inner)) || e).getBoundingClientRect(); return r.width && r.height ? r : null; };
-  const top = Math.max(0, ...["catalog", "ship"].map((id) => box(id, "canvas")?.bottom ?? 0)), bar = box("bar"), cam = box("cam"), strip = box("guide");
+  const top = Math.max(0, ...["catalog", "ship"].map((id) => { const e = document.getElementById(id); return e && "faded" in e.dataset ? e.getBoundingClientRect().top : box(id, "canvas")?.bottom ?? 0; })), bar = box("bar"), cam = box("cam"), strip = box("guide");
   const lrtb = (r) => r && { l: r.left, t: r.top, r: r.right, b: r.bottom };
   return { free: { l: 0, t: top, r: view.width, b: bar ? bar.top : view.height }, cam: lrtb(cam), strip: lrtb(strip) };
 }

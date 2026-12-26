@@ -34,7 +34,10 @@
   .sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:pre; }
   #catalog { left:var(--sal); top:var(--sat); width:calc(50vw - var(--sal) - 4px); overflow:hidden; }
   #ship { right:var(--sar); top:var(--sat); text-align:right; width:calc(50vw - var(--sar) - 4px); overflow:hidden; }
-  #catalog, #ship { box-sizing:border-box; }
+  #catalog, #ship { box-sizing:border-box; transition:opacity .6s; }
+  /* The status text goes a few seconds after load and is back while the More menu is open (client/main.js setQuiet). */
+  #catalog[data-faded], #ship[data-faded] { opacity:0; }
+  @media (prefers-reduced-motion: reduce) { #catalog, #ship { transition:none; } }
   #awaylog { left:var(--sal); bottom:104px; max-width:60vw; }
   #recentchat { left:var(--sal); bottom:104px; max-width:min(420px, 75vw); padding-top:0; padding-bottom:0; }
   #recentchat[hidden] { display:none; }
@@ -91,16 +94,14 @@
   .menu .row { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:0; background:none; text-align:left; white-space:nowrap; }
   .menu .row:hover { background:var(--fill2); }
   .menu .row .ms { font-size:20px; flex:none; width:20px; }
-  .menu .row .t { flex:1; }
+  .menu .row .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .menu .row kbd { font:inherit; font-size:var(--cell-font); color:var(--dim); border:0; padding:0; margin-left:var(--cell-w); }
   .menu .row.on { color:var(--flag); background:none; border:0; }
   .menu .row.sub { padding-left:32px; }
   .menu .row.grey { opacity:.35; }
   /* A shut level's reason, under its name (plan 64). The row is dimmed as a whole, so the reason keeps the row's colour. */
   .menu .row .why { display:block; margin-top:2px; font-size:var(--cell-font); letter-spacing:0; white-space:normal; }
-  /* The zoom pair and the View menu's button (plan 44), centred above the camera control. */
-  #viewMenu { min-width:220px; }
-  /* Bottom row: Edit and the zoom menu left, the camera control centre, two actions and the overflow right. */
+  /* Bottom row: the menus left, two actions and the overflow right. */
   /* The bottom row: icon buttons, no captions; the name and any reason show in the tip above on hover or touch. */
   /* The bottom row is unboxed icons. --b is a button's side: 56 px, or less on a narrow phone so six
      buttons and the camera control (1.4 buttons) share one row. */
@@ -137,9 +138,6 @@
   .menu .row input.rename { width:12em; font:inherit; color:inherit; text-transform:uppercase; background:transparent; border:0; border-bottom:1px solid currentColor; outline:none; text-align:right; padding:0; }
   .menu .row .v { color:var(--flag); letter-spacing:0; }
   .menu .sep { border-top:1px solid var(--fill2); margin:4px 0; }
-  .menu .zrow { display:flex; gap:8px; padding:8px 12px 6px; border-top:1px solid var(--fill2); }
-  .menu .zrow .zb { flex:1; width:auto; }
-  .menu .zrow .zb .t { display:inline; margin-left:6px; font-size:11px; }
   .menu .row.on kbd { color:var(--flag); border-color:var(--flag); }
   /* The recipe picker (plan 64, client/recipes.js): a recipe a row, its inputs under its name. */
   #recipeMenu { z-index:7; width:min(340px, calc(100vw - 20px - var(--sal) - var(--sar))); max-height:calc(100dvh - 140px - var(--sat) - var(--sab)); overflow-y:auto; }
@@ -166,6 +164,10 @@
   #settings .row .t { flex:1; }
   #settings .row .v { color:var(--flag); letter-spacing:0; }
   #settings .row[hidden] { display:none; }
+  #settings [data-browser-only][hidden] { display:none; }
+  /* Inside Discord (client/discord.js): the line shown while joining, and the small layouts, which keep the view and drop the controls. */
+  #discordStatus { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:24px; text-align:center; background:var(--bg); color:var(--lav); font:14px/1.5 ui-monospace, monospace; }
+  html.discord-small body > :not(#map):not(#labels):not(#discordStatus) { visibility:hidden !important; }
   #settings .row kbd { font:inherit; font-size:var(--cell-font); color:var(--dim); border:0; padding:0; margin-left:var(--cell-w); }
   #settings .row.on { color:var(--flag); background:none; border:0; }
   #settings .row.on kbd { color:var(--flag); border-color:var(--flag); }
@@ -256,7 +258,6 @@
   /* Touch targets (plan 64): 44 px where the pointer is a finger. */
   @media (pointer: coarse) {
     .menu .row, #settings .row { min-height:44px; box-sizing:border-box; }
-    .menu .zrow .zb { height:44px; }
     #settings .steprow .ib, #settings .agentrow .ib { min-width:44px; width:44px; height:44px; }
     #settings .steprow input[type=range] { min-height:44px; }
     #settings .foot button { min-width:44px; min-height:44px; }
@@ -310,7 +311,6 @@
   .sa-win { padding:0 !important; border:0 !important; background:none !important; border-radius:0 !important; min-width:0 !important; overflow-x:hidden; scrollbar-width:none; }
   .sa-win::-webkit-scrollbar { display:none; }
   .sa-win > .ui-paint { position:absolute; left:0; top:0; z-index:0; }
-  .sa-win .zrow { display:contents; }
   .sa-win .sa-ctl { position:absolute !important; display:block !important; margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:transparent !important; min-width:0 !important; min-height:0 !important; max-width:none !important; box-sizing:border-box; opacity:1 !important; z-index:1; color:transparent !important; flex:none !important; }
   .sa-win .sa-ctl > :not(input) { opacity:0; }
   .sa-win .sa-ctl.padfocus, .sa-win .sa-ctl:focus-visible { outline:var(--font-px) solid #c6ff00 !important; outline-offset:calc(-1 * var(--font-px)) !important; }
@@ -357,7 +357,6 @@
     <button id="btnInv" class="ib act" aria-label="Inventory" title="Inventory: cargo, the base in reach and its machines (I)"><span class="ms">pallet</span><span class="t">Inventory</span></button>
     <button id="btnGuide" class="ib act" aria-label="Guide" title="Guide: goals, materials and research (K)" aria-expanded="false"><span class="ms">checklist</span><span class="t">Guide</span></button>
     <button id="btnEdit" data-act="edit" class="ib act" aria-label="Edit" title="Edit: build mode, lay and weld pieces (V)"><span class="ms">architecture</span><span class="t">Edit</span><kbd data-code="KeyV">V</kbd></button>
-    <button id="btnView" class="ib act" aria-label="Zoom" title="Zoom: the level stack and zoom in and out" aria-haspopup="menu" aria-expanded="false"><span class="ms">zoom_in</span><span class="t">System</span></button>
   </div>
   <!-- The actions start hidden: setActions() shows the ones the context allows, so nothing unfiltered flashes at load. -->
   <div id="strip">
@@ -379,10 +378,6 @@
     <button id="btnMore" class="ib act" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><span class="ms">more_horiz</span><span class="t">More</span></button>
   </div>
 </div>
-<div id="viewMenu" class="menu" role="menu" hidden>
-  <div id="viewLevels"></div>
-  <div class="zrow"><button id="btnZoomOut" class="ib zb" aria-label="Zoom out" title="Zoom out (- or [)"><span class="ms">zoom_out</span><span class="t">Zoom out</span></button><button id="btnZoomIn" class="ib zb" aria-label="Zoom in" title="Zoom in (= or ])"><span class="ms">zoom_in</span><span class="t">Zoom in</span></button></div>
-</div>
 <div id="goMenu" class="menu" role="menu" hidden></div>
 <div id="computerMenu" class="menu right" role="menu" hidden></div>
 <div id="jobsMenu" class="menu right" role="menu" hidden></div>
@@ -401,13 +396,13 @@
   <div class="box">
     <h2 id="settingsTitle">Settings</h2>
     <!-- Universes (plan 70): this universe's link and join code, join one by code, start a fresh one, the recent ones. -->
-    <div class="h">Universe</div>
-    <div class="row agentrow"><span class="ms">public</span><span class="t">Link</span><span class="u" id="dlgWorldUrl"></span><button id="dlgWorldCopy" class="ib" aria-label="Copy universe link" title="Copy universe link"><span class="ms">content_copy</span></button></div>
+    <div data-browser-only class="h">Universe</div>
+    <div data-browser-only class="row agentrow"><span class="ms">public</span><span class="t">Link</span><span class="u" id="dlgWorldUrl"></span><button id="dlgWorldCopy" class="ib" aria-label="Copy universe link" title="Copy universe link"><span class="ms">content_copy</span></button></div>
     <div class="line" id="dlgWorldCodeLine"><span class="t">Join code</span><span id="dlgWorldCode"></span></div>
-    <input id="dlgWorldName" placeholder="join code" aria-label="Join code" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-    <button id="dlgWorldJoin" class="row"><span class="ms">login</span><span class="t">Join<span class="in" id="dlgWorldJoinV"></span></span></button>
-    <button id="dlgWorldNew" class="row"><span class="ms">add</span><span class="t">New universe<span class="in" id="dlgWorldNewV"></span></span></button>
-    <div id="dlgWorldRecent"></div>
+    <input data-browser-only id="dlgWorldName" placeholder="join code" aria-label="Join code" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+    <button data-browser-only id="dlgWorldJoin" class="row"><span class="ms">login</span><span class="t">Join<span class="in" id="dlgWorldJoinV"></span></span></button>
+    <button data-browser-only id="dlgWorldNew" class="row"><span class="ms">add</span><span class="t">New universe<span class="in" id="dlgWorldNewV"></span></span></button>
+    <div data-browser-only id="dlgWorldRecent"></div>
     <div class="h" id="steeringHead">Steering</div>
     <div role="radiogroup" aria-labelledby="steeringHead">
       <button class="row" role="radio" data-steering="turn"><span class="ms">radio_button_checked</span><span class="t">Turn: rotate, up thrusts</span></button>

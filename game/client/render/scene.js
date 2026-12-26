@@ -41,7 +41,7 @@ import {
   FLAT, LANE_CELLS, LAYERS, ROOF_LIFT, SHOT_LENGTH, SN, SURFACE_BASE_LIFT, TRAIL_LENGTH, ZONE_NEAR, applyView, approach, bench,
   buildBench, buildingMode, clock, drawTelemetry, editQuarter, editTarget, editing, figure, flashUntil, focus, galaxySelected, ghost,
   ghostKey, placeRefusal, hoverBox, hoverInfo, hoverLoop, inventory, landing, lastShipDraw, lastShipDrawn, levelHalfH, levelPose, menuOpen, modelPose,
-  myShipId, nearestPlanetTo, pan, pick, pickedBox, pickedPiece, pings, pollGamepad, predicted, receivedAt, roofOff, selectedPlanet,
+  guideTarget, myShipId, nearestPlanetTo, pan, pick, pickedBox, pickedPiece, pings, pollGamepad, predicted, receivedAt, roofOff, selectedPlanet,
   selectedStructure, selection, landMark, sendPose, setFocus, shotLines, shots, skyOpacity, state, stepApproach, stepFigure, stepLanding, syncPickView,
   systemHalfH, tierEndHalfH, trackDirect, trails, underground, viewRecord, viewedIndex, setViewedIndex, setPan, setLastShipDrawn, setLastShipDraw, setGhostKey, setShots,
 } from "../main.js";
@@ -181,7 +181,7 @@ export function buildSector() {
   if (!hoverLabel) { hoverLabel = view.label(C.FLAG, 4); hoverLabel.el.classList.add("hov"); }
   // A selected rock is its cell's square at the pile's top (plan 63), not a ring over its neighbours.
   selSquare = view.stroke({ shape: "square", color: C.FLAG }); view.overlay(selSquare, true);
-  buildOrderMarks();
+  buildOrderMarks(); buildCrumbs();
   // A surface base's area (plan 60): a dashed lavender circle on the ground while the vehicle is inside it.
   perimeter = view.stroke({ shape: "circle", color: C.LAV, segments: 160, dash: true });
   buildGalaxy();
@@ -962,6 +962,7 @@ export function draw(now) {
   selRing.show(!!ring && !ring.half); if (ring && !ring.half) selRing.place(ring.x, ring.y, ring.z, Math.max(ring.r, minPx(12, ring.x, ring.y)));
   selSquare.show(!!ring?.half); if (ring?.half) selSquare.place(ring.x, ring.y, ring.z, ring.half);
   drawOrders(me, onSurface, anchors, galaxyOn, minPx);
+  drawCrumbs(me, onSurface, anchors, galaxyOn, minPx, now);
   pings.draw(anchors, minPx, now);
   if (track && me) { const w = shipWorld(me), m = modelPose(me, sim); track.push([now, w.x * CELL_UNITS, w.y * CELL_UNITS, sim, state.t, m.x, m.y]); }
   sendPose(now);
@@ -1109,6 +1110,33 @@ function buildOrderMarks() {
   orderObjs = { cur: view.stroke({ color: C.CYAN, max: 1024 }), queued: view.stroke({ color: C.CYAN, max: ORDER_MARKS + 1, dash: true }), marks: [] };
   view.overlay(orderObjs.cur, true); view.overlay(orderObjs.queued, true);
   for (let i = 0; i < ORDER_MARKS; i++) { const sq = view.stroke({ shape: "square", color: C.CYAN }); view.overlay(sq, true); orderObjs.marks.push({ sq, label: view.label(C.CYAN, 2) }); }
+}
+// Breadcrumbs: a dashed line over the ground from your ship to the place the guide's next act is done, by the way
+// the autopilot would drive it, ending in a named square. An order's own trail takes its place while one runs.
+let crumbs = null, crumbKey = "", crumbCells = null, crumbAt = 0;
+function buildCrumbs() {
+  crumbs = { path: view.stroke({ color: C.FLAG, max: 1024, dash: true }), sq: view.stroke({ shape: "square", color: C.FLAG }), label: view.label(C.FLAG, 2) };
+  view.overlay(crumbs.path, true); view.overlay(crumbs.sq, true);
+}
+export let crumbsShown = null; // the target and the points drawn, for the crumbs debug hook
+function drawCrumbs(me, onSurface, anchors, galaxyOn, minPx, now) {
+  if (!crumbs) return;
+  crumbs.path.show(false); crumbs.sq.show(false); crumbs.label.show(false); crumbsShown = null;
+  if (!me || !me.surface || galaxyOn || editing || me.order || me.queue?.length || me.warp) return;
+  const p = planet(me.surface), t = guideTarget();
+  if (!t || !p || !onSurface || onSurface.id !== p.id || t.id !== p.id || !onShownFace(p, me) || !(onSurface.opacity >= 0.5)) return;
+  const f = surfaceFrame(p), z = 0.03 * f.k, w = (c) => [f.ox + c[0] * f.k, f.oy + c[1] * f.k, z];
+  const from = [cell(me.x), cell(me.y)], to = [t.x + 0.5, t.y + 0.5], far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (far < 1.5) return;
+  // The way is looked for again when the ship changes cell, at most four times a second.
+  const key = `${p.id}|${t.face}|${from.map(Math.floor)}|${to.map(Math.floor)}`;
+  if (key !== crumbKey && (now - crumbAt > 250 || !crumbCells)) { crumbKey = key; crumbAt = now; crumbCells = legPath(state, me, { from, to }); }
+  const at = anchors.get(`ship:${me.id}`), end = w(to), pts = crumbCells.map(w);
+  pts[0] = at ? [at.x, at.y, z] : w(from); pts[pts.length - 1] = end;
+  crumbs.path.set(pts); crumbs.path.show(true);
+  crumbs.sq.place(end[0], end[1], z, Math.max(0.5 * f.k, minPx(6, end[0], end[1]))); crumbs.sq.show(true);
+  crumbs.label.place(end[0], end[1], z, t.name, -14); crumbs.label.show(true);
+  crumbsShown = { name: t.name, sel: t.sel, points: pts.length, cells: Math.round(far) };
 }
 function drawOrders(me, onSurface, anchors, galaxyOn, minPx) {
   const o = orderObjs; if (!o) return;

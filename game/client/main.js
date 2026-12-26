@@ -10,6 +10,7 @@ import { createPicker, hasSides, blockRowEl, itemRowEl, actButton } from "./pick
 import { createGamepad, BTN } from "./gamepad.js";
 import { disablePageZoom } from "./nozoom.js";
 import { loadSteering, saveSteering, STEERINGS, directStick } from "./steer.js";
+import { discord } from "./discord.js";
 import { loadAccount, createGate, putSettings, putHandle, signOut } from "./account.js";
 import { createUniverses } from "./universes.js";
 import { worldFromPath } from "./sim/worldname.js";
@@ -86,7 +87,7 @@ import {
   schedulePulses, sectorIndexShown, marks, unpaidFrames, seenBits, selRing, selSquare, shapeOf, shipFrame, shipWorld, shownFace, shownSurface, simNow, soundOnState,
   star, structure, structureFrame, surface, surfaceFrame, surfaceKeyOf, surfaceObjects, switchSector, track, view, zoneDim, zoneLit,
   zoomBands, zoomEdges, zoomPlanet, setEditPivot, setTrack,
-  faceView,
+  faceView, crumbsShown,
 } from "./render/scene.js";
 
 // The galaxy level (plan 41): a lane unit drawn as LANE_CELLS world cells with the current sector at
@@ -125,7 +126,7 @@ const ui = {
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), redo: $("btnRedo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
-  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
+  menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgDistance: $("dlgDistance"), dlgDistanceV: $("dlgDistanceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
   gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
 };
@@ -158,7 +159,7 @@ let labelGuardOn = true;
   view.labelGuard = () => {
     if (!labelGuardOn) return [];
     const now = performance.now();
-    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
+    if (now - at > 200) { at = now; rects = [ui.catalog, ui.ship, guideCtl.host, ui.cam].filter((e) => e && !e.hidden && !("faded" in e.dataset)).map((e) => (e.querySelector("canvas") ?? e).getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); }
     return rects;
   }; }
 // Crew and Chat are windows over the bottom left (2026-11-15, client/windows.js); the away log is Chat's Log tab.
@@ -255,7 +256,7 @@ const beds = createBeds({
 });
 const nearestBed = (name) => beds.nearest(name), scan = (name) => beds.scan(name), showBed = (name) => beds.show(name);
 // Plan 70: /w/<title>-<code> names the world <code>; a name from before join codes (home) is itself.
-const worldId = worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
+const worldId = discord ? discord.world : worldFromPath((location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || "home");
 // Invite links (?join=<code>) and the owner's link replies: client/coop.js.
 // Universes (plan 70): Settings' Universe section and the gate's line.
 // The universes this device had opened before this load: one of them has been seen (client/lore.js introDue).
@@ -340,11 +341,11 @@ const net = connect(worldId, {
   onClose() { toast("LINK LOST, RECONNECTING"); sound.cue("linklost"); },
   onAway() { ui.away.hidden = false; if (pilotOn) setPilot(false); },
   onStop(why) { linkStopped(why); },
-});
+}, discord ? discord.ticket : null);
 // The socket's three final ends (net.js, plan 64). Signed out: the gate, as the Sign out row leaves it.
 // The account's fifth socket closed this one, or the world is full: a notice over the game with one
 // button, which opens one new socket; nothing retries behind it.
-const HALTS = { tabs: ["TOO MANY TABS OPEN", "THIS ONE WAS DISCONNECTED", "PLAY HERE"], full: ["WORLD FULL", "TRY AGAIN IN A MOMENT", "RETRY"] };
+const HALTS = { tabs: ["TOO MANY TABS OPEN", "THIS ONE WAS DISCONNECTED", "PLAY HERE"], full: ["WORLD FULL", "TRY AGAIN IN A MOMENT", "RETRY"], discord: ["DISCORD SESSION ENDED", "CLOSE THE ACTIVITY AND OPEN IT AGAIN", "RETRY"] };
 function linkStopped(why) {
   if (pilotOn) dropStick();
   if (why === "signedOut") {
@@ -710,8 +711,6 @@ export function buildingMode() { return editing; }
 // The camera below the ground plane: a building mode at a negative elevation.
 export function underground() { return buildingMode() && levelElevationShown() < 0; }
 function levelOf() { return VS.levelOf(viewCtx()); }
-// The zoom button's caption: the level in a word or two.
-const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
 function levelName(level) { return (LEVELS.find(([l]) => l === level) || [, level])[1]; }
 // A row's target, or why it is shut: off the ship's path (view-state.js), or beyond sight (canZoomOut, today never; go()'s own check).
 function levelTarget(level) {
@@ -801,14 +800,6 @@ function rotate(quarters) {
   if (!state) return;
   view.rig.set(levelPose(), { ms: TURN_MS });
 }
-// The compass (plan 71, decision 7b): the view turns back to north, the short way round; the tilt stays.
-function faceNorth() {
-  if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
-  if (dragView) return;
-  compass = 0;
-  pick.view = editQuarter(); picker.refresh();
-  if (state) view.rig.set(levelPose(), { ms: TURN_MS });
-}
 function setElevation(e) {
   elev = e === levelElevation() ? null : e;
   setBelowRow();
@@ -836,7 +827,7 @@ function setBelowRow() {}
 // and the release snaps to the nearest quarter turn and the nearest stop (plan 20).
 const camctl = createCameraControl(ui.cam, {
   pose: () => (state ? view.rig.shown : null),
-  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), north: () => faceNorth(),
+  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(),
   rotate: (q) => rotate(q),
   rotateRefused: (reason) => toast(reason),
   tilt: (d) => tiltStep(d),
@@ -1532,7 +1523,7 @@ export function drawTelemetry(me) {
   ascii.catalog.set(consoleLines(lines.slice(0, TELEMETRY_LINES)));
   updateGuide();
   picker.refreshBlocks(); guideWin?.refresh(); refreshPickedControls();
-  if (!me) { ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
+  if (!me) { setQuiet(null); ascii.ship.set([who ? "SHIP: DOCKING..." : "SHIP: NONE"]); if (barChanged(null)) { setStrip(null); setEnterButton(null); } return; }
   // Your ship: where it is, what the autopilot is doing, the cargo, then flight.
   const s = [], nearest = me.surface || me.warp ? null : nearestBody(me), near = nearbyStructure(me);
   const where = me.warp ? "IN THE LANE" : me.pad ? `PAD ${structure(me.pad.structure)?.name ?? ""}` : me.surface ? `${me.mode === "fly" ? "FLYING" : "DRIVING"} ${planetName(me.surface)}` : me.holding ? `HOLD ${planetName(me.holding)}` : nearest && nearest.alt < 10000 ? `ALT ${nearest.alt | 0} ${nearest.name}` : "SPACE";
@@ -1551,6 +1542,7 @@ export function drawTelemetry(me) {
   if (near) s.push(`NEAR: ${near.name}`);
   s.splice(TELEMETRY_LINES);
   ascii.ship.set(consoleLines(s));
+  setQuiet(me);
   tradeSheet.update(state, me);
   inventory.update(); // throttled to 5 a second inside; nothing while closed
   setDampingRow(damping(me));
@@ -1560,6 +1552,26 @@ export function drawTelemetry(me) {
 // greyed with the validator's reason as its title; a tap on a greyed one toasts the reason.
 const barButtons = new Map([...document.querySelectorAll("#bar [data-act]")].map((b) => [b.dataset.act, b]));
 let barState = new Map(), barKey = "";
+// The status text at the top corners fades TELEMETRY_MS after your ship is first on screen. It is back while the More
+// menu is open, while there is no ship, and while the ship is in a hazard or wrecked, which must be read.
+const TELEMETRY_MS = 8000;
+let telemetrySince = 0, telemetryQuiet = false;
+function setQuiet(me) {
+  const now = performance.now();
+  if (!me) telemetrySince = 0; else telemetrySince ||= now;
+  const quiet = !!me && now - telemetrySince > TELEMETRY_MS && menuOpen !== "more" && !shipHazardLine(state, me) && !wreckLine(state, me);
+  if (quiet === telemetryQuiet) return;
+  telemetryQuiet = quiet;
+  for (const e of [ui.catalog, ui.ship]) e.toggleAttribute("data-faded", quiet);
+  placeUnderTelemetry();
+}
+// The bar shows what the crew can use: Build from the Stone the first block costs, Inventory from the first item held
+// by the ship or the crew's bases, Autopilot once a step is done or the ship is off the ground. A crew with a step done or a base keeps Build, so spending its Stone hides nothing.
+function barGate(me) {
+  if (!me || !state) return { go: false, build: false, inventory: false };
+  const items = held() ?? {}, any = Object.values(items).some((n) => n > 0), begun = goalsFor(state, me).count > 0 || nearbyStructures(state, me).length > 0;
+  return { go: begun || !me.surface || !!me.order || !!me.queue?.length, build: begun || editing || (items.Stone ?? 0) >= blockOf("sensor").cost.Stone, inventory: any || inventory.open };
+}
 // The two top blocks share the top edge at every width, half the screen each, a line too long for its half cut with an
 // ellipsis. What sits under them (the strip, the crew) is placed when either changes size, not every frame (plan 65).
 function placeUnderTelemetry() { crewTopAt = null; guideCtl.place(); }
@@ -1592,14 +1604,17 @@ function setStrip(me) {
   barPrimary = me && state ? primaryAction(state, me, barView()) : null;
   landMark = me && state ? landMarkOf(state, me, selection, landIntent) : null;
   barState = new Map(acts.map((a) => [a.id, a]));
-  const key = JSON.stringify(acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden]));
+  const gate = barGate(me);
+  $("btnInv").hidden = $("btnInvRow").hidden = !gate.inventory; ui.go.hidden = !gate.go;
+  document.body.toggleAttribute("data-noinv", !gate.inventory); // the Guide window's Inventory tab (buildwin.css)
+  const key = JSON.stringify([gate.build, ...acts.map((a) => [a.label, a.icon, a.reason, a.on, a.hidden])]);
   if (key === barKey) return;
   barKey = key;
   for (const a of acts) {
     const b = barButtons.get(a.id);
     b.classList.toggle("grey", !!a.reason); b.setAttribute("aria-disabled", String(!!a.reason)); b.classList.toggle("on", !!a.on);
     // Only the menu row's buttons (Edit) are shown by the bar; the strip's are shown by setActions.
-    if (b.closest("#menus")) b.hidden = !!a.hidden;
+    if (b.closest("#menus")) b.hidden = !!a.hidden || (a.id === "edit" && !gate.build);
     b.title = a.reason ? `${a.label}: ${a.reason}` : a.label; b.setAttribute("aria-label", a.label);
     b.querySelector(".ms").textContent = a.icon; b.querySelector(".t").textContent = shortLabel(a.id, a.label);
   }
@@ -1964,12 +1979,26 @@ function pick3(px, py) {
 // The edge markers (plan 71, client/markers.js): the crew's bases, crewmates and the guide's target, when off screen.
 // The guide's target is the nearest known bed of the first thing the next step needs that has one on this face.
 let guideAimState = null, guideAim = null;
-function guideTarget() {
+export function guideTarget() {
   if (state === guideAimState) return guideAim;
   guideAimState = state; guideAim = null;
   const g = guide(), me = myShip();
   if (!g || !me || !me.surface) return null;
-  for (const k of g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
+  const face = me.face ?? homeFace(planet(me.surface)), a = g.act ?? {};
+  // A journey to a base: the base, when it stands on this face.
+  if (a.to) {
+    const s = structure(a.to);
+    if (s && s.plane === "surface" && s.planet === me.surface && (s.face ?? homeFace(planet(me.surface))) === face) { const c = baseCentre(s); guideAim = { sel: { kind: "structure", id: s.id, field: null }, name: s.name, id: me.surface, face, x: c[0] - 0.5, y: c[1] - 0.5 }; }
+    return guideAim;
+  }
+  if (a.item === "Sample") {
+    const sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS, far = (q) => Math.hypot(q.x - sx, q.y - sy);
+    const q = samplesFor(state, planet(me.surface), face).filter((e) => e.up && seenShown(e.x, e.y)).sort((m, n) => far(m) - far(n))[0];
+    if (q) guideAim = { sel: { kind: "sample", id: me.surface, face, field: null, x: q.x, y: q.y }, name: "Sample", id: me.surface, face, x: q.x, y: q.y };
+    return guideAim;
+  }
+  // The thing the act asks for first, then the rest of what the step is short of.
+  for (const k of a.kind === "collect" && a.item ? [a.item, ...g.items] : g.items) { const { best } = nearestBed(k); if (best && best.here) { guideAim = { sel: best.sel, name: itemName(bedOf(k) ?? k, { plain: true }), id: best.p.id, face: me.face ?? homeFace(best.p), x: best.x, y: best.y }; break; } }
   return guideAim;
 }
 initMarkers({
@@ -2145,25 +2174,7 @@ function buildGoMenu() {
     send: (msg) => net.send(msg), toast, close: () => setMenu(null), run: runAction, navigate: navigateTo, warp: warpTo, dropStick, fast: () => !!keys.fast,
   });
 }
-// The View menu (plans 44 and 51): the tiers in order, each greyed with its reason when it is not on your ship's path.
-const LEVEL_ICONS = { galaxy: "scatter_plot", system: "public", planet: "explore", surface: "landscape", base: "home_work", ship: "rocket_launch" };
-function buildViewMenu() {
-  const cur = levelOf();
-  ui.viewLevels.innerHTML = "";
-  for (const [level, label] of LEVELS) {
-    const t = levelTarget(level), b = document.createElement("button");
-    b.type = "button"; b.className = "row" + (level === "surface" ? " sub" : "") + (t.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.level = level;
-    b.setAttribute("aria-disabled", String(!!t.reason)); b.title = t.reason || label;
-    b.innerHTML = `<span class="ms">${LEVEL_ICONS[level]}</span><span class="t"></span>`;
-    b.querySelector(".t").textContent = label;
-    // A shut row carries its reason, so it reads without a hover (touch has none).
-    if (t.reason) { const why = document.createElement("span"); why.className = "why"; why.textContent = t.reason; b.querySelector(".t").append(why); }
-    b.classList.toggle("on", level === cur);
-    b.addEventListener("click", () => goToLevel(level));
-    ui.viewLevels.append(b);
-  }
-}
-// The zoom pair beside the camera control (plan 44): greyed at the ends of the stack with the reason; the View button names the level.
+// The camera control's zoom pair: greyed at the ends of the stack with the reason.
 let zoomKey = "";
 function setZoomButtons() {
   const zin = state ? nextIn() : { reason: "NOT CONNECTED" }, zout = state ? nextOut() : { reason: "NOT CONNECTED" };
@@ -2171,10 +2182,7 @@ function setZoomButtons() {
   const name = levelName(levelOf()), key = `${inReason}|${outReason}|${name}|${atGalaxy()}`;
   if (key === zoomKey) return;
   zoomKey = key;
-  for (const [b, reason, label] of [[ui.zoomIn, inReason, "Zoom in (= or ])"], [ui.zoomOut, outReason, "Zoom out (- or [)"]]) { b.classList.toggle("grey", !!reason); b.setAttribute("aria-disabled", String(!!reason)); b.title = reason ? `${label}: ${reason}` : label; }
-  ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
   canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
-  if (menuOpen === "view") buildViewMenu();
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY"); camctl.setZoom({ in: inReason, out: outReason });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
@@ -2242,8 +2250,6 @@ ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chat
 // The recent chat lines leave the bottom left when their 20 s run out.
 { let had = 0; setInterval(() => { const n = crew.recent(80).length; if (n || had) renderLog(); had = n; }, 1000); }
 ui.enter.addEventListener("click", enter);
-ui.zoomIn.addEventListener("click", () => zoomIn());
-ui.zoomOut.addEventListener("click", () => zoomOut());
 // M (issue 183): the nearby map, the nearest map tier up from the view (the planet's orbit from its surface); M
 // again, while the view is still on that map, returns to where it was. Fly and drive are the action menu's.
 let mapReturn = null;
@@ -2300,7 +2306,7 @@ function firstScreen() {
   if (introPending) openIntro();
   else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
 }
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+const MENUS = { go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
@@ -2461,7 +2467,7 @@ function setSettings(on) {
   if (on && unmodal) return;
   const opener = document.activeElement;
   settingsOpen = on; ui.dialog.hidden = !on;
-  agentAccess.show(on, !!(account && account.user));
+  agentAccess.show(on, !!(account && account.user) && !discord);
   if (on) { closeOthers("settings"); universes.refresh(); refreshSettings(); ui.dlgClose.focus(); unmodal = modal(ui.dialog, { opener, initial: ui.dlgClose, onClose: () => { unmodal = null; if (settingsOpen) setSettings(false); } }); }
   else if (unmodal) { const u = unmodal; unmodal = null; u(); }
 }
@@ -2471,7 +2477,7 @@ function refreshSettings() {
   ui.dlgDamping.classList.toggle("on", on); ui.dlgDamping.querySelector(".ms").textContent = on ? "radio_button_checked" : "radio_button_unchecked"; ui.dlgDamping.setAttribute("aria-checked", String(on));
   ui.dlgPad.textContent = gamepad.pad.connected ? gamepad.pad.id : "none";
   const signedIn = !!(account && account.user);
-  ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn;
+  ui.dlgSignIn.hidden = signedIn; ui.dlgHandle.hidden = !signedIn; ui.dlgSignOut.hidden = !signedIn || !!discord;
   ui.dlgHandleV.textContent = (account && account.handle) || "";
   // Sound, Music, Ambience and Distance sliders.
   const dist = localStorage.getItem("exo.distance") ?? "0"; ui.dlgDistance.value = dist; ui.dlgDistanceV.textContent = dist;
@@ -2488,6 +2494,9 @@ function refreshSettings() {
 ui.settings.addEventListener("click", () => setSettings(true));
 const feedback = createFeedback({ view });
 $("btnFeedback").addEventListener("click", () => feedback.open());
+// Inside Discord the channel is the universe, and Discord's proxy reaches only this Worker: no links to
+// other universes and no feedback relay. Signing out and Agent access go too (setSettings, refreshSettings).
+if (discord) for (const e of [$("btnFeedback"), ...document.querySelectorAll("[data-browser-only]")]) e.hidden = true;
 
 // Sound and Music sliders.
 ui.dlgSoundVol.addEventListener("input", () => { ui.dlgSoundVolV.textContent = ui.dlgSoundVol.value; localStorage.setItem("exo.sound", ui.dlgSoundVol.value); sound.setVolumes(); });
@@ -2561,7 +2570,7 @@ const gamepad = createGamepad({
     else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn();
     else if (i === BTN.LB) zoomOut();
-    else if (i === BTN.Y) padMenu("view");
+    else if (i === BTN.Y) toggleMap();
     else if (i === BTN.SELECT) padMenu("go");
     else if (i === BTN.START) padMenu("more");
   },
@@ -2750,7 +2759,7 @@ function keepInView(el) {
   if (r.top < room - 0.5) el.style.maxHeight = `${Math.max(120, Math.floor(r.height - (room - r.top)))}px`;
   if (r.right > vw - 4) el.style.left = `${Math.max(4, r.left - (r.right - (vw - 4)))}px`;
 }
-function fitPanels() { for (const el of [ui.win, $("inventory"), ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
+function fitPanels() { for (const el of [ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host, ...Object.values(MENUS).map(([, p]) => p)]) keepInView(el); }
 { let queued = false; const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placePanels(); }); };
   const ro = new ResizeObserver(again); for (const e of [ui.bar, ui.cam, ui.picker, ui.pickctl, ui.win, $("inventory"), guideWin?.host, crew.windows.crew.host, crew.windows.chat.host]) if (e) ro.observe(e);
   for (const [, p] of Object.values(MENUS)) ro.observe(p); }
@@ -2815,7 +2824,7 @@ window.__dbg = (what, arg) => {
   if (what === "launch") { if (arg === "cancel") cancelLaunch(); const me = myShip(), l = liftNow(performance.now()); return { count: launchCount(), text: countView.text(), shown: !countView.host.hidden, first: isFirstLaunch(state, me), lift: l && { planet: l.planet, face: l.face, u: l.u, h: l.h, rise: l.rise, h0: l.h0, h1: l.h1 }, blend: faceEase.b, halfH: view.rig.shown.halfH, surface: me ? me.surface : null, holding: me ? me.holding : null }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
-  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }
+  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), compass, az: view.rig.shown.az }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
   if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
   // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
@@ -2931,6 +2940,9 @@ window.__dbg = (what, arg) => {
   if (what === "screenOf") { const s = arg?.kind === "structure" ? structure(arg.id) : null; if (!s) return null; const f = structureFrame(s), q = view.project(f.ox + (f.n / 2) * f.step, f.oy + (f.n / 2) * f.step, 0); return [q[0], q[1]]; }
   if (what === "shadow") { const o = sceneObjects.ships.get(myShipId), m = o?.shadow?.mesh; return m ? { visible: m.visible, z: m.position.z, shipZ: o.station.group.position.z, w: m.scale.x, d: m.scale.y } : null; }
   if (what === "markers") return markersShown();
+  // The breadcrumbs drawn, and how far the guide's target is from the ship in cells (null without one).
+  if (what === "crumbs") { const me = myShip(), t = guideTarget(); return { shown: crumbsShown, target: t && t.name, far: t && me ? Math.hypot(t.x + 0.5 - me.x / CELL_UNITS, t.y + 0.5 - me.y / CELL_UNITS) : null, order: !!me?.order }; }
+  if (what === "quiet") return { faded: telemetryQuiet, gate: barGate(myShip()), shown: ["btnGo", "btnInv", "btnGuide", "btnEdit", "btnMore"].filter((id) => $(id).getClientRects().length > 0), strip: [...document.querySelectorAll("#strip > *")].filter((e) => e.getClientRects().length > 0).map((e) => e.id || e.dataset.act) };
   // The open cell nearest the ship whose next cell along the ship's heading is range (for the range line's check).
   if (what === "rangeAhead") { const me = myShip(), p = me && planet(me.surface); if (!p) return null; const L = layoutOf(p, me.face ?? homeFace(p)), hx = Math.cos(me.heading), hy = Math.sin(me.heading), sx = me.x / CELL_UNITS, sy = me.y / CELL_UNITS; let best = null;
     for (let y = 1; y < L.side - 1; y++) for (let x = 1; x < L.side - 1; x++) { if (L.ground(x, y) !== 0 || L.ground(Math.floor(x + 0.5 + hx), Math.floor(y + 0.5 + hy)) !== RANGE) continue; const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy); if (!best || d < best.d) best = { x, y, d }; }
@@ -3011,7 +3023,7 @@ window.__dbg = (what, arg) => {
 
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
-for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
+for (const id of ["goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
 // Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
 hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
 // Halt and away (EX-3): a framed box on the CSS scrim.
