@@ -1,16 +1,15 @@
-// The camera control (plan 20, redrawn by plan 71, decision 7b): a three-axis gizmo as 3D editors have, with three
-// buttons round it. The gizmo draws the world's axes as the camera sees them: E (east, +x), N (north, -y) and
+// The camera control (plan 20, redrawn by plan 71, decision 7b): a three-axis gizmo as 3D editors have, with the
+// zoom pair at its left. The gizmo draws the world's axes as the camera sees them: E (east, +x), N (north, -y) and
 // Z (up), a lettered ball on each positive end and a ring on each negative one, nearer ends over farther. A drag on
 // it rotates (horizontal) and tilts (vertical) freely with the finger, and the release snaps to the nearest quarter
 // turn and the nearest fixed elevation. A tap on its left or right side turns the view a quarter, bringing the ball
-// on that side round to the front; a tap on its top or bottom tilts one stop. Zoom in (+) sits on its right, zoom
-// out (-) on its left, and the compass above it, whose needle turns with the view and which turns the view back to
-// north on a tap. Drawn in the page's style: lines of one font pixel, a part lit chartreuse while pressed. Shared by
+// on that side round to the front; a tap on its top or bottom tilts one stop. Zoom in (+) sits over zoom out (-) on
+// its left; they are the only zoom buttons on the page. Drawn in the page's style: lines of one font pixel, a part lit chartreuse while pressed. Shared by
 // the map and the standalone builder; the caller owns the camera and the snapping.
 const DRAG_SLOP_PX = 8;
 // Degrees of azimuth or elevation per CSS pixel of drag: a quarter turn in about a control's width.
 export const DEG_PER_PX = 1;
-// The azimuth of the north view (compass 0, render/camera.js compassAzimuth): the compass needle stands upright there.
+// The azimuth of the north view (compass 0, render/camera.js compassAzimuth), which the gizmo is first drawn at.
 export const NORTH_AZIMUTH = 45;
 
 const RAD = Math.PI / 180;
@@ -23,9 +22,6 @@ export function axisEnds(az, el) {
   // right = (sa, -ca, 0); up = (-ca sl, -sa sl, cl); toward the camera = (ca cl, sa cl, sl).
   return { e: [sa, ca * sl, ca * cl], n: [ca, -sa * sl, -sa * cl], z: [0, -cl, sl] };
 }
-// The compass needle's angle in degrees, clockwise on screen, -180 to 180: 0 at the north view, and the needle
-// turns as the ground under the camera does (a quarter turn of the view right is a quarter turn of the needle left).
-export function needleAngle(az) { const d = (((NORTH_AZIMUTH - az) % 360) + 540) % 360 - 180; return d === -180 ? 180 : d; }
 // What a tap at (x, y) from the gizmo's centre (right, down) does: a quarter turn to that side, or a tilt stop up or down.
 export function tapAct(x, y) { return Math.abs(x) >= Math.abs(y) ? { rotate: x < 0 ? -1 : 1 } : { tilt: y < 0 ? 1 : -1 }; }
 
@@ -35,7 +31,7 @@ const AXES = [["e", "E"], ["n", "N"], ["z", "Z"]], REACH = 34, BALL = 12, RING =
 
 // handlers: rotate(quarters), tilt(dir: 1 up, -1 down), dragStart(), drag({ dAz, dEl }), dragEnd({ dAz, dEl }),
 // rotateRefused(reason); pose() returns the camera's { az, el } now, read each frame; and, each optional and each
-// drawing its button: zoomIn(), zoomOut(), north().
+// drawing its button: zoomIn(), zoomOut().
 export function createCameraControl(container, handlers) {
   const button = (cls, label, title, ...kids) => {
     const b = document.createElement("button");
@@ -44,13 +40,10 @@ export function createCameraControl(container, handlers) {
     container.append(b);
     return b;
   };
-  const needle = el("g", { class: "needle" }, el("path", { d: "M0,-10 L4,0 L-4,0 Z", class: "npole" }), el("path", { d: "M-4,0 L0,10 L4,0", class: "spole" }));
   const buttons = {
-    north: handlers.north ? button("north", "Turn the view to north", "Compass: turn the view back to north", el("path", { d: "M0,-17.5 L0,-13.5", class: "tick" }), needle) : null,
     zoomOut: handlers.zoomOut ? button("zout", "Zoom out", "Zoom out (- or [)", el("path", { d: "M-6,0 L6,0", class: "sign" })) : null,
     zoomIn: handlers.zoomIn ? button("zin", "Zoom in", "Zoom in (= or ])", el("path", { d: "M-6,0 L6,0 M0,-6 L0,6", class: "sign" })) : null,
   };
-  buttons.north?.addEventListener("click", () => { if (!rotateOn) handlers.rotateRefused?.(rotateReason); else handlers.north(); });
   buttons.zoomOut?.addEventListener("click", () => handlers.zoomOut());
   buttons.zoomIn?.addEventListener("click", () => handlers.zoomIn());
 
@@ -83,8 +76,6 @@ export function createCameraControl(container, handlers) {
       p.g.classList.toggle("far", d < -0.05);
     }
     ends.replaceChildren(...[...parts].sort((a, b) => a.depth - b.depth).map((p) => p.g));
-    needle.setAttribute("transform", `rotate(${needleAngle(az).toFixed(1)})`);
-    buttons.north?.classList.toggle("home", Math.abs(needleAngle(az)) < 0.5);
   }
   draw(NORTH_AZIMUTH, 30);
   if (handlers.pose && typeof requestAnimationFrame === "function") {
@@ -128,7 +119,6 @@ export function createCameraControl(container, handlers) {
   function setRotate(on, reason = "") {
     rotateOn = on; rotateReason = reason;
     svg.classList.toggle("noturn", !on);
-    if (buttons.north) { buttons.north.classList.toggle("grey", !on); buttons.north.setAttribute("aria-disabled", String(!on)); }
     svg.setAttribute("aria-label", on ? "Camera: drag to rotate and tilt" : `Camera: drag to tilt (${reason})`);
   }
   setRotate(true);
@@ -160,23 +150,20 @@ export function createCameraControl(container, handlers) {
 export function snapElevation(el, stops) { return stops.reduce((best, s) => (Math.abs(s - el) < Math.abs(best - el) ? s : best), stops[0]); }
 
 // The style, shared by both pages; injected once. The control is a corner cluster at the top right, apart from the
-// bar: the compass over the gizmo, the zoom buttons at its sides, each button a 44 px target with a 28 px ring drawn in it.
+// bar: the gizmo in the corner, + over - at its left, each button a 44 px target with a 28 px ring drawn in it.
 export const CAMCTL_CSS = `
-  #cam { --g:80px; --s:var(--font-px, 1px); position:fixed; right:calc(6px + var(--sar, 0px)); top:var(--cam-top, calc(8px + var(--sat, 0px))); display:grid; grid-template-columns:44px var(--g) 44px; grid-template-rows:44px var(--g); align-items:center; justify-items:center; z-index:4; touch-action:none; user-select:none; -webkit-user-select:none; }
-  #cam .cc { grid-row:2; width:44px; height:44px; min-width:44px; padding:0; border:0; border-radius:0; background:none; color:var(--lav); cursor:pointer; display:block; }
-  #cam .cc.north { grid-row:1; grid-column:2; }
-  #cam .cc.zout { grid-column:1; }
-  #cam .cc.zin { grid-column:3; }
+  #cam { --g:80px; --s:var(--font-px, 1px); position:fixed; right:calc(6px + var(--sar, 0px)); top:var(--cam-top, calc(8px + var(--sat, 0px))); display:grid; grid-template-columns:44px var(--g); grid-template-rows:44px 44px; align-items:center; justify-items:center; z-index:4; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #cam .cc { grid-column:1; width:44px; height:44px; min-width:44px; padding:0; border:0; border-radius:0; background:none; color:var(--lav); cursor:pointer; display:block; }
+  #cam .cc.zin { grid-row:1; }
+  #cam .cc.zout { grid-row:2; }
   #cam .cc svg { width:44px; height:44px; display:block; overflow:visible; pointer-events:none; }
   #cam .cc .ring { fill:var(--bg); fill-opacity:.7; stroke:var(--lav); stroke-width:var(--s); vector-effect:non-scaling-stroke; }
-  #cam .cc .sign, #cam .cc .tick, #cam .cc .spole { fill:none; stroke:var(--lav); stroke-width:var(--s); vector-effect:non-scaling-stroke; }
-  #cam .cc .npole { fill:var(--peach); stroke:var(--peach); stroke-width:var(--s); vector-effect:non-scaling-stroke; }
-  #cam .cc .tick { stroke:var(--peach); }
+  #cam .cc .sign { fill:none; stroke:var(--lav); stroke-width:var(--s); vector-effect:non-scaling-stroke; }
   #cam .cc:hover .ring, #cam .cc:focus-visible .ring { stroke:var(--flag); }
   #cam .cc:active .ring { fill:var(--flag); fill-opacity:1; stroke:var(--flag); }
-  #cam .cc:active .sign, #cam .cc:active .spole { stroke:var(--bg); }
+  #cam .cc:active .sign { stroke:var(--bg); }
   #cam .cc.grey { opacity:.35; }
-  #cam .camctl { grid-row:2; grid-column:2; width:var(--g); height:var(--g); display:block; cursor:grab; overflow:visible; }
+  #cam .camctl { grid-row:1 / 3; grid-column:2; width:var(--g); height:var(--g); display:block; cursor:grab; overflow:visible; }
   #cam .camctl.dragging { cursor:grabbing; }
   #cam .disc { fill:var(--bg); fill-opacity:.45; stroke:var(--lav); stroke-opacity:0; stroke-width:var(--s); vector-effect:non-scaling-stroke; }
   #cam .camctl:hover .disc { stroke-opacity:.6; }

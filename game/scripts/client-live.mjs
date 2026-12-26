@@ -398,7 +398,6 @@ async function session(name, size) {
   // Every menu and sheet: inside the screen, no violation, no small target.
   const panels = [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
-    ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
     ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["build window", () => dbg("window", true), "#buildWin", () => dbg("window", false)],
@@ -418,11 +417,6 @@ async function session(name, size) {
       check(T("an unlearned block carries a Research button"), !!res && /Research/.test(res.text), res);
       await shot("research");
       if (allOn !== "true") await run(`document.querySelector("#bwOptMenu .bw-all")?.click()`);
-    }
-    if (label === "zoom menu") {
-      const rows = await run(`[...document.querySelectorAll("#viewLevels .row")].map((r) => ({ level: r.dataset.level, grey: r.classList.contains("grey"), text: r.textContent }))`);
-      const orbit = Array.isArray(rows) ? rows.find((r) => r.level === "planet") : null;
-      check(T("the orbit row is open (the Sensor no longer gates sight)"), !!orbit && !orbit.grey, orbit);
     }
     if (label === "settings" || label === "more menu") {
       const hints = await run(`[...document.querySelectorAll("kbd")].filter((k) => k.getClientRects().length > 0).map((k) => k.textContent)`);
@@ -833,16 +827,6 @@ async function session(name, size) {
     const eg = await dbg("gesture"); await p.lift(); await sleep(400);
     const e1 = await dbg("cam"), q4 = await pose();
     check(T("in build mode one finger pans and does not drive"), eg?.gesture === "pan" && eg.drives === false && eg.pilot === false && eg.stick === false && camFar(e0, e1) > 0.03 && far(q3, q4) === 0, { gesture: eg, view: camFar(e0, e1), ship: far(q3, q4) });
-    // The zoom, navigate and more menus and the inventory float over the build toolbar (2026-11-15): the topmost element
-    // at each toolbar button they cover is theirs.
-    // The navigate menu and the inventory no longer open over build mode: they leave it (plan 72, Decision 3; buildSession below).
-    for (const [name, open, sel, close] of [["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)]]) {
-      await open(); await sleep(500);
-      const under = await p.run(`(() => { const m = document.querySelector(${JSON.stringify(sel)}); if (!m || m.hidden) return "closed"; const mr = m.getBoundingClientRect(); return [...document.querySelectorAll("#picker > *, #pickctl > *")].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; return x > mr.left && x < mr.right && y > mr.top && y < mr.bottom && !m.contains(document.elementFromPoint(x, y)); }).map((b) => b.className || b.tagName); })()`);
-      await shot(`over-toolbar-${name.replace(" ", "-")}`);
-      check(T(`in build mode the ${name} floats over the build toolbar`), Array.isArray(under) && under.length === 0, under);
-      await close(); await sleep(300);
-    }
     await dbg("edit", false); await sleep(1500);
     // A tap is still a selection, not a drive: on the ship, it selects the ship.
     await dbg("viewZoom", 0.3); await sleep(900);
@@ -1084,7 +1068,6 @@ async function fitSession(name, { w, h, mobile }) {
     check(T("on a surface the large button is not Launch, and the bar's Launch is there"), pr?.id !== "descend" && !/launch/i.test(pr?.label ?? "") && !!l && /^Launch/.test(l.label), { primary: pr?.label ?? null, launch: l }); }
   for (const [label, open, sel, close] of [
     ["autopilot menu", () => dbg("menu", "go"), "#goMenu", () => dbg("menu", null)],
-    ["zoom menu", () => dbg("menu", "view"), "#viewMenu", () => dbg("menu", null)],
     ["more menu", () => dbg("menu", "more"), "#menu", () => dbg("menu", null)],
     ["inventory", () => dbg("inventory", true), "#inventory", () => dbg("inventory", false)],
     ["settings", () => dbg("settings", true), "#settings .box", () => dbg("settings", false)],
@@ -1149,11 +1132,12 @@ async function cameraSession(name, { w, h, mobile }) {
   const mouse = (type, x, y, down = false) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? (down ? "left" : "none") : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
   const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
 
-  // The control: the gizmo with the compass above it, zoom out on its left and zoom in on its right; 44 px targets
+  // The control: the gizmo with zoom in over zoom out at its left, and no other zoom button or north reset; 44 px targets
   // inside the screen that overlap no readout, no bar button and each other not at all.
   const c = await dbg("camctl");
-  check(T("the camera control is a gizmo with the compass above, zoom out left and zoom in right"), !!c && c.north.y + c.north.h <= c.gizmo.y + 1 && Math.abs(mid(c.north)[0] - mid(c.gizmo)[0]) <= 1 && c.zoomOut.x + c.zoomOut.w <= c.gizmo.x + 1 && c.zoomIn.x >= c.gizmo.x + c.gizmo.w - 1 && Math.abs(mid(c.zoomIn)[1] - mid(c.gizmo)[1]) <= 1 && Math.abs(mid(c.zoomOut)[1] - mid(c.gizmo)[1]) <= 1, c);
-  check(T("the gizmo and its three buttons are 44 px targets"), !!c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].every((r) => r.w >= 44 && r.h >= 44), c && [c.gizmo, c.north, c.zoomIn, c.zoomOut].map((r) => `${r.w}x${r.h}`));
+  check(T("the camera control is a gizmo with zoom in over zoom out at its left"), !!c && [c.zoomIn, c.zoomOut].every((r) => r.x + r.w <= c.gizmo.x + 1) && Math.abs(c.zoomIn.x - c.zoomOut.x) <= 1 && c.zoomIn.y + c.zoomIn.h <= c.zoomOut.y + 1, c);
+  check(T("no other zoom button and no north reset is on the page"), await run(`!document.querySelector("#btnView, #viewMenu, #btnZoomIn, #btnZoomOut, #cam .north") && document.querySelectorAll("#cam button").length === 2`));
+  check(T("the gizmo and its two buttons are 44 px targets"), !!c && [c.gizmo, c.zoomIn, c.zoomOut].every((r) => r.w >= 44 && r.h >= 44), c && [c.gizmo, c.zoomIn, c.zoomOut].map((r) => `${r.w}x${r.h}`));
   const over = await run(`(() => { const cam = document.getElementById("cam").getBoundingClientRect(), hit = (r) => r.width && r.height && Math.min(r.right, cam.right) - Math.max(r.left, cam.left) > 0 && Math.min(r.bottom, cam.bottom) - Math.max(r.top, cam.top) > 0; const out = []; for (const e of [...document.querySelectorAll("#catalog canvas, #ship canvas, #bar button, #toast canvas, #awaylog canvas, #recentchat canvas, #guide, #picker, #pickctl")]) if (!e.closest("[hidden]") && hit(e.getBoundingClientRect())) out.push(e.id || e.parentElement.id || e.className); return { inside: cam.left >= 0 && cam.top >= 0 && cam.right <= innerWidth && cam.bottom <= innerHeight, out }; })()`);
   check(T("the camera control is inside the screen and overlaps nothing"), !!over && over.inside && over.out.length === 0, over);
   if (mobile) { const s = await live("small"); check(T("no touch target under 44 px with the camera control"), Array.isArray(s) && s.length === 0, s); }
@@ -1174,33 +1158,32 @@ async function cameraSession(name, { w, h, mobile }) {
   const roseRows = String(rose).split("\n").map((r) => r.trimEnd()).filter(Boolean);
   check(T("the surface rose puts N at the top right and E at the bottom right, as the gizmo does"), /N$/.test(roseRows[0] ?? "") && /E$/.test(roseRows[2] ?? ""), rose);
 
-  // The compass: its needle is upright at north, turns with the view, follows a drag, and a tap brings north back.
-  const needle = async () => Number(/rotate\(([-\d.]+)\)/.exec((await dbg("camctl")).needle ?? "")?.[1]);
-  check(T("the needle is upright at the north view"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("camctl"));
+  // The gizmo turns the view by quarters and follows a drag; a tap on its other side brings north back.
+  check(T("the view starts at north"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
   const g = (await dbg("camctl")).gizmo;
   await (mobile ? p.tap : p.click)(g.x + g.w * 0.88, g.y + g.h / 2); await sleep(900);
-  check(T("a tap on the gizmo's right turns the view a quarter, and the needle with it"), (await dbg("azimuth")) === 135 && (await needle()) === -90, [await dbg("azimuth"), await needle()]);
+  check(T("a tap on the gizmo's right turns the view a quarter"), (await dbg("azimuth")) === 135, await dbg("azimuth"));
   await (mobile ? p.tap : p.click)(g.x + g.w / 2, g.y + g.h * 0.1); await sleep(900);
   const tilted = await dbg("cam");
   check(T("a tap on the gizmo's top tilts the view one stop"), tilted?.el === 60, tilted?.el);
   await shot("camera-turned");
-  await p.hit("#cam .north"); await sleep(900);
-  check(T("a tap on the compass turns the view back to north"), (await dbg("azimuth")) === 45 && (await needle()) === 0, [await dbg("azimuth"), await needle()]);
+  await (mobile ? p.tap : p.click)(g.x + g.w * 0.12, g.y + g.h / 2); await sleep(900);
+  check(T("a tap on the gizmo's left turns the view back to north"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
   if (!mobile) {
     const [gx, gy] = mid(g);
     await mouse("mouseMoved", gx, gy); await mouse("mousePressed", gx, gy);
     for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", gx + i * 5, gy, true); await sleep(20); }
     await sleep(200);
-    const mid2 = [await dbg("azimuth"), await needle(), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor`)];
+    const mid2 = [await dbg("azimuth"), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor`)];
     await mouse("mouseReleased", gx + 30, gy); await sleep(900);
-    check(T("a drag on the gizmo turns the view and the needle with the pointer, the cursor grabbing"), mid2[0] === 75 && mid2[1] === -30 && mid2[2] === "grabbing", mid2);
-    check(T("the release snaps to the nearest quarter"), (await dbg("azimuth")) === 45 && (await needle()) === 0, await dbg("azimuth"));
+    check(T("a drag on the gizmo turns the view with the pointer, the cursor grabbing"), mid2[0] === 75 && mid2[1] === "grabbing", mid2);
+    check(T("the release snaps to the nearest quarter"), (await dbg("azimuth")) === 45, await dbg("azimuth"));
     check(T("the gizmo's cursor is grab, a button's is pointer"), await run(`getComputedStyle(document.querySelector("#cam .camctl")).cursor === "grab" && getComputedStyle(document.querySelector("#cam .zin")).cursor === "pointer"`));
   } else {
     await p.dragTo(g.x + g.w / 2, g.y + g.h / 2, g.x + g.w / 2 + 30, g.y + g.h / 2, 6); await sleep(200);
-    const mid2 = [await dbg("azimuth"), await needle()];
+    const mid2 = await dbg("azimuth");
     await p.lift(); await sleep(900);
-    check(T("a finger's drag on the gizmo turns the view and the needle, and the release snaps"), mid2[0] === 75 && mid2[1] === -30 && (await dbg("azimuth")) === 45, mid2);
+    check(T("a finger's drag on the gizmo turns the view, and the release snaps"), mid2 === 75 && (await dbg("azimuth")) === 45, mid2);
   }
   await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); if ((await dbg("cam"))?.el !== 30) { await p.keyDown("KeyT"); await p.keyUp("KeyT"); await sleep(700); }
 
@@ -1509,9 +1492,6 @@ async function buildSession(name, { w, h, mobile }) {
     await close(); await dbg("edit", false); await sleep(1200);
   }
   await dbg("edit", true); await sleep(1800);
-  await dbg("menu", "view"); await sleep(600);
-  check(T("the zoom menu opens over build mode"), (await ed())?.editing === true && !(await run(`document.getElementById("viewMenu").hidden`)));
-  await dbg("menu", null);
   // The Select tool on the grid's Core opens its panel (bug 4: from Select only), and the Build tool on the same
   // Core lays a frame instead: the base's Computer.
   if (base) {

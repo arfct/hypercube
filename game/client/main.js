@@ -125,7 +125,7 @@ const ui = {
   scoop: $("btnScoop"), strip: $("strip"),
   pilot: $("btnPilot"), log: $("btnLog"),
   edit: $("btnEdit"), roof: $("btnRoof"), del: $("btnDelete"), undo: $("btnUndo"), redo: $("btnRedo"), picker: $("picker"), pickctl: $("pickctl"), win: $("buildWin"),
-  view: $("btnView"), zoomIn: $("btnZoomIn"), zoomOut: $("btnZoomOut"), viewLevels: $("viewLevels"), menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), viewMenu: $("viewMenu"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
+  menuActs: $("menuActs"), go: $("btnGo"), more: $("btnMore"), goMenu: $("goMenu"), menu: $("menu"), computerMenu: $("computerMenu"), bar: $("bar"), cam: $("cam"), enter: $("btnEnter"),
   settings: $("btnSettings"), dlgHowTo: $("dlgHowTo"), dlgFontSizeDec: $("dlgFontSizeDec"), dlgFontSizeInc: $("dlgFontSizeInc"), dlgFontSizeValV: $("dlgFontSizeValV"), fullscreen: $("btnFullscreen"), install: $("btnInstall"), dialog: $("settings"), dlgDamping: $("dlgDamping"), dlgPad: $("dlgPad"), dlgClose: $("dlgClose"), dlgSignIn: $("dlgSignIn"), dlgHandle: $("dlgHandle"), dlgHandleV: $("dlgHandleV"), dlgSignOut: $("dlgSignOut"), dlgSoundVol: $("dlgSoundVol"), dlgSoundVolV: $("dlgSoundVolV"), dlgMusicVol: $("dlgMusicVol"), dlgMusicVolV: $("dlgMusicVolV"), dlgAmbience: $("dlgAmbience"), dlgAmbienceV: $("dlgAmbienceV"), dlgDistance: $("dlgDistance"), dlgDistanceV: $("dlgDistanceV"), dlgSilent: $("dlgSilent"), dlgSilentHead: $("dlgSilentHead"),
   gate: $("gate"), away: $("away"), halt: $("halt"), stick: $("dragStick"),
 };
@@ -710,8 +710,6 @@ export function buildingMode() { return editing; }
 // The camera below the ground plane: a building mode at a negative elevation.
 export function underground() { return buildingMode() && levelElevationShown() < 0; }
 function levelOf() { return VS.levelOf(viewCtx()); }
-// The zoom button's caption: the level in a word or two.
-const SHORT_LEVEL = { galaxy: "Galaxy", system: "System", planet: "Orbit", surface: "Surface", base: "Base", ship: "Ship" };
 function levelName(level) { return (LEVELS.find(([l]) => l === level) || [, level])[1]; }
 // A row's target, or why it is shut: off the ship's path (view-state.js), or beyond sight (canZoomOut, today never; go()'s own check).
 function levelTarget(level) {
@@ -801,14 +799,6 @@ function rotate(quarters) {
   if (!state) return;
   view.rig.set(levelPose(), { ms: TURN_MS });
 }
-// The compass (plan 71, decision 7b): the view turns back to north, the short way round; the tilt stays.
-function faceNorth() {
-  if (atGalaxy()) { toast("NO ROTATION AT THE GALAXY"); return; }
-  if (dragView) return;
-  compass = 0;
-  pick.view = editQuarter(); picker.refresh();
-  if (state) view.rig.set(levelPose(), { ms: TURN_MS });
-}
 function setElevation(e) {
   elev = e === levelElevation() ? null : e;
   setBelowRow();
@@ -836,7 +826,7 @@ function setBelowRow() {}
 // and the release snaps to the nearest quarter turn and the nearest stop (plan 20).
 const camctl = createCameraControl(ui.cam, {
   pose: () => (state ? view.rig.shown : null),
-  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), north: () => faceNorth(),
+  zoomIn: () => zoomIn(), zoomOut: () => zoomOut(),
   rotate: (q) => rotate(q),
   rotateRefused: (reason) => toast(reason),
   tilt: (d) => tiltStep(d),
@@ -2145,25 +2135,7 @@ function buildGoMenu() {
     send: (msg) => net.send(msg), toast, close: () => setMenu(null), run: runAction, navigate: navigateTo, warp: warpTo, dropStick, fast: () => !!keys.fast,
   });
 }
-// The View menu (plans 44 and 51): the tiers in order, each greyed with its reason when it is not on your ship's path.
-const LEVEL_ICONS = { galaxy: "scatter_plot", system: "public", planet: "explore", surface: "landscape", base: "home_work", ship: "rocket_launch" };
-function buildViewMenu() {
-  const cur = levelOf();
-  ui.viewLevels.innerHTML = "";
-  for (const [level, label] of LEVELS) {
-    const t = levelTarget(level), b = document.createElement("button");
-    b.type = "button"; b.className = "row" + (level === "surface" ? " sub" : "") + (t.reason ? " grey" : ""); b.setAttribute("role", "menuitem"); b.dataset.level = level;
-    b.setAttribute("aria-disabled", String(!!t.reason)); b.title = t.reason || label;
-    b.innerHTML = `<span class="ms">${LEVEL_ICONS[level]}</span><span class="t"></span>`;
-    b.querySelector(".t").textContent = label;
-    // A shut row carries its reason, so it reads without a hover (touch has none).
-    if (t.reason) { const why = document.createElement("span"); why.className = "why"; why.textContent = t.reason; b.querySelector(".t").append(why); }
-    b.classList.toggle("on", level === cur);
-    b.addEventListener("click", () => goToLevel(level));
-    ui.viewLevels.append(b);
-  }
-}
-// The zoom pair beside the camera control (plan 44): greyed at the ends of the stack with the reason; the View button names the level.
+// The camera control's zoom pair: greyed at the ends of the stack with the reason.
 let zoomKey = "";
 function setZoomButtons() {
   const zin = state ? nextIn() : { reason: "NOT CONNECTED" }, zout = state ? nextOut() : { reason: "NOT CONNECTED" };
@@ -2171,10 +2143,7 @@ function setZoomButtons() {
   const name = levelName(levelOf()), key = `${inReason}|${outReason}|${name}|${atGalaxy()}`;
   if (key === zoomKey) return;
   zoomKey = key;
-  for (const [b, reason, label] of [[ui.zoomIn, inReason, "Zoom in (= or ])"], [ui.zoomOut, outReason, "Zoom out (- or [)"]]) { b.classList.toggle("grey", !!reason); b.setAttribute("aria-disabled", String(!!reason)); b.title = reason ? `${label}: ${reason}` : label; }
-  ui.view.querySelector(".t").textContent = SHORT_LEVEL[levelOf()] ?? name; ui.view.title = `Zoom: ${name}`;
   canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
-  if (menuOpen === "view") buildViewMenu();
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY"); camctl.setZoom({ in: inReason, out: outReason });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.
@@ -2242,8 +2211,6 @@ ui.log.addEventListener("click", () => { const on = !(crew.chatOpen && crew.chat
 // The recent chat lines leave the bottom left when their 20 s run out.
 { let had = 0; setInterval(() => { const n = crew.recent(80).length; if (n || had) renderLog(); had = n; }, 1000); }
 ui.enter.addEventListener("click", enter);
-ui.zoomIn.addEventListener("click", () => zoomIn());
-ui.zoomOut.addEventListener("click", () => zoomOut());
 // M (issue 183): the nearby map, the nearest map tier up from the view (the planet's orbit from its surface); M
 // again, while the view is still on that map, returns to where it was. Fly and drive are the action menu's.
 let mapReturn = null;
@@ -2300,7 +2267,7 @@ function firstScreen() {
   if (introPending) openIntro();
   else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
 }
-const MENUS = { view: [ui.view, ui.viewMenu, buildViewMenu], go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
+const MENUS = { go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
 function buildJobsMenu() { buildJobs($("jobsMenu"), state, myShip(), net.send); jobsSheetKey = jobsKey(state, myShip()); }
 $("jobsMenu").addEventListener("refused", (e) => toast(e.detail));
@@ -2561,7 +2528,7 @@ const gamepad = createGamepad({
     else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn();
     else if (i === BTN.LB) zoomOut();
-    else if (i === BTN.Y) padMenu("view");
+    else if (i === BTN.Y) toggleMap();
     else if (i === BTN.SELECT) padMenu("go");
     else if (i === BTN.START) padMenu("more");
   },
@@ -2815,7 +2782,7 @@ window.__dbg = (what, arg) => {
   if (what === "launch") { if (arg === "cancel") cancelLaunch(); const me = myShip(), l = liftNow(performance.now()); return { count: launchCount(), text: countView.text(), shown: !countView.host.hidden, first: isFirstLaunch(state, me), lift: l && { planet: l.planet, face: l.face, u: l.u, h: l.h, rise: l.rise, h0: l.h0, h1: l.h1 }, blend: faceEase.b, halfH: view.rig.shown.halfH, surface: me ? me.surface : null, holding: me ? me.holding : null }; }
   if (what === "flight") { const f = flights.get(myShipId); return f ? { ...f.last, pad: f.pad, anim: f.anim && f.anim.kind } : null; }
   if (what === "enterLabel") return enterLabel || null;
-  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), north: box(camctl.buttons.north), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), needle: camctl.buttons.north.querySelector(".needle").getAttribute("transform"), compass, az: view.rig.shown.az }; }
+  if (what === "camctl") { const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }; return { ...box(ui.cam), gizmo: box(camctl.svg), zoomIn: box(camctl.buttons.zoomIn), zoomOut: box(camctl.buttons.zoomOut), compass, az: view.rig.shown.az }; }
   // The sky camera on screen (plan 39): position and pointing in Three space, lens and limit; dist is |pos| in system radii.
   if (what === "sky") { const s = view.sky; return s && { ...s, fovDeg: (s.fov * 180) / Math.PI, dist: Math.hypot(...s.pos) / extent() }; }
   // Bright pixels in a patch of the canvas round a screen point, right after a render: the ship's mark over a body.
@@ -3011,7 +2978,7 @@ window.__dbg = (what, arg) => {
 
 // The six menus drawn in system-ascii (plan 68, EX-2): their builders above are unchanged; the host
 // reads their rows and lays them over a grid drawn by client/ui/menus.js.
-for (const id of ["viewMenu", "goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
+for (const id of ["goMenu", "computerMenu", "jobsMenu", "recipeMenu", "inspectMenu", "menu"]) hostWindow($(id), menuGrid);
 // Settings (EX-3): the same host on its box, 320 px at scale 1 as before.
 hostWindow(ui.dialog.querySelector(".box"), menuGrid, { minPx: () => 320 * getFontScale() });
 // Halt and away (EX-3): a framed box on the CSS scrim.
