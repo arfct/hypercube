@@ -45,6 +45,8 @@ export function wreckShip(state, ship, why) {
         log(state, `${ship.name}'s loaner was flown home (${why})`);
         return null;
     }
+    // The Cockpit the wreck needs back, whatever its tier: recovery asks its own cost (canRecover).
+    const core = ship.pieces.find((q) => isShipCore(q.block))?.block ?? "cockpit";
     // A wreck carries a Record (plan 56): the ship's own log, read for Data at a base's Computer.
     const w = { id: `w${state.nextId++}`, owner: ship.name, sectorIndex: ship.sectorIndex, surface: p.id, face: ship.face ?? undefined, x: ship.x, y: ship.y, pieces: ship.pieces, items: ship.items, at: state.t };
     addItem(w.items, "Record", 1);
@@ -55,7 +57,7 @@ export function wreckShip(state, ship, why) {
     ship.unread = 0;
     for (const f of fuelsOf(ship.pieces))
         addItem(ship.items, f, fuelReserve(ship, f));
-    for (const [k, n] of Object.entries(blockOf("cockpit").cost))
+    for (const [k, n] of Object.entries(blockOf(core).cost))
         addItem(ship.items, k, n);
     sendHome(state, ship);
     log(state, `WRECK: ${ship.name} on ${p.name} (${why}). Loaner at the landing site`);

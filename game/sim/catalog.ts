@@ -177,7 +177,8 @@ export const MACHINES: Machine[] = [
   { id: "alembic", block: "alembic", name: "Alembic", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 20, power: 2, stage: "S2" },
   { id: "fabricator", block: "fabricator", name: "Fabricator", grid: "base", kind: "lab", takes: null, batchIn: 1, batchOut: 1, seconds: 20, power: 4, stage: "S3" },
 ];
-export function machineOf(block: string): Machine | undefined { return MACHINES.find((m) => m.block === block); }
+// Every Cockpit tier has the Crucible, so an upgraded Cockpit keeps it and its batch.
+export function machineOf(block: string): Machine | undefined { const b = /^cockpit[2-5]$/.test(block) ? "cockpit" : block; return MACHINES.find((m) => m.block === b); }
 
 // Plan 47, The catalog. grid: S a ship, B a base. shape: "any" for armor, else the one shape the
 // block takes (flat lies on the foundation). makes / draws in U/s (plan 48); store and rate for

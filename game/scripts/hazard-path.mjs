@@ -2,6 +2,7 @@
 // block that answers it, the warning, offline ships left alone, repair at a share of the cost, a
 // destroyed piece rewelded at its whole cost, and the state's migration. Usage: node scripts/hazard-path.mjs
 import { spawnFlyer, flyer } from "./flyer.mjs";
+import { SHIP_CORES, blockOf } from "../client/sim/index.js";
 import { defaultHull, createWorld, spawnShip, homePlanet, step, act, upgradeState, homeSector, surfaceType, planetAt, descend, hazardOfPlanet, hazardReport, hazardNote, hitPoints, repairCost, damagePiece, wrecksOf, wreckInReach, canRecover, canSalvage, WRECK_OWNED_SECONDS, HOLD_RADII, DT, PIECE_COLORS } from "../client/sim/index.js";
 
 let failures = 0;
@@ -141,6 +142,16 @@ check("Light armor and functional blocks have 10 hit points, Heavy armor 40, Tit
   check("the recovered ship, dry of Propellant, is refused for it", act(state, ship, { type: "land", on: false }) === "NO PROPELLANT");
   ship.items.Propellant = 2;
   check("with Propellant it can launch (its Thrusters stood)", act(state, ship, { type: "land", on: false }) === null && !ship.surface);
+}
+// The loaner carries the cost of the Cockpit the wreck lost, whatever its tier, and recovery takes it.
+for (const block of SHIP_CORES) {
+  const { state, ship } = landed("arid", "TIERED");
+  ship.pieces.find((q) => q.block === "cockpit").block = block; ship.items = {};
+  act(state, ship, { type: "abandon" });
+  const w = wrecksOf(state)[0], cost = blockOf(block).cost, carried = { ...ship.items };
+  ship.surface = w.surface; ship.face = w.face; ship.x = w.x; ship.y = w.y;
+  const why = act(state, ship, { type: "recover", id: w.id });
+  check(`the loaner carries a ${blockOf(block).name}'s cost and recovers its wreck`, Object.entries(cost).every(([k, n]) => carried[k] >= n) && why === null && !ship.loaner && ship.pieces.some((q) => q.block === block && q.welded), `${why} ${JSON.stringify(carried)}`);
 }
 {
   const { state, ship } = landed("exotic", "QUITTER");

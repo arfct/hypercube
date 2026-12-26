@@ -62,6 +62,15 @@ function world(seed = "kit") {
   } else console.log("ok   (no ship block costs a composite of the Crucible's products: nothing to check)");
 }
 
+// Every Cockpit tier has the Crucible: an upgraded ship refines as the Mk.1 does.
+for (const block of S.SHIP_CORES) {
+  const state = S.createWorld("kit", 0), ship = S.spawnShip(state, "ALPHA"), kit = ship.pieces.find((q) => q.block === "cockpit");
+  run(state, 1);
+  kit.block = block; ship.items = { Clay: 9, Carbon: 6 }; allow(ship, "Clay");
+  run(state, 12);
+  check(`${S.blockOf(block).name} has the Crucible and refines`, S.machineOf(block)?.id === "kit" && ship.items.Ceramic >= 1, JSON.stringify(ship.items));
+}
+
 // The guide's next step asks too: a new rover's Smelt at the Crucible step refines its first batch, then stops.
 {
   const state = S.createWorld("kit", 0), ship = S.spawnShip(state, "ALPHA"), kit = ship.pieces.find((q) => q.block === "cockpit");
