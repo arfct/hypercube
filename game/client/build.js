@@ -345,7 +345,7 @@ menu.addEventListener("click", (e) => { if (e.target.closest(".row")) setMenu(fa
 addEventListener("pointerdown", (e) => {
   if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false);
   const win = document.getElementById("buildWin"), pickerEl = document.getElementById("picker");
-  if (picker.windowOpen && !win.contains(e.target) && !pickerEl.contains(e.target)) { picker.setWindow(false); placePanels(); }
+  if (picker.windowOpen && !win.contains(e.target) && !document.getElementById("bwOptMenu")?.contains(e.target) && !pickerEl.contains(e.target)) { picker.setWindow(false); placePanels(); }
 });
 disablePageZoom();
 addEventListener("keydown", (e) => {
