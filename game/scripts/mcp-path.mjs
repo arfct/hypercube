@@ -402,7 +402,7 @@ async function live(origin, codes, world) {
   // 5. Play over MCP with the access token.
   const tool = async (name, args = {}, k = key) => { const r = await rpc("tools/call", { name, arguments: { world, ...args } }, k); return r.data?.result ?? r.data; };
   const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mcp-path", version: "1" } }, key);
-  check("initialize", init.data?.result?.serverInfo?.name === "exospace" && init.data.result.capabilities.tools && /console tool/.test(init.data.result.instructions), init.data?.result?.protocolVersion);
+  check("initialize", init.data?.result?.serverInfo?.name === "hypercube" && init.data.result.capabilities.tools && /console tool/.test(init.data.result.instructions), init.data?.result?.protocolVersion);
   const note = await fetch(`${origin}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
   check("a notification is accepted with 202", note.status === 202);
   const tools = await rpc("tools/list", {}, key);

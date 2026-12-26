@@ -1,4 +1,4 @@
-# exo*space sources
+# Hypercube sources
 
 What each input contributed to the current proposal. Links to Google Docs need an account with access.
 
@@ -11,18 +11,18 @@ What each input contributed to the current proposal. Links to Google Docs need a
 | [exo*planets](https://docs.google.com/document/d/1rh4j1nz06kwKwIDqwlPEy59CDo8FJyu1r7FGiVenVZc/edit) | Richness and Habitability on a 0–15 scale. Simulator and JSON wire format first, frontends later. Stays a separate daily-turn game. |
 | [game idea post-its](https://docs.google.com/document/d/1v8lkuRKuEQicAm5uDBa14Q3at-dNFbfLEUUNYT9jERw/edit) | No homework. Co-op lets strong players carry new ones. Simplify. |
 
-Only Stardle was readable through the Docs connector on 2026-10-25. `sources/exo-space-research.md` quotes all four.
+Only Stardle was readable through the Docs connector on 2026-10-25. `sources/hypercube-research.md` quotes all four.
 
 ## Landroid
 
-The Android 14/15 spaceship easter egg, AOSP, Apache 2.0, collected in [hushenghao/AndroidEasterEggs](https://github.com/hushenghao/AndroidEasterEggs). Supplies the seeded universe (`Universe.kt`), flight physics (`Physics.kt`), names (`Namer.kt`), the Autopilot that became the command layer, the screensaver that became the spectator view, and the visual style. File-by-file notes are in section 5 of `sources/exo-space-research.md`.
+The Android 14/15 spaceship easter egg, AOSP, Apache 2.0, collected in [hushenghao/AndroidEasterEggs](https://github.com/hushenghao/AndroidEasterEggs). Supplies the seeded universe (`Universe.kt`), flight physics (`Physics.kt`), names (`Namer.kt`), the Autopilot that became the command layer, the screensaver that became the spectator view, and the visual style. File-by-file notes are in section 5 of `sources/hypercube-research.md`.
 
 ## Tea in Space: Block Builder
 
 [Google Doc](https://docs.google.com/document/d/14Ca5wjXMt2FyBUo9cQOt3fjwZh6N6KkquL6_vwRd0qk/edit). An editor for 2D and 3D block shapes in the manner of Minecraft, Fez and Space Engineers, multiplayer, with shared components. The page takes:
 
 - Primitives as cubes whose vertices are each full, straight, convex or concave, giving about 16 basic shapes in shell or solid and four thicknesses.
-  FIG. 05 on the page (https://arfct.github.io/exo-space/#pieces) draws the slope, corner and inner corner in each profile; shell, solid and thickness are not drawn yet.
+  FIG. 05 on the page (https://arfct.github.io/hypercube/#pieces) draws the slope, corner and inner corner in each profile; shell, solid and thickness are not drawn yet.
 - Stretching to 1–3 tiles per axis.
 - Components on a grid, saved with canonical URLs and shared; the grid-size discussion (6, 8, 9, 12, 16).
 - Isometric, side or top projection of the same block data, with Fez's view rotation as a later option.

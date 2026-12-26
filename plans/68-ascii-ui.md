@@ -4,7 +4,7 @@ Written 2026-11-12. Supersedes plan 24's "Not moved" rule ([24-jgs-ui.md](24-jgs
 
 ## Summary
 
-Every border, window, menu and component in the game client is drawn in [arfct/system-ascii](https://github.com/arfct/system-ascii) in its style: frames, dividers, rows, chips and text on the jgs cell grid, in the Landroid theme. The renderer is the system's HTML renderer, `renderDOM` (system-ascii PR #4): it draws a `Grid` as positioned elements laid out in device pixels, and its controls are real `<button>` elements, so focus, keyboard, controller, typed input, scrolling and accessibility are the browser's. The Canvas renderer is deprecated, and the text regions already drawn through it (the consoles, the away log, the toast, the tips, the How to play sheet, the inventory and trade text) move to `renderDOM` first. The face stays jgs-vector. Material Symbols stay as the icons, drawn as cell blocks. Button and row sizes stay at 44 px; what changes is what is drawn inside them. The work is two system-ascii PRs and then six exo-space PRs, each of which leaves the game shippable, ending with IBM Plex Mono gone from `game/client`.
+Every border, window, menu and component in the game client is drawn in [arfct/system-ascii](https://github.com/arfct/system-ascii) in its style: frames, dividers, rows, chips and text on the jgs cell grid, in the Landroid theme. The renderer is the system's HTML renderer, `renderDOM` (system-ascii PR #4): it draws a `Grid` as positioned elements laid out in device pixels, and its controls are real `<button>` elements, so focus, keyboard, controller, typed input, scrolling and accessibility are the browser's. The Canvas renderer is deprecated, and the text regions already drawn through it (the consoles, the away log, the toast, the tips, the How to play sheet, the inventory and trade text) move to `renderDOM` first. The face stays jgs-vector. Material Symbols stay as the icons, drawn as cell blocks. Button and row sizes stay at 44 px; what changes is what is drawn inside them. The work is two system-ascii PRs and then six hypercube PRs, each of which leaves the game shippable, ending with IBM Plex Mono gone from `game/client`.
 
 ## Settled
 
@@ -23,7 +23,7 @@ Decided 2026-11-12, after a review of system-ascii against this client (an inven
 
 ## The surfaces
 
-The client's UI, grouped by kind, with the system-ascii pieces each kind is drawn from and the exo-space PR that converts it (Order of work, below). Files are under `game/client/`.
+The client's UI, grouped by kind, with the system-ascii pieces each kind is drawn from and the hypercube PR that converts it (Order of work, below). Files are under `game/client/`.
 
 | Surface type | Surfaces (selector, file) | Drawn with | PR |
 |---|---|---|---|
@@ -61,19 +61,19 @@ Defaults from the review that were not contested; each holds until a PR shows it
 7. **Item symbols.** Plan 37's symbols are not in jgs; today `ascii.js` hides the cells and paints a coloured square after the Canvas render. **Proposed:** the tile is a two-cell block with the item's colour as its background and the symbol drawn through the renderer's fallback font (Noto Sans Symbols, weight 600), the only cells that are not the jgs face.
 8. **Thin joints in jgs-vector.** 12 of 30 measured combinations have one or two thin rows in a vertical stroke, among them devicePixelRatio 2 and 3 at 1.25 (the 100% step). **Proposed:** accept them, since no combination breaks; reopen if they show on a phone at 100%, with whole device pixels per font pixel (a `snap` option, which changes the size steps per screen) as the fix.
 9. **Safari and WKWebView.** The vector face's line placement relies on `ascent-override` and `descent-override`, with a baseline measured at load as the fallback; neither is checked outside Chrome. **Proposed:** run the parity script's frame in Safari on a Mac and look at the menus on an iPhone before EX-6 removes Plex Mono; until then EX-2 to EX-5 ship with Plex Mono still loaded for the surfaces not yet converted.
-10. **The pin.** **Proposed:** exo-space pins only merged commits of system-ascii's `main` (`github:arfct/system-ascii#<sha>`), never a PR branch, so EX-1 waits for PR #4 and EX-2 for the components PR.
+10. **The pin.** **Proposed:** hypercube pins only merged commits of system-ascii's `main` (`github:arfct/system-ascii#<sha>`), never a PR branch, so EX-1 waits for PR #4 and EX-2 for the components PR.
 11. **Removing the Canvas renderer.** **Proposed:** system-ascii keeps `render` until EX-1 lands and nothing imports it; deleting it is a system-ascii decision of its own after that.
 
 ## Order of work
 
-Each exo-space PR runs `cd game && npm run check && npm test`, leaves the game shippable, and updates the README's text-regions and HUD lines for what it converted. New pure layout functions live in `game/client/ui/` and return a `Grid`; `game/scripts/ui-path.mjs` (picked up by `scripts/run-tests.mjs` as a `*-path.mjs`) snapshots each layout's `toString()` at 44 and 64 columns and checks hit rects and drawable glyphs.
+Each hypercube PR runs `cd game && npm run check && npm test`, leaves the game shippable, and updates the README's text-regions and HUD lines for what it converted. New pure layout functions live in `game/client/ui/` and return a `Grid`; `game/scripts/ui-path.mjs` (picked up by `scripts/run-tests.mjs` as a `*-path.mjs`) snapshots each layout's `toString()` at 44 and 64 columns and checks hit rects and drawable glyphs.
 
 **system-ascii**
 
 1. **PR #4, "Cleanup and an HTML renderer"** (open). The review's cleanup (role resolver, `ready()`, targets with a reason, `click` activation, keyed targets, `Grid.motion`, `divider` and `dividerV`), `renderDOM` with `web/dom.css`, `g.icon`, the parity script, the Canvas renderer marked deprecated.
 2. **The components PR.** `row` with states, `kv`, `heading`, `note`, `key`, `field` and slots, `check`, `segmented`, `tabs`, `slider`, `windowFrame`, `tooltip`, `toolbar`, `scrollRegion`, `modal`, `nextTarget` (from `client/padnav.js`), `textRegion` (from `client/ascii.js`), `fit(face, scale, px)`, state roles; fixtures modelled on the More menu, Settings and the build window, with text snapshots and hit-rect checks; the preview shows them.
 
-**exo-space**
+**hypercube**
 
 1. **EX-1. Pin bump; text regions to `renderDOM`.** Bump `game/package.json` to the merged PR #4; `ascii.js` draws its regions (consoles, away log, toast, tip, crew, goals, How to play body, inventory and trade text) with `renderDOM` and shrinks to theme, scale and item tiles; `build-client.mjs` copies `dom.css` and `targets.css`; the Settings size labels read 80%, 100%, 120%, 140%; `ui-path.mjs` added.
 2. **EX-2. Menus.** A window host (`client/ui/host.js`: frame, body scroll region, controls layer, mirror) and the menu layouts (`client/ui/menus.js`): the shell, View, Go, More, Computer, Jobs and the recipe picker, every row kind.
@@ -94,7 +94,7 @@ Each exo-space PR runs `cd game && npm run check && npm test`, leaves the game s
 
 Each line is a command or a capture that can be rerun.
 
-- `cd game && npm run check && npm test` passes on every exo-space PR.
+- `cd game && npm run check && npm test` passes on every hypercube PR.
 - `node scripts/ui-path.mjs` (in `npm test`): every layout's `toString()` matches its checked-in snapshot at 44 and 64 columns; every glyph a layout emits is drawable in jgs-vector; no two hit rects overlap, and every target is at least 44 × 44 CSS px under a coarse pointer at the 100% and 140% steps.
 - `scripts/client-live.mjs`, `scripts/coop-tabs.mjs`, `scripts/zoom-capture.mjs` and `scripts/lag-probe.mjs` pass with no change to the scripts.
 - Screenshots at 390 × 844 and 1280 × 800 (`scripts/shot.mjs`) of each converted surface: the six menus, each dialog, the inventory (stacked and two columns), the seven build tabs with All on and off, the gate, and every level of the zoom path with the bar and labels.

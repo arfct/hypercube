@@ -2182,7 +2182,7 @@ function setZoomButtons() {
   const name = levelName(levelOf()), key = `${inReason}|${outReason}|${name}|${atGalaxy()}`;
   if (key === zoomKey) return;
   zoomKey = key;
-  canvas.setAttribute("aria-label", `exo*space, the ${name.toLowerCase()} view`);
+  canvas.setAttribute("aria-label", `Hypercube, the ${name.toLowerCase()} view`);
   camctl.setRotate(!atGalaxy(), "NO ROTATION AT THE GALAXY"); camctl.setZoom({ in: inReason, out: outReason });
 }
 // Tap to navigate: the order goes to the autopilot, the stick drops, the view stays.

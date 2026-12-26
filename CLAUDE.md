@@ -9,7 +9,7 @@ This repo follows the Artifact Primer: https://github.com/arfct/ops/tree/main/pr
 
 ## This repo
 
-exo*space is a multiplayer building game: the design page (`index.html`), the plans in `plans/`, and the game in `game/`. Rules for editing the page and the client's visual system are in [AGENTS.md](AGENTS.md). Merging to `main` publishes the page, the demos and `plans/*.md` to a public GitHub Pages site, so plans carry nothing private.
+Hypercube is a multiplayer building game: the design page (`index.html`), the plans in `plans/`, and the game in `game/`. Rules for editing the page and the client's visual system are in [AGENTS.md](AGENTS.md). Merging to `main` publishes the page, the demos and `plans/*.md` to a public GitHub Pages site, so plans carry nothing private.
 
 ## Priorities
 
