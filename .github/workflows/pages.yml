@@ -1,6 +1,6 @@
 name: Pages
 
-# Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ quote private documents and stay in the repo.
+# Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ are not published.
 # game-check, climb and live test game/ with the commands a person runs (npm run check, npm run test:fast,
 # test:slow, test:live; game/scripts/run-tests.mjs); deploy-worker ships the game's Worker on every push
 # to main that passes all of them.

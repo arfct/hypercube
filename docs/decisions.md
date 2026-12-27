@@ -10,8 +10,6 @@ Hypercube is a drop-in co-op basebuilder, not a daily-turn game. Every player ow
 
 The brief: the group loves basebuilding; build something the group can basebuild together, along the lines of a Lunatic Fringe or Escape Velocity server, and "2D Space Engineers, a little". The inputs were Dan's four documents (see [sources.md](sources.md)) and an existing synthesis page with its research note. That page proposed one shared base per crew, one build vote per player per day, one scout per player, a nightly turn, and 30-turn seasons.
 
-Of Dan's four documents, only Stardle was readable through the Docs connector; the other three returned permission denied. The research note in `sources/` quotes all four and stands in for the three.
-
 ## Decisions
 
 1. **The daily turn is retired.** Turn-based cooperation is not fun unless each person has their own stuff to play with; one shared base with one vote is "Betrayal at House on the Hill with only one token". It should be drop-in, drop-out, like Valheim. The 4X is not the basebuilding game, and the same graphics engine can serve both. Reopens if the group wants a game played in five minutes a day; that game is exo*planets.
@@ -40,14 +38,14 @@ Of Dan's four documents, only Stardle was readable through the Docs connector; t
 
 These fill gaps the decisions left. Each is a reasonable default, and none has been put to the group.
 
-- Storage is Tier 1, though the notebook lists it with the sophisticated structures. A planet base needs somewhere to put scooped ore before a Refiner exists.
+- Storage is Tier 1. A planet base needs somewhere to put scooped ore before a Refiner exists.
 - One small-grid cell is a third of a large-grid cell.
 - Ships use a 12-cell grid, from the Block Builder doc's list of 6, 8, 9, 12 and 16.
 - The ship's extractor beam is also its welder, so a ship needs no seventh block type to build.
 - Passageways are the connectivity rule: a system works only while a passageway joins its room to the cockpit.
 - One ship per player. Ship death leaves a wreck, recovered with a loaner.
 - Two resources only: Metal, as ore or refined, and Power.
-- Telescope reveals a sector without flying there; Attractor pulls loose ore into adjacent Storage. The notebook names both without defining them.
+- Telescope reveals a sector without flying there; Attractor pulls loose ore into adjacent Storage.
 - No PvP. Threat is environmental.
 - v0 is two ships, one sector, one server, with state in one JSON file.
 
