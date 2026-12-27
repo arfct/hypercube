@@ -328,7 +328,7 @@ export const CONSOLE_TOOL: ToolDef = {
   name: "console", title: "Console", readOnly: false,
   description: "Run one line of the game's debug console as your ship, as your player types it at the back-tick terminal. help lists every command; help <command> gives one's usage. Cheats change the world outside its rules and each one is logged for every player: " +
     BUILTINS.filter((c) => c.cheat).map((c) => c.usage).join("; ") + ". status prints the world's clock, your place and whether cheats are on in this world. Every other tool is a command too, with its arguments by position or as key=value. Quote names with spaces (\"Iron ore\").",
-  inputSchema: { type: "object", properties: { world: { type: "string", description: "World id, as in https://exospace.fyi/w/<id>. Default home." }, line: { type: "string", description: `One console line, at most ${CONSOLE_LINE_MAX} characters.` } }, required: ["line"] },
+  inputSchema: { type: "object", properties: { world: { type: "string", description: "World id, as in https://hypercube.fyi/w/<id>. Default home." }, line: { type: "string", description: `One console line, at most ${CONSOLE_LINE_MAX} characters.` } }, required: ["line"] },
 };
 export function runConsoleTool(state: WorldState, ship: Ship, args: Record<string, unknown>, env: ConsoleEnv = {}): ToolResult {
   const line = typeof args.line === "string" ? args.line.trim() : "";

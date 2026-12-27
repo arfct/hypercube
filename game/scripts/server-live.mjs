@@ -37,7 +37,7 @@ async function startWorker(vars = {}, again = null) {
   const origin = `http://localhost:${port}`, adminSecret = again?.adminSecret ?? randomBytes(24).toString("hex"), envFile = join(dir, "dev.env"), log = join(dir, "wrangler.log"), state = join(dir, "state");
   if (!again) writeFileSync(envFile, Object.entries({ BETTER_AUTH_SECRET: randomBytes(32).toString("hex"), ADMIN_SECRET: adminSecret, DEV_LOG_OTP: "1", PUBLIC_ORIGIN: origin, ...vars }).map(([k, v]) => `${k}=${v}\n`).join(""), { mode: 0o600 });
   const quiet = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" };
-  execFileSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "exo-space", "--local", "--persist-to", state], { cwd: GAME, env: quiet, stdio: ["ignore", "pipe", "pipe"] });
+  execFileSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "hypercube", "--local", "--persist-to", state], { cwd: GAME, env: quiet, stdio: ["ignore", "pipe", "pipe"] });
   const fd = openSync(log, "a");
   const child = spawn(process.execPath, [WRANGLER, "dev", "--port", String(port), "--inspector-port", String(inspector), "--persist-to", state, "--env-file", envFile, "--show-interactive-dev-session=false"], { cwd: GAME, env: quiet, stdio: ["ignore", fd, fd], detached: true });
   closeSync(fd);

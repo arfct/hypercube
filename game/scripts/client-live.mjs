@@ -54,7 +54,7 @@ async function startWorker() {
   otpLog = join(state, "wrangler.log");
   if (!existsSync(join(GAME, "client/dist/main.js"))) spawnSync("npm", ["run", "build"], { cwd: GAME, stdio: "inherit" });
   const env = { ...process.env, CI: "1" };
-  const applied = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "exo-space", "--local", "--persist-to", state], { cwd: GAME, env, encoding: "utf8" });
+  const applied = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "hypercube", "--local", "--persist-to", state], { cwd: GAME, env, encoding: "utf8" });
   if (applied.status !== 0) { console.log(applied.stdout, applied.stderr); throw new Error("the local migrations did not apply"); }
   const out = openSync(otpLog, "a");
   const w = spawn("npx", ["wrangler", "dev", "--port", String(port), "--persist-to", state, "--var", "DEV_LOG_OTP:1", "--var", `ADMIN_SECRET:${secret}`, "--var", `BETTER_AUTH_SECRET:${secret}-${secret}-${secret}`], { cwd: GAME, env, stdio: ["ignore", out, out] });
@@ -434,7 +434,7 @@ async function session(name, size) {
       // Universes (plan 70): this universe's link, a random join code for a new one, and a typed code or pasted link shown as the universe it opens.
       const u = await run(`(() => ({ url: document.getElementById("dlgWorldUrl").textContent, here: location.pathname, next: document.getElementById("dlgWorldNewV").textContent, gate: document.getElementById("gateWorld").textContent }))()`);
       check(T("Settings shows this universe's link and a title and join code for a new one"), !!u && u.url.endsWith(u.here) && /^[a-z0-9-]+ · [A-Z]{6}$/.test(u.next) && u.gate.endsWith(u.here.slice(3)), u);
-      const typed = await run(`(() => { const i = document.getElementById("dlgWorldName"), v = []; for (const s of ["abc def", "https://exospace.fyi/w/x-ABCDEF", "abc12"]) { i.value = s; i.dispatchEvent(new Event("input")); v.push(document.getElementById("dlgWorldJoinV").textContent); } i.value = ""; i.dispatchEvent(new Event("input")); return v; })()`);
+      const typed = await run(`(() => { const i = document.getElementById("dlgWorldName"), v = []; for (const s of ["abc def", "https://hypercube.fyi/w/x-ABCDEF", "abc12"]) { i.value = s; i.dispatchEvent(new Event("input")); v.push(document.getElementById("dlgWorldJoinV").textContent); } i.value = ""; i.dispatchEvent(new Event("input")); return v; })()`);
       check(T("a typed code or a pasted link shows the universe it joins"), Array.isArray(typed) && typed[0] === "cuckoo-upsilon-s-826 · ABCDEF" && typed[1] === typed[0] && typed[2] === "NOT A CODE", typed);
       await run(`(() => { const i = document.getElementById("dlgWorldName"); i.value = "abcdef"; i.dispatchEvent(new Event("input")); })()`); await sleep(300); await shot("settings-join");
       await run(`(() => { const i = document.getElementById("dlgWorldName"); i.value = ""; i.dispatchEvent(new Event("input")); })()`);
@@ -1931,7 +1931,7 @@ async function feedbackSession(name, size) {
   await until2(run, `!${S}.querySelector(".done").hidden`);
   const sent = (await run(`window.__sent`))?.[0], meta = sent?.meta ? JSON.parse(sent.meta) : {};
   check(T("one report goes to the relay, past the content security policy"), reports.length === 1, reports.length);
-  check(T("it carries the product, the message, the screenshot, the build and the universe"), sent?.product === "exo-space" && /w/.test(sent.message) && sent.image?.size > 5000 && /^[0-9a-f]{12}$/.test(meta.build ?? "") && /^\/w\//.test(meta.route ?? ""), { ...sent, message: sent?.message });
+  check(T("it carries the product, the message, the screenshot, the build and the universe"), sent?.product === "hypercube" && /w/.test(sent.message) && sent.image?.size > 5000 && /^[0-9a-f]{12}$/.test(meta.build ?? "") && /^\/w\//.test(meta.route ?? ""), { ...sent, message: sent?.message });
   await shot("feedback-sent");
   await run(`document.querySelector("artifact-feedback").close()`); await sleep(300);
   if (!p.mobile) {

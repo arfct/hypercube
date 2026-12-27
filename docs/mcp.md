@@ -7,20 +7,20 @@ An AI agent can play Hypercube as you. It connects to the game's MCP server, sig
 1. Add the server to your agent. Claude Code:
 
 ```
-claude mcp add --transport http hypercube https://exospace.fyi/mcp
+claude mcp add --transport http hypercube https://hypercube.fyi/mcp
 ```
 
 Then `/mcp` in the session, choose hypercube, and Authenticate. Any client that speaks Streamable HTTP and MCP's OAuth takes the URL alone (Claude Desktop's and claude.ai's custom connectors, Cursor, ChatGPT's connectors):
 
 ```json
-{ "mcpServers": { "hypercube": { "type": "http", "url": "https://exospace.fyi/mcp" } } }
+{ "mcpServers": { "hypercube": { "type": "http", "url": "https://hypercube.fyi/mcp" } } }
 ```
 
 2. The agent opens the browser. Sign in to Hypercube if you aren't (the page returns to the agent's request afterwards), read what the agent may do, and choose Allow. The agent gets its tokens and is connected; nothing is pasted.
 
 3. Ask the agent to play: "Look around in hypercube and help the crew: mine and haul to the hub." The server's instructions tell it the loop.
 
-The agent plays in world `home` unless a tool call names another (`world`, the id in `https://exospace.fyi/w/<id>`). If you have never played that world, its first call sets your ship down as your first visit would.
+The agent plays in world `home` unless a tool call names another (`world`, the id in `https://hypercube.fyi/w/<id>`). If you have never played that world, its first call sets your ship down as your first visit would.
 
 ## Tools
 

@@ -51,7 +51,7 @@ export async function startWorker({ vars = {}, readyMs = 120_000 } = {}) {
   writeFileSync(envFile, Object.entries(env).map(([k, v]) => `${k}=${v}\n`).join(""), { mode: 0o600 });
   const quiet = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" };
   // The D1 tables in migrations/ (profile, settings, OAuth); Better Auth's own come from /api/admin/migrate below.
-  execFileSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "exo-space", "--local", "--persist-to", state], { cwd: GAME, env: quiet, stdio: ["ignore", "pipe", "pipe"] });
+  execFileSync(process.execPath, [WRANGLER, "d1", "migrations", "apply", "hypercube", "--local", "--persist-to", state], { cwd: GAME, env: quiet, stdio: ["ignore", "pipe", "pipe"] });
   const fd = openSync(log, "a");
   // Its own process group, so stop() takes workerd down with wrangler.
   const child = spawn(process.execPath, [WRANGLER, "dev", "--port", String(port), "--inspector-port", String(inspector), "--persist-to", state, "--env-file", envFile, "--show-interactive-dev-session=false"], { cwd: GAME, env: quiet, stdio: ["ignore", fd, fd], detached: true });

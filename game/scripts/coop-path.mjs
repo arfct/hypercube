@@ -100,7 +100,7 @@ check("Alice takes Bob off the base", act(s, alice, { type: "access", structure:
   check("a second join changes nothing", joinAsCrew(s, erin, base) === null && s.log.length === n);
   check("the founder joining her own base changes nothing", joinAsCrew(s, alice, base) === null && s.log.length === n);
   check("as crew she builds on the closed base", act(s, erin, { type: "place", structure: base.id, piece: cube(10) }) === null);
-  check("the invite link is the world's page with ?join=", inviteUrl("https://exospace.fyi", "home", "abc123def456") === "https://exospace.fyi/w/home?join=abc123def456");
+  check("the invite link is the world's page with ?join=", inviteUrl("https://hypercube.fyi", "home", "abc123def456") === "https://hypercube.fyi/w/home?join=abc123def456");
 }
 
 // There is no hub (plan 22): a new ship is a rover on the home planet, and no base is anyone's but a player's.

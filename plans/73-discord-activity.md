@@ -22,7 +22,7 @@ Discord loads the game in an iframe inside a call, at `<client id>.discordsays.c
 1. At https://discord.com/developers/applications, create an application named Hypercube, owned by a developer team if others will test it.
 2. Installation: select User Install and Guild Install.
 3. OAuth2: add the redirect `https://127.0.0.1`, a placeholder Discord requires.
-4. Activities, URL Mappings: map `/` to `exospace.fyi`.
+4. Activities, URL Mappings: map `/` to `hypercube.fyi`.
 5. Activities, Settings: turn on Enable Activities.
 6. In `game/`, set three secrets with `npx wrangler secret put`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` and `DISCORD_BOT_TOKEN`. The bot needs no intents and no invitation; its token is used only for the activity instance API.
 7. Add the app to a test server, turn on Developer Mode in Discord, and launch it from a voice channel's App Launcher.
