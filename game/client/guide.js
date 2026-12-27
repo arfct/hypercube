@@ -6,8 +6,8 @@
 //   NEXT: COLLECT STONE 1/3
 //
 // Line one is the step and its purpose; line two the one next act with its count; until the first step is done a
-// third reads H: HOW TO PLAY. Each line is a button: line one opens the step (the Guide window; the build window
-// until that lands), line two the UI that does the act, the third the how-to. The strip is guideFor's output and
+// third reads H: CONTROLS. Each line is a button: line one opens the step (the Guide window; the build window
+// until that lands), line two the UI that does the act, the third the controls. The strip is guideFor's output and
 // nothing else, so a crewmate's work moves it as it moves the dots.
 import { guideFor, nearStructure } from "./sim/index.js";
 import { textRegion, colsFor } from "./ascii.js";
@@ -25,7 +25,7 @@ export function stripText(g, { coarse = false, know = null } = {}) {
   return {
     step: say(`${g.index + 1}/${g.total} ${g.title}: ${g.why}`.toUpperCase()),
     act: say(`NEXT: ${g.act.text}`.toUpperCase()),
-    help: g.index === 0 ? (coarse ? "HOW TO PLAY" : "H: HOW TO PLAY") : null,
+    help: g.index === 0 ? (coarse ? "CONTROLS" : "H: CONTROLS") : null,
   };
 }
 // Words wrapped to n columns, each row a list of runs; `head` is the count of leading characters drawn in `lead`.
@@ -82,7 +82,7 @@ export function createGuide(o) {
   const cols = () => Math.max(12, colsFor(width() - 24) - 2);
   const step = line("guideStep", "The next step: open the guide", () => { const g = guide(); if (g) o.onStep?.(g); });
   const act = line("guideAct", "The next act: open what does it", () => { const g = guide(); if (g) o.onAct?.(g); });
-  const help = line("guideHelp", "How to play", () => o.onHelp?.());
+  const help = line("guideHelp", "Controls", () => o.onHelp?.());
   (o.ship ?? o.catalog)?.insertAdjacentElement("afterend", host);
 
   let drawn = "";

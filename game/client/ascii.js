@@ -1,5 +1,5 @@
 // The game's text regions drawn through system-ascii (plans 24 and 68): the top-corner consoles, the
-// away log, the toast, the tip, the crew lines, the checklist, How to play, and the inventory and
+// away log, the toast, the tip, the crew lines, the checklist, and the inventory and
 // trade text, as cells of the vector jgs face in the Landroid theme through the HTML renderer,
 // renderDOM (client/ui/paint.js). Each region keeps its text in a visually hidden .sr span for
 // screen readers and scripts reading textContent, and paints the same lines in a shadow root. A
@@ -54,7 +54,7 @@ export function layTiles(layer, tiles) {
  * A text region inside `host`.
  * o.cols(): the most columns a line may take (longer lines end in an ellipsis, or wrap with `wrap`).
  * o.align: "left" | "right"; o.fg: the default role; o.wrap: wrap instead of clip;
- * o.frame: a panel around the text (the tip), lines centred, or left with o.left (the How to play sheet).
+ * o.frame: a panel around the text (the tip), lines centred, or left with o.left.
  */
 export function textRegion(host, o) {
   const sr = document.createElement("span");
