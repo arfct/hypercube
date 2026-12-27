@@ -586,6 +586,8 @@ async function handleSocket(request: Request, env: Env, url: URL): Promise<Respo
 export default {
   async fetch(incoming: Request, env: Env): Promise<Response> {
     const url = new URL(incoming.url);
+    // The game's domain until December 2026. 308 keeps the method and body.
+    if (url.hostname === "exospace.fyi" || url.hostname === "www.exospace.fyi") return Response.redirect(`https://hypercube.fyi${url.pathname}${url.search}`, 308);
     if (env.DISCORD_CLIENT_ID && isDiscordLaunch(url)) return withDiscordHeaders(await discordPage(await env.ASSETS.fetch(new Request(`${url.origin}/index.html`))), env);
     if (url.pathname === "/") return Response.redirect(`${url.origin}/w/home`, 302);
     if (url.pathname.startsWith("/parties/")) return handleSocket(incoming, env, url);

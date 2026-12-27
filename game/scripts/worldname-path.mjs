@@ -15,7 +15,7 @@ check("abcdef's path is title-code", worldPath("abcdef") === "cuckoo-upsilon-s-8
 check("home keeps its path", worldPath(HOME_WORLD) === HOME_WORLD);
 for (const [seg, want] of [["cuckoo-upsilon-s-826-abcdef", "abcdef"], ["anything-ABCDEF", "abcdef"], ["abcdef", "abcdef"], ["home", "home"], ["mcp-live", "mcp-live"], ["live-desktop-dd64s", "live-desktop-dd64s"]])
   check(`worldFromPath(${seg}) is ${want}`, worldFromPath(seg) === want, worldFromPath(seg));
-for (const [text, want] of [["ABCDEF", "abcdef"], [" abc def ", "abcdef"], ["cuckoo-upsilon-s-826-abcdef", "abcdef"], ["https://exospace.fyi/w/cuckoo-upsilon-s-826-abcdef?join=x", "abcdef"], ["home", "home"], ["abcde", null], ["abc123", null], ["", null]])
+for (const [text, want] of [["ABCDEF", "abcdef"], [" abc def ", "abcdef"], ["cuckoo-upsilon-s-826-abcdef", "abcdef"], ["https://hypercube.fyi/w/cuckoo-upsilon-s-826-abcdef?join=x", "abcdef"], ["home", "home"], ["abcde", null], ["abc123", null], ["", null]])
   check(`codeFromText(${JSON.stringify(text)}) is ${JSON.stringify(want)}`, codeFromText(text) === want, codeFromText(text));
 
 const rng = makeRng(7), codes = [];
