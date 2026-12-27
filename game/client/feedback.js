@@ -35,7 +35,6 @@ export function createFeedback({ view }) {
   sheet.capture = () => capture(view, sheet);
   sheet.meta = () => ({ build: __BUILD_SHA__, route: location.pathname });
   // What is typed or tapped in the sheet is not the game's: its keys and the page's double-tap block listen above.
-  // keyup passes, so a key held as the sheet opened is still let go.
   for (const t of ["keydown", "pointerdown", "touchmove", "touchend", "dblclick"]) sheet.addEventListener(t, (e) => e.stopPropagation());
   document.body.append(sheet);
   addEventListener("keydown", (e) => {

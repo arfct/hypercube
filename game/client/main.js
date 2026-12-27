@@ -2387,7 +2387,8 @@ addEventListener("keydown", (e) => {
   if (c === "Equal" || c === "NumpadAdd" || c === "BracketRight") zoomIn({ cross: !e.repeat });
   if (c === "Minus" || c === "NumpadSubtract" || c === "BracketLeft") zoomOut({ cross: !e.repeat });
 });
-addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); if (k === "fast") sendShiftBoost(); } });
+// Captured, because the feedback sheet keeps its own keyups: a key held as it opens is still let go.
+addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k && keys[k]) { keys[k] = false; sendStick(); if (k === "fast") sendShiftBoost(); } }, true);
 // Shift under the autopilot (issue 192): the sim raises the surface cap while the order runs, for
 // PILOT_DEADMAN after each boost message, so it is repeated while held and cleared on release.
 let boostSent = false;
@@ -2846,6 +2847,7 @@ window.__dbg = (what, arg) => {
   if (what === "windowAll") { picker.setAll(!!arg); return picker.all; }
   if (what === "inventory") { if (arg !== undefined) inventory.toggle(!!arg); return { open: inventory.open, amount: inventory.amount, text: $("inventory").textContent }; }
   if (what === "inventoryAmount") { inventory.setAmount(arg); return inventory.amount; }
+  if (what === "keys") return { ...keys };
   if (what === "pilot") { setPilot(!!arg); return pilotOn; }
   if (what === "focus") { if (arg) setFocus(arg); return { ...focus }; }
   if (what === "zoomIn") { zoomIn(); return { ...focus }; }

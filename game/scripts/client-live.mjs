@@ -1900,6 +1900,14 @@ async function feedbackSession(name, size) {
   if (!p.mobile) {
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "F", modifiers: 9 }); await page.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "F", modifiers: 9 });
     check(T("Alt+Shift+F opens it"), !!(await until2(run, open)));
+    await run(`document.querySelector("artifact-feedback").close()`); await sleep(300);
+    await p.keyDown("KeyW"); await sleep(100);
+    const held = (await dbg("keys"))?.thrust;
+    await run(`document.querySelector("artifact-feedback").open()`); await until2(run, open);
+    await run(`${S}.querySelector("#fb-message").focus()`);
+    await p.keyUp("KeyW"); await sleep(100);
+    const kept = (await dbg("keys"))?.thrust;
+    check(T("a key held as it opens is let go"), held === true && kept === false, { held, kept });
     await run(`document.querySelector("artifact-feedback").close()`);
   }
   check(T("the console is clean through the session"), page.errors.length === 0, page.errors.slice(0, 6));
