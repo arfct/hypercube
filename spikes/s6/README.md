@@ -40,7 +40,7 @@ npx cap open ios        # Xcode: pick a simulator, run
 npx cap run android --target <Fold8 serial from adb devices>
 ```
 
-Needs: Xcode with an iOS simulator runtime, Android Studio or the command line SDK with `platform-tools` (present at `~/Library/Android/sdk`), the Fold8 paired over Wi-Fi adb (`adb mdns services`, then `adb connect <ip:port>`; it appears as `<device>`).
+Needs: Xcode with an iOS simulator runtime, Android Studio or the command line SDK with `platform-tools` (present at `~/Library/Android/sdk`), the Fold8 paired over Wi-Fi adb (`adb mdns services`, then `adb connect <ip:port>`).
 
 Settings to check in `capacitor.config.ts`: `ios.contentInset: "never"`, `android.allowMixedContent: false`, `server.androidScheme: "https"`. The viewport meta in the page must carry `viewport-fit=cover`.
 

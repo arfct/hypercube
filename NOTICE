@@ -1,0 +1,20 @@
+Hypercube is under the MIT license (LICENSE), except for the material below.
+
+Landroid, the Android 14 and later easter egg
+Copyright (C) 2023-2024 The Android Open Source Project
+Licensed under the Apache License, Version 2.0 (LICENSE-APACHE).
+- spikes/s1/kotlin/src/: unmodified sources; see spikes/s1/kotlin/NOTICE.
+- game/sim/namer.ts and constants.ts, and their built copies in
+  game/client/sim/: word lists copied from landroid_strings.xml, some of them
+  shortened, and constants adapted from Universe.kt.
+
+jgs fonts, SIL Open Font License 1.1
+- demos/fonts/jgs/: see demos/fonts/jgs/OFL.txt.
+
+Symbols font, SIL Open Font License 1.1
+- plans/img/alchemy/: see plans/img/alchemy/OFL.txt.
+
+Sound samples, CC0
+- demos/sound/samples/ and game/client/sound/samples/: cut from the Versilian
+  Community Sample Library (github.com/sgossner/VCSL) and VSCO 2 Community
+  Edition (github.com/sgossner/VSCO-2-CE).

@@ -16,9 +16,9 @@ The last full rewrite cut the page from 4,981 words to 2,785, at the group's req
 
 ## Merging to main publishes
 
-GitHub Pages serves `index.html` at https://arfct.github.io/hypercube/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html`, `demos/*.html` and `plans/*.md` rendered to HTML by `scripts/build-plans.mjs`; keep anything quoting private documents out of all three. Links in plans to `../docs/` and `../sources/` are rewritten to the GitHub URLs, which need repo access. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
+GitHub Pages serves `index.html` at https://arfct.github.io/hypercube/, deployed by `.github/workflows/pages.yml` on every push to `main`. The site is public and marked noindex. The workflow publishes `index.html`, `demos/*.html` and `plans/*.md` rendered to HTML by `scripts/build-plans.mjs`; private documents are never quoted or linked anywhere in the repo. Links in plans to `../docs/` and `../sources/` are rewritten to the GitHub URLs. Work goes on a branch and a PR; merging it publishes, so merge only when the change is meant to be seen. Check a draft locally first: `index.html` is a standalone document and opens directly in a browser.
 
-The earlier Claude artifact ((private link)) is frozen at version 12. Don't publish to it.
+The earlier Claude artifact is frozen at version 12. Don't publish to it.
 
 ## Visual system
 

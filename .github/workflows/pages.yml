@@ -1,6 +1,6 @@
 name: Pages
 
-# Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ quote private documents and stay in the repo.
+# Publishes index.html, demos/*.html and the plans rendered to HTML. docs/ and sources/ are not published.
 # game-check, climb and live test game/ with the commands a person runs (npm run check, npm run test:fast,
 # test:slow, test:live; game/scripts/run-tests.mjs); deploy-worker ships the game's Worker on every push
 # to main that passes all of them.
@@ -44,10 +44,9 @@ jobs:
           path: _site
 
   # The three game jobs install without running package scripts and read the Node version from .nvmrc.
-  # They run on Danvers, the self-hosted Mac runner (arfct/internal fleet/setup/danvers.md), one at a time,
-  # so they use no billed GitHub-hosted minutes.
+  # They run on GitHub's Linux runner, where a public repository's standard minutes are free.
   game-check:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
       group: pages-game-check-${{ github.event_name }}-${{ github.ref }}
@@ -77,7 +76,7 @@ jobs:
 
   # The climb to the first warp on two seeds: minutes each, so beside the fast tier, not in it.
   climb:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
       group: pages-climb-${{ github.event_name }}-${{ github.ref }}
@@ -100,7 +99,7 @@ jobs:
   # made up inside the run (game/scripts/lib/worker.mjs), then every *-live.mjs against it. No
   # repository secret is in this job.
   live:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
       group: pages-live-${{ github.event_name }}-${{ github.ref }}
