@@ -4,9 +4,8 @@
 //   last line of a learned block's row and of a found item's, the title a row shows on hover, and a line of the feed
 //   the first time the crew makes or finds the item (under the log's FIRST line) or learns the block (under LEARNED).
 //   What resolves an unfound item's riddle (Proposed 9): the line a riddle row carries beside it.
-//   The introduction (the owner's ask of 2026-11-22): the first text of a new universe, `stranded on <planet>` and the
-//   climb in three stages, shown once per universe per device (client/intro.js). How to play opens with the same
-//   words (client/goals.js), so the player reads one story.
+//   The introduction: one dialog of three tabs, Story, Guide and How to play, shown once per universe per device
+//   (client/intro.js).
 import { ITEMS, BLOCKS, RECORDS, recordLine, crewOf } from "./sim/index.js";
 
 const ITEM_BY_UPPER = new Map(ITEMS.map((i) => [i.name.toUpperCase(), i]));
@@ -40,35 +39,36 @@ export const isRecordLine = (line) => RECORD_LINES.has(String(line));
 export const READ_MS_PER_CHAR = 70;
 
 // ---- the introduction ----
-// The frame's title: plan 11's name for the first stage.
-export const INTRO_TITLE = "LANDFALL";
-// Where the player is and what they are reaching for, in the first two lines (plan 71, Proposed 10).
-export const introOpening = (planet) => `You are stranded on ${planet || "this world"}. The way off is up.`;
-// The story, after the opening and before the climb (the owner's asks of 2026-11-22: more story, then half as long):
-// why there is a way here and none back, in the Chronicle's facts and its flat register (lore/voice.md). Each sentence
-// is from lore/: the Library and the Art, "the making of things by recipe" (history.md, The Wind; the-art.md); the
-// fold (the lore's throw until the same day's rename) and the Ledger that lands Foundings to become Houses (history.md, W1580 and Now; powers.md); no fold home and
-// the Earth's lamp (history.md, The quiet); the Athanor and its expeditions (the-firmament.md; history.md). The names
-// The names
-// stand unexplained here; the Records, the depots and the sky resolve them.
-export const INTRO_STORY = [
-  "The Library of Alexandria never burned. It kept the Art, the making of things by recipe.",
-  "The Art reached the sky. A fold puts a ship beside another star. The Ledger landed your crew here to found a House.",
-  "No fold goes home. The Earth's lamp does not answer.",
-  "The Athanor stains the sky. Four expeditions went toward it. None came back.",
+// The words of the introduction's three tabs (client/intro.js draws them): Story, Guide, How to play. Each fact stands
+// in one tab only. The story names a thing of the setting only where the same sentence says what it is.
+export const INTRO_TABS = [["story", "Story"], ["guide", "Guide"], ["howto", "How to play"]];
+export const introStory = (planet) => [
+  `You are stranded on ${planet || "this world"}.`,
+  "A guild of traders sent your crew here to start a colony. The trip was one way: ships cross between stars by folding space, and no fold leads back to Earth.",
+  "You have a vehicle, a builder and the recipes to make everything else from what is in the ground. Build a base, then a ship that can leave.",
 ];
-// How to play's shorter story: the circumstance.
-export const HOWTO_STORY = "The Ledger landed your crew here with a rover. No fold goes home. Everything else is made here.";
-// The climb in three stages, each a heading and its means, two short sentences at most. goals: the ladder's steps each covers
+// The climb in three stages, each a heading and what it takes. goals: the ladder's steps each covers
 // (sim/goals.ts GOALS, in order; scripts/check-catalog.mjs fails when a step is in none or in two).
 export const CLIMB = [
-  { n: 1, head: "Create shelter", means: "The rover's Crucible refines ore. A base's Furnace smelts metal.", goals: ["sensor", "mine", "smelt", "found", "power", "furnace", "refine", "learn", "thruster", "lab", "mk2"] },
-  { n: 2, head: "Climb the edge range", means: "Mountains close this face's edge. A Flight engine flies over them.", goals: ["flight", "cross", "propellant", "mk3"] },
-  { n: 3, head: "To the stars", means: "Launch to orbit, then the moon, then fold away.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
+  { n: 1, head: "Create shelter", means: "Find ore, refine it in your vehicle, and place a base with a Furnace for metal.", goals: ["sensor", "mine", "smelt", "found", "power", "furnace", "refine", "learn", "thruster", "lab", "mk2"] },
+  { n: 2, head: "Climb the edge range", means: "Mountains close this side of the planet. Build a Flight engine to cross them for new ores.", goals: ["flight", "cross", "propellant", "mk3"] },
+  { n: 3, head: "To the stars", means: "Launch to orbit, land on the moon, then build the engine that folds to another star.", goals: ["orbit", "moon", "fabricator", "mk4", "leave", "trade", "drone", "mk5", "warp"] },
 ];
-export const INTRO_DISMISS = { fine: "Press any key to begin.", coarse: "Tap to begin." };
-// Under every page but the last.
-export const INTRO_NEXT = { fine: "Press any key to go on.", coarse: "Tap to go on." };
+export const GUIDE_NOTE = { fine: "The two lines at the top left always name your next step and what to do now. Press one to open it. K opens the full list.", coarse: "The two lines at the top left always name your next step and what to do now. Tap one to open it. The Guide button opens the full list." };
+// How to play: sections of [key or gesture, what it does]. A finger's version names buttons and gestures, never a key.
+export const HOWTO = {
+  fine: [
+    { head: "Move", rows: [["WASD", "Drive. Hold Shift to go faster."], ["Double-click", "The ground, to drive there."], ["Wheel", "Zoom. Esc steps out."], ["M", "The map."]] },
+    { head: "Collect", rows: [["C", "Send your builder for ore from the nearest field."], ["Double-click", "A rock, for Stone."], ["I", "Inventory. Turn on an ore's switch to refine it."]] },
+    { head: "Build", rows: [["V", "Build mode."]] },
+  ],
+  coarse: [
+    { head: "Move", rows: [["Drag", "One finger, to drive. Drag further to go faster."], ["Double-tap", "The ground, to drive there."], ["Pinch", "Zoom. Two fingers pan."]] },
+    { head: "Collect", rows: [["Collect", "Send your builder for ore from the nearest field."], ["Double-tap", "A rock, for Stone."], ["Inventory", "Turn on an ore's switch to refine it."]] },
+    { head: "Build", rows: [["Build", "Build mode."]] },
+  ],
+};
+const KEY_COLS = 14;
 
 /** Text cut into lines of n columns at most, at spaces. */
 export function wrapTo(text, n) {
@@ -77,50 +77,36 @@ export function wrapTo(text, n) {
   if (line) out.push(line);
   return out;
 }
-/** The climb as a text region's lines: each stage's heading, then its means indented under it. */
-export function climbLines(cols) {
+/** Where a crew is on the climb, from sim/goals.ts goalsFor's answer (or null): per stage { done, total, now }, now the next step's title in the stage it falls in. */
+export function climbProgress(view) {
+  const steps = view?.steps ?? [], next = steps[view?.next ?? -1];
+  return CLIMB.map((s) => ({ done: steps.filter((x) => x.done && s.goals.includes(x.id)).length, total: s.goals.length, now: next && s.goals.includes(next.id) ? next.title : null }));
+}
+/** One tab's text region lines, `cols` wide. o: { planet, coarse, goals (goalsFor's answer) }. */
+export function introLines(tab, cols, { planet = "", coarse = false, goals = null } = {}) {
+  const n = Math.max(10, cols), way = coarse ? "coarse" : "fine";
+  const para = (t, role, indent = "") => wrapTo(t, n - indent.length).map((l) => [[indent + l, role]]);
+  if (tab === "story") return introStory(planet).flatMap((t, i) => [...(i ? [""] : []), ...para(t, i ? "dim" : "accent")]);
+  if (tab === "guide") {
+    const at = climbProgress(goals), out = [];
+    CLIMB.forEach((s, i) => {
+      const p = at[i], tally = `${p.done}/${p.total}`, head = `${s.n} ${s.head}`;
+      out.push([[`${s.n} `, "flag"], [s.head, "accent"], [" ".repeat(Math.max(1, n - head.length - tally.length)) + tally, "dim"]], ...para(s.means, "dim", "  "));
+      if (p.now) out.push(...para(`Now: ${p.now}`, "flag", "  "));
+      out.push("");
+    });
+    return [...out, ...para(GUIDE_NOTE[way], "dim")];
+  }
   const out = [];
-  for (const s of CLIMB) {
-    out.push([[`${s.n} `, "flag"], [s.head, "accent"]]);
-    for (const l of wrapTo(s.means, Math.max(10, cols - 2))) out.push([["  " + l, "dim"]]);
+  for (const { head, rows } of HOWTO[way]) {
+    if (out.length) out.push("");
+    out.push([[head, "accent"]]);
+    for (const [k, t] of rows) wrapTo(t, Math.max(10, n - KEY_COLS)).forEach((l, i) => out.push([[(i ? "" : k).padEnd(KEY_COLS), "flag"], [l, "dim"]]));
   }
   return out;
 }
-const flatOf = (l) => (typeof l === "string" ? l : l.map((r) => r[0]).join(""));
-/**
- * The introduction as pages for a frame `cols` wide and `rows` tall inside (Infinity: one page). Where the whole text
- * fits the screen it is one page. Where it does not, the opening and the story fill the first pages, a paragraph never
- * cut where a page holds it whole, and the climb is the last page, so its three stages are read together. Each page
- * ends on a blank line and the line that says how to go on, with the page's number where there is more than one.
- * planet: the world's name for the body the crew stands on.
- */
-export function introPages(planet, cols, rows = Infinity, { coarse = false } = {}) {
-  const para = (t, role) => wrapTo(t, cols).map((l) => [[l, role]]);
-  const room = Math.max(4, rows - 2), pages = [], blocks = [para(introOpening(planet), "accent"), ...INTRO_STORY.map((t) => para(t, "dim"))], climb = climbLines(cols);
-  const whole = [...blocks.flatMap((b, i) => (i ? ["", ...b] : b)), "", ...climb];
-  if (whole.length <= room) pages.push(whole);
-  else {
-    let page = [];
-    const flush = () => { if (page.length) pages.push(page); page = []; };
-    for (const block of blocks) {
-      if (page.length && page.length + 1 + block.length > room) flush();
-      if (page.length) page.push("");
-      // A paragraph taller than a page runs over to the next.
-      for (const l of block) { if (page.length >= room) flush(); page.push(l); }
-    }
-    flush();
-    for (const l of climb) { if (page.length >= room) flush(); page.push(l); }
-    flush();
-  }
-  return pages.map((lines, i) => {
-    const last = i === pages.length - 1, how = (last ? INTRO_DISMISS : INTRO_NEXT)[coarse ? "coarse" : "fine"];
-    return [...lines, "", [[how, "flag"], ...(pages.length > 1 ? [[" ".repeat(Math.max(1, cols - how.length - `${i + 1}/${pages.length}`.length)) + `${i + 1}/${pages.length}`, "dim"]] : [])]];
-  });
-}
-/** The whole introduction as one plain text, as a screen reader and a script read it. */
-export function introText(planet, opts) { return introPages(planet, 400, Infinity, opts)[0].map(flatOf).join("\n"); }
-/** One page's plain text. */
-export const pageText = (lines) => lines.map(flatOf).join("\n");
+/** Lines as plain text. */
+export const linesText = (lines) => lines.map((l) => (typeof l === "string" ? l : l.map((r) => r[0]).join(""))).join("\n");
 
 // Shown once per universe per device: the key is the universe's id (plan 70: its join code, or a name from before codes).
 export const introKey = (world) => `exo.intro.${world}`;

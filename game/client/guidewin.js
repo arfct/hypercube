@@ -127,7 +127,7 @@ export function toggleGuide() { if (win) { if (win.isOpen) win.toggle(false); el
  * createWindow: client/windows.js's. d: { state(), ship(), guide() (guideFor's answer), stateOf() -> (id) => a block's
  * state with no grid (buildmenu.js makeStateOf), data(), unread(), all() / setAll(on) (Show all, the build window's),
  * bed(item) (beds.js nearestBed's answer), thumb(blockId), rows: { blockRowEl, itemRowEl, actButton } (client/picker.js), onLearn(block),
- * onScan(item), onBed(item), onBuild(build) and buildReason(build) (buildOf's answer: does it, and why it cannot, or null), onToggle(open), inventory() (opens it; the head's fourth tab where the bar has no room) }.
+ * onScan(item), onBed(item), onBuild(build) and buildReason(build) (buildOf's answer: does it, and why it cannot, or null), onToggle(open), inventory() (opens it; the head's fourth tab where the bar has no room), howto() (opens How to play) }.
  */
 export function createGuideWindow(createWindow, d) {
   let all = false, mark = null, lastCheck = 0;
@@ -139,6 +139,8 @@ export function createGuideWindow(createWindow, d) {
     b.addEventListener("click", () => { d.setAll(!all); w.redraw(); });
     return b;
   };
+  // How to play, first on Goals: the introduction's third tab (client/intro.js), one press from the ladder.
+  const howRow = () => { const b = el("button", "gd-all gd-how"); b.type = "button"; b.append(ms("help"), el("span", "t", "How to play")); b.addEventListener("click", () => d.howto?.()); return b; };
   function goalRow(s) {
     const r = el("div", `bw-row goal ${s.state}`), tile = el("span", "itile"); r.dataset.step = s.id;
     if (s.state === "done") tile.append(ms("check")); else tile.textContent = String(s.n);
@@ -178,7 +180,7 @@ export function createGuideWindow(createWindow, d) {
     const guide = d.guide(), held = heldOf(state, ship);
     if (tab === "goals") {
       const v = goalsView(state, ship, guide, held), stOf = d.stateOf();
-      return { key: JSON.stringify(["goals", v, v.stages.flatMap((s) => s.steps).filter((s) => s.block).map((s) => stOf(s.block).locked), v.stages.flatMap((s) => s.steps).filter((s) => s.build).map((s) => d.buildReason(s.build))]), build: () => v.stages.flatMap((s, i) => [stageEl(`${i + 1} ${s.name}`, `${s.done}/${s.total}`), ...s.steps.map(goalRow)]) };
+      return { key: JSON.stringify(["goals", v, v.stages.flatMap((s) => s.steps).filter((s) => s.block).map((s) => stOf(s.block).locked), v.stages.flatMap((s) => s.steps).filter((s) => s.build).map((s) => d.buildReason(s.build))]), build: () => [howRow(), ...v.stages.flatMap((s, i) => [stageEl(`${i + 1} ${s.name}`, `${s.done}/${s.total}`), ...s.steps.map(goalRow)])] };
     }
     if (tab === "materials") {
       const rows = materialsView(state, ship, all, guide, d.bed);

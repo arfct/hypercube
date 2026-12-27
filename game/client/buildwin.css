@@ -159,10 +159,6 @@
 #inventory .ihead.ihead { padding-right:52px; }
 /* Under 380 px the tabs, the amounts and the Guide button are wider than the sheet: the last ones take a second line. */
 @media (max-width: 380px) { #inventory .ihead { flex-wrap:wrap; } #inventory .ititle { display:none; } }
-/* The how-to's close scrolled past its title bar (client/goals.js): a plain 44 px icon button. */
-#howto .sa-tclose.hx-stuck { color:var(--lav) !important; background:var(--bg) !important; position:sticky !important; top:4px; float:right !important; margin:4px 4px -48px 0 !important; width:44px; height:44px; }
-#howto .sa-tclose.hx-stuck > .ms { opacity:1 !important; font-size:16px; }
-#howto .sa-tclose.hx-stuck::before { display:none; }
 
 /* Build mode says so and how to leave (plan 71, client/picker.js): two lines over the build row's first buttons. */
 .pk-mode { position:fixed; z-index:6; display:flex; flex-direction:column; padding:0 0 2px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:uppercase; white-space:nowrap; pointer-events:none; text-shadow:0 0 4px var(--bg), 0 0 2px var(--bg); }

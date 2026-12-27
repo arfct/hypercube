@@ -24,7 +24,7 @@ import { createUndo } from "./undo.js";
 import { createBuildSide, leavesBuild } from "./buildside.js";
 import { createFeed, feedOf, newLogLines, dataReadout, dataLine, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { introDue, introSeen, isRecordLine, wrapTo } from "./lore.js";
-import { createIntro } from "./intro.js";
+import { createIntro, coarse } from "./intro.js";
 import { goalsFor } from "./sim/goals.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
@@ -43,7 +43,6 @@ import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
 import { buildInspectPanel, inspectKey, inspectable } from "./inspect.js";
 import { makeStateOf, heldOf } from "./buildmenu.js";
-import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
 import { bindNames, knowNow, upper, shortOre, veil, itemName } from "./names.js";
 import { nextInDirection } from "./padnav.js";
@@ -166,13 +165,10 @@ let labelGuardOn = true;
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
   onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
-// The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
-// the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
-const howto = createHowTo($("howto"), { planet: () => strandedOn() });
-// The introduction (client/intro.js): the first text of a universe this device has not opened. Dismissed, it is marked
-// seen for this universe, and a browser's first session goes on to How to play as before.
-const intro = createIntro($("intro"), { planet: () => strandedOn(), coarse,
-  onClose: () => { introPending = false; introSeen(worldId, localStorage); if (!localStorage.getItem("exo.howtoSeen")) openHowTo(); } });
+// The introduction (client/intro.js): Story, Guide and How to play in one dialog, opened by itself in a universe this
+// device has not opened. Closed, it is marked seen for this universe, and its how-to for this browser.
+const intro = createIntro($("intro"), createWindow, { planet: () => strandedOn(), goals: () => { const me = myShip(); return state && me ? goalsFor(state, me) : null; }, openGuide: () => openGuide("goals"),
+  onClose: () => { introPending = false; introSeen(worldId, localStorage); localStorage.setItem("exo.howtoSeen", "1"); } });
 // The world's name for the body the crew stands on (or holds at), else the home planet's.
 function strandedOn() {
   const me = myShip(), at = me && (me.surface ?? me.holding) ? planet(me.surface ?? me.holding) : null;
@@ -1110,7 +1106,7 @@ guideWin = createGuideWindow(createWindow, {
     closeGuide();
     if (b.found) guideActs.found(); else if (b.block) guideActs.build(b.block, false); else guideActs.computer();
   },
-  inventory: () => inventory.toggle(true),
+  inventory: () => inventory.toggle(true), howto: () => openHowTo(),
   onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
 });
 export const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
@@ -2284,17 +2280,17 @@ function closeOthers(keep) {
   if (keep !== "guide" && guideWin?.isOpen) guideWin.toggle(false);
   if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
   if (keep !== "settings" && settingsOpen) setSettings(false);
-  if (keep !== "howto" && howto.isOpen) howto.close();
+  if (keep !== "intro" && intro.isOpen) intro.close();
   if (keep !== "crew" && crew.open) crew.toggle(false);
   if (keep !== "chat" && crew.chatOpen) crew.toggleChat(false);
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
-function openHowTo() { closeOthers("howto"); howto.open(); }
 // A line of the log as written: item names the crew has not found are in the script (client/names.js), but a Record
 // is a copy in the Common Names, so its text and the line that says it was read are plain (a Record has no first, so
 // its own name would never resolve: plan 71, Proposed 9).
 function logText(l) { return isRecordLine(l) || /^RECORD READ: /.test(l) ? upper(l) : upper(veil(l)); }
-function openIntro() { closeOthers("intro"); intro.open(); }
+function openIntro(tab) { closeOthers("intro"); intro.open(tab); }
+function openHowTo() { openIntro("howto"); }
 // The first thing on screen once the first state is in: the introduction in a universe this device has not opened,
 // else How to play on a browser's first session. The introduction names the planet the ship stands on, so it waits
 // up to three seconds for the ship; a ship that has already climbed a step has played here, on another device.
@@ -2303,7 +2299,7 @@ function firstScreen() {
   if (introPending && !me && performance.now() - firstScreenAt < 3000) return;
   firstScreenAt = 0;
   if (introPending && me && goalsFor(state, me).count > 0) { introPending = false; introSeen(worldId, localStorage); }
-  if (introPending) openIntro();
+  if (introPending) openIntro("story");
   else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
 }
 const MENUS = { go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
@@ -2372,7 +2368,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
   if (c === "KeyK") toggleGuide();
-  if (c === "KeyH") howto.toggle();
+  if (c === "KeyH") openHowTo();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyR" && editing) turnUnderPointer("yaw", 1);
   if (c === "KeyT") toggleTilt();
@@ -2407,7 +2403,7 @@ function sendShiftBoost() {
 }
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (intro.isOpen) intro.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2547,7 +2543,6 @@ ui.dlgSignOut.addEventListener("click", async () => {
 
 // How to play from Settings.
 ui.dlgHowTo.addEventListener("click", () => openHowTo());
-$("dlgIntro").addEventListener("click", () => openIntro());
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = sizeLabel(); };
@@ -2567,8 +2562,8 @@ const gamepad = createGamepad({
   onPress(i, pad) {
     if (!state) return;
     if (i in DPAD) { if (!pad.turn && !pad.thrust && !pad.rx && !pad.ry) padNavigate(i); return; }
-    if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
-    else if (i === BTN.B) { if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
+    if (i === BTN.A) { if (padFocus && padFocus.isConnected && shown(padFocus)) padPress(padFocus); else if (intro.isOpen) intro.close(); else if (settingsOpen) setSettings(false); else if (menuOpen) setMenu(null); else enter(); }
+    else if (i === BTN.B) { if (intro.isOpen) { intro.close(); setPadFocus(null); } else if (settingsOpen) { setSettings(false); setPadFocus(null); } else if (tradeSheet.isOpen) { tradeSheet.close(); setPadFocus(null); } else if (menuOpen) { const opener = MENUS[menuOpen][0]; setMenu(null); setPadFocus(opener); } else if (inventory.open) { inventory.toggle(false); setPadFocus(null); } else if (picker.windowOpen) { picker.setWindow(false); placePanels(); setPadFocus(null); } else if (guideWin.isOpen) { guideWin.toggle(false); setPadFocus(null); } else if (padFocus) setPadFocus(null); else escapeAct(); }
     else if (i === BTN.RB) zoomIn();
     else if (i === BTN.LB) zoomOut();
     else if (i === BTN.Y) toggleMap();
@@ -2593,7 +2588,7 @@ function barRow() {
 }
 // The panel the D-pad walks: Settings, the trade sheet, an open menu (the Core and jobs sheets are
 // menus), the inventory sheet; null for the bottom row. Sheets walk by where their buttons are drawn.
-function padPanel() { return settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : guideWin.isOpen ? guideWin.host : null; }
+function padPanel() { return intro.isOpen ? intro.host : settingsOpen ? ui.dialog : tradeSheet.isOpen ? $("trade") : menuOpen ? MENUS[menuOpen][1] : inventory.open ? $("inventory") : picker.windowOpen ? ui.win : guideWin.isOpen ? guideWin.host : null; }
 const padSheet = (panel) => panel && (panel.id === "trade" || panel.id === "inventory" || panel === ui.computerMenu || panel.id === "jobsMenu" || panel.id === "recipeMenu");
 function setPadFocus(b) {
   if (padFocus) padFocus.classList.remove("padfocus");
@@ -2971,10 +2966,9 @@ window.__dbg = (what, arg) => {
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
-  if (what === "intro") { if (arg === true) openIntro(); else if (arg === false) intro.close(); else if (arg === "next") intro.next(); return { open: intro.isOpen, text: intro.text(), all: intro.all(), page: intro.page, pages: intro.pages, planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
+  if (what === "intro") { if (arg === false) intro.close(); else if (arg !== undefined) openIntro(arg === true ? "story" : arg); return { open: intro.isOpen, tab: intro.tab, text: intro.text(), all: intro.all(), planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
   // The riddles and Record texts the feed has written this session (client/lore.js), oldest first.
   if (what === "lore") return loreSeen.slice();
-  if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, orient: q.orient, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, ground: surface && surface.shown ? surface.opacity ?? 0 : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }

@@ -39,7 +39,7 @@ export const BUILD_RULES = [
   { sel: ".pop:not(.invite)", frame: { seps: [] } },
   // Crew and Chat (client/windows.js): the name and close on the title bar, Chat's tabs as chips in its head.
   // The Guide window (client/guidewin.js) is one of these, with Data as its status.
-  { sel: ".gwin", frame: { seps: [".gw-head:has(.gw-tab) + .gw-body", "#chatInput"], close: ".gw-x", titleSel: ".gw-title", statusSel: ".gw-status", statusTone: "cyan" } },
+  { sel: ".gwin", frame: { seps: [".gw-head:has(.gw-tab) + .gw-body", "#chatInput", ".in-foot"], close: ".gw-x", titleSel: ".gw-title", statusSel: ".gw-status", statusTone: "cyan" } },
   { sel: ".gwin .gw-tab", chip: true },
   { sel: "#inventory .ihead .ia:not(.ix), #inventory .ihdr .ia, #inventory .irow .ia", ib: "ib" },
   // The Guide window's Inventory button (phones): "fit", which is redrawn when the closed window it sits in opens.

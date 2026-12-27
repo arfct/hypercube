@@ -1,51 +1,69 @@
-// The introduction (plan 71's addendum, the owner's ask of 2026-11-22): the first text of a new universe. A framed text
-// region over the dimmed game, as the How to play sheet is: where the crew is (`stranded on <planet>`, the world's own
-// name for the body it stands on), what it has, and the climb in three stages (client/lore.js holds the words, and How
-// to play opens with the same ones). Shown once per universe per device, on the first state of a universe this device
-// has not opened (lore.js introDue), and again from Settings. It is paged to the screen: the story first, the climb
-// last; any key, click or tap turns the page, and past the last one dismisses it. It flickers on as the
-// console blocks do, and draws at rest under reduced motion (client/ascii.js).
-import { textRegion, colsFor, rowsFor } from "./ascii.js";
+// The introduction: one dialog of three tabs over the dimmed game. Story: where the crew is and why. Guide: the climb in
+// three stages, how far this ship is and its next step. How to play: the controls, keys or gestures by the pointer.
+// It opens on Story in a universe this device has not opened (lore.js introDue), and on How to play from H, Settings,
+// the guide strip and the Guide window. The words are in client/lore.js. It is one of client/windows.js's windows,
+// centred on a backdrop and modal: Play, the close, Escape or a press on the backdrop closes it, left and right change
+// the tab, and no key reaches the game while it is open.
+import { textRegion, colsFor } from "./ascii.js";
 import { modal } from "@arfct/system-ascii";
-import { INTRO_TITLE, introPages, introText } from "./lore.js";
+import { cell } from "./ui/paint.js";
+import { INTRO_TABS, introLines, linesText } from "./lore.js";
 
-// Keys that never dismiss: modifiers alone, Tab (the focus stays in the sheet), and the browser's own.
-const PASS = /^(Shift|Control|Alt|Meta|CapsLock|Tab|F\d+)/;
+/** True where the main pointer is a finger: the how-to names buttons and gestures there, not keys. */
+export const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
-/** o: { planet() (the name to write), coarse() (the pointer is a finger), onClose() }. */
-export function createIntro(host, { planet = () => "", coarse = () => false, onClose = () => {} } = {}) {
-  const box = document.createElement("div"), body = document.createElement("div");
-  box.className = "box"; box.tabIndex = 0; body.className = "body";
-  box.append(body); host.replaceChildren(box);
-  // The sheet's columns, as the How to play sheet counts them: the frame takes four.
-  const cols = () => colsFor(Math.min(innerWidth - 46, 520)) - 4;
-  const region = textRegion(body, { frame: true, left: true, title: INTRO_TITLE, cols: () => cols() + 4 });
-  // The rows a page may fill: the screen less the sheet's margin, less the frame's two.
-  const rows = () => rowsFor(innerHeight - 24) - 2;
-  const pages = () => introPages(planet(), cols(), rows(), { coarse: coarse() });
-  let unmodal = null, at = 0;
-  const draw = (flicker) => { const p = pages(); at = Math.min(at, p.length - 1); region.set(p[at], flicker ? { flicker: true } : undefined); box.scrollTop = 0; };
-  const close = () => {
+const PAD_X = 24, PAD_Y = 12;
+function chip(id, label, press) { const b = document.createElement("button"); b.type = "button"; b.id = id; b.className = "chip gw-tab"; b.textContent = label; b.addEventListener("click", press); return b; }
+
+/**
+ * host: the backdrop. createWindow: client/windows.js's. o: { planet() (the name to write), goals() (sim/goals.js
+ * goalsFor's answer, or null), openGuide() (the Guide window), onClose() }.
+ */
+export function createIntro(host, createWindow, { planet = () => "", goals = () => null, openGuide = () => {}, onClose = () => {} } = {}) {
+  const text = document.createElement("div"), foot = document.createElement("div");
+  foot.className = "in-foot";
+  const guide = chip("introGuide", "Open the Guide", () => { close(); openGuide(); }), play = chip("introPlay", "Play", () => close());
+  play.classList.add("on");
+  foot.append(guide, play);
+  const cols = () => colsFor(Math.max(120, w.body.clientWidth - PAD_X));
+  const region = textRegion(text, { align: "left", cols });
+  const lines = (tab) => introLines(tab, cols(), { planet: planet(), coarse: coarse(), goals: goals() });
+  let unmodal = null;
+  const w = createWindow({
+    id: "introWin", title: "Hypercube", tabs: INTRO_TABS, foot,
+    draw: (tab) => {
+      // As tall as the longest tab, so changing tabs moves nothing; the body scrolls where the screen is shorter.
+      const rows = Math.max(...INTRO_TABS.map(([t]) => lines(t).length));
+      w.body.style.flexBasis = `${Math.ceil((rows + 1) * cell().h) + PAD_Y}px`;
+      guide.hidden = tab !== "guide";
+      const now = lines(tab);
+      region.set(now);
+      return { key: tab, build: () => [text] };
+    },
+    onToggle: (on) => { if (!on) closed(); },
+  });
+  host.append(w.host);
+  function closed() {
     if (host.hidden) return;
     host.hidden = true;
     const u = unmodal; unmodal = null; u?.();
     onClose();
+  }
+  const close = () => { if (w.open) w.toggle(false); };
+  const open = (tab = "story") => {
+    host.hidden = false;
+    if (!w.open) w.toggle(true);
+    w.setTab(tab); region.flicker();
+    unmodal ??= modal(w.host, { initial: play });
   };
-  // The next page, or past the last one, the game.
-  const next = () => { if (at >= pages().length - 1) close(); else { at += 1; draw(true); } };
-  const open = () => {
-    at = 0; host.hidden = false; host.setAttribute("aria-label", introText(planet(), { coarse: coarse() }));
-    draw(true); box.focus({ preventScroll: true });
-    unmodal ??= modal(host, { initial: box, onClose: () => { unmodal = null; close(); } });
-  };
-  // Any click or tap, on the sheet or beside it.
-  host.addEventListener("click", next);
-  // Any key, taken before the game's own keys so the key does nothing else. Escape leaves at once.
+  const step = (d) => { const ids = INTRO_TABS.map(([t]) => t); w.setTab(ids[(ids.indexOf(w.tab) + d + ids.length) % ids.length]); };
+  host.addEventListener("click", (e) => { if (e.target === host) close(); });
+  // Before the game's own keys: Tab, Enter and Space do what they do in any dialog, and the browser's own keys pass.
   addEventListener("keydown", (e) => {
-    if (host.hidden || e.metaKey || e.ctrlKey || e.altKey || PASS.test(e.key)) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    if (e.key === "Escape") close(); else next();
+    if (host.hidden || e.metaKey || e.ctrlKey || e.altKey || e.code === "Tab" || /^F\d+$/.test(e.code)) return;
+    e.stopImmediatePropagation();
+    if (e.code === "Escape" || e.code === "KeyH") { e.preventDefault(); close(); }
+    else if (e.code === "ArrowLeft" || e.code === "ArrowRight") { e.preventDefault(); step(e.code === "ArrowLeft" ? -1 : 1); }
   }, true);
-  addEventListener("resize", () => { if (!host.hidden) draw(false); });
-  return { open, close, next, get isOpen() { return !host.hidden; }, get page() { return at; }, get pages() { return pages().length; }, text: () => region.text(), all: () => introText(planet(), { coarse: coarse() }), planet: () => planet() };
+  return { open, close, host: w.host, get isOpen() { return !host.hidden; }, get tab() { return w.tab; }, text: () => region.text(), all: () => Object.fromEntries(INTRO_TABS.map(([t]) => [t, linesText(lines(t))])) };
 }

@@ -216,10 +216,10 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
     same(`71 Record ${r.title}: no question, no "I", no Common Era date`, /\?|\bI\b|\b(BCE|CE)\b/.test(r.text), false);
     same(`71 Record ${r.title}: one to three lines, ending on a full stop or an entry`, /[.:"]$/.test(r.text) && !/\n/.test(r.text), true);
   }
-  const { CLIMB, introOpening } = await import("../client/lore.js");
+  const { CLIMB, introStory } = await import("../client/lore.js");
   const { GOALS } = await import("../client/sim/goals.js");
   same("71 the introduction's three stages cover the ladder, each step once, in order", CLIMB.flatMap((s) => s.goals), GOALS.map((g) => g.id));
-  same("71 the introduction says where: stranded on the planet", /^You are stranded on TESS-3\. /.test(introOpening("TESS-3")), true);
+  same("71 the introduction says where: stranded on the planet", introStory("TESS-3")[0] === "You are stranded on TESS-3.", true);
 }
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);
 process.exitCode = failures ? 1 : 0;
