@@ -1,6 +1,6 @@
-// The introduction: one dialog of three tabs over the dimmed game. Story: where the crew is and why. Guide: the climb in
+// The introduction: one dialog of two tabs over the dimmed game. Guide: where the crew is and why, then the climb in
 // three stages, how far this ship is and its next step. How to play: the controls, keys or gestures by the pointer.
-// It opens on Story in a universe this device has not opened (lore.js introDue), and on How to play from H, Settings,
+// It opens on Guide in a universe this device has not opened (lore.js introDue), and on How to play from H, Settings,
 // the guide strip and the Guide window. The words are in client/lore.js. It is one of client/windows.js's windows,
 // centred on a backdrop and modal: Play, the close, Escape or a press on the backdrop closes it, left and right change
 // the tab, and no key reaches the game while it is open.
@@ -32,12 +32,14 @@ export function createIntro(host, createWindow, { planet = () => "", goals = () 
   const w = createWindow({
     id: "introWin", title: "Hypercube", tabs: INTRO_TABS, foot,
     draw: (tab) => {
-      // As tall as the longest tab, so changing tabs moves nothing; the body scrolls where the screen is shorter.
-      const rows = Math.max(...INTRO_TABS.map(([t]) => lines(t).length));
-      w.body.style.flexBasis = `${Math.ceil((rows + 1) * cell().h) + PAD_Y}px`;
       guide.hidden = tab !== "guide";
-      const now = lines(tab);
-      region.set(now);
+      region.set(lines(tab));
+      // As tall as its tab, the body scrolling where the screen is shorter. The top stays where the longest tab puts
+      // it (the margin takes the difference), so the tabs do not move under the pointer.
+      const heights = Object.fromEntries(INTRO_TABS.map(([t]) => [t, Math.ceil((lines(t).length + 1) * cell().h) + PAD_Y]));
+      w.body.style.flexBasis = `${heights[tab]}px`;
+      const chrome = w.host.offsetHeight - w.body.offsetHeight, most = parseFloat(getComputedStyle(w.host).maxHeight) || Infinity;
+      w.host.style.marginBottom = `${Math.max(0, Math.min(most, chrome + Math.max(...Object.values(heights))) - Math.min(most, chrome + heights[tab]))}px`;
       return { key: tab, build: () => [text] };
     },
     onToggle: (on) => { if (!on) closed(); },
@@ -50,7 +52,7 @@ export function createIntro(host, createWindow, { planet = () => "", goals = () 
     onClose();
   }
   const close = () => { if (w.open) w.toggle(false); };
-  const open = (tab = "story") => {
+  const open = (tab = "guide") => {
     host.hidden = false;
     if (!w.open) w.toggle(true);
     w.setTab(tab); region.flicker();

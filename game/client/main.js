@@ -165,7 +165,7 @@ let labelGuardOn = true;
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
   onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
-// The introduction (client/intro.js): Story, Guide and How to play in one dialog, opened by itself in a universe this
+// The introduction (client/intro.js): Guide and How to play in one dialog, opened by itself in a universe this
 // device has not opened. Closed, it is marked seen for this universe, and its how-to for this browser.
 const intro = createIntro($("intro"), createWindow, { planet: () => strandedOn(), goals: () => { const me = myShip(); return state && me ? goalsFor(state, me) : null; }, openGuide: () => openGuide("goals"),
   onClose: () => { introPending = false; introSeen(worldId, localStorage); localStorage.setItem("exo.howtoSeen", "1"); } });
@@ -2299,7 +2299,7 @@ function firstScreen() {
   if (introPending && !me && performance.now() - firstScreenAt < 3000) return;
   firstScreenAt = 0;
   if (introPending && me && goalsFor(state, me).count > 0) { introPending = false; introSeen(worldId, localStorage); }
-  if (introPending) openIntro("story");
+  if (introPending) openIntro("guide");
   else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
 }
 const MENUS = { go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
@@ -2966,7 +2966,7 @@ window.__dbg = (what, arg) => {
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
-  if (what === "intro") { if (arg === false) intro.close(); else if (arg !== undefined) openIntro(arg === true ? "story" : arg); return { open: intro.isOpen, tab: intro.tab, text: intro.text(), all: intro.all(), planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
+  if (what === "intro") { if (arg === false) intro.close(); else if (arg !== undefined) openIntro(arg === true ? "guide" : arg); return { open: intro.isOpen, tab: intro.tab, text: intro.text(), all: intro.all(), planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
   // The riddles and Record texts the feed has written this session (client/lore.js), oldest first.
   if (what === "lore") return loreSeen.slice();
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);

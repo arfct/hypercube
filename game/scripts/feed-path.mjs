@@ -130,28 +130,29 @@ const texts = (events) => events.map((e) => e.text);
   assert(f.lines(rec.length * READ_MS_PER_CHAR + 1).length === 0);
   console.log("ok   a first and a learn write the riddle under their line, once; a Record's text stays to be read");
 }
-// The introduction: Story, Guide and How to play, one dialog; each fact in one tab, once per universe per device.
+// The introduction: Guide (the story, then the climb) and How to play, one dialog; each fact in one tab, once per universe per device.
 {
   const flat = (tab, o) => linesText(introLines(tab, 400, o)).replace(/\s+/g, " ").trim(), story = introStory("CUS-3"), words = story.join(" ").split(/\s+/).length;
-  assert(INTRO_TABS.map(([t]) => t).join() === "story,guide,howto" && flat("story", { planet: "CUS-3" }).startsWith("You are stranded on CUS-3."));
+  assert(INTRO_TABS.map(([t]) => t).join() === "guide,howto" && flat("guide", { planet: "CUS-3" }).startsWith("You are stranded on CUS-3."));
   assert(story.length <= 4 && words >= 50 && words <= 90, `the story is four short paragraphs at most: ${words} words`);
-  const every = [...story, ...CLIMB.map((c) => c.means), ...Object.values(GUIDE_NOTE), ...["fine", "coarse"].flatMap((k) => HOWTO[k].flatMap((s) => s.rows.flat()))];
+  const every = [...story, ...CLIMB.map((c) => c.means), ...Object.values(GUIDE_NOTE), ...["fine", "coarse"].flatMap((k) => HOWTO[k].flat())];
   assert(every.every((s) => /^[\x20-\x7e]+$/.test(s) && !/\bKit\b|Mk2|[Tt]hrow|[Ww]arp/.test(s)), "plain characters, and the names as they are now");
   assert(CLIMB.length === 3 && CLIMB.every((s) => s.head.length <= 26 && s.means.length <= 100), "each stage is a heading and a line or two");
-  for (const k of ["fine", "coarse"]) { const rows = HOWTO[k].flatMap((s) => s.rows); assert(rows.length <= 9 && rows.every(([key, t]) => key.length <= 12 && t.length <= 70), `How to play is nine short rows at most (${k})`); }
+  for (const k of ["fine", "coarse"]) { const rows = HOWTO[k]; assert(rows.length <= 6 && rows.every(([key, t]) => key.length <= 12 && t.length <= 70), `How to play is six short rows at most (${k})`); }
   assert(!/WASD|Shift|\bEsc\b|Double-click|\b[A-Z] opens/.test(flat("howto", { coarse: true }) + flat("guide", { coarse: true })), "a finger's version names no key");
-  for (const tab of ["story", "guide", "howto"]) for (const cols of [56, 35, 28]) for (const c of [false, true]) assert(linesText(introLines(tab, cols, { planet: "CUS-3", coarse: c })).split("\n").every((l) => l.length <= cols), `${tab} is inside ${cols} columns`);
+  for (const tab of ["guide", "howto"]) for (const cols of [56, 35, 28]) for (const c of [false, true]) assert(linesText(introLines(tab, cols, { planet: "CUS-3", coarse: c })).split("\n").every((l) => l.length <= cols), `${tab} is inside ${cols} columns`);
   // The Guide tab's place on the climb, from the ladder: twelve steps done, the thirteenth next.
   const ids = CLIMB.flatMap((s) => s.goals), view = { steps: ids.map((id, i) => ({ id, title: `Step ${i + 1}`, done: i < 12 })), next: 12 }, at = climbProgress(view);
   assert(at.map((s) => `${s.done}/${s.total}`).join() === "11/11,1/4,0/9" && at.map((s) => s.now).join() === ",Step 13,", JSON.stringify(at));
   assert(/ 1\/4 .*Now: Step 13 3 /.test(flat("guide", { goals: view })), "the next step stands under its stage");
+  { const g = flat("guide", { planet: "CUS-3" }); assert(g.indexOf(story.at(-1)) > 0 && g.indexOf(story.at(-1)) < g.indexOf(CLIMB[0].head), "the story stands above the stages"); }
   const store = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; })();
   assert(introDue("abcdef", store, []) === true && introDue("abcdef", store, ["abcdef"]) === true, "a new universe is due until dismissed, a reload included");
   introSeen("abcdef", store);
   assert(introDue("abcdef", store, []) === false && store.getItem(introKey("abcdef")) === "1");
   assert(introDue("home", store, ["home"]) === false, "a universe this device opened before the introduction existed is seen");
   assert(introDue("qwerty", store, ["home"]) === true, "another universe is its own");
-  console.log("ok   the introduction names the planet, has three tabs and the ship's place on the climb, and is due once per universe");
+  console.log("ok   the introduction names the planet, has two tabs and the ship's place on the climb, and is due once per universe");
 }
 // The first state and a resync give none.
 {

@@ -139,7 +139,7 @@ export function createGuideWindow(createWindow, d) {
     b.addEventListener("click", () => { d.setAll(!all); w.redraw(); });
     return b;
   };
-  // How to play, first on Goals: the introduction's third tab (client/intro.js), one press from the ladder.
+  // How to play, first on Goals: the introduction's second tab (client/intro.js), one press from the ladder.
   const howRow = () => { const b = el("button", "gd-all gd-how"); b.type = "button"; b.append(ms("help"), el("span", "t", "How to play")); b.addEventListener("click", () => d.howto?.()); return b; };
   function goalRow(s) {
     const r = el("div", `bw-row goal ${s.state}`), tile = el("span", "itile"); r.dataset.step = s.id;
