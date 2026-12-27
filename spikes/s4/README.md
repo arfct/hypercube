@@ -18,7 +18,7 @@ Plan 02 proposes the page's `Iso()` renderer on Canvas 2D for every client. Its 
 node spikes/s4/extract-iso.mjs
 cd spikes/s4
 HEADED=1 node run-chrome.mjs shots/desktop-headed.png 1200 800
-node /Users/<you>/.hermes/skills/software-development/artifact-projects/scripts/local-shot.mjs "file://" "$PWD/index.html" shots/out.png 1200 800 "new Promise(r=>{const f=()=>window.S4_RESULT?r(window.S4_RESULT):setTimeout(f,500);f()})"
+node local-shot.mjs "file://" "$PWD/index.html" shots/out.png 1200 800 "new Promise(r=>{const f=()=>window.S4_RESULT?r(window.S4_RESULT):setTimeout(f,500);f()})"
 ```
 
 Phone, from the Mac on the same Wi-Fi (the Fold8 appears in `adb devices` as `<device>`; if not, `~/Library/Android/sdk/platform-tools/adb mdns services` then `adb connect <ip:port>`):

@@ -31,3 +31,7 @@ The page has one embedded image, the sector map in FIG. 02, as a WebP data URI. 
 - `docs/sources.md`: Dan Sandler's four documents, the Block Builder doc, the notebook sketch, and the outside games the design borrows from.
 - `sources/notebook-sketch.webp`: a photographed notebook page on ships, extractors, refiners and reactors. Transcribed in `docs/sources.md`.
 - `sources/hypercube-research.md`: the research companion written for the first draft. Its notes on Dan's documents and on the Landroid code still hold. Its design sections describe the daily-turn draft, which was retired.
+
+## License
+
+MIT; see [LICENSE](LICENSE). [NOTICE](NOTICE) lists the parts under other licenses.
