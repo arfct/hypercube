@@ -198,7 +198,7 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
 // Plan 71, workstream G. Every riddle, an item's and a block's, is one line and names no number in figures. The
 // Records (plan 11, step 5): lore/records.md is the source and sim/records.ts the game's copy, title for title and
 // text for text; each text is under 240 characters, uses no word lore/voice.md rules out, asks no question and dates
-// by the Wind. The introduction's three stages (client/lore.js) cover the ladder's steps, each once, in order.
+// by the Wind.
 {
   for (const x of [...ITEMS, ...BLOCKS]) { same(`71 ${x.name}: its riddle is one line`, /[\n\r]/.test(x.hint), false); same(`71 ${x.name}: no number in its riddle`, /\d/.test(x.hint), false); }
   const { RECORDS } = await import("../client/sim/records.js");
@@ -216,9 +216,7 @@ same("48 light clamp", light && [Number(light[1]), Number(light[2])], [LIGHT_MIN
     same(`71 Record ${r.title}: no question, no "I", no Common Era date`, /\?|\bI\b|\b(BCE|CE)\b/.test(r.text), false);
     same(`71 Record ${r.title}: one to three lines, ending on a full stop or an entry`, /[.:"]$/.test(r.text) && !/\n/.test(r.text), true);
   }
-  const { CLIMB, introStory } = await import("../client/lore.js");
-  const { GOALS } = await import("../client/sim/goals.js");
-  same("71 the introduction's three stages cover the ladder, each step once, in order", CLIMB.flatMap((s) => s.goals), GOALS.map((g) => g.id));
+  const { introStory } = await import("../client/lore.js");
   same("71 the introduction says where: stranded on the planet", introStory("TESS-3")[0] === "You are stranded on TESS-3.", true);
 }
 console.log(failures ? `${failures} of ${checked} catalog checks differ from the plans` : `the catalog matches plans 46, 47 and 48 (${checked} checks)`);

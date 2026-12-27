@@ -172,7 +172,7 @@
 #guideWin .gw-head { flex:none; flex-wrap:wrap; min-height:52px; box-sizing:border-box; padding-right:12px; }
 /* Under 700 px the bar's left group has no room for a fifth button beside the camera control (plan 71 says 480;
    measured by scripts/client-live.mjs --fit: five 56 px buttons reach the control until the view is 698 px wide):
-   the Guide button takes Inventory's place there, and Inventory is the fourth tab of this window's head. */
+   the Guide button takes Inventory's place there, and Inventory is a button in this window's head, after its tabs. */
 #guideWin .gd-inv { display:none; align-items:center; justify-content:center; width:44px; min-width:44px; height:44px; margin-left:auto; border:0; background:none; }
 #guideWin .gd-inv .ms { font-size:22px; }
 #guideWin .gd-inv .t { display:none; }
@@ -180,6 +180,13 @@
 #guideWin .gw-body { padding:0; min-height:120px; }
 .gd-stage { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 10px 4px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); text-transform:uppercase; color:var(--cyan); border-bottom:1px solid var(--fill2); position:sticky; top:0; background:var(--bg); z-index:2; }
 .gd-stage .tag { color:var(--dim); }
+.gd-story { padding:8px 12px 12px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); color:var(--dim); }
+.gd-story p { margin:0; }
+.gd-story p + p { margin-top:var(--cell-h); }
+.gd-story .hd { color:var(--ink); }
+.gd-ctl { display:grid; grid-template-columns:max-content 1fr; gap:var(--cell-h) 16px; margin:0; padding:12px; font-size:var(--cell-font); letter-spacing:0; line-height:var(--cell-h); }
+.gd-ctl dt { color:var(--flag); }
+.gd-ctl dd { margin:0; color:var(--dim); }
 .bw-row.goal { align-items:center; min-height:44px; }
 .bw-row.goal.next { align-items:flex-start; flex-wrap:wrap; }
 /* The open step's buttons sit under its text, so the title and the how keep the row's width at 390 px. */
