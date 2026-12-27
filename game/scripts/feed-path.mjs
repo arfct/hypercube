@@ -4,7 +4,7 @@
 import assert from "assert/strict";
 import { feedOf, lineOf, createFeed, newLogLines, dataReadout, FEED_MS, FEED_MAX } from "../client/feed.js";
 import { weldedOf, productsOf } from "../client/cues.js";
-import { riddleOf, newFirsts, firstItem, hoverLine, isRecordLine, READ_MS_PER_CHAR, CLIMB, INTRO_STORY, introText, introPages, pageText, introDue, introSeen, introKey } from "../client/lore.js";
+import { riddleOf, newFirsts, firstItem, hoverLine, isRecordLine, READ_MS_PER_CHAR, CONTROLS, introStory, introDue, introSeen, introKey } from "../client/lore.js";
 import { RECORDS, recordLine } from "../client/sim/records.js";
 
 const ME = "me";
@@ -130,38 +130,21 @@ const texts = (events) => events.map((e) => e.text);
   assert(f.lines(rec.length * READ_MS_PER_CHAR + 1).length === 0);
   console.log("ok   a first and a learn write the riddle under their line, once; a Record's text stays to be read");
 }
-// The introduction (the owner's ask of 2026-11-22): the planet's name in the first sentence, the three stages in
-// order, once per universe per device.
+// The introduction: the story over the Guide window's goals, once per universe per device, and its Controls tab.
 {
-  const text = introText("CUS-3"), flat = text.replace(/\s+/g, " ");
-  assert(/^You are stranded on CUS-3\. The way off is up\. /.test(flat), flat.slice(0, 120));
-  const at = ["The Library of Alexandria never burned.", "1 Create shelter", "2 Climb the edge range", "3 To the stars"].map((h) => text.indexOf(h));
-  assert(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2] && at[2] < at[3], "the story, then the three stages, in order");
-  assert(/Press any key to begin\.$/.test(text) && /Tap to begin\.$/.test(introText("CUS-3", { coarse: true })));
-  const words = text.split(/\s+/).length;
-  assert(words >= 95 && words <= 125, `the story and the climb, about 110 words: ${words}`);
-  assert(/The rover's Crucible refines ore\. A base's Furnace smelts metal\./.test(flat) && /A Flight engine flies over them\./.test(flat) && /orbit, then the moon, then fold away\./.test(flat) && !/Kit|Mk2|[Tt]hrow|[Ww]arp/.test(flat), "the stages carry their facts, in the names as they are now");
-  assert(CLIMB.length === 3 && CLIMB.every((s) => s.means.split(". ").length <= 2 && s.means.split(" ").length <= 11), "each stage's means is two short sentences at most");
-  // Paged to the screen: one page where the whole text fits; else no line past the columns, no page past the rows,
-  // every paragraph once, the climb whole on the last page. The first page opens on the goal; each says how to go on.
-  const all = (pages) => pages.map(pageText).join("\n").replace(/\s+/g, " ");
-  for (const [cols, rows] of [[56, 38], [35, 31], [35, 40], [35, 20], [28, 24], [35, 12]]) {
-    const pages = introPages("CUS-3", cols, rows), n = pages.length;
-    assert(pages.every((p) => p.length <= Math.max(6, rows) && p.every((l) => (typeof l === "string" ? l : l.map((r) => r[0]).join("")).length <= cols)), `every page inside ${cols} x ${rows}`);
-    assert(pageText(pages[0]).startsWith("You are stranded on CUS-3."), "the goal opens the first page");
-    const last = pageText(pages.at(-1));
-    if (rows >= 20) assert(["1 Create shelter", "2 Climb the edge range", "3 To the stars"].every((h) => last.includes(h)) && (n === 1 || !/Library/.test(last)), `the climb is whole on the last page (${cols} x ${rows})`);
-    assert(pages.every((p, i) => (n === 1 ? /Press any key to begin\.$/ : new RegExp(i === n - 1 ? `Press any key to begin\\. +${i + 1}/${n}$` : `Press any key to go on\\. +${i + 1}/${n}$`)).test(pageText(p))), "each page says how to go on, and its number where there are more");
-    for (const t of [...INTRO_STORY, ...CLIMB.map((c) => c.means)]) assert(all(pages).split(t.replace(/\s+/g, " ").slice(0, 24)).length === 2, `every paragraph once at ${cols} x ${rows}`);
-  }
-  assert(introPages("CUS-3", 56, 38).length === 1 && introPages("CUS-3", 35, 40).length === 1 && introPages("CUS-3", 35, 20).length === 2, "one page where it fits, the climb on a second where it does not");
+  const story = introStory("CUS-3"), words = story.join(" ").split(/\s+/).length;
+  assert(story[0] === "You are stranded on CUS-3.");
+  assert(story.length <= 4 && words >= 50 && words <= 90, `the story is four short paragraphs at most: ${words} words`);
+  assert([...story, ...Object.values(CONTROLS).flat(2)].every((s) => /^[\x20-\x7e]+$/.test(s) && !/\bKit\b|Mk2|[Tt]hrow|[Ww]arp/.test(s)), "plain characters, and the names as they are now");
+  for (const [k, rows] of Object.entries(CONTROLS)) assert(rows.length <= 6 && rows.every(([key, t]) => key.length <= 12 && t.length <= 70), `Controls is six short rows at most (${k})`);
+  assert(!/WASD|Shift|\bEsc\b|Double-click/.test(CONTROLS.coarse.flat().join(" ")), "a finger's version names no key");
   const store = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; })();
   assert(introDue("abcdef", store, []) === true && introDue("abcdef", store, ["abcdef"]) === true, "a new universe is due until dismissed, a reload included");
   introSeen("abcdef", store);
   assert(introDue("abcdef", store, []) === false && store.getItem(introKey("abcdef")) === "1");
   assert(introDue("home", store, ["home"]) === false, "a universe this device opened before the introduction existed is seen");
   assert(introDue("qwerty", store, ["home"]) === true, "another universe is its own");
-  console.log("ok   the introduction names the planet and the three stages, and is due once per universe");
+  console.log("ok   the story names the planet and is due once per universe; Controls is six rows at most");
 }
 // The first state and a resync give none.
 {

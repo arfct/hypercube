@@ -184,7 +184,7 @@ async function player(name, { w, h, mobile }, { keepIntro = false } = {}) {
   }
   const me = await until(`window.__dbg && window.__dbg("coop")?.me?.id`, 30000);
   // A new universe opens on the introduction (plan 71's addendum). Every session meets it; all but the ones that test
-  // it dismiss it here, and go on to How to play as a first-time player does.
+  // it dismiss it here.
   let intro = null;
   if (me && (await until(`window.__dbg("intro").open`, 8000))) { await sleep(700); intro = await dbg("intro"); if (!keepIntro) { await dbg("intro", false); await sleep(200); } }
   return { intro, name, mobile, w, h, page, run, dbg, live, shot, keyDown, keyUp, press, click, tap, swipe, hit, double, until, metrics, touch, dragTo, lift, two, me, signedIn: !!gate, handle };
@@ -215,10 +215,10 @@ async function barChecks(p, T, where = "") {
   const narrow = (bar?.w ?? 999) <= 700;
   check(T(narrow ? `under 700 px the Guide button takes Inventory's place on the bar${where}` : `the bar holds Inventory and Guide${where}`), !!bar && bar.menus.some((b) => b.id === "btnGuide") && bar.inv === !narrow, bar?.menus?.map((b) => b.id));
   if (narrow) {
-    // Inventory is then the Guide window's fourth tab, and opens the inventory.
+    // Inventory is then in the head of the Guide window, and opens the inventory.
     await p.dbg("guideWin", "goals"); await sleep(400);
     const tab = await p.live("rect", "#guideWin .gd-inv"), head = await p.live("rect", "#guideWin");
-    check(T(`and Inventory is a fourth tab in the Guide window's head, inside it${where}`), !!tab && !!head && tab.l >= head.l && tab.r <= head.r && tab.h >= 44, { tab, head });
+    check(T(`and Inventory is a button in the Guide window's head, inside it${where}`), !!tab && !!head && tab.l >= head.l && tab.r <= head.r && tab.h >= 44, { tab, head });
     const drawn = await run(`(() => { const b = document.querySelector("#guideWin .gd-inv"), r = b.getBoundingClientRect(), q = b.querySelector(".ui-paint")?.getBoundingClientRect(); return q ? [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom, q.width].map(Math.round) : null; })()`);
     check(T(`its icon is drawn on its own target${where}`), Array.isArray(drawn) && drawn[4] > 0 && drawn.slice(0, 4).every((v) => v >= -6), drawn);
     await p.shot("guide-inv-tab");
@@ -229,7 +229,7 @@ async function barChecks(p, T, where = "") {
   if (lent) await con("take Stone 3");
   return bar;
 }
-// The Guide window (plan 71, workstream D): opened by the bar's button and K, its three tabs, costs with what is
+// The Guide window (plan 71, workstream D): opened by the bar's button and K, its tabs, costs with what is
 // held, Data on its title bar, Research sending `learn` outside build mode, openGuide() at a step and a block; the
 // build window keeps blocks only; the Edit button's key, the build mode line and the Turn button.
 // build: false leaves out what needs a new player (unlearned rows) and build mode; the full session runs it so,
@@ -344,7 +344,6 @@ async function guideSession(name, size) {
   const p = await player(name, size), T = (s) => `${name}: ${s}`;
   check(T("signs in through the gate and reaches a state message"), p.signedIn && !!p.me, { gate: p.signedIn, ship: p.me });
   if (!p.me) return p;
-  if (await p.until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await p.dbg("howto", false); }
   await sleep(1500);
   await guideChecks(p, T);
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
@@ -359,39 +358,19 @@ async function session(name, size) {
   const violations = async (where) => { const v = await dbg("viewRecord"); check(T(`no view violation ${where}`), !!v && Array.isArray(v.violations) && v.violations.length === 0, v?.violations); };
   const targets = async (where) => { if (p.mobile) { const s = await live("small"); check(T(`no touch target under 44 px ${where}`), Array.isArray(s) && s.length === 0, s); } };
 
-  // The how-to opens for a first-time player: a box inside the screen that scrolls, with a close button.
-  await until(`window.__dbg("howto").open`, 8000);
-  await sleep(900);
-  const box = (await live("rect", "#howto .box")) ?? (await live("rect", "#howto")), how = await dbg("howto");
-  check(T("the how-to is open on a first load"), !!how?.open);
-  check(T("the how-to's box is inside the screen"), !!box && box.t >= 0 && box.b <= p.h && box.l >= 0 && box.r <= p.w, box);
-  const x = await live("hitRect", "#howto .hx");
-  check(T("the how-to has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
-  // Plan 71, Proposed 10: the goal first, in sentence case.
-  { const flat = (how?.text ?? "").replace(/\s+/g, " ").trim(), first = flat.split(". ")[0];
-    check(T("the how-to's first sentence says where: stranded on the planet the introduction named"), !!p.intro?.planet && first === `You are stranded on ${p.intro.planet}`, { first, planet: p.intro?.planet });
-    check(T("the how-to's top is the introduction's three stages, in its words"), /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(flat) && flat.indexOf("3 To the stars") < flat.indexOf("Move"), flat.slice(0, 200));
-    check(T("the how-to is in sentence case, with the names as they are now"), /The Ledger landed your crew here with a rover/.test(flat) && /Crucible refines ore/.test(flat) && !/YOUR CREW|DRIVE THERE|\bKit\b|Mk2 flies/.test(flat), flat.slice(0, 160)); }
-  if (p.mobile) {
-    const sheet = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
-    check(T("the how-to fits a phone without a scroll past two screens"), !!sheet && sheet[0] <= 2 * sheet[1], sheet);
-    check(T("the how-to names gestures, not keys"), /Double-tap/.test(how.text) && /pinch/i.test(how.text) && !/WASD|Shift|\bEsc\b|Double-click/.test(how.text) && !/build mode|\bEdit\b/i.test(how.text), how.text.slice(0, 80));
-    check(T("the how-to says a one-finger drag drives and two fingers pan"), /Drag\s+One finger, from anywhere[^:]*: drive/.test(how.text.replace(/\s+/g, " ")) && /Two fingers pan/.test(how.text.replace(/\s+/g, " ")) && !/no stick/i.test(how.text), how.text.replace(/\s+/g, " ").slice(120, 420));
-    await shot("howto");
-    const s0 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`);
-    await p.swipe(p.w / 2, p.h * 0.7, p.h * 0.25); await sleep(500);
-    const s1 = await run(`document.querySelector("#howto .box")?.scrollTop ?? -1`), sh = await run(`(() => { const b = document.querySelector("#howto .box"); return b ? [b.scrollHeight, b.clientHeight] : null; })()`);
-    // Cut to movement and collection (2026-11-15), the sheet may fit the screen; where it does not, it scrolls.
-    const fits = !!sh && sh[0] <= sh[1] + 1;
-    check(T(fits ? "the how-to fits the screen" : "the how-to scrolls under a finger"), s0 === 0 && (fits || s1 > 0) && !!(await dbg("howto")).open, { from: s0, to: s1, size: sh });
-    await run(`(() => { const b = document.querySelector("#howto .box"); if (b) b.scrollTop = b.scrollHeight; })()`); await shot("howto-end");
-  } else {
-    check(T("the how-to names the keys"), /WASD/.test(how.text) && /Double-click/.test(how.text));
-    await shot("howto");
-  }
-  await targets("with the how-to open");
-  await p.hit("#howto .hx"); await sleep(300);
-  check(T("the close button closes the how-to"), (await dbg("howto"))?.open === false);
+  // Controls (the Guide window's last tab), from H or the strip: the window inside the screen, a close, the rows.
+  if (p.mobile) await p.hit("#guideHelp"); else await p.press("KeyH");
+  await until(`window.__dbg("intro").open`, 4000); await sleep(800);
+  const box = await live("rect", "#guideWin"), how = await dbg("intro"), x = await live("hitRect", "#guideWin .gw-x");
+  check(T(`${p.mobile ? "the strip's third line" : "H"} opens Controls`), !!how?.open && how.tab === "controls", how && { open: how.open, tab: how.tab });
+  check(T("the window is inside the screen"), !!box && box.t >= 0 && box.b <= p.h && box.l >= 0 && box.r <= p.w, box);
+  check(T("the window has a close button with a 44 px hit"), !!x && x.w >= 44 && x.h >= 44, x);
+  if (p.mobile) check(T("Controls names gestures, not keys"), /Double-tap/.test(how.controls) && /Drag/.test(how.controls) && !/WASD|Shift|\bEsc\b|Double-click/.test(how.controls), how.controls);
+  else check(T("Controls names the keys"), /WASD/.test(how.controls) && /Double-click/.test(how.controls), how.controls);
+  await shot("controls");
+  await targets("with Controls open");
+  await p.hit("#guideWin .gw-x"); await sleep(300);
+  check(T("the close button closes it"), (await dbg("intro"))?.open === false);
 
   // The surface: the telemetry reads whole, the live regions and the canvas are named.
   await sleep(1500);
@@ -633,7 +612,7 @@ async function session(name, size) {
       const want = g?.text, up = (t) => (t ?? "").replace(/\s+/g, " ").trim();
       const strip = async () => { const d = await dbg("guide"); return { ...d.strip, rect: await live("rect", "#guide"), cat: await live("rect", "#catalog .ui-box") }; };
       const s0 = await strip();
-      check(T("the strip shows at the surface tier and its text equals guideFor's"), !!want && up(s0.step) === `1/${g.guide.total} ${g.guide.title}: ${g.guide.why}`.toUpperCase() && up(s0.step) === want.step && up(s0.act) === `NEXT: ${g.guide.act.text}`.toUpperCase() && up(s0.help) === (p.mobile ? "HOW TO PLAY" : "H: HOW TO PLAY"), { strip: s0, want });
+      check(T("the strip shows at the surface tier and its text equals guideFor's"), !!want && up(s0.step) === `1/${g.guide.total} ${g.guide.title}: ${g.guide.why}`.toUpperCase() && up(s0.step) === want.step && up(s0.act) === `NEXT: ${g.guide.act.text}`.toUpperCase() && up(s0.help) === (p.mobile ? "CONTROLS" : "H: CONTROLS"), { strip: s0, want });
       const faded0 = (await dbg("quiet"))?.faded === true;
       check(T("the strip sits under the telemetry, or in its place once it has faded, inside the screen"), !!s0.rect && !!s0.cat && (faded0 ? s0.rect.t >= 0 : s0.rect.t >= s0.cat.b - 1) && s0.rect.l >= 0 && s0.rect.r <= p.w && s0.rect.b < p.h / 2, { strip: s0.rect, telemetry: s0.cat });
       await shot("strip");
@@ -1026,8 +1005,9 @@ const PAGE_FIT = `window.__fit = {
       const cs = getComputedStyle(e); if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || /rgba\(.*, 0\)$|transparent/.test(cs.color) || e.closest(".sr, .sa-sr")) continue;
       // Screen-reader-only text (clipped to a pixel) draws nothing.
       let hid = false; for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (a.getBoundingClientRect().width <= 1 || (s.clipPath !== "none" && s.clipPath.includes("inset(50%")) || s.clip.startsWith("rect(0")) { hid = true; break; } } if (hid) continue;
-      const range = document.createRange(); range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.height < 60 && r.bottom > 0 && r.top < innerHeight) out.push({ e, r, text: n.textContent.trim().slice(0, 24) });
+      // Text scrolled out of a window's body is clipped there.
+      const range = document.createRange(), body = e.closest(".gw-body")?.getBoundingClientRect(); range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if ((!body || (r.bottom > body.top + 2 && r.top < body.bottom - 2)) && r.width > 1 && r.height > 1 && r.height < 60 && r.bottom > 0 && r.top < innerHeight) out.push({ e, r, text: n.textContent.trim().slice(0, 24) });
     }
     return out;
   },
@@ -1048,7 +1028,7 @@ const PAGE_FIT = `window.__fit = {
     for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
       const p = c[i].getBoundingClientRect(), q = c[j].getBoundingClientRect(); if (c[i].contains(c[j])) continue;
       // A sheet with its own background drawn over the HUD covers it; that is not text running together.
-      if ([c[i], c[j]].some((e) => e.closest("#inventory, #buildWin, #settings, #howto, .menu, [role=menu]"))) continue;
+      if ([c[i], c[j]].some((e) => e.closest("#inventory, #buildWin, #settings, .menu, [role=menu]"))) continue;
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (x > 2 && y > 2) bad.push((c[i].closest("[id]")?.id ?? "?") + " / " + (c[j].closest("[id]")?.id ?? "?"));
     }
@@ -1060,18 +1040,18 @@ async function fitSession(name, { w, h, mobile }) {
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
   await run(PAGE_FIT);
-  // The introduction, the first thing a new universe shows: every page inside the view, whole (no scroll).
-  { check(T("the introduction is open on its first page"), !!p.intro?.open && p.intro.page === 0 && p.intro.pages >= 1, p.intro && { open: p.intro.open, page: p.intro.page, pages: p.intro.pages });
-    for (let i = 0; i < (p.intro?.pages ?? 0); i++) {
-      const out = await run(`__fit.out("#intro .box")`), box = await run(`(() => { const b = document.querySelector("#intro .box"); return b ? [b.scrollHeight, b.clientHeight, b.scrollWidth, b.clientWidth] : null; })()`);
-      check(T(`the introduction's page ${i + 1} of ${p.intro.pages} is inside the view, whole, with no scroll`), out === "" && !!box && box[0] <= box[1] + 1 && box[2] <= box[3] + 1, { out, box });
-      await sleep(2200); await shot(`fit-intro-${i + 1}`); await dbg("intro", "next"); await sleep(500);
-    }
-    check(T("past its last page the introduction is gone"), !(await dbg("intro"))?.open);
-    await dbg("intro", false); await sleep(300); }
+  // The story, the first thing a new universe shows: the Guide window inside the view, at its top.
+  const story = async (where) => {
+    await dbg("intro", true); await sleep(800);
+    const out = await run(`__fit.out("#guideWin")`), s = await run(`(() => { const b = document.querySelector("#guideWin .gw-body"), r = document.querySelector("#guideWin .gd-story .hd").getBoundingClientRect(), w = b.getBoundingClientRect(); return { top: b.scrollTop, seen: r.top >= w.top && r.bottom <= w.bottom, wide: b.scrollWidth - b.clientWidth, body: [b.scrollHeight, b.clientHeight] }; })()`);
+    check(T(`the Guide window is inside the view with the story at its top${where}`), out === "" && s.top === 0 && s.seen && s.wide <= 1, { out, ...s });
+    await shot(`fit-story${where ? "-large" : ""}`); await dbg("intro", false); await sleep(300);
+  };
+  check(T("a new universe opens the Guide window on the story"), !!p.intro?.open && p.intro.tab === "goals" && p.intro.top === 0, p.intro);
+  await story("");
   // The text size setting (Settings > Size): --scale=N steps it up N times, as a player who reads larger text has it.
   if (+args.scale > 0) { await dbg("settings", true); await sleep(300); for (let i = 0; i < +args.scale; i++) { await run(`document.getElementById("dlgFontSizeInc").click()`); await sleep(150); } check(T(`text size ${await run(`document.getElementById("dlgFontSizeValV").textContent`)}`), true); await dbg("settings", false); await sleep(800); }
-  if (await until(`window.__dbg("howto").open`, 4000)) { await sleep(3500); check(T("the how-to is inside the view"), (await run(`__fit.out("#howto .box")`)) === "", await run(`__fit.out("#howto .box")`)); await shot("fit-howto"); await dbg("howto", false); await sleep(300); }
+  if (+args.scale > 0) await story(" at the larger text");
   const clean = async (where) => {
     const t = await run(`__fit.clashes()`), c = await run(`__fit.canvases()`);
     check(T(`no text overlaps ${where}`), Array.isArray(t) && t.length === 0 && Array.isArray(c) && c.length === 0, { text: t, canvases: c });
@@ -1118,9 +1098,9 @@ async function fitSession(name, { w, h, mobile }) {
   await barChecks(p, T);
   for (const all of [false, true]) {
     await dbg("guideWin", "goals"); await sleep(500);
-    for (const tab of ["goals", "materials", "research"]) {
+    for (const tab of ["goals", "materials", "research", "controls"]) {
       await dbg("guideWin", tab); await sleep(400);
-      if (tab !== "goals" && (await dbg("guideWin")).all !== all) { await run(`document.querySelector("#guideWin .gd-all")?.click()`); await sleep(400); }
+      if (!["goals", "controls"].includes(tab) && (await dbg("guideWin")).all !== all) { await run(`document.querySelector("#guideWin .gd-all")?.click()`); await sleep(400); }
       const o = await run(`__fit.out("#guideWin")`); check(T(`the Guide window on ${tab}${all ? " with All" : ""} is inside the view`), o === "", o);
       const rows = await run(`[...document.querySelectorAll("#guideWin .bw-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.width && b.height; }).map((r) => { const a = [...r.querySelectorAll(".nm, .tag, .cnt, .bw-act")].map((e) => e.getBoundingClientRect()).filter((b) => b.width); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const x = Math.min(a[i].right, a[j].right) - Math.max(a[i].left, a[j].left), y = Math.min(a[i].bottom, a[j].bottom) - Math.max(a[i].top, a[j].top); if (x > 1 && y > 1) return r.dataset.block || r.dataset.item || r.dataset.step || "row"; } const t = r.querySelector(".tx"); return t && t.scrollWidth > t.clientWidth + 1 ? (r.dataset.block || r.dataset.item || r.dataset.step) + " overflows" : null; }).filter(Boolean)`);
       check(T(`no Guide window row on ${tab}${all ? " with All" : ""} runs into itself`), Array.isArray(rows) && rows.length === 0, rows);
@@ -1148,7 +1128,7 @@ async function quietSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name} ${w}x${h}: ${s}`, { run, dbg, until, shot } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  await run(PAGE_FIT); await dbg("howto", false);
+  await run(PAGE_FIT); await dbg("intro", false);
   const con = async (line) => { await dbg("console", line); await sleep(700); await dbg("console", false); await sleep(700); };
   const opacity = () => run(`["catalog", "ship"].map((id) => +getComputedStyle(document.getElementById(id)).opacity)`);
   const q0 = await dbg("quiet"); await shot("1-load");
@@ -1189,7 +1169,7 @@ async function quietSession(name, { w, h, mobile }) {
     ["settings", "#settings .box", () => dbg("settings", true), () => dbg("settings", false)],
     ["Crew window", "#crewWin", () => dbg("windows", { crew: true }), () => dbg("windows", { crew: false })],
     ["Chat window", "#chatWin", () => dbg("windows", { chat: true }), () => dbg("windows", { chat: false })],
-    ["how-to", "#howto .box", () => dbg("howto", true), () => dbg("howto", false)],
+    ["Controls", "#guideWin", () => dbg("guideWin", "controls"), () => dbg("guideWin", false)],
     ["build window", "#buildWin", async () => { await dbg("edit", true); await sleep(700); await dbg("window", true); }, async () => { await dbg("window", false); await dbg("edit", false); }],
   ]) {
     await open(); await sleep(700);
@@ -1207,7 +1187,6 @@ async function cameraSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
   await sleep(1500);
   const con = async (line) => { await dbg("console", line); await sleep(700); };
   const mouse = (type, x, y, down = false) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? (down ? "left" : "none") : "left", buttons: down || type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
@@ -1398,7 +1377,6 @@ async function facesSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { dbg, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
   await dbg("level", "surface"); await sleep(900); await dbg("viewZoom", 0); await sleep(2000);
   for (const tilt of [false, true]) {
     await dbg("tilt", tilt); await sleep(900);
@@ -1415,7 +1393,6 @@ async function buildSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
   await sleep(1500);
   const con = async (line) => { await dbg("console", line); await sleep(700); };
   const mouse = (type, x, y) => p.page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
@@ -1605,7 +1582,6 @@ async function launchSession(name, { w, h, mobile }) {
   const p = await player(name, { w, h, mobile }), T = (s) => `${name}: ${s}`, { run, dbg, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 4000)) { await dbg("howto", false); await sleep(400); }
   await sleep(1500);
   const con = async (line) => { await dbg("console", line); await sleep(700); };
   for (const line of ["unlock all", "take all", "give Titanium_ingot 2", "give Carbide 1", "give Ceramic 1", "build 6 6 0 thrusterMk3 ship", "take all", "give Propellant 8"]) await con(line);
@@ -1719,7 +1695,6 @@ async function namesSession(name, size) {
   const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, live, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await dbg("howto", false); }
   await sleep(1500);
   const con = async (line) => { await dbg("console", line); await sleep(700); const t = (await dbg("console"))?.text?.split("> ").pop(); await dbg("console", false); await sleep(300); return t; };
   const rowsOf = () => run(`[...document.querySelectorAll("#guideWin .bw-row.item")].map((r) => { const nm = r.querySelector(".nm"), c = getComputedStyle(nm), b = r.getBoundingClientRect(), n = nm.getBoundingClientRect(); return { item: r.dataset.item ?? null, state: r.dataset.state, nm: nm.textContent, tag: r.querySelector(".tag")?.textContent ?? "", face: c.fontFamily, upper: c.textTransform, inside: n.left >= b.left - 1 && n.right <= b.right + 1, go: !!r.querySelector("[data-go]"), help: [...r.querySelectorAll(".help, .does, .cost")].map((e) => e.textContent) }; })`);
@@ -1784,8 +1759,8 @@ async function namesSession(name, size) {
   check(T("the console is clean through the session"), p.page.errors.length === 0, p.page.errors.slice(0, 6));
 }
 
-// Lore (plan 71, workstream G and its addendum). The introduction shows on a new universe, names the planet, is
-// dismissed by a key or a tap and does not show again on a reload; How to play opens with its words. A learned block's
+// Lore (plan 71, workstream G and its addendum). The Guide window opens on the story in a new universe,
+// names the planet, closes by a key or its close, does not open again on a reload, and H and Settings open its Controls. A learned block's
 // row and a found item's keep their riddle as a dim last line; a riddle never met stands beside how the item is come
 // by; the crew's first Copper ingot writes its riddle in the feed; a Record read at a base prints its text.
 async function loreSession(name, size) {
@@ -1795,42 +1770,30 @@ async function loreSession(name, size) {
   const inView = (r) => !!r && r.l >= 0 && r.t >= 0 && r.r <= p.w + 1 && r.b <= p.h + 1;
   const world = await run(`location.pathname`), ship = await dbg("ship"), planet = p.intro?.planet;
   const flatten = (t) => (t ?? "").replace(/\s+/g, " ").trim();
-  const flat = flatten(p.intro?.all), first = flatten(p.intro?.text), pages = p.intro?.pages ?? 0;
-  check(T("the introduction shows on a new universe, on its first page"), !!p.intro?.open && p.intro.pending === true && p.intro.page === 0 && pages >= 1, p.intro);
-  check(T(`it names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && first.startsWith(`You are stranded on ${planet}.`) && (await run(`document.body.innerText.includes(${JSON.stringify(planet)})`)), first.slice(0, 140));
-  check(T("where and what for are the first page's first two lines"), /^You are stranded on \S+\. The way off is up\. /.test(first), first.slice(0, 160));
-  check(T("the story follows: the Library, the throw, the Ledger, no throw home, the Athanor"), /The Library of Alexandria never burned\..*A fold puts a ship beside another star\..*The Ledger landed your crew here.*No fold goes home\..*The Athanor stains the sky\. Four expeditions went toward it\. None came back\./.test(flat), flat.slice(0, 300));
-  check(T("the climb is three stages, in order, each with its means, in the names as they are now"), /1 Create shelter The rover's Crucible refines ore\. A base's Furnace smelts metal\. 2 Climb the edge range Mountains close this face's edge\. A Flight engine flies over them\. 3 To the stars Launch to orbit, then the moon, then fold away\./.test(flat) && !/\bKit\b|Mk2/.test(flat), flat.slice(-330));
-  check(T(p.mobile ? "a finger is told to tap" : "a keyboard is told any key"), (pages > 1 ? (p.mobile ? /Tap to go on\. +1\/\d$/ : /Press any key to go on\. +1\/\d$/) : p.mobile ? /Tap to begin\.$/ : /Press any key to begin\.$/).test(first), first.slice(-40));
-  check(T("it is one page where the whole text fits this screen"), pages === 1, pages);
-  const face = await run(`getComputedStyle(document.querySelector("#intro .body pre, #intro .body")).fontFamily`);
-  check(T("it is drawn in the jgs-extended cell face"), /jgs-extended/.test(face), face);
-  // Every page: inside the screen, drawn whole with no scroll. A key on the desktop, a tap on the phone turns the page.
-  const read = [];
-  for (let i = 0; i < pages; i++) {
-    const now = await dbg("intro"), whole = await run(`(() => { const b = document.querySelector("#intro .box"), u = b.querySelector(".ui-box"), r = b.getBoundingClientRect(), q = u.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, drawn: [q.top, q.bottom, q.left, q.right], scroll: [b.scrollHeight, b.clientHeight] }; })()`);
-    read.push(flatten(now?.text));
-    check(T(`page ${i + 1} of ${pages} is inside the screen, drawn whole, with no scroll`), now?.open && now.page === i && inView(whole) && whole.drawn[1] <= whole.b + 1 && whole.drawn[3] <= whole.r + 1 && whole.scroll[0] <= whole.scroll[1] + 1, { page: now?.page, whole });
-    await sleep(2200); await shot(`intro-${i + 1}`);
-    if (p.mobile) await p.tap(p.w / 2, p.h / 2); else await p.press("Space");
-    await sleep(700);
-  }
-  check(T("the last page holds the climb and says how to begin"), /1 Create shelter .*3 To the stars .*(Tap|Press any key) to begin\.( +\d\/\d)?$/.test(read.at(-1) ?? ""), read.at(-1));
-  check(T("the pages together are the whole text, nothing twice"), ["The Library of Alexandria", "A fold puts", "The Ledger landed", "The Athanor", "1 Create shelter", "3 To the stars"].every((k) => read.join(" ").split(k).length === 2), read.map((r) => r.slice(0, 40)));
+  check(T("a new universe opens the Guide window on Goals, at the top"), !!p.intro?.open && p.intro.pending === true && p.intro.tab === "goals" && p.intro.top === 0, p.intro);
+  check(T(`the story names the planet the ship stands on: stranded on ${planet}`), !!planet && planet.length > 1 && flatten(p.intro.story).startsWith(`You are stranded on ${planet}.`), flatten(p.intro.story).slice(0, 140));
+  check(T("the window is inside the screen"), inView(await live("rect", "#guideWin")));
+  check(T("the story is first in the scroll, the steps under it"), await run(`(() => { const b = document.querySelector("#guideWin .gw-body"), s = b.querySelector(".gd-story"); return b.firstElementChild === s && s.nextElementSibling.matches(".gd-stage") && b.querySelectorAll(".bw-row.goal").length === 24; })()`));
+  await sleep(1200); await shot("story");
+  await p.hit('#guideWin .gw-tab[data-tab="controls"]'); await sleep(600);
+  { const o = await dbg("intro"); check(T("the Controls tab shows the controls and not the story"), o.tab === "controls" && !!o.controls && o.story === null, o); }
+  await shot("controls");
+  if (p.mobile) await p.hit("#guideWin .gw-x"); else await p.press("Escape");
+  await sleep(500);
   const gone = await dbg("intro");
-  check(T(`past the last page ${p.mobile ? "a tap" : "a key"} dismisses it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
-  const how = await until(`window.__dbg("howto").open`, 5000) ? await dbg("howto") : null, howFlat = (how?.text ?? "").replace(/\s+/g, " ");
-  check(T("How to play follows, opening with the same words"), !!how?.open && howFlat.includes(`You are stranded on ${planet}.`) && /1 Create shelter .*2 Climb the edge range .*3 To the stars /.test(howFlat), howFlat.slice(0, 200));
-  await dbg("howto", false); await sleep(300);
-  check(T("the dismissing key did nothing else: the ship has not moved"), JSON.stringify([ship.x, ship.y]) === JSON.stringify(await dbg("ship").then((s) => [s.x, s.y])), ship);
-  // A reload in the same universe: no introduction, no How to play.
+  check(T(`${p.mobile ? "the close" : "Escape"} closes it and marks the universe seen`), !!gone && !gone.open && gone.stored === "1" && gone.pending === false, gone);
+  check(T("the ship has not moved"), JSON.stringify([ship.x, ship.y]) === JSON.stringify(await dbg("ship").then((s) => [s.x, s.y])), ship);
+  // A reload in the same universe: the window stays closed.
   await p.page.send("Page.reload"); await until(`window.__dbg && window.__dbg("coop")?.me?.id`, 30000); await sleep(5000);
   const again = await dbg("intro");
-  check(T("it does not show again on a reload"), (await run(`location.pathname`)) === world && !!again && !again.open && again.pending === false && !(await dbg("howto"))?.open, again);
-  // Reachable again: Settings > Introduction.
-  await dbg("settings", true); await sleep(400); await run(`document.getElementById("dlgIntro").click()`); await sleep(600);
-  check(T("Settings opens it again"), !!(await dbg("intro"))?.open);
-  await dbg("intro", false); await dbg("settings", false); await sleep(300);
+  check(T("it does not open again on a reload"), (await run(`location.pathname`)) === world && !!again && !again.open && again.pending === false, again);
+  await dbg("settings", true); await sleep(400); await run(`document.getElementById("dlgHowTo").click()`); await sleep(600);
+  { const o = await dbg("intro"); check(T("Settings opens Controls"), o?.open && o.tab === "controls", o?.tab); }
+  if (!p.mobile) { await p.press("KeyH"); await sleep(400); check(T("H closes Controls"), !(await dbg("intro")).open); }
+  await dbg("guideWin", false); await sleep(300); await p.hit("#btnGuide"); await sleep(600);
+  { const o = await dbg("intro"), n = await run(`(() => { const b = document.querySelector("#guideWin .gw-body").getBoundingClientRect(), r = document.querySelector("#guideWin .bw-row.goal.next")?.getBoundingClientRect(); return !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()`); check(T("after Controls the bar's Guide button opens Goals on the next step, the story above it"), o?.open && o.tab === "goals" && n && o.top > 0, { tab: o?.tab, top: o?.top, n }); }
+  await shot("guide-next");
+  await dbg("guideWin", false); await dbg("settings", false); await sleep(300);
 
   // A learned row keeps its riddle: the build window's rows of blocks the crew knows.
   const con = async (line) => { await dbg("console", line); await sleep(700); };
@@ -1946,7 +1909,6 @@ async function processSession(name, size) {
   const p = await player(name, size), T = (s) => `${name}: ${s}`, { run, dbg, shot, until } = p;
   check(T("signs in"), !!p.me, p.page?.errors?.slice(0, 3));
   if (!p.me) return;
-  if (await until(`window.__dbg("howto").open`, 6000)) { await sleep(500); await dbg("howto", false); }
   await sleep(1500);
   for (const line of ["give Clay 6", "give Stone 4"]) { await dbg("console", line); await sleep(700); }
   await dbg("console", false); await dbg("inventory", true); await sleep(900);

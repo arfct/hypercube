@@ -158,7 +158,7 @@ async function load(size) {
   if (!me) { console.log("FAIL no ship after sign-in", await run(`document.body.innerText.slice(0, 300)`)); await finish(1); }
   // The opening move (orbit, then down to the ship), and the worst frame of the load: the first time the surface is shown.
   // A new account opens the how-to sheet over the view; it is closed.
-  await sleep(3500); await dbg("howto", false);
+  await sleep(3500); await dbg("intro", false);
   const worst = await run(`Math.max(...window.__cap.times)`);
   return { me, worst };
 }

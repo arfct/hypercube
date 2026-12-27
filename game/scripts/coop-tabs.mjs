@@ -107,7 +107,7 @@ if (scenario === "crew") {
 }
 if (scenario === "navaids") {
   await bob.dbg("send", { type: "stick", x: 1, y: 0.3, fast: true }); await sleep(3000); await bob.dbg("send", { type: "stick", x: 0, y: 0 });
-  await alice.dbg("howto", false); await alice.dbg("level", "surface"); await sleep(2500);
+  await alice.dbg("intro", false); await alice.dbg("level", "surface"); await sleep(2500);
   console.log("alice compass:", JSON.stringify(await alice.run(`document.getElementById("compass").textContent`)));
   await alice.shot("navaids-1-compass.png");
   for (const [i, level] of [[2, "planet"], [3, "system"], [4, "galaxy"]]) { await alice.dbg("focus", level === "planet" ? { kind: "planet", id: (await alice.dbg("coop")).me.surface } : { kind: level }); await sleep(7000); console.log(level, await alice.dbg("level"), "labels:", JSON.stringify(await alice.run(`[...document.querySelectorAll("#labels .lbl")].filter((l) => l.style.display !== "none" && l.offsetParent).map((l) => l.textContent).filter((s) => /BOB|ALICE/.test(s))`))); await alice.shot(`navaids-${i}-${level}.png`); }

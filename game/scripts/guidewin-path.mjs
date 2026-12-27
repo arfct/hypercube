@@ -37,7 +37,7 @@ function world() {
 }
 
 // The tabs.
-eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research"], "the window's tabs: Goals, Materials, Research");
+eq(GUIDE_TABS.map(([id]) => id), ["goals", "materials", "research", "controls"], "the window's tabs: Goals, Materials, Research, Controls");
 
 // Goals: every step once, under five headings, in the ladder's order; done steps ticked; it opens on the next.
 {

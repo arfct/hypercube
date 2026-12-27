@@ -24,7 +24,6 @@ import { createUndo } from "./undo.js";
 import { createBuildSide, leavesBuild } from "./buildside.js";
 import { createFeed, feedOf, newLogLines, dataReadout, dataLine, UNREAD_HOW, FEED_MS } from "./feed.js";
 import { introDue, introSeen, isRecordLine, wrapTo } from "./lore.js";
-import { createIntro } from "./intro.js";
 import { goalsFor } from "./sim/goals.js";
 import { gridFrame, axisFrame, cellToWorld, worldToCell, rayToCells, gridQuarter } from "./frame.js";
 import { B, figureModel, walkFigure, figureScale, FIGURE_HEIGHT_SHIP_BLOCKS } from "./figure.js";
@@ -43,7 +42,6 @@ import { createInventory } from "./inventory.js";
 import { buildRecipePanel, recipeKey, recipesLine, pauseRowText } from "./recipes.js";
 import { buildInspectPanel, inspectKey, inspectable } from "./inspect.js";
 import { makeStateOf, heldOf } from "./buildmenu.js";
-import { createHowTo, coarse } from "./goals.js";
 import { createGuide, openAct } from "./guide.js";
 import { bindNames, knowNow, upper, shortOre, veil, itemName } from "./names.js";
 import { nextInDirection } from "./padnav.js";
@@ -53,7 +51,7 @@ import { modal } from "@arfct/system-ascii";
 import { menuGrid } from "./ui/menus.js";
 import { stackTopLeft } from "./topleft.js";
 import { createWindow } from "./windows.js";
-import { toggleBuildWindow, wireBar, createGuideWindow, openGuide, closeGuide, toggleGuide } from "./guidewin.js";
+import { toggleBuildWindow, wireBar, createGuideWindow, openGuide, closeGuide, toggleGuide, coarse } from "./guidewin.js";
 // Trade at NPC bases (plan 33): the sheet and the catalog entry, client/trade.js.
 import { createTradeSheet, npcEntry, isNpcId } from "./trade.js";
 import { tradeBase, canAbandon, canFound, canDisassemble, disassemblyYield } from "./sim/index.js";
@@ -166,13 +164,6 @@ let labelGuardOn = true;
 export const crew = coop.createCrew(createWindow, { input: $("chatInput"), send: (m) => net.send(m), toast: (t) => toast(t), log: () => awayAll,
   onToggle: (w, on) => { if (on) closeOthers(w); if (w === "chat") ui.log.classList.toggle("on", on && crew.chatTab === "log"); if (on) placePanels(); renderLog(); } }), pings = coop.createPings(view);
 
-// The How to play sheet (plan 52, client/goals.js) and the guide (client/guide.js): the next step for your ship, and
-// the dots that point at it on the build window's rows, their tabs, the window button and the Edit button.
-const howto = createHowTo($("howto"), { planet: () => strandedOn() });
-// The introduction (client/intro.js): the first text of a universe this device has not opened. Dismissed, it is marked
-// seen for this universe, and a browser's first session goes on to How to play as before.
-const intro = createIntro($("intro"), { planet: () => strandedOn(), coarse,
-  onClose: () => { introPending = false; introSeen(worldId, localStorage); if (!localStorage.getItem("exo.howtoSeen")) openHowTo(); } });
 // The world's name for the body the crew stands on (or holds at), else the home planet's.
 function strandedOn() {
   const me = myShip(), at = me && (me.surface ?? me.holding) ? planet(me.surface ?? me.holding) : null;
@@ -185,7 +176,7 @@ const guideCtl = createGuide({ state: () => state, me: () => myShip(), editing: 
   // The strip (plan 71) took the place of the dot on the Edit button; the dots inside the windows stay.
   onChange: (g) => { $("btnCatalogRow").classList.toggle("guide", !!g); picker.refreshGuide(); },
   // Line one opens the step in the Guide window's Goals tab (client/guidewin.js).
-  onStep: (g) => openGuide({ tab: "goals", step: g.step }), onHelp: () => openHowTo(), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
+  onStep: (g) => openGuide({ tab: "goals", step: g.step }), onHelp: () => openGuide("controls"), onAct: (g) => openAct(g, guideActs), onPlace: () => { crewTopAt = null; } });
 // The screens the strip's second line opens, one per kind of act (client/guide.js openAct).
 const guideActs = {
   // A learn opens the Guide window's Research tab at the block's row; Materials is that window's too (plan 71, Decision 3).
@@ -1110,8 +1101,9 @@ guideWin = createGuideWindow(createWindow, {
     closeGuide();
     if (b.found) guideActs.found(); else if (b.block) guideActs.build(b.block, false); else guideActs.computer();
   },
-  inventory: () => inventory.toggle(true),
-  onToggle: (on) => { if (on) closeOthers("guide"); placePanels(); },
+  inventory: () => inventory.toggle(true), planet: () => strandedOn(),
+  // Closed, the story is marked seen for this universe and the controls for this browser.
+  onToggle: (on) => { if (on) closeOthers("guide"); else { introPending = false; introSeen(worldId, localStorage); localStorage.setItem("exo.howtoSeen", "1"); } placePanels(); },
 });
 export const hoverLoop = view.stroke({ color: C.FLAG, max: 4, closed: true }), hoverBox = view.stroke({ shape: "cube", color: C.FLAG }), pickedBox = view.stroke({ shape: "cube", color: C.FLAG });
 view.overlay(hoverLoop, true); view.overlay(hoverBox, true); view.overlay(pickedBox, true);
@@ -2284,27 +2276,26 @@ function closeOthers(keep) {
   if (keep !== "guide" && guideWin?.isOpen) guideWin.toggle(false);
   if (keep !== "trade" && tradeSheet.isOpen) tradeSheet.close();
   if (keep !== "settings" && settingsOpen) setSettings(false);
-  if (keep !== "howto" && howto.isOpen) howto.close();
   if (keep !== "crew" && crew.open) crew.toggle(false);
   if (keep !== "chat" && crew.chatOpen) crew.toggleChat(false);
 }
 function openTrade() { closeOthers("trade"); tradeSheet.open(); }
-function openHowTo() { closeOthers("howto"); howto.open(); }
 // A line of the log as written: item names the crew has not found are in the script (client/names.js), but a Record
 // is a copy in the Common Names, so its text and the line that says it was read are plain (a Record has no first, so
 // its own name would never resolve: plan 71, Proposed 9).
 function logText(l) { return isRecordLine(l) || /^RECORD READ: /.test(l) ? upper(l) : upper(veil(l)); }
-function openIntro() { closeOthers("intro"); intro.open(); }
-// The first thing on screen once the first state is in: the introduction in a universe this device has not opened,
-// else How to play on a browser's first session. The introduction names the planet the ship stands on, so it waits
+// H: the Guide window's Controls, and closed by a second press.
+function toggleControls() { if (guideWin.isOpen && guideWin.tab === "controls") closeGuide(); else openGuide("controls"); }
+// The first thing on screen once the first state is in: the Guide window on its story in a universe this device has not
+// opened, else on Controls on a browser's first session. The story names the planet the ship stands on, so it waits
 // up to three seconds for the ship; a ship that has already climbed a step has played here, on another device.
 function firstScreen() {
   const me = myShip();
   if (introPending && !me && performance.now() - firstScreenAt < 3000) return;
   firstScreenAt = 0;
   if (introPending && me && goalsFor(state, me).count > 0) { introPending = false; introSeen(worldId, localStorage); }
-  if (introPending) openIntro();
-  else if (!localStorage.getItem("exo.howtoSeen")) openHowTo();
+  if (introPending) openGuide({ tab: "goals", top: true });
+  else if (!localStorage.getItem("exo.howtoSeen")) openGuide("controls");
 }
 const MENUS = { go: [ui.go, ui.goMenu, buildGoMenu], more: [ui.more, ui.menu, buildMoreMenu], computer: [ui.more, ui.computerMenu, buildComputerMenu], recipes: [ui.more, $("recipeMenu"), buildRecipeMenu], inspect: [ui.more, $("inspectMenu"), buildInspectMenu], jobs: [ui.more, $("jobsMenu"), buildJobsMenu] };
 let jobsSheetKey = "";
@@ -2372,7 +2363,7 @@ addEventListener("keydown", (e) => {
   if (c === "KeyL") ui.log.click();
   if (c === "KeyI") inventory.toggle();
   if (c === "KeyK") toggleGuide();
-  if (c === "KeyH") howto.toggle();
+  if (c === "KeyH") toggleControls();
   if (c === "KeyQ" || c === "KeyE") { if (editing) turnUnderPointer("yaw", c === "KeyE" ? 1 : -1); else rotate(c === "KeyE" ? 1 : -1); }
   if (c === "KeyR" && editing) turnUnderPointer("yaw", 1);
   if (c === "KeyT") toggleTilt();
@@ -2407,7 +2398,7 @@ function sendShiftBoost() {
 }
 labelShortcuts();
 // Escape, and the controller's B: close what is open, else step out one layer.
-function escapeAct() { if (howto.isOpen) howto.close(); else if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
+function escapeAct() { if (menuOpen) setMenu(null); else if (inventory.open) inventory.toggle(false); else if (crew.open) crew.toggle(false); else if (crew.chatOpen) crew.toggleChat(false); else if (guideWin.isOpen) guideWin.toggle(false); else if (picker.windowOpen) { picker.setWindow(false); placePanels(); } else if (editing) go({ type: "edit", on: false }); else if (pilotOn) setPilot(false); else go({ type: "escape" }); }
 function sendStick() {
   if (!pilotOn) return;
   // fast: Shift held, the surface speed cap raised by FAST_CAP (sim/constants.ts).
@@ -2545,9 +2536,8 @@ ui.dlgSignOut.addEventListener("click", async () => {
   who = null; myShipId = null; net.reconnect(); gate.show("email");
 });
 
-// How to play from Settings.
-ui.dlgHowTo.addEventListener("click", () => openHowTo());
-$("dlgIntro").addEventListener("click", () => openIntro());
+// Controls from Settings.
+ui.dlgHowTo.addEventListener("click", () => openGuide("controls"));
 
 // Font size (Settings): steps through FONT_SCALES; the row shows the current size.
 const fontLabel = () => { ui.dlgFontSizeValV.textContent = sizeLabel(); };
@@ -2971,10 +2961,9 @@ window.__dbg = (what, arg) => {
   if (what === "bed") { showBed(arg); return { selection, pan: { ...pan } }; }
   if (what === "scans") { const me = myShip(), p = me?.surface && planet(me.surface); if (!p) return null; const face = me.face ?? homeFace(p); return { scanned: scannedOres(state, me, p, face), known: layoutOf(p, face).fields.map((f, i) => ({ ore: f.ore, known: fieldKnown(state, me, p, face, i) })) }; }
   if (what === "jobs") { if (arg) setMenu("jobs"); return { open: menuOpen === "jobs", jobs: state?.jobs, rows: [...$("jobsMenu").querySelectorAll(".row")].map((b) => ({ id: b.dataset.job, text: b.textContent, reason: b.dataset.reason })) }; }
-  if (what === "intro") { if (arg === true) openIntro(); else if (arg === false) intro.close(); else if (arg === "next") intro.next(); return { open: intro.isOpen, text: intro.text(), all: intro.all(), page: intro.page, pages: intro.pages, planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
+  if (what === "intro") { if (arg === false) guideWin.toggle(false); else if (arg !== undefined) openGuide(arg === true ? { tab: "goals", top: true } : arg); const q = (c) => guideWin.host.querySelector(c); return { open: guideWin.isOpen, tab: guideWin.tab, top: guideWin.body.scrollTop, story: q(".gd-story")?.innerText ?? null, controls: q(".gd-ctl")?.innerText ?? null, planet: strandedOn(), pending: introPending, stored: localStorage.getItem(`exo.intro.${worldId}`) }; }
   // The riddles and Record texts the feed has written this session (client/lore.js), oldest first.
   if (what === "lore") return loreSeen.slice();
-  if (what === "howto") { if (arg) openHowTo(); else if (arg === false) howto.close(); return { open: howto.isOpen, text: howto.text() }; }
   if (what === "strip") return [...ui.strip.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.id);
   if (what === "structurePieces") { const s = structure(arg || focus.id); return s ? s.pieces.map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, kind: q.kind, dir: q.dir, orient: q.orient, profile: q.profile, welded: q.welded })) : null; }
   if (what === "faceBlend") { const p = faceEase.id && planet(faceEase.id); return { id: faceEase.id, b: faceEase.b, shape: p ? shapeOf(p) : null, ground: surface && surface.shown ? surface.opacity ?? 0 : null, halfH: view.rig.shown.halfH, planets: arg === "planets" ? [...state.sector.planets, ...moonsOf(state.sector)].map((q) => [q.id, shapeOf(q), q.name, !!q.parent]) : undefined }; }

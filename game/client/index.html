@@ -117,15 +117,6 @@
   /* A bar button's key (plan 71: Edit's V), in its corner where the pointer is fine; a finger has no keys (kbd is hidden there). */
   .ib.act kbd { position:absolute; right:1px; bottom:0; font:inherit; font-size:var(--cell-font); line-height:var(--cell-h); letter-spacing:0; color:var(--dim); border:0; padding:0; pointer-events:none; }
   .ib.act.on kbd { color:var(--flag); }
-  /* The How to play sheet (plan 52). */
-  #howto[hidden], #intro[hidden] { display:none; }
-
-  /* How to play (plan 64): a dimmed backdrop and a sheet no taller than the screen that scrolls, as Settings does. */
-  #howto, #intro { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(22,22,29,.7); z-index:7; }
-  #howto .box, #intro .box { position:relative; box-sizing:border-box; max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px); max-height:calc(100dvh - 20px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; background:var(--bg); outline:none; }
-  /* The introduction (plan 71): the same sheet, dismissed by a tap anywhere. */
-  #intro { cursor:pointer; }
-  #howto .hx { position:sticky; top:4px; float:right; margin:4px 4px -48px 0; z-index:1; min-width:44px; width:44px; height:44px; border:0; background:var(--bg); }
   #tip { position:fixed; z-index:8; transform:translateX(-50%); pointer-events:none; }
   #tip[hidden] { display:none; }
   /* The controller's focus ring (plan 38): the D-pad walks the bottom row and the open menu's rows. */
@@ -345,8 +336,6 @@
 <div id="console" hidden role="region" aria-label="Console"><div class="out"></div><div class="in"><span class="prompt" aria-hidden="true">&gt;</span><input type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Console command"></div></div>
 <pre id="toast" class="console" role="status" aria-live="polite"></pre>
 <pre id="compass" class="console" aria-label="Compass"></pre>
-<div id="howto" role="dialog" aria-label="How to play" hidden></div>
-<div id="intro" role="dialog" aria-label="Introduction" hidden></div>
 <div id="buildWin" role="dialog" aria-label="Build window" hidden></div>
 <div id="picker" hidden></div>
 <div id="pickctl" hidden></div>
@@ -422,8 +411,7 @@
     <button id="dlgHandle" class="row" hidden><span class="ms">badge</span><span class="t">Handle</span><span class="v" id="dlgHandleV"></span></button>
     <button id="dlgSignOut" class="row" hidden><span class="ms">logout</span><span class="t">Sign out</span></button>
     <div class="h">Display</div>
-    <button id="dlgHowTo" class="row"><span class="ms">help</span><span class="t">How to play</span><kbd data-code="KeyH">H</kbd></button>
-    <button id="dlgIntro" class="row"><span class="ms">flight_land</span><span class="t">Introduction</span></button>
+    <button id="dlgHowTo" class="row"><span class="ms">help</span><span class="t">Controls</span><kbd data-code="KeyH">H</kbd></button>
     <div class="row steprow"><span class="ms">format_size</span><span class="t">Size</span><button id="dlgFontSizeDec" class="ib" aria-label="Smaller text"><span class="ms">remove</span></button><span class="v" id="dlgFontSizeValV"></span><button id="dlgFontSizeInc" class="ib" aria-label="Larger text"><span class="ms">add</span></button></div>
     <div class="h" id="agentHead" hidden>Agent access</div>
     <div id="dlgAgent" hidden>
